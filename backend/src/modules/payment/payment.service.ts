@@ -303,11 +303,11 @@ export class PaymentService {
         });
       } else {
         // Renewal / Extension rule
-        previousExpiry = membership.expiryDate;
+        previousExpiry = membership.expiryDate ? new Date(membership.expiryDate) : null;
 
-        if (membership.status === MembershipStatus.ACTIVE && membership.expiryDate > now) {
+        if (membership.status === MembershipStatus.ACTIVE && previousExpiry && previousExpiry > now) {
           // User is currently ACTIVE: Extend existing expiration date
-          newExpiry = new Date(membership.expiryDate.getTime() + durationDays * 24 * 60 * 60 * 1000);
+          newExpiry = new Date(previousExpiry.getTime() + durationDays * 24 * 60 * 60 * 1000);
         } else {
           // User is EXPIRED or INACTIVE: Start duration from right now
           newExpiry = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);

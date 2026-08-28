@@ -34,10 +34,10 @@ export class MembershipService {
     let status: MembershipStatus = MembershipStatus.EXPIRED;
 
     if (user.membership) {
-      startDate = user.membership.startDate;
-      expiryDate = user.membership.expiryDate;
+      startDate = user.membership.startDate ? new Date(user.membership.startDate) : null;
+      expiryDate = user.membership.expiryDate ? new Date(user.membership.expiryDate) : null;
 
-      if (user.membership.status === MembershipStatus.ACTIVE && expiryDate > now) {
+      if (user.membership.status === MembershipStatus.ACTIVE && expiryDate && expiryDate > now) {
         isCurrentlyActive = true;
         status = MembershipStatus.ACTIVE;
         const diffMs = expiryDate.getTime() - now.getTime();

@@ -249,7 +249,7 @@ export class AdminService {
               status: u.membership.status,
               startDate: u.membership.startDate,
               expiryDate: u.membership.expiryDate,
-              isActive: u.membership.status === MembershipStatus.ACTIVE && u.membership.expiryDate > new Date(),
+              isActive: u.membership.status === MembershipStatus.ACTIVE && u.membership.expiryDate != null && new Date(u.membership.expiryDate) > new Date(),
             }
           : null,
         paymentsCount: u._count.payments,
@@ -397,9 +397,9 @@ export class AdminService {
           },
         });
       } else {
-        previousExpiry = membership.expiryDate;
-        if (membership.status === MembershipStatus.ACTIVE && membership.expiryDate > now) {
-          newExpiry = new Date(membership.expiryDate.getTime() + durationDays * 24 * 60 * 60 * 1000);
+        previousExpiry = membership.expiryDate ? new Date(membership.expiryDate) : null;
+        if (membership.status === MembershipStatus.ACTIVE && previousExpiry && previousExpiry > now) {
+          newExpiry = new Date(previousExpiry.getTime() + durationDays * 24 * 60 * 60 * 1000);
         } else {
           newExpiry = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
         }
@@ -661,9 +661,9 @@ export class AdminService {
           },
         });
       } else {
-        previousExpiry = membership.expiryDate;
-        if (membership.status === MembershipStatus.ACTIVE && membership.expiryDate > now) {
-          newExpiry = new Date(membership.expiryDate.getTime() + durationDays * 24 * 60 * 60 * 1000);
+        previousExpiry = membership.expiryDate ? new Date(membership.expiryDate) : null;
+        if (membership.status === MembershipStatus.ACTIVE && previousExpiry && previousExpiry > now) {
+          newExpiry = new Date(previousExpiry.getTime() + durationDays * 24 * 60 * 60 * 1000);
         } else {
           newExpiry = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
         }
