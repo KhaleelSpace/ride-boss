@@ -1,0 +1,1439 @@
+const { useState, useEffect, useMemo } = React;
+
+const API_BASE = '/api/v1';
+
+// Natural Tones Status Badges
+function StatusBadge({ status }) {
+  const styles = {
+    ACTIVE: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    AUTHORIZED: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    SUCCESS: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+    PENDING: 'bg-amber-100 text-amber-800 border-amber-300',
+    PENDING_PAYMENT: 'bg-amber-100 text-amber-800 border-amber-300',
+    PAYMENT_PENDING: 'bg-amber-100 text-amber-800 border-amber-300',
+    EXPIRED: 'bg-stone-100 text-stone-700 border-stone-300',
+    LOCKED: 'bg-rose-100 text-rose-800 border-rose-300',
+    DISABLED: 'bg-red-100 text-red-800 border-red-300',
+    REVOKED: 'bg-red-100 text-red-800 border-red-300',
+    FAILED: 'bg-red-100 text-red-800 border-red-300',
+    RESET: 'bg-blue-100 text-blue-800 border-blue-300',
+    CANCELLED: 'bg-gray-100 text-gray-700 border-gray-300',
+    COMPLIMENTARY: 'bg-purple-100 text-purple-800 border-purple-300',
+    ADMIN: 'bg-blue-100 text-blue-800 border-blue-300',
+    PAYMENT: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+  };
+
+  return (
+    <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${styles[status] || 'bg-gray-100 text-gray-700 border-gray-200'}`}>
+      {status}
+    </span>
+  );
+}
+
+function App() {
+  const [admin, setAdmin] = useState(null);
+  const [token, setToken] = useState(localStorage.getItem('rb_admin_token') || '');
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  // Login form state
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showPasswordChangeModal, setShowPasswordChangeModal] = useState(false);
+  const [currPassword, setCurrPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+
+  // Data states
+  const [metrics, setMetrics] = useState(null);
+  const [usersData, setUsersData] = useState({ users: [], total: 0, totalPages: 1 });
+  const [userSearch, setUserSearch] = useState('');
+  const [userStatusFilter, setUserStatusFilter] = useState('');
+  const [userPage, setUserPage] = useState(1);
+  const [selectedUser, setSelectedUser] = useState(null);
+
+  const [plans, setPlans] = useState([]);
+  const [paymentsData, setPaymentsData] = useState({ payments: [], total: 0 });
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState('');
+  const [appConfig, setAppConfig] = useState(null);
+  const [featureFlags, setFeatureFlags] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
+  const [auditLogs, setAuditLogs] = useState({ logs: [], total: 0 });
+
+  // Action Modals State
+  const [actionModal, setActionModal] = useState(null); // { type: 'lock'|'grant'|'reset_device'|'edit_plan'|'create_announcement', data: {} }
+  const [actionReason, setActionReason] = useState('');
+  const [actionDays, setActionDays] = useState(15);
+  const [actionPlanForm, setActionPlanForm] = useState({ name: '', priceRupees: 79, durationDays: 3, displayOrder: 1, isEnabled: true });
+  const [actionAnnouncementForm, setActionAnnouncementForm] = useState({ title: '', message: '', startDate: '', endDate: '', isEnabled: true, actionText: '', actionUrl: '' });
+
+  // Helper for authenticated API calls
+  const apiCall = async (endpoint, options = {}) => {
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      const headers = {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      };
+
+      const res = await fetch(`${API_BASE}${endpoint}`, {
+        ...options,
+        headers,
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error?.message || 'API operation failed');
+      }
+      return data.data;
+    } catch (err) {
+      setErrorMsg(err.message);
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Check login session on mount
+  useEffect(() => {
+    if (token) {
+      loadDashboard();
+    }
+  }, [token]);
+
+  // Load Dashboard Data
+  const loadDashboard = async () => {
+    try {
+      const data = await apiCall('/admin/dashboard');
+      setMetrics(data);
+    } catch (e) {
+      if (e.message.includes('expired') || e.message.includes('auth')) {
+        handleLogout();
+      }
+    }
+  };
+
+  // Load Users
+  const loadUsers = async () => {
+    try {
+      const q = new URLSearchParams({
+        page: userPage,
+        limit: 15,
+        ...(userSearch ? { search: userSearch } : {}),
+        ...(userStatusFilter ? { status: userStatusFilter } : {}),
+      });
+      const data = await apiCall(`/admin/users?${q.toString()}`);
+      setUsersData(data);
+    } catch (e) {}
+  };
+
+  // Load Plans
+  const loadPlans = async () => {
+    try {
+      const data = await apiCall('/admin/plans');
+      setPlans(data);
+    } catch (e) {}
+  };
+
+  // Load Payments
+  const loadPayments = async () => {
+    try {
+      const q = new URLSearchParams({
+        limit: 25,
+        ...(paymentStatusFilter ? { status: paymentStatusFilter } : {}),
+      });
+      const data = await apiCall(`/admin/payments?${q.toString()}`);
+      setPaymentsData(data);
+    } catch (e) {}
+  };
+
+  // Load Config
+  const loadConfig = async () => {
+    try {
+      const cfg = await apiCall('/app-config');
+      setAppConfig(cfg);
+      const flags = await apiCall('/admin/feature-flags');
+      setFeatureFlags(flags);
+    } catch (e) {}
+  };
+
+  // Load Announcements
+  const loadAnnouncements = async () => {
+    try {
+      const data = await apiCall('/admin/announcements');
+      setAnnouncements(data);
+    } catch (e) {}
+  };
+
+  // Load Audit Logs
+  const loadAuditLogs = async () => {
+    try {
+      const data = await apiCall('/admin/audit-logs');
+      setAuditLogs(data);
+    } catch (e) {}
+  };
+
+  // Switch Tabs
+  useEffect(() => {
+    if (!token) return;
+    if (activeTab === 'dashboard') loadDashboard();
+    if (activeTab === 'users') loadUsers();
+    if (activeTab === 'plans') loadPlans();
+    if (activeTab === 'payments') loadPayments();
+    if (activeTab === 'config') loadConfig();
+    if (activeTab === 'announcements') loadAnnouncements();
+    if (activeTab === 'audit') loadAuditLogs();
+  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, token]);
+
+  // Handle Login
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    try {
+      const data = await apiCall('/admin/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+      });
+      setToken(data.token);
+      setAdmin(data.admin);
+      localStorage.setItem('rb_admin_token', data.token);
+      if (data.admin.mustChangePassword) {
+        setShowPasswordChangeModal(true);
+      }
+      loadDashboard();
+    } catch (e) {}
+  };
+
+  // Handle Logout
+  const handleLogout = () => {
+    setToken('');
+    setAdmin(null);
+    localStorage.removeItem('rb_admin_token');
+    setActiveTab('dashboard');
+  };
+
+  // Handle Password Change
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    try {
+      await apiCall('/admin/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ currentPassword: currPassword, newPassword: newPassword }),
+      });
+      setShowPasswordChangeModal(false);
+      setSuccessMsg('Admin password successfully updated!');
+    } catch (e) {}
+  };
+
+  // Handle User Status Update (Lock / Unlock / Disable)
+  const handleUserStatusUpdate = async (userId, newStatus) => {
+    if (!actionReason) {
+      alert('Please provide a reason for this audit action.');
+      return;
+    }
+    try {
+      await apiCall(`/admin/users/${userId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: newStatus, reason: actionReason }),
+      });
+      setActionModal(null);
+      setActionReason('');
+      setSuccessMsg(`User status updated to ${newStatus}`);
+      loadUsers();
+      if (selectedUser) {
+        const updated = await apiCall(`/admin/users/${userId}`);
+        setSelectedUser(updated);
+      }
+    } catch (e) {}
+  };
+
+  // Handle Device Reset
+  const handleDeviceReset = async (userId) => {
+    if (!actionReason) {
+      alert('Please provide a reason for device reset.');
+      return;
+    }
+    try {
+      await apiCall(`/admin/users/${userId}/reset-device`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: actionReason }),
+      });
+      setActionModal(null);
+      setActionReason('');
+      setSuccessMsg('User device bindings have been successfully reset.');
+      loadUsers();
+      if (selectedUser) {
+        const updated = await apiCall(`/admin/users/${userId}`);
+        setSelectedUser(updated);
+      }
+    } catch (e) {}
+  };
+
+  // Handle Membership Grant
+  const handleGrantMembership = async (userId) => {
+    if (!actionReason) {
+      alert('Please provide a reason for administrative membership grant.');
+      return;
+    }
+    try {
+      await apiCall(`/admin/users/${userId}/grant-membership`, {
+        method: 'POST',
+        body: JSON.stringify({ durationDays: actionDays, reason: actionReason, source: 'ADMIN' }),
+      });
+      setActionModal(null);
+      setActionReason('');
+      setSuccessMsg(`Granted +${actionDays} days membership extension!`);
+      loadUsers();
+      if (selectedUser) {
+        const updated = await apiCall(`/admin/users/${userId}`);
+        setSelectedUser(updated);
+      }
+    } catch (e) {}
+  };
+
+  // Handle Recheck Payment
+  const handleRecheckPayment = async (orderId) => {
+    try {
+      const res = await apiCall(`/admin/payments/${orderId}/recheck`, { method: 'POST' });
+      setSuccessMsg(`Payment recheck status: ${res.status}`);
+      loadPayments();
+    } catch (e) {}
+  };
+
+  // Handle Manual UPI Payment Approval
+  const handleApprovePayment = async (orderId, currentUtr) => {
+    const enteredUtr = prompt('Enter or confirm UTR / Transaction Reference ID:', currentUtr || '');
+    if (enteredUtr === null) return;
+    try {
+      await apiCall(`/admin/payments/${orderId}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({
+          utr: enteredUtr.trim(),
+          reason: 'Manual UPI Admin Approval',
+        }),
+      });
+      setSuccessMsg(`Order ${orderId} successfully approved and membership activated!`);
+      loadPayments();
+      loadDashboard();
+    } catch (e) {}
+  };
+
+  // Handle Payment Rejection
+  const handleRejectPayment = async (orderId) => {
+    const reason = prompt('Enter rejection reason for driver (e.g. Invalid UTR / Payment not received):', 'Payment could not be verified on UPI statement');
+    if (!reason) return;
+    try {
+      await apiCall(`/admin/payments/${orderId}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      setSuccessMsg(`Order ${orderId} rejected.`);
+      loadPayments();
+      loadDashboard();
+    } catch (e) {}
+  };
+
+  // Handle App Config Save
+  const handleSaveAppConfig = async (e) => {
+    e.preventDefault();
+    try {
+      await apiCall('/admin/app-config', {
+        method: 'PUT',
+        body: JSON.stringify(appConfig),
+      });
+      setSuccessMsg('Remote App Configuration saved successfully!');
+    } catch (e) {}
+  };
+
+  // Handle Feature Flag Toggle
+  const handleToggleFlag = async (key, currentVal) => {
+    try {
+      await apiCall(`/admin/feature-flags/${key}/toggle`, {
+        method: 'POST',
+        body: JSON.stringify({ isEnabled: !currentVal }),
+      });
+      setFeatureFlags((prev) => prev.map((f) => (f.key === key ? { ...f, isEnabled: !currentVal } : f)));
+      setSuccessMsg(`Feature flag '${key}' updated`);
+    } catch (e) {}
+  };
+
+  // If not logged in, render Login Screen
+  if (!token) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-warmIvory p-4">
+        <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-sageBorder p-8">
+          <div className="flex flex-col items-center mb-6">
+            <div className="w-14 h-14 bg-darkForest rounded-2xl flex items-center justify-center text-warmIvory text-2xl font-black shadow-md mb-3">
+              RB
+            </div>
+            <h1 className="text-2xl font-black text-darkForest">Ride Boss Admin</h1>
+            <p className="text-sm text-mutedText mt-1">Authoritative Operations & Server Management</p>
+          </div>
+
+          {errorMsg && (
+            <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl">
+              {errorMsg}
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-mutedText mb-1">Admin Email</label>
+              <input
+                type="email"
+                required
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                placeholder="admin@rideboss.app"
+                className="w-full px-4 py-2.5 bg-lightSage border border-sageBorder rounded-xl text-primaryText focus:outline-none focus:ring-2 focus:ring-forest"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-mutedText mb-1">Admin Password</label>
+              <input
+                type="password"
+                required
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="••••••••••••"
+                className="w-full px-4 py-2.5 bg-lightSage border border-sageBorder rounded-xl text-primaryText focus:outline-none focus:ring-2 focus:ring-forest"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl shadow transition duration-150 disabled:opacity-50"
+            >
+              {loading ? 'Authenticating...' : 'Sign In to Admin Panel'}
+            </button>
+          </form>
+
+          <div className="mt-6 text-center text-xs text-mutedText">
+            Protected Console • Strict Server-Side Audit Active
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-warmIvory text-primaryText">
+      {/* Top Navigation Bar */}
+      <header className="bg-darkForest text-warmIvory px-6 py-3.5 flex items-center justify-between shadow-md">
+        <div className="flex items-center space-x-3">
+          <div className="w-9 h-9 bg-forest rounded-xl flex items-center justify-center text-warmIvory font-black text-lg shadow">
+            RB
+          </div>
+          <div>
+            <span className="font-black text-lg tracking-tight">Ride Boss</span>
+            <span className="ml-2 text-xs bg-forest px-2 py-0.5 rounded text-warmIvory font-semibold uppercase tracking-wider">
+              Admin Console
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center space-x-4">
+          <span className="text-xs text-warmIvory/80 hidden md:inline">
+            Status: <strong className="text-emerald-400">AUTHORITATIVE SERVER ACTIVE</strong>
+          </span>
+          <button
+            onClick={() => setShowPasswordChangeModal(true)}
+            className="text-xs bg-forest/80 hover:bg-forest px-3 py-1.5 rounded-lg text-warmIvory font-semibold transition"
+          >
+            Change Password
+          </button>
+          <button
+            onClick={handleLogout}
+            className="text-xs bg-red-700/80 hover:bg-red-700 px-3 py-1.5 rounded-lg text-warmIvory font-bold transition"
+          >
+            Sign Out
+          </button>
+        </div>
+      </header>
+
+      {/* Toast Notifications */}
+      {successMsg && (
+        <div className="bg-emerald-700 text-white px-6 py-2 text-sm flex items-center justify-between animate-fadeIn">
+          <span>✓ {successMsg}</span>
+          <button onClick={() => setSuccessMsg('')} className="font-bold">✕</button>
+        </div>
+      )}
+      {errorMsg && (
+        <div className="bg-red-700 text-white px-6 py-2 text-sm flex items-center justify-between animate-fadeIn">
+          <span>⚠ {errorMsg}</span>
+          <button onClick={() => setErrorMsg('')} className="font-bold">✕</button>
+        </div>
+      )}
+
+      {/* Main Layout: Sidebar & Content Area */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* Navigation Sidebar */}
+        <aside className="w-64 bg-lightSage border-r border-sageBorder p-4 flex flex-col justify-between shrink-0 custom-scroll overflow-y-auto">
+          <nav className="space-y-1">
+            {[
+              { id: 'dashboard', label: 'Dashboard', icon: '📊' },
+              { id: 'users', label: 'Users & Drivers', icon: '👥' },
+              { id: 'plans', label: 'Membership Plans', icon: '🏷️' },
+              { id: 'payments', label: 'Payment Ledger', icon: '💳' },
+              { id: 'config', label: 'App Configuration', icon: '⚙️' },
+              { id: 'flags', label: 'Feature Flags', icon: '🚩' },
+              { id: 'announcements', label: 'Announcements', icon: '📢' },
+              { id: 'audit', label: 'Audit Logs', icon: '📜' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
+                  activeTab === tab.id
+                    ? 'bg-darkForest text-warmIvory shadow'
+                    : 'text-primaryText hover:bg-sageBorder/50'
+                }`}
+              >
+                <span>{tab.icon}</span>
+                <span>{tab.label}</span>
+              </button>
+            ))}
+          </nav>
+
+          <div className="pt-4 border-t border-sageBorder text-xs text-mutedText space-y-1">
+            <p className="font-bold text-darkForest">UPI ID: kkhaleel@slc</p>
+            <p>Version: 2.0.0 (Server Authority)</p>
+            <p>Time: {new Date().toUTCString()}</p>
+          </div>
+        </aside>
+
+        {/* Content Pane */}
+        <main className="flex-1 p-6 overflow-y-auto custom-scroll">
+          {/* TAB: DASHBOARD */}
+          {activeTab === 'dashboard' && metrics && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-2xl font-black text-darkForest">System Overview</h2>
+                  <p className="text-sm text-mutedText">Real database metrics • Authoritative Server Status</p>
+                </div>
+                <button
+                  onClick={loadDashboard}
+                  className="px-4 py-2 bg-lightSage hover:bg-sageBorder text-darkForest font-bold rounded-xl text-sm border border-sageBorder"
+                >
+                  ↻ Refresh Metrics
+                </button>
+              </div>
+
+              {/* Metrics Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white p-5 rounded-2xl border border-sageBorder shadow-sm">
+                  <div className="text-xs font-bold text-mutedText uppercase tracking-wider">Total Registered Users</div>
+                  <div className="text-3xl font-black text-darkForest mt-2">{metrics.users.total}</div>
+                  <div className="text-xs text-emerald-700 font-semibold mt-1">{metrics.users.active} Active Accounts</div>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-sageBorder shadow-sm">
+                  <div className="text-xs font-bold text-mutedText uppercase tracking-wider">Active Memberships</div>
+                  <div className="text-3xl font-black text-forest mt-2">{metrics.memberships.activeCount}</div>
+                  <div className="text-xs text-mutedText font-semibold mt-1">Unlocked Android Client Access</div>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-sageBorder shadow-sm">
+                  <div className="text-xs font-bold text-mutedText uppercase tracking-wider">Today's Revenue</div>
+                  <div className="text-3xl font-black text-emerald-800 mt-2">₹{metrics.payments.todayRevenueRupees}</div>
+                  <div className="text-xs text-emerald-700 font-semibold mt-1">{metrics.payments.todaySuccessCount} successful orders today</div>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-sageBorder shadow-sm">
+                  <div className="text-xs font-bold text-mutedText uppercase tracking-wider">Authorized Devices</div>
+                  <div className="text-3xl font-black text-darkForest mt-2">{metrics.devices.activeCount}</div>
+                  <div className="text-xs text-mutedText font-semibold mt-1">Single-Device Bound</div>
+                </div>
+              </div>
+
+              {/* Secondary Status Row */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="bg-white p-5 rounded-2xl border border-sageBorder shadow-sm">
+                  <h3 className="text-sm font-bold text-darkForest uppercase tracking-wider mb-3">User Status Breakdown</h3>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between"><span>Active</span><span className="font-bold text-emerald-700">{metrics.users.active}</span></div>
+                    <div className="flex justify-between"><span>Pending Payment</span><span className="font-bold text-amber-700">{metrics.users.pendingPayment}</span></div>
+                    <div className="flex justify-between"><span>Expired</span><span className="font-bold text-stone-600">{metrics.users.expired}</span></div>
+                    <div className="flex justify-between"><span>Locked</span><span className="font-bold text-rose-700">{metrics.users.locked}</span></div>
+                  </div>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-sageBorder shadow-sm">
+                  <h3 className="text-sm font-bold text-darkForest uppercase tracking-wider mb-3">Payments Lifetime Ledger</h3>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between"><span>Total Transactions</span><span className="font-bold">{metrics.payments.totalCount}</span></div>
+                    <div className="flex justify-between"><span>Verified Success</span><span className="font-bold text-emerald-700">{metrics.payments.successCount}</span></div>
+                    <div className="flex justify-between"><span>Pending / Processing</span><span className="font-bold text-amber-700">{metrics.payments.pendingCount}</span></div>
+                    <div className="flex justify-between"><span>Failed / Cancelled</span><span className="font-bold text-red-700">{metrics.payments.failedCount}</span></div>
+                  </div>
+                </div>
+
+                <div className="bg-white p-5 rounded-2xl border border-sageBorder shadow-sm">
+                  <h3 className="text-sm font-bold text-darkForest uppercase tracking-wider mb-3">Live Remote Controls</h3>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between items-center">
+                      <span>Maintenance Mode:</span>
+                      <StatusBadge status={metrics.system.maintenanceMode ? 'LOCKED' : 'ACTIVE'} />
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Min Android App Version:</span>
+                      <span className="font-bold text-darkForest">v{metrics.system.minAppVersion}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Support Handle:</span>
+                      <span className="font-bold text-forest">{metrics.system.telegramHandle}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: USERS */}
+          {activeTab === 'users' && (
+            <div className="space-y-6">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-2xl font-black text-darkForest">Users & Drivers</h2>
+                  <p className="text-sm text-mutedText">Account status, device authorizations & memberships</p>
+                </div>
+
+                <div className="flex items-center space-x-3">
+                  <input
+                    type="text"
+                    placeholder="Search name, email, google sub..."
+                    value={userSearch}
+                    onChange={(e) => setUserSearch(e.target.value)}
+                    className="px-4 py-2 bg-white border border-sageBorder rounded-xl text-sm w-64 focus:ring-2 focus:ring-forest"
+                  />
+                  <select
+                    value={userStatusFilter}
+                    onChange={(e) => setUserStatusFilter(e.target.value)}
+                    className="px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold text-primaryText"
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="PENDING_PAYMENT">PENDING_PAYMENT</option>
+                    <option value="EXPIRED">EXPIRED</option>
+                    <option value="LOCKED">LOCKED</option>
+                    <option value="DISABLED">DISABLED</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Users Table */}
+              <div className="bg-white rounded-2xl border border-sageBorder overflow-hidden shadow-sm">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-lightSage text-darkForest text-xs font-bold uppercase tracking-wider border-b border-sageBorder">
+                    <tr>
+                      <th className="px-5 py-3.5">Driver</th>
+                      <th className="px-5 py-3.5">Mobile & State</th>
+                      <th className="px-5 py-3.5">Vehicle</th>
+                      <th className="px-5 py-3.5">Account Status</th>
+                      <th className="px-5 py-3.5">Device Binding</th>
+                      <th className="px-5 py-3.5">Membership</th>
+                      <th className="px-5 py-3.5">Expiry Date</th>
+                      <th className="px-5 py-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-sageBorder">
+                    {usersData.users.map((u) => (
+                      <tr key={u.id} className="hover:bg-warmIvory/60 transition">
+                        <td className="px-5 py-3.5">
+                          <div className="font-bold text-darkForest">{u.name}</div>
+                          <div className="text-xs text-mutedText">{u.email}</div>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div className="font-semibold text-darkForest text-xs">{u.mobileNumber || '—'}</div>
+                          <div className="text-[11px] text-mutedText">{u.state || '—'}</div>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <span className="text-xs font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-900 border border-emerald-200">
+                            {u.vehicleType === 'AUTO' || u.vehicleType === 'AUTO_RICKSHAW' ? '🛺 Auto' : (u.vehicleType === 'BIKE' ? '🏍️ Bike' : '🚗 Car')}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <StatusBadge status={u.accountStatus} />
+                        </td>
+                        <td className="px-5 py-3.5">
+                          {u.authorizedDevice ? (
+                            <span className="text-xs text-emerald-800 font-semibold bg-emerald-50 px-2 py-1 rounded-md border border-emerald-200">
+                              📱 {u.authorizedDevice.model || 'Android'} ({u.authorizedDevice.installationUuid.substring(0, 8)}...)
+                            </span>
+                          ) : (
+                            <span className="text-xs text-stone-500 font-medium italic">No Device Bound</span>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          {u.membership ? (
+                            <StatusBadge status={u.membership.isActive ? 'ACTIVE' : 'EXPIRED'} />
+                          ) : (
+                            <StatusBadge status="EXPIRED" />
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-xs text-mutedText">
+                          {u.membership?.expiryDate ? new Date(u.membership.expiryDate).toLocaleDateString() : '—'}
+                        </td>
+                        <td className="px-5 py-3.5 text-right space-x-2">
+                          <button
+                            onClick={async () => {
+                              const details = await apiCall(`/admin/users/${u.id}`);
+                              setSelectedUser(details);
+                            }}
+                            className="px-3 py-1.5 bg-lightSage hover:bg-sageBorder text-darkForest text-xs font-bold rounded-lg transition"
+                          >
+                            View Details
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: MEMBERSHIP PLANS */}
+          {activeTab === 'plans' && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-2xl font-black text-darkForest">Membership Plans</h2>
+                  <p className="text-sm text-mutedText">Live plans served dynamically to the Android app</p>
+                </div>
+                <button
+                  onClick={() => {
+                    setActionPlanForm({ name: '', priceRupees: 79, durationDays: 3, displayOrder: plans.length + 1, isEnabled: true });
+                    setActionModal({ type: 'create_plan' });
+                  }}
+                  className="px-4 py-2 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl text-sm shadow"
+                >
+                  + Add New Plan
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {plans.map((p) => (
+                  <div key={p.id} className="bg-white rounded-2xl border border-sageBorder p-6 shadow-sm flex flex-col justify-between">
+                    <div>
+                      <div className="flex justify-between items-start">
+                        <h3 className="text-xl font-black text-darkForest">{p.name}</h3>
+                        <StatusBadge status={p.isEnabled ? 'ACTIVE' : 'DISABLED'} />
+                      </div>
+                      <div className="text-3xl font-black text-emerald-800 mt-4">
+                        ₹{p.pricePaise / 100}
+                      </div>
+                      <p className="text-sm text-mutedText mt-1">
+                        Duration: <strong>{p.durationDays} Days</strong>
+                      </p>
+                      <p className="text-xs text-stone-500 mt-1">Display Order: {p.displayOrder}</p>
+                    </div>
+
+                    <div className="mt-6 pt-4 border-t border-sageBorder flex justify-end space-x-2">
+                      <button
+                        onClick={() => {
+                          setActionPlanForm({
+                            id: p.id,
+                            name: p.name,
+                            priceRupees: p.pricePaise / 100,
+                            durationDays: p.durationDays,
+                            displayOrder: p.displayOrder,
+                            isEnabled: p.isEnabled,
+                          });
+                          setActionModal({ type: 'edit_plan', data: p });
+                        }}
+                        className="px-3.5 py-1.5 bg-lightSage hover:bg-sageBorder text-darkForest font-bold text-xs rounded-lg"
+                      >
+                        Edit Plan
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* TAB: PAYMENT LEDGER */}
+          {activeTab === 'payments' && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-2xl font-black text-darkForest">Payment Transactions Ledger</h2>
+                  <p className="text-sm text-mutedText">Server-authoritative financial records & PhonePe verification</p>
+                </div>
+
+                <select
+                  value={paymentStatusFilter}
+                  onChange={(e) => setPaymentStatusFilter(e.target.value)}
+                  className="px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold"
+                >
+                  <option value="">All Statuses</option>
+                  <option value="SUCCESS">SUCCESS</option>
+                  <option value="PENDING">PENDING</option>
+                  <option value="FAILED">FAILED</option>
+                </select>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-sageBorder overflow-hidden shadow-sm">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-lightSage text-darkForest text-xs font-bold uppercase tracking-wider border-b border-sageBorder">
+                    <tr>
+                      <th className="px-5 py-3.5">Order ID</th>
+                      <th className="px-5 py-3.5">User</th>
+                      <th className="px-5 py-3.5">Plan / Duration</th>
+                      <th className="px-5 py-3.5">Amount</th>
+                      <th className="px-5 py-3.5">UTR / Ref</th>
+                      <th className="px-5 py-3.5">Status</th>
+                      <th className="px-5 py-3.5">Membership</th>
+                      <th className="px-5 py-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-sageBorder">
+                    {paymentsData.payments.map((pm) => (
+                      <tr key={pm.id} className="hover:bg-warmIvory/60 transition">
+                        <td className="px-5 py-3.5 font-mono text-xs font-bold text-darkForest">
+                          <div>{pm.orderId}</div>
+                          <div className="text-[10px] text-mutedText font-normal">{new Date(pm.createdAt).toLocaleString()}</div>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div className="font-semibold text-primaryText">{pm.user?.name || '—'}</div>
+                          <div className="text-xs text-mutedText">{pm.user?.email}</div>
+                        </td>
+                        <td className="px-5 py-3.5 font-medium">
+                          {pm.planName}
+                        </td>
+                        <td className="px-5 py-3.5 font-black text-emerald-800">
+                          ₹{pm.amountRupees}
+                        </td>
+                        <td className="px-5 py-3.5 font-mono text-xs font-semibold text-indigo-900">
+                          {pm.utr ? (
+                            <span className="bg-indigo-50 px-2 py-1 rounded border border-indigo-200">{pm.utr}</span>
+                          ) : (
+                            <span className="text-stone-400 italic">None</span>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <StatusBadge status={pm.status} />
+                          {pm.rejectionReason && (
+                            <div className="text-[10px] text-red-600 mt-1 max-w-[150px] truncate" title={pm.rejectionReason}>
+                              {pm.rejectionReason}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-xs">
+                          {pm.isMembershipApplied ? (
+                            <span className="text-emerald-700 font-bold">✓ Applied</span>
+                          ) : (
+                            <span className="text-stone-400 font-medium">Not Applied</span>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-right space-x-1.5">
+                          {!pm.isMembershipApplied && pm.status !== 'SUCCESS' && (
+                            <>
+                              <button
+                                onClick={() => handleApprovePayment(pm.orderId, pm.utr)}
+                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition"
+                                title="Verify UTR and Activate Membership"
+                              >
+                                Approve UPI
+                              </button>
+                              <button
+                                onClick={() => handleRejectPayment(pm.orderId)}
+                                className="px-2.5 py-1 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold rounded-lg transition"
+                                title="Reject Payment"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                          <button
+                            onClick={() => handleRecheckPayment(pm.orderId)}
+                            className="px-2 py-1 bg-lightSage hover:bg-sageBorder text-darkForest text-xs font-bold rounded-lg transition"
+                            title="Re-check S2S Status"
+                          >
+                            Re-check
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* TAB: APP CONFIGURATION */}
+          {activeTab === 'config' && appConfig && (
+            <div className="max-w-3xl space-y-6">
+              <div>
+                <h2 className="text-2xl font-black text-darkForest">Remote App Configuration</h2>
+                <p className="text-sm text-mutedText">Changes take effect dynamically on Android without publishing a new APK</p>
+              </div>
+
+              <form onSubmit={handleSaveAppConfig} className="bg-white rounded-2xl border border-sageBorder p-6 space-y-5 shadow-sm">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-mutedText mb-1">Telegram Support Handle</label>
+                    <input
+                      type="text"
+                      value={appConfig.telegramHandle || ''}
+                      onChange={(e) => setAppConfig({ ...appConfig, telegramHandle: e.target.value })}
+                      className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-mutedText mb-1">UPI ID / Payment Display Ref</label>
+                    <input
+                      type="text"
+                      value={appConfig.upiId || appConfig.merchantDisplayRef || ''}
+                      onChange={(e) => setAppConfig({ ...appConfig, upiId: e.target.value, merchantDisplayRef: e.target.value })}
+                      placeholder="kkhaleel@slc"
+                      className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-mutedText mb-1">Payment Mode</label>
+                    <select
+                      value={appConfig.paymentMode || 'UPI_MANUAL'}
+                      onChange={(e) => setAppConfig({ ...appConfig, paymentMode: e.target.value })}
+                      className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold"
+                    >
+                      <option value="UPI_MANUAL">Direct UPI Payment + Admin Verification (Current)</option>
+                      <option value="PHONEPE">PhonePe Payment Gateway</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-mutedText mb-1">Support Email</label>
+                    <input
+                      type="email"
+                      value={appConfig.supportEmail || ''}
+                      onChange={(e) => setAppConfig({ ...appConfig, supportEmail: e.target.value })}
+                      className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-mutedText mb-1">Payment Instructions (Shown on Android Checkout)</label>
+                  <textarea
+                    rows="2"
+                    value={appConfig.paymentInstructions || ''}
+                    onChange={(e) => setAppConfig({ ...appConfig, paymentInstructions: e.target.value })}
+                    placeholder="Pay to kkhaleel@slc and submit UTR number..."
+                    className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
+                  />
+                </div>
+
+                <div className="pt-4 border-t border-sageBorder space-y-4">
+                  <h3 className="text-sm font-bold text-darkForest uppercase">Maintenance & Force Update</h3>
+
+                  <div className="flex items-center space-x-3">
+                    <input
+                      type="checkbox"
+                      id="maintToggle"
+                      checked={appConfig.maintenance?.isMaintenanceMode || appConfig.maintenanceMode || false}
+                      onChange={(e) => setAppConfig({ ...appConfig, maintenanceMode: e.target.checked })}
+                      className="w-5 h-5 accent-forest rounded"
+                    />
+                    <label htmlFor="maintToggle" className="text-sm font-bold text-primaryText">
+                      Enable Maintenance Mode (Android app will display maintenance notice)
+                    </label>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-mutedText mb-1">Maintenance Notice Message</label>
+                    <textarea
+                      rows="2"
+                      value={appConfig.maintenanceMessage || appConfig.maintenance?.message || ''}
+                      onChange={(e) => setAppConfig({ ...appConfig, maintenanceMessage: e.target.value })}
+                      className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-sageBorder flex justify-end">
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl shadow transition"
+                  >
+                    Save Configuration
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* TAB: FEATURE FLAGS */}
+          {activeTab === 'flags' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-black text-darkForest">Feature Flags</h2>
+                <p className="text-sm text-mutedText">Remotely enable or disable existing features in the Android app</p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {featureFlags.map((flag) => (
+                  <div key={flag.id} className="bg-white p-5 rounded-2xl border border-sageBorder shadow-sm flex items-center justify-between">
+                    <div>
+                      <div className="font-mono text-sm font-bold text-darkForest">{flag.key}</div>
+                      <div className="text-xs text-mutedText mt-0.5">{flag.description}</div>
+                    </div>
+                    <button
+                      onClick={() => handleToggleFlag(flag.key, flag.isEnabled)}
+                      className={`px-4 py-1.5 rounded-xl font-bold text-xs transition ${
+                        flag.isEnabled
+                          ? 'bg-emerald-800 text-white'
+                          : 'bg-stone-200 text-stone-700'
+                      }`}
+                    >
+                      {flag.isEnabled ? 'ENABLED' : 'DISABLED'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* TAB: ANNOUNCEMENTS */}
+          {activeTab === 'announcements' && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-2xl font-black text-darkForest">In-App Announcements</h2>
+                  <p className="text-sm text-mutedText">Broadcast news, updates, or alerts to driver welcome screens</p>
+                </div>
+                <button
+                  onClick={() => {
+                    const today = new Date().toISOString().split('T')[0];
+                    const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+                    setActionAnnouncementForm({ title: '', message: '', startDate: today, endDate: nextWeek, isEnabled: true, actionText: '', actionUrl: '' });
+                    setActionModal({ type: 'create_announcement' });
+                  }}
+                  className="px-4 py-2 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl text-sm shadow"
+                >
+                  + Create Announcement
+                </button>
+              </div>
+
+              <div className="space-y-4">
+                {announcements.map((a) => (
+                  <div key={a.id} className="bg-white p-5 rounded-2xl border border-sageBorder shadow-sm flex justify-between items-start">
+                    <div>
+                      <div className="flex items-center space-x-3">
+                        <h3 className="text-lg font-bold text-darkForest">{a.title}</h3>
+                        <StatusBadge status={a.isEnabled ? 'ACTIVE' : 'DISABLED'} />
+                      </div>
+                      <p className="text-sm text-primaryText mt-2">{a.message}</p>
+                      <div className="text-xs text-mutedText mt-3 space-x-4">
+                        <span>Valid: {new Date(a.startDate).toLocaleDateString()} – {new Date(a.endDate).toLocaleDateString()}</span>
+                        {a.actionText && <span>Button: <strong>{a.actionText}</strong></span>}
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={async () => {
+                        if (confirm('Delete this announcement?')) {
+                          await apiCall(`/admin/announcements/${a.id}`, { method: 'DELETE' });
+                          loadAnnouncements();
+                        }
+                      }}
+                      className="text-red-600 hover:text-red-800 text-xs font-bold px-3 py-1 bg-red-50 rounded-lg"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* TAB: AUDIT LOGS */}
+          {activeTab === 'audit' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-black text-darkForest">Immutable Audit Logs</h2>
+                <p className="text-sm text-mutedText">Permanent record of all operator actions, overrides, and security events</p>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-sageBorder overflow-hidden shadow-sm">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-lightSage text-darkForest text-xs font-bold uppercase tracking-wider border-b border-sageBorder">
+                    <tr>
+                      <th className="px-5 py-3.5">Timestamp (UTC)</th>
+                      <th className="px-5 py-3.5">Admin</th>
+                      <th className="px-5 py-3.5">Action</th>
+                      <th className="px-5 py-3.5">Target</th>
+                      <th className="px-5 py-3.5">Reason / Details</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-sageBorder">
+                    {auditLogs.logs.map((log) => (
+                      <tr key={log.id} className="hover:bg-warmIvory/60 transition">
+                        <td className="px-5 py-3.5 font-mono text-xs text-mutedText">
+                          {new Date(log.timestamp).toUTCString()}
+                        </td>
+                        <td className="px-5 py-3.5 font-semibold text-darkForest">
+                          {log.admin?.email || log.adminId}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <span className="font-mono text-xs font-bold bg-lightSage px-2 py-0.5 rounded text-darkForest">
+                            {log.action}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5 text-xs">
+                          {log.targetType} ({log.targetId ? log.targetId.substring(0, 8) + '...' : '—'})
+                        </td>
+                        <td className="px-5 py-3.5 text-xs text-primaryText">
+                          {log.reason || '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* USER DETAILS SLIDEOVER MODAL */}
+      {selectedUser && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex justify-end animate-fadeIn">
+          <div className="bg-white w-full max-w-2xl h-full shadow-2xl p-6 overflow-y-auto custom-scroll flex flex-col justify-between">
+            <div className="space-y-6">
+              <div className="flex justify-between items-start pb-4 border-b border-sageBorder">
+                <div>
+                  <h2 className="text-xl font-black text-darkForest">{selectedUser.name}</h2>
+                  <p className="text-xs text-mutedText">{selectedUser.email}</p>
+                </div>
+                <button
+                  onClick={() => setSelectedUser(null)}
+                  className="p-2 bg-lightSage rounded-lg text-darkForest font-bold"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Status and Action Buttons */}
+              <div className="bg-lightSage p-4 rounded-xl flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-bold uppercase text-mutedText">Account Status: </span>
+                  <StatusBadge status={selectedUser.accountStatus} />
+                </div>
+
+                <div className="flex space-x-2">
+                  {selectedUser.accountStatus === 'ACTIVE' ? (
+                    <button
+                      onClick={() => setActionModal({ type: 'lock_user', data: selectedUser })}
+                      className="px-3 py-1.5 bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold rounded-lg"
+                    >
+                      Lock Account
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        setActionReason('Admin reactivation');
+                        handleUserStatusUpdate(selectedUser.id, 'ACTIVE');
+                      }}
+                      className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg"
+                    >
+                      Reactivate Account
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setActionModal({ type: 'grant_membership', data: selectedUser })}
+                    className="px-3 py-1.5 bg-darkForest hover:bg-forest text-white text-xs font-bold rounded-lg"
+                  >
+                    + Grant Days
+                  </button>
+                </div>
+              </div>
+
+              {/* Driver Profile Information */}
+              <div className="bg-white p-4 rounded-xl border border-sageBorder space-y-3">
+                <h3 className="text-sm font-bold text-darkForest uppercase tracking-wider">Driver Profile Information</h3>
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <span className="text-mutedText block">Driver Name:</span>
+                    <span className="font-bold text-darkForest text-sm">{selectedUser.name || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-mutedText block">Google Email (Login):</span>
+                    <span className="font-semibold text-primaryText">{selectedUser.email || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-mutedText block">Mobile Number (Contact):</span>
+                    <span className="font-bold text-darkForest">{selectedUser.mobileNumber || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-mutedText block">Vehicle Type:</span>
+                    <span className="font-bold text-emerald-800">
+                      {selectedUser.vehicleType === 'AUTO' || selectedUser.vehicleType === 'AUTO_RICKSHAW' ? '🛺 Auto Rickshaw' : (selectedUser.vehicleType === 'BIKE' ? '🏍️ Bike' : '🚗 Car')}
+                    </span>
+                  </div>
+                  <div className="col-span-2">
+                    <span className="text-mutedText block">State / Region:</span>
+                    <span className="font-semibold text-primaryText">{selectedUser.state || '—'}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Registered Devices */}
+              <div>
+                <div className="flex justify-between items-center mb-2">
+                  <h3 className="text-sm font-bold text-darkForest uppercase">Registered Devices</h3>
+                  <button
+                    onClick={() => setActionModal({ type: 'reset_device', data: selectedUser })}
+                    className="text-xs font-bold text-red-700 hover:text-red-900 bg-red-50 px-2.5 py-1 rounded-lg border border-red-200"
+                  >
+                    Reset Device Bindings
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {selectedUser.devices?.map((d) => (
+                    <div key={d.id} className="p-3 bg-warmIvory rounded-xl border border-sageBorder flex justify-between items-center text-xs">
+                      <div>
+                        <div className="font-bold text-darkForest">{d.model || 'Android Device'} ({d.androidVersion})</div>
+                        <div className="font-mono text-stone-500 text-[10px]">UUID: {d.installationUuid}</div>
+                      </div>
+                      <StatusBadge status={d.status} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Membership Grants Ledger */}
+              <div>
+                <h3 className="text-sm font-bold text-darkForest uppercase mb-2">Membership Grants Ledger</h3>
+                <div className="space-y-2">
+                  {selectedUser.membershipGrants?.map((g) => (
+                    <div key={g.id} className="p-3 bg-warmIvory rounded-xl border border-sageBorder text-xs space-y-1">
+                      <div className="flex justify-between items-center">
+                        <span className="font-bold text-darkForest">+{g.durationDaysSnapshot} Days ({g.planNameSnapshot})</span>
+                        <StatusBadge status={g.source} />
+                      </div>
+                      <div className="text-mutedText">{g.reason || 'Payment activation'}</div>
+                      <div className="text-[10px] text-stone-400">Granted: {new Date(g.createdAt).toUTCString()}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-sageBorder">
+              <button
+                onClick={() => setSelectedUser(null)}
+                className="w-full py-2.5 bg-darkForest text-warmIvory font-bold rounded-xl"
+              >
+                Close Slideover
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ACTION MODAL (Lock, Grant, Device Reset) */}
+      {actionModal && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-sageBorder">
+            <h3 className="text-lg font-black text-darkForest">
+              {actionModal.type === 'lock_user' && 'Lock User Account'}
+              {actionModal.type === 'grant_membership' && 'Administrative Membership Extension'}
+              {actionModal.type === 'reset_device' && 'Admin Device Reset'}
+              {actionModal.type === 'create_plan' && 'Add New Plan'}
+              {actionModal.type === 'edit_plan' && 'Edit Plan'}
+              {actionModal.type === 'create_announcement' && 'Create Announcement'}
+            </h3>
+
+            {actionModal.type === 'grant_membership' && (
+              <div>
+                <label className="block text-xs font-bold uppercase text-mutedText mb-1">Days to Add</label>
+                <select
+                  value={actionDays}
+                  onChange={(e) => setActionDays(parseInt(e.target.value))}
+                  className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold"
+                >
+                  <option value="1">+1 Day (Support Trial)</option>
+                  <option value="3">+3 Days</option>
+                  <option value="7">+7 Days</option>
+                  <option value="15">+15 Days</option>
+                  <option value="30">+30 Days</option>
+                </select>
+              </div>
+            )}
+
+            {(actionModal.type === 'create_plan' || actionModal.type === 'edit_plan') && (
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="font-bold text-mutedText">Plan Name</label>
+                  <input
+                    type="text"
+                    value={actionPlanForm.name}
+                    onChange={(e) => setActionPlanForm({ ...actionPlanForm, name: e.target.value })}
+                    className="w-full px-3 py-2 bg-lightSage rounded-lg mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-mutedText">Price (₹)</label>
+                  <input
+                    type="number"
+                    value={actionPlanForm.priceRupees}
+                    onChange={(e) => setActionPlanForm({ ...actionPlanForm, priceRupees: parseFloat(e.target.value) })}
+                    className="w-full px-3 py-2 bg-lightSage rounded-lg mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-mutedText">Duration (Days)</label>
+                  <input
+                    type="number"
+                    value={actionPlanForm.durationDays}
+                    onChange={(e) => setActionPlanForm({ ...actionPlanForm, durationDays: parseInt(e.target.value) })}
+                    className="w-full px-3 py-2 bg-lightSage rounded-lg mt-1"
+                  />
+                </div>
+              </div>
+            )}
+
+            {(actionModal.type === 'lock_user' || actionModal.type === 'grant_membership' || actionModal.type === 'reset_device') && (
+              <div>
+                <label className="block text-xs font-bold uppercase text-mutedText mb-1">
+                  Mandatory Audit Reason <span className="text-red-600">*</span>
+                </label>
+                <textarea
+                  rows="3"
+                  required
+                  placeholder="State the justification for this action..."
+                  value={actionReason}
+                  onChange={(e) => setActionReason(e.target.value)}
+                  className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
+                />
+              </div>
+            )}
+
+            {actionModal.type === 'create_announcement' && (
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="font-bold text-mutedText">Title</label>
+                  <input
+                    type="text"
+                    value={actionAnnouncementForm.title}
+                    onChange={(e) => setActionAnnouncementForm({ ...actionAnnouncementForm, title: e.target.value })}
+                    className="w-full px-3 py-2 bg-lightSage rounded-lg mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-mutedText">Message</label>
+                  <textarea
+                    rows="2"
+                    value={actionAnnouncementForm.message}
+                    onChange={(e) => setActionAnnouncementForm({ ...actionAnnouncementForm, message: e.target.value })}
+                    className="w-full px-3 py-2 bg-lightSage rounded-lg mt-1"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end space-x-3 pt-4 border-t border-sageBorder">
+              <button
+                onClick={() => { setActionModal(null); setActionReason(''); }}
+                className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold rounded-xl text-xs"
+              >
+                Cancel
+              </button>
+
+              <button
+                onClick={async () => {
+                  if (actionModal.type === 'lock_user') {
+                    await handleUserStatusUpdate(actionModal.data.id, 'LOCKED');
+                  } else if (actionModal.type === 'grant_membership') {
+                    await handleGrantMembership(actionModal.data.id);
+                  } else if (actionModal.type === 'reset_device') {
+                    await handleDeviceReset(actionModal.data.id);
+                  } else if (actionModal.type === 'create_plan') {
+                    await apiCall('/admin/plans', { method: 'POST', body: JSON.stringify(actionPlanForm) });
+                    setActionModal(null);
+                    loadPlans();
+                  } else if (actionModal.type === 'edit_plan') {
+                    await apiCall(`/admin/plans/${actionPlanForm.id}`, { method: 'PUT', body: JSON.stringify(actionPlanForm) });
+                    setActionModal(null);
+                    loadPlans();
+                  } else if (actionModal.type === 'create_announcement') {
+                    await apiCall('/admin/announcements', { method: 'POST', body: JSON.stringify(actionAnnouncementForm) });
+                    setActionModal(null);
+                    loadAnnouncements();
+                  }
+                }}
+                className="px-5 py-2 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl text-xs shadow"
+              >
+                Confirm & Audit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PASSWORD CHANGE MODAL */}
+      {showPasswordChangeModal && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-sageBorder">
+            <h3 className="text-lg font-black text-darkForest">Update Admin Password</h3>
+            <p className="text-xs text-mutedText">Please set a secure permanent password for your admin account.</p>
+
+            <form onSubmit={handleChangePassword} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold uppercase text-mutedText mb-1">Current Password</label>
+                <input
+                  type="password"
+                  required
+                  value={currPassword}
+                  onChange={(e) => setCurrPassword(e.target.value)}
+                  className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-mutedText mb-1">New Password (Min 8 Chars)</label>
+                <input
+                  type="password"
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
+                />
+              </div>
+
+              <div className="flex justify-end space-x-3 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPasswordChangeModal(false)}
+                  className="px-4 py-2 bg-stone-100 text-stone-700 font-bold rounded-xl text-xs"
+                >
+                  Later
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl text-xs shadow"
+                >
+                  Save New Password
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);

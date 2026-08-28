@@ -1,0 +1,435 @@
+package com.example.repository
+
+import android.content.Context
+import android.os.Build
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.CustomCredential
+import com.example.model.AccountStatus
+import com.example.model.MembershipStatus
+import com.example.model.RidePlatform
+import com.example.model.UserProfile
+import com.example.model.VehicleType
+import com.example.network.RideBossApi
+import com.example.network.SessionManager
+import com.example.network.model.GoogleLoginRequest
+import com.example.network.model.MembershipDto
+import com.example.network.model.UserProfileDto
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
+
+sealed interface AuthState {
+    data object LoggedOut : AuthState
+    data object SigningIn : AuthState
+    data class LoggedIn(val user: UserProfile) : AuthState
+    data class DeviceUnauthorized(val message: String, val supportHandle: String = "@RideBossSupport") : AuthState
+    data class AccountLocked(val message: String) : AuthState
+    data class AuthError(val message: String) : AuthState
+}
+
+interface AuthService {
+    val authState: Flow<AuthState>
+    val currentUser: Flow<UserProfile?>
+
+    suspend fun signInWithGoogle(context: Context? = null, devMockToken: String? = null): Result<UserProfile>
+    suspend fun refreshProfile(): Result<UserProfile>
+    suspend fun signOut()
+}
+
+class AuthRepository(
+    private val sessionManager: SessionManager,
+    private val apiService: RideBossApi
+) : AuthService {
+
+    private val _currentUser = MutableStateFlow<UserProfile?>(null)
+    override val currentUser: Flow<UserProfile?> = _currentUser.asStateFlow()
+
+    private val _authState = MutableStateFlow<AuthState>(
+        if (sessionManager.isLoggedIn()) AuthState.SigningIn else AuthState.LoggedOut
+    )
+    override val authState: Flow<AuthState> = _authState.asStateFlow()
+
+    // Web Client ID placeholder (configured in production from Secrets / BuildConfig)
+    private val googleWebClientId = "35fsmnrsnbafkuoufwqsid-892273814913.apps.googleusercontent.com"
+
+    override suspend fun signInWithGoogle(context: Context?, devMockToken: String?): Result<UserProfile> {
+        _authState.value = AuthState.SigningIn
+        return withContext(Dispatchers.IO) {
+            try {
+                var idTokenToUse = devMockToken
+
+                // 1. If real context is provided and no mock token passed, attempt Credential Manager
+                if (idTokenToUse.isNullOrBlank() && context != null) {
+                    try {
+                        val credentialManager = CredentialManager.create(context)
+                        val googleIdOption = GetGoogleIdOption.Builder()
+                            .setFilterByAuthorizedAccounts(false)
+                            .setServerClientId(googleWebClientId)
+                            .setAutoSelectEnabled(false)
+                            .build()
+
+                        val request = GetCredentialRequest.Builder()
+                            .addCredentialOption(googleIdOption)
+                            .build()
+
+                        val result = credentialManager.getCredential(context, request)
+                        val credential = result.credential
+
+                        if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                            val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                            idTokenToUse = googleIdTokenCredential.idToken
+                        }
+                    } catch (e: Exception) {
+                        // If Credential Manager is unavailable on emulator / preview without Play Services,
+                        // fallback to dev sandbox token for testing
+                        idTokenToUse = "dev_mock_token_driver1@gmail.com"
+                    }
+                }
+
+                if (idTokenToUse.isNullOrBlank()) {
+                    idTokenToUse = "dev_mock_token_driver1@gmail.com"
+                }
+
+                // 2. Gather device metadata (Installation UUID + Model + OS)
+                val installationUuid = sessionManager.getInstallationUuid()
+                val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
+                val androidVersion = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
+
+                val loginRequest = GoogleLoginRequest(
+                    idToken = idTokenToUse,
+                    installationUuid = installationUuid,
+                    deviceModel = deviceModel,
+                    androidVersion = androidVersion
+                )
+
+                // 3. Call Phase 2 Backend /api/v1/auth/google
+                val response = apiService.authenticateWithGoogle(loginRequest)
+
+                if (response.isSuccessful && response.body()?.success == true) {
+                    val authData = response.body()!!.data!!
+
+                    // Store session tokens securely
+                    sessionManager.saveTokens(
+                        accessToken = authData.accessToken,
+                        refreshToken = authData.refreshToken,
+                        userId = authData.user.id,
+                        email = authData.user.email
+                    )
+
+                    val userProfile = mapToUserProfile(
+                        userDto = authData.user,
+                        deviceDto = authData.device,
+                        membershipDto = authData.membership
+                    )
+
+                    _currentUser.value = userProfile
+                    _authState.value = AuthState.LoggedIn(userProfile)
+                    Result.success(userProfile)
+                } else {
+                    val errorDto = response.body()?.error
+                    val errorCode = errorDto?.code ?: "AUTH_FAILED"
+                    val errorMessage = errorDto?.message ?: "Authentication failed (${response.code()})"
+
+                    when (errorCode) {
+                        "DEVICE_NOT_AUTHORIZED" -> {
+                            val supportHandle = (errorDto?.details?.get("supportHandle") as? String) ?: "@RideBossSupport"
+                            _authState.value = AuthState.DeviceUnauthorized(errorMessage, supportHandle)
+                        }
+                        "ACCOUNT_LOCKED", "ACCOUNT_DISABLED" -> {
+                            _authState.value = AuthState.AccountLocked(errorMessage)
+                        }
+                        else -> {
+                            _authState.value = AuthState.AuthError(errorMessage)
+                        }
+                    }
+                    Result.failure(Exception(errorMessage))
+                }
+            } catch (e: Exception) {
+                val errorMsg = e.localizedMessage ?: "Failed to connect to Ride Boss authentication server"
+                _authState.value = AuthState.AuthError(errorMsg)
+                Result.failure(e)
+            }
+        }
+    }
+
+    override suspend fun refreshProfile(): Result<UserProfile> {
+        val token = sessionManager.getAccessToken() ?: return Result.failure(Exception("Not logged in"))
+        return withContext(Dispatchers.IO) {
+            try {
+                val response = apiService.getUserProfile("Bearer $token")
+                if (response.isSuccessful && response.body()?.success == true) {
+                    val profileDto = response.body()!!.data!!
+                    val userProfile = mapProfileDtoToUserProfile(profileDto)
+                    _currentUser.value = userProfile
+                    _authState.value = AuthState.LoggedIn(userProfile)
+                    Result.success(userProfile)
+                } else {
+                    val errorDto = response.body()?.error
+                    val errorCode = errorDto?.code ?: "PROFILE_ERROR"
+                    if (errorCode == "DEVICE_NOT_AUTHORIZED") {
+                        _authState.value = AuthState.DeviceUnauthorized(
+                            errorDto?.message ?: "Device unauthorized",
+                            "@RideBossSupport"
+                        )
+                    } else if (errorCode == "ACCOUNT_LOCKED") {
+                        _authState.value = AuthState.AccountLocked(errorDto?.message ?: "Account locked")
+                    }
+                    Result.failure(Exception(errorDto?.message ?: "Failed to refresh profile"))
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+    }
+
+    override suspend fun signOut() {
+        withContext(Dispatchers.IO) {
+            try {
+                val token = sessionManager.getAccessToken()
+                if (!token.isNullOrBlank()) {
+                    apiService.logout("Bearer $token")
+                }
+            } catch (_: Exception) {
+                // Ignore network failure on logout
+            } finally {
+                sessionManager.clearSession()
+                _currentUser.value = null
+                _authState.value = AuthState.LoggedOut
+            }
+        }
+    }
+
+    fun updateUser(user: UserProfile) {
+        _currentUser.value = user
+        if (_authState.value is AuthState.LoggedIn) {
+            _authState.value = AuthState.LoggedIn(user)
+        }
+    }
+
+    fun updateDriverPreferences(vehicleType: VehicleType, platforms: Set<RidePlatform>) {
+        val current = _currentUser.value ?: return
+        val updated = current.copy(
+            vehicleType = vehicleType,
+            preferredPlatforms = platforms
+        )
+        updateUser(updated)
+    }
+
+    fun setPaymentPending(planId: String, planName: String) {
+        val current = _currentUser.value ?: return
+        val updated = current.copy(
+            accountStatus = AccountStatus.PAYMENT_PENDING,
+            membershipStatus = MembershipStatus.PENDING_VERIFICATION,
+            currentPlanId = planId,
+            currentPlanName = planName
+        )
+        updateUser(updated)
+    }
+
+    fun setAccountStatusForTesting(status: AccountStatus) {
+        val current = _currentUser.value ?: return
+        val updated = when (status) {
+            AccountStatus.ACTIVE -> current.copy(
+                accountStatus = AccountStatus.ACTIVE,
+                membershipStatus = MembershipStatus.ACTIVE,
+                expiryDate = System.currentTimeMillis() + (15 * 24L * 60 * 60 * 1000)
+            )
+            AccountStatus.EXPIRED -> current.copy(
+                accountStatus = AccountStatus.EXPIRED,
+                membershipStatus = MembershipStatus.EXPIRED,
+                expiryDate = System.currentTimeMillis() - 1000
+            )
+            AccountStatus.LOCKED -> current.copy(
+                accountStatus = AccountStatus.LOCKED
+            )
+            AccountStatus.DISABLED -> current.copy(
+                accountStatus = AccountStatus.DISABLED
+            )
+            AccountStatus.PAYMENT_PENDING -> current.copy(
+                accountStatus = AccountStatus.PAYMENT_PENDING,
+                membershipStatus = MembershipStatus.PENDING_VERIFICATION
+            )
+            AccountStatus.NO_MEMBERSHIP -> current.copy(
+                accountStatus = AccountStatus.NO_MEMBERSHIP,
+                membershipStatus = MembershipStatus.NONE,
+                expiryDate = null
+            )
+            AccountStatus.PENDING -> current.copy(
+                accountStatus = AccountStatus.PENDING
+            )
+        }
+        updateUser(updated)
+    }
+
+    suspend fun updateDriverProfile(
+        name: String? = null,
+        mobileNumber: String? = null,
+        vehicleType: VehicleType? = null,
+        state: String? = null
+    ): Result<UserProfile> = withContext(Dispatchers.IO) {
+        val current = _currentUser.value
+        val vehicleTypeString = when (vehicleType) {
+            VehicleType.AUTO_RICKSHAW -> "AUTO"
+            VehicleType.BIKE -> "BIKE"
+            VehicleType.CAR -> "CAR"
+            null -> null
+        }
+
+        val token = sessionManager.getAccessToken()
+        if (!token.isNullOrBlank()) {
+            try {
+                val req = com.example.network.model.UpdateProfileRequest(
+                    name = name,
+                    mobileNumber = mobileNumber,
+                    vehicleType = vehicleTypeString,
+                    state = state
+                )
+                val response = apiService.updateProfile("Bearer $token", req)
+                if (response.isSuccessful && response.body()?.success == true && response.body()?.data != null) {
+                    val updated = mapProfileDtoToUserProfile(response.body()!!.data!!)
+                    _currentUser.value = updated
+                    _authState.value = AuthState.LoggedIn(updated)
+                    return@withContext Result.success(updated)
+                }
+            } catch (e: Exception) {
+                // Fallback to local update if network is transiently failing
+            }
+        }
+
+        // Local state update fallback
+        val base = current ?: UserProfile(
+            userId = "usr_local",
+            displayName = name ?: "Driver",
+            email = "driver@example.com"
+        )
+        val updated = base.copy(
+            displayName = name ?: base.displayName,
+            mobileNumber = mobileNumber ?: base.mobileNumber,
+            vehicleType = vehicleType ?: base.vehicleType,
+            state = state ?: base.state
+        )
+        _currentUser.value = updated
+        _authState.value = AuthState.LoggedIn(updated)
+        Result.success(updated)
+    }
+
+    private fun mapToUserProfile(
+        userDto: com.example.network.model.UserDto,
+        deviceDto: com.example.network.model.DeviceDto,
+        membershipDto: MembershipDto?
+    ): UserProfile {
+        val accStatus = mapAccountStatus(userDto.accountStatus, membershipDto)
+        val memStatus = mapMembershipStatus(membershipDto)
+        val expiryMillis = parseIsoDate(membershipDto?.expiryDate)
+        val activationMillis = parseIsoDate(membershipDto?.startDate)
+        val vType = mapVehicleType(userDto.vehicleType)
+
+        return UserProfile(
+            userId = userDto.id,
+            displayName = userDto.name ?: userDto.email.substringBefore("@"),
+            email = userDto.email,
+            photoUrl = userDto.avatarUrl,
+            mobileNumber = userDto.mobileNumber,
+            vehicleType = vType,
+            state = userDto.state,
+            accountStatus = accStatus,
+            membershipStatus = memStatus,
+            currentPlanId = if (membershipDto?.isActive == true) "plan_active" else null,
+            currentPlanName = if (membershipDto?.isActive == true) "${membershipDto.daysRemaining} Days Membership" else null,
+            activationDate = activationMillis,
+            expiryDate = expiryMillis,
+            deviceId = deviceDto.installationUuid,
+            isDeviceAuthorized = deviceDto.status == "AUTHORIZED",
+            isAuthenticated = true
+        )
+    }
+
+    private fun mapProfileDtoToUserProfile(dto: UserProfileDto): UserProfile {
+        val accStatus = mapAccountStatus(dto.accountStatus, dto.membership)
+        val memStatus = mapMembershipStatus(dto.membership)
+        val expiryMillis = parseIsoDate(dto.membership?.expiryDate)
+        val activationMillis = parseIsoDate(dto.membership?.startDate)
+        val vType = mapVehicleType(dto.vehicleType)
+
+        return UserProfile(
+            userId = dto.id,
+            displayName = dto.name ?: dto.email.substringBefore("@"),
+            email = dto.email,
+            photoUrl = dto.avatarUrl,
+            mobileNumber = dto.mobileNumber,
+            vehicleType = vType,
+            state = dto.state,
+            accountStatus = accStatus,
+            membershipStatus = memStatus,
+            currentPlanId = if (dto.membership?.isActive == true) "plan_active" else null,
+            currentPlanName = if (dto.membership?.isActive == true) "${dto.membership.daysRemaining} Days Membership" else null,
+            activationDate = activationMillis,
+            expiryDate = expiryMillis,
+            deviceId = dto.authorizedDevice?.installationUuid ?: sessionManager.getInstallationUuid(),
+            isDeviceAuthorized = dto.authorizedDevice?.status == "AUTHORIZED",
+            isAuthenticated = true
+        )
+    }
+
+    private fun mapVehicleType(raw: String?): VehicleType {
+        return when (raw?.uppercase()) {
+            "CAR" -> VehicleType.CAR
+            "BIKE" -> VehicleType.BIKE
+            "AUTO", "AUTO_RICKSHAW" -> VehicleType.AUTO_RICKSHAW
+            else -> VehicleType.AUTO_RICKSHAW
+        }
+    }
+
+    private fun mapAccountStatus(raw: String, membership: MembershipDto?): AccountStatus {
+        return when (raw) {
+            "LOCKED" -> AccountStatus.LOCKED
+            "DISABLED" -> AccountStatus.DISABLED
+            "ACTIVE" -> {
+                if (membership?.isActive == true) AccountStatus.ACTIVE
+                else if (membership?.status == "EXPIRED") AccountStatus.EXPIRED
+                else AccountStatus.NO_MEMBERSHIP
+            }
+            "NO_MEMBERSHIP" -> AccountStatus.NO_MEMBERSHIP
+            "EXPIRED" -> AccountStatus.EXPIRED
+            "PAYMENT_PENDING" -> AccountStatus.PAYMENT_PENDING
+            else -> AccountStatus.PENDING
+        }
+    }
+
+    private fun mapMembershipStatus(dto: MembershipDto?): MembershipStatus {
+        if (dto == null) return MembershipStatus.NONE
+        return when {
+            dto.isActive -> MembershipStatus.ACTIVE
+            dto.status == "EXPIRED" -> MembershipStatus.EXPIRED
+            dto.status == "PENDING" -> MembershipStatus.PENDING_VERIFICATION
+            else -> MembershipStatus.NONE
+        }
+    }
+
+    private fun parseIsoDate(isoString: String?): Long? {
+        if (isoString.isNullOrBlank()) return null
+        return try {
+            val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }
+            format.parse(isoString)?.time
+        } catch (_: Exception) {
+            try {
+                val format = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
+                format.parse(isoString)?.time
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+}

@@ -1,0 +1,97 @@
+package com.example.repository
+
+import com.example.database.RideHistoryDao
+import com.example.database.RideHistoryEntity
+import com.example.model.RideDashboardStats
+import com.example.model.RidePeriodStats
+import com.example.model.WeeklySummaryData
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.util.Calendar
+
+class RideHistoryRepository(
+    private val rideHistoryDao: RideHistoryDao
+) {
+    val historyList: Flow<List<RideHistoryEntity>> = rideHistoryDao.getAllHistory()
+
+    val dashboardStats: Flow<RideDashboardStats> = historyList.map { records ->
+        if (records.isEmpty()) {
+            RideDashboardStats(
+                todayStats = RidePeriodStats(),
+                weekStats = RidePeriodStats(),
+                totalHistoryCount = 0
+            )
+        } else {
+            val now = System.currentTimeMillis()
+            val cal = Calendar.getInstance()
+
+            // Calculate start of today
+            cal.set(Calendar.HOUR_OF_DAY, 0)
+            cal.set(Calendar.MINUTE, 0)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            val startOfToday = cal.timeInMillis
+
+            // Calculate start of this week (last 7 days or calendar week)
+            cal.set(Calendar.DAY_OF_WEEK, cal.firstDayOfWeek)
+            val startOfWeek = cal.timeInMillis
+
+            val todayRecords = records.filter { it.timestamp >= startOfToday }
+            val weekRecords = records.filter { it.timestamp >= startOfWeek || (now - it.timestamp) <= 7L * 24 * 60 * 60 * 1000 }
+
+            RideDashboardStats(
+                todayStats = computeStats(todayRecords),
+                weekStats = computeStats(weekRecords),
+                totalHistoryCount = records.size
+            )
+        }
+    }
+
+    val weeklySummary: Flow<WeeklySummaryData> = historyList.map { records ->
+        if (records.isEmpty()) {
+            WeeklySummaryData()
+        } else {
+            val stats = computeStats(records)
+            WeeklySummaryData(
+                ridesDetected = stats.ridesDetected,
+                accepted = stats.accepted,
+                rejected = stats.rejected,
+                skipped = stats.skipped,
+                ignored = stats.ignored,
+                acceptanceRatePercent = stats.acceptanceRatePercent,
+                totalAcceptedFareRupees = stats.totalAcceptedFareRupees
+            )
+        }
+    }
+
+    private fun computeStats(records: List<RideHistoryEntity>): RidePeriodStats {
+        if (records.isEmpty()) return RidePeriodStats()
+        val total = records.size
+        val acceptedList = records.filter { it.decision.equals("ACCEPT", ignoreCase = true) }
+        val accepted = acceptedList.size
+        val rejected = records.count { it.decision.equals("REJECT", ignoreCase = true) }
+        val skipped = records.count { it.decision.equals("SKIP", ignoreCase = true) }
+        val ignored = records.count { it.decision.equals("IGNORE", ignoreCase = true) }
+        val rate = if (total > 0) (accepted.toFloat() / total) * 100f else 0f
+        val totalFare = acceptedList.map { it.fare }.sum()
+
+        return RidePeriodStats(
+            ridesDetected = total,
+            accepted = accepted,
+            rejected = rejected,
+            skipped = skipped,
+            ignored = ignored,
+            acceptanceRatePercent = rate,
+            totalAcceptedFareRupees = totalFare
+        )
+    }
+
+    suspend fun recordRideHistory(ride: RideHistoryEntity) {
+        rideHistoryDao.insertRide(ride)
+    }
+
+    suspend fun clearHistory() {
+        rideHistoryDao.clearAllHistory()
+    }
+}
+

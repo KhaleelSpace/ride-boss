@@ -1,0 +1,991 @@
+import { prisma } from '../../db/prisma.js';
+import { CryptoUtils } from '../../utils/crypto.js';
+import { phonePeProvider } from '../payment/phonepe.provider.js';
+import { PaymentService } from '../payment/payment.service.js';
+import {
+  AdminRole,
+  AccountStatus,
+  DeviceStatus,
+  MembershipStatus,
+  GrantSource,
+  PaymentStatus,
+  ErrorCodes,
+} from '../../types/index.js';
+
+export class AdminService {
+  /**
+   * Helper to write immutable Admin Audit Log
+   */
+  static async writeAuditLog(
+    params: {
+      adminId: string;
+      action: string;
+      targetType: string;
+      targetId: string;
+      previousValue?: any;
+      newValue?: any;
+      reason?: string;
+      ipAddress?: string;
+    },
+    client: any = prisma
+  ) {
+    return client.adminAuditLog.create({
+      data: {
+        adminId: params.adminId,
+        action: params.action,
+        targetType: params.targetType,
+        targetId: params.targetId,
+        previousValue: params.previousValue ? JSON.stringify(params.previousValue) : null,
+        newValue: params.newValue ? JSON.stringify(params.newValue) : null,
+        reason: params.reason || null,
+        ipHash: CryptoUtils.hashIpAddress(params.ipAddress),
+      },
+    });
+  }
+
+  /**
+   * Admin Login
+   */
+  static async login(email: string, passwordPlain: string, ipAddress?: string) {
+    const admin = await prisma.admin.findUnique({
+      where: { email: email.toLowerCase().trim() },
+    });
+
+    if (!admin) {
+      throw { code: ErrorCodes.AUTH_REQUIRED, message: 'Invalid admin credentials' };
+    }
+
+    const isValid = await CryptoUtils.verifyPassword(passwordPlain, admin.passwordHash);
+    if (!isValid) {
+      throw { code: ErrorCodes.AUTH_REQUIRED, message: 'Invalid admin credentials' };
+    }
+
+    await this.writeAuditLog({
+      adminId: admin.id,
+      action: 'ADMIN_LOGIN',
+      targetType: 'Admin',
+      targetId: admin.id,
+      ipAddress,
+    });
+
+    return {
+      id: admin.id,
+      email: admin.email,
+      name: admin.name,
+      role: admin.role,
+      mustChangePassword: admin.mustChangePassword,
+    };
+  }
+
+  /**
+   * Admin Password Change
+   */
+  static async changePassword(adminId: string, currentPassword: string, newPassword: string) {
+    const admin = await prisma.admin.findUnique({ where: { id: adminId } });
+    if (!admin) throw { code: ErrorCodes.NOT_FOUND, message: 'Admin not found' };
+
+    const isValid = await CryptoUtils.verifyPassword(currentPassword, admin.passwordHash);
+    if (!isValid) throw { code: ErrorCodes.AUTH_REQUIRED, message: 'Current password is incorrect' };
+
+    if (newPassword.length < 8) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'New password must be at least 8 characters long' };
+    }
+
+    const newHash = await CryptoUtils.hashPassword(newPassword);
+
+    await prisma.admin.update({
+      where: { id: adminId },
+      data: {
+        passwordHash: newHash,
+        mustChangePassword: false,
+      },
+    });
+
+    await this.writeAuditLog({
+      adminId,
+      action: 'CHANGE_PASSWORD',
+      targetType: 'Admin',
+      targetId: adminId,
+    });
+
+    return { success: true, message: 'Password updated successfully' };
+  }
+
+  /**
+   * Real Dashboard Metrics (Zero Mock Data)
+   */
+  static async getDashboardMetrics() {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    const [
+      totalUsers,
+      activeUsers,
+      pendingPaymentUsers,
+      expiredUsers,
+      lockedUsers,
+      activeMemberships,
+      activeDevices,
+      totalPayments,
+      successPayments,
+      pendingPayments,
+      failedPayments,
+      todayPayments,
+      appConfig,
+    ] = await Promise.all([
+      prisma.user.count(),
+      prisma.user.count({ where: { accountStatus: AccountStatus.ACTIVE } }),
+      prisma.user.count({ where: { accountStatus: AccountStatus.PENDING_PAYMENT } }),
+      prisma.user.count({ where: { accountStatus: AccountStatus.EXPIRED } }),
+      prisma.user.count({ where: { accountStatus: AccountStatus.LOCKED } }),
+      prisma.membership.count({
+        where: { status: MembershipStatus.ACTIVE, expiryDate: { gt: now } },
+      }),
+      prisma.device.count({ where: { status: DeviceStatus.AUTHORIZED } }),
+      prisma.payment.count(),
+      prisma.payment.count({ where: { status: PaymentStatus.SUCCESS } }),
+      prisma.payment.count({ where: { status: PaymentStatus.PENDING } }),
+      prisma.payment.count({ where: { status: PaymentStatus.FAILED } }),
+      prisma.payment.aggregate({
+        where: { createdAt: { gte: startOfToday }, status: PaymentStatus.SUCCESS },
+        _sum: { amountPaise: true },
+        _count: true,
+      }),
+      prisma.appConfig.findUnique({ where: { id: 'singleton_config' } }),
+    ]);
+
+    return {
+      users: {
+        total: totalUsers,
+        active: activeUsers,
+        pendingPayment: pendingPaymentUsers,
+        expired: expiredUsers,
+        locked: lockedUsers,
+      },
+      memberships: {
+        activeCount: activeMemberships,
+      },
+      devices: {
+        activeCount: activeDevices,
+      },
+      payments: {
+        totalCount: totalPayments,
+        successCount: successPayments,
+        pendingCount: pendingPayments,
+        failedCount: failedPayments,
+        todayRevenueRupees: (todayPayments._sum.amountPaise || 0) / 100,
+        todaySuccessCount: todayPayments._count,
+      },
+      system: {
+        maintenanceMode: appConfig?.maintenanceMode ?? false,
+        minAppVersion: appConfig?.minAppVersion ?? 1,
+        telegramHandle: appConfig?.telegramHandle ?? '@RideBossSupport',
+        merchantDisplayRef: appConfig?.merchantDisplayRef ?? 'kkhaleel@slc',
+        upiId: (appConfig as any)?.upiId ?? appConfig?.merchantDisplayRef ?? 'kkhaleel@slc',
+        paymentMode: (appConfig as any)?.paymentMode ?? 'UPI_MANUAL',
+      },
+    };
+  }
+
+  /**
+   * Users Management: Search & Pagination
+   */
+  static async getUsers(params: { search?: string; status?: string; page?: number; limit?: number }) {
+    const { search, status, page = 1, limit = 20 } = params;
+    const skip = (page - 1) * limit;
+
+    const where: any = {};
+    if (status && Object.values(AccountStatus).includes(status as any)) {
+      where.accountStatus = status;
+    }
+    if (search) {
+      where.OR = [
+        { name: { contains: search, mode: 'insensitive' } },
+        { email: { contains: search, mode: 'insensitive' } },
+        { mobileNumber: { contains: search } },
+        { state: { contains: search, mode: 'insensitive' } },
+        { googleSub: { contains: search } },
+      ];
+    }
+
+    const [total, users] = await Promise.all([
+      prisma.user.count({ where }),
+      prisma.user.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          devices: true,
+          membership: true,
+          _count: {
+            select: { payments: true, membershipGrants: true },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      users: users.map((u: any) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        mobileNumber: u.mobileNumber || null,
+        vehicleType: u.vehicleType || 'AUTO',
+        state: u.state || null,
+        googleSub: u.googleSub,
+        accountStatus: u.accountStatus,
+        avatarUrl: u.avatarUrl,
+        createdAt: u.createdAt,
+        lastLoginAt: u.lastLoginAt,
+        deviceCount: u.devices.length,
+        authorizedDevice: u.devices.find((d: any) => d.status === DeviceStatus.AUTHORIZED) || null,
+        membership: u.membership
+          ? {
+              status: u.membership.status,
+              startDate: u.membership.startDate,
+              expiryDate: u.membership.expiryDate,
+              isActive: u.membership.status === MembershipStatus.ACTIVE && u.membership.expiryDate > new Date(),
+            }
+          : null,
+        paymentsCount: u._count.payments,
+        grantsCount: u._count.membershipGrants,
+      })),
+    };
+  }
+
+  /**
+   * User Details
+   */
+  static async getUserDetails(userId: string) {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        devices: { orderBy: { registeredAt: 'desc' } },
+        membership: true,
+        membershipGrants: { orderBy: { createdAt: 'desc' } },
+        payments: { orderBy: { createdAt: 'desc' }, take: 10 },
+      },
+    });
+
+    if (!user) throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
+    return user;
+  }
+
+  /**
+   * Update User Account Status (Lock, Unlock, Disable, Reactivate)
+   */
+  static async updateUserStatus(params: {
+    adminId: string;
+    userId: string;
+    newStatus: AccountStatus;
+    reason: string;
+  }) {
+    const { adminId, userId, newStatus, reason } = params;
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
+
+    const previousStatus = user.accountStatus;
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: { accountStatus: newStatus },
+    });
+
+    // If locked or disabled, revoke all active sessions
+    if (newStatus === AccountStatus.LOCKED || newStatus === AccountStatus.DISABLED) {
+      await prisma.session.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+
+    await this.writeAuditLog({
+      adminId,
+      action: `USER_STATUS_CHANGE_${newStatus}`,
+      targetType: 'User',
+      targetId: userId,
+      previousValue: { accountStatus: previousStatus },
+      newValue: { accountStatus: newStatus },
+      reason,
+    });
+
+    return updated;
+  }
+
+  /**
+   * Reset User Authorized Device (Admin Device Reset)
+   */
+  static async resetUserDevice(params: {
+    adminId: string;
+    userId: string;
+    reason: string;
+  }) {
+    const { adminId, userId, reason } = params;
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      include: { devices: true },
+    });
+    if (!user) throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
+
+    // Set all user's devices to RESET
+    await prisma.device.updateMany({
+      where: { userId },
+      data: { status: DeviceStatus.RESET },
+    });
+
+    // Revoke all active sessions so user must re-register
+    await prisma.session.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+
+    await this.writeAuditLog({
+      adminId,
+      action: 'ADMIN_DEVICE_RESET',
+      targetType: 'User',
+      targetId: userId,
+      previousValue: { devicesCount: user.devices.length },
+      newValue: { status: 'RESET' },
+      reason,
+    });
+
+    return { success: true, message: 'User device bindings have been reset. Next login will bind new device.' };
+  }
+
+  /**
+   * Manual / Complimentary Membership Grant
+   */
+  static async grantMembershipOverride(params: {
+    adminId: string;
+    userId: string;
+    durationDays: number;
+    reason: string;
+    source: GrantSource;
+  }) {
+    const { adminId, userId, durationDays, reason, source } = params;
+    if (!reason || reason.trim().length < 3) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'A valid reason is required for administrative membership grants' };
+    }
+    if (durationDays < 1 || durationDays > 365) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Duration must be between 1 and 365 days' };
+    }
+
+    return await prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        include: { membership: true },
+      });
+      if (!user) throw new Error('User not found');
+
+      const now = new Date();
+      let previousExpiry: Date | null = null;
+      let newExpiry: Date;
+      let membership = user.membership;
+
+      if (!membership) {
+        newExpiry = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+        membership = await tx.membership.create({
+          data: {
+            userId,
+            status: MembershipStatus.ACTIVE,
+            startDate: now,
+            expiryDate: newExpiry,
+          },
+        });
+      } else {
+        previousExpiry = membership.expiryDate;
+        if (membership.status === MembershipStatus.ACTIVE && membership.expiryDate > now) {
+          newExpiry = new Date(membership.expiryDate.getTime() + durationDays * 24 * 60 * 60 * 1000);
+        } else {
+          newExpiry = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+        }
+
+        membership = await tx.membership.update({
+          where: { id: membership.id },
+          data: {
+            status: MembershipStatus.ACTIVE,
+            expiryDate: newExpiry,
+          },
+        });
+      }
+
+      // Create immutable MembershipGrant ledger entry
+      const grant = await tx.membershipGrant.create({
+        data: {
+          userId,
+          membershipId: membership.id,
+          source: source || GrantSource.ADMIN,
+          planNameSnapshot: `Admin Override (${durationDays} Days)`,
+          pricePaiseSnapshot: 0,
+          durationDaysSnapshot: durationDays,
+          previousExpiry,
+          newExpiry,
+          adminId,
+          reason,
+        },
+      });
+
+      // Update user account status if expired/pending
+      if (user.accountStatus === AccountStatus.EXPIRED || user.accountStatus === AccountStatus.PENDING_PAYMENT) {
+        await tx.user.update({
+          where: { id: userId },
+          data: { accountStatus: AccountStatus.ACTIVE },
+        });
+      }
+
+      await this.writeAuditLog(
+        {
+          adminId,
+          action: 'ADMIN_MEMBERSHIP_GRANT',
+          targetType: 'Membership',
+          targetId: membership.id,
+          previousValue: { previousExpiry },
+          newValue: { newExpiry, durationDays, source },
+          reason,
+        },
+        tx
+      );
+
+      return { membership, grant };
+    });
+  }
+
+  /**
+   * Plans Management (CRUD)
+   */
+  static async getPlansAdmin() {
+    return prisma.plan.findMany({
+      orderBy: { displayOrder: 'asc' },
+    });
+  }
+
+  static async createPlan(params: {
+    adminId: string;
+    name: string;
+    priceRupees: number;
+    durationDays: number;
+    displayOrder?: number;
+    isEnabled?: boolean;
+  }) {
+    const { adminId, name, priceRupees, durationDays, displayOrder = 0, isEnabled = true } = params;
+    const plan = await prisma.plan.create({
+      data: {
+        name,
+        pricePaise: Math.round(priceRupees * 100),
+        durationDays,
+        displayOrder,
+        isEnabled,
+      },
+    });
+
+    await this.writeAuditLog({
+      adminId,
+      action: 'CREATE_PLAN',
+      targetType: 'Plan',
+      targetId: plan.id,
+      newValue: plan,
+    });
+
+    return plan;
+  }
+
+  static async updatePlan(params: {
+    adminId: string;
+    planId: string;
+    name?: string;
+    priceRupees?: number;
+    durationDays?: number;
+    displayOrder?: number;
+    isEnabled?: boolean;
+    isArchived?: boolean;
+  }) {
+    const { adminId, planId, name, priceRupees, durationDays, displayOrder, isEnabled, isArchived } = params;
+    const existing = await prisma.plan.findUnique({ where: { id: planId } });
+    if (!existing) throw { code: ErrorCodes.NOT_FOUND, message: 'Plan not found' };
+
+    const updateData: any = {};
+    if (name !== undefined) updateData.name = name;
+    if (priceRupees !== undefined) updateData.pricePaise = Math.round(priceRupees * 100);
+    if (durationDays !== undefined) updateData.durationDays = durationDays;
+    if (displayOrder !== undefined) updateData.displayOrder = displayOrder;
+    if (isEnabled !== undefined) updateData.isEnabled = isEnabled;
+    if (isArchived !== undefined) updateData.isArchived = isArchived;
+
+    const updated = await prisma.plan.update({
+      where: { id: planId },
+      data: updateData,
+    });
+
+    await this.writeAuditLog({
+      adminId,
+      action: 'UPDATE_PLAN',
+      targetType: 'Plan',
+      targetId: planId,
+      previousValue: existing,
+      newValue: updated,
+    });
+
+    return updated;
+  }
+
+  /**
+   * Payments Ledger Query
+   */
+  static async getPayments(params: {
+    status?: PaymentStatus;
+    search?: string;
+    page?: number;
+    limit?: number;
+  }) {
+    const { status, search, page = 1, limit = 20 } = params;
+    const skip = (page - 1) * limit;
+
+    const where: any = {};
+    if (status) where.status = status;
+    if (search) {
+      where.OR = [
+        { orderId: { contains: search } },
+        { providerTransactionId: { contains: search } },
+        { user: { email: { contains: search, mode: 'insensitive' } } },
+      ];
+    }
+
+    const [total, payments] = await Promise.all([
+      prisma.payment.count({ where }),
+      prisma.payment.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+          plan: { select: { id: true, name: true } },
+        },
+      }),
+    ]);
+
+    return {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      payments: payments.map((p) => ({
+        id: p.id,
+        orderId: p.orderId,
+        user: p.user,
+        planName: p.planNameSnapshot,
+        amountRupees: p.amountPaise / 100,
+        amountPaise: p.amountPaise,
+        status: p.status,
+        provider: p.provider,
+        providerTransactionId: p.providerTransactionId,
+        isMembershipApplied: p.isMembershipApplied,
+        membershipAppliedAt: p.membershipAppliedAt,
+        createdAt: p.createdAt,
+        verifiedAt: p.verifiedAt,
+      })),
+    };
+  }
+
+  /**
+   * Admin Manual Payment Approval (Atomic & Idempotent with Duplicate UTR Protection)
+   */
+  static async approvePayment(params: {
+    adminId: string;
+    orderId: string;
+    utr?: string;
+    reason?: string;
+  }) {
+    const { adminId, orderId, utr, reason = 'Admin approved UPI payment' } = params;
+
+    return await prisma.$transaction(async (tx) => {
+      const payment = await tx.payment.findUnique({
+        where: { orderId },
+        include: { user: true, plan: true },
+      });
+
+      if (!payment) {
+        throw { code: ErrorCodes.NOT_FOUND, message: `Payment order not found: ${orderId}` };
+      }
+
+      if (payment.isMembershipApplied) {
+        return {
+          alreadyApplied: true,
+          paymentId: payment.id,
+          orderId: payment.orderId,
+          status: payment.status,
+        };
+      }
+
+      const cleanUtr = (utr || payment.utr || '').trim();
+
+      // Duplicate UTR protection
+      if (cleanUtr) {
+        const existingApprovedWithUtr = await tx.payment.findFirst({
+          where: {
+            utr: cleanUtr,
+            isMembershipApplied: true,
+            id: { not: payment.id },
+          },
+        });
+        if (existingApprovedWithUtr) {
+          throw {
+            code: ErrorCodes.VALIDATION_ERROR,
+            message: `Duplicate UTR detected: Transaction ID "${cleanUtr}" has already been approved for another payment.`,
+          };
+        }
+      }
+
+      const now = new Date();
+      const durationDays = payment.durationDaysSnapshot;
+
+      let membership = await tx.membership.findUnique({
+        where: { userId: payment.userId },
+      });
+
+      let previousExpiry: Date | null = null;
+      let newExpiry: Date;
+
+      if (!membership) {
+        newExpiry = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+        membership = await tx.membership.create({
+          data: {
+            userId: payment.userId,
+            status: MembershipStatus.ACTIVE,
+            startDate: now,
+            expiryDate: newExpiry,
+          },
+        });
+      } else {
+        previousExpiry = membership.expiryDate;
+        if (membership.status === MembershipStatus.ACTIVE && membership.expiryDate > now) {
+          newExpiry = new Date(membership.expiryDate.getTime() + durationDays * 24 * 60 * 60 * 1000);
+        } else {
+          newExpiry = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+        }
+
+        membership = await tx.membership.update({
+          where: { id: membership.id },
+          data: {
+            status: MembershipStatus.ACTIVE,
+            expiryDate: newExpiry,
+          },
+        });
+      }
+
+      // Create Exactly ONE MembershipGrant
+      const grant = await tx.membershipGrant.create({
+        data: {
+          userId: payment.userId,
+          membershipId: membership.id,
+          paymentId: payment.id,
+          source: GrantSource.PAYMENT,
+          planId: payment.planId,
+          planNameSnapshot: payment.planNameSnapshot,
+          pricePaiseSnapshot: payment.pricePaiseSnapshot,
+          durationDaysSnapshot: payment.durationDaysSnapshot,
+          previousExpiry,
+          newExpiry,
+          adminId,
+          reason,
+        },
+      });
+
+      const updatedPayment = await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: PaymentStatus.SUCCESS,
+          utr: cleanUtr || payment.utr,
+          providerTransactionId: cleanUtr || payment.providerTransactionId || `UPI_${orderId}`,
+          isMembershipApplied: true,
+          membershipAppliedAt: now,
+          verifiedAt: now,
+          verifiedByAdminId: adminId,
+        },
+      });
+
+      if (payment.user.accountStatus === AccountStatus.PENDING_PAYMENT || payment.user.accountStatus === AccountStatus.EXPIRED) {
+        await tx.user.update({
+          where: { id: payment.userId },
+          data: { accountStatus: AccountStatus.ACTIVE },
+        });
+      }
+
+      await this.writeAuditLog(
+        {
+          adminId,
+          action: 'ADMIN_APPROVE_PAYMENT',
+          targetType: 'Payment',
+          targetId: payment.id,
+          previousValue: { status: payment.status },
+          newValue: { status: PaymentStatus.SUCCESS, utr: cleanUtr, grantId: grant.id },
+          reason,
+        },
+        tx
+      );
+
+      return { payment: updatedPayment, membership, grant };
+    });
+  }
+
+  /**
+   * Admin Payment Rejection
+   */
+  static async rejectPayment(params: {
+    adminId: string;
+    orderId: string;
+    reason: string;
+  }) {
+    const { adminId, orderId, reason } = params;
+    if (!reason || reason.trim().length < 3) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Rejection reason is required' };
+    }
+
+    const payment = await prisma.payment.findUnique({ where: { orderId } });
+    if (!payment) {
+      throw { code: ErrorCodes.NOT_FOUND, message: 'Payment order not found' };
+    }
+
+    if (payment.isMembershipApplied) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Cannot reject an already approved payment with active membership grant' };
+    }
+
+    const updated = await prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        status: PaymentStatus.FAILED,
+        rejectionReason: reason,
+        verifiedByAdminId: adminId,
+        verifiedAt: new Date(),
+      },
+    });
+
+    await this.writeAuditLog({
+      adminId,
+      action: 'ADMIN_REJECT_PAYMENT',
+      targetType: 'Payment',
+      targetId: payment.id,
+      previousValue: { status: payment.status },
+      newValue: { status: PaymentStatus.FAILED, reason },
+      reason,
+    });
+
+    return updated;
+  }
+
+  /**
+   * Admin Re-check Payment Status via PhonePe
+   */
+  static async recheckPayment(adminId: string, orderId: string) {
+    const status = await PaymentService.getPaymentStatus(orderId);
+    await this.writeAuditLog({
+      adminId,
+      action: 'ADMIN_RECHECK_PAYMENT',
+      targetType: 'Payment',
+      targetId: orderId,
+      newValue: status,
+    });
+    return status;
+  }
+
+  /**
+   * Update Remote App Configuration
+   */
+  static async updateAppConfig(params: {
+    adminId: string;
+    telegramHandle?: string;
+    instagramHandle?: string;
+    supportEmail?: string;
+    supportMessage?: string;
+    merchantDisplayRef?: string;
+    upiId?: string;
+    paymentMode?: string;
+    paymentDisplayName?: string;
+    paymentInstructions?: string;
+    upiEnabled?: boolean;
+    maintenanceMode?: boolean;
+    maintenanceMessage?: string;
+    minAppVersion?: number;
+    forceUpdate?: boolean;
+    updateMessage?: string;
+  }) {
+    const { adminId, ...updateFields } = params;
+    // If upiId is updated, also update merchantDisplayRef for consistency
+    if (updateFields.upiId && !updateFields.merchantDisplayRef) {
+      updateFields.merchantDisplayRef = updateFields.upiId;
+    }
+    if (updateFields.merchantDisplayRef && !updateFields.upiId) {
+      updateFields.upiId = updateFields.merchantDisplayRef;
+    }
+
+    const existing = await prisma.appConfig.findUnique({ where: { id: 'singleton_config' } });
+
+    const updated = await prisma.appConfig.upsert({
+      where: { id: 'singleton_config' },
+      update: updateFields,
+      create: {
+        id: 'singleton_config',
+        ...updateFields,
+      },
+    });
+
+    await this.writeAuditLog({
+      adminId,
+      action: 'UPDATE_APP_CONFIG',
+      targetType: 'AppConfig',
+      targetId: 'singleton_config',
+      previousValue: existing,
+      newValue: updated,
+    });
+
+    return updated;
+  }
+
+  /**
+   * Feature Flags Management
+   */
+  static async getFeatureFlags() {
+    return prisma.featureFlag.findMany({ orderBy: { key: 'asc' } });
+  }
+
+  static async toggleFeatureFlag(adminId: string, key: string, isEnabled: boolean) {
+    const existing = await prisma.featureFlag.findUnique({ where: { key } });
+    const updated = await prisma.featureFlag.update({
+      where: { key },
+      data: { isEnabled },
+    });
+
+    await this.writeAuditLog({
+      adminId,
+      action: 'TOGGLE_FEATURE_FLAG',
+      targetType: 'FeatureFlag',
+      targetId: key,
+      previousValue: existing,
+      newValue: updated,
+    });
+
+    return updated;
+  }
+
+  /**
+   * Announcements Management
+   */
+  static async getAnnouncements() {
+    return prisma.announcement.findMany({ orderBy: { createdAt: 'desc' } });
+  }
+
+  static async createAnnouncement(params: {
+    adminId: string;
+    title: string;
+    message: string;
+    startDate: Date;
+    endDate: Date;
+    isEnabled?: boolean;
+    actionText?: string;
+    actionUrl?: string;
+  }) {
+    const { adminId, ...data } = params;
+    const announcement = await prisma.announcement.create({ data });
+
+    await this.writeAuditLog({
+      adminId,
+      action: 'CREATE_ANNOUNCEMENT',
+      targetType: 'Announcement',
+      targetId: announcement.id,
+      newValue: announcement,
+    });
+
+    return announcement;
+  }
+
+  static async updateAnnouncement(params: {
+    adminId: string;
+    id: string;
+    title?: string;
+    message?: string;
+    startDate?: Date;
+    endDate?: Date;
+    isEnabled?: boolean;
+    actionText?: string;
+    actionUrl?: string;
+  }) {
+    const { adminId, id, ...updateData } = params;
+    const existing = await prisma.announcement.findUnique({ where: { id } });
+    if (!existing) throw { code: ErrorCodes.NOT_FOUND, message: 'Announcement not found' };
+
+    const updated = await prisma.announcement.update({
+      where: { id },
+      data: updateData,
+    });
+
+    await this.writeAuditLog({
+      adminId,
+      action: 'UPDATE_ANNOUNCEMENT',
+      targetType: 'Announcement',
+      targetId: id,
+      previousValue: existing,
+      newValue: updated,
+    });
+
+    return updated;
+  }
+
+  static async deleteAnnouncement(adminId: string, id: string) {
+    const existing = await prisma.announcement.findUnique({ where: { id } });
+    if (!existing) throw { code: ErrorCodes.NOT_FOUND, message: 'Announcement not found' };
+
+    await prisma.announcement.delete({ where: { id } });
+
+    await this.writeAuditLog({
+      adminId,
+      action: 'DELETE_ANNOUNCEMENT',
+      targetType: 'Announcement',
+      targetId: id,
+      previousValue: existing,
+    });
+
+    return { success: true };
+  }
+
+  /**
+   * Immutable Audit Logs
+   */
+  static async getAuditLogs(params: {
+    page?: number;
+    limit?: number;
+    action?: string;
+    targetType?: string;
+  }) {
+    const { page = 1, limit = 50, action, targetType } = params;
+    const skip = (page - 1) * limit;
+
+    const where: any = {};
+    if (action) where.action = { contains: action };
+    if (targetType) where.targetType = targetType;
+
+    const [total, logs] = await Promise.all([
+      prisma.adminAuditLog.count({ where }),
+      prisma.adminAuditLog.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { timestamp: 'desc' },
+        include: {
+          admin: { select: { id: true, email: true, name: true, role: true } },
+        },
+      }),
+    ]);
+
+    return {
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+      logs,
+    };
+  }
+}

@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Ride Boss</string>
+    <string name="app_subtitle">Smart Ride Preferences. Your Rules.</string>
+    <string name="accessibility_service_description">Ride Boss accessibility assistant analyzes incoming ride offers to match your custom fare, distance, and area preferences.</string>
+</resources>

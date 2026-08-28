@@ -1,0 +1,56 @@
+package com.example.rules
+
+import com.example.model.AccountStatus
+import com.example.model.MembershipStatus
+import com.example.model.UserProfile
+
+object AccessManager {
+
+    /**
+     * Centralized Single Source of Truth for Premium Feature Access.
+     * Premium ride processing, active dashboard controls, and automated filter rules
+     * are strictly locked unless all required conditions evaluate to true.
+     */
+    fun isPremiumAccessAllowed(user: UserProfile): Boolean {
+        val now = System.currentTimeMillis()
+        val isExpiryValid = user.expiryDate != null && user.expiryDate > now
+
+        return user.isAuthenticated &&
+                user.accountStatus == AccountStatus.ACTIVE &&
+                user.membershipStatus == MembershipStatus.ACTIVE &&
+                isExpiryValid &&
+                user.isDeviceAuthorized
+    }
+
+    fun isAccountLocked(user: UserProfile): Boolean {
+        return user.accountStatus == AccountStatus.LOCKED
+    }
+
+    fun isAccountDisabled(user: UserProfile): Boolean {
+        return user.accountStatus == AccountStatus.DISABLED
+    }
+
+    fun isMembershipExpired(user: UserProfile): Boolean {
+        val now = System.currentTimeMillis()
+        return user.membershipStatus == MembershipStatus.EXPIRED ||
+                (user.expiryDate != null && user.expiryDate <= now && user.membershipStatus != MembershipStatus.NONE)
+    }
+
+    fun isPaymentPending(user: UserProfile): Boolean {
+        return user.accountStatus == AccountStatus.PAYMENT_PENDING ||
+                user.membershipStatus == MembershipStatus.PENDING_VERIFICATION
+    }
+
+    fun getAccessDenialReason(user: UserProfile): String {
+        return when {
+            !user.isAuthenticated -> "Sign in with Google to continue."
+            user.accountStatus == AccountStatus.LOCKED -> "Your account is locked by administrator. Contact Ride Boss support."
+            user.accountStatus == AccountStatus.DISABLED -> "Your account has been disabled. Contact Ride Boss support."
+            !user.isDeviceAuthorized -> "Device authorization error. One Google account is tied to one authorized device."
+            isMembershipExpired(user) -> "Your membership has expired. Renew your plan to continue."
+            isPaymentPending(user) -> "Your payment is currently being verified. Membership will activate upon confirmation."
+            user.membershipStatus != MembershipStatus.ACTIVE -> "Active membership required to start Ride Boss."
+            else -> "Access restricted."
+        }
+    }
+}

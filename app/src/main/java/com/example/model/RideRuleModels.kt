@@ -1,0 +1,57 @@
+package com.example.model
+
+enum class RuleDecision(val displayName: String) {
+    ACCEPT("Accept"),
+    REJECT("Reject"),
+    SKIP("Skip"),
+    IGNORE("Ignore")
+}
+
+data class RideRuleInput(
+    val platform: RidePlatform,
+    val fareInRupees: Float,
+    val pickupDistanceKm: Float,
+    val pickupArea: String,
+    val dropDistanceKm: Float,
+    val dropArea: String,
+    val bookingId: String? = null,
+    val detectedTimestamp: Long = System.currentTimeMillis()
+)
+
+data class RideRuleResult(
+    val decision: RuleDecision,
+    val reason: String,
+    val appliedRule: String,
+    val processingTimeMs: Long = 0L,
+    val matchedArea: String? = null
+)
+
+data class RidePeriodStats(
+    val ridesDetected: Int = 0,
+    val accepted: Int = 0,
+    val rejected: Int = 0,
+    val skipped: Int = 0,
+    val ignored: Int = 0,
+    val acceptanceRatePercent: Float = 0f,
+    val totalAcceptedFareRupees: Float = 0f
+) {
+    val hasData: Boolean
+        get() = ridesDetected > 0
+}
+
+data class WeeklySummaryData(
+    val ridesDetected: Int = 0,
+    val accepted: Int = 0,
+    val rejected: Int = 0,
+    val skipped: Int = 0,
+    val ignored: Int = 0,
+    val acceptanceRatePercent: Float = 0f,
+    val totalAcceptedFareRupees: Float = 0f
+)
+
+data class RideDashboardStats(
+    val todayStats: RidePeriodStats = RidePeriodStats(),
+    val weekStats: RidePeriodStats = RidePeriodStats(),
+    val totalHistoryCount: Int = 0
+)
+

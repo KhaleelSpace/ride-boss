@@ -1,0 +1,380 @@
+package com.example.ui.navigation
+
+import android.widget.Toast
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.example.model.PaymentState
+import com.example.repository.AuthState
+import com.example.ui.screens.account.AccountScreen
+import com.example.ui.screens.contact.ContactScreen
+import com.example.ui.screens.main.MainScreen
+import com.example.ui.screens.membership.MembershipScreen
+import com.example.ui.screens.nativeinfo.NativeArchitectureScreen
+import com.example.ui.screens.payment.PaymentFailedScreen
+import com.example.ui.screens.payment.PaymentHistoryScreen
+import com.example.ui.screens.payment.PaymentPendingScreen
+import com.example.ui.screens.payment.PaymentProcessingScreen
+import com.example.ui.screens.payment.PaymentScreen
+import com.example.ui.screens.payment.PaymentSuccessScreen
+import com.example.ui.screens.settings.SettingsScreen
+import com.example.ui.screens.splash.SplashScreen
+import com.example.ui.screens.tutorial.TutorialScreen
+import com.example.ui.screens.welcome.WelcomeScreen
+import com.example.viewmodel.AreasViewModel
+import com.example.viewmodel.FiltersViewModel
+import com.example.viewmodel.HistoryViewModel
+import com.example.viewmodel.RideBossViewModel
+import kotlinx.coroutines.flow.collectLatest
+
+@Composable
+fun RideBossNavGraph(
+    appViewModel: RideBossViewModel,
+    filtersViewModel: FiltersViewModel,
+    areasViewModel: AreasViewModel,
+    historyViewModel: HistoryViewModel,
+    modifier: Modifier = Modifier,
+    navController: NavHostController = rememberNavController()
+) {
+    val context = LocalContext.current
+    val authState by appViewModel.authState.collectAsState()
+    val user by appViewModel.currentUser.collectAsState()
+    val plans by appViewModel.membershipPlans.collectAsState()
+    val selectedPlan by appViewModel.selectedPlanForPayment.collectAsState()
+    val paymentState by appViewModel.paymentState.collectAsState()
+    val currentTransaction by appViewModel.currentTransaction.collectAsState()
+    val paymentHistory by appViewModel.paymentHistory.collectAsState()
+
+    // Global Toast listener
+    LaunchedEffect(Unit) {
+        appViewModel.uiToastEvent.collectLatest { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+    LaunchedEffect(Unit) {
+        filtersViewModel.uiToastEvent.collectLatest { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+    LaunchedEffect(Unit) {
+        areasViewModel.uiToastEvent.collectLatest { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Payment state watcher to navigate between payment sub-screens
+    LaunchedEffect(paymentState) {
+        when (paymentState) {
+            PaymentState.PAYMENT_PROCESSING -> navController.navigate(Screen.PaymentProcessing.route) { launchSingleTop = true }
+            PaymentState.PAYMENT_SUCCESSFUL -> navController.navigate(Screen.PaymentSuccess.route) { launchSingleTop = true }
+            PaymentState.PAYMENT_PENDING -> navController.navigate(Screen.PaymentPending.route) { launchSingleTop = true }
+            PaymentState.PAYMENT_FAILED -> navController.navigate(Screen.PaymentFailed.route) { launchSingleTop = true }
+            else -> {}
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = Screen.Splash.route,
+        modifier = modifier
+    ) {
+        // Splash Screen
+        composable(Screen.Splash.route) {
+            SplashScreen(
+                onSplashFinished = {
+                    if (authState is AuthState.LoggedIn) {
+                        navController.navigate(Screen.Main.route) {
+                            popUpTo(Screen.Splash.route) { inclusive = true }
+                        }
+                    } else {
+                        navController.navigate(Screen.Welcome.route) {
+                            popUpTo(Screen.Splash.route) { inclusive = true }
+                        }
+                    }
+                }
+            )
+        }
+
+        // Welcome Screen (Public)
+        composable(Screen.Welcome.route) {
+            WelcomeScreen(
+                plans = plans,
+                onContinueWithGoogle = {
+                    appViewModel.signInWithGoogle(context = context, onSuccess = {
+                        navController.navigate(Screen.Main.route) {
+                            popUpTo(Screen.Welcome.route) { inclusive = true }
+                        }
+                    })
+                },
+                onSelectPlanBeforeLogin = { plan ->
+                    appViewModel.selectPlanForPayment(plan)
+                },
+                onContactClick = {
+                    navController.navigate(Screen.Contact.route)
+                }
+            )
+        }
+
+        // Main Dashboard Screen
+        composable(Screen.Main.route) {
+            MainScreen(
+                appViewModel = appViewModel,
+                filtersViewModel = filtersViewModel,
+                areasViewModel = areasViewModel,
+                historyViewModel = historyViewModel,
+                onNavigateToMembership = { navController.navigate(Screen.Membership.route) },
+                onNavigateToPayment = { plan ->
+                    appViewModel.selectPlanForPayment(plan)
+                    navController.navigate(Screen.Payment.route)
+                },
+                onNavigateToPaymentHistory = { navController.navigate(Screen.PaymentHistory.route) },
+                onNavigateToAccount = { navController.navigate(Screen.Account.route) },
+                onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                onNavigateToContact = { navController.navigate(Screen.Contact.route) },
+                onNavigateToTutorial = { navController.navigate(Screen.Tutorial.route) },
+                onNavigateToNativeInfo = { navController.navigate(Screen.NativeInfo.route) }
+            )
+        }
+
+        // Membership Plans & Status Screen
+        composable(Screen.Membership.route) {
+            MembershipScreen(
+                user = user,
+                plans = plans,
+                onSelectPlan = { plan ->
+                    appViewModel.selectPlanForPayment(plan)
+                    navController.navigate(Screen.Payment.route)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // Payment Order Checkout Screen
+        composable(Screen.Payment.route) {
+            PaymentScreen(
+                plan = selectedPlan,
+                transaction = currentTransaction,
+                onEnsureOrderCreated = { plan ->
+                    appViewModel.generateNewPaymentQr(plan)
+                },
+                onSubmitUtr = { utr ->
+                    appViewModel.submitUtr(utr)
+                },
+                onGenerateNewQr = { plan ->
+                    appViewModel.generateNewPaymentQr(plan)
+                },
+                onMarkExpired = { orderId ->
+                    appViewModel.markPaymentExpired(orderId)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // Payment Processing Screen
+        composable(Screen.PaymentProcessing.route) {
+            PaymentProcessingScreen(
+                onVerifyPayment = {
+                    appViewModel.verifyCurrentPayment()
+                }
+            )
+        }
+
+        // Payment Success Screen
+        composable(Screen.PaymentSuccess.route) {
+            PaymentSuccessScreen(
+                user = user,
+                transaction = currentTransaction,
+                onContinue = {
+                    appViewModel.resetPayment()
+                    navController.navigate(Screen.Main.route) {
+                        popUpTo(Screen.Main.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        // Payment Pending Screen
+        composable(Screen.PaymentPending.route) {
+            PaymentPendingScreen(
+                onCheckStatus = {
+                    appViewModel.verifyCurrentPayment()
+                },
+                onContactSupport = {
+                    navController.navigate(Screen.Contact.route)
+                }
+            )
+        }
+
+        // Payment Failed Screen
+        composable(Screen.PaymentFailed.route) {
+            PaymentFailedScreen(
+                onTryAgain = {
+                    selectedPlan?.let { appViewModel.initiatePayment(it) }
+                },
+                onViewPlans = {
+                    appViewModel.resetPayment()
+                    navController.navigate(Screen.Membership.route) {
+                        popUpTo(Screen.Main.route)
+                    }
+                },
+                onContactSupport = {
+                    navController.navigate(Screen.Contact.route)
+                }
+            )
+        }
+
+        // Payment History Screen
+        composable(Screen.PaymentHistory.route) {
+            PaymentHistoryScreen(
+                payments = paymentHistory,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // Account Screen
+        composable(Screen.Account.route) {
+            AccountScreen(
+                user = user,
+                onSignOut = {
+                    appViewModel.signOut()
+                    navController.navigate(Screen.Welcome.route) {
+                        popUpTo(Screen.Main.route) { inclusive = true }
+                    }
+                },
+                onUpdateDriverPreferences = { vehicleType, platforms ->
+                    appViewModel.updateDriverPreferences(vehicleType, platforms)
+                },
+                onSaveProfile = { name, mobile, vehicleType, state ->
+                    appViewModel.updateDriverProfile(
+                        name = name,
+                        mobileNumber = mobile,
+                        vehicleType = vehicleType,
+                        state = state
+                    )
+                },
+                onSetAccountStateForTesting = { status ->
+                    appViewModel.setAccountStateForTesting(status)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // Settings Screen
+        composable(Screen.Settings.route) {
+            SettingsScreen(
+                onRelaunchTutorial = {
+                    navController.navigate(Screen.Tutorial.route)
+                },
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // Contact Us Screen
+        composable(Screen.Contact.route) {
+            ContactScreen(
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        // Driver Onboarding Tutorial Screen
+        composable(Screen.Tutorial.route) {
+            TutorialScreen(
+                onFinishTutorial = {
+                    appViewModel.setTutorialCompleted(true)
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        // Native Architecture Specs Screen
+        composable(Screen.NativeInfo.route) {
+            NativeArchitectureScreen(
+                onBack = { navController.popBackStack() }
+            )
+        }
+    }
+
+    // Handle Unauthorized Device State (One-device enforcement)
+    if (authState is AuthState.DeviceUnauthorized) {
+        val state = authState as AuthState.DeviceUnauthorized
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { appViewModel.signOut() },
+            title = {
+                androidx.compose.material3.Text(
+                    text = "Device Not Authorized",
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = com.example.ui.theme.CrimsonRed
+                )
+            },
+            text = {
+                androidx.compose.material3.Text(
+                    text = "${state.message}\n\nRide Boss is tied to one primary device. If you switched or reset your phone, contact support via Telegram (${state.supportHandle}) to reset your device binding.",
+                    color = com.example.ui.theme.Slate700,
+                    lineHeight = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp)
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        navController.navigate(Screen.Contact.route)
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.PrimaryForest)
+                ) {
+                    androidx.compose.material3.Text("Contact Support")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { appViewModel.signOut() }
+                ) {
+                    androidx.compose.material3.Text("Sign Out")
+                }
+            }
+        )
+    }
+
+    // Handle Account Locked / Disabled State
+    if (authState is AuthState.AccountLocked) {
+        val state = authState as AuthState.AccountLocked
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { appViewModel.signOut() },
+            title = {
+                androidx.compose.material3.Text(
+                    text = "Account Locked",
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = com.example.ui.theme.CrimsonRed
+                )
+            },
+            text = {
+                androidx.compose.material3.Text(
+                    text = state.message,
+                    color = com.example.ui.theme.Slate700
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        navController.navigate(Screen.Contact.route)
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.PrimaryForest)
+                ) {
+                    androidx.compose.material3.Text("Contact Support")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { appViewModel.signOut() }
+                ) {
+                    androidx.compose.material3.Text("Sign Out")
+                }
+            }
+        )
+    }
+}

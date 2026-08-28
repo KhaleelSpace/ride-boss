@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ride Boss — Web Admin Panel</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            warmIvory: '#FDFCF5',
+            darkForest: '#1E3A24',
+            forest: '#386B40',
+            lightSage: '#F3F4E9',
+            sageBorder: '#E2E5D5',
+            primaryText: '#191C19',
+            mutedText: '#52564C',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #FDFCF5;
+      color: #191C19;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background-color: #D1D5DB;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="bg-warmIvory text-primaryText min-h-screen">
+  <div id="root"></div>
+
+  <!-- Main React Admin App Script -->
+  <script type="text/babel" src="/admin.js"></script>
+</body>
+</html>

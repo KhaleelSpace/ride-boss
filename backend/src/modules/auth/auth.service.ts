@@ -1,0 +1,421 @@
+import { OAuth2Client } from 'google-auth-library';
+import crypto from 'crypto';
+import { prisma } from '../../db/prisma.js';
+import { config } from '../../config/env.js';
+import { CryptoUtils } from '../../utils/crypto.js';
+import { AccountStatus, DeviceStatus, ErrorCodes } from '../../types/index.js';
+
+export interface GoogleAuthInput {
+  idToken: string;
+  installationUuid: string;
+  deviceModel?: string;
+  androidVersion?: string;
+  userAgent?: string;
+  ipAddress?: string;
+}
+
+export interface AuthSessionResult {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number; // seconds
+  user: {
+    id: string;
+    googleSub: string;
+    email: string;
+    name: string;
+    avatarUrl: string | null;
+    mobileNumber: string | null;
+    vehicleType: string | null;
+    state: string | null;
+    accountStatus: AccountStatus;
+  };
+  device: {
+    id: string;
+    installationUuid: string;
+    status: DeviceStatus;
+  };
+  membership: {
+    status: string;
+    expiryDate: Date | null;
+  } | null;
+}
+
+export class AuthService {
+  private static googleClient = new OAuth2Client();
+
+  /**
+   * Verifies Google ID Token via Google Identity Services
+   */
+  static async verifyGoogleIdToken(idToken: string): Promise<{
+    sub: string;
+    email: string;
+    emailVerified: boolean;
+    name: string;
+    picture?: string;
+  }> {
+    if (!idToken) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Google ID Token is required' };
+    }
+
+    // If Google Web Client ID is configured, perform full cryptographic audience & signature verification
+    if (config.GOOGLE_WEB_CLIENT_ID) {
+      try {
+        const ticket = await this.googleClient.verifyIdToken({
+          idToken,
+          audience: [config.GOOGLE_WEB_CLIENT_ID, config.GOOGLE_ANDROID_CLIENT_ID].filter(Boolean),
+        });
+
+        const payload = ticket.getPayload();
+        if (!payload || !payload.sub || !payload.email) {
+          throw { code: ErrorCodes.INVALID_TOKEN, message: 'Invalid Google token payload' };
+        }
+
+        return {
+          sub: payload.sub,
+          email: payload.email,
+          emailVerified: payload.email_verified ?? true,
+          name: payload.name || payload.email.split('@')[0],
+          picture: payload.picture,
+        };
+      } catch (err: any) {
+        if (err.code === ErrorCodes.INVALID_TOKEN) throw err;
+        throw { code: ErrorCodes.INVALID_TOKEN, message: `Google Token Verification Failed: ${err.message || 'Signature mismatch'}` };
+      }
+    }
+
+    // Development fallback when Google Cloud Client ID is pending configuration (strictly blocked in production)
+    if (config.NODE_ENV === 'production') {
+      throw { code: ErrorCodes.INTERNAL_ERROR, message: 'GOOGLE_WEB_CLIENT_ID must be configured in production' };
+    }
+
+    // Decode JWT payload for local development / testing
+    try {
+      const parts = idToken.split('.');
+      if (parts.length === 3) {
+        const decoded = JSON.parse(Buffer.from(parts[1], 'base64').toString());
+        if (decoded.sub && decoded.email) {
+          return {
+            sub: decoded.sub,
+            email: decoded.email,
+            emailVerified: decoded.email_verified ?? true,
+            name: decoded.name || 'Ride Boss Driver',
+            picture: decoded.picture,
+          };
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    // Mock dev payload for testing sandbox token
+    const devEmail = idToken.includes('@') ? idToken.replace('dev_mock_token_', '') : `driver_${idToken.substring(0, 6)}@gmail.com`;
+    return {
+      sub: `google_sub_${devEmail}`,
+      email: devEmail,
+      emailVerified: true,
+      name: 'Ride Boss Test Driver',
+    };
+  }
+
+  /**
+   * Main Google Login flow: Google verify -> User upsert -> Single Device Enforcement -> Session creation
+   */
+  static async loginWithGoogle(
+    input: GoogleAuthInput,
+    signJwtFn: (payload: object, options?: { expiresIn?: string }) => string
+  ): Promise<AuthSessionResult> {
+    const { idToken, installationUuid, deviceModel, androidVersion, userAgent, ipAddress } = input;
+
+    if (!installationUuid) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Device Installation UUID is required' };
+    }
+
+    // 1. Verify Google token server-side
+    const googleProfile = await this.verifyGoogleIdToken(idToken);
+
+    // 2. Lookup or create User
+    let user = await prisma.user.findUnique({
+      where: { googleSub: googleProfile.sub },
+      include: {
+        devices: true,
+        membership: true,
+      },
+    });
+
+    if (!user) {
+      // Brand new user registration
+      user = await prisma.user.create({
+        data: {
+          googleSub: googleProfile.sub,
+          email: googleProfile.email,
+          emailVerified: googleProfile.emailVerified,
+          name: googleProfile.name,
+          avatarUrl: googleProfile.picture || null,
+          accountStatus: AccountStatus.PENDING_PAYMENT,
+          membership: {
+            create: {
+              status: 'EXPIRED',
+              startDate: new Date(),
+              expiryDate: new Date(),
+            },
+          },
+        },
+        include: {
+          devices: true,
+          membership: true,
+        },
+      });
+    } else {
+      // Check user account status
+      if (user.accountStatus === AccountStatus.LOCKED) {
+        throw { code: ErrorCodes.ACCOUNT_LOCKED, message: 'Your Ride Boss account is locked. Please contact support.' };
+      }
+      if (user.accountStatus === AccountStatus.DISABLED) {
+        throw { code: ErrorCodes.ACCOUNT_DISABLED, message: 'Your Ride Boss account has been disabled.' };
+      }
+
+      // Update user login metadata
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          lastLoginAt: new Date(),
+          avatarUrl: googleProfile.picture || user.avatarUrl,
+        },
+      });
+    }
+
+    // 3. One Account = One Authorized Device Rule
+    // Check if user already has an authorized device
+    const authorizedDevice = user.devices.find((d) => d.status === DeviceStatus.AUTHORIZED);
+
+    let currentDevice = user.devices.find((d) => d.installationUuid === installationUuid);
+
+    if (!authorizedDevice) {
+      // First-ever device registration for this user: automatically authorize
+      if (currentDevice) {
+        currentDevice = await prisma.device.update({
+          where: { id: currentDevice.id },
+          data: {
+            status: DeviceStatus.AUTHORIZED,
+            model: deviceModel || currentDevice.model,
+            androidVersion: androidVersion || currentDevice.androidVersion,
+            lastSeenAt: new Date(),
+          },
+        });
+      } else {
+        currentDevice = await prisma.device.create({
+          data: {
+            userId: user.id,
+            installationUuid,
+            model: deviceModel || 'Android Device',
+            androidVersion: androidVersion || 'Android 14',
+            status: DeviceStatus.AUTHORIZED,
+          },
+        });
+      }
+    } else if (authorizedDevice.installationUuid === installationUuid) {
+      // Same authorized device logging in again
+      currentDevice = await prisma.device.update({
+        where: { id: authorizedDevice.id },
+        data: {
+          model: deviceModel || authorizedDevice.model,
+          androidVersion: androidVersion || authorizedDevice.androidVersion,
+          lastSeenAt: new Date(),
+        },
+      });
+    } else {
+      // Different device while an active authorized device exists!
+      // Enforce strict rejection
+      throw {
+        code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+        message: 'This Ride Boss account is already bound to another device. Please contact support (@RideBossSupport) to perform a device reset.',
+        details: {
+          currentAuthorizedModel: authorizedDevice.model,
+          registeredAt: authorizedDevice.registeredAt,
+        },
+      };
+    }
+
+    // 4. Create secure Session with Refresh Token Rotation
+    const rawRefreshToken = CryptoUtils.generateRandomToken(48);
+    const refreshTokenHash = CryptoUtils.hashToken(rawRefreshToken);
+    const refreshTokenFamilyId = crypto.randomUUID();
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days refresh expiry
+
+    const session = await prisma.session.create({
+      data: {
+        userId: user.id,
+        deviceId: currentDevice.id,
+        refreshTokenHash,
+        refreshTokenFamilyId,
+        expiresAt,
+        userAgent: userAgent || null,
+        ipHash: CryptoUtils.hashIpAddress(ipAddress),
+      },
+    });
+
+    // 5. Sign short-lived Access Token (15 minutes)
+    const accessToken = signJwtFn(
+      {
+        sub: user.id,
+        sid: session.id,
+        deviceId: currentDevice.id,
+        type: 'access',
+      },
+      { expiresIn: '15m' }
+    );
+
+    return {
+      accessToken,
+      refreshToken: `${session.id}.${rawRefreshToken}`,
+      expiresIn: 900, // 15 mins in seconds
+      user: {
+        id: user.id,
+        googleSub: user.googleSub,
+        email: user.email,
+        name: user.name,
+        avatarUrl: user.avatarUrl,
+        mobileNumber: (user as any).mobileNumber || null,
+        vehicleType: (user as any).vehicleType || 'AUTO',
+        state: (user as any).state || null,
+        accountStatus: user.accountStatus as AccountStatus,
+      },
+      device: {
+        id: currentDevice.id,
+        installationUuid: currentDevice.installationUuid,
+        status: currentDevice.status as DeviceStatus,
+      },
+      membership: user.membership
+        ? {
+            status: user.membership.status,
+            expiryDate: user.membership.expiryDate,
+          }
+        : null,
+    };
+  }
+
+  /**
+   * Refreshes Session using Refresh Token Rotation
+   */
+  static async refreshSession(
+    refreshTokenCompound: string,
+    signJwtFn: (payload: object, options?: { expiresIn?: string }) => string
+  ): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
+    if (!refreshTokenCompound || !refreshTokenCompound.includes('.')) {
+      throw { code: ErrorCodes.INVALID_TOKEN, message: 'Invalid refresh token format' };
+    }
+
+    const [sessionId, rawToken] = refreshTokenCompound.split('.');
+    const tokenHash = CryptoUtils.hashToken(rawToken);
+
+    const session = await prisma.session.findUnique({
+      where: { id: sessionId },
+      include: {
+        user: true,
+        device: true,
+      },
+    });
+
+    if (!session || session.revokedAt || session.expiresAt < new Date()) {
+      throw { code: ErrorCodes.TOKEN_EXPIRED, message: 'Session expired or revoked. Please login again.' };
+    }
+
+    // Reuse detection: If hash doesn't match, an old token is being reused -> Revoke entire family!
+    if (session.refreshTokenHash !== tokenHash) {
+      await prisma.session.updateMany({
+        where: { refreshTokenFamilyId: session.refreshTokenFamilyId },
+        data: { revokedAt: new Date() },
+      });
+      throw {
+        code: ErrorCodes.INVALID_TOKEN,
+        message: 'Security Alert: Refresh token reuse detected. All sessions in this family have been revoked.',
+      };
+    }
+
+    // Verify user & device status
+    if (session.user.accountStatus === AccountStatus.LOCKED || session.user.accountStatus === AccountStatus.DISABLED) {
+      throw { code: ErrorCodes.ACCOUNT_LOCKED, message: 'Account is locked or disabled.' };
+    }
+    if (session.device.status !== DeviceStatus.AUTHORIZED) {
+      throw { code: ErrorCodes.DEVICE_NOT_AUTHORIZED, message: 'Device is no longer authorized.' };
+    }
+
+    // Rotate: Issue new random refresh token
+    const newRawRefreshToken = CryptoUtils.generateRandomToken(48);
+    const newRefreshTokenHash = CryptoUtils.hashToken(newRawRefreshToken);
+
+    await prisma.session.update({
+      where: { id: session.id },
+      data: {
+        refreshTokenHash: newRefreshTokenHash,
+        lastUsedAt: new Date(),
+      },
+    });
+
+    const newAccessToken = signJwtFn(
+      {
+        sub: session.userId,
+        sid: session.id,
+        deviceId: session.deviceId,
+        type: 'access',
+      },
+      { expiresIn: '15m' }
+    );
+
+    return {
+      accessToken: newAccessToken,
+      refreshToken: `${session.id}.${newRawRefreshToken}`,
+      expiresIn: 900,
+    };
+  }
+
+  /**
+   * Logs out / Revokes current session
+   */
+  static async logout(sessionId: string): Promise<void> {
+    await prisma.session.update({
+      where: { id: sessionId },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  /**
+   * Updates Driver Profile details (Name, Mobile Number, Vehicle Type, State)
+   */
+  static async updateProfile(
+    userId: string,
+    data: {
+      name?: string;
+      mobileNumber?: string;
+      vehicleType?: string;
+      state?: string;
+    }
+  ) {
+    const updateData: any = {};
+    if (data.name !== undefined && data.name.trim().length > 0) {
+      updateData.name = data.name.trim();
+    }
+    if (data.mobileNumber !== undefined) {
+      updateData.mobileNumber = data.mobileNumber ? data.mobileNumber.trim() : null;
+    }
+    if (data.vehicleType !== undefined && data.vehicleType.trim().length > 0) {
+      updateData.vehicleType = data.vehicleType.trim();
+    }
+    if (data.state !== undefined) {
+      updateData.state = data.state ? data.state.trim() : null;
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: userId },
+      data: updateData,
+      include: {
+        devices: {
+          where: { status: DeviceStatus.AUTHORIZED },
+        },
+        membership: true,
+      },
+    });
+
+    return updatedUser;
+  }
+}

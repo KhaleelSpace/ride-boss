@@ -1,0 +1,102 @@
+package com.example
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.example.model.AccountStatus
+import com.example.model.AreaAction
+import com.example.model.DistanceFilterConfig
+import com.example.model.FareFilterConfig
+import com.example.model.GoToGroup
+import com.example.model.MembershipStatus
+import com.example.model.NoGoArea
+import com.example.model.OutOfRangeAction
+import com.example.model.RideFilterConfig
+import com.example.model.RidePlatform
+import com.example.model.RideRuleInput
+import com.example.model.RuleDecision
+import com.example.model.RuleScope
+import com.example.model.UserProfile
+import com.example.model.VehicleType
+import com.example.rules.RideRuleEngine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ExampleRobolectricTest {
+
+    @Test
+    fun `read app name string from context`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appName = context.getString(R.string.app_name)
+        assertEquals("Ride Boss", appName)
+    }
+
+    @Test
+    fun `fare filter rejects rides below minimum fare threshold`() {
+        val filterConfig = RideFilterConfig(
+            fareFilterConfig = FareFilterConfig(
+                isEnabled = true,
+                minFareRupees = 150f,
+                outOfRangeAction = OutOfRangeAction.REJECT
+            )
+        )
+
+        val rideInput = RideRuleInput(
+            platform = RidePlatform.UBER,
+            fareInRupees = 120f,
+            pickupDistanceKm = 2.0f,
+            pickupArea = "Indiranagar",
+            dropDistanceKm = 8.0f,
+            dropArea = "Whitefield"
+        )
+
+        val engine = RideRuleEngine()
+        val result = engine.evaluateRide(
+            input = rideInput,
+            filterConfig = filterConfig,
+            noGoAreas = emptyList(),
+            goToGroups = emptyList()
+        )
+
+        assertEquals(RuleDecision.REJECT, result.decision)
+        assertTrue(result.reason.contains("below minimum configured fare") || result.reason.contains("below minimum"))
+    }
+
+    @Test
+    fun `no go area correctly applies reject action`() {
+        val filterConfig = RideFilterConfig()
+        val noGoAreas = listOf(
+            NoGoArea(
+                id = "1",
+                name = "Silk Board",
+                preferredAction = AreaAction.REJECT,
+                isEnabled = true
+            )
+        )
+
+        val rideInput = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 250f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "Koramangala",
+            dropDistanceKm = 5.0f,
+            dropArea = "Silk Board Junction"
+        )
+
+        val engine = RideRuleEngine()
+        val result = engine.evaluateRide(
+            input = rideInput,
+            filterConfig = filterConfig,
+            noGoAreas = noGoAreas,
+            goToGroups = emptyList()
+        )
+
+        assertEquals(RuleDecision.REJECT, result.decision)
+        assertTrue(result.reason.contains("Silk Board"))
+    }
+}

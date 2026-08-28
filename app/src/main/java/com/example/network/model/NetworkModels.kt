@@ -1,0 +1,190 @@
+package com.example.network.model
+
+import com.squareup.moshi.Json
+import com.squareup.moshi.JsonClass
+
+@JsonClass(generateAdapter = true)
+data class ApiResponse<T>(
+    @Json(name = "success") val success: Boolean,
+    @Json(name = "data") val data: T? = null,
+    @Json(name = "error") val error: ApiErrorDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class ApiErrorDto(
+    @Json(name = "code") val code: String,
+    @Json(name = "message") val message: String,
+    @Json(name = "details") val details: Map<String, Any>? = null
+)
+
+// --- App Config & Remote Configuration ---
+@JsonClass(generateAdapter = true)
+data class AppConfigDto(
+    @Json(name = "telegramHandle") val telegramHandle: String = "@RideBossSupport",
+    @Json(name = "instagramHandle") val instagramHandle: String? = "@RideBossApp",
+    @Json(name = "supportEmail") val supportEmail: String? = "support@rideboss.app",
+    @Json(name = "supportMessage") val supportMessage: String? = null,
+    @Json(name = "merchantDisplayRef") val merchantDisplayRef: String = "kkhaleel@slc",
+    @Json(name = "upiId") val upiId: String = "kkhaleel@slc",
+    @Json(name = "paymentMode") val paymentMode: String = "UPI_MANUAL",
+    @Json(name = "paymentDisplayName") val paymentDisplayName: String = "Ride Boss Membership",
+    @Json(name = "paymentInstructions") val paymentInstructions: String? = null,
+    @Json(name = "upiEnabled") val upiEnabled: Boolean = true,
+    @Json(name = "maintenance") val maintenance: MaintenanceDto = MaintenanceDto(),
+    @Json(name = "versionPolicy") val versionPolicy: VersionPolicyDto = VersionPolicyDto(),
+    @Json(name = "featureFlags") val featureFlags: Map<String, Boolean> = emptyMap()
+)
+
+@JsonClass(generateAdapter = true)
+data class MaintenanceDto(
+    @Json(name = "isMaintenanceMode") val isMaintenanceMode: Boolean = false,
+    @Json(name = "message") val message: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class VersionPolicyDto(
+    @Json(name = "minSupportedVersion") val minSupportedVersion: Int = 1,
+    @Json(name = "forceUpdate") val forceUpdate: Boolean = false,
+    @Json(name = "updateMessage") val updateMessage: String? = null
+)
+
+// --- Plans ---
+@JsonClass(generateAdapter = true)
+data class PlanDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "name") val name: String,
+    @Json(name = "priceRupees") val priceRupees: Double,
+    @Json(name = "pricePaise") val pricePaise: Long,
+    @Json(name = "durationDays") val durationDays: Int,
+    @Json(name = "displayOrder") val displayOrder: Int = 0
+)
+
+// --- Authentication & Device Binding ---
+@JsonClass(generateAdapter = true)
+data class GoogleLoginRequest(
+    @Json(name = "idToken") val idToken: String,
+    @Json(name = "installationUuid") val installationUuid: String,
+    @Json(name = "deviceModel") val deviceModel: String? = null,
+    @Json(name = "androidVersion") val androidVersion: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class RefreshTokenRequest(
+    @Json(name = "refreshToken") val refreshToken: String
+)
+
+@JsonClass(generateAdapter = true)
+data class AuthResponseDto(
+    @Json(name = "accessToken") val accessToken: String,
+    @Json(name = "refreshToken") val refreshToken: String,
+    @Json(name = "expiresIn") val expiresIn: Long,
+    @Json(name = "user") val user: UserDto,
+    @Json(name = "device") val device: DeviceDto,
+    @Json(name = "membership") val membership: MembershipDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class RefreshResponseDto(
+    @Json(name = "accessToken") val accessToken: String,
+    @Json(name = "refreshToken") val refreshToken: String,
+    @Json(name = "expiresIn") val expiresIn: Long
+)
+
+@JsonClass(generateAdapter = true)
+data class UserDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "email") val email: String,
+    @Json(name = "avatarUrl") val avatarUrl: String? = null,
+    @Json(name = "mobileNumber") val mobileNumber: String? = null,
+    @Json(name = "vehicleType") val vehicleType: String? = null,
+    @Json(name = "state") val state: String? = null,
+    @Json(name = "accountStatus") val accountStatus: String
+)
+
+@JsonClass(generateAdapter = true)
+data class DeviceDto(
+    @Json(name = "installationUuid") val installationUuid: String,
+    @Json(name = "deviceModel") val deviceModel: String? = null,
+    @Json(name = "status") val status: String
+)
+
+@JsonClass(generateAdapter = true)
+data class MembershipDto(
+    @Json(name = "status") val status: String,
+    @Json(name = "startDate") val startDate: String,
+    @Json(name = "expiryDate") val expiryDate: String,
+    @Json(name = "isActive") val isActive: Boolean,
+    @Json(name = "daysRemaining") val daysRemaining: Int
+)
+
+@JsonClass(generateAdapter = true)
+data class UserProfileDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "email") val email: String,
+    @Json(name = "avatarUrl") val avatarUrl: String? = null,
+    @Json(name = "mobileNumber") val mobileNumber: String? = null,
+    @Json(name = "vehicleType") val vehicleType: String? = null,
+    @Json(name = "state") val state: String? = null,
+    @Json(name = "accountStatus") val accountStatus: String,
+    @Json(name = "authorizedDevice") val authorizedDevice: DeviceDto? = null,
+    @Json(name = "membership") val membership: MembershipDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UpdateProfileRequest(
+    @Json(name = "name") val name: String? = null,
+    @Json(name = "mobileNumber") val mobileNumber: String? = null,
+    @Json(name = "vehicleType") val vehicleType: String? = null,
+    @Json(name = "state") val state: String? = null
+)
+
+// --- Payments (UPI / PhonePe) ---
+@JsonClass(generateAdapter = true)
+data class CreateOrderRequest(
+    @Json(name = "planId") val planId: String
+)
+
+@JsonClass(generateAdapter = true)
+data class CreateOrderResponseDto(
+    @Json(name = "orderId") val orderId: String,
+    @Json(name = "amountPaise") val amountPaise: Long,
+    @Json(name = "amountRupees") val amountRupees: Double,
+    @Json(name = "currency") val currency: String = "INR",
+    @Json(name = "planName") val planName: String,
+    @Json(name = "durationDays") val durationDays: Int,
+    @Json(name = "provider") val provider: String = "UPI_MANUAL",
+    @Json(name = "merchantDisplayRef") val merchantDisplayRef: String = "kkhaleel@slc",
+    @Json(name = "upiId") val upiId: String = "kkhaleel@slc",
+    @Json(name = "upiQrString") val upiQrString: String? = null,
+    @Json(name = "instructions") val instructions: String? = null,
+    @Json(name = "phonePeConfigured") val phonePeConfigured: Boolean = false,
+    @Json(name = "sdkPayload") val sdkPayload: Map<String, Any>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SubmitUtrRequestDto(
+    @Json(name = "utr") val utr: String
+)
+
+@JsonClass(generateAdapter = true)
+data class PaymentStatusDto(
+    @Json(name = "orderId") val orderId: String,
+    @Json(name = "status") val status: String,
+    @Json(name = "amountRupees") val amountRupees: Double,
+    @Json(name = "utr") val utr: String? = null,
+    @Json(name = "rejectionReason") val rejectionReason: String? = null,
+    @Json(name = "isMembershipApplied") val isMembershipApplied: Boolean,
+    @Json(name = "membership") val membership: MembershipDto? = null
+)
+
+// --- Announcements ---
+@JsonClass(generateAdapter = true)
+data class AnnouncementDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "title") val title: String,
+    @Json(name = "message") val message: String,
+    @Json(name = "actionText") val actionText: String? = null,
+    @Json(name = "actionUrl") val actionUrl: String? = null
+)

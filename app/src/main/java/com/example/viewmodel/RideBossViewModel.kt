@@ -1,0 +1,270 @@
+package com.example.viewmodel
+
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import com.example.database.RideBossDatabase
+import com.example.model.AccountStatus
+import com.example.model.MembershipPlan
+import com.example.model.PaymentState
+import com.example.model.PaymentTransaction
+import com.example.model.RideDashboardStats
+import com.example.model.UserProfile
+import com.example.model.VehicleType
+import com.example.network.NetworkClient
+import com.example.network.SessionManager
+import com.example.network.model.AnnouncementDto
+import com.example.network.model.AppConfigDto
+import com.example.repository.AppConfigRepository
+import com.example.repository.AreaRepository
+import com.example.repository.AuthState
+import com.example.repository.AuthRepository
+import com.example.repository.PhonePePaymentRepository
+import com.example.repository.PlanRepository
+import com.example.repository.RideHistoryRepository
+import com.example.repository.RidePreferencesRepository
+import com.example.rules.AccessManager
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class RideBossViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val db = Room.databaseBuilder(
+        application.applicationContext,
+        RideBossDatabase::class.java,
+        "ride_boss_db"
+    ).fallbackToDestructiveMigration().build()
+
+    val sessionManager = SessionManager(application.applicationContext)
+    val apiService = NetworkClient.getApiService(sessionManager)
+
+    val appConfigRepository = AppConfigRepository(apiService)
+    val planRepository = PlanRepository(apiService)
+    val authRepository = AuthRepository(sessionManager, apiService)
+    val preferencesRepository = RidePreferencesRepository(application.applicationContext)
+    val areaRepository = AreaRepository(db.goToDao(), db.noGoDao())
+    val paymentRepository = PhonePePaymentRepository(db.paymentHistoryDao(), authRepository, sessionManager, apiService)
+    val historyRepository = RideHistoryRepository(db.rideHistoryDao())
+
+    val currentUser: StateFlow<UserProfile?> = authRepository.currentUser
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val authState: StateFlow<AuthState> = authRepository.authState
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AuthState.LoggedOut)
+
+    val membershipPlans: StateFlow<List<MembershipPlan>> = planRepository.plans
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val appConfig: StateFlow<AppConfigDto> = appConfigRepository.appConfig
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppConfigDto())
+
+    val announcements: StateFlow<List<AnnouncementDto>> = appConfigRepository.announcements
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val isTutorialCompleted: StateFlow<Boolean> = preferencesRepository.isTutorialCompleted
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val isRideBossRunning: StateFlow<Boolean> = preferencesRepository.isRideBossRunning
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val paymentState: StateFlow<PaymentState> = paymentRepository.currentPaymentState
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PaymentState.SELECT_PLAN)
+
+    val currentTransaction: StateFlow<PaymentTransaction?> = paymentRepository.currentTransaction
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val paymentHistory: StateFlow<List<PaymentTransaction>> = paymentRepository.paymentHistory
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val dashboardStats: StateFlow<RideDashboardStats> = historyRepository.dashboardStats
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RideDashboardStats())
+
+    private val _selectedPlanForPayment = MutableStateFlow<MembershipPlan?>(null)
+    val selectedPlanForPayment: StateFlow<MembershipPlan?> = _selectedPlanForPayment.asStateFlow()
+
+    private val _uiToastEvent = MutableSharedFlow<String>()
+    val uiToastEvent: SharedFlow<String> = _uiToastEvent.asSharedFlow()
+
+    init {
+        // Synchronize remote config, plans, and session on launch
+        viewModelScope.launch {
+            appConfigRepository.fetchAppConfig()
+            appConfigRepository.fetchAnnouncements()
+            planRepository.fetchPlansFromBackend()
+
+            if (sessionManager.isLoggedIn()) {
+                authRepository.refreshProfile()
+            }
+        }
+    }
+
+    fun updateDriverPreferences(vehicleType: VehicleType, platforms: Set<com.example.model.RidePlatform>) {
+        authRepository.updateDriverPreferences(vehicleType, platforms)
+        viewModelScope.launch {
+            _uiToastEvent.emit("Driver profile updated: ${vehicleType.displayName}")
+        }
+    }
+
+    fun updateDriverProfile(
+        name: String? = null,
+        mobileNumber: String? = null,
+        vehicleType: VehicleType? = null,
+        state: String? = null
+    ) {
+        viewModelScope.launch {
+            val result = authRepository.updateDriverProfile(
+                name = name,
+                mobileNumber = mobileNumber,
+                vehicleType = vehicleType,
+                state = state
+            )
+            if (result.isSuccess) {
+                _uiToastEvent.emit("Driver profile saved successfully")
+            } else {
+                _uiToastEvent.emit("Profile saved locally")
+            }
+        }
+    }
+
+    fun signInWithGoogle(context: Context? = null, devMockToken: String? = null, onSuccess: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            val result = authRepository.signInWithGoogle(context, devMockToken)
+            if (result.isSuccess) {
+                val profile = result.getOrNull()
+                _uiToastEvent.emit("Signed in successfully as ${profile?.displayName}")
+                onSuccess?.invoke()
+            } else {
+                val errorMsg = result.exceptionOrNull()?.message ?: "Sign in failed"
+                _uiToastEvent.emit(errorMsg)
+            }
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            preferencesRepository.setRideBossRunning(false)
+            authRepository.signOut()
+            _uiToastEvent.emit("Signed out")
+        }
+    }
+
+    fun selectPlanForPayment(plan: MembershipPlan) {
+        _selectedPlanForPayment.value = plan
+    }
+
+    fun initiatePayment(plan: MembershipPlan, context: Context? = null) {
+        viewModelScope.launch {
+            _selectedPlanForPayment.value = plan
+            val orderResult = paymentRepository.createPaymentOrder(plan)
+            if (orderResult.isSuccess) {
+                val transaction = orderResult.getOrNull()!!
+                paymentRepository.initiatePhonePeUpiPayment(transaction, context)
+            } else {
+                _uiToastEvent.emit("Could not create payment order. Please try again.")
+            }
+        }
+    }
+
+    fun verifyCurrentPayment() {
+        val transaction = _selectedPlanForPayment.value ?: return
+        viewModelScope.launch {
+            val orderId = currentTransaction.value?.orderId ?: "RB_ORD_${System.currentTimeMillis()}"
+            val res = paymentRepository.verifyPaymentStatus(orderId)
+            if (res.isSuccess) {
+                val txn = res.getOrNull()
+                if (txn?.status == com.example.model.TransactionStatus.SUCCESS) {
+                    _uiToastEvent.emit("Payment Verified! Membership Activated.")
+                } else if (txn?.status == com.example.model.TransactionStatus.FAILED) {
+                    _uiToastEvent.emit("Payment was not successful.")
+                } else {
+                    _uiToastEvent.emit("Payment is still processing with PhonePe gateway...")
+                }
+            } else {
+                _uiToastEvent.emit("Payment verification check failed.")
+            }
+        }
+    }
+
+    fun pollPaymentStatus() {
+        val orderId = currentTransaction.value?.orderId ?: return
+        viewModelScope.launch {
+            paymentRepository.pollPaymentStatusUntilResolved(orderId)
+        }
+    }
+
+    fun submitUtr(utr: String) {
+        val orderId = currentTransaction.value?.orderId ?: return
+        viewModelScope.launch {
+            val result = paymentRepository.submitUtr(orderId, utr)
+            if (result.isSuccess) {
+                _uiToastEvent.emit("UTR submitted for Admin verification!")
+            } else {
+                val error = result.exceptionOrNull()?.message ?: "Failed to submit UTR"
+                _uiToastEvent.emit(error)
+            }
+        }
+    }
+
+    fun markPaymentExpired(orderId: String) {
+        paymentRepository.markPaymentExpired(orderId)
+    }
+
+    fun generateNewPaymentQr(plan: MembershipPlan? = null) {
+        val targetPlan = plan ?: _selectedPlanForPayment.value ?: return
+        viewModelScope.launch {
+            val orderResult = paymentRepository.createPaymentOrder(targetPlan)
+            if (orderResult.isSuccess) {
+                _uiToastEvent.emit("New 5:00 min UPI QR generated.")
+            } else {
+                _uiToastEvent.emit("Failed to generate new payment QR.")
+            }
+        }
+    }
+
+    fun resetPayment() {
+        paymentRepository.resetPaymentState()
+        _selectedPlanForPayment.value = null
+    }
+
+    fun toggleRideBossService(onNativeRequiredPrompt: (String) -> Unit) {
+        val user = currentUser.value
+        if (user == null || !AccessManager.isPremiumAccessAllowed(user)) {
+            val reason = if (user == null) "Sign in with Google to continue." else AccessManager.getAccessDenialReason(user)
+            viewModelScope.launch { _uiToastEvent.emit(reason) }
+            return
+        }
+
+        if (!isRideBossRunning.value) {
+            onNativeRequiredPrompt(
+                "Ride Boss preferences are active! Full automated background interaction requires the Phase 2 Native Android Service and Accessibility permissions."
+            )
+        } else {
+            viewModelScope.launch {
+                preferencesRepository.setRideBossRunning(false)
+                _uiToastEvent.emit("Ride Boss stopped")
+            }
+        }
+    }
+
+    fun setTutorialCompleted(completed: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setTutorialCompleted(completed)
+        }
+    }
+
+    fun setAccountStateForTesting(status: AccountStatus) {
+        authRepository.setAccountStatusForTesting(status)
+        viewModelScope.launch {
+            _uiToastEvent.emit("Account status set to ${status.displayName} for testing")
+        }
+    }
+}

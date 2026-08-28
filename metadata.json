@@ -1,0 +1,6 @@
+{
+  "name": "Ride Boss Phase 2 — Backend & Admin Panel",
+  "description": "Secure Fastify/PostgreSQL backend, Google auth, one-device enforcement, PhonePe payment verification, and Web Admin Panel for Ride Boss",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

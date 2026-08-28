@@ -1,0 +1,388 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.AccountStatus
+import com.example.model.MembershipPlan
+import com.example.model.MembershipStatus
+import com.example.ui.theme.*
+
+@Composable
+fun RideBossLogo(
+    modifier: Modifier = Modifier,
+    sizeDp: Int = 72,
+    showText: Boolean = true
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(sizeDp.dp)
+                .clip(RoundedCornerShape(sizeDp.dp / 3))
+                .background(PrimaryForest)
+                .border(2.dp, ForestSubtle, RoundedCornerShape(sizeDp.dp / 3)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Shield,
+                contentDescription = "Ride Boss Shield",
+                tint = Color.White,
+                modifier = Modifier.size((sizeDp * 0.58f).dp)
+            )
+        }
+        if (showText) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Ride Boss",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "Smart Ride Preferences. Your Rules.",
+                fontSize = 13.sp,
+                color = Slate600,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+fun PlanCard(
+    plan: MembershipPlan,
+    isSelected: Boolean = false,
+    onSelectPlan: (MembershipPlan) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isHighlighted = isSelected || plan.isPopular
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("plan_card_${plan.id}"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) ForestSubtle.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 2.dp else 1.dp),
+        border = if (isSelected) {
+            CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest), width = 2.dp)
+        } else if (plan.isPopular) {
+            CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(ForestAccent), width = 1.5.dp)
+        } else {
+            CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder), width = 1.dp)
+        }
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = plan.name,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NaturalTextPrimary
+                )
+                if (plan.isPopular) {
+                    Surface(
+                        color = PrimaryForest,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.padding(start = 8.dp)
+                    ) {
+                        Text(
+                            text = "POPULAR",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Text(
+                    text = "₹${plan.priceInRupees}",
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Black,
+                    color = PrimaryForest
+                )
+                Text(
+                    text = " / ${plan.durationDays} Days",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Slate600,
+                    modifier = Modifier.padding(bottom = 6.dp, start = 4.dp)
+                )
+            }
+
+            if (plan.description.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = plan.description,
+                    fontSize = 13.sp,
+                    color = Slate600,
+                    lineHeight = 18.sp
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Button(
+                onClick = { onSelectPlan(plan) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("select_plan_btn_${plan.id}"),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (isSelected) PrimaryForestDark else PrimaryForest,
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    text = if (isSelected) "Selected Plan" else "Select Plan",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun DriverSafetyBanner(
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = NaturalSageMuted),
+        border = CardDefaults.outlinedCardBorder().copy(
+            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+            width = 1.dp
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.Shield,
+                contentDescription = "Driver Safety",
+                tint = PrimaryForest,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = "Set your Ride Boss preferences before starting your trip. Do not change settings while driving.",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = NaturalTextPrimary,
+                lineHeight = 18.sp
+            )
+        }
+    }
+}
+
+@Composable
+fun StatusBadge(
+    accountStatus: AccountStatus,
+    membershipStatus: MembershipStatus,
+    modifier: Modifier = Modifier
+) {
+    val (bgColor, textColor, label) = when {
+        accountStatus == AccountStatus.LOCKED -> Triple(StatusLockedBg, StatusLockedText, "LOCKED")
+        accountStatus == AccountStatus.DISABLED -> Triple(StatusLockedBg, StatusLockedText, "DISABLED")
+        accountStatus == AccountStatus.PAYMENT_PENDING || membershipStatus == MembershipStatus.PENDING_VERIFICATION ->
+            Triple(StatusPendingBg, StatusPendingText, "PENDING")
+        membershipStatus == MembershipStatus.ACTIVE -> Triple(StatusActiveBg, StatusActiveText, "ACTIVE")
+        membershipStatus == MembershipStatus.EXPIRED || accountStatus == AccountStatus.EXPIRED ->
+            Triple(CrimsonRedLight, CrimsonRed, "EXPIRED")
+        else -> Triple(NaturalSageContainer, NaturalTextSecondary, "NO PLAN")
+    }
+
+    Surface(
+        color = bgColor,
+        shape = RoundedCornerShape(50),
+        modifier = modifier
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+fun FeatureCard(
+    title: String,
+    description: String,
+    icon: ImageVector,
+    iconColor: Color = PrimaryForest,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = NaturalSageMuted),
+        border = CardDefaults.outlinedCardBorder().copy(
+            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+            width = 1.dp
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(18.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(iconColor.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = iconColor,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NaturalTextPrimary
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = description,
+                    fontSize = 13.5.sp,
+                    color = Slate600,
+                    lineHeight = 19.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun EmptyStateView(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    buttonText: String? = null,
+    onButtonClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(Slate100),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = title,
+                tint = Slate400,
+                modifier = Modifier.size(36.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = title,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = subtitle,
+            fontSize = 13.sp,
+            color = Slate500,
+            textAlign = TextAlign.Center,
+            lineHeight = 19.sp
+        )
+        if (buttonText != null && onButtonClick != null) {
+            Spacer(modifier = Modifier.height(20.dp))
+            Button(
+                onClick = onButtonClick,
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("empty_state_action_btn"),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+            ) {
+                Text(
+                    text = buttonText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+            }
+        }
+    }
+}
