@@ -146,14 +146,10 @@ export class AuthController {
         accountStatus: user.accountStatus,
         createdAt: user.createdAt,
         device: user.devices[0] || null,
-        membership: user.membership
-          ? {
-              status: user.membership.status,
-              startDate: user.membership.startDate,
-              expiryDate: user.membership.expiryDate,
-              recentGrants: user.membership.grants,
-            }
-          : null,
+        membership: AuthService.formatMembershipResponse(
+          user.membership,
+          user.membership?.grants || (user as any).membershipGrants
+        ),
       },
     });
   }
@@ -183,13 +179,10 @@ export class AuthController {
           accountStatus: updatedUser.accountStatus,
           createdAt: updatedUser.createdAt,
           device: updatedUser.devices[0] || null,
-          membership: updatedUser.membership
-            ? {
-                status: updatedUser.membership.status,
-                startDate: updatedUser.membership.startDate,
-                expiryDate: updatedUser.membership.expiryDate,
-              }
-            : null,
+          membership: AuthService.formatMembershipResponse(
+            updatedUser.membership,
+            updatedUser.membership?.grants || (updatedUser as any).membershipGrants
+          ),
         },
       });
     } catch (err: any) {

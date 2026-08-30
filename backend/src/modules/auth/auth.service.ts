@@ -36,12 +36,85 @@ export interface AuthSessionResult {
   };
   membership: {
     status: string;
-    expiryDate: Date | null;
+    startDate: string;
+    expiryDate: string | null;
+    isActive: boolean;
+    daysRemaining: number;
+    isLifetime: boolean;
   } | null;
 }
 
 export class AuthService {
   private static googleClient = new OAuth2Client();
+
+  /**
+   * Formats membership data for client response with robust fallback handling.
+   * If user has no membership, returns null.
+   * If membership exists, always returns a valid ISO startDate.
+   * For Lifetime Free membership, expiryDate is null and grant/activation date is used as startDate.
+   */
+  static formatMembershipResponse(membership: any, grants?: any[]): {
+    status: string;
+    startDate: string;
+    expiryDate: string | null;
+    isActive: boolean;
+    daysRemaining: number;
+    isLifetime: boolean;
+  } | null {
+    if (!membership) {
+      return null;
+    }
+
+    const now = new Date();
+    const latestGrant = grants?.[0];
+    const isLifetime =
+      (membership.status === 'ACTIVE' || membership.status === 'LIFETIME_FREE') &&
+      (latestGrant?.source === 'ADMIN_LIFETIME_FREE' ||
+        (membership.expiryDate && new Date(membership.expiryDate).getFullYear() >= 2099));
+
+    // Determine startDate: if membership exists, always return a valid ISO string.
+    let startDate: Date = membership.startDate
+      ? new Date(membership.startDate)
+      : latestGrant?.createdAt
+      ? new Date(latestGrant.createdAt)
+      : membership.createdAt
+      ? new Date(membership.createdAt)
+      : now;
+
+    if (isNaN(startDate.getTime())) {
+      startDate = now;
+    }
+
+    // Determine expiryDate: null for Lifetime Free, or ISO string for regular
+    let expiryDate: Date | null = null;
+    if (!isLifetime && membership.expiryDate) {
+      const d = new Date(membership.expiryDate);
+      if (!isNaN(d.getTime())) {
+        expiryDate = d;
+      }
+    }
+
+    const isActive =
+      isLifetime ||
+      (membership.status === 'ACTIVE' && expiryDate !== null && expiryDate > now);
+
+    let daysRemaining = 0;
+    if (isLifetime) {
+      daysRemaining = 99999;
+    } else if (isActive && expiryDate !== null) {
+      const diffMs = expiryDate.getTime() - now.getTime();
+      daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+    }
+
+    return {
+      status: isLifetime ? 'ACTIVE' : (isActive ? 'ACTIVE' : (membership.status || 'EXPIRED')),
+      startDate: startDate.toISOString(),
+      expiryDate: expiryDate ? expiryDate.toISOString() : null,
+      isActive,
+      daysRemaining,
+      isLifetime,
+    };
+  }
 
   /**
    * Verifies Google ID Token via Google Identity Services
@@ -157,11 +230,15 @@ export class AuthService {
       include: {
         devices: true,
         membership: true,
+        membershipGrants: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
       },
     });
 
     if (!user) {
-      // Brand new user registration
+      // Brand new user registration (no membership until granted or purchased)
       user = await prisma.user.create({
         data: {
           googleSub: googleProfile.sub,
@@ -170,17 +247,11 @@ export class AuthService {
           name: googleProfile.name,
           avatarUrl: googleProfile.picture || null,
           accountStatus: AccountStatus.PENDING_PAYMENT,
-          membership: {
-            create: {
-              status: 'EXPIRED',
-              startDate: new Date(),
-              expiryDate: new Date(),
-            },
-          },
         },
         include: {
           devices: true,
           membership: true,
+          membershipGrants: true,
         },
       });
     } else {
@@ -303,12 +374,10 @@ export class AuthService {
         installationUuid: currentDevice.installationUuid,
         status: currentDevice.status as DeviceStatus,
       },
-      membership: user.membership
-        ? {
-            status: user.membership.status,
-            expiryDate: user.membership.expiryDate,
-          }
-        : null,
+      membership: AuthService.formatMembershipResponse(
+        user.membership,
+        (user as any).membershipGrants
+      ),
     };
   }
 

@@ -58,8 +58,8 @@ class AuthRepository(
     )
     override val authState: Flow<AuthState> = _authState.asStateFlow()
 
-    // Web Client ID placeholder (configured in production from Secrets / BuildConfig)
-    private val googleWebClientId = "35fsmnrsnbafkuoufwqsid-892273814913.apps.googleusercontent.com"
+    // Web Client ID (Web application Client ID from Google Cloud)
+    private val googleWebClientId = "446044668597-0lkoenq0b2c34cl6u3alactchrj5jq37.apps.googleusercontent.com"
 
     override suspend fun signInWithGoogle(context: Context?, devMockToken: String?): Result<UserProfile> {
         _authState.value = AuthState.SigningIn

@@ -111,10 +111,10 @@ data class DeviceDto(
 
 @JsonClass(generateAdapter = true)
 data class MembershipDto(
-    @Json(name = "status") val status: String,
-    @Json(name = "startDate") val startDate: String,
+    @Json(name = "status") val status: String? = null,
+    @Json(name = "startDate") val startDate: String? = null,
     @Json(name = "expiryDate") val expiryDate: String? = null,
-    @Json(name = "isActive") val isActive: Boolean,
+    @Json(name = "isActive") val isActive: Boolean = false,
     @Json(name = "daysRemaining") val daysRemaining: Int = 0,
     @Json(name = "isLifetime") val isLifetime: Boolean? = null
 )
