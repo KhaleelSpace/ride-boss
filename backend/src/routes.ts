@@ -14,6 +14,21 @@ export async function registerRoutes(app: FastifyInstance) {
   // Health & Info Check
   app.get('/health', async () => ({ status: 'ok' }));
 
+  // Web Admin Panel Routes
+  app.get('/admin', async (_req, reply) => {
+    return reply.sendFile('index.html');
+  });
+  app.get('/admin/', async (_req, reply) => {
+    return reply.sendFile('index.html');
+  });
+  app.get('/admin/*', async (req, reply) => {
+    const wildcard = (req.params as any)['*'];
+    if (wildcard === 'admin.js') {
+      return reply.sendFile('admin.js');
+    }
+    return reply.sendFile('index.html');
+  });
+
   // API v1 Namespace
   app.register(async (api) => {
     // -------------------------------------------------------------

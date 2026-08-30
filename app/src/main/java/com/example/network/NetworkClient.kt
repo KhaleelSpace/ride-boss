@@ -20,7 +20,7 @@ object NetworkClient {
 
     // Default base URL for Android Emulator -> localhost:3000
     const val DEV_BASE_URL = "http://10.0.2.2:3000/api/v1/"
-    const val PROD_BASE_URL = "https://api.rideboss.app/api/v1/"
+    const val PROD_BASE_URL = "https://ride-boss-backend.onrender.com/api/v1/"
 
     private var customBaseUrl: String? = null
 

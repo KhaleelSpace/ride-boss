@@ -64,6 +64,18 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.deepEqual(json, { status: 'ok' });
     });
 
+    it('GET /admin should serve Web Admin Panel HTML (200 OK)', async () => {
+      const res = await app.inject({ method: 'GET', url: '/admin' });
+      assert.equal(res.statusCode, 200);
+      assert.ok(res.payload.includes('Ride Boss — Web Admin Panel'));
+    });
+
+    it('GET /admin/admin.js should serve Web Admin Panel JavaScript (200 OK)', async () => {
+      const res = await app.inject({ method: 'GET', url: '/admin/admin.js' });
+      assert.equal(res.statusCode, 200);
+      assert.ok(res.payload.length > 100);
+    });
+
     it('GET /api/v1/app-config should return remote config with PhonePe display ref and Telegram handle', async () => {
       const res = await app.inject({ method: 'GET', url: '/api/v1/app-config' });
       assert.equal(res.statusCode, 200);
