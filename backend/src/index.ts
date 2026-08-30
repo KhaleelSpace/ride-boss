@@ -1,5 +1,6 @@
 import { buildApp } from './app.js';
 import { config } from './config/env.js';
+import { AdminService } from './modules/admin/admin.service.js';
 
 async function start() {
   try {
@@ -14,6 +15,11 @@ async function start() {
     console.log(`🛡 Environment: ${config.NODE_ENV}`);
     console.log(`💳 UPI Mode: MANUAL (UPI ID: ${config.PAYMENT_UPI_ID})`);
     console.log(`=======================================================`);
+
+    // Safely sync Super Admin credentials from Render environment variables
+    AdminService.syncSuperAdminFromEnv().catch((e) => {
+      console.warn('Super Admin startup sync warning:', e.message);
+    });
   } catch (err) {
     console.error('Fatal Server Startup Error:', err);
     process.exit(1);

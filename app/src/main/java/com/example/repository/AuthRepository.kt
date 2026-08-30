@@ -10,6 +10,7 @@ import com.example.model.MembershipStatus
 import com.example.model.RidePlatform
 import com.example.model.UserProfile
 import com.example.model.VehicleType
+import com.example.network.NetworkClient
 import com.example.network.RideBossApi
 import com.example.network.SessionManager
 import com.example.network.model.GoogleLoginRequest
@@ -88,14 +89,24 @@ class AuthRepository(
                             idTokenToUse = googleIdTokenCredential.idToken
                         }
                     } catch (e: Exception) {
-                        // If Credential Manager is unavailable on emulator / preview without Play Services,
-                        // fallback to dev sandbox token for testing
-                        idTokenToUse = "dev_mock_token_driver1@gmail.com"
+                        val isLocalDev = NetworkClient.getBaseUrl().contains("10.0.2.2") || NetworkClient.getBaseUrl().contains("localhost")
+                        if (isLocalDev) {
+                            idTokenToUse = "dev_mock_token_driver1@gmail.com"
+                        } else {
+                            _authState.value = AuthState.LoggedOut
+                            return@withContext Result.failure(e)
+                        }
                     }
                 }
 
                 if (idTokenToUse.isNullOrBlank()) {
-                    idTokenToUse = "dev_mock_token_driver1@gmail.com"
+                    val isLocalDev = NetworkClient.getBaseUrl().contains("10.0.2.2") || NetworkClient.getBaseUrl().contains("localhost")
+                    if (isLocalDev) {
+                        idTokenToUse = "dev_mock_token_driver1@gmail.com"
+                    } else {
+                        _authState.value = AuthState.LoggedOut
+                        return@withContext Result.failure(Exception("Google Sign-In credential not received"))
+                    }
                 }
 
                 // 2. Gather device metadata (Installation UUID + Model + OS)

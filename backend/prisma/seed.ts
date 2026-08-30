@@ -85,36 +85,59 @@ async function main() {
     }
   }
 
-  // 4. Seed Initial Super Admin
+  // 4. Seed / Sync Initial Super Admin
   const adminEmail = (process.env.ADMIN_INITIAL_EMAIL || 'admin@rideboss.app').toLowerCase().trim();
   const adminPass = process.env.ADMIN_INITIAL_PASSWORD || 'ChangeMeImmediately123!';
+  const passwordHash = await bcrypt.hash(adminPass, 12);
 
   const existingAdmin = await prisma.admin.findUnique({ where: { email: adminEmail } });
-  if (!existingAdmin) {
-    const passwordHash = await bcrypt.hash(adminPass, 12);
-    const admin = await prisma.admin.create({
+  if (existingAdmin) {
+    await prisma.admin.update({
+      where: { id: existingAdmin.id },
       data: {
-        email: adminEmail,
-        name: 'Super Admin',
         passwordHash,
         role: 'SUPER_ADMIN',
-        mustChangePassword: true,
       },
     });
-
-    await prisma.adminAuditLog.create({
-      data: {
-        adminId: admin.id,
-        action: 'INITIAL_ADMIN_SEED',
-        targetType: 'Admin',
-        targetId: admin.id,
-        reason: 'Initial system initialization',
-      },
-    });
-
-    console.log(`✓ Created Initial Super Admin: ${adminEmail} (Role: SUPER_ADMIN)`);
+    console.log(`✓ Synchronized Super Admin credentials: ${adminEmail}`);
   } else {
-    console.log(`ℹ Super Admin already exists: ${adminEmail}`);
+    const existingSuperAdmin = await prisma.admin.findFirst({
+      where: { role: 'SUPER_ADMIN' },
+    });
+
+    if (existingSuperAdmin) {
+      await prisma.admin.update({
+        where: { id: existingSuperAdmin.id },
+        data: {
+          email: adminEmail,
+          passwordHash,
+          role: 'SUPER_ADMIN',
+        },
+      });
+      console.log(`✓ Updated existing Super Admin to env: ${existingSuperAdmin.email} -> ${adminEmail}`);
+    } else {
+      const admin = await prisma.admin.create({
+        data: {
+          email: adminEmail,
+          name: 'Super Admin',
+          passwordHash,
+          role: 'SUPER_ADMIN',
+          mustChangePassword: false,
+        },
+      });
+
+      await prisma.adminAuditLog.create({
+        data: {
+          adminId: admin.id,
+          action: 'INITIAL_ADMIN_SEED',
+          targetType: 'Admin',
+          targetId: admin.id,
+          reason: 'Initial system initialization from environment',
+        },
+      });
+
+      console.log(`✓ Created Initial Super Admin: ${adminEmail} (Role: SUPER_ADMIN)`);
+    }
   }
 
   console.log('--- Seed Completed Successfully ---');

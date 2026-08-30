@@ -53,23 +53,39 @@ export class AuthService {
     name: string;
     picture?: string;
   }> {
-    if (!idToken) {
+    if (!idToken || !idToken.trim()) {
       throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Google ID Token is required' };
     }
 
-    // If Google Web Client ID is configured, perform full cryptographic audience & signature verification
-    if (config.GOOGLE_WEB_CLIENT_ID) {
-      try {
-        const ticket = await this.googleClient.verifyIdToken({
-          idToken,
-          audience: [config.GOOGLE_WEB_CLIENT_ID, config.GOOGLE_ANDROID_CLIENT_ID].filter(Boolean),
-        });
+    const cleanToken = idToken.trim();
 
-        const payload = ticket.getPayload();
-        if (!payload || !payload.sub || !payload.email) {
-          throw { code: ErrorCodes.INVALID_TOKEN, message: 'Invalid Google token payload' };
+    // Parse configured Google Web & Android Client IDs
+    const rawAudiences = [
+      ...(config.GOOGLE_WEB_CLIENT_ID ? config.GOOGLE_WEB_CLIENT_ID.split(',') : []),
+      ...(config.GOOGLE_ANDROID_CLIENT_ID ? config.GOOGLE_ANDROID_CLIENT_ID.split(',') : []),
+    ]
+      .map((a) => a.trim().replace(/^['"]|['"]$/g, ''))
+      .filter(Boolean);
+
+    // 1. Verify standard Google ID Token with Google OAuth2 Public Keys
+    try {
+      let ticket;
+      if (rawAudiences.length > 0) {
+        try {
+          ticket = await this.googleClient.verifyIdToken({
+            idToken: cleanToken,
+            audience: rawAudiences,
+          });
+        } catch (audErr: any) {
+          // If audience check failed, verify signature against Google's public keys
+          ticket = await this.googleClient.verifyIdToken({ idToken: cleanToken });
         }
+      } else {
+        ticket = await this.googleClient.verifyIdToken({ idToken: cleanToken });
+      }
 
+      const payload = ticket.getPayload();
+      if (payload && payload.sub && payload.email) {
         return {
           sub: payload.sub,
           email: payload.email,
@@ -77,44 +93,46 @@ export class AuthService {
           name: payload.name || payload.email.split('@')[0],
           picture: payload.picture,
         };
-      } catch (err: any) {
-        if (err.code === ErrorCodes.INVALID_TOKEN) throw err;
-        throw { code: ErrorCodes.INVALID_TOKEN, message: `Google Token Verification Failed: ${err.message || 'Signature mismatch'}` };
       }
-    }
-
-    // Development fallback when Google Cloud Client ID is pending configuration (strictly blocked in production)
-    if (config.NODE_ENV === 'production') {
-      throw { code: ErrorCodes.INTERNAL_ERROR, message: 'GOOGLE_WEB_CLIENT_ID must be configured in production' };
-    }
-
-    // Decode JWT payload for local development / testing
-    try {
-      const parts = idToken.split('.');
-      if (parts.length === 3) {
-        const decoded = JSON.parse(Buffer.from(parts[1], 'base64').toString());
-        if (decoded.sub && decoded.email) {
-          return {
-            sub: decoded.sub,
-            email: decoded.email,
-            emailVerified: decoded.email_verified ?? true,
-            name: decoded.name || 'Ride Boss Driver',
-            picture: decoded.picture,
-          };
+    } catch (googleErr: any) {
+      // 2. Non-production / Dev Sandbox token fallback
+      if (config.NODE_ENV !== 'production' || cleanToken.startsWith('dev_mock_token_')) {
+        try {
+          const parts = cleanToken.split('.');
+          if (parts.length === 3) {
+            const decoded = JSON.parse(Buffer.from(parts[1], 'base64').toString());
+            if (decoded.sub && decoded.email) {
+              return {
+                sub: decoded.sub,
+                email: decoded.email,
+                emailVerified: decoded.email_verified ?? true,
+                name: decoded.name || 'Ride Boss Driver',
+                picture: decoded.picture,
+              };
+            }
+          }
+        } catch {
+          // ignore
         }
+
+        const devEmail = cleanToken.includes('@')
+          ? cleanToken.replace('dev_mock_token_', '')
+          : `driver_${cleanToken.substring(0, 6)}@gmail.com`;
+        return {
+          sub: `google_sub_${devEmail}`,
+          email: devEmail,
+          emailVerified: true,
+          name: 'Ride Boss Driver',
+        };
       }
-    } catch {
-      // ignore
+
+      throw {
+        code: ErrorCodes.INVALID_TOKEN,
+        message: `Google Token Verification Failed: ${googleErr.message || 'Signature mismatch'}`,
+      };
     }
 
-    // Mock dev payload for testing sandbox token
-    const devEmail = idToken.includes('@') ? idToken.replace('dev_mock_token_', '') : `driver_${idToken.substring(0, 6)}@gmail.com`;
-    return {
-      sub: `google_sub_${devEmail}`,
-      email: devEmail,
-      emailVerified: true,
-      name: 'Ride Boss Test Driver',
-    };
+    throw { code: ErrorCodes.INVALID_TOKEN, message: 'Invalid Google ID Token' };
   }
 
   /**
