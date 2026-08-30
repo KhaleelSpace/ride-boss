@@ -6,20 +6,22 @@ dotenv.config();
 dotenv.config({ path: path.resolve(process.cwd(), 'backend/.env') });
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
-// In Cloud Run or production container, respect standard PORT (default 8080)
-const envPort = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
-const defaultPort = process.env.APP_PORT ? parseInt(process.env.APP_PORT, 10) : envPort;
+// Render / Container Port and Host configuration (Host 0.0.0.0, default Render port 10000)
+const defaultPort = Number(process.env.PORT || 10000);
+const defaultHost = '0.0.0.0';
 
 const envInput = { ...process.env };
-// Allow Nginx override only if NGINX_PORT is explicitly configured separately
-if (process.env.NGINX_PORT && envInput.PORT === process.env.NGINX_PORT) {
-  envInput.PORT = String(process.env.DEFAULT_APP_PORT || 3000);
+if (!envInput.PORT) {
+  envInput.PORT = String(defaultPort);
+}
+if (!envInput.HOST) {
+  envInput.HOST = defaultHost;
 }
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(defaultPort),
-  HOST: z.string().default('0.0.0.0'),
+  HOST: z.string().default(defaultHost),
   APP_BASE_URL: z.string().default(`http://localhost:${defaultPort}`),
 
   // Database
