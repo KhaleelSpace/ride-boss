@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.History
@@ -57,9 +56,6 @@ import com.example.ui.components.FeatureCard
 import com.example.ui.components.PlanCard
 import com.example.ui.components.RideBossLogo
 import com.example.ui.theme.*
-
-// Production flag: Set to false to hide the preview notice in production releases
-private const val SHOW_PREVIEW_NOTICE = true
 
 @Composable
 fun WelcomeScreen(
@@ -160,52 +156,7 @@ fun WelcomeScreen(
             }
         }
 
-        // Optional Preview Notice Banner (Toggleable for testing / production)
-        if (SHOW_PREVIEW_NOTICE) {
-            item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = NaturalSageMuted),
-                    border = CardDefaults.outlinedCardBorder().copy(
-                        brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                        width = 1.dp
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Campaign,
-                            contentDescription = "Announcement",
-                            tint = PrimaryForest,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "Phase 1 Preview Release",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NaturalTextPrimary
-                            )
-                            Text(
-                                text = "Configure custom distance rules and preferred area groups. Ready for Phase 2 background automation.",
-                                fontSize = 12.sp,
-                                color = Slate600,
-                                lineHeight = 16.sp
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Main Features Section (Light Sage Surfaces with High Contrast)
+        // 2. Main Features Section (Light Sage Surfaces with High Contrast)
         item {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp),
