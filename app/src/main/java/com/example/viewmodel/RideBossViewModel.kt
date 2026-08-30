@@ -26,6 +26,9 @@ import com.example.repository.PlanRepository
 import com.example.repository.RideHistoryRepository
 import com.example.repository.RidePreferencesRepository
 import com.example.rules.AccessManager
+import com.example.service.MissingPermissionType
+import com.example.service.PermissionUtils
+import com.example.service.RideBossForegroundService
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -235,23 +238,61 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         _selectedPlanForPayment.value = null
     }
 
-    fun toggleRideBossService(onNativeRequiredPrompt: (String) -> Unit) {
-        val user = currentUser.value
+    fun getCurrentUser(): UserProfile? = authRepository.currentUserValue ?: currentUser.value
+
+    fun startRideBossService(
+        context: Context,
+        onMissingPermission: (MissingPermissionType) -> Unit
+    ): Boolean {
+        val user = getCurrentUser()
         if (user == null || !AccessManager.isPremiumAccessAllowed(user)) {
             val reason = if (user == null) "Sign in with Google to continue." else AccessManager.getAccessDenialReason(user)
             viewModelScope.launch { _uiToastEvent.emit(reason) }
-            return
+            return false
         }
 
-        if (!isRideBossRunning.value) {
-            onNativeRequiredPrompt(
-                "Ride Boss preferences are active! Full automated background interaction requires the Phase 2 Native Android Service and Accessibility permissions."
-            )
+        val missingPermission = PermissionUtils.getFirstMissingPermission(context)
+        if (missingPermission != null) {
+            onMissingPermission(missingPermission)
+            return false
+        }
+
+        RideBossForegroundService.startMonitoring(context)
+        viewModelScope.launch {
+            preferencesRepository.setRideBossRunning(true)
+            _uiToastEvent.emit("Ride Boss is now RUNNING")
+        }
+        return true
+    }
+
+    fun stopRideBossService(context: Context) {
+        RideBossForegroundService.stopMonitoring(context)
+        viewModelScope.launch {
+            preferencesRepository.setRideBossRunning(false)
+            _uiToastEvent.emit("Ride Boss stopped")
+        }
+    }
+
+    fun toggleRideBoss(
+        context: Context,
+        onMissingPermission: (MissingPermissionType) -> Unit
+    ) {
+        if (isRideBossRunning.value || RideBossForegroundService.isRunning) {
+            stopRideBossService(context)
         } else {
-            viewModelScope.launch {
-                preferencesRepository.setRideBossRunning(false)
-                _uiToastEvent.emit("Ride Boss stopped")
-            }
+            startRideBossService(context, onMissingPermission)
+        }
+    }
+
+    fun openPermissionSettings(context: Context, type: MissingPermissionType) {
+        PermissionUtils.openPermissionSettings(context, type)
+    }
+
+    fun toggleRideBossService(onNativeRequiredPrompt: (String) -> Unit) {
+        // Fallback backward-compatible method
+        val context = getApplication<Application>().applicationContext
+        toggleRideBoss(context) { type ->
+            onNativeRequiredPrompt("${type.title}: ${type.description}")
         }
     }
 
@@ -266,5 +307,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             _uiToastEvent.emit("Account status set to ${status.displayName} for testing")
         }
+    }
+
+    fun setUserForTesting(user: UserProfile?) {
+        authRepository.setUserForTesting(user)
     }
 }

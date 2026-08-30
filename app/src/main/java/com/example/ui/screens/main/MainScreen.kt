@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -130,13 +131,17 @@ fun MainScreen(
         ) {
             when (selectedTab) {
                 BottomTab.HOME -> {
+                    val context = LocalContext.current
                     HomeScreen(
                         user = user,
                         plans = plans,
                         isRideBossRunning = isRunning,
                         dashboardStats = dashboardStats,
-                        onToggleRideBoss = { onPrompt ->
-                            appViewModel.toggleRideBossService(onPrompt)
+                        onToggleRideBoss = { onMissingPermission ->
+                            appViewModel.toggleRideBoss(context, onMissingPermission)
+                        },
+                        onOpenPermissionSettings = { type ->
+                            appViewModel.openPermissionSettings(context, type)
                         },
                         onNavigateToPlans = onNavigateToMembership,
                         onNavigateToFilters = { selectedTab = BottomTab.FILTERS },

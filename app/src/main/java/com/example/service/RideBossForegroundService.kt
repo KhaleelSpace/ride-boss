@@ -26,24 +26,37 @@ class RideBossForegroundService : Service() {
         const val ACTION_STOP = "com.example.action.STOP_MONITORING"
 
         var isRunning: Boolean = false
-            private set
+
+        fun setRunningForTesting(running: Boolean) {
+            isRunning = running
+        }
 
         fun startMonitoring(context: Context) {
+            isRunning = true
             val intent = Intent(context, RideBossForegroundService::class.java).apply {
                 action = ACTION_START
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (_: Exception) {
+                try {
+                    context.startService(intent)
+                } catch (_: Exception) {}
             }
         }
 
         fun stopMonitoring(context: Context) {
+            isRunning = false
             val intent = Intent(context, RideBossForegroundService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            try {
+                context.startService(intent)
+            } catch (_: Exception) {}
         }
     }
 

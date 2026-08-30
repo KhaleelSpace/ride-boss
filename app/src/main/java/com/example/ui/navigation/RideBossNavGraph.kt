@@ -315,7 +315,7 @@ fun RideBossNavGraph(
             },
             text = {
                 androidx.compose.material3.Text(
-                    text = "${state.message}\n\nRide Boss is tied to one primary device. If you switched or reset your phone, contact support via Telegram (${state.supportHandle}) to reset your device binding.",
+                    text = state.message,
                     color = com.example.ui.theme.Slate700,
                     lineHeight = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp)
                 )

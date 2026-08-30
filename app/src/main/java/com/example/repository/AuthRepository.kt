@@ -13,11 +13,15 @@ import com.example.model.VehicleType
 import com.example.network.NetworkClient
 import com.example.network.RideBossApi
 import com.example.network.SessionManager
+import com.example.network.model.ApiErrorDto
+import com.example.network.model.ApiResponse
 import com.example.network.model.GoogleLoginRequest
 import com.example.network.model.MembershipDto
 import com.example.network.model.UserProfileDto
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.squareup.moshi.Types
+import okhttp3.ResponseBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +56,7 @@ class AuthRepository(
 
     private val _currentUser = MutableStateFlow<UserProfile?>(null)
     override val currentUser: Flow<UserProfile?> = _currentUser.asStateFlow()
+    val currentUserValue: UserProfile? get() = _currentUser.value
 
     private val _authState = MutableStateFlow<AuthState>(
         if (sessionManager.isLoggedIn()) AuthState.SigningIn else AuthState.LoggedOut
@@ -145,23 +150,27 @@ class AuthRepository(
                     _authState.value = AuthState.LoggedIn(userProfile)
                     Result.success(userProfile)
                 } else {
-                    val errorDto = response.body()?.error
-                    val errorCode = errorDto?.code ?: "AUTH_FAILED"
-                    val errorMessage = errorDto?.message ?: "Authentication failed (${response.code()})"
+                    val errorDto = response.body()?.error ?: parseErrorDto(response.errorBody())
+                    val errorCode = errorDto?.code ?: if (response.code() == 403) "DEVICE_MISMATCH" else "AUTH_FAILED"
+                    val supportHandle = (errorDto?.details?.get("supportHandle") as? String) ?: "@RideBossSupport"
 
-                    when (errorCode) {
-                        "DEVICE_NOT_AUTHORIZED" -> {
-                            val supportHandle = (errorDto?.details?.get("supportHandle") as? String) ?: "@RideBossSupport"
-                            _authState.value = AuthState.DeviceUnauthorized(errorMessage, supportHandle)
+                    when {
+                        errorCode == "DEVICE_NOT_AUTHORIZED" || errorCode == "DEVICE_MISMATCH" || errorCode == "DEVICE_REVOKED" || (response.code() == 403 && errorCode != "ACCOUNT_LOCKED" && errorCode != "ACCOUNT_DISABLED") -> {
+                            val deviceMsg = "This account is already linked to another Ride Boss installation. Ask Admin to reset the device binding."
+                            _authState.value = AuthState.DeviceUnauthorized(deviceMsg, supportHandle)
+                            Result.failure(Exception(deviceMsg))
                         }
-                        "ACCOUNT_LOCKED", "ACCOUNT_DISABLED" -> {
-                            _authState.value = AuthState.AccountLocked(errorMessage)
+                        errorCode == "ACCOUNT_LOCKED" || errorCode == "ACCOUNT_DISABLED" -> {
+                            val lockMsg = errorDto?.message ?: "Your account is locked or disabled. Contact support."
+                            _authState.value = AuthState.AccountLocked(lockMsg)
+                            Result.failure(Exception(lockMsg))
                         }
                         else -> {
-                            _authState.value = AuthState.AuthError(errorMessage)
+                            val authMsg = errorDto?.message ?: "Authentication failed (${response.code()})"
+                            _authState.value = AuthState.AuthError(authMsg)
+                            Result.failure(Exception(authMsg))
                         }
                     }
-                    Result.failure(Exception(errorMessage))
                 }
             } catch (e: Exception) {
                 val errorMsg = e.localizedMessage ?: "Failed to connect to Ride Boss authentication server"
@@ -183,17 +192,21 @@ class AuthRepository(
                     _authState.value = AuthState.LoggedIn(userProfile)
                     Result.success(userProfile)
                 } else {
-                    val errorDto = response.body()?.error
-                    val errorCode = errorDto?.code ?: "PROFILE_ERROR"
-                    if (errorCode == "DEVICE_NOT_AUTHORIZED") {
-                        _authState.value = AuthState.DeviceUnauthorized(
-                            errorDto?.message ?: "Device unauthorized",
-                            "@RideBossSupport"
-                        )
-                    } else if (errorCode == "ACCOUNT_LOCKED") {
-                        _authState.value = AuthState.AccountLocked(errorDto?.message ?: "Account locked")
+                    val errorDto = response.body()?.error ?: parseErrorDto(response.errorBody())
+                    val errorCode = errorDto?.code ?: if (response.code() == 403) "DEVICE_MISMATCH" else "PROFILE_ERROR"
+                    val supportHandle = (errorDto?.details?.get("supportHandle") as? String) ?: "@RideBossSupport"
+
+                    if (errorCode == "DEVICE_NOT_AUTHORIZED" || errorCode == "DEVICE_MISMATCH" || errorCode == "DEVICE_REVOKED" || response.code() == 403) {
+                        val deviceMsg = "This account is already linked to another Ride Boss installation. Ask Admin to reset the device binding."
+                        _authState.value = AuthState.DeviceUnauthorized(deviceMsg, supportHandle)
+                        Result.failure(Exception(deviceMsg))
+                    } else if (errorCode == "ACCOUNT_LOCKED" || errorCode == "ACCOUNT_DISABLED") {
+                        val lockMsg = errorDto?.message ?: "Account locked"
+                        _authState.value = AuthState.AccountLocked(lockMsg)
+                        Result.failure(Exception(lockMsg))
+                    } else {
+                        Result.failure(Exception(errorDto?.message ?: "Failed to refresh profile"))
                     }
-                    Result.failure(Exception(errorDto?.message ?: "Failed to refresh profile"))
                 }
             } catch (e: Exception) {
                 Result.failure(e)
@@ -278,6 +291,11 @@ class AuthRepository(
             )
         }
         updateUser(updated)
+    }
+
+    fun setUserForTesting(user: UserProfile?) {
+        _currentUser.value = user
+        _authState.value = if (user != null) AuthState.LoggedIn(user) else AuthState.LoggedOut
     }
 
     suspend fun updateDriverProfile(
@@ -446,6 +464,17 @@ class AuthRepository(
             } catch (_: Exception) {
                 null
             }
+        }
+    }
+
+    private fun parseErrorDto(errorBody: ResponseBody?): ApiErrorDto? {
+        return try {
+            val json = errorBody?.string() ?: return null
+            val type = Types.newParameterizedType(ApiResponse::class.java, Any::class.java)
+            val adapter = NetworkClient.moshi.adapter<ApiResponse<Any>>(type)
+            adapter.fromJson(json)?.error
+        } catch (_: Exception) {
+            null
         }
     }
 }

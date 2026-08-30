@@ -26,7 +26,10 @@ class RideAccessibilityService : AccessibilityService() {
 
     companion object {
         var isServiceConnected: Boolean = false
-            private set
+
+        fun setServiceConnectedForTesting(connected: Boolean) {
+            isServiceConnected = connected
+        }
 
         val SUPPORTED_PACKAGES = setOf(
             "com.ubercab.driver",

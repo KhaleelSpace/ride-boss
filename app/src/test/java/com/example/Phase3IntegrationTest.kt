@@ -183,6 +183,38 @@ class Phase3IntegrationTest {
 
         assertTrue(result.isFailure)
         assertFalse(sessionManager.isLoggedIn())
+
+        val state = authRepo.authState.first()
+        assertTrue(state is AuthState.DeviceUnauthorized)
+        val devState = state as AuthState.DeviceUnauthorized
+        assertEquals(
+            "This account is already linked to another Ride Boss installation. Ask Admin to reset the device binding.",
+            devState.message
+        )
+    }
+
+    @Test
+    fun `auth repository handles 403 DEVICE_MISMATCH state from reinstall`() = runBlocking {
+        val mockApi = object : MockRideBossApi() {
+            override suspend fun authenticateWithGoogle(request: GoogleLoginRequest): Response<ApiResponse<AuthResponseDto>> {
+                val errorBody = "{\"success\":false,\"error\":{\"code\":\"DEVICE_MISMATCH\",\"message\":\"Mismatch with registered device\",\"details\":{\"supportHandle\":\"@RideBossSupport\"}}}"
+                return Response.error(403, errorBody.toResponseBody("application/json".toMediaType()))
+            }
+        }
+
+        val authRepo = AuthRepository(sessionManager, mockApi)
+        val result = authRepo.signInWithGoogle(context, "token_reinstalled_device")
+
+        assertTrue(result.isFailure)
+        assertFalse(sessionManager.isLoggedIn())
+
+        val state = authRepo.authState.first()
+        assertTrue(state is AuthState.DeviceUnauthorized)
+        val devState = state as AuthState.DeviceUnauthorized
+        assertEquals(
+            "This account is already linked to another Ride Boss installation. Ask Admin to reset the device binding.",
+            devState.message
+        )
     }
 
     @Test

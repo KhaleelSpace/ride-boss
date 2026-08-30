@@ -17,14 +17,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CurrencyRupee
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QueryStats
@@ -54,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AccountStatus
@@ -63,6 +67,7 @@ import com.example.model.RideDashboardStats
 import com.example.model.RidePeriodStats
 import com.example.model.UserProfile
 import com.example.rules.AccessManager
+import com.example.service.MissingPermissionType
 import com.example.ui.components.DriverSafetyBanner
 import com.example.ui.components.PlanCard
 import com.example.ui.components.StatusBadge
@@ -75,7 +80,8 @@ fun HomeScreen(
     plans: List<MembershipPlan>,
     isRideBossRunning: Boolean,
     dashboardStats: RideDashboardStats = RideDashboardStats(),
-    onToggleRideBoss: (onNativePrompt: (String) -> Unit) -> Unit,
+    onToggleRideBoss: (onMissingPermission: (MissingPermissionType) -> Unit) -> Unit,
+    onOpenPermissionSettings: (MissingPermissionType) -> Unit = {},
     onNavigateToPlans: () -> Unit,
     onNavigateToFilters: () -> Unit,
     onNavigateToAreas: () -> Unit,
@@ -86,7 +92,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val isPremiumAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
-    var nativeInfoPromptMessage by remember { mutableStateOf<String?>(null) }
+    var missingPermissionDialog by remember { mutableStateOf<MissingPermissionType?>(null) }
 
     Column(
         modifier = modifier
@@ -166,7 +172,9 @@ fun HomeScreen(
                 isRideBossRunning = isRideBossRunning,
                 dashboardStats = dashboardStats,
                 onToggleRideBoss = {
-                    onToggleRideBoss { msg -> nativeInfoPromptMessage = msg }
+                    onToggleRideBoss { missing ->
+                        missingPermissionDialog = missing
+                    }
                 },
                 onNavigateToFilters = onNavigateToFilters,
                 onNavigateToAreas = onNavigateToAreas,
@@ -184,41 +192,60 @@ fun HomeScreen(
         }
     }
 
-    if (nativeInfoPromptMessage != null) {
+    if (missingPermissionDialog != null) {
+        val permissionType = missingPermissionDialog!!
         androidx.compose.material3.AlertDialog(
-            onDismissRequest = { nativeInfoPromptMessage = null },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = "Native Info",
-                        tint = PrimaryForest
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = "Ride Boss Service Status", fontWeight = FontWeight.Bold)
+            onDismissRequest = { missingPermissionDialog = null },
+            icon = {
+                val icon = when (permissionType) {
+                    MissingPermissionType.ACCESSIBILITY -> Icons.Default.Accessibility
+                    MissingPermissionType.OVERLAY -> Icons.Default.Layers
+                    MissingPermissionType.NOTIFICATION -> Icons.Default.Notifications
                 }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = permissionType.title,
+                    tint = PrimaryForest,
+                    modifier = Modifier.size(32.dp)
+                )
+            },
+            title = {
+                Text(
+                    text = permissionType.title,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
             },
             text = {
                 Text(
-                    text = nativeInfoPromptMessage ?: "",
+                    text = permissionType.description,
                     fontSize = 14.sp,
-                    lineHeight = 20.sp
+                    lineHeight = 20.sp,
+                    color = Slate700,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        nativeInfoPromptMessage = null
-                        onNavigateToNativeInfo()
+                        val target = permissionType
+                        missingPermissionDialog = null
+                        onOpenPermissionSettings(target)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("View Architecture Specs")
+                    Text(permissionType.actionText)
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { nativeInfoPromptMessage = null }) {
-                    Text("Dismiss")
+                OutlinedButton(
+                    onClick = { missingPermissionDialog = null },
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Cancel")
                 }
             }
         )
@@ -248,17 +275,21 @@ private fun ActiveHomeDashboard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
                         Text(
                             text = user.displayName,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = user.email,
                             fontSize = 12.sp,
-                            color = ForestSubtle
+                            color = ForestSubtle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -267,7 +298,7 @@ private fun ActiveHomeDashboard(
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            text = "ACTIVE",
+                            text = if (user.isLifetimeFree) "LIFETIME ACTIVE" else "ACTIVE",
                             color = ForestSubtle,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -282,33 +313,60 @@ private fun ActiveHomeDashboard(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column {
-                        Text(text = "Current Plan", fontSize = 11.sp, color = ForestSubtle)
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = user.currentPlanName ?: "Membership Plan",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-                    Column {
-                        Text(text = "Remaining Days", fontSize = 11.sp, color = ForestSubtle)
-                        Text(
-                            text = "${user.remainingDays} Days",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
+                            text = "Current Plan",
+                            fontSize = 11.sp,
                             color = ForestSubtle
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (user.isLifetimeFree) {
+                                user.currentPlanName ?: "Lifetime Free"
+                            } else {
+                                user.currentPlanName ?: "Membership Plan"
+                            },
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 2,
+                            lineHeight = 16.sp,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    Column {
-                        Text(text = "Vehicle & Apps", fontSize = 11.sp, color = ForestSubtle)
+                    Column(modifier = Modifier.weight(0.9f)) {
+                        Text(
+                            text = "Remaining",
+                            fontSize = 11.sp,
+                            color = ForestSubtle
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (user.isLifetimeFree) "No Expiry" else "${user.remainingDays} Days",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (user.isLifetimeFree) Color(0xFFC8E6C9) else ForestSubtle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1.1f)) {
+                        Text(
+                            text = "Vehicle & Apps",
+                            fontSize = 11.sp,
+                            color = ForestSubtle
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "${user.vehicleType.displayName} • ${user.preferredPlatforms.size} Apps",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White
+                            color = Color.White,
+                            maxLines = 2,
+                            lineHeight = 16.sp,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -438,7 +496,7 @@ private fun ActiveHomeDashboard(
             )
         }
 
-        // Phase 2 Native Architecture Notice
+        // Native Architecture & Services
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -458,13 +516,13 @@ private fun ActiveHomeDashboard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Phase 1 Foundation Ready",
+                        text = "Native Engine & Services",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = Slate900
                     )
                     Text(
-                        text = "Tap to view Native Service and Phase 2 specifications.",
+                        text = "Foreground monitoring & Accessibility engine active.",
                         fontSize = 12.sp,
                         color = Slate600
                     )
