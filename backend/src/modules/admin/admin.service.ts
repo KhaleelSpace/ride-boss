@@ -310,6 +310,10 @@ export class AdminService {
         include: {
           devices: true,
           membership: true,
+          membershipGrants: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+          },
           _count: {
             select: { payments: true, membershipGrants: true },
           },
@@ -322,31 +326,38 @@ export class AdminService {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
-      users: users.map((u: any) => ({
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        mobileNumber: u.mobileNumber || null,
-        vehicleType: u.vehicleType || 'AUTO',
-        state: u.state || null,
-        googleSub: u.googleSub,
-        accountStatus: u.accountStatus,
-        avatarUrl: u.avatarUrl,
-        createdAt: u.createdAt,
-        lastLoginAt: u.lastLoginAt,
-        deviceCount: u.devices.length,
-        authorizedDevice: u.devices.find((d: any) => d.status === DeviceStatus.AUTHORIZED) || null,
-        membership: u.membership
-          ? {
-              status: u.membership.status,
-              startDate: u.membership.startDate,
-              expiryDate: u.membership.expiryDate,
-              isActive: u.membership.status === MembershipStatus.ACTIVE && u.membership.expiryDate != null && new Date(u.membership.expiryDate) > new Date(),
-            }
-          : null,
-        paymentsCount: u._count.payments,
-        grantsCount: u._count.membershipGrants,
-      })),
+      users: users.map((u: any) => {
+        const latestGrant = u.membershipGrants?.[0] || null;
+        const isLifetime = (u.membership?.status === MembershipStatus.ACTIVE || (u.membership?.status as any) === 'LIFETIME_FREE') &&
+          (latestGrant?.source === 'ADMIN_LIFETIME_FREE' || (u.membership?.expiryDate != null && new Date(u.membership.expiryDate).getFullYear() >= 2099));
+        return {
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          mobileNumber: u.mobileNumber || null,
+          vehicleType: u.vehicleType || 'AUTO',
+          state: u.state || null,
+          googleSub: u.googleSub,
+          accountStatus: u.accountStatus,
+          avatarUrl: u.avatarUrl,
+          createdAt: u.createdAt,
+          lastLoginAt: u.lastLoginAt,
+          deviceCount: u.devices.length,
+          authorizedDevice: u.devices.find((d: any) => d.status === DeviceStatus.AUTHORIZED) || null,
+          isLifetimeFree: isLifetime,
+          membership: u.membership
+            ? {
+                status: isLifetime ? 'LIFETIME_FREE' : u.membership.status,
+                startDate: u.membership.startDate,
+                expiryDate: isLifetime ? null : u.membership.expiryDate,
+                isLifetime: isLifetime,
+                isActive: u.membership.status === MembershipStatus.ACTIVE && (isLifetime || (u.membership.expiryDate != null && new Date(u.membership.expiryDate) > new Date())),
+              }
+            : null,
+          paymentsCount: u._count.payments,
+          grantsCount: u._count.membershipGrants,
+        };
+      }),
     };
   }
 
@@ -365,7 +376,24 @@ export class AdminService {
     });
 
     if (!user) throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
-    return user;
+
+    const latestGrant = user.membershipGrants?.[0] || null;
+    const isLifetime = (user.membership?.status === MembershipStatus.ACTIVE || (user.membership?.status as any) === 'LIFETIME_FREE') &&
+      (latestGrant?.source === 'ADMIN_LIFETIME_FREE' || (user.membership?.expiryDate != null && new Date(user.membership.expiryDate).getFullYear() >= 2099));
+
+    return {
+      ...user,
+      isLifetimeFree: isLifetime,
+      membership: user.membership
+        ? {
+            ...user.membership,
+            status: isLifetime ? 'LIFETIME_FREE' : user.membership.status,
+            expiryDate: isLifetime ? null : user.membership.expiryDate,
+            isLifetime: isLifetime,
+            isActive: user.membership.status === MembershipStatus.ACTIVE && (isLifetime || (user.membership.expiryDate != null && new Date(user.membership.expiryDate) > new Date())),
+          }
+        : null,
+    };
   }
 
   /**
@@ -543,6 +571,184 @@ export class AdminService {
       );
 
       return { membership, grant };
+    });
+  }
+
+  /**
+   * Grant Admin Lifetime Free Membership
+   * Requirements:
+   * - No payment required
+   * - Membership becomes ACTIVE immediately
+   * - No expiry date
+   * - Create exactly one MembershipGrant with source ADMIN_LIFETIME_FREE
+   * - Record admin ID, user Gmail, reason/notes, and timestamp in Audit Logs
+   */
+  static async grantLifetimeFree(params: {
+    adminId: string;
+    userId: string;
+    reason: string;
+  }) {
+    const { adminId, userId, reason } = params;
+    if (!reason || reason.trim().length < 2) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Reason / notes are required for Lifetime Free grant' };
+    }
+
+    return await prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        include: { membership: true },
+      });
+      if (!user) throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
+
+      const now = new Date();
+      const lifetimeExpiry = new Date('2099-12-31T23:59:59.999Z');
+      let previousExpiry: Date | null = null;
+      let membership = user.membership;
+
+      if (!membership) {
+        membership = await tx.membership.create({
+          data: {
+            userId,
+            status: MembershipStatus.ACTIVE,
+            startDate: now,
+            expiryDate: lifetimeExpiry,
+          },
+        });
+      } else {
+        previousExpiry = membership.expiryDate ? new Date(membership.expiryDate) : null;
+        membership = await tx.membership.update({
+          where: { id: membership.id },
+          data: {
+            status: MembershipStatus.ACTIVE,
+            startDate: membership.startDate || now,
+            expiryDate: lifetimeExpiry,
+          },
+        });
+      }
+
+      // Create EXACTLY ONE MembershipGrant with source ADMIN_LIFETIME_FREE
+      const grant = await tx.membershipGrant.create({
+        data: {
+          userId,
+          membershipId: membership.id,
+          source: 'ADMIN_LIFETIME_FREE',
+          planNameSnapshot: 'Lifetime Free Membership',
+          pricePaiseSnapshot: 0,
+          durationDaysSnapshot: 0,
+          previousExpiry,
+          newExpiry: lifetimeExpiry,
+          adminId,
+          reason: reason.trim(),
+        },
+      });
+
+      // Update User accountStatus to ACTIVE immediately
+      await tx.user.update({
+        where: { id: userId },
+        data: { accountStatus: AccountStatus.ACTIVE },
+      });
+
+      // Record in immutable Audit Logs
+      await this.writeAuditLog(
+        {
+          adminId,
+          action: 'ADMIN_GRANT_LIFETIME_FREE',
+          targetType: 'User',
+          targetId: userId,
+          previousValue: {
+            accountStatus: user.accountStatus,
+            previousExpiry,
+          },
+          newValue: {
+            accountStatus: AccountStatus.ACTIVE,
+            membershipStatus: 'LIFETIME_FREE',
+            grantId: grant.id,
+            grantSource: 'ADMIN_LIFETIME_FREE',
+            userEmail: user.email,
+          },
+          reason: reason.trim(),
+        },
+        tx
+      );
+
+      return { membership, grant, userEmail: user.email };
+    });
+  }
+
+  /**
+   * Revoke Lifetime Free Membership
+   */
+  static async revokeLifetimeFree(params: {
+    adminId: string;
+    userId: string;
+    reason: string;
+  }) {
+    const { adminId, userId, reason } = params;
+    if (!reason || reason.trim().length < 2) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Reason is required for membership revocation' };
+    }
+
+    return await prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        include: { membership: true },
+      });
+      if (!user) throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
+
+      const now = new Date();
+      const previousExpiry = user.membership?.expiryDate ? new Date(user.membership.expiryDate) : null;
+
+      if (user.membership) {
+        await tx.membership.update({
+          where: { id: user.membership.id },
+          data: {
+            status: MembershipStatus.EXPIRED,
+            expiryDate: now,
+          },
+        });
+      }
+
+      await tx.user.update({
+        where: { id: userId },
+        data: { accountStatus: AccountStatus.EXPIRED },
+      });
+
+      const grant = await tx.membershipGrant.create({
+        data: {
+          userId,
+          membershipId: user.membership?.id || '',
+          source: 'ADMIN_REVOKE',
+          planNameSnapshot: 'Revoked Lifetime Free',
+          pricePaiseSnapshot: 0,
+          durationDaysSnapshot: 0,
+          previousExpiry,
+          newExpiry: now,
+          adminId,
+          reason: reason.trim(),
+        },
+      });
+
+      await this.writeAuditLog(
+        {
+          adminId,
+          action: 'ADMIN_REVOKE_LIFETIME_FREE',
+          targetType: 'User',
+          targetId: userId,
+          previousValue: {
+            accountStatus: user.accountStatus,
+            previousExpiry,
+          },
+          newValue: {
+            accountStatus: AccountStatus.EXPIRED,
+            membershipStatus: MembershipStatus.EXPIRED,
+            userEmail: user.email,
+          },
+          reason: reason.trim(),
+        },
+        tx
+      );
+
+      return { success: true, message: 'Lifetime Free membership revoked', userEmail: user.email };
     });
   }
 

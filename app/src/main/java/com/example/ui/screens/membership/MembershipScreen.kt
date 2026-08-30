@@ -137,7 +137,7 @@ fun MembershipScreen(
                             Column {
                                 Text(text = "Remaining", fontSize = 11.sp, color = ForestSubtle)
                                 Text(
-                                    text = "${user.remainingDays} Days",
+                                    text = if (user.isLifetimeFree) "Lifetime" else "${user.remainingDays} Days",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ForestSubtle
@@ -145,7 +145,7 @@ fun MembershipScreen(
                             }
                             Column {
                                 Text(text = "Expires On", fontSize = 11.sp, color = ForestSubtle)
-                                val dateStr = user.expiryDate?.let {
+                                val dateStr = if (user.isLifetimeFree) "No Expiry" else user.expiryDate?.let {
                                     SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(it))
                                 } ?: "N/A"
                                 Text(

@@ -189,6 +189,60 @@ export class AdminController {
     }
   }
 
+  static async grantLifetimeFree(req: FastifyRequest, reply: FastifyReply) {
+    const admin = (req as any).adminSession;
+    const { userId } = req.params as { userId: string };
+    const body = req.body as any;
+
+    if (!body || !body.reason) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: ErrorCodes.VALIDATION_ERROR, message: 'Reason / notes are required for Lifetime Free grant' },
+      });
+    }
+
+    try {
+      const result = await AdminService.grantLifetimeFree({
+        adminId: admin.sub,
+        userId,
+        reason: body.reason,
+      });
+      return reply.send({ success: true, data: result });
+    } catch (err: any) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: err.code || ErrorCodes.VALIDATION_ERROR, message: err.message },
+      });
+    }
+  }
+
+  static async revokeLifetimeFree(req: FastifyRequest, reply: FastifyReply) {
+    const admin = (req as any).adminSession;
+    const { userId } = req.params as { userId: string };
+    const body = req.body as any;
+
+    if (!body || !body.reason) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: ErrorCodes.VALIDATION_ERROR, message: 'Reason is required for membership revocation' },
+      });
+    }
+
+    try {
+      const result = await AdminService.revokeLifetimeFree({
+        adminId: admin.sub,
+        userId,
+        reason: body.reason,
+      });
+      return reply.send({ success: true, data: result });
+    } catch (err: any) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: err.code || ErrorCodes.VALIDATION_ERROR, message: err.message },
+      });
+    }
+  }
+
   static async getPlansAdmin(_req: FastifyRequest, reply: FastifyReply) {
     const plans = await AdminService.getPlansAdmin();
     return reply.send({ success: true, data: plans });

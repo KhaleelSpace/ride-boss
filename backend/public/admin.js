@@ -19,13 +19,18 @@ function StatusBadge({ status }) {
     RESET: 'bg-blue-100 text-blue-800 border-blue-300',
     CANCELLED: 'bg-gray-100 text-gray-700 border-gray-300',
     COMPLIMENTARY: 'bg-purple-100 text-purple-800 border-purple-300',
+    LIFETIME_FREE: 'bg-amber-100 text-amber-900 border-amber-400 font-bold',
+    ADMIN_LIFETIME_FREE: 'bg-amber-100 text-amber-900 border-amber-400 font-bold',
+    ADMIN_REVOKE: 'bg-rose-100 text-rose-800 border-rose-300',
     ADMIN: 'bg-blue-100 text-blue-800 border-blue-300',
     PAYMENT: 'bg-emerald-100 text-emerald-800 border-emerald-300',
   };
 
+  const displayLabel = status === 'LIFETIME_FREE' || status === 'ADMIN_LIFETIME_FREE' ? '⭐ Lifetime Free' : status;
+
   return (
     <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${styles[status] || 'bg-gray-100 text-gray-700 border-gray-200'}`}>
-      {status}
+      {displayLabel}
     </span>
   );
 }
@@ -336,6 +341,50 @@ function App() {
       setActionModal(null);
       setActionReason('');
       setSuccessMsg(`Granted +${actionDays} days membership extension!`);
+      loadUsers();
+      if (selectedUser) {
+        const updated = await apiCall(`/admin/users/${userId}`);
+        setSelectedUser(updated);
+      }
+    } catch (e) {}
+  };
+
+  // Handle Grant Lifetime Free Membership
+  const handleGrantLifetimeFree = async (userId) => {
+    if (!actionReason) {
+      alert('Please provide a reason / notes for Lifetime Free grant.');
+      return;
+    }
+    try {
+      await apiCall(`/admin/users/${userId}/grant-lifetime-free`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: actionReason }),
+      });
+      setActionModal(null);
+      setActionReason('');
+      setSuccessMsg('Lifetime Free Membership successfully granted! Membership is ACTIVE with no expiry date.');
+      loadUsers();
+      if (selectedUser) {
+        const updated = await apiCall(`/admin/users/${userId}`);
+        setSelectedUser(updated);
+      }
+    } catch (e) {}
+  };
+
+  // Handle Revoke Lifetime Free Membership
+  const handleRevokeLifetimeFree = async (userId) => {
+    if (!actionReason) {
+      alert('Please provide a reason for revoking Lifetime Free membership.');
+      return;
+    }
+    try {
+      await apiCall(`/admin/users/${userId}/revoke-lifetime-free`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: actionReason }),
+      });
+      setActionModal(null);
+      setActionReason('');
+      setSuccessMsg('Lifetime Free Membership successfully revoked.');
       loadUsers();
       if (selectedUser) {
         const updated = await apiCall(`/admin/users/${userId}`);
@@ -868,16 +917,41 @@ function App() {
                           )}
                         </td>
                         <td className="px-5 py-3.5">
-                          {u.membership ? (
+                          {u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
+                            <StatusBadge status="LIFETIME_FREE" />
+                          ) : u.membership ? (
                             <StatusBadge status={u.membership.isActive ? 'ACTIVE' : 'EXPIRED'} />
                           ) : (
                             <StatusBadge status="EXPIRED" />
                           )}
                         </td>
                         <td className="px-5 py-3.5 text-xs text-mutedText">
-                          {u.membership?.expiryDate ? new Date(u.membership.expiryDate).toLocaleDateString() : '—'}
+                          {u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
+                            <span className="font-bold text-emerald-800">No Expiry (Lifetime)</span>
+                          ) : u.membership?.expiryDate ? (
+                            new Date(u.membership.expiryDate).toLocaleDateString()
+                          ) : (
+                            '—'
+                          )}
                         </td>
-                        <td className="px-5 py-3.5 text-right space-x-2">
+                        <td className="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
+                          {!(u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE') ? (
+                            <button
+                              onClick={() => setActionModal({ type: 'grant_lifetime_free', data: u })}
+                              className="px-2.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold rounded-lg transition"
+                              title="Grant Lifetime Free Membership"
+                            >
+                              ⭐ Lifetime Free
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => setActionModal({ type: 'revoke_lifetime_free', data: u })}
+                              className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-lg transition"
+                              title="Revoke Lifetime Free Membership"
+                            >
+                              Revoke
+                            </button>
+                          )}
                           <button
                             onClick={async () => {
                               const details = await apiCall(`/admin/users/${u.id}`);
@@ -1327,9 +1401,14 @@ function App() {
                 <div>
                   <span className="text-xs font-bold uppercase text-mutedText">Account Status: </span>
                   <StatusBadge status={selectedUser.accountStatus} />
+                  {(selectedUser.isLifetimeFree || selectedUser.membership?.isLifetime || selectedUser.membership?.status === 'LIFETIME_FREE') && (
+                    <span className="ml-2">
+                      <StatusBadge status="LIFETIME_FREE" />
+                    </span>
+                  )}
                 </div>
 
-                <div className="flex space-x-2">
+                <div className="flex flex-wrap gap-2">
                   {selectedUser.accountStatus === 'ACTIVE' ? (
                     <button
                       onClick={() => setActionModal({ type: 'lock_user', data: selectedUser })}
@@ -1346,6 +1425,21 @@ function App() {
                       className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg"
                     >
                       Reactivate Account
+                    </button>
+                  )}
+                  {!(selectedUser.isLifetimeFree || selectedUser.membership?.isLifetime || selectedUser.membership?.status === 'LIFETIME_FREE') ? (
+                    <button
+                      onClick={() => setActionModal({ type: 'grant_lifetime_free', data: selectedUser })}
+                      className="px-3 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-400 text-xs font-bold rounded-lg"
+                    >
+                      ⭐ Lifetime Free
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => setActionModal({ type: 'revoke_lifetime_free', data: selectedUser })}
+                      className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 text-xs font-bold rounded-lg"
+                    >
+                      Revoke Lifetime
                     </button>
                   )}
                   <button
@@ -1448,11 +1542,39 @@ function App() {
             <h3 className="text-lg font-black text-darkForest">
               {actionModal.type === 'lock_user' && 'Lock User Account'}
               {actionModal.type === 'grant_membership' && 'Administrative Membership Extension'}
+              {actionModal.type === 'grant_lifetime_free' && '⭐ Grant Lifetime Free Membership'}
+              {actionModal.type === 'revoke_lifetime_free' && 'Revoke Lifetime Free Membership'}
               {actionModal.type === 'reset_device' && 'Admin Device Reset'}
               {actionModal.type === 'create_plan' && 'Add New Plan'}
               {actionModal.type === 'edit_plan' && 'Edit Plan'}
               {actionModal.type === 'create_announcement' && 'Create Announcement'}
             </h3>
+
+            {actionModal.type === 'grant_lifetime_free' && (
+              <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 text-xs space-y-1.5">
+                <div className="font-bold text-amber-950">
+                  Target Driver: <span className="underline">{actionModal.data.name || 'User'}</span> ({actionModal.data.email})
+                </div>
+                <p className="text-amber-900 leading-relaxed">
+                  ✓ <strong>No payment required</strong><br/>
+                  ✓ Membership becomes <strong>ACTIVE immediately</strong><br/>
+                  ✓ <strong>No expiry date</strong> (unlocked forever)<br/>
+                  ✓ Creates exactly 1 MembershipGrant (<code>ADMIN_LIFETIME_FREE</code>)<br/>
+                  ✓ Logs Admin ID, User Gmail, reason/notes & timestamp to Audit Logs
+                </p>
+              </div>
+            )}
+
+            {actionModal.type === 'revoke_lifetime_free' && (
+              <div className="bg-rose-50 border border-rose-200 rounded-xl p-3.5 text-xs space-y-1.5">
+                <div className="font-bold text-rose-950">
+                  Target Driver: <span className="underline">{actionModal.data.name || 'User'}</span> ({actionModal.data.email})
+                </div>
+                <p className="text-rose-800 leading-relaxed">
+                  ⚠️ This action will immediately revoke the user's Lifetime Free membership and mark their account and membership as <strong>EXPIRED</strong>.
+                </p>
+              </div>
+            )}
 
             {actionModal.type === 'grant_membership' && (
               <div>
@@ -1503,15 +1625,21 @@ function App() {
               </div>
             )}
 
-            {(actionModal.type === 'lock_user' || actionModal.type === 'grant_membership' || actionModal.type === 'reset_device') && (
+            {(actionModal.type === 'lock_user' || actionModal.type === 'grant_membership' || actionModal.type === 'grant_lifetime_free' || actionModal.type === 'revoke_lifetime_free' || actionModal.type === 'reset_device') && (
               <div>
                 <label className="block text-xs font-bold uppercase text-mutedText mb-1">
-                  Mandatory Audit Reason <span className="text-red-600">*</span>
+                  Mandatory Audit Reason / Notes <span className="text-red-600">*</span>
                 </label>
                 <textarea
                   rows="3"
                   required
-                  placeholder="State the justification for this action..."
+                  placeholder={
+                    actionModal.type === 'grant_lifetime_free'
+                      ? 'e.g. VIP driver / Promotional lifetime free access / Community leader'
+                      : actionModal.type === 'revoke_lifetime_free'
+                      ? 'e.g. Requested by user / Policy violation / Account terminated'
+                      : 'State the justification for this action...'
+                  }
                   value={actionReason}
                   onChange={(e) => setActionReason(e.target.value)}
                   className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
@@ -1556,6 +1684,10 @@ function App() {
                     await handleUserStatusUpdate(actionModal.data.id, 'LOCKED');
                   } else if (actionModal.type === 'grant_membership') {
                     await handleGrantMembership(actionModal.data.id);
+                  } else if (actionModal.type === 'grant_lifetime_free') {
+                    await handleGrantLifetimeFree(actionModal.data.id);
+                  } else if (actionModal.type === 'revoke_lifetime_free') {
+                    await handleRevokeLifetimeFree(actionModal.data.id);
                   } else if (actionModal.type === 'reset_device') {
                     await handleDeviceReset(actionModal.data.id);
                   } else if (actionModal.type === 'create_plan') {

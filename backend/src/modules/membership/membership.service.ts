@@ -27,6 +27,7 @@ export class MembershipService {
 
     const now = new Date();
     let isCurrentlyActive = false;
+    let isLifetime = false;
     let remainingDays = 0;
     let remainingHours = 0;
     let expiryDate: Date | null = null;
@@ -37,7 +38,18 @@ export class MembershipService {
       startDate = user.membership.startDate ? new Date(user.membership.startDate) : null;
       expiryDate = user.membership.expiryDate ? new Date(user.membership.expiryDate) : null;
 
-      if (user.membership.status === MembershipStatus.ACTIVE && expiryDate && expiryDate > now) {
+      const latestGrant = user.membershipGrants?.[0];
+      const isLifetimeFree = (user.membership.status === MembershipStatus.ACTIVE || (user.membership.status as any) === 'LIFETIME_FREE') &&
+        (latestGrant?.source === 'ADMIN_LIFETIME_FREE' || (expiryDate !== null && expiryDate.getFullYear() >= 2099));
+
+      if (isLifetimeFree) {
+        isCurrentlyActive = true;
+        isLifetime = true;
+        status = MembershipStatus.ACTIVE;
+        remainingDays = 99999;
+        remainingHours = 999999;
+        expiryDate = null; // Lifetime has no expiry date
+      } else if (user.membership.status === MembershipStatus.ACTIVE && expiryDate && expiryDate > now) {
         isCurrentlyActive = true;
         status = MembershipStatus.ACTIVE;
         const diffMs = expiryDate.getTime() - now.getTime();
@@ -59,6 +71,7 @@ export class MembershipService {
     return {
       status,
       isActive: isCurrentlyActive,
+      isLifetime,
       startDate,
       expiryDate,
       remainingDays: isCurrentlyActive ? remainingDays : 0,

@@ -343,6 +343,8 @@ class AuthRepository(
         val activationMillis = parseIsoDate(membershipDto?.startDate)
         val vType = mapVehicleType(userDto.vehicleType)
 
+        val isLifetime = membershipDto?.isLifetime == true || membershipDto?.status == "LIFETIME_FREE"
+
         return UserProfile(
             userId = userDto.id,
             displayName = userDto.name ?: userDto.email.substringBefore("@"),
@@ -353,8 +355,9 @@ class AuthRepository(
             state = userDto.state,
             accountStatus = accStatus,
             membershipStatus = memStatus,
+            isLifetimeFree = isLifetime,
             currentPlanId = if (membershipDto?.isActive == true) "plan_active" else null,
-            currentPlanName = if (membershipDto?.isActive == true) "${membershipDto.daysRemaining} Days Membership" else null,
+            currentPlanName = if (isLifetime) "Lifetime Free Membership" else if (membershipDto?.isActive == true) "${membershipDto.daysRemaining} Days Membership" else null,
             activationDate = activationMillis,
             expiryDate = expiryMillis,
             deviceId = deviceDto.installationUuid,
@@ -369,6 +372,7 @@ class AuthRepository(
         val expiryMillis = parseIsoDate(dto.membership?.expiryDate)
         val activationMillis = parseIsoDate(dto.membership?.startDate)
         val vType = mapVehicleType(dto.vehicleType)
+        val isLifetime = dto.membership?.isLifetime == true || dto.membership?.status == "LIFETIME_FREE"
 
         return UserProfile(
             userId = dto.id,
@@ -380,8 +384,9 @@ class AuthRepository(
             state = dto.state,
             accountStatus = accStatus,
             membershipStatus = memStatus,
+            isLifetimeFree = isLifetime,
             currentPlanId = if (dto.membership?.isActive == true) "plan_active" else null,
-            currentPlanName = if (dto.membership?.isActive == true) "${dto.membership.daysRemaining} Days Membership" else null,
+            currentPlanName = if (isLifetime) "Lifetime Free Membership" else if (dto.membership?.isActive == true) "${dto.membership.daysRemaining} Days Membership" else null,
             activationDate = activationMillis,
             expiryDate = expiryMillis,
             deviceId = dto.authorizedDevice?.installationUuid ?: sessionManager.getInstallationUuid(),

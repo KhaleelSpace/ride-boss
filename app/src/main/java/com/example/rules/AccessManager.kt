@@ -13,7 +13,7 @@ object AccessManager {
      */
     fun isPremiumAccessAllowed(user: UserProfile): Boolean {
         val now = System.currentTimeMillis()
-        val isExpiryValid = user.expiryDate != null && user.expiryDate > now
+        val isExpiryValid = (user.expiryDate != null && user.expiryDate > now) || user.isLifetimeFree
 
         return user.isAuthenticated &&
                 user.accountStatus == AccountStatus.ACTIVE &&
@@ -31,6 +31,7 @@ object AccessManager {
     }
 
     fun isMembershipExpired(user: UserProfile): Boolean {
+        if (user.isLifetimeFree) return false
         val now = System.currentTimeMillis()
         return user.membershipStatus == MembershipStatus.EXPIRED ||
                 (user.expiryDate != null && user.expiryDate <= now && user.membershipStatus != MembershipStatus.NONE)

@@ -34,6 +34,7 @@ data class UserProfile(
     val preferredPlatforms: Set<RidePlatform> = setOf(RidePlatform.RAPIDO, RidePlatform.UBER, RidePlatform.OLA),
     val accountStatus: AccountStatus = AccountStatus.NO_MEMBERSHIP,
     val membershipStatus: MembershipStatus = MembershipStatus.NONE,
+    val isLifetimeFree: Boolean = false,
     val currentPlanId: String? = null,
     val currentPlanName: String? = null,
     val activationDate: Long? = null,
@@ -44,6 +45,7 @@ data class UserProfile(
 ) {
     val remainingDays: Int
         get() {
+            if (isLifetimeFree) return 99999
             if (membershipStatus != MembershipStatus.ACTIVE || expiryDate == null) return 0
             val diffMs = expiryDate - System.currentTimeMillis()
             return if (diffMs > 0) ((diffMs / (1000 * 60 * 60 * 24)) + 1).toInt() else 0
