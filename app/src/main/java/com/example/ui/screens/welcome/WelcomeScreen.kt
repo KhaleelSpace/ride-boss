@@ -414,7 +414,7 @@ fun WelcomeScreen(
                         border = androidx.compose.foundation.BorderStroke(1.dp, NaturalSageBorder)
                     ) {
                         Text(
-                            text = "Supported: UPI Intent • PhonePe • GPay • UPI ID: kkhaleel@slc",
+                            text = "Supported: UPI Intent • PhonePe • GPay • UPI ID: BHARATPE2U0J0T1J8G45363@unitype",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = NaturalTextPrimary,

@@ -126,7 +126,7 @@ fun NativeArchitectureScreen(
             icon = Icons.Default.Payment,
             iconColor = ForestAccent,
             items = listOf(
-                "Active UPI ID: kkhaleel@slc.",
+                "Active UPI ID: BHARATPE2U0J0T1J8G45363@unitype.",
                 "Direct UPI Intent integration supporting GPay, PhonePe, Paytm, and BHIM.",
                 "Secure server verification with automatic membership entitlement activation."
             )

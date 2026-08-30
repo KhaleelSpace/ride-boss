@@ -57,13 +57,20 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(json.status, 'ok');
     });
 
+    it('GET /api/v1/health should return 200 OK with { status: "ok" }', async () => {
+      const res = await app.inject({ method: 'GET', url: '/api/v1/health' });
+      assert.equal(res.statusCode, 200);
+      const json = JSON.parse(res.payload);
+      assert.deepEqual(json, { status: 'ok' });
+    });
+
     it('GET /api/v1/app-config should return remote config with PhonePe display ref and Telegram handle', async () => {
       const res = await app.inject({ method: 'GET', url: '/api/v1/app-config' });
       assert.equal(res.statusCode, 200);
       const json = JSON.parse(res.payload);
       assert.equal(json.success, true);
       assert.equal(json.data.telegramHandle, '@RideBossSupport');
-      assert.equal(json.data.merchantDisplayRef, 'kkhaleel@slc');
+      assert.equal(json.data.merchantDisplayRef, 'BHARATPE2U0J0T1J8G45363@unitype');
       assert.equal(typeof json.data.featureFlags.ride_filters, 'boolean');
       assert.equal(typeof json.data.versionPolicy.minSupportedVersion, 'number');
     });
@@ -475,7 +482,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(json.success, true);
       assert.ok(json.data.users.total >= 1);
       assert.ok(json.data.memberships.activeCount >= 1);
-      assert.equal(json.data.system.merchantDisplayRef, 'kkhaleel@slc');
+      assert.equal(json.data.system.merchantDisplayRef, 'BHARATPE2U0J0T1J8G45363@unitype');
     });
 
     it('Admin can grant manual membership extension with source=ADMIN and audit reason', async () => {
@@ -555,7 +562,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         payload: {
           telegramHandle: '@RideBossVIPSupport',
           supportEmail: 'help@rideboss.app',
-          merchantDisplayRef: 'kkhaleel@slc',
+          merchantDisplayRef: 'BHARATPE2U0J0T1J8G45363@unitype',
           isMaintenanceMode: false,
           minSupportedVersion: 2,
           forceUpdate: false,
@@ -581,7 +588,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         payload: {
           telegramHandle: '@RideBossSupport',
           supportEmail: 'support@rideboss.app',
-          merchantDisplayRef: 'kkhaleel@slc',
+          merchantDisplayRef: 'BHARATPE2U0J0T1J8G45363@unitype',
           isMaintenanceMode: false,
           minSupportedVersion: 1,
           forceUpdate: false,

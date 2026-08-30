@@ -500,7 +500,7 @@ function App() {
           </nav>
 
           <div className="pt-4 border-t border-sageBorder text-xs text-mutedText space-y-1">
-            <p className="font-bold text-darkForest">UPI ID: kkhaleel@slc</p>
+            <p className="font-bold text-darkForest">UPI ID: BHARATPE2U0J0T1J8G45363@unitype</p>
             <p>Version: 2.0.0 (Server Authority)</p>
             <p>Time: {new Date().toUTCString()}</p>
           </div>
@@ -893,7 +893,7 @@ function App() {
                       type="text"
                       value={appConfig.upiId || appConfig.merchantDisplayRef || ''}
                       onChange={(e) => setAppConfig({ ...appConfig, upiId: e.target.value, merchantDisplayRef: e.target.value })}
-                      placeholder="kkhaleel@slc"
+                      placeholder="BHARATPE2U0J0T1J8G45363@unitype"
                       className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold"
                     />
                   </div>
@@ -929,7 +929,7 @@ function App() {
                     rows="2"
                     value={appConfig.paymentInstructions || ''}
                     onChange={(e) => setAppConfig({ ...appConfig, paymentInstructions: e.target.value })}
-                    placeholder="Pay to kkhaleel@slc and submit UTR number..."
+                    placeholder="Pay to BHARATPE2U0J0T1J8G45363@unitype and submit UTR number..."
                     className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
                   />
                 </div>

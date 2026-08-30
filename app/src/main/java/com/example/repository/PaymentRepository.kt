@@ -43,7 +43,7 @@ class PhonePePaymentRepository(
 ) : PaymentService {
 
     companion object {
-        const val PHONEPE_MERCHANT_REF = "kkhaleel@slc"
+        const val PHONEPE_MERCHANT_REF = "BHARATPE2U0J0T1J8G45363@unitype"
     }
 
     private val _paymentState = MutableStateFlow(PaymentState.SELECT_PLAN)
@@ -96,7 +96,7 @@ class PhonePePaymentRepository(
                 }
 
                 val serverQr = response?.body()?.data?.upiQrString
-                val upiQr = serverQr ?: "upi://pay?pa=kkhaleel@slc&pn=Ride%20Boss&am=${plan.priceInRupees}.00&cu=INR&tr=${orderId}&tn=Ride%20Boss%20${plan.name.replace(" ", "%20")}%20-%20${orderId}"
+                val upiQr = serverQr ?: "upi://pay?pa=BHARATPE2U0J0T1J8G45363@unitype&pn=Ride%20Boss&am=${plan.priceInRupees}.00&cu=INR&tr=${orderId}&tn=Ride%20Boss%20${plan.name.replace(" ", "%20")}%20-%20${orderId}"
 
                 val now = System.currentTimeMillis()
                 val transaction = PaymentTransaction(
@@ -147,9 +147,9 @@ class PhonePePaymentRepository(
 
         if (context != null) {
             try {
-                // Construct standard UPI Intent uri to kkhaleel@slc
+                // Construct standard UPI Intent uri to BHARATPE2U0J0T1J8G45363@unitype
                 val upiUri = Uri.parse(
-                    "upi://pay?pa=kkhaleel@slc&pn=RideBoss&mc=5411&tid=${transaction.orderId}&tr=${transaction.orderId}&am=${transaction.amountInRupees}.00&cu=INR&tn=RideBossMembership"
+                    "upi://pay?pa=BHARATPE2U0J0T1J8G45363@unitype&pn=RideBoss&mc=5411&tid=${transaction.orderId}&tr=${transaction.orderId}&am=${transaction.amountInRupees}.00&cu=INR&tn=RideBossMembership"
                 )
                 val intent = Intent(Intent.ACTION_VIEW, upiUri).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK

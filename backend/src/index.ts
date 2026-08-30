@@ -9,7 +9,7 @@ async function start() {
     console.log(`🚀 Ride Boss Phase 2 Backend Server Active`);
     console.log(`📡 URL: http://${config.HOST}:${config.PORT}`);
     console.log(`🛡 Environment: ${config.NODE_ENV}`);
-    console.log(`💳 PhonePe Mode: ${config.PHONEPE_ENV} (Ref: ${config.PHONEPE_MERCHANT_DISPLAY_REF})`);
+    console.log(`💳 UPI Mode: MANUAL (UPI ID: ${config.PAYMENT_UPI_ID})`);
     console.log(`=======================================================`);
   } catch (err) {
     console.error('Fatal Server Startup Error:', err);

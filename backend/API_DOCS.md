@@ -36,8 +36,8 @@ Returns global remote configuration, maintenance mode status, and feature flags.
     "instagramHandle": null,
     "supportEmail": "support@rideboss.app",
     "supportMessage": null,
-    "merchantDisplayRef": "kkhaleel@slc",
-    "upiId": "kkhaleel@slc",
+    "merchantDisplayRef": "BHARATPE2U0J0T1J8G45363@unitype",
+    "upiId": "BHARATPE2U0J0T1J8G45363@unitype",
     "paymentMode": "UPI_MANUAL",
     "paymentDisplayName": "Ride Boss Membership",
     "maintenance": {
@@ -236,8 +236,8 @@ Headers: `Authorization: Bearer <accessToken>`
     "planName": "15 Days Access",
     "durationDays": 15,
     "provider": "UPI_MANUAL",
-    "merchantDisplayRef": "kkhaleel@slc",
-    "upiId": "kkhaleel@slc"
+    "merchantDisplayRef": "BHARATPE2U0J0T1J8G45363@unitype",
+    "upiId": "BHARATPE2U0J0T1J8G45363@unitype"
   }
 }
 ```

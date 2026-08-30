@@ -180,8 +180,8 @@ export class AdminService {
         maintenanceMode: appConfig?.maintenanceMode ?? false,
         minAppVersion: appConfig?.minAppVersion ?? 1,
         telegramHandle: appConfig?.telegramHandle ?? '@RideBossSupport',
-        merchantDisplayRef: appConfig?.merchantDisplayRef ?? 'kkhaleel@slc',
-        upiId: (appConfig as any)?.upiId ?? appConfig?.merchantDisplayRef ?? 'kkhaleel@slc',
+        merchantDisplayRef: appConfig?.merchantDisplayRef ?? 'BHARATPE2U0J0T1J8G45363@unitype',
+        upiId: (appConfig as any)?.upiId ?? appConfig?.merchantDisplayRef ?? 'BHARATPE2U0J0T1J8G45363@unitype',
         paymentMode: (appConfig as any)?.paymentMode ?? 'UPI_MANUAL',
       },
     };

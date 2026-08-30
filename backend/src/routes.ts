@@ -12,13 +12,14 @@ import { AdminRole } from './types/index.js';
 
 export async function registerRoutes(app: FastifyInstance) {
   // Health & Info Check
-  app.get('/health', async () => ({ status: 'ok', service: 'Ride Boss Phase 2 API', timestamp: new Date().toISOString() }));
+  app.get('/health', async () => ({ status: 'ok' }));
 
   // API v1 Namespace
   app.register(async (api) => {
     // -------------------------------------------------------------
-    // Public Endpoints
+    // Health & Public Endpoints
     // -------------------------------------------------------------
+    api.get('/health', async () => ({ status: 'ok' }));
     api.get('/app-config', ConfigController.getAppConfig);
     api.get('/announcements/active', ConfigController.getActiveAnnouncements);
     api.get('/plans', PlansController.getPublicPlans);

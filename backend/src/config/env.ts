@@ -38,9 +38,9 @@ const envSchema = z.object({
   GOOGLE_WEB_CLIENT_ID: z.string().default(''),
   GOOGLE_ANDROID_CLIENT_ID: z.string().default(''),
 
-  // PhonePe / UPI Display Credentials
-  PHONEPE_MERCHANT_DISPLAY_REF: z.string().default('kkhaleel@slc'),
-  PAYMENT_UPI_ID: z.string().default('kkhaleel@slc'),
+  // UPI & Payment Display Credentials
+  PHONEPE_MERCHANT_DISPLAY_REF: z.string().default('BHARATPE2U0J0T1J8G45363@unitype'),
+  PAYMENT_UPI_ID: z.string().default('BHARATPE2U0J0T1J8G45363@unitype'),
   PAYMENT_MODE: z.string().default('UPI_MANUAL'),
   PHONEPE_CLIENT_ID: z.string().default(''),
   PHONEPE_CLIENT_SECRET: z.string().default(''),

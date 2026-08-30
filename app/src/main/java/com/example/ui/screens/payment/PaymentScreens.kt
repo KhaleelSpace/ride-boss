@@ -109,7 +109,7 @@ fun PaymentScreen(
     }
 
     val currentOrderId = transaction?.orderId ?: "RB_ORD_${System.currentTimeMillis()}"
-    val upiId = "kkhaleel@slc"
+    val upiId = "BHARATPE2U0J0T1J8G45363@unitype"
     val planPrice = plan?.priceInRupees ?: transaction?.amountInRupees ?: 79
     val planName = plan?.name ?: transaction?.planName ?: "Membership Plan"
     val paymentNote = "Ride Boss $planName - $currentOrderId"

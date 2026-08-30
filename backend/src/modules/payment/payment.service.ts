@@ -42,7 +42,7 @@ export class PaymentService {
 
     // 3. Fetch AppConfig for active UPI ID & Payment Mode
     const appConfig = await prisma.appConfig.findUnique({ where: { id: 'singleton_config' } });
-    const upiId = (appConfig as any)?.upiId || appConfig?.merchantDisplayRef || config.PAYMENT_UPI_ID || 'kkhaleel@slc';
+    const upiId = (appConfig as any)?.upiId || appConfig?.merchantDisplayRef || config.PAYMENT_UPI_ID || 'BHARATPE2U0J0T1J8G45363@unitype';
     const paymentMode = (appConfig as any)?.paymentMode || config.PAYMENT_MODE || 'UPI_MANUAL';
 
     // 4. Save initial Payment in Database with immutable price & duration snapshots

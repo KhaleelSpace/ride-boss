@@ -31,11 +31,11 @@ async function main() {
         id: 'singleton_config',
         telegramHandle: '@RideBossSupport',
         supportEmail: 'support@rideboss.app',
-        merchantDisplayRef: 'kkhaleel@slc',
-        upiId: 'kkhaleel@slc',
+        merchantDisplayRef: 'BHARATPE2U0J0T1J8G45363@unitype',
+        upiId: 'BHARATPE2U0J0T1J8G45363@unitype',
         paymentMode: 'UPI_MANUAL',
         paymentDisplayName: 'Ride Boss Membership',
-        paymentInstructions: 'Pay using any UPI app (GPay, PhonePe, Paytm, BHIM) to kkhaleel@slc and enter your UTR / Transaction ID for admin activation.',
+        paymentInstructions: 'Pay using any UPI app (GPay, PhonePe, Paytm, BHIM) to BHARATPE2U0J0T1J8G45363@unitype and enter your UTR / Transaction ID for admin activation.',
         upiEnabled: true,
         maintenanceMode: false,
         maintenanceMessage: 'Ride Boss is temporarily under maintenance. Please try again later.',
@@ -44,16 +44,16 @@ async function main() {
         updateMessage: 'A new version of Ride Boss is required to continue.',
       },
     });
-    console.log('✓ Created Singleton AppConfig (Telegram: @RideBossSupport, UPI: kkhaleel@slc)');
+    console.log('✓ Created Singleton AppConfig (Telegram: @RideBossSupport, UPI: BHARATPE2U0J0T1J8G45363@unitype)');
   } else {
     await prisma.appConfig.update({
       where: { id: 'singleton_config' },
       data: {
-        merchantDisplayRef: 'kkhaleel@slc',
-        upiId: 'kkhaleel@slc',
+        merchantDisplayRef: 'BHARATPE2U0J0T1J8G45363@unitype',
+        upiId: 'BHARATPE2U0J0T1J8G45363@unitype',
       },
     });
-    console.log('✓ Updated Singleton AppConfig to UPI: kkhaleel@slc');
+    console.log('✓ Updated Singleton AppConfig to UPI: BHARATPE2U0J0T1J8G45363@unitype');
   }
 
   // 3. Seed Feature Flags

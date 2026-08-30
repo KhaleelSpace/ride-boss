@@ -142,7 +142,7 @@ model Payment {
   provider             String    @default("UPI_MANUAL")
   providerTransactionId String?  @unique
   utr                  String?
-  upiIdUsed            String?   @default("kkhaleel@slc")
+  upiIdUsed            String?   @default("BHARATPE2U0J0T1J8G45363@unitype")
   rejectionReason      String?
   verifiedByAdminId    String?
   isMembershipApplied  Boolean   @default(false)
@@ -180,11 +180,11 @@ model AppConfig {
   instagramHandle     String?
   supportEmail        String   @default("support@rideboss.app")
   supportMessage      String?
-  merchantDisplayRef  String   @default("kkhaleel@slc")
-  upiId               String   @default("kkhaleel@slc")
+  merchantDisplayRef  String   @default("BHARATPE2U0J0T1J8G45363@unitype")
+  upiId               String   @default("BHARATPE2U0J0T1J8G45363@unitype")
   paymentMode         String   @default("UPI_MANUAL")
   paymentDisplayName  String   @default("Ride Boss Membership")
-  paymentInstructions String   @default("Pay using any UPI app (GPay, PhonePe, Paytm, BHIM) to kkhaleel@slc and enter your UTR / Transaction ID for admin activation.")
+  paymentInstructions String   @default("Pay using any UPI app (GPay, PhonePe, Paytm, BHIM) to BHARATPE2U0J0T1J8G45363@unitype and enter your UTR / Transaction ID for admin activation.")
   upiEnabled          Boolean  @default(true)
   maintenanceMode     Boolean  @default(false)
   maintenanceMessage  String   @default("Ride Boss is temporarily under maintenance. Please try again later.")
