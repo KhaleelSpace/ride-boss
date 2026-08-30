@@ -14,7 +14,7 @@ export async function registerRoutes(app: FastifyInstance) {
   // Health & Info Check
   app.get('/health', async () => ({ status: 'ok' }));
 
-  // Web Admin Panel Routes
+  // Web Admin Panel & PWA Routes
   app.get('/admin', async (_req, reply) => {
     return reply.sendFile('index.html');
   });
@@ -23,8 +23,17 @@ export async function registerRoutes(app: FastifyInstance) {
   });
   app.get('/admin/*', async (req, reply) => {
     const wildcard = (req.params as any)['*'];
-    if (wildcard === 'admin.js') {
-      return reply.sendFile('admin.js');
+    const staticFiles = [
+      'admin.js',
+      'manifest.json',
+      'sw.js',
+      'icon-192.png',
+      'icon-512.png',
+      'icon.svg',
+      'favicon.ico',
+    ];
+    if (staticFiles.includes(wildcard)) {
+      return reply.sendFile(wildcard);
     }
     return reply.sendFile('index.html');
   });

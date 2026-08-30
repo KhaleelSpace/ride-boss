@@ -38,6 +38,12 @@ function App() {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
+  // PWA & Mobile states
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [showIosGuide, setShowIosGuide] = useState(false);
+
   // Login form state
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -67,6 +73,51 @@ function App() {
   const [actionDays, setActionDays] = useState(15);
   const [actionPlanForm, setActionPlanForm] = useState({ name: '', priceRupees: 79, durationDays: 3, displayOrder: 1, isEnabled: true });
   const [actionAnnouncementForm, setActionAnnouncementForm] = useState({ title: '', message: '', startDate: '', endDate: '', isEnabled: true, actionText: '', actionUrl: '' });
+
+  // PWA install listener
+  useEffect(() => {
+    const handleBeforeInstall = (e) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+
+    const handleAppInstalled = () => {
+      setIsStandalone(true);
+      setDeferredInstallPrompt(null);
+      setSuccessMsg('Ride Boss Admin installed to Home Screen!');
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleAppInstalled);
+
+    if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
+      setIsStandalone(true);
+    }
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setSuccessMsg('Installing Ride Boss Admin PWA...');
+      }
+      setDeferredInstallPrompt(null);
+    } else {
+      // If on iOS or browsers without direct prompt
+      const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+      if (isIos) {
+        setShowIosGuide(true);
+      } else {
+        alert('To add to Home Screen: Tap your browser menu (⋮ or Share) and select "Add to Home screen" or "Install App".');
+      }
+    }
+  };
 
   // Helper for authenticated API calls
   const apiCall = async (endpoint, options = {}) => {
@@ -421,34 +472,53 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-warmIvory text-primaryText">
+    <div className="min-h-screen flex flex-col bg-warmIvory text-primaryText antialiased">
       {/* Top Navigation Bar */}
-      <header className="bg-darkForest text-warmIvory px-6 py-3.5 flex items-center justify-between shadow-md">
-        <div className="flex items-center space-x-3">
-          <div className="w-9 h-9 bg-forest rounded-xl flex items-center justify-center text-warmIvory font-black text-lg shadow">
+      <header className="bg-darkForest text-warmIvory px-3 sm:px-6 py-3 flex items-center justify-between shadow-md sticky top-0 z-40">
+        <div className="flex items-center space-x-2 sm:space-x-3">
+          {/* Mobile Drawer Hamburger */}
+          <button
+            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            className="md:hidden p-1.5 rounded-lg bg-forest/80 hover:bg-forest text-warmIvory text-xl focus:outline-none"
+            aria-label="Toggle Navigation Menu"
+          >
+            {isMobileMenuOpen ? '✕' : '☰'}
+          </button>
+
+          <div className="w-8 h-8 sm:w-9 sm:h-9 bg-forest rounded-xl flex items-center justify-center text-warmIvory font-black text-sm sm:text-lg shadow shrink-0">
             RB
           </div>
-          <div>
-            <span className="font-black text-lg tracking-tight">Ride Boss</span>
-            <span className="ml-2 text-xs bg-forest px-2 py-0.5 rounded text-warmIvory font-semibold uppercase tracking-wider">
-              Admin Console
+          <div className="flex flex-col sm:flex-row sm:items-center">
+            <span className="font-black text-base sm:text-lg tracking-tight leading-tight">Ride Boss</span>
+            <span className="sm:ml-2 text-[10px] sm:text-xs bg-forest px-1.5 py-0.5 rounded text-warmIvory font-semibold uppercase tracking-wider w-fit">
+              Admin
             </span>
           </div>
         </div>
 
-        <div className="flex items-center space-x-4">
-          <span className="text-xs text-warmIvory/80 hidden md:inline">
-            Status: <strong className="text-emerald-400">AUTHORITATIVE SERVER ACTIVE</strong>
-          </span>
+        <div className="flex items-center space-x-2 sm:space-x-3">
+          {/* PWA Install Button */}
+          {!isStandalone && (
+            <button
+              onClick={handleInstallPwa}
+              className="flex items-center space-x-1.5 text-xs bg-amber-500 hover:bg-amber-600 text-stone-950 font-black px-2.5 sm:px-3 py-1.5 rounded-lg shadow-sm transition active:scale-95 animate-pulse"
+              title="Install Ride Boss Admin to Home Screen"
+            >
+              <span>📲</span>
+              <span className="hidden sm:inline">Install App</span>
+              <span className="sm:hidden">Install</span>
+            </button>
+          )}
+
           <button
             onClick={() => setShowPasswordChangeModal(true)}
-            className="text-xs bg-forest/80 hover:bg-forest px-3 py-1.5 rounded-lg text-warmIvory font-semibold transition"
+            className="text-xs bg-forest/80 hover:bg-forest px-2.5 sm:px-3 py-1.5 rounded-lg text-warmIvory font-semibold transition hidden sm:inline"
           >
-            Change Password
+            Password
           </button>
           <button
             onClick={handleLogout}
-            className="text-xs bg-red-700/80 hover:bg-red-700 px-3 py-1.5 rounded-lg text-warmIvory font-bold transition"
+            className="text-xs bg-red-700/80 hover:bg-red-700 px-2.5 sm:px-3 py-1.5 rounded-lg text-warmIvory font-bold transition"
           >
             Sign Out
           </button>
@@ -457,22 +527,22 @@ function App() {
 
       {/* Toast Notifications */}
       {successMsg && (
-        <div className="bg-emerald-700 text-white px-6 py-2 text-sm flex items-center justify-between animate-fadeIn">
+        <div className="bg-emerald-700 text-white px-4 sm:px-6 py-2 text-xs sm:text-sm flex items-center justify-between animate-fadeIn z-30">
           <span>✓ {successMsg}</span>
-          <button onClick={() => setSuccessMsg('')} className="font-bold">✕</button>
+          <button onClick={() => setSuccessMsg('')} className="font-bold p-1">✕</button>
         </div>
       )}
       {errorMsg && (
-        <div className="bg-red-700 text-white px-6 py-2 text-sm flex items-center justify-between animate-fadeIn">
+        <div className="bg-red-700 text-white px-4 sm:px-6 py-2 text-xs sm:text-sm flex items-center justify-between animate-fadeIn z-30">
           <span>⚠ {errorMsg}</span>
-          <button onClick={() => setErrorMsg('')} className="font-bold">✕</button>
+          <button onClick={() => setErrorMsg('')} className="font-bold p-1">✕</button>
         </div>
       )}
 
-      {/* Main Layout: Sidebar & Content Area */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Navigation Sidebar */}
-        <aside className="w-64 bg-lightSage border-r border-sageBorder p-4 flex flex-col justify-between shrink-0 custom-scroll overflow-y-auto">
+      {/* Main Layout: Desktop Sidebar & Mobile Drawer + Content */}
+      <div className="flex flex-1 overflow-hidden relative">
+        {/* Desktop Navigation Sidebar */}
+        <aside className="hidden md:flex w-64 bg-lightSage border-r border-sageBorder p-4 flex-col justify-between shrink-0 custom-scroll overflow-y-auto">
           <nav className="space-y-1">
             {[
               { id: 'dashboard', label: 'Dashboard', icon: '📊' },
@@ -499,15 +569,143 @@ function App() {
             ))}
           </nav>
 
-          <div className="pt-4 border-t border-sageBorder text-xs text-mutedText space-y-1">
-            <p className="font-bold text-darkForest">UPI ID: BHARATPE2U0J0T1J8G45363@unitype</p>
-            <p>Version: 2.0.0 (Server Authority)</p>
-            <p>Time: {new Date().toUTCString()}</p>
+          <div className="space-y-3 pt-4 border-t border-sageBorder text-xs text-mutedText">
+            {!isStandalone && (
+              <button
+                onClick={handleInstallPwa}
+                className="w-full flex items-center justify-center space-x-2 py-2 bg-forest text-warmIvory font-bold rounded-xl shadow-sm text-xs"
+              >
+                <span>📲</span>
+                <span>Add to Home Screen</span>
+              </button>
+            )}
+            <div className="space-y-1">
+              <p className="font-bold text-darkForest">UPI: BHARATPE2U0J0T1J8G45363@unitype</p>
+              <p>Authority: Server Verified (PWA 2.1)</p>
+            </div>
           </div>
         </aside>
 
+        {/* Mobile Slide-Over Navigation Drawer */}
+        {isMobileMenuOpen && (
+          <div className="fixed inset-0 z-50 md:hidden flex">
+            {/* Backdrop */}
+            <div
+              className="fixed inset-0 bg-black/50 transition-opacity"
+              onClick={() => setIsMobileMenuOpen(false)}
+            />
+            {/* Drawer Content */}
+            <div className="relative w-4/5 max-w-xs bg-lightSage h-full shadow-2xl p-4 flex flex-col justify-between overflow-y-auto custom-scroll z-10 border-r border-sageBorder">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-sageBorder">
+                  <div className="flex items-center space-x-2">
+                    <div className="w-8 h-8 bg-darkForest rounded-xl flex items-center justify-center text-warmIvory font-black">
+                      RB
+                    </div>
+                    <span className="font-black text-darkForest">Ride Boss Admin</span>
+                  </div>
+                  <button
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="p-1 rounded-lg text-primaryText font-bold"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <nav className="space-y-1.5">
+                  {[
+                    { id: 'dashboard', label: 'Dashboard', icon: '📊' },
+                    { id: 'users', label: 'Users & Drivers', icon: '👥' },
+                    { id: 'plans', label: 'Membership Plans', icon: '🏷️' },
+                    { id: 'payments', label: 'Payment Ledger', icon: '💳' },
+                    { id: 'config', label: 'App Configuration', icon: '⚙️' },
+                    { id: 'flags', label: 'Feature Flags', icon: '🚩' },
+                    { id: 'announcements', label: 'Announcements', icon: '📢' },
+                    { id: 'audit', label: 'Audit Logs', icon: '📜' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => {
+                        setActiveTab(tab.id);
+                        setIsMobileMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center space-x-3 px-3.5 py-3 rounded-xl text-sm font-bold transition ${
+                        activeTab === tab.id
+                          ? 'bg-darkForest text-warmIvory shadow'
+                          : 'text-primaryText hover:bg-sageBorder/50'
+                      }`}
+                    >
+                      <span className="text-base">{tab.icon}</span>
+                      <span>{tab.label}</span>
+                    </button>
+                  ))}
+                </nav>
+              </div>
+
+              <div className="pt-4 border-t border-sageBorder space-y-2 text-xs">
+                {!isStandalone && (
+                  <button
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      handleInstallPwa();
+                    }}
+                    className="w-full py-2.5 bg-amber-500 hover:bg-amber-600 text-stone-950 font-black rounded-xl shadow text-center"
+                  >
+                    📲 Add to Home Screen
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    setShowPasswordChangeModal(true);
+                  }}
+                  className="w-full py-2 bg-lightSage hover:bg-sageBorder text-darkForest font-bold rounded-xl border border-sageBorder"
+                >
+                  Change Password
+                </button>
+                <button
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    handleLogout();
+                  }}
+                  className="w-full py-2 bg-red-100 hover:bg-red-200 text-red-700 font-bold rounded-xl"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Content Pane */}
-        <main className="flex-1 p-6 overflow-y-auto custom-scroll">
+        <main className="flex-1 p-3 sm:p-5 md:p-6 overflow-y-auto custom-scroll">
+          {/* Mobile Horizontal Quick-Access Tab Scroll */}
+          <div className="md:hidden flex space-x-2 overflow-x-auto custom-scroll pb-2 mb-3 -mx-1 px-1">
+            {[
+              { id: 'dashboard', label: 'Dashboard', icon: '📊' },
+              { id: 'users', label: 'Drivers', icon: '👥' },
+              { id: 'payments', label: 'Payments', icon: '💳' },
+              { id: 'plans', label: 'Plans', icon: '🏷️' },
+              { id: 'config', label: 'Config', icon: '⚙️' },
+              { id: 'announcements', label: 'Announce', icon: '📢' },
+              { id: 'flags', label: 'Flags', icon: '🚩' },
+              { id: 'audit', label: 'Audit', icon: '📜' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setActiveTab(t.id)}
+                className={`whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shrink-0 ${
+                  activeTab === t.id
+                    ? 'bg-darkForest text-warmIvory shadow-sm'
+                    : 'bg-white text-primaryText border border-sageBorder'
+                }`}
+              >
+                <span>{t.icon}</span>
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
+
           {/* TAB: DASHBOARD */}
           {activeTab === 'dashboard' && metrics && (
             <div className="space-y-6">
@@ -1429,6 +1627,38 @@ function App() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* IOS ADD TO HOME SCREEN HELPER MODAL */}
+      {showIosGuide && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-sageBorder text-center">
+            <div className="w-12 h-12 bg-forest rounded-2xl flex items-center justify-center text-warmIvory text-2xl font-black mx-auto shadow">
+              RB
+            </div>
+            <h3 className="text-lg font-black text-darkForest">Install on iPhone / iPad</h3>
+            <div className="text-left text-xs text-mutedText space-y-2.5 bg-lightSage p-4 rounded-xl border border-sageBorder">
+              <p className="flex items-center space-x-2">
+                <span className="font-bold text-darkForest">1.</span>
+                <span>Tap the <strong>Share</strong> button (box with arrow ↑) in Safari.</span>
+              </p>
+              <p className="flex items-center space-x-2">
+                <span className="font-bold text-darkForest">2.</span>
+                <span>Scroll down and tap <strong>"Add to Home Screen"</strong> (➕).</span>
+              </p>
+              <p className="flex items-center space-x-2">
+                <span className="font-bold text-darkForest">3.</span>
+                <span>Tap <strong>"Add"</strong> in top right to launch full-screen PWA!</span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowIosGuide(false)}
+              className="w-full py-2.5 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl text-xs shadow"
+            >
+              Got It
+            </button>
           </div>
         </div>
       )}
