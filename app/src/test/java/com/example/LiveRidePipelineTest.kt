@@ -1,0 +1,314 @@
+package com.example
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.database.GoToGroupEntity
+import com.example.database.NoGoAreaEntity
+import com.example.database.RideBossDatabase
+import com.example.model.AccountStatus
+import com.example.model.DistanceFilterConfig
+import com.example.model.FareFilterConfig
+import com.example.model.MembershipStatus
+import com.example.model.OutOfRangeAction
+import com.example.model.RideFilterConfig
+import com.example.model.RidePlatform
+import com.example.model.RideRuleInput
+import com.example.model.RuleDecision
+import com.example.model.UserProfile
+import com.example.platform.OlaAdapter
+import com.example.platform.RapidoAdapter
+import com.example.platform.RideOfferDetector
+import com.example.platform.UberAdapter
+import com.example.repository.AreaRepository
+import com.example.repository.AuthRepository
+import com.example.repository.RideHistoryRepository
+import com.example.repository.RidePreferencesRepository
+import com.example.rules.RideRuleEngine
+import com.example.service.RideAccessibilityService
+import com.example.service.RideOverlayManager
+import com.example.service.RideProcessingCoordinator
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class LiveRidePipelineTest {
+
+    private lateinit var context: Context
+    private lateinit var database: RideBossDatabase
+    private lateinit var historyRepository: RideHistoryRepository
+    private lateinit var preferencesRepository: RidePreferencesRepository
+    private lateinit var areaRepository: AreaRepository
+    private lateinit var authRepository: AuthRepository
+    private lateinit var overlayManager: RideOverlayManager
+    private lateinit var coordinator: RideProcessingCoordinator
+
+    private val authorizedUser = UserProfile(
+        userId = "driver_123",
+        displayName = "Pro Driver",
+        email = "driver@rideboss.pro",
+        membershipStatus = MembershipStatus.ACTIVE,
+        currentPlanId = "plan_pro",
+        currentPlanName = "Pro Plan",
+        accountStatus = AccountStatus.ACTIVE,
+        isDeviceAuthorized = true,
+        isAuthenticated = true,
+        expiryDate = System.currentTimeMillis() + 864000000L
+    )
+
+    @Before
+    fun setup() {
+        context = ApplicationProvider.getApplicationContext()
+        database = Room.inMemoryDatabaseBuilder(context, RideBossDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        historyRepository = RideHistoryRepository(database.rideHistoryDao())
+        preferencesRepository = RidePreferencesRepository(context)
+        areaRepository = AreaRepository(database.goToDao(), database.noGoDao())
+        val sessionManager = com.example.network.SessionManager(context)
+        val apiService = MockRideBossApi()
+        authRepository = AuthRepository(sessionManager, apiService)
+        authRepository.setUserForTesting(authorizedUser)
+
+        overlayManager = RideOverlayManager(scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default))
+        coordinator = RideProcessingCoordinator(
+            ruleEngine = RideRuleEngine(),
+            offerDetector = RideOfferDetector(),
+            preferencesRepository = preferencesRepository,
+            areaRepository = areaRepository,
+            historyRepository = historyRepository,
+            authRepository = authRepository,
+            overlayManager = overlayManager
+        )
+    }
+
+    @After
+    fun tearDown() {
+        overlayManager.dismissPopup()
+        database.close()
+    }
+
+    @Test
+    fun testLiveOfferDetectionToRuleEngineConnection() = runTest {
+        val detector = RideOfferDetector()
+        val uberTexts = listOf(
+            "Uber Driver",
+            "₹350",
+            "1.2 km away",
+            "Trip 8.0 km",
+            "Indiranagar 100ft Rd",
+            "Koramangala 5th Block"
+        )
+        val detectedOffer = detector.detectOffer("com.ubercab.driver", uberTexts)
+        assertNotNull(detectedOffer)
+        assertEquals(RidePlatform.UBER, detectedOffer?.platform)
+        assertEquals(350f, detectedOffer?.fareInRupees ?: 0f, 0.1f)
+
+        val result = coordinator.processOffer(detectedOffer!!, overrideUser = authorizedUser)
+        assertTrue(result.isAccessAllowed)
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertTrue(overlayManager.isOverlayShowing)
+
+        // Verify history record was saved
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("Uber", history[0].platform)
+        assertEquals(350f, history[0].fare, 0.1f)
+        assertEquals("Indiranagar 100ft Rd", history[0].pickupArea)
+        assertEquals("Koramangala 5th Block", history[0].dropArea)
+        assertEquals("ACCEPT", history[0].decision)
+    }
+
+    @Test
+    fun testAmountFilterConnected() = runTest {
+        // Enable fare filter: min ₹200
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                fareFilterConfig = FareFilterConfig(
+                    isEnabled = true,
+                    minFareRupees = 200f,
+                    isMaxFareEnabled = false,
+                    maxFareRupees = 1000f,
+                    outOfRangeAction = OutOfRangeAction.REJECT
+                )
+            )
+        )
+
+        val lowFareOffer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 120f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "Majestic",
+            dropDistanceKm = 4.0f,
+            dropArea = "Malleshwaram",
+            bookingId = "RP_LOW_FARE"
+        )
+
+        val result = coordinator.processOffer(lowFareOffer, overrideUser = authorizedUser)
+        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
+
+        // Check history
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals(120f, history[0].fare, 0.1f)
+        assertEquals("REJECT", history[0].decision)
+    }
+
+    @Test
+    fun testDistanceRulesConnected() = runTest {
+        // Enable distance filter with max pickup 2.0 km
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                globalDistanceConfig = DistanceFilterConfig(
+                    isEnabled = true,
+                    minPickupDistanceKm = 0f,
+                    maxPickupDistanceKm = 2.0f,
+                    minDropDistanceKm = 1.0f,
+                    maxDropDistanceKm = 20.0f
+                ),
+                outOfRangeAction = OutOfRangeAction.SKIP
+            )
+        )
+
+        val farPickupOffer = RideRuleInput(
+            platform = RidePlatform.OLA,
+            fareInRupees = 300f,
+            pickupDistanceKm = 5.5f,
+            pickupArea = "Hebbal",
+            dropDistanceKm = 6.0f,
+            dropArea = "MG Road",
+            bookingId = "OLA_FAR_PICKUP"
+        )
+
+        val result = coordinator.processOffer(farPickupOffer, overrideUser = authorizedUser)
+        assertEquals(RuleDecision.SKIP, result.ruleResult.decision)
+        assertEquals("MAX_PICKUP_DISTANCE_RULE", result.ruleResult.appliedRule)
+    }
+
+    @Test
+    fun testAreasConnected() = runTest {
+        // Add a NO GO area
+        areaRepository.addNoGoArea(
+            com.example.model.NoGoArea(
+                id = "nogo_silk_board",
+                name = "Silk Board",
+                isEnabled = true
+            )
+        )
+
+        val noGoOffer = RideRuleInput(
+            platform = RidePlatform.UBER,
+            fareInRupees = 500f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "BTM",
+            dropDistanceKm = 3.0f,
+            dropArea = "Silk Board Junction",
+            bookingId = "UB_NOGO"
+        )
+
+        val result = coordinator.processOffer(noGoOffer, overrideUser = authorizedUser)
+        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals("NO_GO_AREA_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.ruleResult.reason.contains("Silk Board"))
+
+        // Add a GO TO group
+        areaRepository.addGoToGroup(
+            com.example.model.GoToGroup(
+                id = "goto_airport",
+                name = "Airport Trips",
+                areas = listOf("Kempegowda International Airport", "Devanahalli"),
+                isEnabled = true
+            )
+        )
+
+        val goToOffer = RideRuleInput(
+            platform = RidePlatform.UBER,
+            fareInRupees = 800f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "Yelahanka",
+            dropDistanceKm = 15.0f,
+            dropArea = "Kempegowda International Airport",
+            bookingId = "UB_GOTO"
+        )
+
+        val goToResult = coordinator.processOffer(goToOffer, overrideUser = authorizedUser)
+        assertEquals(RuleDecision.ACCEPT, goToResult.ruleResult.decision)
+        assertEquals("GO_TO_AREA_ACCEPT_RULE", goToResult.ruleResult.appliedRule)
+    }
+
+    @Test
+    fun testDuplicateProtection() {
+        val service = RideAccessibilityService()
+        val offer = RideRuleInput(
+            platform = RidePlatform.UBER,
+            fareInRupees = 250f,
+            pickupDistanceKm = 1.5f,
+            pickupArea = "Indiranagar",
+            dropDistanceKm = 5.0f,
+            dropArea = "Koramangala",
+            bookingId = "UB_DUP_TEST"
+        )
+
+        val t0 = 100000L
+        // First occurrence: not a duplicate
+        assertFalse(service.isDuplicateOffer(offer, now = t0))
+
+        // Second occurrence within cooldown (e.g. 500ms later): IS a duplicate
+        assertTrue(service.isDuplicateOffer(offer, now = t0 + 500L))
+
+        // Third occurrence within cooldown (e.g. 7000ms later): IS a duplicate
+        assertTrue(service.isDuplicateOffer(offer, now = t0 + 7000L))
+
+        // After cooldown (e.g. 9000ms later): NOT a duplicate (cooldown is 8000ms)
+        assertFalse(service.isDuplicateOffer(offer, now = t0 + 9000L))
+
+        // Different offer: NOT a duplicate
+        val differentOffer = offer.copy(fareInRupees = 300f)
+        assertFalse(service.isDuplicateOffer(differentOffer, now = t0 + 9500L))
+    }
+
+    @Test
+    fun testFakeActionSuccessRemoved() = runTest {
+        val rapido = RapidoAdapter()
+        val uber = UberAdapter()
+        val ola = OlaAdapter()
+
+        // Adapters must not report fake success
+        assertFalse(rapido.performAccept("RP_1"))
+        assertFalse(rapido.performReject("RP_1"))
+        assertFalse(rapido.performSkip("RP_1"))
+
+        assertFalse(uber.performAccept("UB_1"))
+        assertFalse(uber.performReject("UB_1"))
+        assertFalse(uber.performSkip("UB_1"))
+
+        assertFalse(ola.performAccept("OLA_1"))
+        assertFalse(ola.performReject("OLA_1"))
+        assertFalse(ola.performSkip("OLA_1"))
+
+        // When coordinator processes an offer, actionExecuted should be false
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 150f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "Area A",
+            dropDistanceKm = 5.0f,
+            dropArea = "Area B",
+            bookingId = "RP_TEST"
+        )
+        val result = coordinator.processOffer(offer, overrideUser = authorizedUser)
+        assertFalse(result.actionExecuted)
+    }
+}

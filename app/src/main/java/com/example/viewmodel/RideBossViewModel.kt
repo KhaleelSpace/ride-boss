@@ -45,11 +45,7 @@ import kotlinx.coroutines.launch
 
 class RideBossViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val db = Room.databaseBuilder(
-        application.applicationContext,
-        RideBossDatabase::class.java,
-        "ride_boss_db"
-    ).fallbackToDestructiveMigration().build()
+    private val db = RideBossDatabase.getInstance(application.applicationContext)
 
     val sessionManager = SessionManager(application.applicationContext)
     val apiService = NetworkClient.getApiService(sessionManager)

@@ -2,10 +2,19 @@ package com.example.service
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
-import android.content.Intent
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.example.database.RideBossDatabase
+import com.example.model.RideRuleInput
+import com.example.network.NetworkClient
+import com.example.network.SessionManager
 import com.example.platform.RideOfferDetector
+import com.example.repository.AreaRepository
+import com.example.repository.AuthRepository
+import com.example.repository.RideHistoryRepository
+import com.example.repository.RidePreferencesRepository
+import com.example.rules.RideRuleEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,13 +32,25 @@ class RideAccessibilityService : AccessibilityService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val offerDetector = RideOfferDetector()
+    private var coordinator: RideProcessingCoordinator? = null
+
+    // Duplicate detection cache: maps offer signature to timestamp (millis)
+    private val recentOffersCache = LinkedHashMap<String, Long>()
+    private val cacheLock = Any()
 
     companion object {
         var isServiceConnected: Boolean = false
+        var coordinatorOverride: RideProcessingCoordinator? = null
 
         fun setServiceConnectedForTesting(connected: Boolean) {
             isServiceConnected = connected
         }
+
+        fun setCoordinatorForTesting(coordinator: RideProcessingCoordinator?) {
+            coordinatorOverride = coordinator
+        }
+
+        const val DUPLICATE_COOLDOWN_MS = 8000L
 
         val SUPPORTED_PACKAGES = setOf(
             "com.ubercab.driver",
@@ -37,6 +58,56 @@ class RideAccessibilityService : AccessibilityService() {
             "com.rapido.rider",
             "com.example"
         )
+    }
+
+    fun getCoordinator(): RideProcessingCoordinator {
+        coordinatorOverride?.let { return it }
+        coordinator?.let { return it }
+
+        val db = RideBossDatabase.getInstance(applicationContext)
+        val sessionManager = SessionManager(applicationContext)
+        val apiService = NetworkClient.getApiService(sessionManager)
+        val authRepo = AuthRepository(sessionManager, apiService)
+        val prefRepo = RidePreferencesRepository(applicationContext)
+        val areaRepo = AreaRepository(db.goToDao(), db.noGoDao())
+        val historyRepo = RideHistoryRepository(db.rideHistoryDao())
+
+        val newCoordinator = RideProcessingCoordinator(
+            ruleEngine = RideRuleEngine(),
+            offerDetector = offerDetector,
+            preferencesRepository = prefRepo,
+            areaRepository = areaRepo,
+            historyRepository = historyRepo,
+            authRepository = authRepo
+        )
+        coordinator = newCoordinator
+        return newCoordinator
+    }
+
+    fun isDuplicateOffer(offer: RideRuleInput, now: Long = System.currentTimeMillis()): Boolean {
+        val signature = "${offer.platform.name}|${offer.fareInRupees}|${offer.pickupDistanceKm}|${offer.dropDistanceKm}|${offer.pickupArea}|${offer.dropArea}"
+        synchronized(cacheLock) {
+            val iterator = recentOffersCache.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (now - entry.value > 60_000L) {
+                    iterator.remove()
+                }
+            }
+
+            val lastTime = recentOffersCache[signature]
+            if (lastTime != null && (now - lastTime) < DUPLICATE_COOLDOWN_MS) {
+                return true
+            }
+            recentOffersCache[signature] = now
+            return false
+        }
+    }
+
+    fun clearDuplicateCacheForTesting() {
+        synchronized(cacheLock) {
+            recentOffersCache.clear()
+        }
     }
 
     override fun onServiceConnected() {
@@ -67,7 +138,15 @@ class RideAccessibilityService : AccessibilityService() {
             extractNodeTexts(rootNode, texts)
 
             if (texts.isNotEmpty()) {
-                offerDetector.detectOffer(pkg, texts)
+                val detectedOffer = offerDetector.detectOffer(pkg, texts)
+                if (detectedOffer != null) {
+                    if (!isDuplicateOffer(detectedOffer)) {
+                        Log.i("RideAccessibilityService", "Forwarding real offer to RuleEngine: $detectedOffer")
+                        getCoordinator().processOffer(detectedOffer)
+                    } else {
+                        Log.d("RideAccessibilityService", "Duplicate offer ignored: ${detectedOffer.bookingId}")
+                    }
+                }
             }
         }
     }
@@ -90,6 +169,7 @@ class RideAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         super.onDestroy()
         isServiceConnected = false
+        coordinatorOverride = null
         serviceScope.cancel()
     }
 }

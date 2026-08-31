@@ -93,11 +93,11 @@ class RideProcessingCoordinator(
         var actionSuccess = false
         if (ruleResult.decision == RuleDecision.ACCEPT) {
             overlayManager.showOfferPopup(offer, ruleResult, autoDismissSeconds = 60)
-            val adapter = offerDetector.getAdapterForPackage(offer.platform.name)
-            actionSuccess = adapter?.performAccept(offer.bookingId ?: "") ?: true
+            val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
+            actionSuccess = adapter?.performAccept(offer.bookingId ?: "") ?: false
         } else if (ruleResult.decision == RuleDecision.REJECT) {
-            val adapter = offerDetector.getAdapterForPackage(offer.platform.name)
-            actionSuccess = adapter?.performReject(offer.bookingId ?: "") ?: true
+            val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
+            actionSuccess = adapter?.performReject(offer.bookingId ?: "") ?: false
         }
 
         return RideProcessingResult(

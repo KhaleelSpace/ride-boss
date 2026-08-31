@@ -133,9 +133,9 @@ class RapidoAdapter(
         )
     }
 
-    override suspend fun performAccept(bookingId: String): Boolean = true
-    override suspend fun performReject(bookingId: String): Boolean = true
-    override suspend fun performSkip(bookingId: String): Boolean = true
+    override suspend fun performAccept(bookingId: String): Boolean = false
+    override suspend fun performReject(bookingId: String): Boolean = false
+    override suspend fun performSkip(bookingId: String): Boolean = false
 }
 
 class UberAdapter(
@@ -193,9 +193,9 @@ class UberAdapter(
         )
     }
 
-    override suspend fun performAccept(bookingId: String): Boolean = true
-    override suspend fun performReject(bookingId: String): Boolean = true
-    override suspend fun performSkip(bookingId: String): Boolean = true
+    override suspend fun performAccept(bookingId: String): Boolean = false
+    override suspend fun performReject(bookingId: String): Boolean = false
+    override suspend fun performSkip(bookingId: String): Boolean = false
 }
 
 class OlaAdapter(
@@ -253,9 +253,9 @@ class OlaAdapter(
         )
     }
 
-    override suspend fun performAccept(bookingId: String): Boolean = true
-    override suspend fun performReject(bookingId: String): Boolean = true
-    override suspend fun performSkip(bookingId: String): Boolean = true
+    override suspend fun performAccept(bookingId: String): Boolean = false
+    override suspend fun performReject(bookingId: String): Boolean = false
+    override suspend fun performSkip(bookingId: String): Boolean = false
 }
 
 /**
@@ -270,6 +270,10 @@ class RideOfferDetector(
 ) {
     fun getAdapterForPackage(packageName: String): PlatformAdapter? {
         return adapters.firstOrNull { it.isMatchingPackage(packageName) }
+    }
+
+    fun getAdapterForPlatform(platform: RidePlatform): PlatformAdapter? {
+        return adapters.firstOrNull { it.platform == platform }
     }
 
     fun detectOffer(packageName: String, texts: List<String>): RideRuleInput? {

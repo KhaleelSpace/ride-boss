@@ -85,4 +85,21 @@ abstract class RideBossDatabase : RoomDatabase() {
     abstract fun noGoDao(): NoGoDao
     abstract fun rideHistoryDao(): RideHistoryDao
     abstract fun paymentHistoryDao(): PaymentHistoryDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: RideBossDatabase? = null
+
+        fun getInstance(context: android.content.Context): RideBossDatabase {
+            return INSTANCE ?: synchronized(this) {
+                val instance = androidx.room.Room.databaseBuilder(
+                    context.applicationContext,
+                    RideBossDatabase::class.java,
+                    "ride_boss_db"
+                ).build()
+                INSTANCE = instance
+                instance
+            }
+        }
+    }
 }
