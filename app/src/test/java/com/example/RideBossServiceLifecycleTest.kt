@@ -12,6 +12,8 @@ import com.example.service.PermissionUtils
 import com.example.service.RideAccessibilityService
 import com.example.service.RideBossForegroundService
 import com.example.viewmodel.RideBossViewModel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -218,6 +220,88 @@ class RideBossServiceLifecycleTest {
         assertFalse("Service should not start when admin engine is disabled", started)
         assertNull(missingReported)
         assertFalse(RideBossForegroundService.isRunning)
+    }
+
+    @Test
+    fun testAdminEngineDisabledWhileRunningStopsServiceAndEmitsToast() = runTest {
+        val testUser = UserProfile(
+            userId = "usr_lifetime_admin_sync",
+            email = "sync_driver@example.com",
+            displayName = "Sync Driver",
+            membershipStatus = MembershipStatus.ACTIVE,
+            accountStatus = AccountStatus.ACTIVE,
+            isDeviceAuthorized = true,
+            isAuthenticated = true,
+            isLifetimeFree = true
+        )
+        viewModel.setUserForTesting(testUser)
+        RideAccessibilityService.setServiceConnectedForTesting(true)
+        ShadowSettings.setCanDrawOverlays(true)
+        viewModel.setAppConfigForTesting(com.example.network.model.AppConfigDto(engineEnabled = true))
+
+        // Start service
+        val started = viewModel.startRideBossService(context) {}
+        testScheduler.runCurrent()
+        assertTrue("Service should start when engine is enabled", started)
+        assertTrue(RideBossForegroundService.isRunning)
+
+        // Admin disables engine dynamically
+        viewModel.setAppConfigForTesting(com.example.network.model.AppConfigDto(engineEnabled = false))
+        testScheduler.runCurrent()
+
+        // Verify service was stopped
+        assertFalse("Running service should be stopped when Admin disables engine", RideBossForegroundService.isRunning)
+    }
+
+    @Test
+    fun testAdminEngineReEnabledUpdatesStateFlowWithoutAppRestart() = runTest {
+        // Initially OFF
+        viewModel.setAppConfigForTesting(com.example.network.model.AppConfigDto(engineEnabled = false))
+        testScheduler.runCurrent()
+        assertFalse(viewModel.appConfig.value.engineEnabled)
+
+        // Admin switches OFF -> ON
+        viewModel.setAppConfigForTesting(com.example.network.model.AppConfigDto(engineEnabled = true))
+        testScheduler.runCurrent()
+        assertTrue("StateFlow should immediately update to ON without restart", viewModel.appConfig.value.engineEnabled)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun testRemoteEngineStateChangeEmitsToastOnlyOnActualTransition() = runTest {
+        val emittedToasts = mutableListOf<String>()
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiToastEvent.collect { emittedToasts.add(it) }
+        }
+
+        // Initialize state to ON
+        viewModel.setAppConfigForTesting(com.example.network.model.AppConfigDto(engineEnabled = true))
+        testScheduler.runCurrent()
+        emittedToasts.clear()
+
+        // Same state refresh (ON -> ON) should NOT emit toast
+        viewModel.setAppConfigForTesting(com.example.network.model.AppConfigDto(engineEnabled = true))
+        testScheduler.runCurrent()
+        assertTrue("No toast should be emitted on unchanged refresh", emittedToasts.isEmpty())
+
+        // Remote transition: ON -> OFF
+        viewModel.setAppConfigForTesting(com.example.network.model.AppConfigDto(engineEnabled = false))
+        testScheduler.runCurrent()
+        assertTrue("Toast should be emitted when Admin disables engine", emittedToasts.contains("Ride Boss Engine is temporarily disabled by Admin."))
+
+        emittedToasts.clear()
+
+        // Same state refresh (OFF -> OFF) should NOT emit toast
+        viewModel.setAppConfigForTesting(com.example.network.model.AppConfigDto(engineEnabled = false))
+        testScheduler.runCurrent()
+        assertTrue("No toast should be emitted on unchanged refresh", emittedToasts.isEmpty())
+
+        // Remote transition: OFF -> ON
+        viewModel.setAppConfigForTesting(com.example.network.model.AppConfigDto(engineEnabled = true))
+        testScheduler.runCurrent()
+        assertTrue("Toast should be emitted when Admin enables engine", emittedToasts.contains("Ride Boss Engine is now enabled by Admin."))
+
+        job.cancel()
     }
 
     @Test

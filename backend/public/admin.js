@@ -41,6 +41,7 @@ function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [warningMsg, setWarningMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
   // PWA & Mobile states
@@ -435,16 +436,52 @@ function App() {
     } catch (e) {}
   };
 
+  // Handle Ride Boss Engine Toggle
+  const handleToggleEngine = async (nextState) => {
+    setSuccessMsg('');
+    setWarningMsg('');
+    setErrorMsg('');
+    try {
+      const updatedConfig = { ...appConfig, engineEnabled: nextState };
+      const saved = await apiCall('/admin/app-config', {
+        method: 'PUT',
+        body: JSON.stringify(updatedConfig),
+      });
+      const confirmedValue = (saved && saved.engineEnabled !== undefined) ? Boolean(saved.engineEnabled) : nextState;
+      setAppConfig((prev) => ({ ...prev, ...saved, engineEnabled: confirmedValue }));
+      if (confirmedValue) {
+        setSuccessMsg('Ride Boss Engine is ON');
+      } else {
+        setWarningMsg('Ride Boss Engine is OFF');
+      }
+    } catch (err) {
+      setErrorMsg('Unable to update Ride Boss Engine. Please try again.');
+      loadConfig();
+    }
+  };
+
   // Handle App Config Save
   const handleSaveAppConfig = async (e) => {
     e.preventDefault();
+    setSuccessMsg('');
+    setWarningMsg('');
+    setErrorMsg('');
     try {
-      await apiCall('/admin/app-config', {
+      const saved = await apiCall('/admin/app-config', {
         method: 'PUT',
         body: JSON.stringify(appConfig),
       });
-      setSuccessMsg('Remote App Configuration saved successfully!');
-    } catch (e) {}
+      const confirmedValue = (saved && saved.engineEnabled !== undefined) ? Boolean(saved.engineEnabled) : (appConfig?.engineEnabled !== false);
+      setAppConfig((prev) => ({ ...prev, ...saved, engineEnabled: confirmedValue }));
+      if (confirmedValue) {
+        setSuccessMsg('Ride Boss Engine is ON');
+      } else {
+        setWarningMsg('Ride Boss Engine is OFF');
+      }
+    } catch (e) {
+      setErrorMsg('Unable to update Ride Boss Engine. Please try again.');
+      loadConfig();
+    }
   };
 
   // Handle Feature Flag Toggle
@@ -576,15 +613,21 @@ function App() {
 
       {/* Toast Notifications */}
       {successMsg && (
-        <div className="bg-emerald-700 text-white px-4 sm:px-6 py-2 text-xs sm:text-sm flex items-center justify-between animate-fadeIn z-30">
+        <div className="bg-emerald-700 text-white px-4 sm:px-6 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between animate-fadeIn z-30 shadow-sm">
           <span>✓ {successMsg}</span>
-          <button onClick={() => setSuccessMsg('')} className="font-bold p-1">✕</button>
+          <button onClick={() => setSuccessMsg('')} className="font-bold p-1 hover:opacity-80">✕</button>
+        </div>
+      )}
+      {warningMsg && (
+        <div className="bg-amber-600 text-white px-4 sm:px-6 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between animate-fadeIn z-30 shadow-sm">
+          <span>⚠ {warningMsg}</span>
+          <button onClick={() => setWarningMsg('')} className="font-bold p-1 hover:opacity-80">✕</button>
         </div>
       )}
       {errorMsg && (
-        <div className="bg-red-700 text-white px-4 sm:px-6 py-2 text-xs sm:text-sm flex items-center justify-between animate-fadeIn z-30">
+        <div className="bg-red-700 text-white px-4 sm:px-6 py-2.5 text-xs sm:text-sm font-semibold flex items-center justify-between animate-fadeIn z-30 shadow-sm">
           <span>⚠ {errorMsg}</span>
-          <button onClick={() => setErrorMsg('')} className="font-bold p-1">✕</button>
+          <button onClick={() => setErrorMsg('')} className="font-bold p-1 hover:opacity-80">✕</button>
         </div>
       )}
 
@@ -1224,7 +1267,7 @@ function App() {
                         type="checkbox"
                         id="engineToggle"
                         checked={appConfig.engineEnabled !== false}
-                        onChange={(e) => setAppConfig({ ...appConfig, engineEnabled: e.target.checked })}
+                        onChange={(e) => handleToggleEngine(e.target.checked)}
                         className="w-5 h-5 accent-forest rounded cursor-pointer"
                       />
                     </div>

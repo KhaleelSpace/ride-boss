@@ -64,4 +64,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        appViewModel.onAppForegrounded()
+    }
 }

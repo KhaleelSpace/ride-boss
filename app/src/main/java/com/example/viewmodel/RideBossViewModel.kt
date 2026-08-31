@@ -30,6 +30,9 @@ import com.example.rules.AccessManager
 import com.example.service.MissingPermissionType
 import com.example.service.PermissionUtils
 import com.example.service.RideBossForegroundService
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -60,7 +63,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     val historyRepository = RideHistoryRepository(db.rideHistoryDao())
 
     val currentUser: StateFlow<UserProfile?> = authRepository.currentUser
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val authState: StateFlow<AuthState> = authRepository.authState
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AuthState.LoggedOut)
@@ -78,7 +81,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val isRideBossRunning: StateFlow<Boolean> = preferencesRepository.isRideBossRunning
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val paymentState: StateFlow<PaymentState> = paymentRepository.currentPaymentState
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PaymentState.SELECT_PLAN)
@@ -98,6 +101,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     private val _uiToastEvent = MutableSharedFlow<String>()
     val uiToastEvent: SharedFlow<String> = _uiToastEvent.asSharedFlow()
 
+    private var engineMonitoringJob: Job? = null
+    private var lastObservedEngineEnabled: Boolean? = null
+
     init {
         // Synchronize remote config, plans, and session on launch
         viewModelScope.launch {
@@ -105,6 +111,40 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             appConfigRepository.fetchAnnouncements()
             planRepository.fetchPlansFromBackend()
 
+            if (sessionManager.isLoggedIn()) {
+                authRepository.refreshProfile()
+            }
+
+            if (isRideBossRunning.value || RideBossForegroundService.isRunning) {
+                startEngineMonitoring(getApplication())
+            }
+        }
+
+        // Live synchronization: Stop running engine immediately if Admin disables it and notify on remote state changes
+        viewModelScope.launch {
+            appConfig.collect { config ->
+                val prev = lastObservedEngineEnabled
+                lastObservedEngineEnabled = config.engineEnabled
+                if (prev != null && prev != config.engineEnabled) {
+                    if (!config.engineEnabled) {
+                        Log.w("RideBossViewModel", "Admin disabled engine remotely. State transition: ON -> OFF")
+                        if (isRideBossRunning.value || RideBossForegroundService.isRunning) {
+                            stopRideBossService(getApplication(), "Ride Boss Engine is temporarily disabled by Admin.")
+                        } else {
+                            _uiToastEvent.emit("Ride Boss Engine is temporarily disabled by Admin.")
+                        }
+                    } else {
+                        Log.i("RideBossViewModel", "Admin enabled engine remotely. State transition: OFF -> ON")
+                        _uiToastEvent.emit("Ride Boss Engine is now enabled by Admin.")
+                    }
+                }
+            }
+        }
+    }
+
+    fun onAppForegrounded() {
+        viewModelScope.launch {
+            appConfigRepository.fetchAppConfig()
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()
             }
@@ -276,6 +316,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                     preferencesRepository.setRideBossRunning(true)
                     _uiToastEvent.emit("Ride Boss is now RUNNING")
                 }
+                startEngineMonitoring(context.applicationContext)
                 true
             } else {
                 viewModelScope.launch {
@@ -294,7 +335,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun stopRideBossService(context: Context) {
+    fun stopRideBossService(context: Context, customMessage: String? = null) {
+        engineMonitoringJob?.cancel()
+        engineMonitoringJob = null
         try {
             RideBossForegroundService.stopMonitoring(context)
         } catch (e: Exception) {
@@ -302,7 +345,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
         viewModelScope.launch {
             preferencesRepository.setRideBossRunning(false)
-            _uiToastEvent.emit("Ride Boss stopped")
+            _uiToastEvent.emit(customMessage ?: "Ride Boss stopped")
         }
     }
 
@@ -313,7 +356,33 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         if (isRideBossRunning.value || RideBossForegroundService.isRunning) {
             stopRideBossService(context)
         } else {
+            // Trigger remote config sync asynchronously without blocking UI
+            viewModelScope.launch {
+                appConfigRepository.fetchAppConfig()
+            }
             startRideBossService(context, onMissingPermission)
+        }
+    }
+
+    private fun startEngineMonitoring(context: Context) {
+        engineMonitoringJob?.cancel()
+        engineMonitoringJob = viewModelScope.launch {
+            while (isActive && (isRideBossRunning.value || RideBossForegroundService.isRunning)) {
+                delay(30_000L) // 30 seconds low-frequency check
+                try {
+                    val result = appConfigRepository.fetchAppConfig()
+                    if (result.isSuccess) {
+                        val config = result.getOrNull()
+                        if (config != null && !config.engineEnabled) {
+                            Log.w("RideBossViewModel", "Admin disabled engine. Stopping running service.")
+                            stopRideBossService(context, "Ride Boss Engine is temporarily disabled by Admin.")
+                            break
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w("RideBossViewModel", "Failed to refresh app config during monitoring", e)
+                }
+            }
         }
     }
 
