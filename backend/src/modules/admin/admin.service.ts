@@ -632,7 +632,7 @@ export class AdminService {
           userId,
           membershipId: membership.id,
           source: 'ADMIN_LIFETIME_FREE',
-          planNameSnapshot: 'Lifetime Free Membership',
+          planNameSnapshot: 'Free User',
           pricePaiseSnapshot: 0,
           durationDaysSnapshot: 0,
           previousExpiry,
@@ -718,7 +718,7 @@ export class AdminService {
           userId,
           membershipId: user.membership?.id || '',
           source: 'ADMIN_REVOKE',
-          planNameSnapshot: 'Revoked Lifetime Free',
+          planNameSnapshot: 'Revoked Free User',
           pricePaiseSnapshot: 0,
           durationDaysSnapshot: 0,
           previousExpiry,
@@ -748,7 +748,7 @@ export class AdminService {
         tx
       );
 
-      return { success: true, message: 'Lifetime Free membership revoked', userEmail: user.email };
+      return { success: true, message: 'Free User status revoked', userEmail: user.email };
     });
   }
 
@@ -1105,6 +1105,7 @@ export class AdminService {
     paymentDisplayName?: string;
     paymentInstructions?: string;
     upiEnabled?: boolean;
+    engineEnabled?: boolean;
     maintenanceMode?: boolean;
     maintenanceMessage?: string;
     minAppVersion?: number;

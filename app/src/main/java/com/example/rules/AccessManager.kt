@@ -7,19 +7,40 @@ import com.example.model.UserProfile
 object AccessManager {
 
     /**
+     * Helper to detect whether a user profile represents a Lifetime Free account.
+     */
+    fun isLifetimeUser(user: UserProfile): Boolean {
+        return user.isLifetimeFree ||
+                user.currentPlanName?.contains("Lifetime", ignoreCase = true) == true ||
+                user.currentPlanId?.contains("lifetime", ignoreCase = true) == true ||
+                (user.membershipStatus == MembershipStatus.ACTIVE && user.expiryDate == null)
+    }
+
+    /**
      * Centralized Single Source of Truth for Premium Feature Access.
      * Premium ride processing, active dashboard controls, and automated filter rules
      * are strictly locked unless all required conditions evaluate to true.
      */
     fun isPremiumAccessAllowed(user: UserProfile): Boolean {
-        val now = System.currentTimeMillis()
-        val isExpiryValid = (user.expiryDate != null && user.expiryDate > now) || user.isLifetimeFree
+        if (!user.isAuthenticated || !user.isDeviceAuthorized) {
+            return false
+        }
+        if (isAccountLocked(user) || isAccountDisabled(user)) {
+            return false
+        }
 
-        return user.isAuthenticated &&
-                user.accountStatus == AccountStatus.ACTIVE &&
-                user.membershipStatus == MembershipStatus.ACTIVE &&
-                isExpiryValid &&
-                user.isDeviceAuthorized
+        // Lifetime Free Membership grants permanent active premium access with no expiry
+        if (isLifetimeUser(user)) {
+            return true
+        }
+
+        val now = System.currentTimeMillis()
+        val isExpiryValid = user.expiryDate != null && user.expiryDate > now
+
+        val isAccountActive = user.accountStatus == AccountStatus.ACTIVE
+        val isMembershipActive = user.membershipStatus == MembershipStatus.ACTIVE
+
+        return isAccountActive && isMembershipActive && isExpiryValid
     }
 
     fun isAccountLocked(user: UserProfile): Boolean {
@@ -31,13 +52,15 @@ object AccessManager {
     }
 
     fun isMembershipExpired(user: UserProfile): Boolean {
-        if (user.isLifetimeFree) return false
+        if (isLifetimeUser(user)) return false
         val now = System.currentTimeMillis()
         return user.membershipStatus == MembershipStatus.EXPIRED ||
+                user.accountStatus == AccountStatus.EXPIRED ||
                 (user.expiryDate != null && user.expiryDate <= now && user.membershipStatus != MembershipStatus.NONE)
     }
 
     fun isPaymentPending(user: UserProfile): Boolean {
+        if (isLifetimeUser(user)) return false
         return user.accountStatus == AccountStatus.PAYMENT_PENDING ||
                 user.membershipStatus == MembershipStatus.PENDING_VERIFICATION
     }
@@ -50,7 +73,7 @@ object AccessManager {
             !user.isDeviceAuthorized -> "Device authorization error. One Google account is tied to one authorized device."
             isMembershipExpired(user) -> "Your membership has expired. Renew your plan to continue."
             isPaymentPending(user) -> "Your payment is currently being verified. Membership will activate upon confirmation."
-            user.membershipStatus != MembershipStatus.ACTIVE -> "Active membership required to start Ride Boss."
+            !isLifetimeUser(user) && user.membershipStatus != MembershipStatus.ACTIVE -> "Active membership required to start Ride Boss."
             else -> "Access restricted."
         }
     }

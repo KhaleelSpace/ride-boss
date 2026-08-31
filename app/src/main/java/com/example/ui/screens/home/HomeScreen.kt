@@ -79,6 +79,7 @@ fun HomeScreen(
     user: UserProfile?,
     plans: List<MembershipPlan>,
     isRideBossRunning: Boolean,
+    isEngineEnabled: Boolean = true,
     dashboardStats: RideDashboardStats = RideDashboardStats(),
     onToggleRideBoss: (onMissingPermission: (MissingPermissionType) -> Unit) -> Unit,
     onOpenPermissionSettings: (MissingPermissionType) -> Unit = {},
@@ -91,7 +92,7 @@ fun HomeScreen(
     onSelectPlanForPayment: (MembershipPlan) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isPremiumAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
+    val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
     var missingPermissionDialog by remember { mutableStateOf<MissingPermissionType?>(null) }
 
     Column(
@@ -142,7 +143,8 @@ fun HomeScreen(
             if (user != null) {
                 StatusBadge(
                     accountStatus = user.accountStatus,
-                    membershipStatus = user.membershipStatus
+                    membershipStatus = user.membershipStatus,
+                    isLifetimeFree = user.isLifetimeFree
                 )
             }
         }
@@ -165,11 +167,12 @@ fun HomeScreen(
         }
 
         // Check if user has active membership
-        if (isPremiumAllowed && user != null) {
+        if (premiumAccessAllowed && user != null) {
             // ================= ACTIVE HOME DASHBOARD =================
             ActiveHomeDashboard(
                 user = user,
                 isRideBossRunning = isRideBossRunning,
+                isEngineEnabled = isEngineEnabled,
                 dashboardStats = dashboardStats,
                 onToggleRideBoss = {
                     onToggleRideBoss { missing ->
@@ -256,6 +259,7 @@ fun HomeScreen(
 private fun ActiveHomeDashboard(
     user: UserProfile,
     isRideBossRunning: Boolean,
+    isEngineEnabled: Boolean = true,
     dashboardStats: RideDashboardStats,
     onToggleRideBoss: () -> Unit,
     onNavigateToFilters: () -> Unit,
@@ -298,7 +302,7 @@ private fun ActiveHomeDashboard(
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            text = if (user.isLifetimeFree) "LIFETIME ACTIVE" else "ACTIVE",
+                            text = if (user.isLifetimeFree) "FREE USER" else "ACTIVE",
                             color = ForestSubtle,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -324,7 +328,7 @@ private fun ActiveHomeDashboard(
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = if (user.isLifetimeFree) {
-                                user.currentPlanName ?: "Lifetime Free"
+                                user.currentPlanName ?: "Free User"
                             } else {
                                 user.currentPlanName ?: "Membership Plan"
                             },
@@ -434,6 +438,38 @@ private fun ActiveHomeDashboard(
                     color = Slate600,
                     textAlign = TextAlign.Center
                 )
+
+                if (!isEngineEnabled && !isRideBossRunning) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3CD)),
+                        border = CardDefaults.outlinedCardBorder().copy(
+                            brush = androidx.compose.ui.graphics.SolidColor(Color(0xFFFFC107)),
+                            width = 1.dp
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = "Engine Disabled",
+                                tint = Color(0xFF856404),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Ride Boss Engine is temporarily disabled by Admin.",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF856404)
+                            )
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(18.dp))
 

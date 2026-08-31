@@ -334,6 +334,12 @@ open class MockRideBossApi : RideBossApi {
     override suspend fun getUserProfile(bearerToken: String): Response<ApiResponse<UserProfileDto>> =
         Response.success(ApiResponse(success = false))
 
+    override suspend fun getLiveMembership(bearerToken: String): Response<ApiResponse<com.example.network.model.LiveMembershipDto>> =
+        Response.success(ApiResponse(success = true, data = com.example.network.model.LiveMembershipDto(status = "ACTIVE", isActive = true, isLifetime = false, remainingDays = 30, remainingHours = 720, isDeviceAuthorized = true)))
+
+    override suspend fun getMembership(bearerToken: String): Response<ApiResponse<com.example.network.model.LiveMembershipDto>> =
+        Response.success(ApiResponse(success = true, data = com.example.network.model.LiveMembershipDto(status = "ACTIVE", isActive = true, isLifetime = false, remainingDays = 30, remainingHours = 720, isDeviceAuthorized = true)))
+
     override suspend fun createPaymentOrder(
         bearerToken: String,
         request: com.example.network.model.CreateOrderRequest

@@ -382,6 +382,7 @@ export class AdminController {
       paymentDisplayName: body.paymentDisplayName,
       paymentInstructions: body.paymentInstructions,
       upiEnabled: body.upiEnabled,
+      engineEnabled: body.engineEnabled !== undefined ? Boolean(body.engineEnabled) : undefined,
       maintenanceMode: maintenanceModeVal,
       maintenanceMessage: body.maintenanceMessage,
       minAppVersion: minVersionVal !== undefined ? parseInt(minVersionVal) : undefined,

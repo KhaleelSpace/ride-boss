@@ -114,14 +114,16 @@ class AuthRepository(
                     }
                 }
 
-                // 2. Gather device metadata (Installation UUID + Model + OS)
+                // 2. Gather device metadata (Installation UUID + Fingerprint + Model + OS)
                 val installationUuid = sessionManager.getInstallationUuid()
+                val deviceFingerprint = sessionManager.getDeviceFingerprint()
                 val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
                 val androidVersion = "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
 
                 val loginRequest = GoogleLoginRequest(
                     idToken = idTokenToUse,
                     installationUuid = installationUuid,
+                    deviceFingerprint = deviceFingerprint,
                     deviceModel = deviceModel,
                     androidVersion = androidVersion
                 )
@@ -146,9 +148,21 @@ class AuthRepository(
                         membershipDto = authData.membership
                     )
 
-                    _currentUser.value = userProfile
-                    _authState.value = AuthState.LoggedIn(userProfile)
-                    Result.success(userProfile)
+                    // Authoritatively sync live membership from /api/v1/membership/me
+                    val finalProfile = try {
+                        val memResponse = apiService.getLiveMembership("Bearer ${authData.accessToken}")
+                        if (memResponse.isSuccessful && memResponse.body()?.success == true) {
+                            applyLiveMembership(userProfile, memResponse.body()!!.data!!)
+                        } else {
+                            userProfile
+                        }
+                    } catch (_: Exception) {
+                        userProfile
+                    }
+
+                    _currentUser.value = finalProfile
+                    _authState.value = AuthState.LoggedIn(finalProfile)
+                    Result.success(finalProfile)
                 } else {
                     val errorDto = response.body()?.error ?: parseErrorDto(response.errorBody())
                     val errorCode = errorDto?.code ?: if (response.code() == 403) "DEVICE_MISMATCH" else "AUTH_FAILED"
@@ -187,7 +201,18 @@ class AuthRepository(
                 val response = apiService.getUserProfile("Bearer $token")
                 if (response.isSuccessful && response.body()?.success == true) {
                     val profileDto = response.body()!!.data!!
-                    val userProfile = mapProfileDtoToUserProfile(profileDto)
+                    var userProfile = mapProfileDtoToUserProfile(profileDto)
+
+                    // Fetch authoritative live membership from /api/v1/membership/me
+                    try {
+                        val memResponse = apiService.getLiveMembership("Bearer $token")
+                        if (memResponse.isSuccessful && memResponse.body()?.success == true) {
+                            userProfile = applyLiveMembership(userProfile, memResponse.body()!!.data!!)
+                        }
+                    } catch (_: Exception) {
+                        // Fallback to profile membership
+                    }
+
                     _currentUser.value = userProfile
                     _authState.value = AuthState.LoggedIn(userProfile)
                     Result.success(userProfile)
@@ -212,6 +237,74 @@ class AuthRepository(
                 Result.failure(e)
             }
         }
+    }
+
+    suspend fun syncLiveMembership(): Result<UserProfile> {
+        val token = sessionManager.getAccessToken() ?: return Result.failure(Exception("Not logged in"))
+        return withContext(Dispatchers.IO) {
+            try {
+                val memResponse = apiService.getLiveMembership("Bearer $token")
+                if (memResponse.isSuccessful && memResponse.body()?.success == true) {
+                    val liveMem = memResponse.body()!!.data!!
+                    val base = _currentUser.value ?: UserProfile(
+                        userId = sessionManager.getUserId() ?: "unknown",
+                        displayName = "Driver",
+                        email = sessionManager.getUserEmail() ?: "driver@example.com",
+                        isAuthenticated = true
+                    )
+                    val updated = applyLiveMembership(base, liveMem)
+                    _currentUser.value = updated
+                    _authState.value = AuthState.LoggedIn(updated)
+                    Result.success(updated)
+                } else {
+                    val errorDto = memResponse.body()?.error ?: parseErrorDto(memResponse.errorBody())
+                    Result.failure(Exception(errorDto?.message ?: "Failed to sync live membership"))
+                }
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+    }
+
+    fun applyLiveMembership(
+        base: UserProfile,
+        liveMem: com.example.network.model.LiveMembershipDto
+    ): UserProfile {
+        val isLifetime = liveMem.isLifetime ||
+                liveMem.status.equals("LIFETIME_FREE", ignoreCase = true) ||
+                liveMem.status.equals("ADMIN_LIFETIME_FREE", ignoreCase = true) ||
+                liveMem.status.equals("LIFETIME", ignoreCase = true) ||
+                (liveMem.isActive && liveMem.expiryDate == null)
+
+        val expiryMillis = parseIsoDate(liveMem.expiryDate)
+        val activationMillis = parseIsoDate(liveMem.startDate)
+
+        val updatedAccountStatus = when {
+            base.accountStatus == AccountStatus.LOCKED -> AccountStatus.LOCKED
+            base.accountStatus == AccountStatus.DISABLED -> AccountStatus.DISABLED
+            liveMem.accountStatus != null -> mapAccountStatus(liveMem.accountStatus, null)
+            isLifetime || liveMem.isActive -> AccountStatus.ACTIVE
+            else -> base.accountStatus
+        }
+
+        val updatedMembershipStatus = when {
+            isLifetime || liveMem.isActive -> MembershipStatus.ACTIVE
+            liveMem.status.equals("EXPIRED", ignoreCase = true) -> MembershipStatus.EXPIRED
+            liveMem.status.equals("PENDING_VERIFICATION", ignoreCase = true) -> MembershipStatus.PENDING_VERIFICATION
+            else -> mapMembershipStatus(MembershipDto(status = liveMem.status, isActive = liveMem.isActive, isLifetime = isLifetime))
+        }
+
+        return base.copy(
+            accountStatus = if (isLifetime && updatedAccountStatus != AccountStatus.LOCKED && updatedAccountStatus != AccountStatus.DISABLED) AccountStatus.ACTIVE else updatedAccountStatus,
+            membershipStatus = updatedMembershipStatus,
+            isLifetimeFree = isLifetime,
+            activationDate = activationMillis ?: base.activationDate,
+            expiryDate = if (isLifetime) null else expiryMillis,
+            isDeviceAuthorized = liveMem.isDeviceAuthorized,
+            currentPlanId = if (isLifetime) "plan_lifetime_free" else if (liveMem.isActive) "plan_active" else base.currentPlanId,
+            currentPlanName = if (isLifetime) "Free User" else if (liveMem.isActive) "${liveMem.remainingDays} Days Membership" else base.currentPlanName,
+            isAuthenticated = true
+        )
     }
 
     override suspend fun signOut() {
@@ -355,13 +448,18 @@ class AuthRepository(
         deviceDto: com.example.network.model.DeviceDto,
         membershipDto: MembershipDto?
     ): UserProfile {
+        val isLifetime = membershipDto?.isLifetime == true ||
+                membershipDto?.status.equals("LIFETIME_FREE", ignoreCase = true) ||
+                membershipDto?.status.equals("ADMIN_LIFETIME_FREE", ignoreCase = true) ||
+                membershipDto?.status.equals("LIFETIME", ignoreCase = true) ||
+                userDto.accountStatus.equals("LIFETIME_FREE", ignoreCase = true) ||
+                userDto.accountStatus.equals("ADMIN_LIFETIME_FREE", ignoreCase = true)
+
         val accStatus = mapAccountStatus(userDto.accountStatus, membershipDto)
         val memStatus = mapMembershipStatus(membershipDto)
         val expiryMillis = parseIsoDate(membershipDto?.expiryDate)
         val activationMillis = parseIsoDate(membershipDto?.startDate)
         val vType = mapVehicleType(userDto.vehicleType)
-
-        val isLifetime = membershipDto?.isLifetime == true || membershipDto?.status == "LIFETIME_FREE"
 
         return UserProfile(
             userId = userDto.id,
@@ -371,26 +469,38 @@ class AuthRepository(
             mobileNumber = userDto.mobileNumber,
             vehicleType = vType,
             state = userDto.state,
-            accountStatus = accStatus,
-            membershipStatus = memStatus,
+            accountStatus = if (isLifetime && accStatus != AccountStatus.LOCKED && accStatus != AccountStatus.DISABLED) AccountStatus.ACTIVE else accStatus,
+            membershipStatus = if (isLifetime) MembershipStatus.ACTIVE else memStatus,
             isLifetimeFree = isLifetime,
-            currentPlanId = if (membershipDto?.isActive == true) "plan_active" else null,
-            currentPlanName = if (isLifetime) "Lifetime Free Membership" else if (membershipDto?.isActive == true) "${membershipDto.daysRemaining} Days Membership" else null,
+            currentPlanId = if (isLifetime) "plan_lifetime_free" else if (membershipDto?.isActive == true) "plan_active" else null,
+            currentPlanName = if (isLifetime) "Free User" else if (membershipDto?.isActive == true) "${membershipDto.daysRemaining} Days Membership" else null,
             activationDate = activationMillis,
             expiryDate = expiryMillis,
             deviceId = deviceDto.installationUuid,
-            isDeviceAuthorized = deviceDto.status == "AUTHORIZED",
+            isDeviceAuthorized = deviceDto.status.equals("AUTHORIZED", ignoreCase = true) ||
+                    deviceDto.status.equals("ACTIVE", ignoreCase = true),
             isAuthenticated = true
         )
     }
 
     private fun mapProfileDtoToUserProfile(dto: UserProfileDto): UserProfile {
+        val isLifetime = dto.membership?.isLifetime == true ||
+                dto.membership?.status.equals("LIFETIME_FREE", ignoreCase = true) ||
+                dto.membership?.status.equals("ADMIN_LIFETIME_FREE", ignoreCase = true) ||
+                dto.membership?.status.equals("LIFETIME", ignoreCase = true) ||
+                dto.accountStatus.equals("LIFETIME_FREE", ignoreCase = true) ||
+                dto.accountStatus.equals("ADMIN_LIFETIME_FREE", ignoreCase = true)
+
         val accStatus = mapAccountStatus(dto.accountStatus, dto.membership)
         val memStatus = mapMembershipStatus(dto.membership)
         val expiryMillis = parseIsoDate(dto.membership?.expiryDate)
         val activationMillis = parseIsoDate(dto.membership?.startDate)
         val vType = mapVehicleType(dto.vehicleType)
-        val isLifetime = dto.membership?.isLifetime == true || dto.membership?.status == "LIFETIME_FREE"
+
+        val isDeviceAuthorized = dto.authorizedDevice != null && (
+                dto.authorizedDevice.status.equals("AUTHORIZED", ignoreCase = true) ||
+                dto.authorizedDevice.status.equals("ACTIVE", ignoreCase = true)
+        )
 
         return UserProfile(
             userId = dto.id,
@@ -400,15 +510,15 @@ class AuthRepository(
             mobileNumber = dto.mobileNumber,
             vehicleType = vType,
             state = dto.state,
-            accountStatus = accStatus,
-            membershipStatus = memStatus,
+            accountStatus = if (isLifetime && accStatus != AccountStatus.LOCKED && accStatus != AccountStatus.DISABLED) AccountStatus.ACTIVE else accStatus,
+            membershipStatus = if (isLifetime) MembershipStatus.ACTIVE else memStatus,
             isLifetimeFree = isLifetime,
-            currentPlanId = if (dto.membership?.isActive == true) "plan_active" else null,
-            currentPlanName = if (isLifetime) "Lifetime Free Membership" else if (dto.membership?.isActive == true) "${dto.membership.daysRemaining} Days Membership" else null,
+            currentPlanId = if (isLifetime) "plan_lifetime_free" else if (dto.membership?.isActive == true) "plan_active" else null,
+            currentPlanName = if (isLifetime) "Free User" else if (dto.membership?.isActive == true) "${dto.membership.daysRemaining} Days Membership" else null,
             activationDate = activationMillis,
             expiryDate = expiryMillis,
             deviceId = dto.authorizedDevice?.installationUuid ?: sessionManager.getInstallationUuid(),
-            isDeviceAuthorized = dto.authorizedDevice?.status == "AUTHORIZED",
+            isDeviceAuthorized = isDeviceAuthorized,
             isAuthenticated = true
         )
     }
@@ -423,12 +533,25 @@ class AuthRepository(
     }
 
     private fun mapAccountStatus(raw: String, membership: MembershipDto?): AccountStatus {
-        return when (raw) {
+        val isLifetime = membership?.isLifetime == true ||
+                membership?.status.equals("LIFETIME_FREE", ignoreCase = true) ||
+                membership?.status.equals("ADMIN_LIFETIME_FREE", ignoreCase = true) ||
+                membership?.status.equals("LIFETIME", ignoreCase = true) ||
+                raw.equals("LIFETIME_FREE", ignoreCase = true) ||
+                raw.equals("ADMIN_LIFETIME_FREE", ignoreCase = true)
+
+        if (isLifetime) {
+            return if (raw.equals("LOCKED", ignoreCase = true)) AccountStatus.LOCKED
+            else if (raw.equals("DISABLED", ignoreCase = true)) AccountStatus.DISABLED
+            else AccountStatus.ACTIVE
+        }
+
+        return when (raw.uppercase()) {
             "LOCKED" -> AccountStatus.LOCKED
             "DISABLED" -> AccountStatus.DISABLED
             "ACTIVE" -> {
-                if (membership?.isActive == true) AccountStatus.ACTIVE
-                else if (membership?.status == "EXPIRED") AccountStatus.EXPIRED
+                if (membership?.isActive == true || membership?.status.equals("ACTIVE", ignoreCase = true)) AccountStatus.ACTIVE
+                else if (membership?.status.equals("EXPIRED", ignoreCase = true)) AccountStatus.EXPIRED
                 else AccountStatus.NO_MEMBERSHIP
             }
             "NO_MEMBERSHIP" -> AccountStatus.NO_MEMBERSHIP
@@ -440,10 +563,17 @@ class AuthRepository(
 
     private fun mapMembershipStatus(dto: MembershipDto?): MembershipStatus {
         if (dto == null) return MembershipStatus.NONE
+        val isLifetime = dto.isLifetime == true ||
+                dto.status.equals("LIFETIME_FREE", ignoreCase = true) ||
+                dto.status.equals("ADMIN_LIFETIME_FREE", ignoreCase = true) ||
+                dto.status.equals("LIFETIME", ignoreCase = true)
+
         return when {
+            isLifetime -> MembershipStatus.ACTIVE
             dto.isActive -> MembershipStatus.ACTIVE
-            dto.status == "EXPIRED" -> MembershipStatus.EXPIRED
-            dto.status == "PENDING" -> MembershipStatus.PENDING_VERIFICATION
+            dto.status.equals("ACTIVE", ignoreCase = true) -> MembershipStatus.ACTIVE
+            dto.status.equals("EXPIRED", ignoreCase = true) -> MembershipStatus.EXPIRED
+            dto.status.equals("PENDING", ignoreCase = true) || dto.status.equals("PENDING_VERIFICATION", ignoreCase = true) -> MembershipStatus.PENDING_VERIFICATION
             else -> MembershipStatus.NONE
         }
     }

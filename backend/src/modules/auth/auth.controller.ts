@@ -21,6 +21,7 @@ export class AuthController {
         {
           idToken: body.idToken,
           installationUuid: body.installationUuid,
+          deviceFingerprint: body.deviceFingerprint,
           deviceModel: body.deviceModel,
           androidVersion: body.androidVersion,
           userAgent: req.headers['user-agent'],
@@ -41,7 +42,12 @@ export class AuthController {
         },
       });
     } catch (err: any) {
-      const status = err.code === ErrorCodes.DEVICE_NOT_AUTHORIZED ? 403 : err.code === ErrorCodes.ACCOUNT_LOCKED ? 403 : 400;
+      const status =
+        err.code === ErrorCodes.DEVICE_NOT_AUTHORIZED ||
+        err.code === ErrorCodes.DEVICE_MISMATCH ||
+        err.code === ErrorCodes.ACCOUNT_LOCKED
+          ? 403
+          : 400;
       return reply.status(status).send({
         success: false,
         error: {

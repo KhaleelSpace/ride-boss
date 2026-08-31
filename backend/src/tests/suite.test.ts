@@ -113,18 +113,22 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
   });
 
   describe('3. Authentication, One-Device Binding & Session Security', () => {
+    const testFingerprintAlpha = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
+    const testFingerprintBeta = 'f9e8d7c6b5a43210f9e8d7c6b5a43210f9e8d7c6b5a43210f9e8d7c6b5a43210';
     const testInstallationUuid1 = 'test-uuid-device-alpha-1111';
-    const testInstallationUuid2 = 'test-uuid-device-beta-2222';
+    const testInstallationUuid2Reinstalled = 'test-uuid-device-alpha-reinstalled-2222';
+    const testInstallationUuidBeta = 'test-uuid-device-beta-3333';
     let userTokens: any;
     let registeredUser: any;
 
-    it('should authenticate user and bind initial authorized device', async () => {
+    it('should authenticate user and bind initial authorized device with deviceFingerprint', async () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
         payload: {
           idToken: 'dev_mock_token_auditdriver@gmail.com',
           installationUuid: testInstallationUuid1,
+          deviceFingerprint: testFingerprintAlpha,
           deviceModel: 'Pixel 8 Pro',
           androidVersion: 'Android 14',
         },
@@ -150,6 +154,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         payload: {
           idToken: 'dev_mock_token_auditdriver@gmail.com',
           installationUuid: testInstallationUuid1,
+          deviceFingerprint: testFingerprintAlpha,
           deviceModel: 'Pixel 8 Pro',
           androidVersion: 'Android 14',
         },
@@ -160,13 +165,37 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(json.success, true);
     });
 
-    it('should REJECT login from a second unauthorized device (One Google Account = One Device Rule)', async () => {
+    it('should allow automatic re-bind when app is reinstalled on the SAME physical device (new UUID, same fingerprint)', async () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
         payload: {
           idToken: 'dev_mock_token_auditdriver@gmail.com',
-          installationUuid: testInstallationUuid2, // Different device!
+          installationUuid: testInstallationUuid2Reinstalled, // New UUID created upon reinstall
+          deviceFingerprint: testFingerprintAlpha, // Same stable physical device fingerprint
+          deviceModel: 'Pixel 8 Pro',
+          androidVersion: 'Android 14',
+        },
+      });
+
+      assert.equal(res.statusCode, 200);
+      const json = JSON.parse(res.payload);
+      assert.equal(json.success, true);
+      assert.equal(json.data.device.installationUuid, testInstallationUuid2Reinstalled);
+      assert.equal(json.data.device.status, 'AUTHORIZED');
+
+      // Update tokens for subsequent tests
+      userTokens = json.data.tokens;
+    });
+
+    it('should REJECT login from a different physical device with different fingerprint (One Google Account = One Device Rule)', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_auditdriver@gmail.com',
+          installationUuid: testInstallationUuidBeta,
+          deviceFingerprint: testFingerprintBeta, // Different physical device!
           deviceModel: 'Samsung S24 Ultra',
           androidVersion: 'Android 14',
         },
@@ -175,8 +204,118 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(res.statusCode, 403);
       const json = JSON.parse(res.payload);
       assert.equal(json.success, false);
-      assert.equal(json.error.code, 'DEVICE_NOT_AUTHORIZED');
+      assert.ok(json.error.code === 'DEVICE_MISMATCH' || json.error.code === 'DEVICE_NOT_AUTHORIZED');
       assert.ok(json.error.message.includes('@RideBossSupport'));
+    });
+
+    it('should REJECT login when fingerprint is missing and device is already bound (missing fingerprint does not bypass security)', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_auditdriver@gmail.com',
+          installationUuid: 'some-random-new-uuid',
+          // deviceFingerprint omitted
+          deviceModel: 'Random Phone',
+          androidVersion: 'Android 14',
+        },
+      });
+
+      assert.equal(res.statusCode, 403);
+      const json = JSON.parse(res.payload);
+      assert.equal(json.success, false);
+      assert.ok(json.error.code === 'DEVICE_MISMATCH' || json.error.code === 'DEVICE_NOT_AUTHORIZED');
+    });
+
+    it('LEGACY MIGRATION: should safely bootstrap deviceFingerprint when existing authorized device has null fingerprint and incoming UUID matches', async () => {
+      // Create a legacy user with deviceFingerprint = null in DB
+      const legacyUser = await prisma.user.create({
+        data: {
+          email: 'legacyuser@gmail.com',
+          name: 'Legacy Driver',
+          accountStatus: 'ACTIVE',
+        },
+      });
+
+      const legacyUuid = 'legacy-installation-uuid-8888';
+      await prisma.device.create({
+        data: {
+          userId: legacyUser.id,
+          installationUuid: legacyUuid,
+          deviceFingerprint: null, // Legacy state!
+          model: 'OnePlus 11',
+          status: 'AUTHORIZED',
+        },
+      });
+
+      // 1. Attempt from a DIFFERENT installation UUID before bootstrap => MUST BE REJECTED (never bootstrap differing UUID)
+      const diffRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_legacyuser@gmail.com',
+          installationUuid: 'different-uuid-before-bootstrap',
+          deviceFingerprint: 'legacy-fingerprint-9999',
+          deviceModel: 'OnePlus 11',
+          androidVersion: 'Android 14',
+        },
+      });
+      assert.equal(diffRes.statusCode, 403);
+      const diffJson = JSON.parse(diffRes.payload);
+      assert.equal(diffJson.success, false);
+      assert.ok(diffJson.error.code === 'DEVICE_MISMATCH' || diffJson.error.code === 'DEVICE_NOT_AUTHORIZED');
+
+      // Verify fingerprint is STILL null in DB
+      const devBefore = await prisma.device.findFirst({ where: { userId: legacyUser.id, status: 'AUTHORIZED' } });
+      assert.equal(devBefore?.deviceFingerprint, null);
+
+      // 2. Incoming login with MATCHING installation UUID => ONE-TIME LEGACY BOOTSTRAP
+      const legacyFingerprint = 'legacy-phone-fingerprint-sha256-abcdef123456';
+      const bootRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_legacyuser@gmail.com',
+          installationUuid: legacyUuid, // Exact matching installation UUID
+          deviceFingerprint: legacyFingerprint,
+          deviceModel: 'OnePlus 11',
+          androidVersion: 'Android 14',
+        },
+      });
+      assert.equal(bootRes.statusCode, 200);
+      const bootJson = JSON.parse(bootRes.payload);
+      assert.equal(bootJson.success, true);
+      assert.equal(bootJson.data.device.deviceFingerprint, legacyFingerprint);
+
+      // Verify DB has stored fingerprint and audit log was recorded
+      const devAfter = await prisma.device.findFirst({ where: { userId: legacyUser.id, status: 'AUTHORIZED' } });
+      assert.equal(devAfter?.deviceFingerprint, legacyFingerprint);
+
+      const auditLog = await prisma.adminAuditLog.findFirst({
+        where: {
+          targetId: legacyUser.id,
+          action: 'DEVICE_FINGERPRINT_BOOTSTRAPPED',
+        },
+      });
+      assert.ok(auditLog, 'DEVICE_FINGERPRINT_BOOTSTRAPPED audit log should be recorded');
+
+      // 3. Now test reinstall on this legacy user (same fingerprint, new UUID) => auto rebind succeeds!
+      const newUuidAfterReinstall = 'new-uuid-after-reinstall-legacy-7777';
+      const reinstallRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_legacyuser@gmail.com',
+          installationUuid: newUuidAfterReinstall,
+          deviceFingerprint: legacyFingerprint,
+          deviceModel: 'OnePlus 11',
+          androidVersion: 'Android 14',
+        },
+      });
+      assert.equal(reinstallRes.statusCode, 200);
+      const reinstallJson = JSON.parse(reinstallRes.payload);
+      assert.equal(reinstallJson.success, true);
+      assert.equal(reinstallJson.data.device.installationUuid, newUuidAfterReinstall);
     });
 
     it('GET /api/v1/me should return authenticated user profile', async () => {

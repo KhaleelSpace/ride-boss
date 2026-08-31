@@ -30,6 +30,7 @@ data class AppConfigDto(
     @Json(name = "paymentDisplayName") val paymentDisplayName: String = "Ride Boss Membership",
     @Json(name = "paymentInstructions") val paymentInstructions: String? = null,
     @Json(name = "upiEnabled") val upiEnabled: Boolean = true,
+    @Json(name = "engineEnabled") val engineEnabled: Boolean = true,
     @Json(name = "maintenance") val maintenance: MaintenanceDto = MaintenanceDto(),
     @Json(name = "versionPolicy") val versionPolicy: VersionPolicyDto = VersionPolicyDto(),
     @Json(name = "featureFlags") val featureFlags: Map<String, Boolean> = emptyMap()
@@ -64,6 +65,7 @@ data class PlanDto(
 data class GoogleLoginRequest(
     @Json(name = "idToken") val idToken: String,
     @Json(name = "installationUuid") val installationUuid: String,
+    @Json(name = "deviceFingerprint") val deviceFingerprint: String? = null,
     @Json(name = "deviceModel") val deviceModel: String? = null,
     @Json(name = "androidVersion") val androidVersion: String? = null
 )
@@ -105,6 +107,7 @@ data class UserDto(
 @JsonClass(generateAdapter = true)
 data class DeviceDto(
     @Json(name = "installationUuid") val installationUuid: String,
+    @Json(name = "deviceFingerprint") val deviceFingerprint: String? = null,
     @Json(name = "deviceModel") val deviceModel: String? = null,
     @Json(name = "status") val status: String
 )
@@ -117,6 +120,19 @@ data class MembershipDto(
     @Json(name = "isActive") val isActive: Boolean = false,
     @Json(name = "daysRemaining") val daysRemaining: Int = 0,
     @Json(name = "isLifetime") val isLifetime: Boolean? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class LiveMembershipDto(
+    @Json(name = "status") val status: String? = null,
+    @Json(name = "isActive") val isActive: Boolean = false,
+    @Json(name = "isLifetime") val isLifetime: Boolean = false,
+    @Json(name = "startDate") val startDate: String? = null,
+    @Json(name = "expiryDate") val expiryDate: String? = null,
+    @Json(name = "remainingDays") val remainingDays: Int = 0,
+    @Json(name = "remainingHours") val remainingHours: Int = 0,
+    @Json(name = "accountStatus") val accountStatus: String? = null,
+    @Json(name = "isDeviceAuthorized") val isDeviceAuthorized: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)

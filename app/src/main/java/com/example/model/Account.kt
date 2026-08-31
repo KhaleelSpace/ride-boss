@@ -40,7 +40,7 @@ data class UserProfile(
     val activationDate: Long? = null,
     val expiryDate: Long? = null,
     val deviceId: String = "DEV-SM-A536E",
-    val isDeviceAuthorized: Boolean = true,
+    val isDeviceAuthorized: Boolean = false,
     val isAuthenticated: Boolean = false
 ) {
     val remainingDays: Int

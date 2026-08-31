@@ -111,7 +111,8 @@ fun MembershipScreen(
                         if (user != null) {
                             StatusBadge(
                                 accountStatus = user.accountStatus,
-                                membershipStatus = user.membershipStatus
+                                membershipStatus = user.membershipStatus,
+                                isLifetimeFree = user.isLifetimeFree
                             )
                         }
                     }
@@ -128,7 +129,11 @@ fun MembershipScreen(
                             Column {
                                 Text(text = "Active Plan", fontSize = 11.sp, color = ForestSubtle)
                                 Text(
-                                    text = user.currentPlanName ?: "Membership Plan",
+                                    text = if (user.isLifetimeFree) {
+                                        user.currentPlanName ?: "Free User"
+                                    } else {
+                                        user.currentPlanName ?: "Membership Plan"
+                                    },
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -137,7 +142,7 @@ fun MembershipScreen(
                             Column {
                                 Text(text = "Remaining", fontSize = 11.sp, color = ForestSubtle)
                                 Text(
-                                    text = if (user.isLifetimeFree) "Lifetime" else "${user.remainingDays} Days",
+                                    text = if (user.isLifetimeFree) "No Expiry" else "${user.remainingDays} Days",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ForestSubtle

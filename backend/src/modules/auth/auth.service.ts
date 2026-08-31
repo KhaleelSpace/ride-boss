@@ -4,10 +4,12 @@ import { prisma } from '../../db/prisma.js';
 import { config } from '../../config/env.js';
 import { CryptoUtils } from '../../utils/crypto.js';
 import { AccountStatus, DeviceStatus, ErrorCodes } from '../../types/index.js';
+import { AdminService } from '../admin/admin.service.js';
 
 export interface GoogleAuthInput {
   idToken: string;
   installationUuid: string;
+  deviceFingerprint?: string;
   deviceModel?: string;
   androidVersion?: string;
   userAgent?: string;
@@ -215,7 +217,7 @@ export class AuthService {
     input: GoogleAuthInput,
     signJwtFn: (payload: object, options?: { expiresIn?: string }) => string
   ): Promise<AuthSessionResult> {
-    const { idToken, installationUuid, deviceModel, androidVersion, userAgent, ipAddress } = input;
+    const { idToken, installationUuid, deviceFingerprint, deviceModel, androidVersion, userAgent, ipAddress } = input;
 
     if (!installationUuid) {
       throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Device Installation UUID is required' };
@@ -273,7 +275,7 @@ export class AuthService {
       });
     }
 
-    // 3. One Account = One Authorized Device Rule
+    // 3. One Account = One Authorized Device Rule with Stable Device Fingerprint Support
     // Check if user already has an authorized device
     const authorizedDevice = user.devices.find((d) => d.status === DeviceStatus.AUTHORIZED);
 
@@ -286,6 +288,7 @@ export class AuthService {
           where: { id: currentDevice.id },
           data: {
             status: DeviceStatus.AUTHORIZED,
+            deviceFingerprint: deviceFingerprint || currentDevice.deviceFingerprint,
             model: deviceModel || currentDevice.model,
             androidVersion: androidVersion || currentDevice.androidVersion,
             lastSeenAt: new Date(),
@@ -296,6 +299,7 @@ export class AuthService {
           data: {
             userId: user.id,
             installationUuid,
+            deviceFingerprint: deviceFingerprint || null,
             model: deviceModel || 'Android Device',
             androidVersion: androidVersion || 'Android 14',
             status: DeviceStatus.AUTHORIZED,
@@ -303,20 +307,99 @@ export class AuthService {
         });
       }
     } else if (authorizedDevice.installationUuid === installationUuid) {
-      // Same authorized device logging in again
+      // Same authorized installation UUID logging in again
+      const isLegacyBootstrap = !authorizedDevice.deviceFingerprint && !!deviceFingerprint;
       currentDevice = await prisma.device.update({
         where: { id: authorizedDevice.id },
         data: {
+          deviceFingerprint: deviceFingerprint || authorizedDevice.deviceFingerprint,
           model: deviceModel || authorizedDevice.model,
           androidVersion: androidVersion || authorizedDevice.androidVersion,
           lastSeenAt: new Date(),
         },
       });
+
+      // If this was a legacy bootstrap (deviceFingerprint was null, now populated), record audit event
+      if (isLegacyBootstrap) {
+        try {
+          const superAdmin = await prisma.admin.findFirst({
+            where: { role: 'SUPER_ADMIN' },
+            select: { id: true },
+          });
+          if (superAdmin) {
+            await AdminService.writeAuditLog({
+              adminId: superAdmin.id,
+              action: 'DEVICE_FINGERPRINT_BOOTSTRAPPED',
+              targetType: 'User',
+              targetId: user.id,
+              previousValue: { installationUuid, deviceFingerprint: null },
+              newValue: { installationUuid, deviceFingerprint },
+              reason: 'Legacy migration: Stored stable device fingerprint on authorized device matching installation UUID',
+              ipAddress,
+            });
+          }
+        } catch (auditErr) {
+          console.warn('Audit log write error for fingerprint bootstrap:', auditErr);
+        }
+      }
+    } else if (
+      deviceFingerprint &&
+      authorizedDevice.deviceFingerprint &&
+      authorizedDevice.deviceFingerprint === deviceFingerprint
+    ) {
+      // Reinstall on the SAME physical device!
+      // The device fingerprint matches the authorized device, but installationUuid is new due to reinstall.
+      // Safely replace/update only the installation UUID on the authorized device record,
+      // revoke old sessions from the previous installation, and record in Audit Logs.
+      const previousUuid = authorizedDevice.installationUuid;
+      currentDevice = await prisma.device.update({
+        where: { id: authorizedDevice.id },
+        data: {
+          installationUuid,
+          model: deviceModel || authorizedDevice.model,
+          androidVersion: androidVersion || authorizedDevice.androidVersion,
+          lastSeenAt: new Date(),
+        },
+      });
+
+      // Revoke any previous sessions for the old installation UUID
+      await prisma.session.updateMany({
+        where: {
+          userId: user.id,
+          deviceId: authorizedDevice.id,
+          revokedAt: null,
+        },
+        data: {
+          revokedAt: new Date(),
+        },
+      });
+
+      // Record reinstall/rebind in Audit Logs
+      try {
+        const superAdmin = await prisma.admin.findFirst({
+          where: { role: 'SUPER_ADMIN' },
+          select: { id: true },
+        });
+        if (superAdmin) {
+          await AdminService.writeAuditLog({
+            adminId: superAdmin.id,
+            action: 'DEVICE_REINSTALL_REBOUND',
+            targetType: 'User',
+            targetId: user.id,
+            previousValue: { installationUuid: previousUuid, deviceFingerprint },
+            newValue: { installationUuid, deviceFingerprint },
+            reason: 'Automatic re-bind for same physical device after app reinstall',
+            ipAddress,
+          });
+        }
+      } catch (auditErr) {
+        console.warn('Audit log write error for reinstall rebind:', auditErr);
+      }
     } else {
-      // Different device while an active authorized device exists!
-      // Enforce strict rejection
+      // Different physical device or missing fingerprint while an active authorized device exists!
+      // Enforce strict rejection with DEVICE_MISMATCH
       throw {
-        code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+        code: ErrorCodes.DEVICE_MISMATCH,
         message: 'This Ride Boss account is already bound to another device. Please contact support (@RideBossSupport) to perform a device reset.',
         details: {
           currentAuthorizedModel: authorizedDevice.model,

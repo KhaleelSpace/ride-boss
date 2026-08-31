@@ -69,6 +69,7 @@ export async function registerRoutes(app: FastifyInstance) {
     // Membership
     // -------------------------------------------------------------
     api.get('/membership', { preHandler: [verifyUserAuth] }, MembershipController.getMembership);
+    api.get('/membership/me', { preHandler: [verifyUserAuth] }, MembershipController.getMembership);
 
     // -------------------------------------------------------------
     // Payments

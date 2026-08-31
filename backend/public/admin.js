@@ -26,7 +26,7 @@ function StatusBadge({ status }) {
     PAYMENT: 'bg-emerald-100 text-emerald-800 border-emerald-300',
   };
 
-  const displayLabel = status === 'LIFETIME_FREE' || status === 'ADMIN_LIFETIME_FREE' ? '⭐ Lifetime Free' : status;
+  const displayLabel = status === 'LIFETIME_FREE' || status === 'ADMIN_LIFETIME_FREE' ? '⭐ Free User' : status;
 
   return (
     <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${styles[status] || 'bg-gray-100 text-gray-700 border-gray-200'}`}>
@@ -352,7 +352,7 @@ function App() {
   // Handle Grant Lifetime Free Membership
   const handleGrantLifetimeFree = async (userId) => {
     if (!actionReason) {
-      alert('Please provide a reason / notes for Lifetime Free grant.');
+      alert('Please provide a reason / notes for Free User grant.');
       return;
     }
     try {
@@ -362,7 +362,7 @@ function App() {
       });
       setActionModal(null);
       setActionReason('');
-      setSuccessMsg('Lifetime Free Membership successfully granted! Membership is ACTIVE with no expiry date.');
+      setSuccessMsg('Free User status successfully granted! Membership is ACTIVE with no expiry date.');
       loadUsers();
       if (selectedUser) {
         const updated = await apiCall(`/admin/users/${userId}`);
@@ -374,7 +374,7 @@ function App() {
   // Handle Revoke Lifetime Free Membership
   const handleRevokeLifetimeFree = async (userId) => {
     if (!actionReason) {
-      alert('Please provide a reason for revoking Lifetime Free membership.');
+      alert('Please provide a reason for revoking Free User status.');
       return;
     }
     try {
@@ -384,7 +384,7 @@ function App() {
       });
       setActionModal(null);
       setActionReason('');
-      setSuccessMsg('Lifetime Free Membership successfully revoked.');
+      setSuccessMsg('Free User status successfully revoked.');
       loadUsers();
       if (selectedUser) {
         const updated = await apiCall(`/admin/users/${userId}`);
@@ -927,7 +927,7 @@ function App() {
                         </td>
                         <td className="px-5 py-3.5 text-xs text-mutedText">
                           {u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
-                            <span className="font-bold text-emerald-800">No Expiry (Lifetime)</span>
+                            <span className="font-bold text-emerald-800">No Expiry</span>
                           ) : u.membership?.expiryDate ? (
                             new Date(u.membership.expiryDate).toLocaleDateString()
                           ) : (
@@ -939,15 +939,15 @@ function App() {
                             <button
                               onClick={() => setActionModal({ type: 'grant_lifetime_free', data: u })}
                               className="px-2.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold rounded-lg transition"
-                              title="Grant Lifetime Free Membership"
+                              title="Grant Free User Status"
                             >
-                              ⭐ Lifetime Free
+                              ⭐ Free User
                             </button>
                           ) : (
                             <button
                               onClick={() => setActionModal({ type: 'revoke_lifetime_free', data: u })}
                               className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-lg transition"
-                              title="Revoke Lifetime Free Membership"
+                              title="Revoke Free User Status"
                             >
                               Revoke
                             </button>
@@ -1207,6 +1207,31 @@ function App() {
                 </div>
 
                 <div className="pt-4 border-t border-sageBorder space-y-4">
+                  <h3 className="text-sm font-bold text-darkForest uppercase">Ride Boss Engine Control</h3>
+
+                  <div className="flex items-center justify-between p-4 bg-lightSage rounded-xl border border-sageBorder">
+                    <div>
+                      <span className="block text-sm font-bold text-primaryText">Ride Boss Engine</span>
+                      <span className="text-xs text-mutedText">
+                        Master switch to remotely enable or disable the Ride Boss automation engine across all mobile clients.
+                      </span>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <span className={`text-xs font-black uppercase px-2.5 py-1 rounded-full ${appConfig.engineEnabled !== false ? 'bg-forest/20 text-forest' : 'bg-red-100 text-red-600'}`}>
+                        Ride Boss Engine: {appConfig.engineEnabled !== false ? 'ON' : 'OFF'}
+                      </span>
+                      <input
+                        type="checkbox"
+                        id="engineToggle"
+                        checked={appConfig.engineEnabled !== false}
+                        onChange={(e) => setAppConfig({ ...appConfig, engineEnabled: e.target.checked })}
+                        className="w-5 h-5 accent-forest rounded cursor-pointer"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-sageBorder space-y-4">
                   <h3 className="text-sm font-bold text-darkForest uppercase">Maintenance & Force Update</h3>
 
                   <div className="flex items-center space-x-3">
@@ -1432,14 +1457,14 @@ function App() {
                       onClick={() => setActionModal({ type: 'grant_lifetime_free', data: selectedUser })}
                       className="px-3 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-400 text-xs font-bold rounded-lg"
                     >
-                      ⭐ Lifetime Free
+                      ⭐ Free User
                     </button>
                   ) : (
                     <button
                       onClick={() => setActionModal({ type: 'revoke_lifetime_free', data: selectedUser })}
                       className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 text-xs font-bold rounded-lg"
                     >
-                      Revoke Lifetime
+                      Revoke Free User
                     </button>
                   )}
                   <button
@@ -1542,8 +1567,8 @@ function App() {
             <h3 className="text-lg font-black text-darkForest">
               {actionModal.type === 'lock_user' && 'Lock User Account'}
               {actionModal.type === 'grant_membership' && 'Administrative Membership Extension'}
-              {actionModal.type === 'grant_lifetime_free' && '⭐ Grant Lifetime Free Membership'}
-              {actionModal.type === 'revoke_lifetime_free' && 'Revoke Lifetime Free Membership'}
+              {actionModal.type === 'grant_lifetime_free' && '⭐ Grant Free User Status'}
+              {actionModal.type === 'revoke_lifetime_free' && 'Revoke Free User Status'}
               {actionModal.type === 'reset_device' && 'Admin Device Reset'}
               {actionModal.type === 'create_plan' && 'Add New Plan'}
               {actionModal.type === 'edit_plan' && 'Edit Plan'}
@@ -1571,7 +1596,7 @@ function App() {
                   Target Driver: <span className="underline">{actionModal.data.name || 'User'}</span> ({actionModal.data.email})
                 </div>
                 <p className="text-rose-800 leading-relaxed">
-                  ⚠️ This action will immediately revoke the user's Lifetime Free membership and mark their account and membership as <strong>EXPIRED</strong>.
+                  ⚠️ This action will immediately revoke the user's Free User status and mark their account and membership as <strong>EXPIRED</strong>.
                 </p>
               </div>
             )}

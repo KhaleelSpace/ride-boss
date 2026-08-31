@@ -35,21 +35,23 @@ model User {
 }
 
 model Device {
-  id               String   @id @default(uuid())
-  userId           String
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  installationUuid String
-  model            String?
-  androidVersion   String?
-  status           String   @default("AUTHORIZED")
-  registeredAt     DateTime @default(now())
-  lastSeenAt       DateTime @default(now())
+  id                String   @id @default(uuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  installationUuid  String
+  deviceFingerprint String?
+  model             String?
+  androidVersion    String?
+  status            String   @default("AUTHORIZED")
+  registeredAt      DateTime @default(now())
+  lastSeenAt        DateTime @default(now())
 
   sessions Session[]
 
   @@unique([userId, installationUuid])
   @@index([userId])
   @@index([installationUuid])
+  @@index([deviceFingerprint])
 }
 
 model Session {
@@ -186,6 +188,7 @@ model AppConfig {
   paymentDisplayName  String   @default("Ride Boss Membership")
   paymentInstructions String   @default("Pay using any UPI app (GPay, PhonePe, Paytm, BHIM) to BHARATPE2U0J0T1J8G45363@unitype and enter your UTR / Transaction ID for admin activation.")
   upiEnabled          Boolean  @default(true)
+  engineEnabled       Boolean  @default(true)
   maintenanceMode     Boolean  @default(false)
   maintenanceMessage  String   @default("Ride Boss is temporarily under maintenance. Please try again later.")
   minAppVersion       Int      @default(1)

@@ -46,6 +46,7 @@ export class ConfigService {
       paymentDisplayName: (configRecord as any).paymentDisplayName || 'Ride Boss Membership',
       paymentInstructions: (configRecord as any).paymentInstructions || 'Pay using any UPI app (GPay, PhonePe, Paytm, BHIM) to BHARATPE2U0J0T1J8G45363@unitype and enter your UTR / Transaction ID for admin activation.',
       upiEnabled: (configRecord as any).upiEnabled ?? true,
+      engineEnabled: (configRecord as any).engineEnabled ?? true,
       maintenance: {
         isMaintenanceMode: configRecord.maintenanceMode,
         message: configRecord.maintenanceMessage,

@@ -21,6 +21,7 @@ export class DeviceController {
       const device = await DeviceService.registerOrUpdateDevice({
         userId: session.sub,
         installationUuid: body.installationUuid,
+        deviceFingerprint: body.deviceFingerprint,
         model: body.model,
         androidVersion: body.androidVersion,
       });

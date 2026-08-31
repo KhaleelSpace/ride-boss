@@ -4,6 +4,7 @@ import { DeviceStatus, ErrorCodes } from '../../types/index.js';
 export interface DeviceRegisterInput {
   userId: string;
   installationUuid: string;
+  deviceFingerprint?: string;
   model?: string;
   androidVersion?: string;
 }
@@ -13,7 +14,7 @@ export class DeviceService {
    * Registers or updates device record for the authenticated user
    */
   static async registerOrUpdateDevice(input: DeviceRegisterInput) {
-    const { userId, installationUuid, model, androidVersion } = input;
+    const { userId, installationUuid, deviceFingerprint, model, androidVersion } = input;
 
     // Check if an authorized device already exists for this user
     const existingAuthorized = await prisma.device.findFirst({
@@ -37,8 +38,25 @@ export class DeviceService {
       device = await prisma.device.update({
         where: { id: device.id },
         data: {
+          deviceFingerprint: deviceFingerprint || device.deviceFingerprint,
           model: model || device.model,
           androidVersion: androidVersion || device.androidVersion,
+          lastSeenAt: new Date(),
+        },
+      });
+    } else if (
+      existingAuthorized &&
+      deviceFingerprint &&
+      existingAuthorized.deviceFingerprint &&
+      existingAuthorized.deviceFingerprint === deviceFingerprint
+    ) {
+      // Reinstall on the same physical device: update installationUuid
+      device = await prisma.device.update({
+        where: { id: existingAuthorized.id },
+        data: {
+          installationUuid,
+          model: model || existingAuthorized.model,
+          androidVersion: androidVersion || existingAuthorized.androidVersion,
           lastSeenAt: new Date(),
         },
       });
@@ -49,6 +67,7 @@ export class DeviceService {
         data: {
           userId,
           installationUuid,
+          deviceFingerprint: deviceFingerprint || null,
           model: model || 'Android Device',
           androidVersion: androidVersion || 'Android 14',
           status,

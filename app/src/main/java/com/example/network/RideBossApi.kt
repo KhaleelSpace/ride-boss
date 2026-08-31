@@ -49,6 +49,16 @@ interface RideBossApi {
     ): Response<ApiResponse<Unit>>
 
     // --- 3. Profile & Entitlements ---
+    @GET("membership/me")
+    suspend fun getLiveMembership(
+        @Header("Authorization") bearerToken: String
+    ): Response<ApiResponse<com.example.network.model.LiveMembershipDto>>
+
+    @GET("membership")
+    suspend fun getMembership(
+        @Header("Authorization") bearerToken: String
+    ): Response<ApiResponse<com.example.network.model.LiveMembershipDto>>
+
     @GET("me")
     suspend fun getUserProfile(
         @Header("Authorization") bearerToken: String

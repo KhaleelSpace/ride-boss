@@ -64,6 +64,7 @@ fun MainScreen(
     val user by appViewModel.currentUser.collectAsState()
     val plans by appViewModel.membershipPlans.collectAsState()
     val isRunning by appViewModel.isRideBossRunning.collectAsState()
+    val appConfig by appViewModel.appConfig.collectAsState()
 
     val filterConfig by filtersViewModel.filterConfig.collectAsState()
     val dashboardStats by appViewModel.dashboardStats.collectAsState()
@@ -136,6 +137,7 @@ fun MainScreen(
                         user = user,
                         plans = plans,
                         isRideBossRunning = isRunning,
+                        isEngineEnabled = appConfig.engineEnabled,
                         dashboardStats = dashboardStats,
                         onToggleRideBoss = { onMissingPermission ->
                             appViewModel.toggleRideBoss(context, onMissingPermission)
