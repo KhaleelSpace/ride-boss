@@ -231,6 +231,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       // Create a legacy user with deviceFingerprint = null in DB
       const legacyUser = await prisma.user.create({
         data: {
+          googleSub: 'google_sub_legacyuser@gmail.com',
           email: 'legacyuser@gmail.com',
           name: 'Legacy Driver',
           accountStatus: 'ACTIVE',
