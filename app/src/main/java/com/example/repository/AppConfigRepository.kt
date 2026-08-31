@@ -46,4 +46,8 @@ class AppConfigRepository(
             Result.failure(e)
         }
     }
+
+    fun setConfigForTesting(config: AppConfigDto) {
+        _appConfig.value = config
+    }
 }

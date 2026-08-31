@@ -2,6 +2,7 @@ package com.example.viewmodel
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
@@ -68,7 +69,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val appConfig: StateFlow<AppConfigDto> = appConfigRepository.appConfig
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppConfigDto())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AppConfigDto())
 
     val announcements: StateFlow<List<AnnouncementDto>> = appConfigRepository.announcements
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -244,6 +245,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         context: Context,
         onMissingPermission: (MissingPermissionType) -> Unit
     ): Boolean {
+        // 1. Authenticated user & membership check
         val user = getCurrentUser()
         if (user == null || !AccessManager.isPremiumAccessAllowed(user)) {
             val reason = if (user == null) "Sign in with Google to continue." else AccessManager.getAccessDenialReason(user)
@@ -251,22 +253,53 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             return false
         }
 
+        // 2. Admin Engine Enabled check
+        if (!appConfig.value.engineEnabled) {
+            viewModelScope.launch {
+                _uiToastEvent.emit("Ride Boss Engine is temporarily disabled by Admin.")
+            }
+            return false
+        }
+
+        // 3. Permission checks (Accessibility, Overlay, Notification)
         val missingPermission = PermissionUtils.getFirstMissingPermission(context)
         if (missingPermission != null) {
             onMissingPermission(missingPermission)
             return false
         }
 
-        RideBossForegroundService.startMonitoring(context)
-        viewModelScope.launch {
-            preferencesRepository.setRideBossRunning(true)
-            _uiToastEvent.emit("Ride Boss is now RUNNING")
+        // 4. Safe service launch
+        return try {
+            val started = RideBossForegroundService.startMonitoring(context)
+            if (started) {
+                viewModelScope.launch {
+                    preferencesRepository.setRideBossRunning(true)
+                    _uiToastEvent.emit("Ride Boss is now RUNNING")
+                }
+                true
+            } else {
+                viewModelScope.launch {
+                    preferencesRepository.setRideBossRunning(false)
+                    _uiToastEvent.emit("Failed to start background service. Please check device permissions.")
+                }
+                false
+            }
+        } catch (e: Exception) {
+            Log.e("RideBossViewModel", "Crash prevented when starting Ride Boss service", e)
+            viewModelScope.launch {
+                preferencesRepository.setRideBossRunning(false)
+                _uiToastEvent.emit("Could not start Ride Boss: ${e.localizedMessage ?: "Unknown error"}")
+            }
+            false
         }
-        return true
     }
 
     fun stopRideBossService(context: Context) {
-        RideBossForegroundService.stopMonitoring(context)
+        try {
+            RideBossForegroundService.stopMonitoring(context)
+        } catch (e: Exception) {
+            Log.e("RideBossViewModel", "Error stopping Ride Boss service", e)
+        }
         viewModelScope.launch {
             preferencesRepository.setRideBossRunning(false)
             _uiToastEvent.emit("Ride Boss stopped")
@@ -311,5 +344,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     fun setUserForTesting(user: UserProfile?) {
         authRepository.setUserForTesting(user)
+    }
+
+    fun setAppConfigForTesting(config: AppConfigDto) {
+        appConfigRepository.setConfigForTesting(config)
     }
 }

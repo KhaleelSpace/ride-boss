@@ -7,9 +7,12 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.example.MainActivity
 
 /**
@@ -19,6 +22,7 @@ import com.example.MainActivity
 class RideBossForegroundService : Service() {
 
     companion object {
+        private const val TAG = "RideBossForeground"
         const val CHANNEL_ID = "ride_boss_monitoring_channel"
         const val NOTIFICATION_ID = 4001
 
@@ -31,21 +35,22 @@ class RideBossForegroundService : Service() {
             isRunning = running
         }
 
-        fun startMonitoring(context: Context) {
-            isRunning = true
+        fun startMonitoring(context: Context): Boolean {
             val intent = Intent(context, RideBossForegroundService::class.java).apply {
                 action = ACTION_START
             }
-            try {
+            return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)
                 } else {
                     context.startService(intent)
                 }
-            } catch (_: Exception) {
-                try {
-                    context.startService(intent)
-                } catch (_: Exception) {}
+                isRunning = true
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to start monitoring service", e)
+                isRunning = false
+                false
             }
         }
 
@@ -56,7 +61,9 @@ class RideBossForegroundService : Service() {
             }
             try {
                 context.startService(intent)
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to send stop intent to service", e)
+            }
         }
     }
 
@@ -69,14 +76,37 @@ class RideBossForegroundService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 isRunning = false
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                try {
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error stopping foreground service", e)
+                }
                 return START_NOT_STICKY
             }
             ACTION_START, null -> {
-                isRunning = true
-                val notification = buildNotification("Ride Boss Active — Monitoring incoming offers")
-                startForeground(NOTIFICATION_ID, notification)
+                try {
+                    createNotificationChannel()
+                    val notification = buildNotification("Ride Boss Active — Monitoring incoming offers")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ServiceCompat.startForeground(
+                            this,
+                            NOTIFICATION_ID,
+                            notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                        )
+                    } else {
+                        startForeground(NOTIFICATION_ID, notification)
+                    }
+                    isRunning = true
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error promoting to foreground service", e)
+                    isRunning = false
+                    try {
+                        stopSelf()
+                    } catch (_: Exception) {}
+                    return START_NOT_STICKY
+                }
             }
         }
         return START_STICKY
@@ -91,16 +121,20 @@ class RideBossForegroundService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Ride Boss Background Service",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Notifies when Ride Boss is actively analyzing ride offers."
-                setShowBadge(false)
+            try {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    "Ride Boss Background Service",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Notifies when Ride Boss is actively analyzing ride offers."
+                    setShowBadge(false)
+                }
+                val manager = getSystemService(NotificationManager::class.java)
+                manager?.createNotificationChannel(channel)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to create notification channel", e)
             }
-            val manager = getSystemService(NotificationManager::class.java)
-            manager?.createNotificationChannel(channel)
         }
     }
 

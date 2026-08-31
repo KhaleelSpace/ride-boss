@@ -180,6 +180,47 @@ class RideBossServiceLifecycleTest {
     }
 
     @Test
+    fun testAccessibilityDetectionViaSettingsSecure() {
+        RideAccessibilityService.setServiceConnectedForTesting(false)
+        android.provider.Settings.Secure.putString(
+            context.contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            "com.aistudio.rideboss.rkpvw/com.example.service.RideAccessibilityService"
+        )
+
+        assertTrue(PermissionUtils.isAccessibilityServiceEnabled(context))
+    }
+
+    @Test
+    fun testStartFailsWhenAdminEngineDisabled() = runTest {
+        val testUser = UserProfile(
+            userId = "usr_lifetime_admin_test",
+            email = "driver_admin@example.com",
+            displayName = "Admin Test Driver",
+            membershipStatus = MembershipStatus.ACTIVE,
+            accountStatus = AccountStatus.ACTIVE,
+            isDeviceAuthorized = true,
+            isAuthenticated = true,
+            isLifetimeFree = true
+        )
+        viewModel.setUserForTesting(testUser)
+        RideAccessibilityService.setServiceConnectedForTesting(true)
+        ShadowSettings.setCanDrawOverlays(true)
+
+        // Disable admin engine
+        viewModel.setAppConfigForTesting(com.example.network.model.AppConfigDto(engineEnabled = false))
+
+        var missingReported: MissingPermissionType? = null
+        val started = viewModel.startRideBossService(context) { type ->
+            missingReported = type
+        }
+
+        assertFalse("Service should not start when admin engine is disabled", started)
+        assertNull(missingReported)
+        assertFalse(RideBossForegroundService.isRunning)
+    }
+
+    @Test
     fun testOpenPermissionSettingsDoesNotCrash() {
         MissingPermissionType.values().forEach { type ->
             PermissionUtils.openPermissionSettings(context, type)
