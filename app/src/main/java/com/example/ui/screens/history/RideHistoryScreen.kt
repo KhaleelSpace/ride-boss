@@ -215,10 +215,10 @@ fun RideHistoryScreen(
                                     text = item.decision,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = when (item.decision) {
-                                        "ACCEPT" -> PrimaryForest
-                                        "REJECT" -> CrimsonRed
-                                        "SKIP" -> ForestAccent
+                                    color = when {
+                                        item.decision.startsWith("ACCEPT", ignoreCase = true) -> PrimaryForest
+                                        item.decision.startsWith("REJECT", ignoreCase = true) -> CrimsonRed
+                                        item.decision.startsWith("SKIP", ignoreCase = true) -> ForestAccent
                                         else -> Slate600
                                     }
                                 )

@@ -1,9 +1,9 @@
 package com.example.platform
 
+import android.view.accessibility.AccessibilityNodeInfo
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
 import java.util.UUID
-import java.util.regex.Pattern
 
 interface PlatformAdapter {
     val platform: RidePlatform
@@ -13,9 +13,265 @@ interface PlatformAdapter {
     fun isMatchingPackage(pkg: String): Boolean
     fun parseRideEvent(rawPayload: Any): RideRuleInput?
     fun parseNodeTexts(texts: List<String>): RideRuleInput?
+    fun performAcceptWithNode(rootNode: Any?, bookingId: String? = null): Boolean = false
+    fun performRejectWithNode(rootNode: Any?, bookingId: String? = null): Boolean = false
+    fun performSkipWithNode(rootNode: Any?, bookingId: String? = null): Boolean = false
     suspend fun performAccept(bookingId: String): Boolean
     suspend fun performReject(bookingId: String): Boolean
     suspend fun performSkip(bookingId: String): Boolean
+}
+
+interface RapidoActionExecutor {
+    fun performAccept(rootNode: Any?, bookingId: String? = null): Boolean
+    fun performReject(rootNode: Any?, bookingId: String? = null): Boolean
+    fun verifyStateTransition(rootNode: Any?): Boolean
+}
+
+class DefaultRapidoActionExecutor : RapidoActionExecutor {
+
+    companion object {
+        // Stable view IDs for Rapido Accept
+        private val ACCEPT_VIEW_IDS = listOf(
+            "com.rapido.rider:id/btn_accept",
+            "com.rapido.rider:id/accept_button",
+            "com.rapido.rider:id/btnAccept",
+            "com.rapido.rider:id/button_accept",
+            "com.rapido.rider:id/layout_accept",
+            "com.rapido.rider:id/acceptOrderBtn",
+            "com.rapido.rider:id/accept_order",
+            "com.rapido.rider:id/accept_ride_button",
+            "com.rapido.rider:id/tv_accept"
+        )
+
+        // Stable view IDs for Rapido Reject/Decline
+        private val REJECT_VIEW_IDS = listOf(
+            "com.rapido.rider:id/btn_reject",
+            "com.rapido.rider:id/reject_button",
+            "com.rapido.rider:id/btn_decline",
+            "com.rapido.rider:id/decline_button",
+            "com.rapido.rider:id/btnReject",
+            "com.rapido.rider:id/btnDecline",
+            "com.rapido.rider:id/rejectOrderBtn",
+            "com.rapido.rider:id/declineOrderBtn",
+            "com.rapido.rider:id/layout_reject",
+            "com.rapido.rider:id/layout_decline",
+            "com.rapido.rider:id/button_reject",
+            "com.rapido.rider:id/button_decline",
+            "com.rapido.rider:id/tv_reject",
+            "com.rapido.rider:id/tv_decline"
+        )
+
+        // Accepted / active trip state markers for post-click verification
+        private val ACCEPTED_STATE_KEYWORDS = listOf(
+            "navigate", "arrived at pickup", "pickup otp", "start ride",
+            "order accepted", "trip details", "cancel ride", "call customer",
+            "reach pickup", "ongoing ride"
+        )
+    }
+
+    override fun performAccept(rootNode: Any?, bookingId: String?): Boolean {
+        val node = rootNode as? AccessibilityNodeInfo ?: return false
+        val targetNode = findAcceptNode(node) ?: return false
+        val clickableNode = findClickableTarget(targetNode) ?: return false
+
+        val clickDispatched = try {
+            clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        } catch (e: Exception) {
+            false
+        }
+
+        if (!clickDispatched) return false
+
+        // Post-click verification
+        return verifyStateTransition(rootNode)
+    }
+
+    override fun performReject(rootNode: Any?, bookingId: String?): Boolean {
+        val node = rootNode as? AccessibilityNodeInfo ?: return false
+        val targetNode = findRejectNode(node) ?: return false
+        val clickableNode = findClickableTarget(targetNode) ?: return false
+
+        val clickDispatched = try {
+            clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        } catch (e: Exception) {
+            false
+        }
+
+        return clickDispatched
+    }
+
+    override fun verifyStateTransition(rootNode: Any?): Boolean {
+        val node = rootNode as? AccessibilityNodeInfo ?: return true
+        return try {
+            val refreshed = node.refresh()
+            if (refreshed) {
+                val texts = mutableListOf<String>()
+                extractNodeTexts(node, texts)
+                val combined = texts.joinToString(" ").lowercase()
+                if (ACCEPTED_STATE_KEYWORDS.any { combined.contains(it) }) {
+                    return true
+                }
+                val acceptStillPresent = findAcceptNode(node) != null
+                !acceptStillPresent
+            } else {
+                true
+            }
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    fun findAcceptNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        // 1. Check direct view ID matches
+        for (id in ACCEPT_VIEW_IDS) {
+            val list = root.findAccessibilityNodeInfosByViewId(id)
+            if (list != null) {
+                for (candidate in list) {
+                    if (isValidAcceptNode(candidate)) {
+                        return candidate
+                    }
+                }
+            }
+        }
+
+        // 2. Traversal by text and contentDescription in hierarchy
+        return searchAcceptInHierarchy(root)
+    }
+
+    private fun searchAcceptInHierarchy(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (isValidAcceptNode(node)) {
+            return node
+        }
+
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = searchAcceptInHierarchy(child)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun isValidAcceptNode(node: AccessibilityNodeInfo): Boolean {
+        val text = node.text?.toString()?.trim() ?: ""
+        val desc = node.contentDescription?.toString()?.trim() ?: ""
+        val viewId = node.viewIdResourceName?.trim() ?: ""
+
+        val lowerText = text.lowercase()
+        val lowerDesc = desc.lowercase()
+        val lowerId = viewId.lowercase()
+
+        // Ensure it is not a reject or decline button
+        if (lowerText.contains("reject") || lowerText.contains("decline") ||
+            lowerDesc.contains("reject") || lowerDesc.contains("decline") ||
+            lowerId.contains("reject") || lowerId.contains("decline") ||
+            lowerId.contains("cancel") || lowerId.contains("close")) {
+            return false
+        }
+
+        // Check viewId
+        if (ACCEPT_VIEW_IDS.any { viewId.equals(it, ignoreCase = true) }) return true
+        if (lowerId.endsWith("accept") || lowerId.endsWith("accept_button") || lowerId.endsWith("btn_accept")) return true
+
+        // Check text matches
+        val acceptPattern = Regex("""^(?:tap\s*to\s*|swipe\s*to\s*)?accept(?:\s*(?:ride|order|booking|trip))?$""", RegexOption.IGNORE_CASE)
+        if (acceptPattern.matches(lowerText) || acceptPattern.matches(lowerDesc)) {
+            return true
+        }
+
+        if (lowerText == "accept" || lowerDesc == "accept" || lowerText == "accept ride" || lowerText == "accept order") {
+            return true
+        }
+
+        return false
+    }
+
+    fun findRejectNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        // 1. Check direct view ID matches
+        for (id in REJECT_VIEW_IDS) {
+            val list = root.findAccessibilityNodeInfosByViewId(id)
+            if (list != null) {
+                for (candidate in list) {
+                    if (isValidRejectNode(candidate)) {
+                        return candidate
+                    }
+                }
+            }
+        }
+
+        // 2. Traversal by text and contentDescription in hierarchy
+        return searchRejectInHierarchy(root)
+    }
+
+    private fun searchRejectInHierarchy(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (isValidRejectNode(node)) {
+            return node
+        }
+
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            val found = searchRejectInHierarchy(child)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun isValidRejectNode(node: AccessibilityNodeInfo): Boolean {
+        val text = node.text?.toString()?.trim() ?: ""
+        val desc = node.contentDescription?.toString()?.trim() ?: ""
+        val viewId = node.viewIdResourceName?.trim() ?: ""
+
+        val lowerText = text.lowercase()
+        val lowerDesc = desc.lowercase()
+        val lowerId = viewId.lowercase()
+
+        // Strict: Do NOT assume arbitrary "X", "-" or close button means Reject unless metadata explicitly confirms it
+        if (lowerText == "x" || lowerText == "-" || lowerDesc == "x" || lowerDesc == "close") {
+            val idHasReject = lowerId.contains("reject") || lowerId.contains("decline") || lowerId.contains("skip")
+            if (!idHasReject) return false
+        }
+
+        // Check viewId
+        if (REJECT_VIEW_IDS.any { viewId.equals(it, ignoreCase = true) }) return true
+        if (lowerId.endsWith("reject") || lowerId.endsWith("decline") || lowerId.endsWith("btn_reject") || lowerId.endsWith("btn_decline")) return true
+
+        // Check text / description matches
+        val rejectPattern = Regex("""^(?:tap\s*to\s*|swipe\s*to\s*)?(?:reject|decline|pass|skip)(?:\s*(?:ride|order|booking|trip))?$""", RegexOption.IGNORE_CASE)
+        if (rejectPattern.matches(lowerText) || rejectPattern.matches(lowerDesc)) {
+            return true
+        }
+
+        if (lowerText == "reject" || lowerDesc == "reject" || lowerText == "decline" || lowerDesc == "decline" ||
+            lowerText == "reject order" || lowerText == "decline order" || lowerText == "reject ride" || lowerText == "decline ride") {
+            return true
+        }
+
+        return false
+    }
+
+    private fun findClickableTarget(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (node.isClickable && node.isEnabled) {
+            return node
+        }
+        var current: AccessibilityNodeInfo? = node.parent
+        while (current != null) {
+            if (current.isClickable && current.isEnabled) {
+                return current
+            }
+            current = current.parent
+        }
+        return null
+    }
+
+    private fun extractNodeTexts(node: AccessibilityNodeInfo?, output: MutableList<String>) {
+        if (node == null) return
+        node.text?.toString()?.trim()?.let { if (it.isNotEmpty()) output.add(it) }
+        node.contentDescription?.toString()?.trim()?.let { if (it.isNotEmpty()) output.add(it) }
+
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            extractNodeTexts(child, output)
+        }
+    }
 }
 
 abstract class BasePlatformAdapter : PlatformAdapter {
@@ -94,13 +350,22 @@ abstract class BasePlatformAdapter : PlatformAdapter {
 }
 
 class RapidoAdapter(
-    override val isAppInstalled: Boolean = true
+    override val isAppInstalled: Boolean = true,
+    private val actionExecutor: RapidoActionExecutor = DefaultRapidoActionExecutor()
 ) : BasePlatformAdapter() {
     override val platform: RidePlatform = RidePlatform.RAPIDO
     override val packageName: String = "com.rapido.rider"
 
     override fun isMatchingPackage(pkg: String): Boolean {
         return pkg.contains("rapido", ignoreCase = true)
+    }
+
+    override fun performAcceptWithNode(rootNode: Any?, bookingId: String?): Boolean {
+        return actionExecutor.performAccept(rootNode, bookingId)
+    }
+
+    override fun performRejectWithNode(rootNode: Any?, bookingId: String?): Boolean {
+        return actionExecutor.performReject(rootNode, bookingId)
     }
 
     override fun parseRideEvent(rawPayload: Any): RideRuleInput? {

@@ -40,10 +40,10 @@ class HistoryViewModel(
     ) { list, chip ->
         when (chip) {
             HistoryFilterChip.ALL -> list
-            HistoryFilterChip.ACCEPTED -> list.filter { it.decision.equals("ACCEPT", ignoreCase = true) }
-            HistoryFilterChip.REJECTED -> list.filter { it.decision.equals("REJECT", ignoreCase = true) }
-            HistoryFilterChip.SKIPPED -> list.filter { it.decision.equals("SKIP", ignoreCase = true) }
-            HistoryFilterChip.IGNORED -> list.filter { it.decision.equals("IGNORE", ignoreCase = true) }
+            HistoryFilterChip.ACCEPTED -> list.filter { it.decision.startsWith("ACCEPT", ignoreCase = true) }
+            HistoryFilterChip.REJECTED -> list.filter { it.decision.startsWith("REJECT", ignoreCase = true) }
+            HistoryFilterChip.SKIPPED -> list.filter { it.decision.startsWith("SKIP", ignoreCase = true) }
+            HistoryFilterChip.IGNORED -> list.filter { it.decision.startsWith("IGNORE", ignoreCase = true) }
             HistoryFilterChip.RAPIDO -> list.filter { it.platform.equals("RAPIDO", ignoreCase = true) }
             HistoryFilterChip.UBER -> list.filter { it.platform.equals("UBER", ignoreCase = true) }
             HistoryFilterChip.OLA -> list.filter { it.platform.equals("OLA", ignoreCase = true) }

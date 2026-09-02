@@ -130,7 +130,7 @@ class LiveRidePipelineTest {
         assertEquals(350f, history[0].fare, 0.1f)
         assertEquals("Indiranagar 100ft Rd", history[0].pickupArea)
         assertEquals("Koramangala 5th Block", history[0].dropArea)
-        assertEquals("ACCEPT", history[0].decision)
+        assertEquals("ACCEPT DECISION", history[0].decision)
 
         overlayManager.dismissPopup()
     }
@@ -167,7 +167,7 @@ class LiveRidePipelineTest {
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
         assertEquals(120f, history[0].fare, 0.1f)
-        assertEquals("REJECT", history[0].decision)
+        assertEquals("REJECT DECISION", history[0].decision)
 
         overlayManager.dismissPopup()
     }

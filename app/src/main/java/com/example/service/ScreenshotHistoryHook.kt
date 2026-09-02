@@ -58,7 +58,12 @@ class RideHistoryHook(
             )
         } else null
 
-        val decisionLabel = result.decision.name
+        val decisionLabel = when (result.decision) {
+            com.example.model.RuleDecision.ACCEPT -> if (actionExecuted) "ACCEPTED" else "ACCEPT DECISION"
+            com.example.model.RuleDecision.REJECT -> if (actionExecuted) "REJECTED" else "REJECT DECISION"
+            com.example.model.RuleDecision.SKIP -> if (actionExecuted) "SKIPPED" else "SKIP DECISION"
+            com.example.model.RuleDecision.IGNORE -> "IGNORED"
+        }
 
         val entity = RideHistoryEntity(
             id = historyId,

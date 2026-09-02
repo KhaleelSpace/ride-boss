@@ -10,6 +10,7 @@ import com.example.model.RideRuleResult
 import com.example.model.RuleDecision
 import com.example.model.UserProfile
 import com.example.platform.RideOfferDetector
+import com.example.repository.AppConfigRepository
 import com.example.repository.AreaRepository
 import com.example.repository.AuthRepository
 import com.example.repository.RideHistoryRepository
@@ -39,16 +40,56 @@ class RideProcessingCoordinator(
     private val areaRepository: AreaRepository,
     private val historyRepository: RideHistoryRepository,
     private val authRepository: AuthRepository,
+    private val appConfigRepository: AppConfigRepository? = null,
     private val overlayManager: RideOverlayManager = RideOverlayManager(),
     private val screenshotHook: ScreenshotAuditHook = DefaultScreenshotAuditHook()
 ) {
     private val historyHook = RideHistoryHook(historyRepository, screenshotHook)
 
+    // Action deduplication: prevents repeated clicks on identical offer booking IDs
+    private val executedActionsCache = LinkedHashMap<String, Long>()
+    private val actionLock = Any()
+
+    companion object {
+        const val ACTION_COOLDOWN_MS = 10_000L
+    }
+
+    fun hasRecentlyExecutedAction(bookingId: String?, now: Long = System.currentTimeMillis()): Boolean {
+        if (bookingId.isNullOrBlank()) return false
+        synchronized(actionLock) {
+            val iterator = executedActionsCache.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (now - entry.value > 60_000L) {
+                    iterator.remove()
+                }
+            }
+            val lastTime = executedActionsCache[bookingId]
+            return lastTime != null && (now - lastTime) < ACTION_COOLDOWN_MS
+        }
+    }
+
+    fun markActionExecuted(bookingId: String?, now: Long = System.currentTimeMillis()) {
+        if (bookingId.isNullOrBlank()) return
+        synchronized(actionLock) {
+            executedActionsCache[bookingId] = now
+        }
+    }
+
+    fun clearExecutedActionsForTesting() {
+        synchronized(actionLock) {
+            executedActionsCache.clear()
+        }
+    }
+
     suspend fun processOffer(
         offer: RideRuleInput,
-        overrideUser: UserProfile? = null
+        rootNode: Any? = null,
+        overrideUser: UserProfile? = null,
+        overrideEngineEnabled: Boolean? = null,
+        overrideBossRunning: Boolean? = null
     ): RideProcessingResult {
-        // 1. Authoritative Access Gate Check
+        // 1. Authoritative Access Gate Check (Google Auth, Device Binding, Active/Lifetime Membership)
         val currentUser = overrideUser ?: authRepository.currentUserValue ?: authRepository.currentUser.first()
         val isAllowed = currentUser != null && AccessManager.isPremiumAccessAllowed(currentUser)
         val denialReason = if (!isAllowed) {
@@ -73,12 +114,50 @@ class RideProcessingCoordinator(
             )
         }
 
-        // 2. Fetch Active Filter Configuration & Rules
+        // 2. Admin Engine Remote ON/OFF Gate Check
+        val isEngineEnabled = overrideEngineEnabled ?: (appConfigRepository?.appConfig?.first()?.engineEnabled ?: true)
+        if (!isEngineEnabled) {
+            val disabledResult = RideRuleResult(
+                decision = RuleDecision.IGNORE,
+                reason = "Ride Boss Engine is disabled by Admin.",
+                appliedRule = "ADMIN_ENGINE_DISABLED_RULE",
+                processingTimeMs = 0L
+            )
+            val historyEntity = historyHook.recordEvaluatedRide(offer, disabledResult, actionExecuted = false)
+            return RideProcessingResult(
+                offer = offer,
+                ruleResult = disabledResult,
+                historyEntity = historyEntity,
+                isAccessAllowed = false,
+                accessDenialReason = "Ride Boss Engine is disabled by Admin."
+            )
+        }
+
+        // 3. Ride Boss Running Gate Check
+        val isBossRunning = overrideBossRunning ?: (preferencesRepository.isRideBossRunning.first() || RideBossForegroundService.isRunning)
+        if (!isBossRunning) {
+            val stoppedResult = RideRuleResult(
+                decision = RuleDecision.IGNORE,
+                reason = "Ride Boss monitoring is paused.",
+                appliedRule = "RIDE_BOSS_PAUSED_RULE",
+                processingTimeMs = 0L
+            )
+            val historyEntity = historyHook.recordEvaluatedRide(offer, stoppedResult, actionExecuted = false)
+            return RideProcessingResult(
+                offer = offer,
+                ruleResult = stoppedResult,
+                historyEntity = historyEntity,
+                isAccessAllowed = false,
+                accessDenialReason = "Ride Boss monitoring is paused."
+            )
+        }
+
+        // 4. Fetch Active Filter Configuration & Area Rules
         val filterConfig: RideFilterConfig = preferencesRepository.filterConfig.first()
         val noGoAreas: List<NoGoArea> = areaRepository.noGoAreas.first()
         val goToGroups: List<GoToGroup> = areaRepository.goToGroups.first()
 
-        // 3. Evaluate Rule Engine Deterministically
+        // 5. Evaluate Rule Engine Deterministically (Fastest Mode, Filters, Areas)
         val ruleResult = ruleEngine.evaluateRide(
             input = offer,
             filterConfig = filterConfig,
@@ -86,18 +165,36 @@ class RideProcessingCoordinator(
             goToGroups = goToGroups
         )
 
-        // 4. Trigger Overlay Popup & Safe Action Hook
+        // 6. Trigger Overlay Popup & Safe Verified Live Action Execution
         var actionSuccess = false
-        if (ruleResult.decision == RuleDecision.ACCEPT) {
-            overlayManager.showOfferPopup(offer, ruleResult, autoDismissSeconds = 60)
-            val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
-            actionSuccess = adapter?.performAccept(offer.bookingId ?: "") ?: false
-        } else if (ruleResult.decision == RuleDecision.REJECT) {
-            val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
-            actionSuccess = adapter?.performReject(offer.bookingId ?: "") ?: false
+        val alreadyExecuted = hasRecentlyExecutedAction(offer.bookingId)
+
+        if (!alreadyExecuted) {
+            if (ruleResult.decision == RuleDecision.ACCEPT) {
+                overlayManager.showOfferPopup(offer, ruleResult, autoDismissSeconds = 60)
+                val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
+                actionSuccess = if (adapter != null && rootNode != null) {
+                    adapter.performAcceptWithNode(rootNode, offer.bookingId)
+                } else {
+                    adapter?.performAccept(offer.bookingId ?: "") ?: false
+                }
+                if (actionSuccess && offer.bookingId != null) {
+                    markActionExecuted(offer.bookingId)
+                }
+            } else if (ruleResult.decision == RuleDecision.REJECT) {
+                val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
+                actionSuccess = if (adapter != null && rootNode != null) {
+                    adapter.performRejectWithNode(rootNode, offer.bookingId)
+                } else {
+                    adapter?.performReject(offer.bookingId ?: "") ?: false
+                }
+                if (actionSuccess && offer.bookingId != null) {
+                    markActionExecuted(offer.bookingId)
+                }
+            }
         }
 
-        // 5. Save to Local Room Database with Audit Metadata
+        // 7. Save to Local Room Database with Truthful Real Action History Status
         val historyEntity = historyHook.recordEvaluatedRide(offer, ruleResult, actionExecuted = actionSuccess)
 
         return RideProcessingResult(
@@ -113,9 +210,10 @@ class RideProcessingCoordinator(
     suspend fun processRawAccessibilityOffer(
         packageName: String,
         nodeTexts: List<String>,
+        rootNode: Any? = null,
         overrideUser: UserProfile? = null
     ): RideProcessingResult? {
         val detectedOffer = offerDetector.detectOffer(packageName, nodeTexts) ?: return null
-        return processOffer(detectedOffer, overrideUser)
+        return processOffer(detectedOffer, rootNode = rootNode, overrideUser = overrideUser)
     }
 }

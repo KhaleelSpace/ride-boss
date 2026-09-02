@@ -215,7 +215,7 @@ class Phase4RideProcessingTest {
         val entity = hook.recordEvaluatedRide(input, result)
         assertNotNull(entity)
         assertEquals(120f, entity.fare, 0.1f)
-        assertEquals("ACCEPT", entity.decision)
+        assertEquals("ACCEPT DECISION", entity.decision)
         assertTrue(entity.screenshotRef?.startsWith("snap_rapido_RP_9999_") == true)
 
         val savedRecords = historyRepository.historyList.first()
@@ -277,7 +277,7 @@ class Phase4RideProcessingTest {
             expiryDate = System.currentTimeMillis() + 86400000L
         )
 
-        val activeOutcome = coordinator.processOffer(offer, overrideUser = activeUser)
+        val activeOutcome = coordinator.processOffer(offer, overrideUser = activeUser, overrideBossRunning = true)
         assertTrue(activeOutcome.isAccessAllowed)
         assertEquals(RuleDecision.ACCEPT, activeOutcome.ruleResult.decision)
         assertTrue(overlayManager.isOverlayShowing)

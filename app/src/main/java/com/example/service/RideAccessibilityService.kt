@@ -69,6 +69,9 @@ class RideAccessibilityService : AccessibilityService() {
         val prefRepo = RidePreferencesRepository(applicationContext)
         val areaRepo = AreaRepository(db.goToDao(), db.noGoDao())
         val historyRepo = RideHistoryRepository(db.rideHistoryDao())
+        val sessionManager = SessionManager(applicationContext)
+        val apiService = NetworkClient.getApiService(sessionManager)
+        val appConfigRepo = com.example.repository.AppConfigRepository(apiService)
 
         val newCoordinator = RideProcessingCoordinator(
             ruleEngine = RideRuleEngine(),
@@ -76,7 +79,8 @@ class RideAccessibilityService : AccessibilityService() {
             preferencesRepository = prefRepo,
             areaRepository = areaRepo,
             historyRepository = historyRepo,
-            authRepository = authRepo
+            authRepository = authRepo,
+            appConfigRepository = appConfigRepo
         )
         coordinator = newCoordinator
         return newCoordinator
@@ -145,7 +149,7 @@ class RideAccessibilityService : AccessibilityService() {
                 if (detectedOffer != null) {
                     if (!isDuplicateOffer(detectedOffer)) {
                         Log.i("RideAccessibilityService", "Forwarding real offer to RuleEngine: $detectedOffer")
-                        getCoordinator().processOffer(detectedOffer)
+                        getCoordinator().processOffer(detectedOffer, rootNode = rootNode)
                     } else {
                         Log.d("RideAccessibilityService", "Duplicate offer ignored: ${detectedOffer.bookingId}")
                     }

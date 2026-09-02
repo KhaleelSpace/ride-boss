@@ -67,11 +67,11 @@ class RideHistoryRepository(
     private fun computeStats(records: List<RideHistoryEntity>): RidePeriodStats {
         if (records.isEmpty()) return RidePeriodStats()
         val total = records.size
-        val acceptedList = records.filter { it.decision.equals("ACCEPT", ignoreCase = true) }
+        val acceptedList = records.filter { it.decision.startsWith("ACCEPT", ignoreCase = true) }
         val accepted = acceptedList.size
-        val rejected = records.count { it.decision.equals("REJECT", ignoreCase = true) }
-        val skipped = records.count { it.decision.equals("SKIP", ignoreCase = true) }
-        val ignored = records.count { it.decision.equals("IGNORE", ignoreCase = true) }
+        val rejected = records.count { it.decision.startsWith("REJECT", ignoreCase = true) }
+        val skipped = records.count { it.decision.startsWith("SKIP", ignoreCase = true) }
+        val ignored = records.count { it.decision.startsWith("IGNORE", ignoreCase = true) }
         val rate = if (total > 0) (accepted.toFloat() / total) * 100f else 0f
         val totalFare = acceptedList.map { it.fare }.sum()
 
