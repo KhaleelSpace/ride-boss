@@ -178,9 +178,6 @@ class RideProcessingCoordinator(
                 } else {
                     adapter?.performAccept(offer.bookingId ?: "") ?: false
                 }
-                if (actionSuccess && offer.bookingId != null) {
-                    markActionExecuted(offer.bookingId)
-                }
             } else if (ruleResult.decision == RuleDecision.REJECT) {
                 val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
                 actionSuccess = if (adapter != null && rootNode != null) {
@@ -188,14 +185,18 @@ class RideProcessingCoordinator(
                 } else {
                     adapter?.performReject(offer.bookingId ?: "") ?: false
                 }
-                if (actionSuccess && offer.bookingId != null) {
-                    markActionExecuted(offer.bookingId)
-                }
+            }
+            if (offer.bookingId != null) {
+                markActionExecuted(offer.bookingId)
             }
         }
 
-        // 7. Save to Local Room Database with Truthful Real Action History Status
-        val historyEntity = historyHook.recordEvaluatedRide(offer, ruleResult, actionExecuted = actionSuccess)
+        // 7. Save to Local Room Database with Truthful Real Action History Status (deduplicated per offer)
+        val historyEntity = if (!alreadyExecuted) {
+            historyHook.recordEvaluatedRide(offer, ruleResult, actionExecuted = actionSuccess)
+        } else {
+            null
+        }
 
         return RideProcessingResult(
             offer = offer,

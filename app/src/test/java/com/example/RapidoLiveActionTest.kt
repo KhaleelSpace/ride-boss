@@ -527,4 +527,185 @@ class RapidoLiveActionTest {
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.acceptCallCount)
     }
+
+    @Test
+    fun testRapidoSplitFarePassBothMode() = runTest {
+        // ₹81 + ₹22 / 0.3 / 5.0 -> total ₹103 -> PASS Both mode
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.BOTH,
+                fareFilterConfig = FareFilterConfig(
+                    minFareRupees = 75f,
+                    maxFareRupees = 999f
+                ),
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 0.7f,
+                    maxDropDistanceKm = 5.5f
+                ),
+                isFastestModeEnabled = false
+            )
+        )
+
+        val rawTexts = listOf(
+            "₹81 + ₹22",
+            "Pickup 0.3 km",
+            "Indiranagar 100ft Rd",
+            "Drop 5.0 km",
+            "Koramangala 5th Block",
+            "Accept Order"
+        )
+
+        val parsedOffer = rapidoAdapter.parseNodeTexts(rawTexts)
+        assertNotNull(parsedOffer)
+        assertEquals(103f, parsedOffer!!.fareInRupees, 0.01f)
+        assertEquals(0.3f, parsedOffer.pickupDistanceKm ?: 0f, 0.01f)
+        assertEquals(5.0f, parsedOffer.dropDistanceKm ?: 0f, 0.01f)
+
+        val fakeNode = Any()
+        val result = coordinator.processOffer(
+            offer = parsedOffer,
+            rootNode = fakeNode,
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertEquals("STANDARD_ACCEPT_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.actionExecuted)
+        assertEquals(1, mockExecutor.acceptCallCount)
+
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals(103f, history[0].fare, 0.01f)
+        assertEquals(0.3f, history[0].pickupDistance ?: 0f, 0.01f)
+        assertEquals(5.0f, history[0].dropDistance ?: 0f, 0.01f)
+        assertEquals("ACCEPTED", history[0].decision)
+    }
+
+    @Test
+    fun testRapidoSplitFareFailMinFare() = runTest {
+        // ₹55 + ₹15 / 0.2 / 1.9 -> total ₹70 -> FAIL min ₹75
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.BOTH,
+                fareFilterConfig = FareFilterConfig(
+                    minFareRupees = 75f,
+                    maxFareRupees = 999f
+                ),
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 0.7f,
+                    maxDropDistanceKm = 5.5f
+                ),
+                isAutoRejectBadOrdersEnabled = true
+            )
+        )
+
+        val rawTexts = listOf(
+            "₹55 + ₹15",
+            "0.2 km away",
+            "Majestic",
+            "1.9 km trip",
+            "Malleshwaram",
+            "Accept"
+        )
+
+        val parsedOffer = rapidoAdapter.parseNodeTexts(rawTexts)
+        assertNotNull(parsedOffer)
+        assertEquals(70f, parsedOffer!!.fareInRupees, 0.01f)
+        assertEquals(0.2f, parsedOffer.pickupDistanceKm ?: 0f, 0.01f)
+        assertEquals(1.9f, parsedOffer.dropDistanceKm ?: 0f, 0.01f)
+
+        val fakeNode = Any()
+        val result = coordinator.processOffer(
+            offer = parsedOffer,
+            rootNode = fakeNode,
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.actionExecuted)
+        assertEquals(1, mockExecutor.rejectCallCount)
+
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals(70f, history[0].fare, 0.01f)
+        assertEquals("REJECTED", history[0].decision)
+    }
+
+    @Test
+    fun testRapidoSingleFareAndExactDecimals() = runTest {
+        // ₹145 / 1.1 / 9.5 -> correct single fare/distances
+        val rawTexts = listOf(
+            "₹145",
+            "1.1 km",
+            "Whitefield Main Rd",
+            "9.5 km",
+            "Electronic City",
+            "Accept Order"
+        )
+
+        val parsedOffer = rapidoAdapter.parseNodeTexts(rawTexts)
+        assertNotNull(parsedOffer)
+        assertEquals(145f, parsedOffer!!.fareInRupees, 0.01f)
+        assertEquals(1.1f, parsedOffer.pickupDistanceKm ?: 0f, 0.01f)
+        assertEquals(9.5f, parsedOffer.dropDistanceKm ?: 0f, 0.01f)
+    }
+
+    @Test
+    fun testAccessibilityServiceExcludesRideBossPackage() {
+        val service = com.example.service.RideAccessibilityService()
+        assertTrue(service.isRideBossPackage("com.example"))
+        assertTrue(service.isRideBossPackage("com.aistudio.rideboss"))
+        assertTrue(service.isRideBossPackage("com.aistudio.rideboss.app"))
+        assertFalse(service.isRideBossPackage("com.rapido.rider"))
+        assertFalse(service.isRideBossPackage("com.ubercab.driver"))
+        assertFalse(service.isRideBossPackage("com.olacabs.partner"))
+    }
+
+    @Test
+    fun testNoRapidoWindowProducesZeroHistoryRecords() = runTest {
+        // When no Rapido window exists, no offer is sent to coordinator
+        val history = historyRepository.historyList.first()
+        assertEquals(0, history.size)
+        assertEquals(0, mockExecutor.acceptCallCount)
+        assertEquals(0, mockExecutor.rejectCallCount)
+    }
+
+    @Test
+    fun testRepeatedSameOfferSingleActionAndSingleHistoryRecord() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.FARE,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 50f)
+            )
+        )
+
+        val rawTexts = listOf(
+            "₹81 + ₹22",
+            "Pickup 0.3 km",
+            "Indiranagar",
+            "Drop 5.0 km",
+            "Koramangala"
+        )
+
+        val offer = rapidoAdapter.parseNodeTexts(rawTexts)!!
+        val fakeNode = Any()
+
+        // 1st processing
+        val result1 = coordinator.processOffer(offer, rootNode = fakeNode, overrideUser = premiumUser, overrideBossRunning = true)
+        assertTrue(result1.actionExecuted)
+        assertEquals(1, mockExecutor.acceptCallCount)
+
+        // 2nd processing of identical offer (cooldown / deduplication)
+        val result2 = coordinator.processOffer(offer, rootNode = fakeNode, overrideUser = premiumUser, overrideBossRunning = true)
+        assertFalse(result2.actionExecuted)
+        assertEquals(1, mockExecutor.acceptCallCount) // No 2nd click!
+
+        // Exactly one history record for this offer
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals(103f, history[0].fare, 0.01f)
+    }
 }

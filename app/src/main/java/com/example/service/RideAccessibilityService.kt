@@ -56,8 +56,71 @@ class RideAccessibilityService : AccessibilityService() {
             "com.ubercab.driver",
             "com.olacabs.partner",
             "com.rapido.rider",
-            "com.example"
+            "com.rapido"
         )
+    }
+
+    fun isRideBossPackage(pkg: String?): Boolean {
+        if (pkg.isNullOrBlank()) return false
+        val myPkg = try { applicationContext.packageName } catch (_: Exception) { "" }
+        return pkg.equals(myPkg, ignoreCase = true) ||
+                pkg.startsWith("com.example", ignoreCase = true) ||
+                pkg.startsWith("com.aistudio", ignoreCase = true) ||
+                pkg.contains("rideboss", ignoreCase = true)
+    }
+
+    fun isMatchingPlatformPackage(pkg: String?, targetPackage: String): Boolean {
+        if (pkg.isNullOrBlank() || isRideBossPackage(pkg)) return false
+        val adapter = offerDetector.getAdapterForPackage(targetPackage)
+        return adapter?.isMatchingPackage(pkg) == true || pkg.contains(targetPackage, ignoreCase = true)
+    }
+
+    fun findPlatformRootNode(event: AccessibilityEvent, targetPackage: String): AccessibilityNodeInfo? {
+        // 1. Prefer event.source and find its highest valid ancestor belonging to targetPackage
+        event.source?.let { src ->
+            var current: AccessibilityNodeInfo = src
+            var candidate: AccessibilityNodeInfo = src
+            while (true) {
+                val parent = current.parent ?: break
+                val parentPkg = parent.packageName?.toString() ?: ""
+                if (parentPkg.isNotEmpty() && !isMatchingPlatformPackage(parentPkg, targetPackage)) {
+                    break
+                }
+                current = parent
+                candidate = current
+            }
+            val candPkg = candidate.packageName?.toString() ?: src.packageName?.toString() ?: ""
+            if (isMatchingPlatformPackage(candPkg, targetPackage) && !isRideBossPackage(candPkg)) {
+                return candidate
+            }
+        }
+
+        // 2. Try window tree from getWindows()
+        try {
+            val windowList = windows
+            for (window in windowList) {
+                val root = window.root ?: continue
+                val winPkg = root.packageName?.toString() ?: ""
+                if (isMatchingPlatformPackage(winPkg, targetPackage) && !isRideBossPackage(winPkg)) {
+                    return root
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        // 3. Fallback to rootInActiveWindow ONLY IF it matches targetPackage and NOT Ride Boss
+        try {
+            val activeRoot = rootInActiveWindow
+            if (activeRoot != null) {
+                val activePkg = activeRoot.packageName?.toString() ?: ""
+                if (isMatchingPlatformPackage(activePkg, targetPackage) && !isRideBossPackage(activePkg)) {
+                    return activeRoot
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        return null
     }
 
     fun getCoordinator(): RideProcessingCoordinator {
@@ -136,20 +199,30 @@ class RideAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val pkg = event.packageName?.toString() ?: return
-        if (!SUPPORTED_PACKAGES.any { pkg.contains(it, ignoreCase = true) }) return
 
-        val rootNode = rootInActiveWindow ?: event.source ?: return
+        // 1. Never process events from Ride Boss itself
+        if (isRideBossPackage(pkg)) return
+
+        // 2. Ensure package belongs to a supported driver/captain platform
+        val matchingAdapter = offerDetector.getAdapterForPackage(pkg) ?: return
+
+        // 3. Resolve the verified root node for this specific platform window/hierarchy
+        val platformRootNode = findPlatformRootNode(event, pkg) ?: return
+
+        // 4. Verify node package is not Ride Boss
+        val rootNodePkg = platformRootNode.packageName?.toString()
+        if (isRideBossPackage(rootNodePkg)) return
 
         serviceScope.launch {
             val texts = mutableListOf<String>()
-            extractNodeTexts(rootNode, texts)
+            extractNodeTexts(platformRootNode, pkg, texts)
 
             if (texts.isNotEmpty()) {
-                val detectedOffer = offerDetector.detectOffer(pkg, texts)
+                val detectedOffer = matchingAdapter.parseNodeTexts(texts)
                 if (detectedOffer != null) {
                     if (!isDuplicateOffer(detectedOffer)) {
-                        Log.i("RideAccessibilityService", "Forwarding real offer to RuleEngine: $detectedOffer")
-                        getCoordinator().processOffer(detectedOffer, rootNode = rootNode)
+                        Log.i("RideAccessibilityService", "Forwarding verified offer to RuleEngine: $detectedOffer")
+                        getCoordinator().processOffer(detectedOffer, rootNode = platformRootNode)
                     } else {
                         Log.d("RideAccessibilityService", "Duplicate offer ignored: ${detectedOffer.bookingId}")
                     }
@@ -158,14 +231,19 @@ class RideAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun extractNodeTexts(node: AccessibilityNodeInfo?, output: MutableList<String>) {
+    private fun extractNodeTexts(node: AccessibilityNodeInfo?, targetPackage: String, output: MutableList<String>) {
         if (node == null) return
+        val nodePkg = node.packageName?.toString() ?: ""
+        if (nodePkg.isNotEmpty() && isRideBossPackage(nodePkg)) {
+            return
+        }
+
         node.text?.toString()?.trim()?.let { if (it.isNotEmpty()) output.add(it) }
         node.contentDescription?.toString()?.trim()?.let { if (it.isNotEmpty()) output.add(it) }
 
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            extractNodeTexts(child, output)
+            extractNodeTexts(child, targetPackage, output)
         }
     }
 

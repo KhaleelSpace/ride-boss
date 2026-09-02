@@ -277,7 +277,8 @@ class Phase4RideProcessingTest {
             expiryDate = System.currentTimeMillis() + 86400000L
         )
 
-        val activeOutcome = coordinator.processOffer(offer, overrideUser = activeUser, overrideBossRunning = true)
+        val activeOffer = offer.copy(bookingId = "UB_ACTIVE_1")
+        val activeOutcome = coordinator.processOffer(activeOffer, overrideUser = activeUser, overrideBossRunning = true)
         assertTrue(activeOutcome.isAccessAllowed)
         assertEquals(RuleDecision.ACCEPT, activeOutcome.ruleResult.decision)
         assertTrue(overlayManager.isOverlayShowing)
