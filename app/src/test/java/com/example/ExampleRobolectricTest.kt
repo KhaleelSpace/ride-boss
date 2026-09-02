@@ -2,21 +2,15 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.example.model.AccountStatus
 import com.example.model.AreaAction
 import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
-import com.example.model.GoToGroup
-import com.example.model.MembershipStatus
+import com.example.model.FilterMode
 import com.example.model.NoGoArea
-import com.example.model.OutOfRangeAction
 import com.example.model.RideFilterConfig
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
 import com.example.model.RuleDecision
-import com.example.model.RuleScope
-import com.example.model.UserProfile
-import com.example.model.VehicleType
 import com.example.rules.RideRuleEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [34])
 class ExampleRobolectricTest {
 
     @Test
@@ -37,13 +31,14 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `fare filter rejects rides below minimum fare threshold`() {
+    fun `fare filter rejects rides below minimum fare threshold when auto reject is ON`() {
         val filterConfig = RideFilterConfig(
+            filterMode = FilterMode.FARE,
             fareFilterConfig = FareFilterConfig(
-                isEnabled = true,
                 minFareRupees = 150f,
-                outOfRangeAction = OutOfRangeAction.REJECT
-            )
+                maxFareRupees = null
+            ),
+            isAutoRejectBadOrdersEnabled = true
         )
 
         val rideInput = RideRuleInput(
@@ -68,8 +63,41 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun `fare filter ignores rides below minimum fare threshold when auto reject is OFF`() {
+        val filterConfig = RideFilterConfig(
+            filterMode = FilterMode.FARE,
+            fareFilterConfig = FareFilterConfig(
+                minFareRupees = 150f,
+                maxFareRupees = null
+            ),
+            isAutoRejectBadOrdersEnabled = false
+        )
+
+        val rideInput = RideRuleInput(
+            platform = RidePlatform.UBER,
+            fareInRupees = 120f,
+            pickupDistanceKm = 2.0f,
+            pickupArea = "Indiranagar",
+            dropDistanceKm = 8.0f,
+            dropArea = "Whitefield"
+        )
+
+        val engine = RideRuleEngine()
+        val result = engine.evaluateRide(
+            input = rideInput,
+            filterConfig = filterConfig,
+            noGoAreas = emptyList(),
+            goToGroups = emptyList()
+        )
+
+        assertEquals(RuleDecision.IGNORE, result.decision)
+    }
+
+    @Test
     fun `no go area correctly applies reject action`() {
-        val filterConfig = RideFilterConfig()
+        val filterConfig = RideFilterConfig(
+            isAutoRejectBadOrdersEnabled = true
+        )
         val noGoAreas = listOf(
             NoGoArea(
                 id = "1",

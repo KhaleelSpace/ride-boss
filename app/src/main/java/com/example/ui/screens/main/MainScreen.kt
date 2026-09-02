@@ -161,18 +161,8 @@ fun MainScreen(
                 BottomTab.FILTERS -> {
                     RideFiltersScreen(
                         config = filterConfig,
-                        onUpdateGlobalPickup = { min, max -> filtersViewModel.updateGlobalPickup(min, max) },
-                        onUpdateGlobalDrop = { min, max -> filtersViewModel.updateGlobalDrop(min, max) },
-                        onToggleGlobalDistance = { enabled -> filtersViewModel.toggleGlobalDistance(enabled) },
-                        onUpdateOutOfRangeAction = { action -> filtersViewModel.updateOutOfRangeAction(action) },
-                        onUpdateRuleScope = { scope -> filtersViewModel.updateRuleScope(scope) },
-                        onTogglePlatform = { plat, enabled -> filtersViewModel.togglePlatform(plat, enabled) },
-                        onUpdatePlatformDistance = { plat, minP, maxP, minD, maxD ->
-                            filtersViewModel.updatePlatformDistance(plat, minP, maxP, minD, maxD)
-                        },
-                        onToggleFareFilter = { enabled -> filtersViewModel.toggleFareFilter(enabled) },
-                        onUpdateFareFilterSettings = { minF, isMaxFEnabled, maxF, action ->
-                            filtersViewModel.updateFareFilterSettings(minF, isMaxFEnabled, maxF, action)
+                        onApplyChanges = { updatedConfig ->
+                            filtersViewModel.applyChanges(updatedConfig)
                         }
                     )
                 }

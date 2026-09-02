@@ -49,8 +49,12 @@ abstract class BasePlatformAdapter : PlatformAdapter {
             pickupKm = matches[0]
             dropKm = matches[1]
         } else if (matches.size == 1) {
-            dropKm = matches[0]
-            pickupKm = 1.0f
+            val lower = text.lowercase()
+            if (lower.contains("away") || lower.contains("pickup") || lower.contains("pick up")) {
+                pickupKm = matches[0]
+            } else {
+                dropKm = matches[0]
+            }
         }
 
         return Pair(pickupKm, dropKm)
@@ -96,8 +100,10 @@ class RapidoAdapter(
                 val fare = (rawPayload["fare"] as? Number)?.toFloat()
                     ?: (rawPayload["fare"] as? String)?.toFloatOrNull()
                     ?: 0f
-                val pickupDist = (rawPayload["pickupDistance"] as? Number)?.toFloat() ?: 1.0f
-                val dropDist = (rawPayload["dropDistance"] as? Number)?.toFloat() ?: 5.0f
+                val pickupDist = (rawPayload["pickupDistance"] as? Number)?.toFloat()
+                    ?: (rawPayload["pickupDistance"] as? String)?.toFloatOrNull()
+                val dropDist = (rawPayload["dropDistance"] as? Number)?.toFloat()
+                    ?: (rawPayload["dropDistance"] as? String)?.toFloatOrNull()
                 val pickup = (rawPayload["pickupArea"] as? String) ?: "Pickup Area"
                 val drop = (rawPayload["dropArea"] as? String) ?: "Drop Area"
                 val bookingId = (rawPayload["bookingId"] as? String) ?: "RP_${UUID.randomUUID().toString().take(8)}"
@@ -125,9 +131,9 @@ class RapidoAdapter(
         return RideRuleInput(
             platform = platform,
             fareInRupees = fare,
-            pickupDistanceKm = pickupDist ?: 1.5f,
+            pickupDistanceKm = pickupDist,
             pickupArea = pickupArea,
-            dropDistanceKm = dropDist ?: 6.0f,
+            dropDistanceKm = dropDist,
             dropArea = dropArea,
             bookingId = "RP_${System.currentTimeMillis() % 100000}"
         )
@@ -156,8 +162,10 @@ class UberAdapter(
                 val fare = (rawPayload["fare"] as? Number)?.toFloat()
                     ?: (rawPayload["fare"] as? String)?.toFloatOrNull()
                     ?: 0f
-                val pickupDist = (rawPayload["pickupDistance"] as? Number)?.toFloat() ?: 1.0f
-                val dropDist = (rawPayload["dropDistance"] as? Number)?.toFloat() ?: 5.0f
+                val pickupDist = (rawPayload["pickupDistance"] as? Number)?.toFloat()
+                    ?: (rawPayload["pickupDistance"] as? String)?.toFloatOrNull()
+                val dropDist = (rawPayload["dropDistance"] as? Number)?.toFloat()
+                    ?: (rawPayload["dropDistance"] as? String)?.toFloatOrNull()
                 val pickup = (rawPayload["pickupArea"] as? String) ?: "Pickup Location"
                 val drop = (rawPayload["dropArea"] as? String) ?: "Drop Location"
                 val bookingId = (rawPayload["bookingId"] as? String) ?: "UB_${UUID.randomUUID().toString().take(8)}"
@@ -185,9 +193,9 @@ class UberAdapter(
         return RideRuleInput(
             platform = platform,
             fareInRupees = fare,
-            pickupDistanceKm = pickupDist ?: 2.0f,
+            pickupDistanceKm = pickupDist,
             pickupArea = pickupArea,
-            dropDistanceKm = dropDist ?: 8.0f,
+            dropDistanceKm = dropDist,
             dropArea = dropArea,
             bookingId = "UB_${System.currentTimeMillis() % 100000}"
         )
@@ -216,8 +224,10 @@ class OlaAdapter(
                 val fare = (rawPayload["fare"] as? Number)?.toFloat()
                     ?: (rawPayload["fare"] as? String)?.toFloatOrNull()
                     ?: 0f
-                val pickupDist = (rawPayload["pickupDistance"] as? Number)?.toFloat() ?: 1.0f
-                val dropDist = (rawPayload["dropDistance"] as? Number)?.toFloat() ?: 5.0f
+                val pickupDist = (rawPayload["pickupDistance"] as? Number)?.toFloat()
+                    ?: (rawPayload["pickupDistance"] as? String)?.toFloatOrNull()
+                val dropDist = (rawPayload["dropDistance"] as? Number)?.toFloat()
+                    ?: (rawPayload["dropDistance"] as? String)?.toFloatOrNull()
                 val pickup = (rawPayload["pickupArea"] as? String) ?: "Pickup Location"
                 val drop = (rawPayload["dropArea"] as? String) ?: "Drop Location"
                 val bookingId = (rawPayload["bookingId"] as? String) ?: "OLA_${UUID.randomUUID().toString().take(8)}"
@@ -245,9 +255,9 @@ class OlaAdapter(
         return RideRuleInput(
             platform = platform,
             fareInRupees = fare,
-            pickupDistanceKm = pickupDist ?: 1.0f,
+            pickupDistanceKm = pickupDist,
             pickupArea = pickupArea,
-            dropDistanceKm = dropDist ?: 7.0f,
+            dropDistanceKm = dropDist,
             dropArea = dropArea,
             bookingId = "OLA_${System.currentTimeMillis() % 100000}"
         )

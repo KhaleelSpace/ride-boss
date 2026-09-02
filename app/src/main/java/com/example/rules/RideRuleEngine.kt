@@ -1,32 +1,46 @@
 package com.example.rules
 
 import com.example.model.AreaAction
-import com.example.model.DistanceFilterConfig
+import com.example.model.FilterMode
 import com.example.model.GoToGroup
 import com.example.model.NoGoArea
-import com.example.model.OutOfRangeAction
 import com.example.model.RideFilterConfig
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
 import com.example.model.RideRuleResult
 import com.example.model.RuleDecision
-import com.example.model.RuleScope
 
 class RideRuleEngine {
 
     fun evaluateRide(
         input: RideRuleInput,
         filterConfig: RideFilterConfig,
-        noGoAreas: List<NoGoArea>,
-        goToGroups: List<GoToGroup>
+        noGoAreas: List<NoGoArea> = emptyList(),
+        goToGroups: List<GoToGroup> = emptyList()
     ): RideRuleResult {
         val startTime = System.currentTimeMillis()
 
-        // 1. PRIORITY 1: NO GO / Danger Areas Check
+        // 1. Check Platform Enabled
+        val isPlatformEnabled = when (input.platform) {
+            RidePlatform.RAPIDO -> filterConfig.rapidoEnabled
+            RidePlatform.UBER -> filterConfig.uberEnabled
+            RidePlatform.OLA -> filterConfig.olaEnabled
+        }
+
+        if (!isPlatformEnabled) {
+            return RideRuleResult(
+                decision = RuleDecision.IGNORE,
+                reason = "Platform ${input.platform.displayName} is disabled in settings",
+                appliedRule = "PLATFORM_DISABLED_RULE",
+                processingTimeMs = System.currentTimeMillis() - startTime
+            )
+        }
+
+        // 2. PRIORITY 1: NO GO / Danger Areas Check
         val matchedNoGo = findMatchedNoGoArea(input.pickupArea, input.dropArea, noGoAreas)
         if (matchedNoGo != null) {
             val decision = when (matchedNoGo.preferredAction) {
-                AreaAction.REJECT -> RuleDecision.REJECT
+                AreaAction.REJECT -> if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
                 AreaAction.SKIP -> RuleDecision.SKIP
                 AreaAction.IGNORE -> RuleDecision.IGNORE
             }
@@ -39,125 +53,97 @@ class RideRuleEngine {
             )
         }
 
-        // 2. PRIORITY 2: Platform Settings Check
-        val isPlatformEnabled = when (input.platform) {
-            RidePlatform.RAPIDO -> filterConfig.rapidoEnabled
-            RidePlatform.UBER -> filterConfig.uberEnabled
-            RidePlatform.OLA -> filterConfig.olaEnabled
-        }
-
-        if (!isPlatformEnabled) {
+        // 3. FASTEST MODE
+        // When Fastest Mode is ON:
+        // - ignores Fare/Distance/Both conditions
+        // - does not wait for drop-location parsing
+        // - first valid supported offer becomes eligible for ACCEPT
+        if (filterConfig.isFastestModeEnabled) {
             return RideRuleResult(
-                decision = RuleDecision.IGNORE,
-                reason = "Platform ${input.platform.displayName} is disabled in filters",
-                appliedRule = "PLATFORM_DISABLED_RULE",
+                decision = RuleDecision.ACCEPT,
+                reason = "Fastest Mode active: accepted first valid offer on ${input.platform.displayName}",
+                appliedRule = "FASTEST_MODE_RULE",
                 processingTimeMs = System.currentTimeMillis() - startTime
             )
         }
 
-        // 3. PRIORITY 3: Fare / Amount Filter Check
-        if (filterConfig.fareFilterConfig.isEnabled) {
+        // 4. FARE FILTER CHECK (if Mode is FARE or BOTH)
+        val shouldCheckFare = filterConfig.filterMode == FilterMode.FARE || filterConfig.filterMode == FilterMode.BOTH
+        if (shouldCheckFare) {
             val fareConfig = filterConfig.fareFilterConfig
-            val outOfFareDecision = when (fareConfig.outOfRangeAction) {
-                OutOfRangeAction.REJECT -> RuleDecision.REJECT
-                OutOfRangeAction.SKIP -> RuleDecision.SKIP
-                OutOfRangeAction.IGNORE -> RuleDecision.IGNORE
-            }
+            val minFare = fareConfig.minFareRupees
+            val maxFare = fareConfig.maxFareRupees
 
-            if (input.fareInRupees < fareConfig.minFareRupees) {
+            if (minFare != null && input.fareInRupees < minFare) {
+                val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
                 return RideRuleResult(
-                    decision = outOfFareDecision,
-                    reason = "Booking fare (₹${input.fareInRupees.toInt()}) is below minimum configured fare (₹${fareConfig.minFareRupees.toInt()})",
+                    decision = decision,
+                    reason = "Booking fare (₹${input.fareInRupees.toInt()}) is below minimum configured fare (₹${minFare.toInt()})",
                     appliedRule = "MIN_FARE_FILTER_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )
             }
 
-            if (fareConfig.isMaxFareEnabled && input.fareInRupees > fareConfig.maxFareRupees) {
+            if (maxFare != null && input.fareInRupees > maxFare) {
+                val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
                 return RideRuleResult(
-                    decision = outOfFareDecision,
-                    reason = "Booking fare (₹${input.fareInRupees.toInt()}) exceeds maximum configured fare (₹${fareConfig.maxFareRupees.toInt()})",
+                    decision = decision,
+                    reason = "Booking fare (₹${input.fareInRupees.toInt()}) exceeds maximum configured fare (₹${maxFare.toInt()})",
                     appliedRule = "MAX_FARE_FILTER_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )
             }
         }
 
-        // 4. Resolve active Distance Config (Global vs Per-Platform)
+        // 5. DISTANCE FILTER CHECK (if Mode is DISTANCE or BOTH)
+        val shouldCheckDistance = filterConfig.filterMode == FilterMode.DISTANCE || filterConfig.filterMode == FilterMode.BOTH
+        if (shouldCheckDistance) {
+            val distConfig = filterConfig.distanceFilterConfig
+            val maxPickup = distConfig.maxPickupDistanceKm
+            val maxDrop = distConfig.maxDropDistanceKm
 
-        val distanceConfig = if (filterConfig.ruleScope == RuleScope.PER_PLATFORM) {
-            when (input.platform) {
-                RidePlatform.RAPIDO -> filterConfig.rapidoDistanceConfig
-                RidePlatform.UBER -> filterConfig.uberDistanceConfig
-                RidePlatform.OLA -> filterConfig.olaDistanceConfig
-            }
-        } else {
-            filterConfig.globalDistanceConfig
-        }
-
-        val outOfRangeDecision = when (filterConfig.outOfRangeAction) {
-            OutOfRangeAction.REJECT -> RuleDecision.REJECT
-            OutOfRangeAction.SKIP -> RuleDecision.SKIP
-            OutOfRangeAction.IGNORE -> RuleDecision.IGNORE
-        }
-
-        // 4. PRIORITY 3: General Distance Criteria Check
-        if (distanceConfig.isEnabled) {
-            if (input.pickupDistanceKm < distanceConfig.minPickupDistanceKm) {
+            if (maxPickup != null && input.pickupDistanceKm != null && input.pickupDistanceKm > maxPickup) {
+                val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
                 return RideRuleResult(
-                    decision = outOfRangeDecision,
-                    reason = "Pickup distance (${input.pickupDistanceKm} km) is below minimum (${distanceConfig.minPickupDistanceKm} km)",
-                    appliedRule = "MIN_PICKUP_DISTANCE_RULE",
-                    processingTimeMs = System.currentTimeMillis() - startTime
-                )
-            }
-            if (input.pickupDistanceKm > distanceConfig.maxPickupDistanceKm) {
-                return RideRuleResult(
-                    decision = outOfRangeDecision,
-                    reason = "Pickup distance (${input.pickupDistanceKm} km) exceeds maximum (${distanceConfig.maxPickupDistanceKm} km)",
+                    decision = decision,
+                    reason = "Pickup distance (${input.pickupDistanceKm} km) exceeds maximum limit ($maxPickup km)",
                     appliedRule = "MAX_PICKUP_DISTANCE_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )
             }
-            if (input.dropDistanceKm < distanceConfig.minDropDistanceKm) {
+
+            if (maxDrop != null && input.dropDistanceKm != null && input.dropDistanceKm > maxDrop) {
+                val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
                 return RideRuleResult(
-                    decision = outOfRangeDecision,
-                    reason = "Drop distance (${input.dropDistanceKm} km) is below minimum (${distanceConfig.minDropDistanceKm} km)",
-                    appliedRule = "MIN_DROP_DISTANCE_RULE",
-                    processingTimeMs = System.currentTimeMillis() - startTime
-                )
-            }
-            if (input.dropDistanceKm > distanceConfig.maxDropDistanceKm) {
-                return RideRuleResult(
-                    decision = outOfRangeDecision,
-                    reason = "Drop distance (${input.dropDistanceKm} km) exceeds maximum (${distanceConfig.maxDropDistanceKm} km)",
+                    decision = decision,
+                    reason = "Drop distance (${input.dropDistanceKm} km) exceeds maximum limit ($maxDrop km)",
                     appliedRule = "MAX_DROP_DISTANCE_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )
             }
         }
 
-        // 5. PRIORITY 4: GO TO / Home Area Check
+        // 6. GO TO / Preferred Destination Area Check
         val enabledGoToGroups = goToGroups.filter { it.isEnabled && it.areas.isNotEmpty() }
         if (enabledGoToGroups.isNotEmpty()) {
             val matchedGroup = findMatchedGoToGroup(input.dropArea, enabledGoToGroups)
             if (matchedGroup != null) {
-                // Check if distance satisfies specific group limits
-                val withinGroupPickup = input.pickupDistanceKm in matchedGroup.minPickupDistanceKm..matchedGroup.maxPickupDistanceKm
-                val withinGroupDrop = input.dropDistanceKm in matchedGroup.minDropDistanceKm..matchedGroup.maxDropDistanceKm
+                val withinPickup = input.pickupDistanceKm == null || (input.pickupDistanceKm in matchedGroup.minPickupDistanceKm..matchedGroup.maxPickupDistanceKm)
+                val withinDrop = input.dropDistanceKm == null || (input.dropDistanceKm in matchedGroup.minDropDistanceKm..matchedGroup.maxDropDistanceKm)
 
-                return if (withinGroupPickup && withinGroupDrop) {
+                return if (withinPickup && withinDrop) {
                     RideRuleResult(
                         decision = RuleDecision.ACCEPT,
-                        reason = "Matched preferred GO TO Group: '${matchedGroup.name}' within distance limits",
+                        reason = "Matched preferred GO TO Group: '${matchedGroup.name}'",
                         appliedRule = "GO_TO_AREA_ACCEPT_RULE",
                         processingTimeMs = System.currentTimeMillis() - startTime,
                         matchedArea = matchedGroup.name
                     )
                 } else {
+                    val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
                     RideRuleResult(
-                        decision = outOfRangeDecision,
-                        reason = "Matched GO TO Group '${matchedGroup.name}' but distance is outside group limits",
+                        decision = decision,
+                        reason = "Matched GO TO Group '${matchedGroup.name}' but distance exceeds group limits",
                         appliedRule = "GO_TO_DISTANCE_MISMATCH_RULE",
                         processingTimeMs = System.currentTimeMillis() - startTime,
                         matchedArea = matchedGroup.name
@@ -166,10 +152,11 @@ class RideRuleEngine {
             }
         }
 
-        // 6. PRIORITY 5: Standard Accept Criteria Met
+        // 7. Standard Accept: All active rules satisfied
+        val modeLabel = filterConfig.filterMode.displayName
         return RideRuleResult(
             decision = RuleDecision.ACCEPT,
-            reason = "Ride fulfills all configured distance and platform rules",
+            reason = "Ride meets all active $modeLabel filter criteria (Fare: ₹${input.fareInRupees.toInt()}, Pickup: ${input.pickupDistanceKm?.toString() ?: "unknown"} km, Drop: ${input.dropDistanceKm?.toString() ?: "unknown"} km)",
             appliedRule = "STANDARD_ACCEPT_RULE",
             processingTimeMs = System.currentTimeMillis() - startTime
         )

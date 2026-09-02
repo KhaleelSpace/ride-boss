@@ -215,15 +215,31 @@ fun RideHistoryScreen(
                                     text = item.decision,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (item.decision == "ACCEPT") PrimaryForest else Slate600
+                                    color = when (item.decision) {
+                                        "ACCEPT" -> PrimaryForest
+                                        "REJECT" -> CrimsonRed
+                                        "SKIP" -> ForestAccent
+                                        else -> Slate600
+                                    }
                                 )
                             }
                             Spacer(modifier = Modifier.height(4.dp))
+                            val pickupStr = if (item.pickupDistance > 0f) "${item.pickupDistance} km" else "Unknown"
+                            val dropStr = if (item.dropDistance > 0f) "${item.dropDistance} km" else "Unknown"
                             Text(
-                                text = "Fare: ₹${item.fare.toInt()} • Pickup: ${item.pickupDistance} km • Drop: ${item.dropDistance} km",
+                                text = "Fare: ₹${item.fare.toInt()} • Pickup: $pickupStr • Drop: $dropStr",
                                 fontSize = 12.sp,
                                 color = Slate600
                             )
+                            if (item.decisionReason.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Reason: ${item.decisionReason}",
+                                    fontSize = 11.sp,
+                                    color = Slate500,
+                                    lineHeight = 14.sp
+                                )
+                            }
                         }
                     }
                 }

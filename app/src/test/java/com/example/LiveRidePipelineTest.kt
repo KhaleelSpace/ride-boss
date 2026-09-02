@@ -3,14 +3,12 @@ package com.example
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.example.database.GoToGroupEntity
-import com.example.database.NoGoAreaEntity
 import com.example.database.RideBossDatabase
 import com.example.model.AccountStatus
 import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
+import com.example.model.FilterMode
 import com.example.model.MembershipStatus
-import com.example.model.OutOfRangeAction
 import com.example.model.RideFilterConfig
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
@@ -28,6 +26,9 @@ import com.example.rules.RideRuleEngine
 import com.example.service.RideAccessibilityService
 import com.example.service.RideOverlayManager
 import com.example.service.RideProcessingCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -51,6 +52,7 @@ class LiveRidePipelineTest {
     private lateinit var preferencesRepository: RidePreferencesRepository
     private lateinit var areaRepository: AreaRepository
     private lateinit var authRepository: AuthRepository
+    private lateinit var overlayJob: Job
     private lateinit var overlayManager: RideOverlayManager
     private lateinit var coordinator: RideProcessingCoordinator
 
@@ -81,7 +83,8 @@ class LiveRidePipelineTest {
         authRepository = AuthRepository(sessionManager, apiService)
         authRepository.setUserForTesting(authorizedUser)
 
-        overlayManager = RideOverlayManager(scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default))
+        overlayJob = Job()
+        overlayManager = RideOverlayManager(scope = CoroutineScope(Dispatchers.Unconfined + overlayJob))
         coordinator = RideProcessingCoordinator(
             ruleEngine = RideRuleEngine(),
             offerDetector = RideOfferDetector(),
@@ -96,6 +99,7 @@ class LiveRidePipelineTest {
     @After
     fun tearDown() {
         overlayManager.dismissPopup()
+        overlayJob.cancel()
         database.close()
     }
 
@@ -128,20 +132,21 @@ class LiveRidePipelineTest {
         assertEquals("Indiranagar 100ft Rd", history[0].pickupArea)
         assertEquals("Koramangala 5th Block", history[0].dropArea)
         assertEquals("ACCEPT", history[0].decision)
+
+        overlayManager.dismissPopup()
     }
 
     @Test
-    fun testAmountFilterConnected() = runTest {
-        // Enable fare filter: min ₹200
+    fun testFareFilterConnectedWithAutoReject() = runTest {
+        // Enable fare filter: min ₹200 with Auto-Reject ON
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
+                filterMode = FilterMode.FARE,
                 fareFilterConfig = FareFilterConfig(
-                    isEnabled = true,
                     minFareRupees = 200f,
-                    isMaxFareEnabled = false,
-                    maxFareRupees = 1000f,
-                    outOfRangeAction = OutOfRangeAction.REJECT
-                )
+                    maxFareRupees = 1000f
+                ),
+                isAutoRejectBadOrdersEnabled = true
             )
         )
 
@@ -164,41 +169,76 @@ class LiveRidePipelineTest {
         assertEquals(1, history.size)
         assertEquals(120f, history[0].fare, 0.1f)
         assertEquals("REJECT", history[0].decision)
+
+        overlayManager.dismissPopup()
     }
 
     @Test
-    fun testDistanceRulesConnected() = runTest {
-        // Enable distance filter with max pickup 2.0 km
+    fun testDistanceRulesConnectedWithDecimals() = runTest {
+        // Enable distance filter with decimal max pickup 0.7 km and max drop 5.5 km
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
-                globalDistanceConfig = DistanceFilterConfig(
-                    isEnabled = true,
-                    minPickupDistanceKm = 0f,
-                    maxPickupDistanceKm = 2.0f,
-                    minDropDistanceKm = 1.0f,
-                    maxDropDistanceKm = 20.0f
+                filterMode = FilterMode.DISTANCE,
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 0.7f,
+                    maxDropDistanceKm = 5.5f
                 ),
-                outOfRangeAction = OutOfRangeAction.SKIP
+                isAutoRejectBadOrdersEnabled = false
             )
         )
 
         val farPickupOffer = RideRuleInput(
             platform = RidePlatform.OLA,
             fareInRupees = 300f,
-            pickupDistanceKm = 5.5f,
+            pickupDistanceKm = 1.2f, // exceeds 0.7 km
             pickupArea = "Hebbal",
-            dropDistanceKm = 6.0f,
+            dropDistanceKm = 4.0f,
             dropArea = "MG Road",
             bookingId = "OLA_FAR_PICKUP"
         )
 
         val result = coordinator.processOffer(farPickupOffer, overrideUser = authorizedUser)
-        assertEquals(RuleDecision.SKIP, result.ruleResult.decision)
+        // Since AutoReject is OFF, decision must be IGNORE
+        assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
         assertEquals("MAX_PICKUP_DISTANCE_RULE", result.ruleResult.appliedRule)
+
+        overlayManager.dismissPopup()
+    }
+
+    @Test
+    fun testFastestModeAcceptsFirstOffer() = runTest {
+        // Configure strict fare filter that would normally reject, but enable Fastest Mode
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.FARE,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 500f),
+                isFastestModeEnabled = true
+            )
+        )
+
+        val lowFareOffer = RideRuleInput(
+            platform = RidePlatform.UBER,
+            fareInRupees = 60f,
+            pickupDistanceKm = null, // Missing live distance remains unknown
+            pickupArea = "Station",
+            dropDistanceKm = null,
+            dropArea = "Market",
+            bookingId = "UB_FAST_1"
+        )
+
+        val result = coordinator.processOffer(lowFareOffer, overrideUser = authorizedUser)
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertEquals("FASTEST_MODE_RULE", result.ruleResult.appliedRule)
+
+        overlayManager.dismissPopup()
     }
 
     @Test
     fun testAreasConnected() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isAutoRejectBadOrdersEnabled = true)
+        )
+
         // Add a NO GO area
         areaRepository.addNoGoArea(
             com.example.model.NoGoArea(
@@ -246,6 +286,8 @@ class LiveRidePipelineTest {
         val goToResult = coordinator.processOffer(goToOffer, overrideUser = authorizedUser)
         assertEquals(RuleDecision.ACCEPT, goToResult.ruleResult.decision)
         assertEquals("GO_TO_AREA_ACCEPT_RULE", goToResult.ruleResult.appliedRule)
+
+        overlayManager.dismissPopup()
     }
 
     @Test
@@ -310,5 +352,7 @@ class LiveRidePipelineTest {
         )
         val result = coordinator.processOffer(offer, overrideUser = authorizedUser)
         assertFalse(result.actionExecuted)
+
+        overlayManager.dismissPopup()
     }
 }

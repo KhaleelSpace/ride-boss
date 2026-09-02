@@ -10,10 +10,10 @@ enum class RuleDecision(val displayName: String) {
 data class RideRuleInput(
     val platform: RidePlatform,
     val fareInRupees: Float,
-    val pickupDistanceKm: Float,
-    val pickupArea: String,
-    val dropDistanceKm: Float,
-    val dropArea: String,
+    val pickupDistanceKm: Float? = null,
+    val pickupArea: String = "",
+    val dropDistanceKm: Float? = null,
+    val dropArea: String = "",
     val bookingId: String? = null,
     val detectedTimestamp: Long = System.currentTimeMillis()
 )
@@ -54,4 +54,3 @@ data class RideDashboardStats(
     val weekStats: RidePeriodStats = RidePeriodStats(),
     val totalHistoryCount: Int = 0
 )
-
