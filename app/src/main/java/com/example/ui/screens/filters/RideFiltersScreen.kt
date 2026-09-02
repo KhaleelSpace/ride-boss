@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -68,6 +69,7 @@ import com.example.ui.theme.NaturalSageContainer
 import com.example.ui.theme.NaturalTextPrimary
 import com.example.ui.theme.PrimaryForest
 import com.example.ui.theme.PrimaryForestDark
+import com.example.ui.theme.Slate100
 import com.example.ui.theme.Slate200
 import com.example.ui.theme.Slate300
 import com.example.ui.theme.Slate400
@@ -282,274 +284,7 @@ fun RideFiltersScreen(
             }
         }
 
-        // 3. FILTER MODE SELECTOR (Fare / Distance / Both)
-        if (!isFastestMode) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(Slate300),
-                    width = 1.dp
-                )
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Filter Mode",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Choose which criteria to evaluate for automated decisions",
-                        fontSize = 12.sp,
-                        color = Slate600
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = filterMode == FilterMode.FARE,
-                            onClick = { filterMode = FilterMode.FARE },
-                            label = { Text("Fare Only", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = PrimaryForest,
-                                selectedLabelColor = Color.White
-                            ),
-                            modifier = Modifier.weight(1f).testTag("chip_mode_fare")
-                        )
-
-                        FilterChip(
-                            selected = filterMode == FilterMode.DISTANCE,
-                            onClick = { filterMode = FilterMode.DISTANCE },
-                            label = { Text("Distance Only", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = PrimaryForest,
-                                selectedLabelColor = Color.White
-                            ),
-                            modifier = Modifier.weight(1f).testTag("chip_mode_distance")
-                        )
-
-                        FilterChip(
-                            selected = filterMode == FilterMode.BOTH,
-                            onClick = { filterMode = FilterMode.BOTH },
-                            label = { Text("Both", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = PrimaryForest,
-                                selectedLabelColor = Color.White
-                            ),
-                            modifier = Modifier.weight(1f).testTag("chip_mode_both")
-                        )
-                    }
-                }
-            }
-
-            // 4. FARE SETTINGS CARD (Shown if FARE or BOTH)
-            if (filterMode == FilterMode.FARE || filterMode == FilterMode.BOTH) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = CardDefaults.outlinedCardBorder().copy(
-                        brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest.copy(alpha = 0.6f)),
-                        width = 1.dp
-                    )
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.CurrencyRupee,
-                                contentDescription = "Fare",
-                                tint = PrimaryForest,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Fare Criteria (₹)",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Minimum Fare Field
-                        OutlinedTextField(
-                            value = minFareText,
-                            onValueChange = { minFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Minimum Fare (₹)") },
-                            placeholder = { Text("e.g. 70 (Blank = disabled)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryForest,
-                                focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest
-                            ),
-                            modifier = Modifier.fillMaxWidth().testTag("input_min_fare")
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        // Quick fare preset chips
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf("50", "70", "100", "150", "200").forEach { preset ->
-                                FilterChip(
-                                    selected = (minFareText == preset),
-                                    onClick = { minFareText = preset },
-                                    label = { Text("₹$preset", fontSize = 11.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = PrimaryForest,
-                                        selectedLabelColor = Color.White
-                                    )
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Maximum Fare Field
-                        OutlinedTextField(
-                            value = maxFareText,
-                            onValueChange = { maxFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Maximum Fare (₹)") },
-                            placeholder = { Text("e.g. 500 (Blank = no max limit)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryForest,
-                                focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest
-                            ),
-                            modifier = Modifier.fillMaxWidth().testTag("input_max_fare")
-                        )
-
-                        Text(
-                            text = if (maxFareText.isBlank()) "No maximum fare limit configured" else "Max limit set to ₹$maxFareText",
-                            fontSize = 11.sp,
-                            color = Slate500,
-                            modifier = Modifier.padding(top = 4.dp, start = 4.dp)
-                        )
-                    }
-                }
-            }
-
-            // 5. DISTANCE SETTINGS CARD (Shown if DISTANCE or BOTH)
-            if (filterMode == FilterMode.DISTANCE || filterMode == FilterMode.BOTH) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = CardDefaults.outlinedCardBorder().copy(
-                        brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest.copy(alpha = 0.6f)),
-                        width = 1.dp
-                    )
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.NearMe,
-                                contentDescription = "Distance",
-                                tint = PrimaryForest,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Distance Criteria (km)",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Maximum Pickup Distance
-                        OutlinedTextField(
-                            value = maxPickupKmText,
-                            onValueChange = { maxPickupKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Maximum Pickup Distance (km)") },
-                            placeholder = { Text("e.g. 2.5 (Blank = disabled)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryForest,
-                                focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest
-                            ),
-                            modifier = Modifier.fillMaxWidth().testTag("input_max_pickup")
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        // Decimal quick-pick chips for pickup
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            listOf("0.3", "0.5", "0.7", "1.2", "2.5", "3.5", "5.5").forEach { preset ->
-                                FilterChip(
-                                    selected = (maxPickupKmText == preset),
-                                    onClick = { maxPickupKmText = preset },
-                                    label = { Text("${preset}k", fontSize = 11.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = PrimaryForest,
-                                        selectedLabelColor = Color.White
-                                    )
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Maximum Drop Distance
-                        OutlinedTextField(
-                            value = maxDropKmText,
-                            onValueChange = { maxDropKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Maximum Drop Distance (km)") },
-                            placeholder = { Text("e.g. 15.0 (Blank = disabled)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryForest,
-                                focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest
-                            ),
-                            modifier = Modifier.fillMaxWidth().testTag("input_max_drop")
-                        )
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        // Decimal quick-pick chips for drop
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            listOf("5.0", "10.0", "15.0", "20.0", "30.0", "40.0").forEach { preset ->
-                                FilterChip(
-                                    selected = (maxDropKmText == preset),
-                                    onClick = { maxDropKmText = preset },
-                                    label = { Text("${preset.replace(".0", "")}k", fontSize = 11.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = PrimaryForestDark,
-                                        selectedLabelColor = Color.White
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 6. PLATFORM SETTINGS CARD
+        // 3. FILTER MODE SELECTOR (Fare / Distance / Both) - Always visible
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -561,30 +296,238 @@ fun RideFiltersScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
+                    text = "Filter Mode",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Choose which criteria to evaluate for automated decisions",
+                    fontSize = 12.sp,
+                    color = Slate600
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = filterMode == FilterMode.FARE,
+                        onClick = { filterMode = FilterMode.FARE },
+                        label = { Text("Fare Only", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PrimaryForest,
+                            selectedLabelColor = Color.White
+                        ),
+                        modifier = Modifier.weight(1f).testTag("chip_mode_fare")
+                    )
+
+                    FilterChip(
+                        selected = filterMode == FilterMode.DISTANCE,
+                        onClick = { filterMode = FilterMode.DISTANCE },
+                        label = { Text("Distance Only", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PrimaryForest,
+                            selectedLabelColor = Color.White
+                        ),
+                        modifier = Modifier.weight(1f).testTag("chip_mode_distance")
+                    )
+
+                    FilterChip(
+                        selected = filterMode == FilterMode.BOTH,
+                        onClick = { filterMode = FilterMode.BOTH },
+                        label = { Text("Both", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PrimaryForest,
+                            selectedLabelColor = Color.White
+                        ),
+                        modifier = Modifier.weight(1f).testTag("chip_mode_both")
+                    )
+                }
+            }
+        }
+
+        // 4. FARE SETTINGS CARD (Always visible)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest.copy(alpha = 0.6f)),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.CurrencyRupee,
+                        contentDescription = "Fare",
+                        tint = PrimaryForest,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Fare Criteria (₹)",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Minimum Fare Field
+                OutlinedTextField(
+                    value = minFareText,
+                    onValueChange = { minFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text("Minimum Fare (₹)") },
+                    placeholder = { Text("e.g. 70 (Blank = disabled)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PrimaryForest,
+                        focusedLabelColor = PrimaryForest,
+                        cursorColor = PrimaryForest
+                    ),
+                    modifier = Modifier.fillMaxWidth().testTag("input_min_fare")
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Maximum Fare Field
+                OutlinedTextField(
+                    value = maxFareText,
+                    onValueChange = { maxFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text("Maximum Fare (₹)") },
+                    placeholder = { Text("e.g. 500 (Blank = no max limit)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PrimaryForest,
+                        focusedLabelColor = PrimaryForest,
+                        cursorColor = PrimaryForest
+                    ),
+                    modifier = Modifier.fillMaxWidth().testTag("input_max_fare")
+                )
+
+                Text(
+                    text = if (maxFareText.isBlank()) "No maximum fare limit configured" else "Max limit set to ₹$maxFareText",
+                    fontSize = 11.sp,
+                    color = Slate500,
+                    modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                )
+            }
+        }
+
+        // 5. DISTANCE SETTINGS CARD (Always visible)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest.copy(alpha = 0.6f)),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.NearMe,
+                        contentDescription = "Distance",
+                        tint = PrimaryForest,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Distance Criteria (km)",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Maximum Pickup Distance
+                OutlinedTextField(
+                    value = maxPickupKmText,
+                    onValueChange = { maxPickupKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text("Maximum Pickup Distance (km)") },
+                    placeholder = { Text("e.g. 2.5 (Blank = disabled)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PrimaryForest,
+                        focusedLabelColor = PrimaryForest,
+                        cursorColor = PrimaryForest
+                    ),
+                    modifier = Modifier.fillMaxWidth().testTag("input_max_pickup")
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Maximum Drop Distance
+                OutlinedTextField(
+                    value = maxDropKmText,
+                    onValueChange = { maxDropKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text("Maximum Drop Distance (km)") },
+                    placeholder = { Text("e.g. 15.0 (Blank = disabled)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PrimaryForest,
+                        focusedLabelColor = PrimaryForest,
+                        cursorColor = PrimaryForest
+                    ),
+                    modifier = Modifier.fillMaxWidth().testTag("input_max_drop")
+                )
+            }
+        }
+
+        // 6. PLATFORM SETTINGS CARD (Compact 1-row)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(Slate300),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
                     text = "Supported Platforms",
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
-                PlatformToggleRow(
-                    name = "Rapido",
-                    isEnabled = rapidoEnabled,
-                    onToggle = { rapidoEnabled = it }
-                )
-                Divider(color = Slate200, thickness = 1.dp)
-                PlatformToggleRow(
-                    name = "Uber",
-                    isEnabled = uberEnabled,
-                    onToggle = { uberEnabled = it }
-                )
-                Divider(color = Slate200, thickness = 1.dp)
-                PlatformToggleRow(
-                    name = "Ola",
-                    isEnabled = olaEnabled,
-                    onToggle = { olaEnabled = it }
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CompactPlatformItem(
+                        name = "Rapido",
+                        isEnabled = rapidoEnabled,
+                        onToggle = { rapidoEnabled = it },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactPlatformItem(
+                        name = "Uber",
+                        isEnabled = uberEnabled,
+                        onToggle = { uberEnabled = it },
+                        modifier = Modifier.weight(1f)
+                    )
+                    CompactPlatformItem(
+                        name = "Ola",
+                        isEnabled = olaEnabled,
+                        onToggle = { olaEnabled = it },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
@@ -644,41 +587,45 @@ fun RideFiltersScreen(
 }
 
 @Composable
-private fun PlatformToggleRow(
+private fun CompactPlatformItem(
     name: String,
     isEnabled: Boolean,
-    onToggle: (Boolean) -> Unit
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        onClick = { onToggle(!isEnabled) },
+        shape = RoundedCornerShape(12.dp),
+        color = if (isEnabled) NaturalSageContainer else Slate100,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (isEnabled) PrimaryForest else Slate300
+        ),
+        modifier = modifier.testTag("toggle_platform_${name.lowercase()}")
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Default.DirectionsCar,
-                contentDescription = name,
-                tint = if (isEnabled) PrimaryForest else Slate400,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
             Text(
                 text = name,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isEnabled) MaterialTheme.colorScheme.onSurface else Slate500
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isEnabled) PrimaryForestDark else Slate700
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Switch(
+                checked = isEnabled,
+                onCheckedChange = onToggle,
+                modifier = Modifier.scale(0.8f),
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = PrimaryForest
+                )
             )
         }
-
-        Switch(
-            checked = isEnabled,
-            onCheckedChange = onToggle,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = PrimaryForest
-            )
-        )
     }
 }

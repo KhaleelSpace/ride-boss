@@ -358,13 +358,13 @@ private fun ActiveHomeDashboard(
                     }
                     Column(modifier = Modifier.weight(1.1f)) {
                         Text(
-                            text = "Vehicle & Apps",
+                            text = "Vehicle",
                             fontSize = 11.sp,
                             color = ForestSubtle
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "${user.vehicleType.displayName} • ${user.preferredPlatforms.size} Apps",
+                            text = user.vehicleType.displayName,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
