@@ -1,13 +1,17 @@
 package com.example.ui.screens.main
 
+import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
@@ -17,11 +21,13 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -31,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.MembershipPlan
+import com.example.rules.AccessManager
 import com.example.ui.navigation.BottomTab
 import com.example.ui.screens.areas.AreasScreen
 import com.example.ui.screens.filters.RideFiltersScreen
@@ -59,6 +66,7 @@ fun MainScreen(
     onNavigateToNativeInfo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var selectedTab by remember { mutableStateOf(BottomTab.HOME) }
 
     val user by appViewModel.currentUser.collectAsState()
@@ -76,6 +84,16 @@ fun MainScreen(
     val historyList by historyViewModel.filteredHistory.collectAsState()
     val selectedChip by historyViewModel.selectedChip.collectAsState()
 
+    val currentUser = user
+    val isPremiumAllowed = currentUser?.let { AccessManager.isPremiumAccessAllowed(it) } == true
+
+    // Reset to Home if current screen is locked due to membership expiry or revocation
+    LaunchedEffect(isPremiumAllowed) {
+        if (!isPremiumAllowed && (selectedTab == BottomTab.FILTERS || selectedTab == BottomTab.AREAS || selectedTab == BottomTab.HISTORY)) {
+            selectedTab = BottomTab.HOME
+        }
+    }
+
     Scaffold(
         modifier = modifier
             .fillMaxSize()
@@ -87,6 +105,8 @@ fun MainScreen(
             ) {
                 BottomTab.entries.forEach { tab ->
                     val isSelected = selectedTab == tab
+                    val isLocked = !isPremiumAllowed && (tab == BottomTab.FILTERS || tab == BottomTab.AREAS || tab == BottomTab.HISTORY)
+
                     val (icon, label) = when (tab) {
                         BottomTab.HOME -> Pair(Icons.Default.Home, "Home")
                         BottomTab.FILTERS -> Pair(Icons.Default.Tune, "Filters")
@@ -97,13 +117,39 @@ fun MainScreen(
 
                     NavigationBarItem(
                         selected = isSelected,
-                        onClick = { selectedTab = tab },
+                        onClick = {
+                            if (isLocked) {
+                                Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
+                            } else {
+                                selectedTab = tab
+                            }
+                        },
                         icon = {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = label,
-                                modifier = Modifier.size(24.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = label,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                if (isLocked) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(11.dp)
+                                            .background(CrimsonRed, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Lock,
+                                            contentDescription = "Locked",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(7.dp)
+                                        )
+                                    }
+                                }
+                            }
                         },
                         label = {
                             Text(
@@ -116,8 +162,8 @@ fun MainScreen(
                             selectedIconColor = Color(0xFF00210A),
                             selectedTextColor = PrimaryForest,
                             indicatorColor = ForestSubtle,
-                            unselectedIconColor = Slate500,
-                            unselectedTextColor = Slate600
+                            unselectedIconColor = if (isLocked) Slate400 else Slate500,
+                            unselectedTextColor = if (isLocked) Slate500 else Slate600
                         ),
                         modifier = Modifier.testTag("bottom_nav_${tab.name.lowercase()}")
                     )
@@ -132,7 +178,6 @@ fun MainScreen(
         ) {
             when (selectedTab) {
                 BottomTab.HOME -> {
-                    val context = LocalContext.current
                     HomeScreen(
                         user = user,
                         plans = plans,
@@ -146,8 +191,20 @@ fun MainScreen(
                             appViewModel.openPermissionSettings(context, type)
                         },
                         onNavigateToPlans = onNavigateToMembership,
-                        onNavigateToFilters = { selectedTab = BottomTab.FILTERS },
-                        onNavigateToAreas = { selectedTab = BottomTab.AREAS },
+                        onNavigateToFilters = {
+                            if (isPremiumAllowed) {
+                                selectedTab = BottomTab.FILTERS
+                            } else {
+                                Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onNavigateToAreas = {
+                            if (isPremiumAllowed) {
+                                selectedTab = BottomTab.AREAS
+                            } else {
+                                Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
                         onNavigateToContact = onNavigateToContact,
                         onNavigateToSettings = onNavigateToSettings,
                         onNavigateToNativeInfo = onNavigateToNativeInfo,
@@ -208,3 +265,4 @@ fun MainScreen(
         }
     }
 }
+

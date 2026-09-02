@@ -72,6 +72,7 @@ class LiveRidePipelineTest {
     @Before
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
+        java.io.File(context.filesDir, "datastore").deleteRecursively()
         database = Room.inMemoryDatabaseBuilder(context, RideBossDatabase::class.java)
             .allowMainThreadQueries()
             .build()
@@ -83,8 +84,7 @@ class LiveRidePipelineTest {
         authRepository = AuthRepository(sessionManager, apiService)
         authRepository.setUserForTesting(authorizedUser)
 
-        overlayJob = Job()
-        overlayManager = RideOverlayManager(scope = CoroutineScope(Dispatchers.Unconfined + overlayJob))
+        overlayManager = RideOverlayManager()
         coordinator = RideProcessingCoordinator(
             ruleEngine = RideRuleEngine(),
             offerDetector = RideOfferDetector(),
@@ -99,7 +99,6 @@ class LiveRidePipelineTest {
     @After
     fun tearDown() {
         overlayManager.dismissPopup()
-        overlayJob.cancel()
         database.close()
     }
 

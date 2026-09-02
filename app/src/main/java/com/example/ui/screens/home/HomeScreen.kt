@@ -929,15 +929,15 @@ private fun LimitedHomeDashboard(
 
                 FeatureStatusRow(
                     label = "Ride Filters & Fare Configuration",
-                    isUnlocked = true
+                    isUnlocked = false
                 )
                 FeatureStatusRow(
                     label = "GO TO & NO GO Area Management",
-                    isUnlocked = true
+                    isUnlocked = false
                 )
                 FeatureStatusRow(
-                    label = "Driver Profile & Preferences",
-                    isUnlocked = true
+                    label = "Ride History & Statistics",
+                    isUnlocked = false
                 )
                 FeatureStatusRow(
                     label = "Start Ride Boss (Background Mode)",
@@ -946,6 +946,10 @@ private fun LimitedHomeDashboard(
                 FeatureStatusRow(
                     label = "Automated Ride Actions",
                     isUnlocked = false
+                )
+                FeatureStatusRow(
+                    label = "Driver Profile & Preferences",
+                    isUnlocked = true
                 )
             }
         }

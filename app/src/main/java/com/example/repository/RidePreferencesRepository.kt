@@ -11,8 +11,10 @@ import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
 import com.example.model.FilterMode
 import com.example.model.RideFilterConfig
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "ride_boss_prefs")
 
@@ -102,15 +104,15 @@ class RidePreferencesRepository(private val context: Context) {
         )
     }
 
-    suspend fun setTutorialCompleted(completed: Boolean) {
+    suspend fun setTutorialCompleted(completed: Boolean) = withContext(Dispatchers.IO) {
         context.dataStore.edit { it[Keys.TUTORIAL_COMPLETED] = completed }
     }
 
-    suspend fun setRideBossRunning(running: Boolean) {
+    suspend fun setRideBossRunning(running: Boolean) = withContext(Dispatchers.IO) {
         context.dataStore.edit { it[Keys.RIDE_BOSS_RUNNING] = running }
     }
 
-    suspend fun updateFilterConfig(config: RideFilterConfig) {
+    suspend fun updateFilterConfig(config: RideFilterConfig) = withContext(Dispatchers.IO) {
         context.dataStore.edit { prefs ->
             prefs[Keys.FILTER_MODE] = config.filterMode.name
 

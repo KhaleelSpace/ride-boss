@@ -256,4 +256,74 @@ class LifetimeMembershipAccessGatingTest {
         assertTrue("Active paid user should be able to start Ride Boss", startResult)
         assertTrue(RideBossForegroundService.isRunning)
     }
+
+    @Test
+    fun testNavigationAccessGatingForDifferentMembershipStates() {
+        // 1. Brand new user with no membership
+        val noMembershipUser = UserProfile(
+            userId = "usr_new",
+            displayName = "New Driver",
+            email = "new@example.com",
+            accountStatus = AccountStatus.EXPIRED,
+            membershipStatus = MembershipStatus.NONE,
+            isLifetimeFree = false,
+            isDeviceAuthorized = true,
+            isAuthenticated = true
+        )
+        assertFalse("Brand new user with no membership must have premium access locked", AccessManager.isPremiumAccessAllowed(noMembershipUser))
+
+        // 2. Expired user
+        val expiredUser = UserProfile(
+            userId = "usr_exp",
+            displayName = "Expired Driver",
+            email = "exp@example.com",
+            accountStatus = AccountStatus.EXPIRED,
+            membershipStatus = MembershipStatus.EXPIRED,
+            isLifetimeFree = false,
+            isDeviceAuthorized = true,
+            isAuthenticated = true,
+            expiryDate = System.currentTimeMillis() - 5000
+        )
+        assertFalse("Expired user must have premium access locked", AccessManager.isPremiumAccessAllowed(expiredUser))
+
+        // 3. Payment Pending user
+        val pendingUser = UserProfile(
+            userId = "usr_pending",
+            displayName = "Pending Driver",
+            email = "pending@example.com",
+            accountStatus = AccountStatus.PAYMENT_PENDING,
+            membershipStatus = MembershipStatus.PENDING_VERIFICATION,
+            isLifetimeFree = false,
+            isDeviceAuthorized = true,
+            isAuthenticated = true
+        )
+        assertFalse("Payment pending user must have premium access locked", AccessManager.isPremiumAccessAllowed(pendingUser))
+
+        // 4. Lifetime Free user
+        val freeUser = UserProfile(
+            userId = "usr_free",
+            displayName = "Free Driver",
+            email = "free@example.com",
+            accountStatus = AccountStatus.ACTIVE,
+            membershipStatus = MembershipStatus.ACTIVE,
+            isLifetimeFree = true,
+            isDeviceAuthorized = true,
+            isAuthenticated = true
+        )
+        assertTrue("Free / lifetime user must have premium access unlocked", AccessManager.isPremiumAccessAllowed(freeUser))
+
+        // 5. Active Paid user
+        val paidUser = UserProfile(
+            userId = "usr_paid",
+            displayName = "Paid Driver",
+            email = "paid@example.com",
+            accountStatus = AccountStatus.ACTIVE,
+            membershipStatus = MembershipStatus.ACTIVE,
+            isLifetimeFree = false,
+            isDeviceAuthorized = true,
+            isAuthenticated = true,
+            expiryDate = System.currentTimeMillis() + 86400000
+        )
+        assertTrue("Active paid user must have premium access unlocked", AccessManager.isPremiumAccessAllowed(paidUser))
+    }
 }

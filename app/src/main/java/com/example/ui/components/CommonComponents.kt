@@ -248,8 +248,8 @@ fun StatusBadge(
             Triple(StatusPendingBg, StatusPendingText, "PENDING")
         membershipStatus == MembershipStatus.ACTIVE -> Triple(StatusActiveBg, StatusActiveText, "ACTIVE")
         membershipStatus == MembershipStatus.EXPIRED || accountStatus == AccountStatus.EXPIRED ->
-            Triple(CrimsonRedLight, CrimsonRed, "EXPIRED")
-        else -> Triple(NaturalSageContainer, NaturalTextSecondary, "NO PLAN")
+            Triple(CrimsonRedLight, CrimsonRed, "INACTIVE")
+        else -> Triple(CrimsonRedLight, CrimsonRed, "INACTIVE")
     }
 
     Surface(

@@ -27,6 +27,9 @@ import com.example.service.DefaultScreenshotAuditHook
 import com.example.service.RideHistoryHook
 import com.example.service.RideOverlayManager
 import com.example.service.RideProcessingCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -55,6 +58,7 @@ class Phase4RideProcessingTest {
     @Before
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
+        java.io.File(context.filesDir, "datastore").deleteRecursively()
         database = Room.inMemoryDatabaseBuilder(context, RideBossDatabase::class.java)
             .allowMainThreadQueries()
             .build()
