@@ -65,9 +65,7 @@ class RideAccessibilityService : AccessibilityService() {
         coordinator?.let { return it }
 
         val db = RideBossDatabase.getInstance(applicationContext)
-        val sessionManager = SessionManager(applicationContext)
-        val apiService = NetworkClient.getApiService(sessionManager)
-        val authRepo = AuthRepository(sessionManager, apiService)
+        val authRepo = AuthRepository.getInstance(applicationContext)
         val prefRepo = RidePreferencesRepository(applicationContext)
         val areaRepo = AreaRepository(db.goToDao(), db.noGoDao())
         val historyRepo = RideHistoryRepository(db.rideHistoryDao())
@@ -85,7 +83,12 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     fun isDuplicateOffer(offer: RideRuleInput, now: Long = System.currentTimeMillis()): Boolean {
-        val signature = "${offer.platform.name}|${offer.fareInRupees}|${offer.pickupDistanceKm}|${offer.dropDistanceKm}|${offer.pickupArea}|${offer.dropArea}"
+        val pDist = offer.pickupDistanceKm?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "null"
+        val dDist = offer.dropDistanceKm?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "null"
+        val fare = offer.fareInRupees.toInt()
+        val pArea = offer.pickupArea.lowercase().trim()
+        val dArea = offer.dropArea.lowercase().trim()
+        val signature = "${offer.platform.name}|$fare|$pDist|$dDist|$pArea|$dArea"
         synchronized(cacheLock) {
             val iterator = recentOffersCache.entries.iterator()
             while (iterator.hasNext()) {

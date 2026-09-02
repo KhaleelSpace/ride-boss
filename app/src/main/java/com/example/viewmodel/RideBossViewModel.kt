@@ -52,7 +52,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     val appConfigRepository = AppConfigRepository(apiService)
     val planRepository = PlanRepository(apiService)
-    val authRepository = AuthRepository(sessionManager, apiService)
+    val authRepository = AuthRepository.getInstance(application.applicationContext)
     val preferencesRepository = RidePreferencesRepository(application.applicationContext)
     val areaRepository = AreaRepository(db.goToDao(), db.noGoDao())
     val paymentRepository = PhonePePaymentRepository(db.paymentHistoryDao(), authRepository, sessionManager, apiService)

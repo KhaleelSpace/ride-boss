@@ -54,14 +54,40 @@ class AuthRepository(
     private val apiService: RideBossApi
 ) : AuthService {
 
-    private val _currentUser = MutableStateFlow<UserProfile?>(null)
+    private val _currentUser = MutableStateFlow<UserProfile?>(
+        if (sessionManager.isLoggedIn()) sessionManager.getCachedUserProfile() else null
+    )
     override val currentUser: Flow<UserProfile?> = _currentUser.asStateFlow()
     val currentUserValue: UserProfile? get() = _currentUser.value
 
     private val _authState = MutableStateFlow<AuthState>(
-        if (sessionManager.isLoggedIn()) AuthState.SigningIn else AuthState.LoggedOut
+        if (sessionManager.isLoggedIn()) {
+            val cached = sessionManager.getCachedUserProfile()
+            if (cached != null) AuthState.LoggedIn(cached) else AuthState.SigningIn
+        } else {
+            AuthState.LoggedOut
+        }
     )
     override val authState: Flow<AuthState> = _authState.asStateFlow()
+
+    companion object {
+        @Volatile
+        private var INSTANCE: AuthRepository? = null
+
+        fun getInstance(context: Context): AuthRepository {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: run {
+                    val sm = SessionManager(context.applicationContext)
+                    val api = NetworkClient.getApiService(sm)
+                    AuthRepository(sm, api).also { INSTANCE = it }
+                }
+            }
+        }
+
+        fun setInstanceForTesting(repo: AuthRepository?) {
+            INSTANCE = repo
+        }
+    }
 
     // Web Client ID (Web application Client ID from Google Cloud)
     private val googleWebClientId = "446044668597-0lkoenq0b2c34cl6u3alactchrj5jq37.apps.googleusercontent.com"
@@ -162,6 +188,7 @@ class AuthRepository(
 
                     _currentUser.value = finalProfile
                     _authState.value = AuthState.LoggedIn(finalProfile)
+                    sessionManager.saveCachedUserProfile(finalProfile)
                     Result.success(finalProfile)
                 } else {
                     val errorDto = response.body()?.error ?: parseErrorDto(response.errorBody())
@@ -215,6 +242,7 @@ class AuthRepository(
 
                     _currentUser.value = userProfile
                     _authState.value = AuthState.LoggedIn(userProfile)
+                    sessionManager.saveCachedUserProfile(userProfile)
                     Result.success(userProfile)
                 } else {
                     val errorDto = response.body()?.error ?: parseErrorDto(response.errorBody())
@@ -255,6 +283,7 @@ class AuthRepository(
                     val updated = applyLiveMembership(base, liveMem)
                     _currentUser.value = updated
                     _authState.value = AuthState.LoggedIn(updated)
+                    sessionManager.saveCachedUserProfile(updated)
                     Result.success(updated)
                 } else {
                     val errorDto = memResponse.body()?.error ?: parseErrorDto(memResponse.errorBody())
@@ -329,6 +358,7 @@ class AuthRepository(
         if (_authState.value is AuthState.LoggedIn) {
             _authState.value = AuthState.LoggedIn(user)
         }
+        sessionManager.saveCachedUserProfile(user)
     }
 
     fun updateDriverPreferences(vehicleType: VehicleType, platforms: Set<RidePlatform>) {
@@ -419,6 +449,7 @@ class AuthRepository(
                     val updated = mapProfileDtoToUserProfile(response.body()!!.data!!)
                     _currentUser.value = updated
                     _authState.value = AuthState.LoggedIn(updated)
+                    sessionManager.saveCachedUserProfile(updated)
                     return@withContext Result.success(updated)
                 }
             } catch (e: Exception) {
@@ -440,6 +471,7 @@ class AuthRepository(
         )
         _currentUser.value = updated
         _authState.value = AuthState.LoggedIn(updated)
+        sessionManager.saveCachedUserProfile(updated)
         Result.success(updated)
     }
 

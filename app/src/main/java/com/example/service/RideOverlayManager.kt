@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
  * - Computes ROI / Fare per KM
  */
 class RideOverlayManager(
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main)
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
 ) : RideOverlayService {
     private val _activePopup = MutableStateFlow<RidePopupData?>(null)
     val activePopup: StateFlow<RidePopupData?> = _activePopup.asStateFlow()

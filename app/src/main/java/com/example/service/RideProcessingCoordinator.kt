@@ -49,7 +49,7 @@ class RideProcessingCoordinator(
         overrideUser: UserProfile? = null
     ): RideProcessingResult {
         // 1. Authoritative Access Gate Check
-        val currentUser = overrideUser ?: authRepository.currentUser.first()
+        val currentUser = overrideUser ?: authRepository.currentUserValue ?: authRepository.currentUser.first()
         val isAllowed = currentUser != null && AccessManager.isPremiumAccessAllowed(currentUser)
         val denialReason = if (!isAllowed) {
             if (currentUser == null) "Sign in with Google to evaluate ride offers."
@@ -63,7 +63,7 @@ class RideProcessingCoordinator(
                 appliedRule = "ACCESS_GATE_LOCKED_RULE",
                 processingTimeMs = 0L
             )
-            val historyEntity = historyHook.recordEvaluatedRide(offer, lockedResult)
+            val historyEntity = historyHook.recordEvaluatedRide(offer, lockedResult, actionExecuted = false)
             return RideProcessingResult(
                 offer = offer,
                 ruleResult = lockedResult,
@@ -86,10 +86,7 @@ class RideProcessingCoordinator(
             goToGroups = goToGroups
         )
 
-        // 4. Save to Local Room Database with Audit Metadata
-        val historyEntity = historyHook.recordEvaluatedRide(offer, ruleResult)
-
-        // 5. Trigger Overlay Popup & Safe Action Hook
+        // 4. Trigger Overlay Popup & Safe Action Hook
         var actionSuccess = false
         if (ruleResult.decision == RuleDecision.ACCEPT) {
             overlayManager.showOfferPopup(offer, ruleResult, autoDismissSeconds = 60)
@@ -99,6 +96,9 @@ class RideProcessingCoordinator(
             val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
             actionSuccess = adapter?.performReject(offer.bookingId ?: "") ?: false
         }
+
+        // 5. Save to Local Room Database with Audit Metadata
+        val historyEntity = historyHook.recordEvaluatedRide(offer, ruleResult, actionExecuted = actionSuccess)
 
         return RideProcessingResult(
             offer = offer,

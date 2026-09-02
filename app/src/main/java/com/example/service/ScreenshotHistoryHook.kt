@@ -43,7 +43,8 @@ class RideHistoryHook(
     suspend fun recordEvaluatedRide(
         input: RideRuleInput,
         result: RideRuleResult,
-        customScreenshotRef: String? = null
+        customScreenshotRef: String? = null,
+        actionExecuted: Boolean = false
     ): RideHistoryEntity {
         val now = Date(input.detectedTimestamp)
         val dateStr = dateFormat.format(now)
@@ -57,6 +58,8 @@ class RideHistoryHook(
             )
         } else null
 
+        val decisionLabel = result.decision.name
+
         val entity = RideHistoryEntity(
             id = historyId,
             platform = input.platform.displayName,
@@ -67,7 +70,7 @@ class RideHistoryHook(
             pickupArea = input.pickupArea,
             dropDistance = input.dropDistanceKm ?: 0f,
             dropArea = input.dropArea,
-            decision = result.decision.name,
+            decision = decisionLabel,
             decisionReason = result.reason,
             processingTimeMs = result.processingTimeMs,
             screenshotRef = screenshotRef,

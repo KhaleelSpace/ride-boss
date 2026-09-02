@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
@@ -34,8 +35,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -43,7 +44,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.DistanceFilterConfig
@@ -74,7 +75,6 @@ import com.example.ui.theme.Slate500
 import com.example.ui.theme.Slate600
 import com.example.ui.theme.Slate700
 import java.util.Locale
-import kotlin.math.roundToInt
 
 @Composable
 fun RideFiltersScreen(
@@ -86,12 +86,28 @@ fun RideFiltersScreen(
 
     // Local mutable state for editing before Apply
     var filterMode by remember(config) { mutableStateOf(config.filterMode) }
-    var minFare by remember(config) { mutableFloatStateOf(config.fareFilterConfig.minFareRupees ?: 70f) }
-    var maxFare by remember(config) { mutableFloatStateOf(config.fareFilterConfig.maxFareRupees ?: 999f) }
-    var isMaxFareEnabled by remember(config) { mutableStateOf(config.fareFilterConfig.maxFareRupees != null) }
+    
+    var minFareText by remember(config) {
+        mutableStateOf(config.fareFilterConfig.minFareRupees?.let {
+            if (it % 1f == 0f) it.toInt().toString() else it.toString()
+        } ?: "")
+    }
+    var maxFareText by remember(config) {
+        mutableStateOf(config.fareFilterConfig.maxFareRupees?.let {
+            if (it % 1f == 0f) it.toInt().toString() else it.toString()
+        } ?: "")
+    }
 
-    var maxPickupKm by remember(config) { mutableFloatStateOf(config.distanceFilterConfig.maxPickupDistanceKm ?: 3.0f) }
-    var maxDropKm by remember(config) { mutableFloatStateOf(config.distanceFilterConfig.maxDropDistanceKm ?: 15.0f) }
+    var maxPickupKmText by remember(config) {
+        mutableStateOf(config.distanceFilterConfig.maxPickupDistanceKm?.let {
+            if (it % 1f == 0f) it.toInt().toString() else it.toString()
+        } ?: "")
+    }
+    var maxDropKmText by remember(config) {
+        mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.let {
+            if (it % 1f == 0f) it.toInt().toString() else it.toString()
+        } ?: "")
+    }
 
     var isFastestMode by remember(config) { mutableStateOf(config.isFastestModeEnabled) }
     var isAutoRejectBadOrders by remember(config) { mutableStateOf(config.isAutoRejectBadOrdersEnabled) }
@@ -361,95 +377,66 @@ fun RideFiltersScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Minimum Fare
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Minimum Fare",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = NaturalTextPrimary
-                            )
-                            Text(
-                                text = "₹${minFare.roundToInt()}",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = PrimaryForest
-                            )
-                        }
-
-                        Slider(
-                            value = minFare,
-                            onValueChange = { newMin ->
-                                minFare = (newMin / 5f).roundToInt() * 5f
-                                if (isMaxFareEnabled && maxFare < minFare) {
-                                    maxFare = minFare + 50f
-                                }
-                            },
-                            valueRange = 30f..1000f,
-                            steps = 193,
-                            colors = SliderDefaults.colors(
-                                thumbColor = PrimaryForest,
-                                activeTrackColor = PrimaryForest
+                        // Minimum Fare Field
+                        OutlinedTextField(
+                            value = minFareText,
+                            onValueChange = { minFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Minimum Fare (₹)") },
+                            placeholder = { Text("e.g. 70 (Blank = disabled)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryForest,
+                                focusedLabelColor = PrimaryForest,
+                                cursorColor = PrimaryForest
                             ),
-                            modifier = Modifier.testTag("slider_min_fare")
+                            modifier = Modifier.fillMaxWidth().testTag("input_min_fare")
                         )
 
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Divider(color = Slate200, thickness = 1.dp)
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(6.dp))
 
-                        // Maximum Fare (Optional)
+                        // Quick fare preset chips
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Column {
-                                Text(
-                                    text = "Maximum Fare Limit",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = NaturalTextPrimary
-                                )
-                                Text(
-                                    text = if (isMaxFareEnabled) "₹${maxFare.roundToInt()}" else "No maximum limit (any high fare allowed)",
-                                    fontSize = 12.sp,
-                                    color = if (isMaxFareEnabled) PrimaryForestDark else Slate500,
-                                    fontWeight = if (isMaxFareEnabled) FontWeight.Bold else FontWeight.Normal
+                            listOf("50", "70", "100", "150", "200").forEach { preset ->
+                                FilterChip(
+                                    selected = (minFareText == preset),
+                                    onClick = { minFareText = preset },
+                                    label = { Text("₹$preset", fontSize = 11.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = PrimaryForest,
+                                        selectedLabelColor = Color.White
+                                    )
                                 )
                             }
-                            Switch(
-                                checked = isMaxFareEnabled,
-                                onCheckedChange = { isMaxFareEnabled = it },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = PrimaryForest
-                                ),
-                                modifier = Modifier.testTag("toggle_max_fare")
-                            )
                         }
 
-                        if (isMaxFareEnabled) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Slider(
-                                value = maxFare,
-                                onValueChange = { newMax ->
-                                    val stepped = (newMax / 25f).roundToInt() * 25f
-                                    maxFare = stepped.coerceAtLeast(minFare + 25f)
-                                },
-                                valueRange = 100f..3000f,
-                                steps = 115,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = PrimaryForestDark,
-                                    activeTrackColor = PrimaryForestDark
-                                ),
-                                modifier = Modifier.testTag("slider_max_fare")
-                            )
-                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Maximum Fare Field
+                        OutlinedTextField(
+                            value = maxFareText,
+                            onValueChange = { maxFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Maximum Fare (₹)") },
+                            placeholder = { Text("e.g. 500 (Blank = no max limit)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryForest,
+                                focusedLabelColor = PrimaryForest,
+                                cursorColor = PrimaryForest
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag("input_max_fare")
+                        )
+
+                        Text(
+                            text = if (maxFareText.isBlank()) "No maximum fare limit configured" else "Max limit set to ₹$maxFareText",
+                            fontSize = 11.sp,
+                            color = Slate500,
+                            modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                        )
                     }
                 }
             }
@@ -484,58 +471,34 @@ fun RideFiltersScreen(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Maximum Pickup km only (with decimal precision)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = "Maximum Pickup Distance",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = NaturalTextPrimary
-                                )
-                                Text(
-                                    text = "Accept rides within this pickup radius",
-                                    fontSize = 11.sp,
-                                    color = Slate500
-                                )
-                            }
-                            Text(
-                                text = "${String.format(Locale.US, "%.1f", maxPickupKm)} km",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = PrimaryForest
-                            )
-                        }
-
-                        Slider(
-                            value = maxPickupKm,
-                            onValueChange = { raw ->
-                                // Step by 0.1 km (allows 0.3, 0.5, 0.7, 3.5, etc.)
-                                maxPickupKm = ((raw * 10f).roundToInt() / 10f).coerceIn(0.2f, 15.0f)
-                            },
-                            valueRange = 0.2f..15.0f,
-                            steps = 147,
-                            colors = SliderDefaults.colors(
-                                thumbColor = PrimaryForest,
-                                activeTrackColor = PrimaryForest
+                        // Maximum Pickup Distance
+                        OutlinedTextField(
+                            value = maxPickupKmText,
+                            onValueChange = { maxPickupKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Maximum Pickup Distance (km)") },
+                            placeholder = { Text("e.g. 2.5 (Blank = disabled)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryForest,
+                                focusedLabelColor = PrimaryForest,
+                                cursorColor = PrimaryForest
                             ),
-                            modifier = Modifier.testTag("slider_max_pickup")
+                            modifier = Modifier.fillMaxWidth().testTag("input_max_pickup")
                         )
+
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         // Decimal quick-pick chips for pickup
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            listOf(0.5f, 1.0f, 2.0f, 3.0f, 5.0f).forEach { preset ->
+                            listOf("0.3", "0.5", "0.7", "1.2", "2.5", "3.5", "5.5").forEach { preset ->
                                 FilterChip(
-                                    selected = (maxPickupKm == preset),
-                                    onClick = { maxPickupKm = preset },
-                                    label = { Text("${preset}km", fontSize = 11.sp) },
+                                    selected = (maxPickupKmText == preset),
+                                    onClick = { maxPickupKmText = preset },
+                                    label = { Text("${preset}k", fontSize = 11.sp) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = PrimaryForest,
                                         selectedLabelColor = Color.White
@@ -544,62 +507,36 @@ fun RideFiltersScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Divider(color = Slate200, thickness = 1.dp)
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                        // Maximum Drop km only (with decimal precision)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = "Maximum Drop Distance",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = NaturalTextPrimary
-                                )
-                                Text(
-                                    text = "Accept rides up to this trip length",
-                                    fontSize = 11.sp,
-                                    color = Slate500
-                                )
-                            }
-                            Text(
-                                text = "${String.format(Locale.US, "%.1f", maxDropKm)} km",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = PrimaryForestDark
-                            )
-                        }
-
-                        Slider(
-                            value = maxDropKm,
-                            onValueChange = { raw ->
-                                // Step by 0.5 km (e.g. 3.5, 5.5, 10.0, etc.)
-                                maxDropKm = ((raw * 2f).roundToInt() / 2f).coerceIn(1.0f, 50.0f)
-                            },
-                            valueRange = 1.0f..50.0f,
-                            steps = 97,
-                            colors = SliderDefaults.colors(
-                                thumbColor = PrimaryForestDark,
-                                activeTrackColor = PrimaryForestDark
+                        // Maximum Drop Distance
+                        OutlinedTextField(
+                            value = maxDropKmText,
+                            onValueChange = { maxDropKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Maximum Drop Distance (km)") },
+                            placeholder = { Text("e.g. 15.0 (Blank = disabled)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryForest,
+                                focusedLabelColor = PrimaryForest,
+                                cursorColor = PrimaryForest
                             ),
-                            modifier = Modifier.testTag("slider_max_drop")
+                            modifier = Modifier.fillMaxWidth().testTag("input_max_drop")
                         )
+
+                        Spacer(modifier = Modifier.height(6.dp))
 
                         // Decimal quick-pick chips for drop
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            listOf(5.0f, 10.0f, 15.0f, 25.0f, 35.0f).forEach { preset ->
+                            listOf("5.0", "10.0", "15.0", "20.0", "30.0", "40.0").forEach { preset ->
                                 FilterChip(
-                                    selected = (maxDropKm == preset),
-                                    onClick = { maxDropKm = preset },
-                                    label = { Text("${preset.toInt()}km", fontSize = 11.sp) },
+                                    selected = (maxDropKmText == preset),
+                                    onClick = { maxDropKmText = preset },
+                                    label = { Text("${preset.replace(".0", "")}k", fontSize = 11.sp) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = PrimaryForestDark,
                                         selectedLabelColor = Color.White
@@ -656,15 +593,20 @@ fun RideFiltersScreen(
         // 7. APPLY CHANGES BUTTON
         Button(
             onClick = {
+                val parsedMinFare = minFareText.trim().toFloatOrNull()
+                val parsedMaxFare = maxFareText.trim().toFloatOrNull()
+                val parsedMaxPickup = maxPickupKmText.trim().toFloatOrNull()
+                val parsedMaxDrop = maxDropKmText.trim().toFloatOrNull()
+
                 val updatedConfig = RideFilterConfig(
                     filterMode = filterMode,
                     fareFilterConfig = FareFilterConfig(
-                        minFareRupees = minFare,
-                        maxFareRupees = if (isMaxFareEnabled) maxFare else null
+                        minFareRupees = parsedMinFare,
+                        maxFareRupees = parsedMaxFare
                     ),
                     distanceFilterConfig = DistanceFilterConfig(
-                        maxPickupDistanceKm = maxPickupKm,
-                        maxDropDistanceKm = maxDropKm
+                        maxPickupDistanceKm = parsedMaxPickup,
+                        maxDropDistanceKm = parsedMaxDrop
                     ),
                     isFastestModeEnabled = isFastestMode,
                     isAutoRejectBadOrdersEnabled = isAutoRejectBadOrders,

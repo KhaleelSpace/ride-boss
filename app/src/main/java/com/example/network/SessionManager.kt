@@ -28,6 +28,23 @@ class SessionManager(context: Context) {
         private const val KEY_INSTALLATION_UUID = "key_installation_uuid"
         private const val KEY_USER_EMAIL = "key_user_email"
         private const val KEY_USER_ID = "key_user_id"
+
+        private const val KEY_CACHED_USER_ID = "cached_user_id"
+        private const val KEY_CACHED_DISPLAY_NAME = "cached_display_name"
+        private const val KEY_CACHED_EMAIL = "cached_email"
+        private const val KEY_CACHED_PHOTO_URL = "cached_photo_url"
+        private const val KEY_CACHED_MOBILE = "cached_mobile"
+        private const val KEY_CACHED_VEHICLE_TYPE = "cached_vehicle_type"
+        private const val KEY_CACHED_STATE = "cached_state"
+        private const val KEY_CACHED_ACCOUNT_STATUS = "cached_account_status"
+        private const val KEY_CACHED_MEMBERSHIP_STATUS = "cached_membership_status"
+        private const val KEY_CACHED_IS_LIFETIME = "cached_is_lifetime"
+        private const val KEY_CACHED_PLAN_ID = "cached_plan_id"
+        private const val KEY_CACHED_PLAN_NAME = "cached_plan_name"
+        private const val KEY_CACHED_ACTIVATION_DATE = "cached_activation_date"
+        private const val KEY_CACHED_EXPIRY_DATE = "cached_expiry_date"
+        private const val KEY_CACHED_DEVICE_ID = "cached_device_id"
+        private const val KEY_CACHED_DEVICE_AUTHORIZED = "cached_device_authorized"
     }
 
     /**
@@ -100,12 +117,103 @@ class SessionManager(context: Context) {
         _refreshTokenFlow.value = refreshToken
     }
 
+    fun saveCachedUserProfile(user: com.example.model.UserProfile) {
+        prefs.edit()
+            .putString(KEY_CACHED_USER_ID, user.userId)
+            .putString(KEY_CACHED_DISPLAY_NAME, user.displayName)
+            .putString(KEY_CACHED_EMAIL, user.email)
+            .putString(KEY_CACHED_PHOTO_URL, user.photoUrl)
+            .putString(KEY_CACHED_MOBILE, user.mobileNumber)
+            .putString(KEY_CACHED_VEHICLE_TYPE, user.vehicleType.name)
+            .putString(KEY_CACHED_STATE, user.state)
+            .putString(KEY_CACHED_ACCOUNT_STATUS, user.accountStatus.name)
+            .putString(KEY_CACHED_MEMBERSHIP_STATUS, user.membershipStatus.name)
+            .putBoolean(KEY_CACHED_IS_LIFETIME, user.isLifetimeFree)
+            .putString(KEY_CACHED_PLAN_ID, user.currentPlanId)
+            .putString(KEY_CACHED_PLAN_NAME, user.currentPlanName)
+            .putLong(KEY_CACHED_ACTIVATION_DATE, user.activationDate ?: 0L)
+            .putLong(KEY_CACHED_EXPIRY_DATE, user.expiryDate ?: 0L)
+            .putString(KEY_CACHED_DEVICE_ID, user.deviceId)
+            .putBoolean(KEY_CACHED_DEVICE_AUTHORIZED, user.isDeviceAuthorized)
+            .apply()
+    }
+
+    fun getCachedUserProfile(): com.example.model.UserProfile? {
+        val userId = prefs.getString(KEY_CACHED_USER_ID, null) ?: getUserId() ?: return null
+        val email = prefs.getString(KEY_CACHED_EMAIL, null) ?: getUserEmail() ?: return null
+        val displayName = prefs.getString(KEY_CACHED_DISPLAY_NAME, null) ?: email.substringBefore("@")
+        val photoUrl = prefs.getString(KEY_CACHED_PHOTO_URL, null)
+        val mobile = prefs.getString(KEY_CACHED_MOBILE, null)
+        val vehicleTypeName = prefs.getString(KEY_CACHED_VEHICLE_TYPE, com.example.model.VehicleType.AUTO_RICKSHAW.name)
+        val vehicleType = try {
+            com.example.model.VehicleType.valueOf(vehicleTypeName ?: "AUTO_RICKSHAW")
+        } catch (_: Exception) {
+            com.example.model.VehicleType.AUTO_RICKSHAW
+        }
+        val state = prefs.getString(KEY_CACHED_STATE, null)
+        val accStatusName = prefs.getString(KEY_CACHED_ACCOUNT_STATUS, com.example.model.AccountStatus.ACTIVE.name)
+        val accStatus = try {
+            com.example.model.AccountStatus.valueOf(accStatusName ?: "ACTIVE")
+        } catch (_: Exception) {
+            com.example.model.AccountStatus.ACTIVE
+        }
+        val memStatusName = prefs.getString(KEY_CACHED_MEMBERSHIP_STATUS, com.example.model.MembershipStatus.ACTIVE.name)
+        val memStatus = try {
+            com.example.model.MembershipStatus.valueOf(memStatusName ?: "ACTIVE")
+        } catch (_: Exception) {
+            com.example.model.MembershipStatus.ACTIVE
+        }
+        val isLifetime = prefs.getBoolean(KEY_CACHED_IS_LIFETIME, false)
+        val planId = prefs.getString(KEY_CACHED_PLAN_ID, null)
+        val planName = prefs.getString(KEY_CACHED_PLAN_NAME, null)
+        val actDate = prefs.getLong(KEY_CACHED_ACTIVATION_DATE, 0L).let { if (it > 0L) it else null }
+        val expDate = prefs.getLong(KEY_CACHED_EXPIRY_DATE, 0L).let { if (it > 0L) it else null }
+        val deviceId = prefs.getString(KEY_CACHED_DEVICE_ID, null) ?: getInstallationUuid()
+        val isDeviceAuthorized = prefs.getBoolean(KEY_CACHED_DEVICE_AUTHORIZED, true)
+
+        return com.example.model.UserProfile(
+            userId = userId,
+            displayName = displayName,
+            email = email,
+            photoUrl = photoUrl,
+            mobileNumber = mobile,
+            vehicleType = vehicleType,
+            state = state,
+            accountStatus = accStatus,
+            membershipStatus = memStatus,
+            isLifetimeFree = isLifetime,
+            currentPlanId = planId,
+            currentPlanName = planName,
+            activationDate = actDate,
+            expiryDate = expDate,
+            deviceId = deviceId,
+            isDeviceAuthorized = isDeviceAuthorized,
+            isAuthenticated = true
+        )
+    }
+
     fun clearSession() {
         prefs.edit()
             .remove(KEY_ACCESS_TOKEN)
             .remove(KEY_REFRESH_TOKEN)
             .remove(KEY_USER_ID)
             .remove(KEY_USER_EMAIL)
+            .remove(KEY_CACHED_USER_ID)
+            .remove(KEY_CACHED_DISPLAY_NAME)
+            .remove(KEY_CACHED_EMAIL)
+            .remove(KEY_CACHED_PHOTO_URL)
+            .remove(KEY_CACHED_MOBILE)
+            .remove(KEY_CACHED_VEHICLE_TYPE)
+            .remove(KEY_CACHED_STATE)
+            .remove(KEY_CACHED_ACCOUNT_STATUS)
+            .remove(KEY_CACHED_MEMBERSHIP_STATUS)
+            .remove(KEY_CACHED_IS_LIFETIME)
+            .remove(KEY_CACHED_PLAN_ID)
+            .remove(KEY_CACHED_PLAN_NAME)
+            .remove(KEY_CACHED_ACTIVATION_DATE)
+            .remove(KEY_CACHED_EXPIRY_DATE)
+            .remove(KEY_CACHED_DEVICE_ID)
+            .remove(KEY_CACHED_DEVICE_AUTHORIZED)
             .apply()
 
         _accessTokenFlow.value = null

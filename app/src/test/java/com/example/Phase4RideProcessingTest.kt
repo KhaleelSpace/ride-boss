@@ -278,5 +278,6 @@ class Phase4RideProcessingTest {
         assertEquals(RuleDecision.ACCEPT, activeOutcome.ruleResult.decision)
         assertTrue(overlayManager.isOverlayShowing)
         assertEquals("Indiranagar", overlayManager.activePopup.value?.pickupArea)
+        overlayManager.dismissPopup()
     }
 }

@@ -22,9 +22,8 @@ abstract class BasePlatformAdapter : PlatformAdapter {
 
     protected fun extractFare(text: String): Float? {
         val patterns = listOf(
-            Regex("""(?:₹|Rs\.?|INR)\s*([0-9]+(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE),
-            Regex("""([0-9]+(?:\.[0-9]{1,2})?)\s*(?:₹|Rs\.?|INR)""", RegexOption.IGNORE_CASE),
-            Regex("""\b([0-9]{2,5}(?:\.[0-9]{1,2})?)\b""")
+            Regex("""(?:₹|Rs\.?|INR)\s*([0-9]{1,5}(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE),
+            Regex("""([0-9]{1,5}(?:\.[0-9]{1,2})?)\s*(?:₹|Rs\.?|INR)""", RegexOption.IGNORE_CASE)
         )
         for (pat in patterns) {
             val match = pat.find(text)
@@ -39,21 +38,31 @@ abstract class BasePlatformAdapter : PlatformAdapter {
     }
 
     protected fun extractDistances(text: String): Pair<Float?, Float?> {
-        val distPattern = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)""", RegexOption.IGNORE_CASE)
-        val matches = distPattern.findAll(text).mapNotNull { it.groupValues[1].toFloatOrNull() }.toList()
+        val pickupRegex = Regex("""(?:pickup|pick\s*up|away|to\s*pickup)[\s:]*([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)?""", RegexOption.IGNORE_CASE)
+        val dropRegex = Regex("""(?:drop|trip|distance|destination|to\s*drop)[\s:]*([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)?""", RegexOption.IGNORE_CASE)
 
-        var pickupKm: Float? = null
-        var dropKm: Float? = null
+        var pickupKm: Float? = pickupRegex.find(text)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+        var dropKm: Float? = dropRegex.find(text)?.groupValues?.getOrNull(1)?.toFloatOrNull()
 
-        if (matches.size >= 2) {
-            pickupKm = matches[0]
-            dropKm = matches[1]
-        } else if (matches.size == 1) {
-            val lower = text.lowercase()
-            if (lower.contains("away") || lower.contains("pickup") || lower.contains("pick up")) {
-                pickupKm = matches[0]
-            } else {
-                dropKm = matches[0]
+        if (pickupKm == null || dropKm == null) {
+            val generalDistRegex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)\b""", RegexOption.IGNORE_CASE)
+            val matches = generalDistRegex.findAll(text).mapNotNull { it.groupValues[1].toFloatOrNull() }.toList()
+            if (pickupKm == null && dropKm == null) {
+                if (matches.size >= 2) {
+                    pickupKm = matches[0]
+                    dropKm = matches[1]
+                } else if (matches.size == 1) {
+                    val lower = text.lowercase()
+                    if (lower.contains("away") || lower.contains("pickup") || lower.contains("pick up")) {
+                        pickupKm = matches[0]
+                    } else if (lower.contains("drop") || lower.contains("trip") || lower.contains("destination")) {
+                        dropKm = matches[0]
+                    }
+                }
+            } else if (pickupKm == null && matches.isNotEmpty()) {
+                pickupKm = matches.firstOrNull { it != dropKm }
+            } else if (dropKm == null && matches.isNotEmpty()) {
+                dropKm = matches.firstOrNull { it != pickupKm }
             }
         }
 
@@ -62,8 +71,9 @@ abstract class BasePlatformAdapter : PlatformAdapter {
 
     protected fun extractLocations(texts: List<String>): Pair<String, String> {
         val nonLocationKeywords = listOf(
-            "uber", "driver", "rapido", "captain", "ola", "partner",
-            "accept", "decline", "reject", "skip", "ignore", "incoming", "offer"
+            "uber", "driver", "rapido", "captain", "ola", "partner", "rider",
+            "accept", "decline", "reject", "skip", "ignore", "incoming", "offer", "request",
+            "auto", "bike", "cab", "cash", "online", "offline", "earnings", "trip", "pickup", "drop"
         )
         val candidates = texts.filter { candidate ->
             val lower = candidate.lowercase().trim()
@@ -71,13 +81,14 @@ abstract class BasePlatformAdapter : PlatformAdapter {
             !candidate.contains("₹") &&
             !candidate.contains("rs.", ignoreCase = true) &&
             !candidate.contains("inr", ignoreCase = true) &&
-            !candidate.contains("km", ignoreCase = true) &&
+            !Regex("""^(?:trip\s*)?[0-9]+(?:\.[0-9]+)?\s*(?:km|kms|kilometers|m|mins?|sec)?(?:\s*away)?$""", RegexOption.IGNORE_CASE).matches(lower) &&
+            !Regex("""^[0-9\s:.,|/#+-]+$""").matches(candidate) &&
             nonLocationKeywords.none { lower == it || lower == "$it driver" || lower == "$it partner" || lower == "$it captain" } &&
             candidate.length > 2
         }
 
-        val pickup = candidates.getOrNull(0) ?: "Current Location"
-        val drop = candidates.getOrNull(1) ?: (candidates.getOrNull(0) ?: "Destination")
+        val pickup = candidates.getOrNull(0) ?: "Pickup Location"
+        val drop = candidates.getOrNull(1) ?: (if (candidates.size == 1) "Destination" else "Drop Location")
         return Pair(pickup, drop)
     }
 }
@@ -123,10 +134,97 @@ class RapidoAdapter(
     }
 
     override fun parseNodeTexts(texts: List<String>): RideRuleInput? {
-        val combined = texts.joinToString(" ")
-        val fare = extractFare(combined) ?: return null
-        val (pickupDist, dropDist) = extractDistances(combined)
-        val (pickupArea, dropArea) = extractLocations(texts)
+        val cleanTexts = texts.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanTexts.isEmpty()) return null
+
+        var fare: Float? = null
+        for (node in cleanTexts) {
+            val f = extractFare(node)
+            if (f != null) {
+                fare = f
+                break
+            }
+        }
+        if (fare == null) {
+            val combined = cleanTexts.joinToString(" | ")
+            fare = extractFare(combined)
+        }
+        if (fare == null || fare <= 0f) {
+            return null
+        }
+
+        var pickupDist: Float? = null
+        var dropDist: Float? = null
+
+        val pickupRegex = Regex("""(?:pickup|pick\s*up|away|to\s*pickup)[\s:]*([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)?""", RegexOption.IGNORE_CASE)
+        val pickupSuffixRegex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)\s*(?:away|pickup|to\s*pickup)""", RegexOption.IGNORE_CASE)
+        val dropRegex = Regex("""(?:drop|trip|distance|destination|to\s*drop)[\s:]*([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)?""", RegexOption.IGNORE_CASE)
+        val dropSuffixRegex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)\s*(?:drop|trip|to\s*drop)""", RegexOption.IGNORE_CASE)
+
+        for (node in cleanTexts) {
+            if (pickupDist == null) {
+                val pMatch = pickupRegex.find(node) ?: pickupSuffixRegex.find(node)
+                if (pMatch != null) {
+                    pickupDist = pMatch.groupValues[1].toFloatOrNull()
+                }
+            }
+            if (dropDist == null) {
+                val dMatch = dropRegex.find(node) ?: dropSuffixRegex.find(node)
+                if (dMatch != null) {
+                    dropDist = dMatch.groupValues[1].toFloatOrNull()
+                }
+            }
+        }
+
+        val combined = cleanTexts.joinToString(" | ")
+        if (pickupDist == null) {
+            val pMatch = pickupRegex.find(combined) ?: pickupSuffixRegex.find(combined)
+            if (pMatch != null) {
+                pickupDist = pMatch.groupValues[1].toFloatOrNull()
+            }
+        }
+        if (dropDist == null) {
+            val dMatch = dropRegex.find(combined) ?: dropSuffixRegex.find(combined)
+            if (dMatch != null) {
+                dropDist = dMatch.groupValues[1].toFloatOrNull()
+            }
+        }
+
+        if (pickupDist == null || dropDist == null) {
+            val generalDistRegex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)\b""", RegexOption.IGNORE_CASE)
+            val foundDistances = mutableListOf<Float>()
+            for (node in cleanTexts) {
+                generalDistRegex.findAll(node).forEach { m ->
+                    m.groupValues[1].toFloatOrNull()?.let { foundDistances.add(it) }
+                }
+            }
+            if (foundDistances.isEmpty()) {
+                generalDistRegex.findAll(combined).forEach { m ->
+                    m.groupValues[1].toFloatOrNull()?.let { foundDistances.add(it) }
+                }
+            }
+
+            if (pickupDist == null && dropDist == null) {
+                if (foundDistances.size >= 2) {
+                    pickupDist = foundDistances[0]
+                    dropDist = foundDistances[1]
+                } else if (foundDistances.size == 1) {
+                    val lowerCombined = combined.lowercase()
+                    if (lowerCombined.contains("drop") || lowerCombined.contains("trip")) {
+                        dropDist = foundDistances[0]
+                    } else if (lowerCombined.contains("pickup") || lowerCombined.contains("away")) {
+                        pickupDist = foundDistances[0]
+                    }
+                }
+            } else if (pickupDist == null && foundDistances.isNotEmpty()) {
+                pickupDist = foundDistances.firstOrNull { it != dropDist }
+            } else if (dropDist == null && foundDistances.isNotEmpty()) {
+                dropDist = foundDistances.firstOrNull { it != pickupDist }
+            }
+        }
+
+        val (pickupArea, dropArea) = extractLocations(cleanTexts)
+        val bookingId = "RP_${(fare.toInt() * 31 + (pickupDist ?: 0f).hashCode() * 17 + (dropDist ?: 0f).hashCode()) and 0x7FFFFFFF}"
 
         return RideRuleInput(
             platform = platform,
@@ -135,7 +233,7 @@ class RapidoAdapter(
             pickupArea = pickupArea,
             dropDistanceKm = dropDist,
             dropArea = dropArea,
-            bookingId = "RP_${System.currentTimeMillis() % 100000}"
+            bookingId = bookingId
         )
     }
 
