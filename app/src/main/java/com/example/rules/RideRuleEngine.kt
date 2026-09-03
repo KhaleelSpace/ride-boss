@@ -36,14 +36,51 @@ class RideRuleEngine {
             )
         }
 
-        // 2. PRIORITY 1: NO GO / Danger Areas Check
+        // 2. FASTEST MODE (Pickup-distance-only fastest acceptance)
+        // Fastest Mode ON = Pickup-distance-only fastest acceptance.
+        // Ignores Fare, Drop distance, normal Filter Mode, GO TO destination filtering.
+        // Does not use GO TO/NO GO/Fare/Drop rules.
+        // Must check: Pickup distance <= Fastest Mode Maximum Pickup.
+        // Missing/Unknown Pickup distance: do NOT auto-accept; never invent a distance.
+        if (filterConfig.isFastestModeEnabled) {
+            val fastestMaxPickup = filterConfig.distanceFilterConfig.maxPickupDistanceKm
+
+            if (input.pickupDistanceKm == null) {
+                val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
+                return RideRuleResult(
+                    decision = decision,
+                    reason = "Fastest Mode: Pickup distance unknown/missing; auto-accept prevented",
+                    appliedRule = "FASTEST_MODE_UNKNOWN_PICKUP_RULE",
+                    processingTimeMs = System.currentTimeMillis() - startTime
+                )
+            }
+
+            if (fastestMaxPickup != null && input.pickupDistanceKm > fastestMaxPickup) {
+                val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
+                return RideRuleResult(
+                    decision = decision,
+                    reason = "Fastest Mode: Pickup ${input.pickupDistanceKm} km > Max $fastestMaxPickup km",
+                    appliedRule = "FASTEST_MODE_MAX_PICKUP_RULE",
+                    processingTimeMs = System.currentTimeMillis() - startTime
+                )
+            }
+
+            return RideRuleResult(
+                decision = RuleDecision.ACCEPT,
+                reason = "Fastest Mode: Pickup ${input.pickupDistanceKm} km <= Max ${fastestMaxPickup ?: "unlimited"} km",
+                appliedRule = "FASTEST_MODE_RULE",
+                processingTimeMs = System.currentTimeMillis() - startTime
+            )
+        }
+
+        // 3. PRIORITY 1: NO GO Areas Check
+        // When a NO GO area is enabled:
+        // any order whose Pickup or Drop matches that enabled NO GO area must NEVER be accepted.
+        // NO GO has higher priority than GO TO.
+        // If an order matches both: NO GO wins -> do not Accept.
         val matchedNoGo = findMatchedNoGoArea(input.pickupArea, input.dropArea, noGoAreas)
         if (matchedNoGo != null) {
-            val decision = when (matchedNoGo.preferredAction) {
-                AreaAction.REJECT -> if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
-                AreaAction.SKIP -> RuleDecision.SKIP
-                AreaAction.IGNORE -> RuleDecision.IGNORE
-            }
+            val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
             return RideRuleResult(
                 decision = decision,
                 reason = "Matched Danger / NO GO Area: '${matchedNoGo.name}'",
@@ -53,21 +90,50 @@ class RideRuleEngine {
             )
         }
 
-        // 3. FASTEST MODE
-        // When Fastest Mode is ON:
-        // - ignores Fare/Distance/Both conditions
-        // - does not wait for drop-location parsing
-        // - first valid supported offer becomes eligible for ACCEPT
-        if (filterConfig.isFastestModeEnabled) {
-            return RideRuleResult(
-                decision = RuleDecision.ACCEPT,
-                reason = "Fastest Mode active: accepted first valid offer on ${input.platform.displayName}",
-                appliedRule = "FASTEST_MODE_RULE",
-                processingTimeMs = System.currentTimeMillis() - startTime
-            )
+        // 4. PRIORITY 2: GO TO Areas Check
+        // When GO TO is enabled and one or more GO TO areas are ON:
+        // Ride Boss should ACCEPT only orders whose Drop/Destination area matches one of the enabled GO TO areas.
+        // Orders going to other areas are NOT eligible for Accept.
+        // Multiple enabled GO TO areas use OR logic: Charminar OR Falaknuma OR ...
+        val enabledGoToGroups = goToGroups.filter { it.isEnabled && (it.name.isNotBlank() || it.areas.isNotEmpty()) }
+        var matchedGoToGroup: GoToGroup? = null
+        if (enabledGoToGroups.isNotEmpty()) {
+            matchedGoToGroup = findMatchedGoToGroup(input.dropArea, enabledGoToGroups)
+            if (matchedGoToGroup == null) {
+                val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
+                return RideRuleResult(
+                    decision = decision,
+                    reason = "Drop area '${input.dropArea}' does not match any enabled GO TO area",
+                    appliedRule = "GO_TO_AREA_MISMATCH_RULE",
+                    processingTimeMs = System.currentTimeMillis() - startTime
+                )
+            }
+
+            // Check group-specific distance limits
+            if (input.pickupDistanceKm != null && input.pickupDistanceKm > matchedGoToGroup.maxPickupDistanceKm) {
+                val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
+                return RideRuleResult(
+                    decision = decision,
+                    reason = "Pickup ${input.pickupDistanceKm} km > GO TO max ${matchedGoToGroup.maxPickupDistanceKm} km",
+                    appliedRule = "GO_TO_DISTANCE_MISMATCH_RULE",
+                    processingTimeMs = System.currentTimeMillis() - startTime,
+                    matchedArea = matchedGoToGroup.name
+                )
+            }
+
+            if (input.dropDistanceKm != null && input.dropDistanceKm > matchedGoToGroup.maxDropDistanceKm) {
+                val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
+                return RideRuleResult(
+                    decision = decision,
+                    reason = "Drop ${input.dropDistanceKm} km > GO TO max ${matchedGoToGroup.maxDropDistanceKm} km",
+                    appliedRule = "GO_TO_DISTANCE_MISMATCH_RULE",
+                    processingTimeMs = System.currentTimeMillis() - startTime,
+                    matchedArea = matchedGoToGroup.name
+                )
+            }
         }
 
-        // 4. FARE FILTER CHECK (if Mode is FARE or BOTH)
+        // 5. PRIORITY 3: FARE FILTER CHECK (if Mode is FARE or BOTH)
         val shouldCheckFare = filterConfig.filterMode == FilterMode.FARE || filterConfig.filterMode == FilterMode.BOTH
         if (shouldCheckFare) {
             val fareConfig = filterConfig.fareFilterConfig
@@ -95,7 +161,7 @@ class RideRuleEngine {
             }
         }
 
-        // 5. DISTANCE FILTER CHECK (if Mode is DISTANCE or BOTH)
+        // 6. PRIORITY 3: DISTANCE FILTER CHECK (if Mode is DISTANCE or BOTH)
         val shouldCheckDistance = filterConfig.filterMode == FilterMode.DISTANCE || filterConfig.filterMode == FilterMode.BOTH
         if (shouldCheckDistance) {
             val distConfig = filterConfig.distanceFilterConfig
@@ -123,36 +189,17 @@ class RideRuleEngine {
             }
         }
 
-        // 6. GO TO / Preferred Destination Area Check
-        val enabledGoToGroups = goToGroups.filter { it.isEnabled && it.areas.isNotEmpty() }
-        if (enabledGoToGroups.isNotEmpty()) {
-            val matchedGroup = findMatchedGoToGroup(input.dropArea, enabledGoToGroups)
-            if (matchedGroup != null) {
-                val withinPickup = input.pickupDistanceKm == null || (input.pickupDistanceKm in matchedGroup.minPickupDistanceKm..matchedGroup.maxPickupDistanceKm)
-                val withinDrop = input.dropDistanceKm == null || (input.dropDistanceKm in matchedGroup.minDropDistanceKm..matchedGroup.maxDropDistanceKm)
-
-                return if (withinPickup && withinDrop) {
-                    RideRuleResult(
-                        decision = RuleDecision.ACCEPT,
-                        reason = "Matched preferred GO TO Group: '${matchedGroup.name}'",
-                        appliedRule = "GO_TO_AREA_ACCEPT_RULE",
-                        processingTimeMs = System.currentTimeMillis() - startTime,
-                        matchedArea = matchedGroup.name
-                    )
-                } else {
-                    val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
-                    RideRuleResult(
-                        decision = decision,
-                        reason = "Matched GO TO Group '${matchedGroup.name}' but distance exceeds group limits",
-                        appliedRule = "GO_TO_DISTANCE_MISMATCH_RULE",
-                        processingTimeMs = System.currentTimeMillis() - startTime,
-                        matchedArea = matchedGroup.name
-                    )
-                }
-            }
+        // 7. Accept: All active rules satisfied
+        if (matchedGoToGroup != null) {
+            return RideRuleResult(
+                decision = RuleDecision.ACCEPT,
+                reason = "Matched preferred GO TO Group: '${matchedGoToGroup.name}'",
+                appliedRule = "GO_TO_AREA_ACCEPT_RULE",
+                processingTimeMs = System.currentTimeMillis() - startTime,
+                matchedArea = matchedGoToGroup.name
+            )
         }
 
-        // 7. Standard Accept: All active rules satisfied
         val modeLabel = filterConfig.filterMode.displayName
         return RideRuleResult(
             decision = RuleDecision.ACCEPT,
@@ -174,7 +221,8 @@ class RideRuleEngine {
             if (!area.isEnabled) return@firstOrNull false
             val target = area.name.trim().lowercase()
             if (target.isEmpty()) return@firstOrNull false
-            cleanPickup.contains(target) || cleanDrop.contains(target)
+            (cleanPickup.isNotEmpty() && (cleanPickup.contains(target) || (cleanPickup.length >= 3 && target.contains(cleanPickup)))) ||
+            (cleanDrop.isNotEmpty() && (cleanDrop.contains(target) || (cleanDrop.length >= 3 && target.contains(cleanDrop))))
         }
     }
 
@@ -183,12 +231,17 @@ class RideRuleEngine {
         goToGroups: List<GoToGroup>
     ): GoToGroup? {
         val cleanDrop = dropArea.trim().lowercase()
+        if (cleanDrop.isEmpty()) return null
 
         return goToGroups.firstOrNull { group ->
-            group.areas.any { areaName ->
+            if (!group.isEnabled) return@firstOrNull false
+            val nameTarget = group.name.trim().lowercase()
+            val matchesName = nameTarget.isNotEmpty() && (cleanDrop.contains(nameTarget) || (cleanDrop.length >= 3 && nameTarget.contains(cleanDrop)))
+            val matchesArea = group.areas.any { areaName ->
                 val target = areaName.trim().lowercase()
-                target.isNotEmpty() && cleanDrop.contains(target)
+                target.isNotEmpty() && (cleanDrop.contains(target) || (cleanDrop.length >= 3 && target.contains(cleanDrop)))
             }
+            matchesName || matchesArea
         }
     }
 }

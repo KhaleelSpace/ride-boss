@@ -39,16 +39,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -425,17 +426,28 @@ private fun GoToGroupCard(
             HorizontalDivider(color = Slate200, thickness = 1.dp)
             Spacer(modifier = Modifier.height(8.dp))
 
+            val pickupDisplay = if (group.maxPickupDistanceKm % 1f == 0f) {
+                group.maxPickupDistanceKm.toInt().toString()
+            } else {
+                group.maxPickupDistanceKm.toString()
+            }
+            val dropDisplay = if (group.maxDropDistanceKm % 1f == 0f) {
+                group.maxDropDistanceKm.toInt().toString()
+            } else {
+                group.maxDropDistanceKm.toString()
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Pickup: ${group.minPickupDistanceKm.roundToInt()}-${group.maxPickupDistanceKm.roundToInt()} km",
+                    text = "Max Pickup: $pickupDisplay km",
                     fontSize = 11.sp,
                     color = Slate600
                 )
                 Text(
-                    text = "Drop: ${group.minDropDistanceKm.roundToInt()}-${group.maxDropDistanceKm.roundToInt()} km",
+                    text = "Max Drop: $dropDisplay km",
                     fontSize = 11.sp,
                     color = Slate600
                 )
@@ -545,10 +557,20 @@ private fun GoToGroupDialog(
     var groupName by remember { mutableStateOf(initialGroup?.name ?: "") }
     var areaInput by remember { mutableStateOf("") }
     var areasList by remember { mutableStateOf(initialGroup?.areas ?: emptyList()) }
-    var minPickup by remember { mutableStateOf(initialGroup?.minPickupDistanceKm ?: 0f) }
-    var maxPickup by remember { mutableStateOf(initialGroup?.maxPickupDistanceKm ?: 10f) }
-    var minDrop by remember { mutableStateOf(initialGroup?.minDropDistanceKm ?: 0f) }
-    var maxDrop by remember { mutableStateOf(initialGroup?.maxDropDistanceKm ?: 35f) }
+    var maxPickupText by remember {
+        mutableStateOf(
+            initialGroup?.maxPickupDistanceKm?.let {
+                if (it % 1f == 0f) it.toInt().toString() else it.toString()
+            } ?: "10.0"
+        )
+    }
+    var maxDropText by remember {
+        mutableStateOf(
+            initialGroup?.maxDropDistanceKm?.let {
+                if (it % 1f == 0f) it.toInt().toString() else it.toString()
+            } ?: "35.0"
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -632,32 +654,35 @@ private fun GoToGroupDialog(
 
                 HorizontalDivider(color = Slate200, thickness = 1.dp)
 
-                // Pickup Distance Sliders
-                Text(
-                    text = "Pickup Distance: ${minPickup.roundToInt()} - ${maxPickup.roundToInt()} km",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = PrimaryForest
-                )
-                Slider(
-                    value = maxPickup,
-                    onValueChange = { maxPickup = it },
-                    valueRange = 1f..25f,
-                    colors = SliderDefaults.colors(thumbColor = PrimaryForest, activeTrackColor = PrimaryForest)
+                // Manual Decimal Distance Boxes
+                OutlinedTextField(
+                    value = maxPickupText,
+                    onValueChange = { maxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text("Maximum Pickup Distance (km)") },
+                    placeholder = { Text("e.g. 0.3, 0.6, 1.5, 3.5") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PrimaryForest,
+                        focusedLabelColor = PrimaryForest,
+                        cursorColor = PrimaryForest
+                    ),
+                    modifier = Modifier.fillMaxWidth().testTag("input_area_max_pickup")
                 )
 
-                // Drop Distance Sliders
-                Text(
-                    text = "Drop Distance: ${minDrop.roundToInt()} - ${maxDrop.roundToInt()} km",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = PrimaryForestDark
-                )
-                Slider(
-                    value = maxDrop,
-                    onValueChange = { maxDrop = it },
-                    valueRange = 5f..60f,
-                    colors = SliderDefaults.colors(thumbColor = PrimaryForestDark, activeTrackColor = PrimaryForestDark)
+                OutlinedTextField(
+                    value = maxDropText,
+                    onValueChange = { maxDropText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text("Maximum Drop Distance (km)") },
+                    placeholder = { Text("e.g. 3.5, 5.5, 7.5, 15.0") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PrimaryForest,
+                        focusedLabelColor = PrimaryForest,
+                        cursorColor = PrimaryForest
+                    ),
+                    modifier = Modifier.fillMaxWidth().testTag("input_area_max_drop")
                 )
             }
         },
@@ -665,7 +690,9 @@ private fun GoToGroupDialog(
             Button(
                 onClick = {
                     if (groupName.isNotBlank()) {
-                        onSave(groupName, areasList, minPickup, maxPickup, minDrop, maxDrop)
+                        val parsedMaxPickup = maxPickupText.trim().toFloatOrNull() ?: 10f
+                        val parsedMaxDrop = maxDropText.trim().toFloatOrNull() ?: 35f
+                        onSave(groupName, areasList, 0f, parsedMaxPickup, 0f, parsedMaxDrop)
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
