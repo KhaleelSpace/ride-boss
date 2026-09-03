@@ -246,7 +246,8 @@ fun MainScreen(
                         weeklySummary = weeklySummary,
                         historyList = historyList,
                         selectedChip = selectedChip,
-                        onSelectChip = { historyViewModel.selectFilterChip(it) }
+                        onSelectChip = { historyViewModel.selectFilterChip(it) },
+                        onClearHistory = { historyViewModel.clearHistory(context) }
                     )
                 }
 

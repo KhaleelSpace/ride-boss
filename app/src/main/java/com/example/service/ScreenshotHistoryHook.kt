@@ -1,22 +1,126 @@
 package com.example.service
 
+import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import android.os.Build
+import android.util.Log
+import android.view.Display
+import androidx.core.content.ContextCompat
 import com.example.database.RideHistoryEntity
 import com.example.model.RideRuleInput
 import com.example.model.RideRuleResult
 import com.example.repository.RideHistoryRepository
+import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
+import java.util.Collections
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
 /**
- * Safe, privacy-compliant screenshot and history audit logging hook.
- * Complies with user privacy constraints and standard on-device sandboxing.
+ * Privacy-compliant real order screenshot capture and audit logging hook.
+ * Stores screenshots exclusively in Ride Boss app-private local storage.
+ * Does NOT upload screenshots to backend/cloud.
  */
 interface ScreenshotAuditHook {
     val isScreenshotCaptureEnabled: Boolean
     suspend fun captureSnapshotReference(bookingId: String, platformName: String): String?
     suspend fun purgeExpiredSnapshots(maxAgeDays: Int = 7)
+    fun purgeAllSnapshots(context: Context)
+}
+
+object RealOrderScreenshotManager {
+    private const val TAG = "OrderScreenshot"
+    private val capturedBookings = Collections.synchronizedSet(mutableSetOf<String>())
+
+    fun isAlreadyCaptured(bookingId: String): Boolean {
+        val cleanBooking = bookingId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        return capturedBookings.contains(cleanBooking)
+    }
+
+    fun captureScreenshot(
+        service: AccessibilityService,
+        bookingId: String,
+        platformName: String,
+        onCaptured: ((String?) -> Unit)? = null
+    ): String? {
+        val cleanBooking = bookingId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        if (capturedBookings.contains(cleanBooking)) {
+            Log.d(TAG, "Screenshot already captured for $cleanBooking")
+            return null
+        }
+        capturedBookings.add(cleanBooking)
+
+        val dir = File(service.filesDir, "order_screenshots")
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        val targetFile = File(dir, "snap_${platformName.lowercase()}_${cleanBooking}.jpg")
+        val targetPath = targetFile.absolutePath
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                service.takeScreenshot(
+                    Display.DEFAULT_DISPLAY,
+                    ContextCompat.getMainExecutor(service),
+                    object : AccessibilityService.TakeScreenshotCallback {
+                        override fun onSuccess(screenshotResult: AccessibilityService.ScreenshotResult) {
+                            try {
+                                val hardwareBuffer = screenshotResult.hardwareBuffer
+                                val colorSpace = screenshotResult.colorSpace
+                                val bitmap = if (colorSpace != null) {
+                                    Bitmap.wrapHardwareBuffer(hardwareBuffer, colorSpace)
+                                } else {
+                                    Bitmap.wrapHardwareBuffer(hardwareBuffer, ColorSpace.get(ColorSpace.Named.SRGB))
+                                }
+                                hardwareBuffer.close()
+
+                                if (bitmap != null) {
+                                    val softwareBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                                    FileOutputStream(targetFile).use { out ->
+                                        softwareBitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                                    }
+                                    Log.i(TAG, "Successfully captured real order screenshot: $targetPath")
+                                    onCaptured?.invoke(targetPath)
+                                }
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Failed to write screenshot bitmap to file", e)
+                                onCaptured?.invoke(null)
+                            }
+                        }
+
+                        override fun onFailure(errorCode: Int) {
+                            Log.w(TAG, "Accessibility takeScreenshot failed with error code $errorCode")
+                            onCaptured?.invoke(null)
+                        }
+                    }
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "Exception initiating Accessibility takeScreenshot", e)
+                onCaptured?.invoke(null)
+            }
+        } else {
+            Log.d(TAG, "Accessibility takeScreenshot requires Android 11+ (API 30)")
+            onCaptured?.invoke(null)
+        }
+
+        return targetPath
+    }
+
+    fun purgeAll(context: Context) {
+        try {
+            capturedBookings.clear()
+            val dir = File(context.filesDir, "order_screenshots")
+            if (dir.exists()) {
+                dir.listFiles()?.forEach { it.delete() }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to purge screenshot files", e)
+        }
+    }
 }
 
 class DefaultScreenshotAuditHook : ScreenshotAuditHook {
@@ -31,11 +135,15 @@ class DefaultScreenshotAuditHook : ScreenshotAuditHook {
     override suspend fun purgeExpiredSnapshots(maxAgeDays: Int) {
         // Safe metadata cleanup hook
     }
+
+    override fun purgeAllSnapshots(context: Context) {
+        RealOrderScreenshotManager.purgeAll(context)
+    }
 }
 
 class RideHistoryHook(
     private val historyRepository: RideHistoryRepository,
-    private val screenshotHook: ScreenshotAuditHook = DefaultScreenshotAuditHook()
+    val screenshotHook: ScreenshotAuditHook = DefaultScreenshotAuditHook()
 ) {
     private val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
     private val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
@@ -44,7 +152,10 @@ class RideHistoryHook(
         input: RideRuleInput,
         result: RideRuleResult,
         customScreenshotRef: String? = null,
-        actionExecuted: Boolean = false
+        actionExecuted: Boolean = false,
+        truthfulDecision: String? = null,
+        latencyMs: Long? = null,
+        clicksCount: Int? = null
     ): RideHistoryEntity {
         val now = Date(input.detectedTimestamp)
         val dateStr = dateFormat.format(now)
@@ -58,12 +169,31 @@ class RideHistoryHook(
             )
         } else null
 
-        val decisionLabel = when (result.decision) {
+        val decisionLabel = truthfulDecision ?: when (result.decision) {
             com.example.model.RuleDecision.ACCEPT -> if (actionExecuted) "ACCEPTED" else "ACCEPT DECISION"
             com.example.model.RuleDecision.REJECT -> if (actionExecuted) "REJECTED" else "REJECT DECISION"
             com.example.model.RuleDecision.SKIP -> if (actionExecuted) "SKIPPED" else "SKIP DECISION"
             com.example.model.RuleDecision.IGNORE -> "IGNORED"
         }
+
+        val baseFare = input.baseFareInRupees
+        val tipFare = input.tipFareInRupees
+        val fareDetail = if (baseFare != null && tipFare != null && tipFare > 0f) {
+            "Base ₹${baseFare.toInt()} + Tip ₹${tipFare.toInt()}"
+        } else null
+
+        val detailsList = mutableListOf<String>()
+        detailsList.add(result.reason)
+        if (fareDetail != null) {
+            detailsList.add(fareDetail)
+        }
+        if (latencyMs != null && latencyMs >= 0) {
+            detailsList.add("Latency: ${latencyMs}ms")
+        }
+        if (clicksCount != null) {
+            detailsList.add("Clicks: $clicksCount")
+        }
+        val fullReason = detailsList.joinToString(" • ")
 
         val entity = RideHistoryEntity(
             id = historyId,
@@ -76,8 +206,8 @@ class RideHistoryHook(
             dropDistance = input.dropDistanceKm ?: 0f,
             dropArea = input.dropArea,
             decision = decisionLabel,
-            decisionReason = result.reason,
-            processingTimeMs = result.processingTimeMs,
+            decisionReason = fullReason,
+            processingTimeMs = latencyMs ?: result.processingTimeMs,
             screenshotRef = screenshotRef,
             timestamp = input.detectedTimestamp
         )

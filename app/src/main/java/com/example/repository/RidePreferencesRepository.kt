@@ -104,11 +104,17 @@ class RidePreferencesRepository(private val context: Context) {
         )
     }
 
+    companion object {
+        @Volatile
+        var isRideBossRunningFast: Boolean = false
+    }
+
     suspend fun setTutorialCompleted(completed: Boolean) = withContext(Dispatchers.IO) {
         context.dataStore.edit { it[Keys.TUTORIAL_COMPLETED] = completed }
     }
 
     suspend fun setRideBossRunning(running: Boolean) = withContext(Dispatchers.IO) {
+        isRideBossRunningFast = running
         context.dataStore.edit { it[Keys.RIDE_BOSS_RUNNING] = running }
     }
 

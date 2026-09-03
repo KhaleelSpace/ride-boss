@@ -90,8 +90,11 @@ class RideHistoryRepository(
         rideHistoryDao.insertRide(ride)
     }
 
-    suspend fun clearHistory() {
+    suspend fun clearHistory(context: android.content.Context? = null) {
         rideHistoryDao.clearAllHistory()
+        if (context != null) {
+            com.example.service.RealOrderScreenshotManager.purgeAll(context)
+        }
     }
 }
 

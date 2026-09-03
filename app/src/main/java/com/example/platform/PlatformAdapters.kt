@@ -325,27 +325,91 @@ abstract class BasePlatformAdapter : PlatformAdapter {
         return Pair(pickupKm, dropKm)
     }
 
-    protected fun extractLocations(texts: List<String>): Pair<String, String> {
-        val nonLocationKeywords = listOf(
+    protected open fun extractLocations(texts: List<String>): Pair<String, String> {
+        val nonLocationKeywords = setOf(
             "uber", "driver", "rapido", "captain", "ola", "partner", "rider",
             "accept", "decline", "reject", "skip", "ignore", "incoming", "offer", "request",
-            "auto", "bike", "cab", "cash", "online", "offline", "earnings", "trip", "pickup", "drop"
+            "auto", "bike", "cab", "cash", "online", "offline", "earnings", "trip",
+            "tap to accept", "swipe to accept", "new ride offer", "order accepted",
+            "ok", "cancel", "close", "yes", "no", "ride boss", "monitoring", "running",
+            "paused", "fastest mode", "active"
         )
-        val candidates = texts.filter { candidate ->
-            val lower = candidate.lowercase().trim()
-            candidate.isNotBlank() &&
-            !candidate.contains("₹") &&
-            !candidate.contains("rs.", ignoreCase = true) &&
-            !candidate.contains("inr", ignoreCase = true) &&
-            !Regex("""^(?:trip\s*)?[0-9]+(?:\.[0-9]+)?\s*(?:km|kms|kilometers|m|mins?|sec)?(?:\s*away)?$""", RegexOption.IGNORE_CASE).matches(lower) &&
-            !Regex("""^[0-9\s:.,|/#+-]+$""").matches(candidate) &&
-            nonLocationKeywords.none { lower == it || lower == "$it driver" || lower == "$it partner" || lower == "$it captain" } &&
-            candidate.length > 2
+
+        fun isLocationCandidate(text: String): Boolean {
+            val trimmed = text.trim()
+            if (trimmed.length < 2) return false
+            val lower = trimmed.lowercase()
+
+            if (trimmed.contains("₹") || trimmed.contains("rs.", ignoreCase = true) || trimmed.contains("inr", ignoreCase = true)) return false
+            if (Regex("""^[0-9\s:.,|/#+*–—-]+$""").matches(trimmed)) return false
+            if (Regex("""^(?:trip|drop|pickup|pick\s*up)?\s*[0-9]+(?:\.[0-9]+)?\s*(?:km|kms|kilometers|m|mins?|sec)?(?:\s*away)?$""", RegexOption.IGNORE_CASE).matches(lower)) return false
+            if (nonLocationKeywords.contains(lower)) return false
+            if (lower.contains("uber") || lower.contains("rapido") || lower.contains("ola")) return false
+            if (lower.contains("driver") || lower.contains("captain") || lower.contains("partner") || lower.contains("rider")) return false
+            if (lower.contains("com.aistudio") || lower.contains("com.example") || lower.contains("ride boss")) return false
+
+            return true
         }
 
-        val pickup = candidates.getOrNull(0) ?: "Pickup Location"
-        val drop = candidates.getOrNull(1) ?: (if (candidates.size == 1) "Destination" else "Drop Location")
-        return Pair(pickup, drop)
+        var inDrop = false
+        val pickupList = mutableListOf<String>()
+        val dropList = mutableListOf<String>()
+
+        for (text in texts) {
+            val trimmed = text.trim()
+            val lower = trimmed.lowercase()
+
+            if (lower == "drop" || lower == "drop off" || lower == "destination" ||
+                lower.startsWith("drop:") || lower.startsWith("destination:") ||
+                lower.contains("drop distance") || lower.contains("to drop") ||
+                Regex("""^[0-9]+(?:\.[0-9]+)?\s*(?:km|kms)?\s*drop\b""").containsMatchIn(lower)
+            ) {
+                inDrop = true
+            } else if (lower == "pickup" || lower == "pick up" || lower == "from" ||
+                lower.startsWith("pickup:") || lower.startsWith("from:") ||
+                Regex("""^[0-9]+(?:\.[0-9]+)?\s*(?:km|kms)?\s*(?:away|pickup)\b""").containsMatchIn(lower)
+            ) {
+                inDrop = false
+            }
+
+            if (isLocationCandidate(trimmed)) {
+                if (inDrop) {
+                    if (!dropList.contains(trimmed)) dropList.add(trimmed)
+                } else {
+                    if (!pickupList.contains(trimmed)) pickupList.add(trimmed)
+                }
+            }
+        }
+
+        if (dropList.isEmpty() && pickupList.size >= 2) {
+            val half = (pickupList.size + 1) / 2
+            val pItems = pickupList.take(half)
+            val dItems = pickupList.drop(half)
+            val pStr = pItems.joinToString(" — ")
+            val dStr = dItems.joinToString(" — ")
+            return Pair(pStr, dStr)
+        } else if (pickupList.isEmpty() && dropList.size >= 2) {
+            val half = (dropList.size + 1) / 2
+            val pItems = dropList.take(half)
+            val dItems = dropList.drop(half)
+            val pStr = pItems.joinToString(" — ")
+            val dStr = dItems.joinToString(" — ")
+            return Pair(pStr, dStr)
+        }
+
+        val pickupStr = if (pickupList.isNotEmpty()) {
+            pickupList.joinToString(" — ")
+        } else {
+            "Unknown"
+        }
+
+        val dropStr = if (dropList.isNotEmpty()) {
+            dropList.joinToString(" — ")
+        } else {
+            "Unknown"
+        }
+
+        return Pair(pickupStr, dropStr)
     }
 }
 
@@ -399,11 +463,18 @@ class RapidoAdapter(
         }
     }
 
+    data class RapidoFareDetails(
+        val totalFare: Float,
+        val baseFare: Float? = null,
+        val tipFare: Float? = null
+    )
+
     override fun parseNodeTexts(texts: List<String>): RideRuleInput? {
         val cleanTexts = texts.map { it.trim() }.filter { it.isNotEmpty() }
         if (cleanTexts.isEmpty()) return null
 
-        val fare = extractRapidoFare(cleanTexts) ?: return null
+        val fareDetails = extractRapidoFareDetails(cleanTexts) ?: return null
+        val fare = fareDetails.totalFare
         if (fare <= 0f) return null
 
         val (pickupDist, dropDist) = extractRapidoDistances(cleanTexts)
@@ -419,11 +490,17 @@ class RapidoAdapter(
             pickupArea = pickupArea,
             dropDistanceKm = dropDist,
             dropArea = dropArea,
-            bookingId = bookingId
+            bookingId = bookingId,
+            baseFareInRupees = fareDetails.baseFare,
+            tipFareInRupees = fareDetails.tipFare
         )
     }
 
     fun extractRapidoFare(cleanTexts: List<String>): Float? {
+        return extractRapidoFareDetails(cleanTexts)?.totalFare
+    }
+
+    fun extractRapidoFareDetails(cleanTexts: List<String>): RapidoFareDetails? {
         val splitRegex = Regex("""(?:₹|Rs\.?|INR)?\s*([0-9]{1,5}(?:\.[0-9]{1,2})?)\s*\+\s*(?:₹|Rs\.?|INR)?\s*([0-9]{1,5}(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
 
         // 1. First check individual nodes for explicit split fare (e.g. "₹81 + ₹22", "81 + 22", "₹81+₹22")
@@ -435,7 +512,7 @@ class RapidoAdapter(
                 if (f1 != null && f2 != null) {
                     val total = f1 + f2
                     if (total in 5f..10000f) {
-                        return total
+                        return RapidoFareDetails(totalFare = total, baseFare = f1, tipFare = f2)
                     }
                 }
             }
@@ -451,7 +528,7 @@ class RapidoAdapter(
                 val f2 = extractSingleFare(next)
                 if (f1 != null && f2 != null) {
                     val total = f1 + f2
-                    if (total in 5f..10000f) return total
+                    if (total in 5f..10000f) return RapidoFareDetails(totalFare = total, baseFare = f1, tipFare = f2)
                 }
             } else if (curr.endsWith("+") || curr.endsWith("＋")) {
                 val f1 = extractSingleFare(curr.dropLast(1).trim())
@@ -459,7 +536,7 @@ class RapidoAdapter(
                 val f2 = extractSingleFare(next)
                 if (f1 != null && f2 != null) {
                     val total = f1 + f2
-                    if (total in 5f..10000f) return total
+                    if (total in 5f..10000f) return RapidoFareDetails(totalFare = total, baseFare = f1, tipFare = f2)
                 }
             } else if (curr.startsWith("+") || curr.startsWith("＋")) {
                 val prev = if (i > 0) cleanTexts[i - 1] else ""
@@ -467,7 +544,7 @@ class RapidoAdapter(
                 val f2 = extractSingleFare(curr.drop(1).trim())
                 if (f1 != null && f2 != null) {
                     val total = f1 + f2
-                    if (total in 5f..10000f) return total
+                    if (total in 5f..10000f) return RapidoFareDetails(totalFare = total, baseFare = f1, tipFare = f2)
                 }
             }
         }
@@ -481,7 +558,7 @@ class RapidoAdapter(
             if (f1 != null && f2 != null) {
                 val total = f1 + f2
                 if (total in 5f..10000f) {
-                    return total
+                    return RapidoFareDetails(totalFare = total, baseFare = f1, tipFare = f2)
                 }
             }
         }
@@ -489,11 +566,12 @@ class RapidoAdapter(
         // 4. Fallback to single fare from individual nodes
         for (node in cleanTexts) {
             val f = extractSingleFare(node)
-            if (f != null) return f
+            if (f != null) return RapidoFareDetails(totalFare = f, baseFare = f, tipFare = null)
         }
 
         // 5. Fallback to single fare from combined string
-        return extractSingleFare(combined)
+        val single = extractSingleFare(combined)
+        return if (single != null) RapidoFareDetails(totalFare = single, baseFare = single, tipFare = null) else null
     }
 
     private fun extractSingleFare(text: String): Float? {

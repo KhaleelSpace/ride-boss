@@ -82,13 +82,33 @@ class RideProcessingCoordinator(
         }
     }
 
+    fun isPopupPauseActive(): Boolean = overlayManager.isProcessingPaused
+
     suspend fun processOffer(
         offer: RideRuleInput,
         rootNode: Any? = null,
         overrideUser: UserProfile? = null,
         overrideEngineEnabled: Boolean? = null,
-        overrideBossRunning: Boolean? = null
+        overrideBossRunning: Boolean? = null,
+        customScreenshotRef: String? = null
     ): RideProcessingResult {
+        // 0. Popup Pause Gate Check
+        if (overlayManager.isProcessingPaused) {
+            val pausedResult = RideRuleResult(
+                decision = RuleDecision.IGNORE,
+                reason = "Processing paused: 5-minute popup active.",
+                appliedRule = "POPUP_PAUSE_GATE_RULE",
+                processingTimeMs = 0L
+            )
+            return RideProcessingResult(
+                offer = offer,
+                ruleResult = pausedResult,
+                historyEntity = null,
+                isAccessAllowed = true,
+                accessDenialReason = "PAUSED"
+            )
+        }
+
         // 1. Authoritative Access Gate Check (Google Auth, Device Binding, Active/Lifetime Membership)
         val currentUser = overrideUser ?: authRepository.currentUserValue ?: authRepository.currentUser.first()
         val isAllowed = currentUser != null && AccessManager.isPremiumAccessAllowed(currentUser)
@@ -104,11 +124,10 @@ class RideProcessingCoordinator(
                 appliedRule = "ACCESS_GATE_LOCKED_RULE",
                 processingTimeMs = 0L
             )
-            val historyEntity = historyHook.recordEvaluatedRide(offer, lockedResult, actionExecuted = false)
             return RideProcessingResult(
                 offer = offer,
                 ruleResult = lockedResult,
-                historyEntity = historyEntity,
+                historyEntity = null,
                 isAccessAllowed = false,
                 accessDenialReason = denialReason
             )
@@ -123,18 +142,17 @@ class RideProcessingCoordinator(
                 appliedRule = "ADMIN_ENGINE_DISABLED_RULE",
                 processingTimeMs = 0L
             )
-            val historyEntity = historyHook.recordEvaluatedRide(offer, disabledResult, actionExecuted = false)
             return RideProcessingResult(
                 offer = offer,
                 ruleResult = disabledResult,
-                historyEntity = historyEntity,
+                historyEntity = null,
                 isAccessAllowed = false,
                 accessDenialReason = "Ride Boss Engine is disabled by Admin."
             )
         }
 
         // 3. Ride Boss Running Gate Check
-        val isBossRunning = overrideBossRunning ?: (preferencesRepository.isRideBossRunning.first() || RideBossForegroundService.isRunning)
+        val isBossRunning = overrideBossRunning ?: (preferencesRepository.isRideBossRunning.first() || RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast)
         if (!isBossRunning) {
             val stoppedResult = RideRuleResult(
                 decision = RuleDecision.IGNORE,
@@ -142,11 +160,10 @@ class RideProcessingCoordinator(
                 appliedRule = "RIDE_BOSS_PAUSED_RULE",
                 processingTimeMs = 0L
             )
-            val historyEntity = historyHook.recordEvaluatedRide(offer, stoppedResult, actionExecuted = false)
             return RideProcessingResult(
                 offer = offer,
                 ruleResult = stoppedResult,
-                historyEntity = historyEntity,
+                historyEntity = null,
                 isAccessAllowed = false,
                 accessDenialReason = "Ride Boss monitoring is paused."
             )
@@ -167,17 +184,23 @@ class RideProcessingCoordinator(
 
         // 6. Trigger Overlay Popup & Safe Verified Live Action Execution
         var actionSuccess = false
+        var clicksDispatched = 0
+        var actionStartTime = 0L
+        var actionEndTime = 0L
         val alreadyExecuted = hasRecentlyExecutedAction(offer.bookingId)
 
         if (!alreadyExecuted) {
+            actionStartTime = System.currentTimeMillis()
             if (ruleResult.decision == RuleDecision.ACCEPT) {
-                overlayManager.showOfferPopup(offer, ruleResult, autoDismissSeconds = 60)
+                overlayManager.showOfferPopup(offer, ruleResult, autoDismissSeconds = 300)
                 val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
                 actionSuccess = if (adapter != null && rootNode != null) {
                     adapter.performAcceptWithNode(rootNode, offer.bookingId)
                 } else {
                     adapter?.performAccept(offer.bookingId ?: "") ?: false
                 }
+                actionEndTime = System.currentTimeMillis()
+                if (actionSuccess) clicksDispatched = 1
             } else if (ruleResult.decision == RuleDecision.REJECT) {
                 val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
                 actionSuccess = if (adapter != null && rootNode != null) {
@@ -185,15 +208,28 @@ class RideProcessingCoordinator(
                 } else {
                     adapter?.performReject(offer.bookingId ?: "") ?: false
                 }
+                actionEndTime = System.currentTimeMillis()
+                if (actionSuccess) clicksDispatched = 1
             }
             if (offer.bookingId != null) {
                 markActionExecuted(offer.bookingId)
             }
         }
 
+        val latencyMs = if (actionEndTime > 0L && actionStartTime > 0L) {
+            (actionEndTime - actionStartTime).coerceAtLeast(0L)
+        } else null
+
         // 7. Save to Local Room Database with Truthful Real Action History Status (deduplicated per offer)
         val historyEntity = if (!alreadyExecuted) {
-            historyHook.recordEvaluatedRide(offer, ruleResult, actionExecuted = actionSuccess)
+            historyHook.recordEvaluatedRide(
+                input = offer,
+                result = ruleResult,
+                customScreenshotRef = customScreenshotRef,
+                actionExecuted = actionSuccess,
+                latencyMs = latencyMs,
+                clicksCount = clicksDispatched
+            )
         } else {
             null
         }

@@ -54,9 +54,9 @@ class HistoryViewModel(
         _selectedChip.value = chip
     }
 
-    fun clearHistory() {
+    fun clearHistory(context: android.content.Context? = null) {
         viewModelScope.launch {
-            historyRepository.clearHistory()
+            historyRepository.clearHistory(context)
         }
     }
 }

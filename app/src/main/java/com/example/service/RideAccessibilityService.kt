@@ -200,16 +200,27 @@ class RideAccessibilityService : AccessibilityService() {
         if (event == null) return
         val pkg = event.packageName?.toString() ?: return
 
-        // 1. Never process events from Ride Boss itself
+        // 0. Gating: Local Ride Boss must be running
+        if (!RideBossForegroundService.isRunning && !RidePreferencesRepository.isRideBossRunningFast) {
+            return
+        }
+
+        // 1. Gating: 5-minute popup pause check
+        val currentCoordinator = getCoordinator()
+        if (currentCoordinator.isPopupPauseActive()) {
+            return
+        }
+
+        // 2. Never process events from Ride Boss itself
         if (isRideBossPackage(pkg)) return
 
-        // 2. Ensure package belongs to a supported driver/captain platform
+        // 3. Ensure package belongs to a supported driver/captain platform
         val matchingAdapter = offerDetector.getAdapterForPackage(pkg) ?: return
 
-        // 3. Resolve the verified root node for this specific platform window/hierarchy
+        // 4. Resolve the verified root node for this specific platform window/hierarchy
         val platformRootNode = findPlatformRootNode(event, pkg) ?: return
 
-        // 4. Verify node package is not Ride Boss
+        // 5. Verify node package is not Ride Boss
         val rootNodePkg = platformRootNode.packageName?.toString()
         if (isRideBossPackage(rootNodePkg)) return
 
@@ -222,7 +233,20 @@ class RideAccessibilityService : AccessibilityService() {
                 if (detectedOffer != null) {
                     if (!isDuplicateOffer(detectedOffer)) {
                         Log.i("RideAccessibilityService", "Forwarding verified offer to RuleEngine: $detectedOffer")
-                        getCoordinator().processOffer(detectedOffer, rootNode = platformRootNode)
+                        val bookingId = detectedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
+
+                        // Capture ONE real order screenshot BEFORE Accept/Reject changes the screen
+                        val screenshotPath = RealOrderScreenshotManager.captureScreenshot(
+                            service = this@RideAccessibilityService,
+                            bookingId = bookingId,
+                            platformName = detectedOffer.platform.name
+                        )
+
+                        currentCoordinator.processOffer(
+                            offer = detectedOffer,
+                            rootNode = platformRootNode,
+                            customScreenshotRef = screenshotPath
+                        )
                     } else {
                         Log.d("RideAccessibilityService", "Duplicate offer ignored: ${detectedOffer.bookingId}")
                     }

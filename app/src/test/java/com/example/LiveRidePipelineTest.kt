@@ -30,11 +30,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -52,7 +56,6 @@ class LiveRidePipelineTest {
     private lateinit var preferencesRepository: RidePreferencesRepository
     private lateinit var areaRepository: AreaRepository
     private lateinit var authRepository: AuthRepository
-    private lateinit var overlayJob: Job
     private lateinit var overlayManager: RideOverlayManager
     private lateinit var coordinator: RideProcessingCoordinator
 
@@ -85,6 +88,7 @@ class LiveRidePipelineTest {
         authRepository.setUserForTesting(authorizedUser)
 
         overlayManager = RideOverlayManager()
+        RidePreferencesRepository.isRideBossRunningFast = true
         coordinator = RideProcessingCoordinator(
             ruleEngine = RideRuleEngine(),
             offerDetector = RideOfferDetector(),
@@ -98,6 +102,7 @@ class LiveRidePipelineTest {
 
     @After
     fun tearDown() {
+        RidePreferencesRepository.isRideBossRunningFast = false
         overlayManager.dismissPopup()
         database.close()
     }
@@ -353,5 +358,52 @@ class LiveRidePipelineTest {
         assertFalse(result.actionExecuted)
 
         overlayManager.dismissPopup()
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun testFiveMinutePopupTimeout() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.FARE,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 50f),
+                isFastestModeEnabled = true
+            )
+        )
+
+        val testOverlayManager = RideOverlayManager(scope = this)
+        val testCoordinator = RideProcessingCoordinator(
+            ruleEngine = RideRuleEngine(),
+            offerDetector = RideOfferDetector(),
+            preferencesRepository = preferencesRepository,
+            areaRepository = areaRepository,
+            historyRepository = historyRepository,
+            authRepository = authRepository,
+            overlayManager = testOverlayManager
+        )
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.UBER,
+            fareInRupees = 400f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "Indiranagar",
+            dropDistanceKm = 5.0f,
+            dropArea = "Koramangala",
+            bookingId = "UB_TIMEOUT_TEST"
+        )
+
+        val result = testCoordinator.processOffer(offer, overrideUser = authorizedUser)
+        assertTrue(result.isAccessAllowed)
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertTrue(testOverlayManager.isOverlayShowing)
+        assertEquals(300, testOverlayManager.activePopup.value?.autoDismissSeconds)
+
+        // Advance virtual time by 5 minutes (300 seconds) instantly using test dispatcher
+        advanceTimeBy(300_000L)
+        advanceUntilIdle()
+
+        // Verify popup is automatically dismissed after 5 minutes without real-time delay
+        assertFalse(testOverlayManager.isOverlayShowing)
+        assertNull(testOverlayManager.activePopup.value)
     }
 }

@@ -106,7 +106,7 @@ class RideRuleEngine {
                 val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
                 return RideRuleResult(
                     decision = decision,
-                    reason = "Pickup distance (${input.pickupDistanceKm} km) exceeds maximum limit ($maxPickup km)",
+                    reason = "Pickup ${input.pickupDistanceKm} km > Max $maxPickup km",
                     appliedRule = "MAX_PICKUP_DISTANCE_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )
@@ -116,7 +116,7 @@ class RideRuleEngine {
                 val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
                 return RideRuleResult(
                     decision = decision,
-                    reason = "Drop distance (${input.dropDistanceKm} km) exceeds maximum limit ($maxDrop km)",
+                    reason = "Drop ${input.dropDistanceKm} km > Max $maxDrop km",
                     appliedRule = "MAX_DROP_DISTANCE_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )

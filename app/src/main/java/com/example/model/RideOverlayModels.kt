@@ -22,7 +22,9 @@ data class RidePopupData(
     val appliedRule: String,
     val matchedArea: String? = null,
     val createdTimestamp: Long = System.currentTimeMillis(),
-    val autoDismissSeconds: Int = 60
+    val autoDismissSeconds: Int = 300,
+    val baseFareInRupees: Float? = null,
+    val tipFareInRupees: Float? = null
 ) {
     val totalDistanceKm: Float
         get() = (pickupDistanceKm + dropDistanceKm).coerceAtLeast(0.1f)

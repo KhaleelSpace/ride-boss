@@ -15,7 +15,9 @@ data class RideRuleInput(
     val dropDistanceKm: Float? = null,
     val dropArea: String = "",
     val bookingId: String? = null,
-    val detectedTimestamp: Long = System.currentTimeMillis()
+    val detectedTimestamp: Long = System.currentTimeMillis(),
+    val baseFareInRupees: Float? = null,
+    val tipFareInRupees: Float? = null
 )
 
 data class RideRuleResult(
