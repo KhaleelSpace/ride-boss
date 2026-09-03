@@ -81,6 +81,7 @@ class RideHistoryRepository(
             rejected = rejected,
             skipped = skipped,
             ignored = ignored,
+            allOrders = total,
             acceptanceRatePercent = rate,
             totalAcceptedFareRupees = totalFare
         )
@@ -88,6 +89,30 @@ class RideHistoryRepository(
 
     suspend fun recordRideHistory(ride: RideHistoryEntity) {
         rideHistoryDao.insertRide(ride)
+    }
+
+    suspend fun purgeRecordsOlderThanToday(context: android.content.Context? = null) {
+        val cal = Calendar.getInstance()
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        val startOfToday = cal.timeInMillis
+
+        try {
+            val oldRecords = rideHistoryDao.getRecordsOlderThan(startOfToday)
+            if (oldRecords.isNotEmpty()) {
+                if (context != null) {
+                    val oldScreenshotRefs = oldRecords.mapNotNull { it.screenshotRef }
+                    if (oldScreenshotRefs.isNotEmpty()) {
+                        com.example.service.RealOrderScreenshotManager.purgeFiles(context, oldScreenshotRefs)
+                    }
+                }
+                rideHistoryDao.deleteOlderThan(startOfToday)
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("RideHistoryRepository", "Failed during purgeRecordsOlderThanToday", e)
+        }
     }
 
     suspend fun clearHistory(context: android.content.Context? = null) {

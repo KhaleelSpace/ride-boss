@@ -284,7 +284,7 @@ fun RideFiltersScreen(
             }
         }
 
-        // 3. FILTER MODE SELECTOR & 4. FARE SETTINGS (Hidden when Fastest Mode is ON)
+        // 3. FILTER MODE SELECTOR (Hidden when Fastest Mode is ON)
         if (!isFastestMode) {
             // FILTER MODE SELECTOR (Fare / Distance / Both)
             Card(
@@ -350,7 +350,83 @@ fun RideFiltersScreen(
                 }
             }
 
-            // FARE SETTINGS CARD
+            // 4. FARE SETTINGS CARD (Visible only in Fare Only or Both modes)
+            if (filterMode == FilterMode.FARE || filterMode == FilterMode.BOTH) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = CardDefaults.outlinedCardBorder().copy(
+                        brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest.copy(alpha = 0.6f)),
+                        width = 1.dp
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.CurrencyRupee,
+                                contentDescription = "Fare",
+                                tint = PrimaryForest,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Fare Criteria (₹)",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Minimum Fare Field
+                        OutlinedTextField(
+                            value = minFareText,
+                            onValueChange = { minFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Minimum Fare (₹)") },
+                            placeholder = { Text("e.g. 70 (Blank = disabled)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryForest,
+                                focusedLabelColor = PrimaryForest,
+                                cursorColor = PrimaryForest
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag("input_min_fare")
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Maximum Fare Field
+                        OutlinedTextField(
+                            value = maxFareText,
+                            onValueChange = { maxFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Maximum Fare (₹)") },
+                            placeholder = { Text("e.g. 500 (Blank = no max limit)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryForest,
+                                focusedLabelColor = PrimaryForest,
+                                cursorColor = PrimaryForest
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag("input_max_fare")
+                        )
+
+                        Text(
+                            text = if (maxFareText.isBlank()) "No maximum fare limit configured" else "Max limit set to ₹$maxFareText",
+                            fontSize = 11.sp,
+                            color = Slate500,
+                            modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 5. DISTANCE SETTINGS CARD (Visible in Fastest Mode OR when Distance Only / Both is selected)
+        if (isFastestMode || filterMode == FilterMode.DISTANCE || filterMode == FilterMode.BOTH) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -363,14 +439,14 @@ fun RideFiltersScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.CurrencyRupee,
-                            contentDescription = "Fare",
+                            imageVector = Icons.Default.NearMe,
+                            contentDescription = "Distance",
                             tint = PrimaryForest,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Fare Criteria (₹)",
+                            text = if (isFastestMode) "Fastest Mode Criteria (km)" else "Distance Criteria (km)",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -379,104 +455,12 @@ fun RideFiltersScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Minimum Fare Field
+                    // Maximum Pickup Distance Field (Manual decimal box)
                     OutlinedTextField(
-                        value = minFareText,
-                        onValueChange = { minFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Minimum Fare (₹)") },
-                        placeholder = { Text("e.g. 70 (Blank = disabled)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PrimaryForest,
-                            focusedLabelColor = PrimaryForest,
-                            cursorColor = PrimaryForest
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("input_min_fare")
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Maximum Fare Field
-                    OutlinedTextField(
-                        value = maxFareText,
-                        onValueChange = { maxFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Maximum Fare (₹)") },
-                        placeholder = { Text("e.g. 500 (Blank = no max limit)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PrimaryForest,
-                            focusedLabelColor = PrimaryForest,
-                            cursorColor = PrimaryForest
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("input_max_fare")
-                    )
-
-                    Text(
-                        text = if (maxFareText.isBlank()) "No maximum fare limit configured" else "Max limit set to ₹$maxFareText",
-                        fontSize = 11.sp,
-                        color = Slate500,
-                        modifier = Modifier.padding(top = 4.dp, start = 4.dp)
-                    )
-                }
-            }
-        }
-
-        // 5. DISTANCE SETTINGS CARD (In Fastest Mode, only Maximum Pickup Distance is shown)
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest.copy(alpha = 0.6f)),
-                width = 1.dp
-            )
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.NearMe,
-                        contentDescription = "Distance",
-                        tint = PrimaryForest,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isFastestMode) "Fastest Mode Criteria (km)" else "Distance Criteria (km)",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Maximum Pickup Distance Field (Manual decimal box)
-                OutlinedTextField(
-                    value = maxPickupKmText,
-                    onValueChange = { maxPickupKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text("Maximum Pickup Distance (km)") },
-                    placeholder = { Text("e.g. 0.6, 1.5, 2.5 (Blank = disabled)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryForest,
-                        focusedLabelColor = PrimaryForest,
-                        cursorColor = PrimaryForest
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("input_max_pickup")
-                )
-
-                if (!isFastestMode) {
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Maximum Drop Distance Field (Hidden in Fastest Mode)
-                    OutlinedTextField(
-                        value = maxDropKmText,
-                        onValueChange = { maxDropKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Maximum Drop Distance (km)") },
-                        placeholder = { Text("e.g. 15.0 (Blank = disabled)") },
+                        value = maxPickupKmText,
+                        onValueChange = { maxPickupKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Maximum Pickup Distance (km)") },
+                        placeholder = { Text("e.g. 0.6, 1.5, 2.5 (Blank = disabled)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -484,8 +468,28 @@ fun RideFiltersScreen(
                             focusedLabelColor = PrimaryForest,
                             cursorColor = PrimaryForest
                         ),
-                        modifier = Modifier.fillMaxWidth().testTag("input_max_drop")
+                        modifier = Modifier.fillMaxWidth().testTag("input_max_pickup")
                     )
+
+                    if (!isFastestMode) {
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Maximum Drop Distance Field (Hidden in Fastest Mode)
+                        OutlinedTextField(
+                            value = maxDropKmText,
+                            onValueChange = { maxDropKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Maximum Drop Distance (km)") },
+                            placeholder = { Text("e.g. 15.0 (Blank = disabled)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryForest,
+                                focusedLabelColor = PrimaryForest,
+                                cursorColor = PrimaryForest
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag("input_max_drop")
+                        )
+                    }
                 }
             }
         }

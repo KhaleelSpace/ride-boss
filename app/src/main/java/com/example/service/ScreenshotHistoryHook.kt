@@ -110,6 +110,22 @@ object RealOrderScreenshotManager {
         return targetPath
     }
 
+    fun purgeFiles(context: Context, filePathsOrNames: List<String>) {
+        try {
+            val dir = File(context.filesDir, "order_screenshots")
+            filePathsOrNames.forEach { pathOrName ->
+                try {
+                    val file = if (pathOrName.startsWith("/")) File(pathOrName) else File(dir, pathOrName)
+                    if (file.exists()) {
+                        file.delete()
+                    }
+                } catch (_: Exception) {}
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to purge specific screenshot files", e)
+        }
+    }
+
     fun purgeAll(context: Context) {
         try {
             capturedBookings.clear()

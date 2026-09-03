@@ -578,8 +578,7 @@ private fun RideStatsDashboardCard(
     dashboardStats: RideDashboardStats,
     modifier: Modifier = Modifier
 ) {
-    var selectedPeriodIndex by remember { mutableIntStateOf(0) }
-    val currentStats: RidePeriodStats = if (selectedPeriodIndex == 0) dashboardStats.todayStats else dashboardStats.weekStats
+    val currentStats: RidePeriodStats = dashboardStats.todayStats
 
     Card(
         modifier = modifier
@@ -595,43 +594,21 @@ private fun RideStatsDashboardCard(
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.QueryStats,
-                        contentDescription = "Ride Statistics",
-                        tint = PrimaryForest,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Ride Statistics",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                // Today / This Week Tab Switcher
-                Surface(
-                    color = Slate100,
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Row(modifier = Modifier.padding(2.dp)) {
-                        StatsPeriodTab(
-                            title = "Today",
-                            isSelected = selectedPeriodIndex == 0,
-                            onClick = { selectedPeriodIndex = 0 }
-                        )
-                        StatsPeriodTab(
-                            title = "This Week",
-                            isSelected = selectedPeriodIndex == 1,
-                            onClick = { selectedPeriodIndex = 1 }
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = Icons.Default.QueryStats,
+                    contentDescription = "Ride Statistics",
+                    tint = PrimaryForest,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Ride Statistics",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -671,13 +648,14 @@ private fun RideStatsDashboardCard(
                     }
                 }
             } else {
-                // Real statistics grid
+                // Real statistics grid - EXACTLY 5 requested items:
+                // Today Detected, Accepted, Ignored, Rejected, All Orders
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StatMetricTile(
-                        label = "Detected",
+                        label = "Today Detected",
                         value = "${currentStats.ridesDetected}",
                         color = NaturalTextPrimary,
                         modifier = Modifier.weight(1f)
@@ -686,12 +664,6 @@ private fun RideStatsDashboardCard(
                         label = "Accepted",
                         value = "${currentStats.accepted}",
                         color = PrimaryForest,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatMetricTile(
-                        label = "Rejected",
-                        value = "${currentStats.rejected}",
-                        color = CrimsonRed,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -703,91 +675,25 @@ private fun RideStatsDashboardCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StatMetricTile(
-                        label = "Skipped",
-                        value = "${currentStats.skipped}",
-                        color = ForestAccent,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatMetricTile(
                         label = "Ignored",
                         value = "${currentStats.ignored}",
                         color = Slate600,
                         modifier = Modifier.weight(1f)
                     )
                     StatMetricTile(
-                        label = "Accept Rate",
-                        value = "${currentStats.acceptanceRatePercent.roundToInt()}%",
+                        label = "Rejected",
+                        value = "${currentStats.rejected}",
+                        color = CrimsonRed,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatMetricTile(
+                        label = "All Orders",
+                        value = "${currentStats.allOrders}",
                         color = PrimaryForestDark,
                         modifier = Modifier.weight(1f)
                     )
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Total Accepted Fare Card
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = ForestSubtle.copy(alpha = 0.5f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, PrimaryForest.copy(alpha = 0.3f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "Total Accepted Fare",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = NaturalTextPrimary
-                            )
-                            Text(
-                                text = "Booking estimate • Not guaranteed earnings",
-                                fontSize = 10.sp,
-                                color = Slate600
-                            )
-                        }
-
-                        Text(
-                            text = "₹${currentStats.totalAcceptedFareRupees.roundToInt()}",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color(0xFF00210A)
-                        )
-                    }
-                }
             }
-        }
-    }
-}
-
-@Composable
-private fun StatsPeriodTab(
-    title: String,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        color = if (isSelected) PrimaryForest else Color.Transparent,
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.clip(RoundedCornerShape(8.dp))
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-                .testTag("stats_tab_${title.lowercase().replace(" ", "_")}"),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = title,
-                fontSize = 12.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSelected) Color.White else Slate600
-            )
         }
     }
 }

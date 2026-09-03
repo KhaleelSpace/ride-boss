@@ -101,6 +101,11 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     private var lastObservedEngineEnabled: Boolean? = null
 
     init {
+        // Purge expired history older than today immediately on launch (along with older screenshots)
+        viewModelScope.launch {
+            historyRepository.purgeRecordsOlderThanToday(getApplication())
+        }
+
         // Synchronize remote config, plans, and session on launch
         viewModelScope.launch {
             appConfigRepository.fetchAppConfig()
@@ -140,6 +145,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     fun onAppForegrounded() {
         viewModelScope.launch {
+            historyRepository.purgeRecordsOlderThanToday(getApplication())
             appConfigRepository.fetchAppConfig()
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()
