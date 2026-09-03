@@ -48,6 +48,7 @@ class RideProcessingCoordinator(
 
     // Action deduplication: prevents repeated clicks on identical offer booking IDs
     private val executedActionsCache = LinkedHashMap<String, Long>()
+    private val actionAttemptsCache = LinkedHashMap<String, Int>()
     private val actionLock = Any()
 
     companion object {
@@ -79,6 +80,7 @@ class RideProcessingCoordinator(
     fun clearExecutedActionsForTesting() {
         synchronized(actionLock) {
             executedActionsCache.clear()
+            actionAttemptsCache.clear()
         }
     }
 
@@ -212,7 +214,18 @@ class RideProcessingCoordinator(
                 if (actionSuccess) clicksDispatched = 1
             }
             if (offer.bookingId != null) {
-                markActionExecuted(offer.bookingId)
+                if (actionSuccess) {
+                    markActionExecuted(offer.bookingId)
+                } else {
+                    val attempts = synchronized(actionLock) {
+                        val current = (actionAttemptsCache[offer.bookingId] ?: 0) + 1
+                        actionAttemptsCache[offer.bookingId] = current
+                        current
+                    }
+                    if (attempts >= 2) {
+                        markActionExecuted(offer.bookingId)
+                    }
+                }
             }
         }
 

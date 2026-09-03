@@ -40,6 +40,11 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             "com.rapido.rider:id/acceptOrderBtn",
             "com.rapido.rider:id/accept_order",
             "com.rapido.rider:id/accept_ride_button",
+            "com.rapido.rider:id/btn_accept_ride",
+            "com.rapido.rider:id/btn_accept_order",
+            "com.rapido.rider:id/accept_btn",
+            "com.rapido.rider:id/action_accept",
+            "com.rapido.rider:id/cta_accept",
             "com.rapido.rider:id/tv_accept"
         )
 
@@ -72,12 +77,20 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     override fun performAccept(rootNode: Any?, bookingId: String?): Boolean {
         val node = rootNode as? AccessibilityNodeInfo ?: return false
         val targetNode = findAcceptNode(node) ?: return false
-        val clickableNode = findClickableTarget(targetNode) ?: return false
+        val clickableNode = findClickableTarget(targetNode) ?: targetNode
 
-        val clickDispatched = try {
+        var clickDispatched = try {
             clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         } catch (e: Exception) {
             false
+        }
+
+        if (!clickDispatched && clickableNode != targetNode) {
+            clickDispatched = try {
+                targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } catch (e: Exception) {
+                false
+            }
         }
 
         if (!clickDispatched) return false
@@ -89,12 +102,20 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     override fun performReject(rootNode: Any?, bookingId: String?): Boolean {
         val node = rootNode as? AccessibilityNodeInfo ?: return false
         val targetNode = findRejectNode(node) ?: return false
-        val clickableNode = findClickableTarget(targetNode) ?: return false
+        val clickableNode = findClickableTarget(targetNode) ?: targetNode
 
-        val clickDispatched = try {
+        var clickDispatched = try {
             clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         } catch (e: Exception) {
             false
+        }
+
+        if (!clickDispatched && clickableNode != targetNode) {
+            clickDispatched = try {
+                targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } catch (e: Exception) {
+                false
+            }
         }
 
         return clickDispatched
@@ -102,29 +123,72 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
     override fun verifyStateTransition(rootNode: Any?): Boolean {
         val node = rootNode as? AccessibilityNodeInfo ?: return true
-        return try {
-            val refreshed = node.refresh()
-            if (refreshed) {
-                val texts = mutableListOf<String>()
-                extractNodeTexts(node, texts)
-                val combined = texts.joinToString(" ").lowercase()
-                if (ACCEPTED_STATE_KEYWORDS.any { combined.contains(it) }) {
+        val maxWaitMs = 1500L
+        val pollIntervalMs = 150L
+        val startTime = System.currentTimeMillis()
+
+        while (System.currentTimeMillis() - startTime <= maxWaitMs) {
+            try {
+                Thread.sleep(pollIntervalMs)
+            } catch (_: InterruptedException) {
+                break
+            }
+
+            try {
+                val refreshed = node.refresh()
+                if (refreshed) {
+                    val texts = mutableListOf<String>()
+                    extractNodeTexts(node, texts)
+                    val combined = texts.joinToString(" ").lowercase()
+                    if (ACCEPTED_STATE_KEYWORDS.any { combined.contains(it) }) {
+                        return true
+                    }
+                    val acceptStillPresent = findAcceptNode(node) != null
+                    if (!acceptStillPresent) {
+                        return true
+                    }
+                } else {
+                    // Node is no longer attached/refreshed in the active window hierarchy -> screen transitioned away!
                     return true
                 }
-                val acceptStillPresent = findAcceptNode(node) != null
-                !acceptStillPresent
-            } else {
-                true
+            } catch (_: Exception) {
+                return true
             }
+        }
+
+        return try {
+            node.refresh()
+            findAcceptNode(node) == null
         } catch (_: Exception) {
             true
         }
     }
 
     fun findAcceptNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        // 1. Check direct view ID matches
+        // 1. Search in provided root
+        val directFound = searchAcceptInNode(root)
+        if (directFound != null) return directFound
+
+        // 2. Fallback: If root was a sub-branch, search the window root or highest ancestor
+        val windowRoot = try { root.window?.root } catch (_: Exception) { null }
+        if (windowRoot != null && windowRoot != root) {
+            val windowFound = searchAcceptInNode(windowRoot)
+            if (windowFound != null) return windowFound
+        }
+
+        val highestAncestor = getHighestAncestor(root)
+        if (highestAncestor != null && highestAncestor != root && highestAncestor != windowRoot) {
+            val ancestorFound = searchAcceptInNode(highestAncestor)
+            if (ancestorFound != null) return ancestorFound
+        }
+
+        return null
+    }
+
+    private fun searchAcceptInNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        // A. Check direct view ID matches
         for (id in ACCEPT_VIEW_IDS) {
-            val list = root.findAccessibilityNodeInfosByViewId(id)
+            val list = try { root.findAccessibilityNodeInfosByViewId(id) } catch (_: Exception) { null }
             if (list != null) {
                 for (candidate in list) {
                     if (isValidAcceptNode(candidate)) {
@@ -134,8 +198,27 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
         }
 
-        // 2. Traversal by text and contentDescription in hierarchy
+        // B. Native fast text search for "Accept"
+        val textMatches = try { root.findAccessibilityNodeInfosByText("Accept") } catch (_: Exception) { null }
+        if (textMatches != null) {
+            for (candidate in textMatches) {
+                if (isValidAcceptNode(candidate)) {
+                    return candidate
+                }
+            }
+        }
+
+        // C. Traversal by text, contentDescription, and viewId in hierarchy
         return searchAcceptInHierarchy(root)
+    }
+
+    private fun getHighestAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var current = node
+        while (true) {
+            val parent = try { current.parent } catch (_: Exception) { null } ?: break
+            current = parent
+        }
+        return if (current != node) current else null
     }
 
     private fun searchAcceptInHierarchy(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -160,17 +243,25 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         val lowerDesc = desc.lowercase()
         val lowerId = viewId.lowercase()
 
-        // Ensure it is not a reject or decline button
+        // Ensure it is not a reject or decline button or an already accepted banner
         if (lowerText.contains("reject") || lowerText.contains("decline") ||
             lowerDesc.contains("reject") || lowerDesc.contains("decline") ||
             lowerId.contains("reject") || lowerId.contains("decline") ||
-            lowerId.contains("cancel") || lowerId.contains("close")) {
+            lowerId.contains("cancel") || lowerId.contains("close") ||
+            lowerText.contains("accepted") || lowerDesc.contains("accepted") ||
+            lowerText.contains("sorry") || lowerDesc.contains("sorry")) {
             return false
         }
 
         // Check viewId
         if (ACCEPT_VIEW_IDS.any { viewId.equals(it, ignoreCase = true) }) return true
-        if (lowerId.endsWith("accept") || lowerId.endsWith("accept_button") || lowerId.endsWith("btn_accept")) return true
+        if (lowerId.contains("accept") && !lowerId.contains("accepted")) return true
+
+        // Word-boundary match for accept (matches "Accept", "ACCEPT", "Accept (15s)", "Accept Order", "Tap to accept")
+        val acceptWordRegex = Regex("""\baccept\b""", RegexOption.IGNORE_CASE)
+        if (acceptWordRegex.containsMatchIn(lowerText) || acceptWordRegex.containsMatchIn(lowerDesc)) {
+            return true
+        }
 
         // Check text matches
         val acceptPattern = Regex("""^(?:tap\s*to\s*|swipe\s*to\s*)?accept(?:\s*(?:ride|order|booking|trip))?$""", RegexOption.IGNORE_CASE)
@@ -188,7 +279,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     fun findRejectNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         // 1. Check direct view ID matches
         for (id in REJECT_VIEW_IDS) {
-            val list = root.findAccessibilityNodeInfosByViewId(id)
+            val list = try { root.findAccessibilityNodeInfosByViewId(id) } catch (_: Exception) { null }
             if (list != null) {
                 for (candidate in list) {
                     if (isValidRejectNode(candidate)) {
@@ -198,7 +289,15 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
         }
 
-        // 2. Traversal by text and contentDescription in hierarchy
+        // 2. Native text search
+        val rejectMatches = try { root.findAccessibilityNodeInfosByText("Reject") } catch (_: Exception) { null }
+        if (rejectMatches != null) {
+            for (candidate in rejectMatches) {
+                if (isValidRejectNode(candidate)) return candidate
+            }
+        }
+
+        // 3. Traversal by text and contentDescription in hierarchy
         return searchRejectInHierarchy(root)
     }
 
@@ -240,8 +339,8 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return true
         }
 
-        if (lowerText == "reject" || lowerDesc == "reject" || lowerText == "decline" || lowerDesc == "decline" ||
-            lowerText == "reject order" || lowerText == "decline order" || lowerText == "reject ride" || lowerText == "decline ride") {
+        val rejectWordRegex = Regex("""\b(?:reject|decline|pass|skip)\b""", RegexOption.IGNORE_CASE)
+        if (rejectWordRegex.containsMatchIn(lowerText) || rejectWordRegex.containsMatchIn(lowerDesc)) {
             return true
         }
 
@@ -249,17 +348,27 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     private fun findClickableTarget(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isClickable && node.isEnabled) {
+        if (isClickableOrHasClickAction(node)) {
             return node
         }
-        var current: AccessibilityNodeInfo? = node.parent
+        var current: AccessibilityNodeInfo? = try { node.parent } catch (_: Exception) { null }
         while (current != null) {
-            if (current.isClickable && current.isEnabled) {
+            if (isClickableOrHasClickAction(current)) {
                 return current
             }
-            current = current.parent
+            current = try { current.parent } catch (_: Exception) { null }
         }
-        return null
+        // Fallback: return the target node itself
+        return node
+    }
+
+    private fun isClickableOrHasClickAction(node: AccessibilityNodeInfo): Boolean {
+        if (node.isClickable) return true
+        return try {
+            node.actionList?.any { it.id == AccessibilityNodeInfo.ACTION_CLICK } == true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun extractNodeTexts(node: AccessibilityNodeInfo?, output: MutableList<String>) {

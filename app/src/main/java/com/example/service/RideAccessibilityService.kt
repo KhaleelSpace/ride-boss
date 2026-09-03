@@ -76,8 +76,19 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     fun findPlatformRootNode(event: AccessibilityEvent, targetPackage: String): AccessibilityNodeInfo? {
-        // 1. Prefer event.source and find its highest valid ancestor belonging to targetPackage
+        // 1. Prefer window root from event.source if available and matches targetPackage
         event.source?.let { src ->
+            try {
+                val winRoot = src.window?.root
+                if (winRoot != null) {
+                    val winPkg = winRoot.packageName?.toString() ?: ""
+                    if (isMatchingPlatformPackage(winPkg, targetPackage) && !isRideBossPackage(winPkg)) {
+                        return winRoot
+                    }
+                }
+            } catch (_: Exception) {
+            }
+
             var current: AccessibilityNodeInfo = src
             var candidate: AccessibilityNodeInfo = src
             while (true) {
