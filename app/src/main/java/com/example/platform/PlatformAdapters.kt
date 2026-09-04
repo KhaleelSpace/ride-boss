@@ -13,6 +13,7 @@ interface PlatformAdapter {
     fun isMatchingPackage(pkg: String): Boolean
     fun parseRideEvent(rawPayload: Any): RideRuleInput?
     fun parseNodeTexts(texts: List<String>): RideRuleInput?
+    fun parseNodeHierarchy(rootNode: Any?): RideRuleInput? = null
     fun performAcceptWithNode(rootNode: Any?, bookingId: String? = null): Boolean = false
     fun performRejectWithNode(rootNode: Any?, bookingId: String? = null): Boolean = false
     fun performSkipWithNode(rootNode: Any?, bookingId: String? = null): Boolean = false
@@ -445,13 +446,15 @@ abstract class BasePlatformAdapter : PlatformAdapter {
             "drop", "pickup", "pick up", "destination", "to drop",
             // Unrelated driver UI text
             "orders", "order", "off", "on", "off duty", "on duty", "go on-duty to receive orders",
-            "home", "services", "go to", "wallet", "today's earnings", "google map", "google", "map",
-            "navigation", "go to pickup", "go to pickup zone", "pickup zone", "send message to customer",
-            "message customer", "arrived", "reach pickup", "customer added", "extra from customer",
-            "low balance", "wallet balance is low", "searching for orders", "take action now",
-            "completed orders", "blue performance", "know more", "surge", "pay", "payment",
+            "home", "services", "go to", "wallet", "today's earnings", "todays earnings", "today earnings",
+            "google map", "google", "map", "navigation", "go to pickup", "go to pickup zone", "pickup zone",
+            "send message to customer", "message customer", "arrived", "reach pickup", "customer added",
+            "extra from customer", "low balance", "wallet balance is low", "searching for orders",
+            "take action now", "completed orders", "blue performance", "know more", "surge", "pay", "payment",
             "ongoing ride", "thanks for accepting", "call customer", "pickup otp", "start ride",
-            "drop area", "pickup area", "unknown", "not available"
+            "drop area", "pickup area", "unknown", "not available",
+            "overview", "pay now", "map marker", "performance icon", "image", "drag handle",
+            "orders cancelled", "order cancelled"
         )
 
         val trimmed = text.trim()
@@ -468,8 +471,11 @@ abstract class BasePlatformAdapter : PlatformAdapter {
         if (lower.contains("com.aistudio") || lower.contains("com.example") || lower.contains("ride boss")) return false
 
         // Reject driver UI labels
-        if (Regex("""^[0-9]+\s*orders?$""").matches(lower)) return false
-        if (Regex("""^[0-9]+/[0-9]+\s*completed\s*orders?$""").matches(lower)) return false
+        if (lower.contains("today's earnings") || lower.contains("todays earnings") || lower.contains("orders cancelled") ||
+            lower.contains("pay now") || lower.contains("map marker") || lower.contains("performance icon") || lower.contains("drag handle")) return false
+        if (lower == "overview" || lower == "wallet" || lower == "home" || lower == "orders" || lower == "order" || lower == "surge" || lower == "image") return false
+        if (Regex("""^[0-9]+\s*orders?(?:\s*cancelled|\s*completed)?$""", RegexOption.IGNORE_CASE).matches(lower)) return false
+        if (Regex("""^[0-9]+/[0-9]+\s*completed\s*orders?$""", RegexOption.IGNORE_CASE).matches(lower)) return false
         if (Regex("""^[0-9]+(?:\.[0-9]+)?x$""").matches(lower)) return false
         if (Regex("""^customer\s+added.*""", RegexOption.IGNORE_CASE).matches(lower)) return false
         if (Regex("""^extra\s+from\s+customer.*""", RegexOption.IGNORE_CASE).matches(lower)) return false
@@ -589,9 +595,27 @@ class RapidoAdapter(
         val tipFare: Float? = null
     )
 
+    fun isNonOrderScreen(cleanTexts: List<String>): Boolean {
+        for (text in cleanTexts) {
+            val lower = text.lowercase().trim()
+            if (lower.contains("today's earnings") || lower.contains("todays earnings") ||
+                lower.contains("today earnings") || lower.contains("orders cancelled") ||
+                lower.contains("order cancelled") || lower == "overview" || lower == "pay now" ||
+                lower == "wallet" || lower == "map marker" || lower == "performance icon" ||
+                lower == "drag handle" || lower == "go on-duty to receive orders" ||
+                lower == "searching for orders") {
+                return true
+            }
+        }
+        return false
+    }
+
     override fun parseNodeTexts(texts: List<String>): RideRuleInput? {
         val cleanTexts = texts.map { it.trim() }.filter { it.isNotEmpty() }
         if (cleanTexts.isEmpty()) return null
+
+        // 0. Explicit rejection of non-order screens
+        if (isNonOrderScreen(cleanTexts)) return null
 
         val fareDetails = extractRapidoFareDetails(cleanTexts) ?: return null
         val fare = fareDetails.totalFare
@@ -599,6 +623,15 @@ class RapidoAdapter(
 
         val (pickupDist, dropDist) = extractRapidoDistances(cleanTexts)
         val (pickupArea, dropArea) = extractRapidoLocations(cleanTexts, dropDist)
+
+        // Must have coherent order structure: valid pickup info (distance or non-empty candidate)
+        val hasPickupInfo = (pickupDist != null && pickupDist > 0f) || (pickupArea != "Not available" && pickupArea.isNotBlank())
+        if (!hasPickupInfo) return null
+
+        if (pickupArea == "Not available" && dropArea == "Not available" && pickupDist == null && dropDist == null) {
+            return null
+        }
+
         val pDistInt = ((pickupDist ?: 0f) * 10).toInt()
         val dDistInt = ((dropDist ?: 0f) * 10).toInt()
         val bookingId = "RP_${(fare.toInt() * 31 + pDistInt * 17 + dDistInt) and 0x7FFFFFFF}"
@@ -614,6 +647,102 @@ class RapidoAdapter(
             baseFareInRupees = fareDetails.baseFare,
             tipFareInRupees = fareDetails.tipFare
         )
+    }
+
+    override fun parseNodeHierarchy(rootNode: Any?): RideRuleInput? {
+        val node = rootNode as? AccessibilityNodeInfo ?: return null
+
+        // 1. A genuine Rapido order card MUST have an active Accept CTA
+        val acceptNode = (actionExecutor as? DefaultRapidoActionExecutor)?.findAcceptNode(node)
+            ?: searchAcceptNode(node)
+            ?: return null
+
+        // 2. Locate the verified order card container (ancestor holding card details)
+        val orderCardContainer = findOrderCardContainer(acceptNode, node) ?: return null
+
+        // 3. Extract node texts ONLY from the verified order card container
+        val cardTexts = mutableListOf<String>()
+        extractContainerTexts(orderCardContainer, cardTexts)
+        if (cardTexts.isEmpty()) return null
+
+        // 4. Validate and parse offer strictly from the card texts
+        return parseNodeTexts(cardTexts)
+    }
+
+    private fun searchAcceptNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val acceptWordRegex = Regex("""\baccept\b""", RegexOption.IGNORE_CASE)
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+
+        while (queue.isNotEmpty()) {
+            val curr = queue.removeFirst()
+            val text = curr.text?.toString() ?: ""
+            val desc = curr.contentDescription?.toString() ?: ""
+            val viewId = curr.viewIdResourceName ?: ""
+
+            val lowerText = text.lowercase()
+            val lowerDesc = desc.lowercase()
+            val lowerId = viewId.lowercase()
+
+            if (!lowerText.contains("accepted") && !lowerDesc.contains("accepted") &&
+                !lowerText.contains("reject") && !lowerDesc.contains("reject") &&
+                !lowerText.contains("decline") && !lowerDesc.contains("decline")) {
+                if (acceptWordRegex.containsMatchIn(lowerText) || acceptWordRegex.containsMatchIn(lowerDesc) ||
+                    lowerId.contains("btn_accept") || lowerId.contains("btnaccept") || lowerId.contains("accept_button")) {
+                    return curr
+                }
+            }
+
+            for (i in 0 until curr.childCount) {
+                curr.getChild(i)?.let { queue.add(it) }
+            }
+        }
+        return null
+    }
+
+    private fun findOrderCardContainer(
+        acceptNode: AccessibilityNodeInfo,
+        rootNode: AccessibilityNodeInfo
+    ): AccessibilityNodeInfo? {
+        var current: AccessibilityNodeInfo? = acceptNode.parent
+        var bestCandidate: AccessibilityNodeInfo? = null
+
+        var depth = 0
+        while (current != null && depth < 8 && current != rootNode) {
+            val texts = mutableListOf<String>()
+            extractContainerTexts(current, texts)
+
+            val fareDetails = extractRapidoFareDetails(texts)
+            val (pDist, dDist) = extractRapidoDistances(texts)
+            val (pLoc, dLoc) = extractRapidoLocations(texts, dDist)
+
+            val hasFare = fareDetails != null && fareDetails.totalFare > 0f
+            val hasLocation = (pLoc != "Not available" && pLoc.isNotBlank()) ||
+                    (dLoc != "Not available" && dLoc.isNotBlank()) ||
+                    pDist != null || dDist != null
+
+            if (hasFare && hasLocation) {
+                return current
+            } else if (hasFare) {
+                bestCandidate = current
+            }
+
+            current = current.parent
+            depth++
+        }
+
+        return bestCandidate
+    }
+
+    private fun extractContainerTexts(node: AccessibilityNodeInfo?, output: MutableList<String>) {
+        if (node == null) return
+        node.text?.toString()?.trim()?.let { if (it.isNotEmpty()) output.add(it) }
+        node.contentDescription?.toString()?.trim()?.let { if (it.isNotEmpty()) output.add(it) }
+
+        for (i in 0 until node.childCount) {
+            val child = node.getChild(i) ?: continue
+            extractContainerTexts(child, output)
+        }
     }
 
     fun extractRapidoLocations(cleanTexts: List<String>, dropDist: Float?): Pair<String, String> {
@@ -739,11 +868,31 @@ class RapidoAdapter(
         return extractRapidoFareDetails(cleanTexts)?.totalFare
     }
 
+    private fun isUnrelatedFareContext(text: String): Boolean {
+        val lower = text.lowercase().trim()
+        return lower.contains("today's earnings") ||
+                lower.contains("todays earnings") ||
+                lower.contains("today earnings") ||
+                lower.contains("earnings") ||
+                lower.contains("wallet") ||
+                lower.contains("balance") ||
+                lower.contains("pay now") ||
+                lower.contains("overview") ||
+                lower.contains("cancelled") ||
+                lower.contains("penalty") ||
+                lower.contains("incentive") ||
+                lower.contains("due") ||
+                lower.contains("orders")
+    }
+
     fun extractRapidoFareDetails(cleanTexts: List<String>): RapidoFareDetails? {
+        if (isNonOrderScreen(cleanTexts)) return null
+
         val splitRegex = Regex("""(?:₹|Rs\.?|INR)?\s*([0-9]{1,5}(?:\.[0-9]{1,2})?)\s*\+\s*(?:₹|Rs\.?|INR)?\s*([0-9]{1,5}(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
 
         // 1. First check individual nodes for explicit split fare (e.g. "₹81 + ₹22", "81 + 22", "₹81+₹22")
         for (node in cleanTexts) {
+            if (isUnrelatedFareContext(node)) continue
             val match = splitRegex.find(node)
             if (match != null) {
                 val f1 = match.groupValues[1].toFloatOrNull()
@@ -763,6 +912,7 @@ class RapidoAdapter(
             if (curr == "+" || curr == "＋") {
                 val prev = if (i > 0) cleanTexts[i - 1] else ""
                 val next = if (i + 1 < cleanTexts.size) cleanTexts[i + 1] else ""
+                if (isUnrelatedFareContext(prev) || isUnrelatedFareContext(next)) continue
                 val f1 = extractSingleFare(prev)
                 val f2 = extractSingleFare(next)
                 if (f1 != null && f2 != null) {
@@ -770,8 +920,10 @@ class RapidoAdapter(
                     if (total in 5f..10000f) return RapidoFareDetails(totalFare = total, baseFare = f1, tipFare = f2)
                 }
             } else if (curr.endsWith("+") || curr.endsWith("＋")) {
-                val f1 = extractSingleFare(curr.dropLast(1).trim())
+                val prevPart = curr.dropLast(1).trim()
                 val next = if (i + 1 < cleanTexts.size) cleanTexts[i + 1] else ""
+                if (isUnrelatedFareContext(prevPart) || isUnrelatedFareContext(next)) continue
+                val f1 = extractSingleFare(prevPart)
                 val f2 = extractSingleFare(next)
                 if (f1 != null && f2 != null) {
                     val total = f1 + f2
@@ -779,8 +931,10 @@ class RapidoAdapter(
                 }
             } else if (curr.startsWith("+") || curr.startsWith("＋")) {
                 val prev = if (i > 0) cleanTexts[i - 1] else ""
+                val nextPart = curr.drop(1).trim()
+                if (isUnrelatedFareContext(prev) || isUnrelatedFareContext(nextPart)) continue
                 val f1 = extractSingleFare(prev)
-                val f2 = extractSingleFare(curr.drop(1).trim())
+                val f2 = extractSingleFare(nextPart)
                 if (f1 != null && f2 != null) {
                     val total = f1 + f2
                     if (total in 5f..10000f) return RapidoFareDetails(totalFare = total, baseFare = f1, tipFare = f2)
@@ -788,8 +942,9 @@ class RapidoAdapter(
             }
         }
 
-        // 3. Check combined text for split regex
-        val combined = cleanTexts.joinToString(" ")
+        // 3. Check combined text for split regex (excluding unrelated context)
+        val validFareTexts = cleanTexts.filter { !isUnrelatedFareContext(it) }
+        val combined = validFareTexts.joinToString(" ")
         val match = splitRegex.find(combined)
         if (match != null) {
             val f1 = match.groupValues[1].toFloatOrNull()
@@ -803,7 +958,13 @@ class RapidoAdapter(
         }
 
         // 4. Fallback to single fare from individual nodes
-        for (node in cleanTexts) {
+        for (i in cleanTexts.indices) {
+            val node = cleanTexts[i]
+            if (isUnrelatedFareContext(node)) continue
+            val prev = if (i > 0) cleanTexts[i - 1] else ""
+            val next = if (i + 1 < cleanTexts.size) cleanTexts[i + 1] else ""
+            if (isUnrelatedFareContext(prev) || isUnrelatedFareContext(next)) continue
+
             val f = extractSingleFare(node)
             if (f != null) return RapidoFareDetails(totalFare = f, baseFare = f, tipFare = null)
         }
@@ -814,6 +975,7 @@ class RapidoAdapter(
     }
 
     private fun extractSingleFare(text: String): Float? {
+        if (isUnrelatedFareContext(text)) return null
         val patterns = listOf(
             Regex("""(?:₹|Rs\.?|INR)\s*([0-9]{1,5}(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE),
             Regex("""([0-9]{1,5}(?:\.[0-9]{1,2})?)\s*(?:₹|Rs\.?|INR)""", RegexOption.IGNORE_CASE)

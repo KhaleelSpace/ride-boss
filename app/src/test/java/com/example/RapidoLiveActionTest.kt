@@ -708,4 +708,52 @@ class RapidoLiveActionTest {
         assertEquals(1, history.size)
         assertEquals(103f, history[0].fare, 0.01f)
     }
+
+    @Test
+    fun testRapidoHomeAndEarningsScreenYieldsZeroOrderAndZeroAction() {
+        val nonOrderTexts = listOf(
+            "Today's Earnings ₹292",
+            "Overview",
+            "11 Orders Cancelled",
+            "ON DUTY",
+            "Home",
+            "Orders",
+            "Wallet",
+            "Map Marker",
+            "Pay Now"
+        )
+
+        val offer = rapidoAdapter.parseNodeTexts(nonOrderTexts)
+        org.junit.Assert.assertNull("False Rapido screen must not be parsed as order", offer)
+    }
+
+    @Test
+    fun testFailedAcceptActionDoesNotShowPopupAndRecordsAcceptDecisionOnly() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        mockExecutor.acceptShouldSucceed = false // Simulate click failure or transition not verified
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 120f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "Indiranagar",
+            dropDistanceKm = 3.0f,
+            dropArea = "Domlur",
+            bookingId = "RP_FAILED_ACTION_01"
+        )
+
+        val fakeNode = Any()
+        val result = coordinator.processOffer(offer, rootNode = fakeNode, overrideUser = premiumUser, overrideBossRunning = true)
+
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertFalse("actionExecuted must be false when click or transition fails", result.actionExecuted)
+        org.junit.Assert.assertNull("Popup must NOT be active when action fails", overlayManager.activePopup.value)
+
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("ACCEPT DECISION", history[0].decision)
+    }
 }

@@ -61,17 +61,20 @@ class RideProcessingCoordinator(
 
             val invalidExactWords = setOf(
                 "orders", "order", "off", "on", "off duty", "on duty", "home", "services",
-                "go to", "wallet", "earnings", "today's earnings", "google map", "google",
-                "map", "navigation", "go to pickup", "go to pickup zone", "pickup zone",
-                "send message to customer", "message customer", "arrived", "reach pickup",
+                "go to", "wallet", "earnings", "today's earnings", "todays earnings", "today earnings",
+                "google map", "google", "map", "navigation", "go to pickup", "go to pickup zone",
+                "pickup zone", "send message to customer", "message customer", "arrived", "reach pickup",
                 "customer added", "extra from customer", "low balance", "wallet balance is low",
                 "searching for orders", "take action now", "completed orders", "blue performance",
                 "know more", "surge", "unknown", "drop area", "pickup area", "destination",
-                "pickup location", "drop location", "not available"
+                "pickup location", "drop location", "not available",
+                "overview", "pay now", "map marker", "performance icon", "image", "drag handle",
+                "orders cancelled", "order cancelled"
             )
 
             if (invalidExactWords.contains(lower)) return "Not available"
-            if (Regex("""^[0-9]+\s*orders?$""", RegexOption.IGNORE_CASE).matches(lower)) return "Not available"
+            if (lower.contains("today's earnings") || lower.contains("todays earnings") || lower.contains("orders cancelled")) return "Not available"
+            if (Regex("""^[0-9]+\s*orders?(?:\s*cancelled|\s*completed)?$""", RegexOption.IGNORE_CASE).matches(lower)) return "Not available"
             if (Regex("""^[0-9]+/[0-9]+\s*completed\s*orders?$""", RegexOption.IGNORE_CASE).matches(lower)) return "Not available"
             if (Regex("""^go\s+on-?duty.*""", RegexOption.IGNORE_CASE).matches(lower)) return "Not available"
             if (Regex("""^searching\s+for.*""", RegexOption.IGNORE_CASE).matches(lower)) return "Not available"
@@ -240,12 +243,6 @@ class RideProcessingCoordinator(
         if (!alreadyExecuted) {
             actionStartTime = System.currentTimeMillis()
             if (ruleResult.decision == RuleDecision.ACCEPT) {
-                // Freeze immutable pre-action snapshot so later UI changes can never mutate popup data
-                val preActionSnapshot = offer.copy(
-                    pickupArea = sanitizeLocation(offer.pickupArea),
-                    dropArea = sanitizeLocation(offer.dropArea)
-                )
-                overlayManager.showOfferPopup(preActionSnapshot, ruleResult, autoDismissSeconds = 300)
                 val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
                 actionSuccess = if (adapter != null && rootNode != null) {
                     adapter.performAcceptWithNode(rootNode, offer.bookingId)
@@ -253,7 +250,15 @@ class RideProcessingCoordinator(
                     adapter?.performAccept(offer.bookingId ?: "") ?: false
                 }
                 actionEndTime = System.currentTimeMillis()
-                if (actionSuccess) clicksDispatched = 1
+                if (actionSuccess) {
+                    clicksDispatched = 1
+                    // Show RAPIDO ACCEPTED and start 5-minute timer ONLY after verified click and transition!
+                    val preActionSnapshot = offer.copy(
+                        pickupArea = sanitizeLocation(offer.pickupArea),
+                        dropArea = sanitizeLocation(offer.dropArea)
+                    )
+                    overlayManager.showOfferPopup(preActionSnapshot, ruleResult, autoDismissSeconds = 300)
+                }
             } else if (ruleResult.decision == RuleDecision.REJECT) {
                 val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
                 actionSuccess = if (adapter != null && rootNode != null) {

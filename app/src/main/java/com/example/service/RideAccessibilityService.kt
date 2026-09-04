@@ -6,6 +6,7 @@ import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.database.RideBossDatabase
+import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
 import com.example.network.NetworkClient
 import com.example.network.SessionManager
@@ -246,31 +247,36 @@ class RideAccessibilityService : AccessibilityService() {
         if (isRideBossPackage(rootNodePkg)) return
 
         serviceScope.launch {
-            val texts = mutableListOf<String>()
-            extractNodeTexts(platformRootNode, pkg, texts)
+            // For Rapido, extract strictly from the verified genuine order card hierarchy
+            val detectedOffer = if (matchingAdapter.platform == RidePlatform.RAPIDO) {
+                matchingAdapter.parseNodeHierarchy(platformRootNode)
+            } else {
+                matchingAdapter.parseNodeHierarchy(platformRootNode) ?: run {
+                    val texts = mutableListOf<String>()
+                    extractNodeTexts(platformRootNode, pkg, texts)
+                    if (texts.isNotEmpty()) matchingAdapter.parseNodeTexts(texts) else null
+                }
+            }
 
-            if (texts.isNotEmpty()) {
-                val detectedOffer = matchingAdapter.parseNodeTexts(texts)
-                if (detectedOffer != null) {
-                    if (!isDuplicateOffer(detectedOffer)) {
-                        Log.i("RideAccessibilityService", "Forwarding verified offer to RuleEngine: $detectedOffer")
-                        val bookingId = detectedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
+            if (detectedOffer != null) {
+                if (!isDuplicateOffer(detectedOffer)) {
+                    Log.i("RideAccessibilityService", "Forwarding verified offer to RuleEngine: $detectedOffer")
+                    val bookingId = detectedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
 
-                        // Capture ONE real order screenshot BEFORE Accept/Reject changes the screen
-                        val screenshotPath = RealOrderScreenshotManager.captureScreenshot(
-                            service = this@RideAccessibilityService,
-                            bookingId = bookingId,
-                            platformName = detectedOffer.platform.name
-                        )
+                    // Capture ONE real order screenshot BEFORE Accept/Reject changes the screen
+                    val screenshotPath = RealOrderScreenshotManager.captureScreenshot(
+                        service = this@RideAccessibilityService,
+                        bookingId = bookingId,
+                        platformName = detectedOffer.platform.name
+                    )
 
-                        currentCoordinator.processOffer(
-                            offer = detectedOffer,
-                            rootNode = platformRootNode,
-                            customScreenshotRef = screenshotPath
-                        )
-                    } else {
-                        Log.d("RideAccessibilityService", "Duplicate offer ignored: ${detectedOffer.bookingId}")
-                    }
+                    currentCoordinator.processOffer(
+                        offer = detectedOffer,
+                        rootNode = platformRootNode,
+                        customScreenshotRef = screenshotPath
+                    )
+                } else {
+                    Log.d("RideAccessibilityService", "Duplicate offer ignored: ${detectedOffer.bookingId}")
                 }
             }
         }
