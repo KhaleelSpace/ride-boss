@@ -1,53 +1,9 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Outer Shield Crest -->
-    <path
-        android:pathData="M54,22L76,32C76,54 66,69 54,76C42,69 32,54 32,32L54,22Z"
-        android:strokeWidth="2.5"
-        android:strokeColor="#FFB703"
-        android:fillColor="#1A243F" />
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="72dp"
+        android:height="72dp"
+        android:drawable="@drawable/ride_boss_selected_icon"
+        android:gravity="center" />
+</layer-list>
 
-    <!-- Inner Shield Gradient Fill -->
-    <path
-        android:pathData="M54,26L72,34.5C72,52 63.5,64.5 54,71C44.5,64.5 36,52 36,34.5L54,26Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:angle="270"
-                android:startColor="#253765"
-                android:endColor="#0F172A"
-                android:type="linear" />
-        </aapt:attr>
-    </path>
-
-    <!-- Crown Top / Boss Symbol -->
-    <path
-        android:pathData="M43,36L46,42L54,37L62,42L65,36L61,46L47,46Z"
-        android:fillColor="#FFB703" />
-
-    <!-- Steering / Navigation Wheel & Waypoint Arrow -->
-    <path
-        android:pathData="M54,45L61,59L54,56L47,59Z"
-        android:fillColor="#FFFFFF" />
-
-    <path
-        android:pathData="M54,61M50,65A6,6 0 0,0 58,65"
-        android:strokeWidth="2"
-        android:strokeColor="#FFB703"
-        android:strokeLineCap="round" />
-
-    <path
-        android:pathData="M41,53A15,15 0 0,0 43,62"
-        android:strokeWidth="2"
-        android:strokeColor="#38BDF8"
-        android:strokeLineCap="round" />
-
-    <path
-        android:pathData="M67,53A15,15 0 0,1 65,62"
-        android:strokeWidth="2"
-        android:strokeColor="#38BDF8"
-        android:strokeLineCap="round" />
-</vector>
