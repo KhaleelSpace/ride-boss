@@ -442,6 +442,7 @@ abstract class BasePlatformAdapter : PlatformAdapter {
             "tap to accept", "swipe to accept", "new ride offer", "order accepted",
             "ok", "cancel", "close", "yes", "no", "ride boss", "monitoring", "running",
             "paused", "fastest mode", "active",
+            "drop", "pickup", "pick up", "destination", "to drop",
             // Unrelated driver UI text
             "orders", "order", "off", "on", "off duty", "on duty", "go on-duty to receive orders",
             "home", "services", "go to", "wallet", "today's earnings", "google map", "google", "map",
@@ -459,6 +460,7 @@ abstract class BasePlatformAdapter : PlatformAdapter {
 
         if (trimmed.contains("₹") || trimmed.contains("rs.", ignoreCase = true) || trimmed.contains("inr", ignoreCase = true)) return false
         if (Regex("""^[0-9\s:.,|/#+*–—-]+$""").matches(trimmed)) return false
+        if (Regex("""^(?:trip|drop|pickup|pick\s*up|destination|to\s*drop)$""", RegexOption.IGNORE_CASE).matches(lower)) return false
         if (Regex("""^(?:trip|drop|pickup|pick\s*up)?\s*[0-9]+(?:\.[0-9]+)?\s*(?:km|kms|kilometers|m|mins?|sec)?(?:\s*away)?$""", RegexOption.IGNORE_CASE).matches(lower)) return false
         if (nonLocationKeywords.contains(lower)) return false
         if (lower.contains("uber") || lower.contains("rapido") || lower.contains("ola")) return false
@@ -627,17 +629,58 @@ class RapidoAdapter(
             return Pair("Not available", "Not available")
         }
 
-        var dropDistIndex = -1
-        if (dropDist != null) {
+        fun cleanCandidateText(raw: String): String {
+            return raw.trim()
+                .replace(Regex("""^(?:pickup|pick\s*up|from)\s*[:–—\-]\s*""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""^(?:drop|destination|to\s*drop|to)\s*[:–—\-]\s*""", RegexOption.IGNORE_CASE), "")
+                .trim()
+        }
+
+        // 1. Check for explicit Pickup / Drop labels in candidates
+        val explicitPickup = mutableListOf<String>()
+        val explicitDrop = mutableListOf<String>()
+        for ((_, text) in candidates) {
+            val lower = text.lowercase().trim()
+            if (lower.startsWith("drop:") || lower.startsWith("drop -") || lower.startsWith("to:") || lower.startsWith("destination:")) {
+                explicitDrop.add(cleanCandidateText(text))
+            } else if (lower.startsWith("pickup:") || lower.startsWith("pickup -") || lower.startsWith("from:")) {
+                explicitPickup.add(cleanCandidateText(text))
+            }
+        }
+
+        if (explicitDrop.isNotEmpty()) {
+            val pStr = if (explicitPickup.isNotEmpty()) {
+                explicitPickup.joinToString(" — ")
+            } else {
+                val nonDrop = candidates.map { cleanCandidateText(it.second) }.filter { !explicitDrop.contains(it) }
+                if (nonDrop.isNotEmpty()) nonDrop.joinToString(" — ") else "Not available"
+            }
+            return Pair(pStr, explicitDrop.joinToString(" — "))
+        }
+
+        // 2. Find explicit Drop boundary index in cleanTexts
+        var dropBoundaryIndex = -1
+        for (i in cleanTexts.indices) {
+            val lower = cleanTexts[i].lowercase().trim()
+            if (lower == "drop" || lower == "to drop" || lower == "destination" ||
+                lower == "drop off" || lower == "drop location" || lower == "drop area" ||
+                lower.startsWith("drop ") || lower.contains("drop distance") ||
+                Regex("""^[0-9]+(?:\.[0-9]+)?\s*(?:km|kms)?\s*drop\b""").containsMatchIn(lower)) {
+                dropBoundaryIndex = i
+                break
+            }
+        }
+
+        // 3. If no explicit drop text found, check for drop distance occurrence
+        if (dropBoundaryIndex == -1 && dropDist != null) {
             val dStr = if (dropDist % 1.0f == 0f) "${dropDist.toInt()}" else "$dropDist"
             for (i in cleanTexts.indices) {
                 val node = cleanTexts[i]
                 if (node.contains("$dStr km", ignoreCase = true) ||
                     node.contains("$dropDist km", ignoreCase = true) ||
-                    Regex("""\b${Regex.escape(dStr)}\s*(?:km|kms)?\b""", RegexOption.IGNORE_CASE).containsMatchIn(node)) {
-                    if (dropDistIndex == -1 || i > dropDistIndex) {
-                        dropDistIndex = i
-                    }
+                    Regex("""\b${Regex.escape(dStr)}\s*(?:km|kms|kilometers)\b""", RegexOption.IGNORE_CASE).containsMatchIn(node)) {
+                    dropBoundaryIndex = i
+                    break
                 }
             }
         }
@@ -645,22 +688,44 @@ class RapidoAdapter(
         val pickupParts = mutableListOf<String>()
         val dropParts = mutableListOf<String>()
 
-        if (dropDistIndex != -1) {
+        if (dropBoundaryIndex != -1) {
             for ((idx, text) in candidates) {
-                if (idx < dropDistIndex) {
-                    pickupParts.add(text)
-                } else if (idx > dropDistIndex) {
-                    dropParts.add(text)
+                val cleaned = cleanCandidateText(text)
+                if (idx < dropBoundaryIndex) {
+                    pickupParts.add(cleaned)
+                } else if (idx > dropBoundaryIndex) {
+                    dropParts.add(cleaned)
                 }
             }
-        } else {
-            var inDrop = false
-            for ((_, text) in candidates) {
-                val lower = text.lowercase()
-                if (lower.contains("drop") || lower.contains("destination") || lower.contains("to drop")) {
-                    inDrop = true
-                }
-                if (inDrop) dropParts.add(text) else pickupParts.add(text)
+        }
+
+        // 4. Robust Sequential Split Fallback:
+        // When one side is empty and >= 2 candidate locations exist (e.g. distances placed at header or bottom of card),
+        // partition candidates so Pickup gets first half and Drop gets second half.
+        if (dropParts.isEmpty() && pickupParts.size >= 2) {
+            val half = (pickupParts.size + 1) / 2
+            val p = pickupParts.take(half)
+            val d = pickupParts.drop(half)
+            pickupParts.clear()
+            pickupParts.addAll(p)
+            dropParts.clear()
+            dropParts.addAll(d)
+        } else if (pickupParts.isEmpty() && dropParts.size >= 2) {
+            val half = (dropParts.size + 1) / 2
+            val p = dropParts.take(half)
+            val d = dropParts.drop(half)
+            pickupParts.clear()
+            pickupParts.addAll(p)
+            dropParts.clear()
+            dropParts.addAll(d)
+        } else if (pickupParts.isEmpty() && dropParts.isEmpty()) {
+            val cleanedCandidates = candidates.map { cleanCandidateText(it.second) }
+            if (cleanedCandidates.size >= 2) {
+                val half = (cleanedCandidates.size + 1) / 2
+                pickupParts.addAll(cleanedCandidates.take(half))
+                dropParts.addAll(cleanedCandidates.drop(half))
+            } else if (cleanedCandidates.isNotEmpty()) {
+                pickupParts.add(cleanedCandidates[0])
             }
         }
 

@@ -264,6 +264,8 @@ class RideOverlayManager(
                     val minSize = (48 * dm.density).toInt()
                     minWidth = minSize
                     minHeight = minSize
+                    isClickable = true
+                    isFocusable = false
                     setPadding(
                         (12 * dm.density).toInt(),
                         (6 * dm.density).toInt(),
@@ -354,6 +356,8 @@ class RideOverlayManager(
                     val minSize = (44 * dm.density).toInt()
                     minWidth = minSize
                     minHeight = minSize
+                    isClickable = true
+                    isFocusable = false
                     setPadding(
                         (8 * dm.density).toInt(),
                         (4 * dm.density).toInt(),
@@ -504,8 +508,9 @@ class RideOverlayManager(
                         delay(1000L)
                         remainingSeconds--
 
-                        // After 8 seconds of initial display, auto-collapse into compact floating bar
-                        if (remainingSeconds == 292 && isExpanded) {
+                        // After ~4 seconds of initial display, auto-collapse into compact floating bar at 04:56
+                        if (remainingSeconds == 296 && isExpanded) {
+                            compactTimerText.text = "⏳ 04:56"
                             collapseToCompact()
                         }
                     }
