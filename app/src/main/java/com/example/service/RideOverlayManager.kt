@@ -53,10 +53,28 @@ class RideOverlayManager(
     }
 
     override val isOverlayShowing: Boolean
-        get() = _activePopup.value != null
+        get() = _activePopup.value != null && floatingView != null
 
     val isProcessingPaused: Boolean
-        get() = _activePopup.value != null
+        get() = _activePopup.value != null && floatingView != null
+
+    fun cleanState() {
+        autoDismissJob?.cancel()
+        autoDismissJob = null
+        _activePopup.value = null
+        val viewToRemove = floatingView
+        floatingView = null
+        if (viewToRemove != null) {
+            val ctx = appContext
+            if (ctx != null) {
+                try {
+                    val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
+                    wm?.removeView(viewToRemove)
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
 
     override fun showRideOfferOverlay(ride: RideRuleInput, result: RideRuleResult) {
         showOfferPopup(ride, result, autoDismissSeconds = 300)
@@ -67,14 +85,24 @@ class RideOverlayManager(
         result: RideRuleResult,
         autoDismissSeconds: Int = 300
     ) {
-        // Only ONE popup/pause session may exist at a time.
-        // Repeated callbacks must NOT restart the 5-minute timer or create another popup.
-        if (_activePopup.value != null) {
+        // Only ONE popup/pause session may exist at a time if an overlay is actually showing.
+        if (_activePopup.value != null && floatingView != null) {
             android.util.Log.d("RideOverlayManager", "Ignored: Order popup already active for ${_activePopup.value?.bookingId}")
             return
         }
 
-        autoDismissJob?.cancel()
+        val ctx = appContext
+        if (ctx == null) {
+            android.util.Log.w("RideOverlayManager", "Context unavailable; skipping popup & pause")
+            cleanState()
+            return
+        }
+
+        if (!PermissionUtils.isOverlayPermissionGranted(ctx)) {
+            android.util.Log.w("RideOverlayManager", "Overlay permission not granted; skipping popup & pause")
+            cleanState()
+            return
+        }
 
         val popupData = RidePopupData(
             bookingId = ride.bookingId ?: "BK_${System.currentTimeMillis() % 100000}",
@@ -94,26 +122,15 @@ class RideOverlayManager(
             tipFareInRupees = ride.tipFareInRupees
         )
 
-        _activePopup.value = popupData
-
-        // Display floating overlay view if WindowManager permission is granted
-        showNativeFloatingOverlay(popupData)
-
-        autoDismissJob = scope.launch {
-            kotlinx.coroutines.delay(popupData.autoDismissSeconds * 1000L)
-            if (_activePopup.value?.bookingId == popupData.bookingId) {
-                dismissPopup()
-            }
-        }
-    }
-
-    private fun showNativeFloatingOverlay(data: RidePopupData) {
-        val ctx = appContext ?: return
-        if (!PermissionUtils.isOverlayPermissionGranted(ctx)) return
-
+        // Display floating overlay view on Main dispatcher. Enter pause ONLY after successful display.
         scope.launch(Dispatchers.Main) {
             try {
-                val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager ?: return@launch
+                val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
+                if (wm == null) {
+                    cleanState()
+                    return@launch
+                }
+
                 removeNativeFloatingOverlay()
 
                 val cardView = android.widget.LinearLayout(ctx).apply {
@@ -138,17 +155,17 @@ class RideOverlayManager(
                 }
 
                 val statusText = android.widget.TextView(ctx).apply {
-                    val (icon, color) = when (data.decision) {
+                    val (icon, color) = when (popupData.decision) {
                         RuleDecision.ACCEPT -> "✅" to 0xFF2D5A27.toInt()
                         RuleDecision.REJECT -> "❌" to 0xFFB3261E.toInt()
                         RuleDecision.SKIP -> "⏭" to 0xFF436850.toInt()
                         RuleDecision.IGNORE -> "•" to 0xFF475569.toInt()
                     }
-                    val label = when (data.decision) {
-                        RuleDecision.ACCEPT -> "${data.platform.displayName.uppercase()} ACCEPTED"
-                        RuleDecision.REJECT -> "${data.platform.displayName.uppercase()} REJECTED"
-                        RuleDecision.SKIP -> "${data.platform.displayName.uppercase()} SKIPPED"
-                        RuleDecision.IGNORE -> "${data.platform.displayName.uppercase()} IGNORED"
+                    val label = when (popupData.decision) {
+                        RuleDecision.ACCEPT -> "${popupData.platform.displayName.uppercase()} ACCEPTED"
+                        RuleDecision.REJECT -> "${popupData.platform.displayName.uppercase()} REJECTED"
+                        RuleDecision.SKIP -> "${popupData.platform.displayName.uppercase()} SKIPPED"
+                        RuleDecision.IGNORE -> "${popupData.platform.displayName.uppercase()} IGNORED"
                     }
                     text = "$icon $label"
                     setTextColor(color)
@@ -174,9 +191,9 @@ class RideOverlayManager(
 
                 // Info line: Fare | Pickup km | Drop km
                 val fareInfo = android.widget.TextView(ctx).apply {
-                    val pDist = if (data.pickupDistanceKm > 0f) "${data.pickupDistanceKm} km" else "—"
-                    val dDist = if (data.dropDistanceKm > 0f) "${data.dropDistanceKm} km" else "—"
-                    text = "₹${data.fareInRupees.toInt()} | Pickup $pDist | Drop $dDist"
+                    val pDist = if (popupData.pickupDistanceKm > 0f) "${popupData.pickupDistanceKm} km" else "—"
+                    val dDist = if (popupData.dropDistanceKm > 0f) "${popupData.dropDistanceKm} km" else "—"
+                    text = "₹${popupData.fareInRupees.toInt()} | Pickup $pDist | Drop $dDist"
                     setTextColor(0xFF1A2E1A.toInt())
                     textSize = 13f
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -186,7 +203,7 @@ class RideOverlayManager(
 
                 // Location line: Drop / destination summary
                 val locInfo = android.widget.TextView(ctx).apply {
-                    val drop = if (data.dropArea.isNotBlank() && !data.dropArea.equals("Drop Area", ignoreCase = true)) data.dropArea else "Destination"
+                    val drop = if (popupData.dropArea.isNotBlank() && !popupData.dropArea.equals("Drop Area", ignoreCase = true)) popupData.dropArea else "Destination"
                     text = "Drop: $drop"
                     setTextColor(0xFF475569.toInt())
                     textSize = 12f
@@ -196,10 +213,10 @@ class RideOverlayManager(
                 cardView.addView(locInfo)
 
                 // If rejected or ignored, show reason
-                if (data.decision == RuleDecision.REJECT || data.decision == RuleDecision.IGNORE) {
+                if (popupData.decision == RuleDecision.REJECT || popupData.decision == RuleDecision.IGNORE) {
                     val reasonText = android.widget.TextView(ctx).apply {
-                        text = data.decisionReason
-                        setTextColor(if (data.decision == RuleDecision.REJECT) 0xFFB3261E.toInt() else 0xFF64748B.toInt())
+                        text = popupData.decisionReason
+                        setTextColor(if (popupData.decision == RuleDecision.REJECT) 0xFFB3261E.toInt() else 0xFF64748B.toInt())
                         textSize = 11f
                         setPadding(0, 4, 0, 0)
                         maxLines = 2
@@ -229,21 +246,32 @@ class RideOverlayManager(
 
                 wm.addView(cardView, params)
                 floatingView = cardView
+                _activePopup.value = popupData
+
+                // Start 5-minute timeout ONLY after overlay is confirmed added to window
+                autoDismissJob?.cancel()
+                autoDismissJob = scope.launch {
+                    kotlinx.coroutines.delay(popupData.autoDismissSeconds * 1000L)
+                    if (_activePopup.value?.bookingId == popupData.bookingId) {
+                        dismissPopup()
+                    }
+                }
             } catch (e: Exception) {
                 android.util.Log.w("RideOverlayManager", "Failed to add native floating overlay view", e)
+                cleanState()
             }
         }
     }
 
     private fun removeNativeFloatingOverlay() {
-        val view = floatingView ?: return
+        val view = floatingView
+        floatingView = null
         val ctx = appContext ?: return
+        if (view == null) return
         try {
             val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
             wm?.removeView(view)
         } catch (_: Exception) {
-        } finally {
-            floatingView = null
         }
     }
 
@@ -255,9 +283,18 @@ class RideOverlayManager(
         autoDismissJob?.cancel()
         autoDismissJob = null
         _activePopup.value = null
+        val viewToRemove = floatingView
+        floatingView = null
 
         scope.launch(Dispatchers.Main) {
-            removeNativeFloatingOverlay()
+            val ctx = appContext
+            if (viewToRemove != null && ctx != null) {
+                try {
+                    val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
+                    wm?.removeView(viewToRemove)
+                } catch (_: Exception) {
+                }
+            }
         }
         android.util.Log.i("RideOverlayManager", "Popup dismissed. Ride Boss processing resumed.")
     }

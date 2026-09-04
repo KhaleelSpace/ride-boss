@@ -41,7 +41,7 @@ class RideProcessingCoordinator(
     private val historyRepository: RideHistoryRepository,
     private val authRepository: AuthRepository,
     private val appConfigRepository: AppConfigRepository? = null,
-    private val overlayManager: RideOverlayManager = RideOverlayManager(),
+    private val overlayManager: RideOverlayManager = RideOverlayManager.getInstance(),
     private val screenshotHook: ScreenshotAuditHook = DefaultScreenshotAuditHook()
 ) {
     private val historyHook = RideHistoryHook(historyRepository, screenshotHook)
@@ -86,6 +86,12 @@ class RideProcessingCoordinator(
 
     fun isPopupPauseActive(): Boolean = overlayManager.isProcessingPaused
 
+    fun clearPopupPause() {
+        overlayManager.dismissPopup()
+    }
+
+    fun getOverlayManager(): RideOverlayManager = overlayManager
+
     suspend fun processOffer(
         offer: RideRuleInput,
         rootNode: Any? = null,
@@ -94,7 +100,26 @@ class RideProcessingCoordinator(
         overrideBossRunning: Boolean? = null,
         customScreenshotRef: String? = null
     ): RideProcessingResult {
-        // 0. Popup Pause Gate Check
+        // 0. Ride Boss Running Gate Check (STOP clears any stale popup/pause)
+        val isBossRunning = overrideBossRunning ?: (preferencesRepository.isRideBossRunning.first() || RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast)
+        if (!isBossRunning) {
+            clearPopupPause()
+            val stoppedResult = RideRuleResult(
+                decision = RuleDecision.IGNORE,
+                reason = "Ride Boss monitoring is paused.",
+                appliedRule = "RIDE_BOSS_PAUSED_RULE",
+                processingTimeMs = 0L
+            )
+            return RideProcessingResult(
+                offer = offer,
+                ruleResult = stoppedResult,
+                historyEntity = null,
+                isAccessAllowed = false,
+                accessDenialReason = "Ride Boss monitoring is paused."
+            )
+        }
+
+        // 1. Popup Pause Gate Check: Pauses processing only when a real visible popup is active
         if (overlayManager.isProcessingPaused) {
             val pausedResult = RideRuleResult(
                 decision = RuleDecision.IGNORE,
@@ -153,25 +178,7 @@ class RideProcessingCoordinator(
             )
         }
 
-        // 3. Ride Boss Running Gate Check
-        val isBossRunning = overrideBossRunning ?: (preferencesRepository.isRideBossRunning.first() || RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast)
-        if (!isBossRunning) {
-            val stoppedResult = RideRuleResult(
-                decision = RuleDecision.IGNORE,
-                reason = "Ride Boss monitoring is paused.",
-                appliedRule = "RIDE_BOSS_PAUSED_RULE",
-                processingTimeMs = 0L
-            )
-            return RideProcessingResult(
-                offer = offer,
-                ruleResult = stoppedResult,
-                historyEntity = null,
-                isAccessAllowed = false,
-                accessDenialReason = "Ride Boss monitoring is paused."
-            )
-        }
-
-        // 4. Fetch Active Filter Configuration & Area Rules
+        // 3. Fetch Active Filter Configuration & Area Rules
         val filterConfig: RideFilterConfig = preferencesRepository.filterConfig.first()
         val noGoAreas: List<NoGoArea> = areaRepository.noGoAreas.first()
         val goToGroups: List<GoToGroup> = areaRepository.goToGroups.first()

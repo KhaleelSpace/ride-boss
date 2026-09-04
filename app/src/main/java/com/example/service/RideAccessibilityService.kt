@@ -138,6 +138,7 @@ class RideAccessibilityService : AccessibilityService() {
         coordinatorOverride?.let { return it }
         coordinator?.let { return it }
 
+        RideOverlayManager.getInstance().attachContext(applicationContext)
         val db = RideBossDatabase.getInstance(applicationContext)
         val authRepo = AuthRepository.getInstance(applicationContext)
         val prefRepo = RidePreferencesRepository(applicationContext)
@@ -154,7 +155,8 @@ class RideAccessibilityService : AccessibilityService() {
             areaRepository = areaRepo,
             historyRepository = historyRepo,
             authRepository = authRepo,
-            appConfigRepository = appConfigRepo
+            appConfigRepository = appConfigRepo,
+            overlayManager = RideOverlayManager.getInstance()
         )
         coordinator = newCoordinator
         return newCoordinator
@@ -185,15 +187,20 @@ class RideAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun clearDuplicateCacheForTesting() {
+    fun clearDuplicateCache() {
         synchronized(cacheLock) {
             recentOffersCache.clear()
         }
     }
 
+    fun clearDuplicateCacheForTesting() {
+        clearDuplicateCache()
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         isServiceConnected = true
+        RideOverlayManager.getInstance().attachContext(applicationContext)
 
         val info = AccessibilityServiceInfo().apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
@@ -211,8 +218,11 @@ class RideAccessibilityService : AccessibilityService() {
         if (event == null) return
         val pkg = event.packageName?.toString() ?: return
 
-        // 0. Gating: Local Ride Boss must be running
-        if (!RideBossForegroundService.isRunning && !RidePreferencesRepository.isRideBossRunningFast) {
+        // 0. Gating: Local Ride Boss must be running. STOP clears popup/pause and duplicate cache.
+        val isBossRunning = RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast
+        if (!isBossRunning) {
+            getCoordinator().clearPopupPause()
+            clearDuplicateCache()
             return
         }
 
@@ -290,6 +300,8 @@ class RideAccessibilityService : AccessibilityService() {
         super.onDestroy()
         isServiceConnected = false
         coordinatorOverride = null
+        coordinator?.clearPopupPause()
+        clearDuplicateCache()
         serviceScope.cancel()
     }
 }
