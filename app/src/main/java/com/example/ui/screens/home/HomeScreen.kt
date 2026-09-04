@@ -598,13 +598,13 @@ private fun RideStatsDashboardCard(
             ) {
                 Icon(
                     imageVector = Icons.Default.QueryStats,
-                    contentDescription = "Ride Statistics",
+                    contentDescription = "Today's Ride Statistics",
                     tint = PrimaryForest,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Ride Statistics",
+                    text = "Today's Ride Statistics",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -632,14 +632,14 @@ private fun RideStatsDashboardCard(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "No ride data yet",
+                            text = "No orders today",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = Slate700
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Real ride statistics will appear here automatically when rides are detected and processed by Ride Boss.",
+                            text = "Today's order counts will show here as soon as rides arrive.",
                             fontSize = 12.sp,
                             color = Slate500,
                             textAlign = TextAlign.Center,
@@ -649,13 +649,13 @@ private fun RideStatsDashboardCard(
                 }
             } else {
                 // Real statistics grid - EXACTLY 5 requested items:
-                // Today Detected, Accepted, Ignored, Rejected, All Orders
+                // Detected Orders, Accepted, Ignored, Rejected, All Orders
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StatMetricTile(
-                        label = "Today Detected",
+                        label = "Detected Orders",
                         value = "${currentStats.ridesDetected}",
                         color = NaturalTextPrimary,
                         modifier = Modifier.weight(1f)
@@ -725,7 +725,8 @@ private fun StatMetricTile(
                 text = label,
                 fontSize = 11.sp,
                 color = Slate600,
-                maxLines = 1
+                maxLines = 1,
+                textAlign = TextAlign.Center
             )
         }
     }
