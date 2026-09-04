@@ -90,8 +90,15 @@ fun RideBossNavGraph(
             SplashScreen(
                 onSplashFinished = {
                     if (authState is AuthState.LoggedIn) {
-                        navController.navigate(Screen.Main.route) {
-                            popUpTo(Screen.Splash.route) { inclusive = true }
+                        val loggedInUser = (authState as AuthState.LoggedIn).user
+                        if (loggedInUser.hasCompletedProfile()) {
+                            navController.navigate(Screen.Main.route) {
+                                popUpTo(Screen.Splash.route) { inclusive = true }
+                            }
+                        } else {
+                            navController.navigate(Screen.Account.route) {
+                                popUpTo(Screen.Splash.route) { inclusive = true }
+                            }
                         }
                     } else {
                         navController.navigate(Screen.Welcome.route) {
@@ -108,8 +115,15 @@ fun RideBossNavGraph(
                 plans = plans,
                 onContinueWithGoogle = {
                     appViewModel.signInWithGoogle(context = context, onSuccess = {
-                        navController.navigate(Screen.Main.route) {
-                            popUpTo(Screen.Welcome.route) { inclusive = true }
+                        val currentUser = appViewModel.currentUser.value
+                        if (currentUser != null && currentUser.hasCompletedProfile()) {
+                            navController.navigate(Screen.Main.route) {
+                                popUpTo(Screen.Welcome.route) { inclusive = true }
+                            }
+                        } else {
+                            navController.navigate(Screen.Account.route) {
+                                popUpTo(Screen.Welcome.route) { inclusive = true }
+                            }
                         }
                     })
                 },
@@ -124,23 +138,34 @@ fun RideBossNavGraph(
 
         // Main Dashboard Screen
         composable(Screen.Main.route) {
-            MainScreen(
-                appViewModel = appViewModel,
-                filtersViewModel = filtersViewModel,
-                areasViewModel = areasViewModel,
-                historyViewModel = historyViewModel,
-                onNavigateToMembership = { navController.navigate(Screen.Membership.route) },
-                onNavigateToPayment = { plan ->
-                    appViewModel.selectPlanForPayment(plan)
-                    navController.navigate(Screen.Payment.route)
-                },
-                onNavigateToPaymentHistory = { navController.navigate(Screen.PaymentHistory.route) },
-                onNavigateToAccount = { navController.navigate(Screen.Account.route) },
-                onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
-                onNavigateToContact = { navController.navigate(Screen.Contact.route) },
-                onNavigateToTutorial = { navController.navigate(Screen.Tutorial.route) },
-                onNavigateToNativeInfo = { navController.navigate(Screen.NativeInfo.route) }
-            )
+            val isProfileIncomplete = user != null && !user!!.hasCompletedProfile()
+            LaunchedEffect(isProfileIncomplete) {
+                if (isProfileIncomplete) {
+                    navController.navigate(Screen.Account.route) {
+                        popUpTo(Screen.Main.route) { inclusive = true }
+                    }
+                }
+            }
+
+            if (!isProfileIncomplete) {
+                MainScreen(
+                    appViewModel = appViewModel,
+                    filtersViewModel = filtersViewModel,
+                    areasViewModel = areasViewModel,
+                    historyViewModel = historyViewModel,
+                    onNavigateToMembership = { navController.navigate(Screen.Membership.route) },
+                    onNavigateToPayment = { plan ->
+                        appViewModel.selectPlanForPayment(plan)
+                        navController.navigate(Screen.Payment.route)
+                    },
+                    onNavigateToPaymentHistory = { navController.navigate(Screen.PaymentHistory.route) },
+                    onNavigateToAccount = { navController.navigate(Screen.Account.route) },
+                    onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                    onNavigateToContact = { navController.navigate(Screen.Contact.route) },
+                    onNavigateToTutorial = { navController.navigate(Screen.Tutorial.route) },
+                    onNavigateToNativeInfo = { navController.navigate(Screen.NativeInfo.route) }
+                )
+            }
         }
 
         // Membership Plans & Status Screen
@@ -256,13 +281,24 @@ fun RideBossNavGraph(
                         name = name,
                         mobileNumber = mobile,
                         vehicleType = vehicleType,
-                        state = state
+                        state = state,
+                        onSuccess = {
+                            navController.navigate(Screen.Main.route) {
+                                popUpTo(Screen.Account.route) { inclusive = true }
+                            }
+                        }
                     )
                 },
                 onSetAccountStateForTesting = { status ->
                     appViewModel.setAccountStateForTesting(status)
                 },
-                onBack = { navController.popBackStack() }
+                onBack = {
+                    if (user?.hasCompletedProfile() == true) {
+                        navController.popBackStack()
+                    } else {
+                        Toast.makeText(context, "Please complete your driver profile to continue", Toast.LENGTH_SHORT).show()
+                    }
+                }
             )
         }
 

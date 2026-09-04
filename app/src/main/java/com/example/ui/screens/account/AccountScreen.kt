@@ -1,5 +1,8 @@
 package com.example.ui.screens.account
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,15 +22,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.ElectricRickshaw
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
@@ -47,6 +52,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -62,14 +68,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AccountStatus
 import com.example.model.RidePlatform
 import com.example.model.UserProfile
 import com.example.model.VehicleType
+import com.example.model.isValidIndianMobile
+import com.example.model.normalizeIndianMobile
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
 import java.text.SimpleDateFormat
@@ -87,14 +97,27 @@ fun AccountScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val isProfileIncomplete = user != null && !user.hasCompletedProfile()
+
+    // Block back navigation if mandatory profile fields are incomplete
+    BackHandler(enabled = isProfileIncomplete) {
+        Toast.makeText(context, "Please complete your driver profile to continue", Toast.LENGTH_SHORT).show()
+    }
+
     var expandedDropdown by remember { mutableStateOf(false) }
 
     // Driver Profile Editable State
     var driverName by remember(user?.displayName) { mutableStateOf(user?.displayName ?: "") }
     var mobileNumber by remember(user?.mobileNumber) { mutableStateOf(user?.mobileNumber ?: "") }
     var selectedVehicleType by remember(user?.vehicleType) { mutableStateOf(user?.vehicleType ?: VehicleType.AUTO_RICKSHAW) }
-    var selectedState by remember(user?.state) { mutableStateOf(user?.state ?: "Karnataka") }
+    var selectedState by remember(user?.state) { mutableStateOf(user?.state ?: "") }
     var stateDropdownExpanded by remember { mutableStateOf(false) }
+
+    // Validation error states
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var mobileError by remember { mutableStateOf<String?>(null) }
+    var stateError by remember { mutableStateOf<String?>(null) }
 
     val indianStates = listOf(
         "Andhra Pradesh", "Assam", "Bihar", "Chhattisgarh", "Delhi (NCR)",
@@ -117,16 +140,18 @@ fun AccountScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Default.ArrowBack,
-                    contentDescription = "Back",
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
+            if (!isProfileIncomplete) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
             }
-            Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "Driver Profile",
+                text = if (isProfileIncomplete) "Complete Driver Profile" else "Driver Profile",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
@@ -134,6 +159,41 @@ fun AccountScreen(
         }
 
         if (user != null) {
+            // Incomplete Profile Notification Banner
+            if (isProfileIncomplete) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+                    border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = null,
+                            tint = Color(0xFFD97706),
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = "Profile Completion Required",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = Color(0xFF92400E)
+                            )
+                            Text(
+                                text = "Please complete all mandatory fields (*) to start using Ride Boss.",
+                                fontSize = 12.sp,
+                                color = Color(0xFFB45309)
+                            )
+                        }
+                    }
+                }
+            }
             // Google Account Profile Header Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -215,15 +275,29 @@ fun AccountScreen(
                         )
                     }
 
-                    // Driver Name
+                    // Driver Name (Mandatory)
                     OutlinedTextField(
                         value = driverName,
-                        onValueChange = { driverName = it },
-                        label = { Text("Driver Full Name") },
+                        onValueChange = {
+                            driverName = it
+                            if (it.trim().isNotBlank()) {
+                                nameError = null
+                            }
+                        },
+                        label = { Text("Driver Full Name *") },
+                        placeholder = { Text("Enter your full name") },
                         leadingIcon = {
                             Icon(Icons.Default.Person, contentDescription = null, tint = PrimaryForest)
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        isError = nameError != null,
+                        supportingText = {
+                            if (nameError != null) {
+                                Text(nameError!!, color = MaterialTheme.colorScheme.error)
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("driver_name_input"),
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true
                     )
@@ -253,21 +327,38 @@ fun AccountScreen(
                         )
                     )
 
-                    // Mobile Number (Profile only, no OTP)
+                    // Mobile Number (Mandatory - 10-digit Indian Mobile)
                     OutlinedTextField(
                         value = mobileNumber,
-                        onValueChange = { mobileNumber = it },
-                        label = { Text("Mobile Number (Contact only)") },
-                        placeholder = { Text("e.g. +91 98765 43210") },
+                        onValueChange = { input ->
+                            val filtered = input.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' || ch == '-' }
+                            mobileNumber = filtered
+                            if (isValidIndianMobile(filtered)) {
+                                mobileError = null
+                            }
+                        },
+                        label = { Text("Mobile Number *") },
+                        placeholder = { Text("10-digit mobile number (e.g. 9876543210)") },
                         leadingIcon = {
                             Icon(Icons.Default.Phone, contentDescription = null, tint = PrimaryForest)
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        isError = mobileError != null,
+                        supportingText = {
+                            if (mobileError != null) {
+                                Text(mobileError!!, color = MaterialTheme.colorScheme.error)
+                            } else {
+                                Text("10-digit Indian mobile number", fontSize = 11.sp, color = Slate500)
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("mobile_number_input"),
                         shape = RoundedCornerShape(12.dp),
                         singleLine = true
                     )
 
-                    // State / Region Selection
+                    // State / Region Selection (Mandatory)
                     ExposedDropdownMenuBox(
                         expanded = stateDropdownExpanded,
                         onExpandedChange = { stateDropdownExpanded = !stateDropdownExpanded }
@@ -276,16 +367,24 @@ fun AccountScreen(
                             value = selectedState,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Operating State") },
+                            label = { Text("Operating State *") },
+                            placeholder = { Text("Select your operating state") },
                             leadingIcon = {
                                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = PrimaryForest)
                             },
                             trailingIcon = {
                                 ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateDropdownExpanded)
                             },
+                            isError = stateError != null,
+                            supportingText = {
+                                if (stateError != null) {
+                                    Text(stateError!!, color = MaterialTheme.colorScheme.error)
+                                }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor(),
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable, true)
+                                .testTag("operating_state_dropdown"),
                             shape = RoundedCornerShape(12.dp)
                         )
                         ExposedDropdownMenu(
@@ -297,6 +396,7 @@ fun AccountScreen(
                                     text = { Text(stateName) },
                                     onClick = {
                                         selectedState = stateName
+                                        stateError = null
                                         stateDropdownExpanded = false
                                     }
                                 )
@@ -307,11 +407,47 @@ fun AccountScreen(
                     // Save Profile Button
                     Button(
                         onClick = {
+                            val trimmedName = driverName.trim()
+                            val trimmedMobile = mobileNumber.trim()
+                            val normalizedMobile = normalizeIndianMobile(trimmedMobile)
+                            val trimmedState = selectedState.trim()
+
+                            var hasError = false
+
+                            if (trimmedName.isBlank()) {
+                                nameError = "Please enter Driver Full Name"
+                                hasError = true
+                            } else {
+                                nameError = null
+                            }
+
+                            if (trimmedMobile.isBlank()) {
+                                mobileError = "Please enter 10-digit mobile number"
+                                hasError = true
+                            } else if (!isValidIndianMobile(trimmedMobile)) {
+                                mobileError = "Please enter a valid 10-digit mobile number"
+                                hasError = true
+                            } else {
+                                mobileError = null
+                            }
+
+                            if (trimmedState.isBlank()) {
+                                stateError = "Please select your operating state"
+                                hasError = true
+                            } else {
+                                stateError = null
+                            }
+
+                            if (hasError) {
+                                Toast.makeText(context, "Please complete all required fields correctly", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+
                             onSaveProfile(
-                                driverName.trim(),
-                                mobileNumber.trim(),
+                                trimmedName,
+                                normalizedMobile,
                                 selectedVehicleType,
-                                selectedState.trim()
+                                trimmedState
                             )
                             onUpdateDriverPreferences(selectedVehicleType, user.preferredPlatforms)
                         },
@@ -372,7 +508,6 @@ fun AccountScreen(
                                     .clickable {
                                         selectedVehicleType = vType
                                         onUpdateDriverPreferences(vType, user.preferredPlatforms)
-                                        onSaveProfile(driverName, mobileNumber, vType, selectedState)
                                     }
                                     .testTag("vehicle_type_${vType.name.lowercase()}"),
                                 shape = RoundedCornerShape(12.dp),

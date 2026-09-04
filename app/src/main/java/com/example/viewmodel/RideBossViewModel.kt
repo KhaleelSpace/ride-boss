@@ -164,7 +164,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         name: String? = null,
         mobileNumber: String? = null,
         vehicleType: VehicleType? = null,
-        state: String? = null
+        state: String? = null,
+        onSuccess: (() -> Unit)? = null
     ) {
         viewModelScope.launch {
             val result = authRepository.updateDriverProfile(
@@ -175,8 +176,10 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             )
             if (result.isSuccess) {
                 _uiToastEvent.emit("Driver profile saved successfully")
+                onSuccess?.invoke()
             } else {
                 _uiToastEvent.emit("Profile saved locally")
+                onSuccess?.invoke()
             }
         }
     }

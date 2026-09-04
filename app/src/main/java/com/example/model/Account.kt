@@ -50,5 +50,30 @@ data class UserProfile(
             val diffMs = expiryDate - System.currentTimeMillis()
             return if (diffMs > 0) ((diffMs / (1000 * 60 * 60 * 24)) + 1).toInt() else 0
         }
+
+    fun hasCompletedProfile(): Boolean {
+        val nameOk = displayName.trim().isNotBlank()
+        val mobileOk = !mobileNumber.isNullOrBlank() && isValidIndianMobile(mobileNumber)
+        val stateOk = !state.isNullOrBlank()
+        return nameOk && mobileOk && stateOk
+    }
+}
+
+fun normalizeIndianMobile(raw: String?): String {
+    if (raw.isNullOrBlank()) return ""
+    var cleaned = raw.trim().replace(" ", "").replace("-", "")
+    if (cleaned.startsWith("+91")) {
+        cleaned = cleaned.substring(3)
+    } else if (cleaned.startsWith("91") && cleaned.length == 12) {
+        cleaned = cleaned.substring(2)
+    } else if (cleaned.startsWith("0") && cleaned.length == 11) {
+        cleaned = cleaned.substring(1)
+    }
+    return cleaned
+}
+
+fun isValidIndianMobile(raw: String?): Boolean {
+    val normalized = normalizeIndianMobile(raw)
+    return normalized.length == 10 && normalized.all { it.isDigit() } && normalized[0] in '6'..'9'
 }
 
