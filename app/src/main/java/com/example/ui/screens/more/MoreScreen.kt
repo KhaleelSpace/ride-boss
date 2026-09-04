@@ -171,14 +171,6 @@ fun MoreScreen(
                     iconColor = ForestAccent,
                     onClick = onNavigateToTutorial
                 )
-                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
-                MoreMenuItem(
-                    title = "Native Architecture Specs",
-                    subtitle = "Accessibility, Overlay & Phase 2 backend details",
-                    icon = Icons.Default.Security,
-                    iconColor = PrimaryForestDark,
-                    onClick = onNavigateToNativeInfo
-                )
             }
         }
 

@@ -531,45 +531,6 @@ private fun ActiveHomeDashboard(
                 modifier = Modifier.weight(1f)
             )
         }
-
-        // Native Architecture & Services
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = Slate100),
-            onClick = onNavigateToNativeInfo
-        ) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Info,
-                    contentDescription = "Architecture",
-                    tint = PrimaryForest,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Native Engine & Services",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Slate900
-                    )
-                    Text(
-                        text = "Foreground monitoring & Accessibility engine active.",
-                        fontSize = 12.sp,
-                        color = Slate600
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = "Open",
-                    tint = Slate400
-                )
-            }
-        }
     }
 }
 
