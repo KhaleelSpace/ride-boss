@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -342,7 +341,7 @@ private fun RideHistoryItemCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Real Order Screenshot Card or Fallback Placeholder
+            // Real Order Screenshot Card (hidden completely if not available)
             if (screenshotFile != null) {
                 val bitmap = remember(screenshotFile) {
                     try {
@@ -382,31 +381,6 @@ private fun RideHistoryItemCard(
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                 }
-            } else {
-                Surface(
-                    color = NaturalSageContainer.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PhotoCamera,
-                            contentDescription = null,
-                            tint = NaturalTextSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Screenshot not available (Order details saved)",
-                            fontSize = 11.sp,
-                            color = NaturalTextSecondary
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
             }
 
             // Fare Row (with Base + Tip breakdown if present)
