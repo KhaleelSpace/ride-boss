@@ -26,11 +26,19 @@ jobs:
             base64 -d debug.keystore.base64 > debug.keystore
           fi
 
-      - name: Make Gradle executable
-        run: chmod +x gradlew
+      - name: Read project Gradle version
+        run: |
+          GRADLE_VERSION=$(sed -n 's#.*gradle-\([0-9.]*\)-\(bin\|all\)\.zip.*#\1#p' gradle/wrapper/gradle-wrapper.properties)
+          echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
+          echo "Using Gradle $GRADLE_VERSION"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug
+        run: gradle assembleDebug
 
       - name: Upload Ride Boss APK
         uses: actions/upload-artifact@v4
