@@ -53,6 +53,45 @@ class RideProcessingCoordinator(
 
     companion object {
         const val ACTION_COOLDOWN_MS = 10_000L
+
+        fun sanitizeLocation(rawLocation: String?): String {
+            if (rawLocation.isNullOrBlank()) return "Not available"
+            val trimmed = rawLocation.trim()
+            val lower = trimmed.lowercase()
+
+            val invalidExactWords = setOf(
+                "orders", "order", "off", "on", "off duty", "on duty", "home", "services",
+                "go to", "wallet", "earnings", "today's earnings", "google map", "google",
+                "map", "navigation", "go to pickup", "go to pickup zone", "pickup zone",
+                "send message to customer", "message customer", "arrived", "reach pickup",
+                "customer added", "extra from customer", "low balance", "wallet balance is low",
+                "searching for orders", "take action now", "completed orders", "blue performance",
+                "know more", "surge", "unknown", "drop area", "pickup area", "destination",
+                "pickup location", "drop location", "not available"
+            )
+
+            if (invalidExactWords.contains(lower)) return "Not available"
+            if (Regex("""^[0-9]+\s*orders?$""", RegexOption.IGNORE_CASE).matches(lower)) return "Not available"
+            if (Regex("""^[0-9]+/[0-9]+\s*completed\s*orders?$""", RegexOption.IGNORE_CASE).matches(lower)) return "Not available"
+            if (Regex("""^go\s+on-?duty.*""", RegexOption.IGNORE_CASE).matches(lower)) return "Not available"
+            if (Regex("""^searching\s+for.*""", RegexOption.IGNORE_CASE).matches(lower)) return "Not available"
+
+            val parts = trimmed.split(Regex("""\s*[—–-]\s*""")).map { it.trim() }.filter { it.isNotEmpty() }
+            if (parts.isNotEmpty() && parts.all { part ->
+                invalidExactWords.contains(part.lowercase()) || Regex("""^[0-9]+\s*orders?$""", RegexOption.IGNORE_CASE).matches(part)
+            }) {
+                return "Not available"
+            }
+
+            val cleanParts = trimmed.split(Regex("""\s*[—–]\s*"""))
+                .map { it.trim() }
+                .filter { part ->
+                    val pLower = part.lowercase()
+                    !invalidExactWords.contains(pLower) && !Regex("""^[0-9]+\s*orders?$""", RegexOption.IGNORE_CASE).matches(pLower)
+                }
+
+            return if (cleanParts.isNotEmpty()) cleanParts.joinToString(" — ") else "Not available"
+        }
     }
 
     fun hasRecentlyExecutedAction(bookingId: String?, now: Long = System.currentTimeMillis()): Boolean {
@@ -201,7 +240,12 @@ class RideProcessingCoordinator(
         if (!alreadyExecuted) {
             actionStartTime = System.currentTimeMillis()
             if (ruleResult.decision == RuleDecision.ACCEPT) {
-                overlayManager.showOfferPopup(offer, ruleResult, autoDismissSeconds = 300)
+                // Freeze immutable pre-action snapshot so later UI changes can never mutate popup data
+                val preActionSnapshot = offer.copy(
+                    pickupArea = sanitizeLocation(offer.pickupArea),
+                    dropArea = sanitizeLocation(offer.dropArea)
+                )
+                overlayManager.showOfferPopup(preActionSnapshot, ruleResult, autoDismissSeconds = 300)
                 val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
                 actionSuccess = if (adapter != null && rootNode != null) {
                     adapter.performAcceptWithNode(rootNode, offer.bookingId)

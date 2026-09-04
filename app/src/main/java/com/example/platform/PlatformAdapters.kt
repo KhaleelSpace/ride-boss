@@ -434,32 +434,57 @@ abstract class BasePlatformAdapter : PlatformAdapter {
         return Pair(pickupKm, dropKm)
     }
 
-    protected open fun extractLocations(texts: List<String>): Pair<String, String> {
+    protected open fun isLocationCandidate(text: String): Boolean {
         val nonLocationKeywords = setOf(
             "uber", "driver", "rapido", "captain", "ola", "partner", "rider",
             "accept", "decline", "reject", "skip", "ignore", "incoming", "offer", "request",
             "auto", "bike", "cab", "cash", "online", "offline", "earnings", "trip",
             "tap to accept", "swipe to accept", "new ride offer", "order accepted",
             "ok", "cancel", "close", "yes", "no", "ride boss", "monitoring", "running",
-            "paused", "fastest mode", "active"
+            "paused", "fastest mode", "active",
+            // Unrelated driver UI text
+            "orders", "order", "off", "on", "off duty", "on duty", "go on-duty to receive orders",
+            "home", "services", "go to", "wallet", "today's earnings", "google map", "google", "map",
+            "navigation", "go to pickup", "go to pickup zone", "pickup zone", "send message to customer",
+            "message customer", "arrived", "reach pickup", "customer added", "extra from customer",
+            "low balance", "wallet balance is low", "searching for orders", "take action now",
+            "completed orders", "blue performance", "know more", "surge", "pay", "payment",
+            "ongoing ride", "thanks for accepting", "call customer", "pickup otp", "start ride",
+            "drop area", "pickup area", "unknown", "not available"
         )
 
-        fun isLocationCandidate(text: String): Boolean {
-            val trimmed = text.trim()
-            if (trimmed.length < 2) return false
-            val lower = trimmed.lowercase()
+        val trimmed = text.trim()
+        if (trimmed.length < 2) return false
+        val lower = trimmed.lowercase()
 
-            if (trimmed.contains("₹") || trimmed.contains("rs.", ignoreCase = true) || trimmed.contains("inr", ignoreCase = true)) return false
-            if (Regex("""^[0-9\s:.,|/#+*–—-]+$""").matches(trimmed)) return false
-            if (Regex("""^(?:trip|drop|pickup|pick\s*up)?\s*[0-9]+(?:\.[0-9]+)?\s*(?:km|kms|kilometers|m|mins?|sec)?(?:\s*away)?$""", RegexOption.IGNORE_CASE).matches(lower)) return false
-            if (nonLocationKeywords.contains(lower)) return false
-            if (lower.contains("uber") || lower.contains("rapido") || lower.contains("ola")) return false
-            if (lower.contains("driver") || lower.contains("captain") || lower.contains("partner") || lower.contains("rider")) return false
-            if (lower.contains("com.aistudio") || lower.contains("com.example") || lower.contains("ride boss")) return false
+        if (trimmed.contains("₹") || trimmed.contains("rs.", ignoreCase = true) || trimmed.contains("inr", ignoreCase = true)) return false
+        if (Regex("""^[0-9\s:.,|/#+*–—-]+$""").matches(trimmed)) return false
+        if (Regex("""^(?:trip|drop|pickup|pick\s*up)?\s*[0-9]+(?:\.[0-9]+)?\s*(?:km|kms|kilometers|m|mins?|sec)?(?:\s*away)?$""", RegexOption.IGNORE_CASE).matches(lower)) return false
+        if (nonLocationKeywords.contains(lower)) return false
+        if (lower.contains("uber") || lower.contains("rapido") || lower.contains("ola")) return false
+        if (lower.contains("driver") || lower.contains("captain") || lower.contains("partner") || lower.contains("rider")) return false
+        if (lower.contains("com.aistudio") || lower.contains("com.example") || lower.contains("ride boss")) return false
 
-            return true
-        }
+        // Reject driver UI labels
+        if (Regex("""^[0-9]+\s*orders?$""").matches(lower)) return false
+        if (Regex("""^[0-9]+/[0-9]+\s*completed\s*orders?$""").matches(lower)) return false
+        if (Regex("""^[0-9]+(?:\.[0-9]+)?x$""").matches(lower)) return false
+        if (Regex("""^customer\s+added.*""", RegexOption.IGNORE_CASE).matches(lower)) return false
+        if (Regex("""^extra\s+from\s+customer.*""", RegexOption.IGNORE_CASE).matches(lower)) return false
+        if (Regex("""^go\s+on-?duty.*""", RegexOption.IGNORE_CASE).matches(lower)) return false
+        if (Regex("""^low\s+balance.*""", RegexOption.IGNORE_CASE).matches(lower)) return false
+        if (Regex("""^searching\s+for.*""", RegexOption.IGNORE_CASE).matches(lower)) return false
+        if (Regex("""^today'?s\s+earnings.*""", RegexOption.IGNORE_CASE).matches(lower)) return false
+        if (Regex("""^take\s+action\s+now.*""", RegexOption.IGNORE_CASE).matches(lower)) return false
+        if (Regex("""^send\s+message.*""", RegexOption.IGNORE_CASE).matches(lower)) return false
+        if (Regex("""^message\s+customer.*""", RegexOption.IGNORE_CASE).matches(lower)) return false
+        if (Regex("""^go\s+to\s+pickup.*""", RegexOption.IGNORE_CASE).matches(lower)) return false
+        if (Regex("""^thanks\s+for.*""", RegexOption.IGNORE_CASE).matches(lower)) return false
 
+        return true
+    }
+
+    protected open fun extractLocations(texts: List<String>): Pair<String, String> {
         var inDrop = false
         val pickupList = mutableListOf<String>()
         val dropList = mutableListOf<String>()
@@ -490,32 +515,16 @@ abstract class BasePlatformAdapter : PlatformAdapter {
             }
         }
 
-        if (dropList.isEmpty() && pickupList.size >= 2) {
-            val half = (pickupList.size + 1) / 2
-            val pItems = pickupList.take(half)
-            val dItems = pickupList.drop(half)
-            val pStr = pItems.joinToString(" — ")
-            val dStr = dItems.joinToString(" — ")
-            return Pair(pStr, dStr)
-        } else if (pickupList.isEmpty() && dropList.size >= 2) {
-            val half = (dropList.size + 1) / 2
-            val pItems = dropList.take(half)
-            val dItems = dropList.drop(half)
-            val pStr = pItems.joinToString(" — ")
-            val dStr = dItems.joinToString(" — ")
-            return Pair(pStr, dStr)
-        }
-
         val pickupStr = if (pickupList.isNotEmpty()) {
             pickupList.joinToString(" — ")
         } else {
-            "Unknown"
+            "Not available"
         }
 
         val dropStr = if (dropList.isNotEmpty()) {
             dropList.joinToString(" — ")
         } else {
-            "Unknown"
+            "Not available"
         }
 
         return Pair(pickupStr, dropStr)
@@ -587,7 +596,7 @@ class RapidoAdapter(
         if (fare <= 0f) return null
 
         val (pickupDist, dropDist) = extractRapidoDistances(cleanTexts)
-        val (pickupArea, dropArea) = extractLocations(cleanTexts)
+        val (pickupArea, dropArea) = extractRapidoLocations(cleanTexts, dropDist)
         val pDistInt = ((pickupDist ?: 0f) * 10).toInt()
         val dDistInt = ((dropDist ?: 0f) * 10).toInt()
         val bookingId = "RP_${(fare.toInt() * 31 + pDistInt * 17 + dDistInt) and 0x7FFFFFFF}"
@@ -603,6 +612,62 @@ class RapidoAdapter(
             baseFareInRupees = fareDetails.baseFare,
             tipFareInRupees = fareDetails.tipFare
         )
+    }
+
+    fun extractRapidoLocations(cleanTexts: List<String>, dropDist: Float?): Pair<String, String> {
+        val candidates = mutableListOf<Pair<Int, String>>()
+        for (i in cleanTexts.indices) {
+            val text = cleanTexts[i]
+            if (isLocationCandidate(text)) {
+                candidates.add(i to text)
+            }
+        }
+
+        if (candidates.isEmpty()) {
+            return Pair("Not available", "Not available")
+        }
+
+        var dropDistIndex = -1
+        if (dropDist != null) {
+            val dStr = if (dropDist % 1.0f == 0f) "${dropDist.toInt()}" else "$dropDist"
+            for (i in cleanTexts.indices) {
+                val node = cleanTexts[i]
+                if (node.contains("$dStr km", ignoreCase = true) ||
+                    node.contains("$dropDist km", ignoreCase = true) ||
+                    Regex("""\b${Regex.escape(dStr)}\s*(?:km|kms)?\b""", RegexOption.IGNORE_CASE).containsMatchIn(node)) {
+                    if (dropDistIndex == -1 || i > dropDistIndex) {
+                        dropDistIndex = i
+                    }
+                }
+            }
+        }
+
+        val pickupParts = mutableListOf<String>()
+        val dropParts = mutableListOf<String>()
+
+        if (dropDistIndex != -1) {
+            for ((idx, text) in candidates) {
+                if (idx < dropDistIndex) {
+                    pickupParts.add(text)
+                } else if (idx > dropDistIndex) {
+                    dropParts.add(text)
+                }
+            }
+        } else {
+            var inDrop = false
+            for ((_, text) in candidates) {
+                val lower = text.lowercase()
+                if (lower.contains("drop") || lower.contains("destination") || lower.contains("to drop")) {
+                    inDrop = true
+                }
+                if (inDrop) dropParts.add(text) else pickupParts.add(text)
+            }
+        }
+
+        val pStr = if (pickupParts.isNotEmpty()) pickupParts.joinToString(" — ") else "Not available"
+        val dStr = if (dropParts.isNotEmpty()) dropParts.joinToString(" — ") else "Not available"
+
+        return Pair(pStr, dStr)
     }
 
     fun extractRapidoFare(cleanTexts: List<String>): Float? {

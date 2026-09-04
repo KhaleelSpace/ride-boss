@@ -1,5 +1,21 @@
 package com.example.service
 
+import android.content.Context
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.text.TextUtils
+import android.util.Log
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import com.example.model.RidePopupData
 import com.example.model.RideRuleInput
 import com.example.model.RideRuleResult
@@ -7,23 +23,28 @@ import com.example.model.RuleDecision
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.hypot
 
 /**
  * Manages the accepted/evaluated ride information popup structure.
  * Features:
  * - Observable StateFlow for Compose and Native WindowManager overlay
- * - Automatically dismisses after maximum 5 minutes (300 seconds)
+ * - Immutable single pre-action order snapshot
+ * - 5-minute countdown (05:00 -> 00:00) with compact floating bar auto-collapse
+ * - Draggable overlay in both expanded and compact states with position preservation
  * - Safe close 'X' / immediate dismissal and processing resume
- * - Pauses Ride Boss processing while active
+ * - Pauses Ride Boss processing while visible popup is active
  * - Dedupes to prevent restarting timer or duplicate popups
  */
 class RideOverlayManager(
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 ) : RideOverlayService {
 
     companion object {
@@ -45,10 +66,16 @@ class RideOverlayManager(
     val activePopup: StateFlow<RidePopupData?> = _activePopup.asStateFlow()
 
     private var autoDismissJob: Job? = null
-    private var appContext: android.content.Context? = null
-    private var floatingView: android.view.View? = null
+    private var appContext: Context? = null
+    private var floatingView: View? = null
+    private var isShowingOrPending: Boolean = false
 
-    fun attachContext(context: android.content.Context) {
+    // Saved overlay coordinates to preserve position during collapse/expand
+    private var overlayX: Int = -1
+    private var overlayY: Int = -1
+    private var isExpanded: Boolean = true
+
+    fun attachContext(context: Context) {
         appContext = context.applicationContext
     }
 
@@ -61,6 +88,7 @@ class RideOverlayManager(
     fun cleanState() {
         autoDismissJob?.cancel()
         autoDismissJob = null
+        isShowingOrPending = false
         _activePopup.value = null
         val viewToRemove = floatingView
         floatingView = null
@@ -68,7 +96,7 @@ class RideOverlayManager(
             val ctx = appContext
             if (ctx != null) {
                 try {
-                    val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
+                    val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
                     wm?.removeView(viewToRemove)
                 } catch (_: Exception) {
                 }
@@ -85,23 +113,43 @@ class RideOverlayManager(
         result: RideRuleResult,
         autoDismissSeconds: Int = 300
     ) {
-        // Only ONE popup/pause session may exist at a time if an overlay is actually showing.
-        if (_activePopup.value != null && floatingView != null) {
-            android.util.Log.d("RideOverlayManager", "Ignored: Order popup already active for ${_activePopup.value?.bookingId}")
+        // Only ONE popup/timer per processed order.
+        // Repeated events must NOT create another popup, restart the 5-minute timer, or reset countdown.
+        if (_activePopup.value != null || isShowingOrPending) {
+            Log.d("RideOverlayManager", "Ignored: Order popup already active or pending for ${_activePopup.value?.bookingId}")
             return
         }
 
         val ctx = appContext
         if (ctx == null) {
-            android.util.Log.w("RideOverlayManager", "Context unavailable; skipping popup & pause")
+            Log.w("RideOverlayManager", "Context unavailable; skipping popup & pause")
             cleanState()
             return
         }
 
         if (!PermissionUtils.isOverlayPermissionGranted(ctx)) {
-            android.util.Log.w("RideOverlayManager", "Overlay permission not granted; skipping popup & pause")
+            Log.w("RideOverlayManager", "Overlay permission not granted; skipping popup & pause")
             cleanState()
             return
+        }
+
+        isShowingOrPending = true
+
+        // Freeze pre-action snapshot
+        val sanitizedPickup = if (ride.pickupArea.isNotBlank() &&
+            !ride.pickupArea.equals("Pickup Area", ignoreCase = true) &&
+            !ride.pickupArea.equals("Unknown", ignoreCase = true)) {
+            ride.pickupArea
+        } else {
+            "Not available"
+        }
+
+        val sanitizedDrop = if (ride.dropArea.isNotBlank() &&
+            !ride.dropArea.equals("Drop Area", ignoreCase = true) &&
+            !ride.dropArea.equals("Unknown", ignoreCase = true)) {
+            ride.dropArea
+        } else {
+            "Not available"
         }
 
         val popupData = RidePopupData(
@@ -110,22 +158,22 @@ class RideOverlayManager(
             fareInRupees = ride.fareInRupees,
             pickupDistanceKm = ride.pickupDistanceKm ?: 0f,
             dropDistanceKm = ride.dropDistanceKm ?: 0f,
-            pickupArea = ride.pickupArea,
-            dropArea = ride.dropArea,
+            pickupArea = sanitizedPickup,
+            dropArea = sanitizedDrop,
             decision = result.decision,
             decisionReason = result.reason,
             appliedRule = result.appliedRule,
             matchedArea = result.matchedArea,
             createdTimestamp = System.currentTimeMillis(),
-            autoDismissSeconds = autoDismissSeconds.coerceIn(5, 300),
+            autoDismissSeconds = 300, // Exactly 5 minutes (05:00)
             baseFareInRupees = ride.baseFareInRupees,
             tipFareInRupees = ride.tipFareInRupees
         )
 
-        // Display floating overlay view on Main dispatcher. Enter pause ONLY after successful display.
+        // Display floating draggable overlay view on Main dispatcher.
         scope.launch(Dispatchers.Main) {
             try {
-                val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
+                val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
                 if (wm == null) {
                     cleanState()
                     return@launch
@@ -133,28 +181,48 @@ class RideOverlayManager(
 
                 removeNativeFloatingOverlay()
 
-                val cardView = android.widget.LinearLayout(ctx).apply {
-                    orientation = android.widget.LinearLayout.VERTICAL
-                    setPadding(32, 24, 32, 24)
-                    background = android.graphics.drawable.GradientDrawable().apply {
+                val dm = ctx.resources.displayMetrics
+                val screenWidth = dm.widthPixels
+                val screenHeight = dm.heightPixels
+                val expandedWidth = (screenWidth * 0.92f).toInt()
+
+                if (overlayX < 0) {
+                    overlayX = ((screenWidth - expandedWidth) / 2).coerceAtLeast(0)
+                }
+                if (overlayY < 0) {
+                    overlayY = (80 * dm.density).toInt()
+                }
+
+                val container = FrameLayout(ctx)
+
+                // 1. EXPANDED VIEW
+                val expandedLayout = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(
+                        (20 * dm.density).toInt(),
+                        (14 * dm.density).toInt(),
+                        (20 * dm.density).toInt(),
+                        (14 * dm.density).toInt()
+                    )
+                    background = GradientDrawable().apply {
                         setColor(0xFFFBF9F5.toInt()) // Natural Cream background
-                        setStroke(3, 0xFF8A9A86.toInt()) // Natural Sage border
-                        cornerRadius = 32f
+                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xFF8A9A86.toInt()) // Natural Sage border
+                        cornerRadius = 24 * dm.density
                     }
                     elevation = 16f
                 }
 
-                // Top row: Status + Close 'X' button
-                val headerRow = android.widget.LinearLayout(ctx).apply {
-                    orientation = android.widget.LinearLayout.HORIZONTAL
-                    layoutParams = android.widget.LinearLayout.LayoutParams(
-                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                // Top Header Row: Status + Timer + Close 'X'
+                val headerRow = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
                     )
-                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    gravity = Gravity.CENTER_VERTICAL
                 }
 
-                val statusText = android.widget.TextView(ctx).apply {
+                val statusText = TextView(ctx).apply {
                     val (icon, color) = when (popupData.decision) {
                         RuleDecision.ACCEPT -> "✅" to 0xFF2D5A27.toInt()
                         RuleDecision.REJECT -> "❌" to 0xFFB3261E.toInt()
@@ -169,95 +237,287 @@ class RideOverlayManager(
                     }
                     text = "$icon $label"
                     setTextColor(color)
-                    textSize = 15f
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    layoutParams = android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
 
-                val closeButton = android.widget.TextView(ctx).apply {
+                val expandedTimerText = TextView(ctx).apply {
+                    text = "⏳ 05:00"
+                    setTextColor(0xFF1B3B22.toInt())
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(
+                        (8 * dm.density).toInt(),
+                        (4 * dm.density).toInt(),
+                        (8 * dm.density).toInt(),
+                        (4 * dm.density).toInt()
+                    )
+                }
+
+                val expandedCloseButton = TextView(ctx).apply {
                     text = "✕"
                     setTextColor(0xFF1B3B22.toInt())
                     textSize = 18f
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    setPadding(16, 8, 16, 8)
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    val minSize = (48 * dm.density).toInt()
+                    minWidth = minSize
+                    minHeight = minSize
+                    setPadding(
+                        (12 * dm.density).toInt(),
+                        (6 * dm.density).toInt(),
+                        (12 * dm.density).toInt(),
+                        (6 * dm.density).toInt()
+                    )
                     setOnClickListener {
                         dismissPopup()
                     }
                 }
 
                 headerRow.addView(statusText)
-                headerRow.addView(closeButton)
-                cardView.addView(headerRow)
+                headerRow.addView(expandedTimerText)
+                headerRow.addView(expandedCloseButton)
+                expandedLayout.addView(headerRow)
 
                 // Info line: Fare | Pickup km | Drop km
-                val fareInfo = android.widget.TextView(ctx).apply {
+                val fareInfo = TextView(ctx).apply {
                     val pDist = if (popupData.pickupDistanceKm > 0f) "${popupData.pickupDistanceKm} km" else "—"
                     val dDist = if (popupData.dropDistanceKm > 0f) "${popupData.dropDistanceKm} km" else "—"
-                    text = "₹${popupData.fareInRupees.toInt()} | Pickup $pDist | Drop $dDist"
+                    val fareInt = popupData.fareInRupees.toInt()
+                    text = if (popupData.dropDistanceKm > 0f) {
+                        "₹$fareInt | Pickup $pDist | Drop $dDist"
+                    } else {
+                        "₹$fareInt | Pickup $pDist | Drop —"
+                    }
                     setTextColor(0xFF1A2E1A.toInt())
                     textSize = 13f
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    setPadding(0, 8, 0, 4)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(0, (6 * dm.density).toInt(), 0, (2 * dm.density).toInt())
                 }
-                cardView.addView(fareInfo)
+                expandedLayout.addView(fareInfo)
 
                 // Location line: Drop / destination summary
-                val locInfo = android.widget.TextView(ctx).apply {
-                    val drop = if (popupData.dropArea.isNotBlank() && !popupData.dropArea.equals("Drop Area", ignoreCase = true)) popupData.dropArea else "Destination"
-                    text = "Drop: $drop"
+                val locInfo = TextView(ctx).apply {
+                    text = "Drop: ${popupData.dropArea}"
                     setTextColor(0xFF475569.toInt())
                     textSize = 12f
                     maxLines = 2
-                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    ellipsize = TextUtils.TruncateAt.END
                 }
-                cardView.addView(locInfo)
+                expandedLayout.addView(locInfo)
 
-                // If rejected or ignored, show reason
-                if (popupData.decision == RuleDecision.REJECT || popupData.decision == RuleDecision.IGNORE) {
-                    val reasonText = android.widget.TextView(ctx).apply {
-                        text = popupData.decisionReason
-                        setTextColor(if (popupData.decision == RuleDecision.REJECT) 0xFFB3261E.toInt() else 0xFF64748B.toInt())
-                        textSize = 11f
-                        setPadding(0, 4, 0, 0)
-                        maxLines = 2
-                        ellipsize = android.text.TextUtils.TruncateAt.END
+                // 2. COMPACT FLOATING BAR (Auto-collapsed / toggled state)
+                val compactLayout = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(
+                        (16 * dm.density).toInt(),
+                        (8 * dm.density).toInt(),
+                        (12 * dm.density).toInt(),
+                        (8 * dm.density).toInt()
+                    )
+                    background = GradientDrawable().apply {
+                        setColor(0xFFFBF9F5.toInt()) // Natural Cream background
+                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xFF2D5A27.toInt()) // Forest Green border
+                        cornerRadius = 28 * dm.density // Pill shape
                     }
-                    cardView.addView(reasonText)
+                    elevation = 16f
                 }
 
-                val layoutType = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                    android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                } else {
-                    @Suppress("DEPRECATION")
-                    android.view.WindowManager.LayoutParams.TYPE_PHONE
+                val compactStatusText = TextView(ctx).apply {
+                    text = "✅ Ride Accepted"
+                    setTextColor(0xFF2D5A27.toInt())
+                    textSize = 13f
+                    typeface = Typeface.DEFAULT_BOLD
                 }
 
-                val params = android.view.WindowManager.LayoutParams(
-                    (ctx.resources.displayMetrics.widthPixels * 0.92f).toInt(),
-                    android.view.WindowManager.LayoutParams.WRAP_CONTENT,
-                    layoutType,
-                    android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                            android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                    android.graphics.PixelFormat.TRANSLUCENT
-                ).apply {
-                    gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
-                    y = (80 * ctx.resources.displayMetrics.density).toInt() // Top margin so it does NOT cover bottom controls
+                val compactTimerText = TextView(ctx).apply {
+                    text = "⏳ 05:00"
+                    setTextColor(0xFF1B3B22.toInt())
+                    textSize = 13f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(
+                        (8 * dm.density).toInt(),
+                        0,
+                        (4 * dm.density).toInt(),
+                        0
+                    )
                 }
 
-                wm.addView(cardView, params)
-                floatingView = cardView
-                _activePopup.value = popupData
-
-                // Start 5-minute timeout ONLY after overlay is confirmed added to window
-                autoDismissJob?.cancel()
-                autoDismissJob = scope.launch {
-                    kotlinx.coroutines.delay(popupData.autoDismissSeconds * 1000L)
-                    if (_activePopup.value?.bookingId == popupData.bookingId) {
+                val compactCloseButton = TextView(ctx).apply {
+                    text = "✕"
+                    setTextColor(0xFF1B3B22.toInt())
+                    textSize = 16f
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    val minSize = (44 * dm.density).toInt()
+                    minWidth = minSize
+                    minHeight = minSize
+                    setPadding(
+                        (8 * dm.density).toInt(),
+                        (4 * dm.density).toInt(),
+                        (8 * dm.density).toInt(),
+                        (4 * dm.density).toInt()
+                    )
+                    setOnClickListener {
                         dismissPopup()
                     }
                 }
+
+                compactLayout.addView(compactStatusText)
+                compactLayout.addView(compactTimerText)
+                compactLayout.addView(compactCloseButton)
+
+                // Add both layouts to root container
+                container.addView(expandedLayout)
+                container.addView(compactLayout)
+                compactLayout.visibility = View.GONE
+                isExpanded = true
+
+                val layoutType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                } else {
+                    @Suppress("DEPRECATION")
+                    WindowManager.LayoutParams.TYPE_PHONE
+                }
+
+                val params = WindowManager.LayoutParams(
+                    expandedWidth,
+                    WindowManager.LayoutParams.WRAP_CONTENT,
+                    layoutType,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT
+                ).apply {
+                    gravity = Gravity.TOP or Gravity.START
+                    x = overlayX.coerceIn(0, maxOf(0, screenWidth - expandedWidth))
+                    y = overlayY.coerceIn(40, maxOf(40, screenHeight - 200))
+                }
+
+                // Helper functions for collapse/expand
+                fun collapseToCompact() {
+                    if (floatingView == null || !isExpanded) return
+                    isExpanded = false
+                    expandedLayout.visibility = View.GONE
+                    compactLayout.visibility = View.VISIBLE
+                    params.width = WindowManager.LayoutParams.WRAP_CONTENT
+                    params.x = overlayX.coerceIn(0, maxOf(0, screenWidth - (300 * dm.density).toInt()))
+                    params.y = overlayY.coerceIn(40, maxOf(40, screenHeight - (100 * dm.density).toInt()))
+                    try {
+                        wm.updateViewLayout(container, params)
+                    } catch (_: Exception) {}
+                }
+
+                fun expandToFull() {
+                    if (floatingView == null || isExpanded) return
+                    isExpanded = true
+                    compactLayout.visibility = View.GONE
+                    expandedLayout.visibility = View.VISIBLE
+                    params.width = expandedWidth
+                    params.x = overlayX.coerceIn(0, maxOf(0, screenWidth - expandedWidth))
+                    params.y = overlayY.coerceIn(40, maxOf(40, screenHeight - (200 * dm.density).toInt()))
+                    try {
+                        wm.updateViewLayout(container, params)
+                    } catch (_: Exception) {}
+                }
+
+                fun toggleExpandCollapse() {
+                    if (isExpanded) collapseToCompact() else expandToFull()
+                }
+
+                // Drag gesture listener
+                val touchSlop = ViewConfiguration.get(ctx).scaledTouchSlop
+
+                fun attachDragTouchListener(view: View) {
+                    var initialTouchX = 0f
+                    var initialTouchY = 0f
+                    var initialParamsX = 0
+                    var initialParamsY = 0
+                    var isDragging = false
+
+                    view.setOnTouchListener { _, event ->
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN -> {
+                                initialTouchX = event.rawX
+                                initialTouchY = event.rawY
+                                initialParamsX = params.x
+                                initialParamsY = params.y
+                                isDragging = false
+                                true
+                            }
+                            MotionEvent.ACTION_MOVE -> {
+                                val dx = event.rawX - initialTouchX
+                                val dy = event.rawY - initialTouchY
+                                if (!isDragging && hypot(dx.toDouble(), dy.toDouble()) > touchSlop) {
+                                    isDragging = true
+                                }
+                                if (isDragging) {
+                                    val curW = container.width.coerceAtLeast(1)
+                                    val curH = container.height.coerceAtLeast(1)
+                                    val maxX = maxOf(0, screenWidth - curW)
+                                    val maxY = maxOf(40, screenHeight - curH - (40 * dm.density).toInt())
+
+                                    val newX = (initialParamsX + dx.toInt()).coerceIn(0, maxX)
+                                    val newY = (initialParamsY + dy.toInt()).coerceIn(40, maxY)
+
+                                    params.x = newX
+                                    params.y = newY
+                                    overlayX = newX
+                                    overlayY = newY
+                                    try {
+                                        wm.updateViewLayout(container, params)
+                                    } catch (_: Exception) {}
+                                }
+                                true
+                            }
+                            MotionEvent.ACTION_UP -> {
+                                if (!isDragging) {
+                                    toggleExpandCollapse()
+                                }
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+                }
+
+                attachDragTouchListener(expandedLayout)
+                attachDragTouchListener(compactLayout)
+
+                wm.addView(container, params)
+                floatingView = container
+                _activePopup.value = popupData
+                isShowingOrPending = false
+
+                // Start 5-minute countdown (05:00 -> 00:00)
+                autoDismissJob?.cancel()
+                autoDismissJob = scope.launch(Dispatchers.Main) {
+                    var remainingSeconds = 300 // Exactly 5 minutes
+                    while (remainingSeconds > 0) {
+                        val mins = remainingSeconds / 60
+                        val secs = remainingSeconds % 60
+                        val timeStr = String.format(Locale.US, "%02d:%02d", mins, secs)
+                        expandedTimerText.text = "⏳ $timeStr"
+                        compactTimerText.text = "⏳ $timeStr"
+
+                        delay(1000L)
+                        remainingSeconds--
+
+                        // After 8 seconds of initial display, auto-collapse into compact floating bar
+                        if (remainingSeconds == 292 && isExpanded) {
+                            collapseToCompact()
+                        }
+                    }
+
+                    // Reached 00:00: dismiss popup and resume processing immediately
+                    expandedTimerText.text = "⏳ 00:00"
+                    compactTimerText.text = "⏳ 00:00"
+                    Log.i("RideOverlayManager", "5-minute countdown reached 00:00. Auto-dismissing.")
+                    dismissPopup()
+                }
             } catch (e: Exception) {
-                android.util.Log.w("RideOverlayManager", "Failed to add native floating overlay view", e)
+                Log.w("RideOverlayManager", "Failed to add native floating overlay view", e)
                 cleanState()
             }
         }
@@ -269,7 +529,7 @@ class RideOverlayManager(
         val ctx = appContext ?: return
         if (view == null) return
         try {
-            val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
+            val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
             wm?.removeView(view)
         } catch (_: Exception) {
         }
@@ -282,6 +542,7 @@ class RideOverlayManager(
     fun dismissPopup() {
         autoDismissJob?.cancel()
         autoDismissJob = null
+        isShowingOrPending = false
         _activePopup.value = null
         val viewToRemove = floatingView
         floatingView = null
@@ -290,12 +551,12 @@ class RideOverlayManager(
             val ctx = appContext
             if (viewToRemove != null && ctx != null) {
                 try {
-                    val wm = ctx.getSystemService(android.content.Context.WINDOW_SERVICE) as? android.view.WindowManager
+                    val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
                     wm?.removeView(viewToRemove)
                 } catch (_: Exception) {
                 }
             }
         }
-        android.util.Log.i("RideOverlayManager", "Popup dismissed. Ride Boss processing resumed.")
+        Log.i("RideOverlayManager", "Popup dismissed. Ride Boss processing resumed.")
     }
 }
