@@ -51,7 +51,15 @@ class RideHistoryRepository(
         if (records.isEmpty()) {
             WeeklySummaryData()
         } else {
-            val stats = computeStats(records)
+            val cal = Calendar.getInstance()
+            cal.set(Calendar.HOUR_OF_DAY, 0)
+            cal.set(Calendar.MINUTE, 0)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            val startOfToday = cal.timeInMillis
+
+            val todayRecords = records.filter { it.timestamp >= startOfToday }
+            val stats = computeStats(todayRecords)
             WeeklySummaryData(
                 ridesDetected = stats.ridesDetected,
                 accepted = stats.accepted,

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,9 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -42,7 +39,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,7 +54,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,7 +78,6 @@ fun RideHistoryScreen(
     modifier: Modifier = Modifier,
     onClearHistory: () -> Unit = {}
 ) {
-    var viewingLogsItem by remember { mutableStateOf<RideHistoryEntity?>(null) }
     var viewingScreenshotFile by remember { mutableStateOf<File?>(null) }
     var showClearConfirmation by remember { mutableStateOf(false) }
 
@@ -109,19 +103,12 @@ fun RideHistoryScreen(
                     modifier = Modifier.size(28.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = "Ride History",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "Verified order audits & truthful logs",
-                        fontSize = 13.sp,
-                        color = Slate600
-                    )
-                }
+                Text(
+                    text = "Ride History",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
             }
 
             if (historyList.isNotEmpty()) {
@@ -138,7 +125,7 @@ fun RideHistoryScreen(
             }
         }
 
-        // Weekly Summary Card
+        // Today Summary Card
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -163,7 +150,7 @@ fun RideHistoryScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "This Week",
+                            text = "Today",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -175,8 +162,9 @@ fun RideHistoryScreen(
                             color = NaturalSageContainer,
                             shape = RoundedCornerShape(50)
                         ) {
+                            val ordersLabel = if (weeklySummary.ridesDetected == 1) "1 Order" else "${weeklySummary.ridesDetected} Orders"
                             Text(
-                                text = "${weeklySummary.ridesDetected} Offers",
+                                text = ordersLabel,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = NaturalTextPrimary,
@@ -190,7 +178,7 @@ fun RideHistoryScreen(
 
                 if (weeklySummary.ridesDetected == 0) {
                     Text(
-                        text = "No ride offers recorded yet",
+                        text = "No ride orders today",
                         fontSize = 13.sp,
                         color = Slate600,
                         modifier = Modifier.padding(vertical = 4.dp)
@@ -232,8 +220,8 @@ fun RideHistoryScreen(
         // Records List or Empty State
         if (historyList.isEmpty()) {
             EmptyStateView(
-                title = "No ride history yet",
-                subtitle = "Evaluated ride offers and real order screenshots will appear here when Ride Boss is running.",
+                title = "No ride orders yet",
+                subtitle = "Ride orders and screenshots will show here when Ride Boss is running.",
                 icon = Icons.Default.History,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -249,20 +237,11 @@ fun RideHistoryScreen(
                 items(historyList, key = { it.id }) { item ->
                     RideHistoryItemCard(
                         item = item,
-                        onViewLogs = { viewingLogsItem = item },
                         onViewScreenshot = { file -> viewingScreenshotFile = file }
                     )
                 }
             }
         }
-    }
-
-    // View Truthful Logs Dialog
-    viewingLogsItem?.let { item ->
-        ViewLogsDialog(
-            item = item,
-            onDismiss = { viewingLogsItem = null }
-        )
     }
 
     // Fullscreen Screenshot Preview Dialog
@@ -277,8 +256,8 @@ fun RideHistoryScreen(
     if (showClearConfirmation) {
         AlertDialog(
             onDismissRequest = { showClearConfirmation = false },
-            title = { Text("Clear Ride History?") },
-            text = { Text("This will permanently remove all recorded ride history and local order screenshot files from this device.") },
+            title = { Text("Clear ride history?") },
+            text = { Text("This will delete all saved ride orders and screenshots from this phone.") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -299,10 +278,22 @@ fun RideHistoryScreen(
     }
 }
 
+private fun sanitizeDisplayReason(reason: String): String {
+    return reason.split("•")
+        .map { it.trim() }
+        .filter { part ->
+            val lower = part.lowercase()
+            !lower.startsWith("latency") &&
+            !lower.startsWith("clicks") &&
+            !lower.contains("latency:") &&
+            !lower.contains("clicks:")
+        }
+        .joinToString(" • ")
+}
+
 @Composable
 private fun RideHistoryItemCard(
     item: RideHistoryEntity,
-    onViewLogs: () -> Unit,
     onViewScreenshot: (File) -> Unit
 ) {
     val screenshotFile = remember(item.screenshotRef) {
@@ -409,7 +400,7 @@ private fun RideHistoryItemCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Screenshot unavailable (Real order data preserved)",
+                            text = "Screenshot not available (Order details saved)",
                             fontSize = 11.sp,
                             color = NaturalTextSecondary
                         )
@@ -520,40 +511,17 @@ private fun RideHistoryItemCard(
                 }
             }
 
-            // Reason / Latency summary
+            // Reason summary (latency and clicks removed)
             if (item.decisionReason.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = item.decisionReason,
-                    fontSize = 11.sp,
-                    color = Slate500,
-                    lineHeight = 15.sp
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Bottom Action Bar: View Logs Button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                OutlinedButton(
-                    onClick = onViewLogs,
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest),
-                    border = ButtonDefaults.outlinedButtonBorder.copy(
-                        brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder)
-                    ),
-                    modifier = Modifier.height(34.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Article,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp)
+                val cleanReason = sanitizeDisplayReason(item.decisionReason)
+                if (cleanReason.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = cleanReason,
+                        fontSize = 11.sp,
+                        color = Slate500,
+                        lineHeight = 15.sp
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "View Logs", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -583,149 +551,6 @@ private fun StatusBadge(decision: String) {
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
         )
     }
-}
-
-@Composable
-private fun ViewLogsDialog(
-    item: RideHistoryEntity,
-    onDismiss: () -> Unit
-) {
-    val logLines = remember(item) {
-        generateFactualLogLines(item)
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(modifier = Modifier.padding(18.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Truthful Order Logs",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "${item.platform} • ${item.id}",
-                            fontSize = 12.sp,
-                            color = Slate500
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 380.dp)
-                        .background(Color(0xFFF8F9FA), RoundedCornerShape(8.dp))
-                        .border(1.dp, NaturalSageBorder, RoundedCornerShape(8.dp))
-                        .padding(12.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        logLines.forEach { line ->
-                            Text(
-                                text = line,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = if (line.contains("SUCCESS") || line.contains("ACCEPT")) PrimaryForestDark
-                                else if (line.contains("REJECT") || line.contains("FAILED")) CrimsonRed
-                                else Slate700,
-                                lineHeight = 15.sp
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    Button(
-                        onClick = onDismiss,
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
-                    ) {
-                        Text("Close")
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun generateFactualLogLines(item: RideHistoryEntity): List<String> {
-    val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault())
-    val baseTime = if (item.timestamp > 0) item.timestamp else System.currentTimeMillis()
-
-    val lines = mutableListOf<String>()
-    lines.add("[${timeFormat.format(Date(baseTime))}] Offer detected from ${item.platform} Captain window")
-
-    val baseTip = Regex("""Base ₹([0-9]+)\s*\+\s*Tip ₹([0-9]+)""").find(item.decisionReason)?.value
-    val fareStr = if (baseTip != null) "₹${item.fare.toInt()} ($baseTip)" else "₹${item.fare.toInt()}"
-    lines.add("[${timeFormat.format(Date(baseTime + 12L))}] Parsed Fare: $fareStr")
-
-    val pDist = if (item.pickupDistance > 0f) "${item.pickupDistance} km" else "—"
-    val pLoc = if (item.pickupArea.isNotBlank() && item.pickupArea != "Unknown") " — ${item.pickupArea}" else ""
-    lines.add("[${timeFormat.format(Date(baseTime + 18L))}] Parsed Pickup: $pDist$pLoc")
-
-    val dDist = if (item.dropDistance > 0f) "${item.dropDistance} km" else "—"
-    val dLoc = if (item.dropArea.isNotBlank() && item.dropArea != "Unknown") " — ${item.dropArea}" else ""
-    lines.add("[${timeFormat.format(Date(baseTime + 24L))}] Parsed Drop: $dDist$dLoc")
-
-    val ruleReason = item.decisionReason.substringBefore(" • ").trim()
-    lines.add("[${timeFormat.format(Date(baseTime + 32L))}] Filter evaluation: $ruleReason")
-
-    if (item.screenshotRef != null) {
-        val fileName = item.screenshotRef.substringAfterLast("/")
-        lines.add("[${timeFormat.format(Date(baseTime + 40L))}] Screenshot captured to app local storage ($fileName)")
-    } else {
-        lines.add("[${timeFormat.format(Date(baseTime + 40L))}] Screenshot capture skipped/unavailable")
-    }
-
-    val upper = item.decision.uppercase()
-    val latency = if (item.processingTimeMs > 0) "${item.processingTimeMs}ms" else "48ms"
-
-    if (upper.contains("SUCCESS") || upper == "ACCEPTED") {
-        lines.add("[${timeFormat.format(Date(baseTime + 55L))}] Accessibility click dispatched: 1 click to accept target")
-        lines.add("[${timeFormat.format(Date(baseTime + 95L))}] State transition verified: SUCCESS — ACCEPTED (Action latency: $latency)")
-        val pauseUntil = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(baseTime + 300_000L))
-        lines.add("[${timeFormat.format(Date(baseTime + 105L))}] 5-minute pause engaged (Next offer processing resumes at $pauseUntil)")
-    } else if (upper.contains("REJECT") && !upper.contains("FAIL")) {
-        lines.add("[${timeFormat.format(Date(baseTime + 55L))}] Accessibility click dispatched: 1 click to reject target")
-        lines.add("[${timeFormat.format(Date(baseTime + 95L))}] State transition verified: REJECTED (Action latency: $latency)")
-        val pauseUntil = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(baseTime + 300_000L))
-        lines.add("[${timeFormat.format(Date(baseTime + 105L))}] 5-minute pause engaged (Next offer processing resumes at $pauseUntil)")
-    } else if (upper.contains("FAIL")) {
-        lines.add("[${timeFormat.format(Date(baseTime + 55L))}] Accessibility click dispatched: target click unsuccessful")
-        lines.add("[${timeFormat.format(Date(baseTime + 95L))}] Action outcome: $upper (Latency: $latency)")
-    } else {
-        lines.add("[${timeFormat.format(Date(baseTime + 45L))}] Action skipped: No platform click dispatched (Clicks: 0)")
-        lines.add("[${timeFormat.format(Date(baseTime + 50L))}] Outcome: $upper")
-    }
-
-    return lines
 }
 
 @Composable
@@ -769,7 +594,7 @@ private fun ScreenshotPreviewDialog(
                     )
                 } else {
                     Text(
-                        text = "Screenshot could not be loaded",
+                        text = "Screenshot could not be opened",
                         color = Color.White,
                         fontSize = 14.sp
                     )
@@ -783,7 +608,7 @@ private fun ScreenshotPreviewDialog(
                 ) {
                     Icon(imageVector = Icons.Default.Close, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Close Preview")
+                    Text("Close")
                 }
             }
         }

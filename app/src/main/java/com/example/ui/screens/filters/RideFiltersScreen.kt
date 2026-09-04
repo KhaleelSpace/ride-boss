@@ -147,7 +147,7 @@ fun RideFiltersScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Set criteria for automated ride offer decisions",
+                    text = "Set rules for auto ride order decisions",
                     fontSize = 13.sp,
                     color = Slate600
                 )
@@ -206,7 +206,7 @@ fun RideFiltersScreen(
                                 }
                             }
                             Text(
-                                text = "Accepts the first valid offer immediately without waiting for drop-location parsing or filter checks.",
+                                text = "Accept every ride, Ignores Drop Locations, High Speed.",
                                 fontSize = 12.sp,
                                 color = Slate600,
                                 lineHeight = 16.sp
@@ -262,9 +262,9 @@ fun RideFiltersScreen(
                             )
                             Text(
                                 text = if (isAutoRejectBadOrders)
-                                    "ON: Failed orders may become eligible for auto-reject on supported platforms."
+                                    "Outside Rule Orders are rejected automatically when Reject/Decline is available."
                                 else
-                                    "OFF: Failed orders are ignored (no auto-accept and no auto-reject).",
+                                    "Outside Rule Orders are ignored.",
                                 fontSize = 12.sp,
                                 color = Slate600,
                                 lineHeight = 16.sp
