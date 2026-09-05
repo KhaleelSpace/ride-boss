@@ -224,13 +224,13 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun verifyCurrentPayment() {
-        val transaction = _selectedPlanForPayment.value ?: return
+        val orderId = currentTransaction.value?.orderId ?: "RB_ORD_${System.currentTimeMillis()}"
         viewModelScope.launch {
-            val orderId = currentTransaction.value?.orderId ?: "RB_ORD_${System.currentTimeMillis()}"
             val res = paymentRepository.verifyPaymentStatus(orderId)
             if (res.isSuccess) {
                 val txn = res.getOrNull()
-                if (txn?.status == com.example.model.TransactionStatus.SUCCESS) {
+                if (txn?.status == com.example.model.TransactionStatus.SUCCESS || txn?.status == com.example.model.TransactionStatus.SUCCESSFUL || txn?.status == com.example.model.TransactionStatus.APPROVED) {
+                    authRepository.refreshProfile()
                     _uiToastEvent.emit("Payment Verified! Membership Activated.")
                 } else if (txn?.status == com.example.model.TransactionStatus.FAILED) {
                     _uiToastEvent.emit("Payment was not successful.")
