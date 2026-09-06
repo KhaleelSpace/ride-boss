@@ -278,24 +278,113 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     fun findRejectNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        // 1. Search in provided root
-        val directFound = searchRejectInNode(root)
-        if (directFound != null) return directFound
+        // 1. Locate the verified Accept node on this card/hierarchy first as our anchor
+        val acceptNode = findAcceptNode(root)
 
-        // 2. Fallback: If root was a sub-branch, search the window root or highest ancestor (avoiding duplicates)
-        val windowRoot = try { root.window?.root } catch (_: Exception) { null }
-        if (windowRoot != null && windowRoot != root) {
-            val windowFound = searchRejectInNode(windowRoot)
-            if (windowFound != null) return windowFound
+        // 2. If Accept node is found, restrict Reject search strictly to the SAME order card / action row
+        if (acceptNode != null) {
+            // A. Prefer semantic matches (viewId, text, minus, etc.) within this card container
+            val cardContainer = findOrderCardForAccept(acceptNode, root)
+            if (cardContainer != null) {
+                val semanticMatch = searchRejectInHierarchy(cardContainer)
+                if (semanticMatch != null && semanticMatch != acceptNode && !isDescendantOf(semanticMatch, acceptNode)) {
+                    return semanticMatch
+                }
+            }
+
+            // B. Structural fallback: Locate the separate clickable minus/action sibling of Accept within the action row
+            val structuralSibling = findMinusButtonSibling(acceptNode)
+            if (structuralSibling != null) {
+                return structuralSibling
+            }
         }
 
-        val highestAncestor = getHighestAncestor(root)
-        if (highestAncestor != null && highestAncestor != root && highestAncestor != windowRoot) {
-            val ancestorFound = searchRejectInNode(highestAncestor)
-            if (ancestorFound != null) return ancestorFound
+        // 3. Fallback: Search direct root if Accept anchor didn't yield a reject node
+        val directFound = searchRejectInNode(root)
+        if (directFound != null && (acceptNode == null || (directFound != acceptNode && !isDescendantOf(directFound, acceptNode)))) {
+            return directFound
         }
 
         return null
+    }
+
+    /**
+     * Bounded traversal to find the order-card container belonging to the verified Accept node.
+     */
+    private fun findOrderCardForAccept(acceptNode: AccessibilityNodeInfo, rootNode: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        var current: AccessibilityNodeInfo? = acceptNode.parent
+        var depth = 0
+        while (current != null && depth < 6 && current != rootNode) {
+            val texts = mutableListOf<String>()
+            extractNodeTexts(current, texts, maxDepth = 3)
+            val combined = texts.joinToString(" ").lowercase()
+            if (combined.contains("₹") || combined.contains("rs") || combined.contains("km")) {
+                return current
+            }
+            current = try { current.parent } catch (_: Exception) { null }
+            depth++
+        }
+        return acceptNode.parent
+    }
+
+    /**
+     * Finds the circular minus (−) button sibling in the action row immediately beside the yellow Accept button.
+     * Layout: [ circular − button ] [ yellow Accept button ]
+     */
+    private fun findMinusButtonSibling(acceptNode: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        // Check up to 3 parent levels (action row, button layout container, card bottom bar)
+        var current: AccessibilityNodeInfo? = acceptNode.parent
+        var depth = 0
+        while (current != null && depth < 3) {
+            val childCount = try { current.childCount } catch (_: Exception) { 0 }
+            for (i in 0 until childCount) {
+                val child = try { current.getChild(i) } catch (_: Exception) { null } ?: continue
+                if (child == acceptNode || isDescendantOf(acceptNode, child) || isDescendantOf(child, acceptNode)) {
+                    continue
+                }
+
+                // Verify child does not contain Accept semantics
+                val texts = mutableListOf<String>()
+                extractNodeTexts(child, texts, maxDepth = 2)
+                val combined = texts.joinToString(" ").lowercase()
+                if (combined.contains("accept")) continue
+
+                // Check if this sibling or a child inside it is clickable/actionable
+                if (isClickableOrHasClickAction(child)) {
+                    return child
+                }
+                val clickableDescendant = findClickableChild(child, maxDepth = 2)
+                if (clickableDescendant != null) {
+                    return clickableDescendant
+                }
+            }
+            current = try { current.parent } catch (_: Exception) { null }
+            depth++
+        }
+        return null
+    }
+
+    private fun findClickableChild(node: AccessibilityNodeInfo, maxDepth: Int): AccessibilityNodeInfo? {
+        if (maxDepth < 0) return null
+        val count = try { node.childCount } catch (_: Exception) { 0 }
+        for (i in 0 until count) {
+            val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
+            if (isClickableOrHasClickAction(child)) return child
+            val found = findClickableChild(child, maxDepth - 1)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun isDescendantOf(node: AccessibilityNodeInfo, potentialAncestor: AccessibilityNodeInfo): Boolean {
+        var curr: AccessibilityNodeInfo? = try { node.parent } catch (_: Exception) { null }
+        var depth = 0
+        while (curr != null && depth < 5) {
+            if (curr == potentialAncestor) return true
+            curr = try { curr.parent } catch (_: Exception) { null }
+            depth++
+        }
+        return false
     }
 
     private fun searchRejectInNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
