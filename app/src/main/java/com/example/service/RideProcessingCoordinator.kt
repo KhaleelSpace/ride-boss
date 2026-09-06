@@ -1,5 +1,7 @@
 package com.example.service
 
+import android.media.AudioManager
+import android.media.ToneGenerator
 import com.example.database.RideHistoryEntity
 import com.example.model.GoToGroup
 import com.example.model.NoGoArea
@@ -50,6 +52,10 @@ class RideProcessingCoordinator(
     private val executedActionsCache = LinkedHashMap<String, Long>()
     private val actionAttemptsCache = LinkedHashMap<String, Int>()
     private val actionLock = Any()
+
+    // Sound alert deduplication: prevents replaying chime for repeated accessibility events on same offer
+    private val soundedOffersCache = LinkedHashMap<String, Long>()
+    private val soundLock = Any()
 
     companion object {
         const val ACTION_COOLDOWN_MS = 10_000L
@@ -123,6 +129,49 @@ class RideProcessingCoordinator(
         synchronized(actionLock) {
             executedActionsCache.clear()
             actionAttemptsCache.clear()
+        }
+    }
+
+    private fun hasRecentlySoundedOffer(signature: String, now: Long = System.currentTimeMillis()): Boolean {
+        synchronized(soundLock) {
+            val iterator = soundedOffersCache.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (now - entry.value > 60_000L) {
+                    iterator.remove()
+                }
+            }
+            val lastTime = soundedOffersCache[signature]
+            return lastTime != null && (now - lastTime) < ACTION_COOLDOWN_MS
+        }
+    }
+
+    private fun markOfferSounded(signature: String, now: Long = System.currentTimeMillis()) {
+        synchronized(soundLock) {
+            soundedOffersCache[signature] = now
+        }
+    }
+
+    fun clearSoundedOffersForTesting() {
+        synchronized(soundLock) {
+            soundedOffersCache.clear()
+        }
+    }
+
+    private fun playDecisionChime() {
+        try {
+            // Uses built-in Android ToneGenerator on STREAM_NOTIFICATION.
+            // Respects device ringer mode, silent mode, and Do Not Disturb (DND).
+            val toneGen = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
+            toneGen.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
+            // Release after short delay
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                try {
+                    toneGen.release()
+                } catch (_: Exception) {
+                }
+            }, 300)
+        } catch (_: Exception) {
         }
     }
 
@@ -232,6 +281,17 @@ class RideProcessingCoordinator(
             noGoAreas = noGoAreas,
             goToGroups = goToGroups
         )
+
+        // 5.5. Sound Alert on Offer Evaluation: Play quick system chime once per offer decision if enabled
+        val soundOfferKey = offer.bookingId?.takeIf { it.isNotBlank() }
+            ?: "${offer.platform.name}|${offer.fareInRupees}|${offer.pickupDistanceKm}|${offer.dropDistanceKm}|${offer.pickupArea}|${offer.dropArea}"
+        if (!hasRecentlySoundedOffer(soundOfferKey)) {
+            markOfferSounded(soundOfferKey)
+            val soundEnabled = preferencesRepository.soundAlertsEnabled.first()
+            if (soundEnabled) {
+                playDecisionChime()
+            }
+        }
 
         // 6. Trigger Overlay Popup & Safe Verified Live Action Execution
         var actionSuccess = false

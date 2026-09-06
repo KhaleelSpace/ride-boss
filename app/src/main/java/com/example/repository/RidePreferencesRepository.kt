@@ -35,6 +35,12 @@ class RidePreferencesRepository(private val context: Context) {
         val RAPIDO_ENABLED = booleanPreferencesKey("rapido_enabled")
         val UBER_ENABLED = booleanPreferencesKey("uber_enabled")
         val OLA_ENABLED = booleanPreferencesKey("ola_enabled")
+
+        val SOUND_ALERTS_ENABLED = booleanPreferencesKey("sound_alerts_enabled")
+    }
+
+    val soundAlertsEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.SOUND_ALERTS_ENABLED] ?: true
     }
 
     val isTutorialCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -152,5 +158,9 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.UBER_ENABLED] = config.uberEnabled
             prefs[Keys.OLA_ENABLED] = config.olaEnabled
         }
+    }
+
+    suspend fun setSoundAlertsEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { it[Keys.SOUND_ALERTS_ENABLED] = enabled }
     }
 }
