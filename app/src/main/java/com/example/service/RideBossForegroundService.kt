@@ -87,7 +87,7 @@ class RideBossForegroundService : Service() {
             ACTION_START, null -> {
                 try {
                     createNotificationChannel()
-                    val notification = buildNotification("Ride Boss Active — Monitoring incoming offers")
+                    val notification = buildNotification("Ride Boss Active — Monitoring incoming Orders")
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         ServiceCompat.startForeground(
                             this,
