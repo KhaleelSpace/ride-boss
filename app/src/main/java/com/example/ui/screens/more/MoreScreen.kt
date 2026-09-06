@@ -108,7 +108,7 @@ fun MoreScreen(
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
                 MoreMenuItem(
                     title = "Payment History",
-                    subtitle = "Past PhonePe / UPI transactions & order receipts",
+                    subtitle = "Past UPI transactions & order receipts",
                     icon = Icons.Default.Payment,
                     iconColor = PrimaryForestDark,
                     onClick = onNavigateToPaymentHistory

@@ -174,7 +174,7 @@ fun ContactScreen(
 
                 FaqItem(
                     question = "How do I renew my plan?",
-                    answer = "Go to 'My Membership' in the More menu or select a plan on the Home screen to renew using PhonePe UPI."
+                    answer = "Go to 'My Membership' in the More menu or select a plan on the Home screen to renew using UPI."
                 )
             }
         }

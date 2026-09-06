@@ -255,7 +255,7 @@ fun WelcomeScreen(
                     HowItWorksStep(
                         stepNumber = "3",
                         title = "Pay",
-                        description = "Complete payment using PhonePe / UPI."
+                        description = "Complete payment using any UPI app."
                     )
 
                     HowItWorksStep(
@@ -362,7 +362,7 @@ fun WelcomeScreen(
                     }
 
                     Text(
-                        text = "Membership access passes are paid via PhonePe and all standard UPI apps (Google Pay, Paytm, BHIM). Once payment is received and confirmed, membership is activated for your device.",
+                        text = "Membership access passes are paid via UPI using any supported UPI app. Once payment is received and verified by Admin, membership is activated for your device.",
                         fontSize = 13.5.sp,
                         color = Slate600,
                         lineHeight = 19.sp
