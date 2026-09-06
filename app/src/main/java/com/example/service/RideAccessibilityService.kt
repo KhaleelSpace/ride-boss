@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Native Android Accessibility Service for safe, real-time ride offer detection.
@@ -38,6 +39,12 @@ class RideAccessibilityService : AccessibilityService() {
     // Duplicate detection cache: maps offer signature to timestamp (millis)
     private val recentOffersCache = LinkedHashMap<String, Long>()
     private val cacheLock = Any()
+
+    // Single-flight processing guard & coalescing state
+    private val isProcessingJobActive = AtomicBoolean(false)
+    private val isRecheckPending = AtomicBoolean(false)
+    @Volatile
+    private var pendingPackageName: String? = null
 
     companion object {
         var isServiceConnected: Boolean = false
@@ -107,7 +114,16 @@ class RideAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 2. Try window tree from getWindows()
+        // 2. Fall back to package-level resolution across active windows
+        return findPlatformRootNodeForPackage(targetPackage)
+    }
+
+    /**
+     * Resolves the current root node for the given platform package using the active windows
+     * hierarchy without holding onto a stale event.
+     */
+    fun findPlatformRootNodeForPackage(targetPackage: String): AccessibilityNodeInfo? {
+        // 1. Try window tree from getWindows()
         try {
             val windowList = windows
             for (window in windowList) {
@@ -120,7 +136,7 @@ class RideAccessibilityService : AccessibilityService() {
         } catch (_: Exception) {
         }
 
-        // 3. Fallback to rootInActiveWindow ONLY IF it matches targetPackage and NOT Ride Boss
+        // 2. Fallback to rootInActiveWindow ONLY IF it matches targetPackage and NOT Ride Boss
         try {
             val activeRoot = rootInActiveWindow
             if (activeRoot != null) {
@@ -237,47 +253,97 @@ class RideAccessibilityService : AccessibilityService() {
         if (isRideBossPackage(pkg)) return
 
         // 3. Ensure package belongs to a supported driver/captain platform
-        val matchingAdapter = offerDetector.getAdapterForPackage(pkg) ?: return
+        offerDetector.getAdapterForPackage(pkg) ?: return
 
-        // 4. Resolve the verified root node for this specific platform window/hierarchy
-        val platformRootNode = findPlatformRootNode(event, pkg) ?: return
+        // 4. Single-flight processing: coalesced background execution
+        pendingPackageName = pkg
+        if (isProcessingJobActive.compareAndSet(false, true)) {
+            // First relevant event starts processing immediately on background serviceScope
+            serviceScope.launch {
+                processAccessibilityQueue(currentCoordinator)
+            }
+        } else {
+            // Already busy processing an offer/window; mark recheck pending for after the current pass
+            isRecheckPending.set(true)
+        }
+    }
 
-        // 5. Verify node package is not Ride Boss
+    /**
+     * Executes single-flight processing of incoming offers without blocking the Android main thread.
+     * If new accessibility events arrived while processing, rechecks the fresh active hierarchy once.
+     */
+    private suspend fun processAccessibilityQueue(coordinator: RideProcessingCoordinator) {
+        try {
+            var shouldRun = true
+            while (shouldRun) {
+                // Clear recheck flag at start of iteration so new events arriving during this pass can trigger another
+                isRecheckPending.set(false)
+
+                val targetPkg = pendingPackageName
+                if (targetPkg != null) {
+                    processPlatformHierarchy(targetPkg, coordinator)
+                }
+
+                // Check if an event arrived while we were processing
+                shouldRun = isRecheckPending.getAndSet(false)
+            }
+        } catch (e: Exception) {
+            Log.e("RideAccessibilityService", "Error during accessibility queue processing", e)
+        } finally {
+            isProcessingJobActive.set(false)
+            // Handle edge-case race where an event arrived right before isProcessingJobActive was reset
+            if (isRecheckPending.get() && isProcessingJobActive.compareAndSet(false, true)) {
+                serviceScope.launch {
+                    processAccessibilityQueue(coordinator)
+                }
+            }
+        }
+    }
+
+    /**
+     * Inspects the platform window hierarchy on the background thread and forwards any verified offer
+     * to the RideProcessingCoordinator.
+     */
+    private suspend fun processPlatformHierarchy(targetPackage: String, coordinator: RideProcessingCoordinator) {
+        if (isRideBossPackage(targetPackage)) return
+        val matchingAdapter = offerDetector.getAdapterForPackage(targetPackage) ?: return
+
+        // Resolve fresh root node from active windows on background thread (no main-thread IPC block)
+        val platformRootNode = findPlatformRootNodeForPackage(targetPackage) ?: return
+
         val rootNodePkg = platformRootNode.packageName?.toString()
         if (isRideBossPackage(rootNodePkg)) return
 
-        serviceScope.launch {
-            // For Rapido, extract strictly from the verified genuine order card hierarchy
-            val detectedOffer = if (matchingAdapter.platform == RidePlatform.RAPIDO) {
-                matchingAdapter.parseNodeHierarchy(platformRootNode)
-            } else {
-                matchingAdapter.parseNodeHierarchy(platformRootNode) ?: run {
-                    val texts = mutableListOf<String>()
-                    extractNodeTexts(platformRootNode, pkg, texts)
-                    if (texts.isNotEmpty()) matchingAdapter.parseNodeTexts(texts) else null
-                }
+        // For Rapido, extract strictly from the verified genuine order card hierarchy
+        val detectedOffer = if (matchingAdapter.platform == RidePlatform.RAPIDO) {
+            matchingAdapter.parseNodeHierarchy(platformRootNode)
+        } else {
+            matchingAdapter.parseNodeHierarchy(platformRootNode) ?: run {
+                val texts = mutableListOf<String>()
+                extractNodeTexts(platformRootNode, targetPackage, texts)
+                if (texts.isNotEmpty()) matchingAdapter.parseNodeTexts(texts) else null
             }
+        }
 
-            if (detectedOffer != null) {
-                if (!isDuplicateOffer(detectedOffer)) {
-                    Log.i("RideAccessibilityService", "Forwarding verified offer to RuleEngine: $detectedOffer")
-                    val bookingId = detectedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
+        if (detectedOffer != null) {
+            if (!isDuplicateOffer(detectedOffer)) {
+                Log.i("RideAccessibilityService", "Forwarding verified offer to RuleEngine: $detectedOffer")
+                val bookingId = detectedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
 
-                    // Capture ONE real order screenshot BEFORE Accept/Reject changes the screen
-                    val screenshotPath = RealOrderScreenshotManager.captureScreenshot(
-                        service = this@RideAccessibilityService,
-                        bookingId = bookingId,
-                        platformName = detectedOffer.platform.name
-                    )
+                // Capture ONE real order screenshot BEFORE Accept/Reject changes the screen
+                val screenshotPath = RealOrderScreenshotManager.captureScreenshot(
+                    service = this@RideAccessibilityService,
+                    bookingId = bookingId,
+                    platformName = detectedOffer.platform.name
+                )
 
-                    currentCoordinator.processOffer(
-                        offer = detectedOffer,
-                        rootNode = platformRootNode,
-                        customScreenshotRef = screenshotPath
-                    )
-                } else {
-                    Log.d("RideAccessibilityService", "Duplicate offer ignored: ${detectedOffer.bookingId}")
-                }
+                coordinator.processOffer(
+                    offer = detectedOffer,
+                    rootNode = platformRootNode,
+                    customScreenshotRef = screenshotPath
+                )
+            } else {
+                Log.d("RideAccessibilityService", "Duplicate offer ignored: ${detectedOffer.bookingId}")
             }
         }
     }
@@ -308,6 +374,9 @@ class RideAccessibilityService : AccessibilityService() {
         coordinatorOverride = null
         coordinator?.clearPopupPause()
         clearDuplicateCache()
+        isProcessingJobActive.set(false)
+        isRecheckPending.set(false)
+        pendingPackageName = null
         serviceScope.cancel()
     }
 }
