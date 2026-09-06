@@ -725,7 +725,80 @@ class RapidoAdapter(
         if (cardTexts.isEmpty()) return null
 
         // 4. Validate and parse offer strictly from the card texts
-        return parseNodeTexts(cardTexts)
+        val initialOffer = parseNodeTexts(cardTexts) ?: return null
+
+        // 5. If drop distance is missing for Next Order, inspect small bounded parent/sibling context
+        if (initialOffer.dropDistanceKm == null && initialOffer.pickupDistanceKm != null) {
+            val secondDist = findBoundedSecondDistance(orderCardContainer, node, initialOffer.pickupDistanceKm, initialOffer.fareInRupees)
+            if (secondDist != null) {
+                val pDistInt = (initialOffer.pickupDistanceKm * 10).toInt()
+                val dDistInt = (secondDist * 10).toInt()
+                val updatedBookingId = "RP_${(initialOffer.fareInRupees.toInt() * 31 + pDistInt * 17 + dDistInt) and 0x7FFFFFFF}"
+                return initialOffer.copy(
+                    dropDistanceKm = secondDist,
+                    bookingId = updatedBookingId
+                )
+            }
+        }
+
+        return initialOffer
+    }
+
+    private fun findBoundedSecondDistance(
+        cardContainer: AccessibilityNodeInfo,
+        rootNode: AccessibilityNodeInfo,
+        knownPickupDist: Float,
+        fare: Float
+    ): Float? {
+        var currentParent: AccessibilityNodeInfo? = cardContainer.parent
+        var depth = 0
+
+        while (currentParent != null && depth < 2 && currentParent != rootNode) {
+            val childCount = try { currentParent.childCount } catch (_: Exception) { 0 }
+            for (i in 0 until childCount) {
+                val sibling = try { currentParent.getChild(i) } catch (_: Exception) { null } ?: continue
+                if (sibling == cardContainer) continue
+
+                val siblingTexts = mutableListOf<String>()
+                extractContainerTextsBounded(sibling, siblingTexts, maxDepth = 3)
+                if (siblingTexts.isEmpty()) continue
+
+                val combined = siblingTexts.joinToString(" ").lowercase()
+                // Explicitly exclude active ongoing ride navigation & controls
+                if (combined.contains("complete ride") || combined.contains("go to drop") ||
+                    combined.contains("searching for orders") || combined.contains("today's earnings") ||
+                    combined.contains("today earnings")) {
+                    continue
+                }
+
+                val normalized = normalizeDistanceTokens(siblingTexts)
+                val (pDist, dDist) = extractRapidoDistances(normalized)
+
+                val candidate = dDist ?: pDist
+                if (candidate != null && candidate > 0f && candidate in 0.1f..150f) {
+                    // Exclude if it equals the known pickup distance or the fare amount
+                    if (kotlin.math.abs(candidate - knownPickupDist) > 0.05f &&
+                        kotlin.math.abs(candidate - fare) > 0.5f) {
+                        return candidate
+                    }
+                }
+            }
+            currentParent = currentParent.parent
+            depth++
+        }
+        return null
+    }
+
+    private fun extractContainerTextsBounded(node: AccessibilityNodeInfo?, output: MutableList<String>, maxDepth: Int) {
+        if (node == null || maxDepth < 0) return
+        node.text?.toString()?.trim()?.let { if (it.isNotEmpty()) output.add(it) }
+        node.contentDescription?.toString()?.trim()?.let { if (it.isNotEmpty()) output.add(it) }
+
+        val count = try { node.childCount } catch (_: Exception) { 0 }
+        for (i in 0 until count) {
+            val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
+            extractContainerTextsBounded(child, output, maxDepth - 1)
+        }
     }
 
     private fun searchAcceptNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -771,6 +844,13 @@ class RapidoAdapter(
             val texts = mutableListOf<String>()
             extractContainerTexts(current, texts)
 
+            val combined = texts.joinToString(" ").lowercase()
+            // Do not climb into background active trip or driver dashboard
+            if (combined.contains("complete ride") || combined.contains("today's earnings") ||
+                combined.contains("searching for orders")) {
+                break
+            }
+
             val fareDetails = extractRapidoFareDetails(texts)
             val (pDist, dDist) = extractRapidoDistances(texts)
             val (pLoc, dLoc) = extractRapidoLocations(texts, dDist)
@@ -781,8 +861,13 @@ class RapidoAdapter(
                     pDist != null || dDist != null
 
             if (hasFare && hasLocation) {
-                return current
-            } else if (hasFare) {
+                if (pDist != null && dDist != null) {
+                    return current
+                }
+                if (bestCandidate == null) {
+                    bestCandidate = current
+                }
+            } else if (hasFare && bestCandidate == null) {
                 bestCandidate = current
             }
 
@@ -1055,17 +1140,73 @@ class RapidoAdapter(
         return null
     }
 
+    private fun normalizeDistanceTokens(rawTexts: List<String>): List<String> {
+        val result = mutableListOf<String>()
+        var i = 0
+        val speedRegex = Regex("""\b[0-9]+(?:\.[0-9]+)?\s*(?:km/h|kmph|km\s*/\s*h|km/hr)\b""", RegexOption.IGNORE_CASE)
+
+        while (i < rawTexts.size) {
+            val curr = rawTexts[i].trim()
+            val lowerCurr = curr.lowercase()
+
+            // Skip current-trip navigation texts
+            if (lowerCurr.contains("complete ride") || lowerCurr == "go to drop") {
+                i++
+                continue
+            }
+
+            // Remove speed indicators like "16 km/h" or "16km/h" so they cannot be confused with trip distance
+            val cleanedCurr = curr.replace(speedRegex, "").trim()
+
+            // Check if curr is a split number and next item is "km" / "kms" / "kilometers"
+            if (i + 1 < rawTexts.size) {
+                val next = rawTexts[i + 1].trim()
+                val lowerNext = next.lowercase()
+                val isNumber = cleanedCurr.matches(Regex("""^[0-9]+(?:\.[0-9]+)?$"""))
+                val isKmUnit = lowerNext.matches(Regex("""^(?:km|kms|kilometers)\b.*""")) &&
+                        !lowerNext.contains("km/h") && !lowerNext.contains("kmph") && !lowerNext.contains("km / h")
+
+                if (isNumber && isKmUnit) {
+                    val num = cleanedCurr.toFloatOrNull()
+                    if (num != null && num in 0.1f..150f) {
+                        // Check if preceding token was a label like "drop", "destination", "pickup", "•", "▼"
+                        val prev = if (result.isNotEmpty()) result.last().lowercase().trim() else ""
+                        val combined = if (prev.contains("drop") || prev == "▼" || prev.contains("destination") || prev.contains("to")) {
+                            "drop $cleanedCurr $next"
+                        } else if (prev.contains("pickup") || prev == "•" || prev.contains("from")) {
+                            "pickup $cleanedCurr $next"
+                        } else {
+                            "$cleanedCurr $next"
+                        }
+                        result.add(combined)
+                        i += 2
+                        continue
+                    }
+                }
+            }
+
+            if (cleanedCurr.isNotEmpty()) {
+                result.add(cleanedCurr)
+            }
+            i++
+        }
+        return result
+    }
+
     fun extractRapidoDistances(cleanTexts: List<String>): Pair<Float?, Float?> {
+        val normalized = normalizeDistanceTokens(cleanTexts)
         var pickupDist: Float? = null
         var dropDist: Float? = null
 
-        val pickupPrefixRegex = Regex("""(?:pickup|pick\s*up|away|to\s*pickup)[\s:]*([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)?""", RegexOption.IGNORE_CASE)
-        val pickupSuffixRegex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)?\s*(?:away|pickup|to\s*pickup)\b""", RegexOption.IGNORE_CASE)
-        val dropPrefixRegex = Regex("""(?:drop|trip|distance|destination|to\s*drop)[\s:]*([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)?""", RegexOption.IGNORE_CASE)
-        val dropSuffixRegex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)?\s*(?:drop|trip|to\s*drop)\b""", RegexOption.IGNORE_CASE)
+        val pickupPrefixRegex = Regex("""(?:pickup|pick\s*up|away|to\s*pickup)[\s:]*([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)?(?!\s*(?:/\s*h|ph|/\s*hr))\b""", RegexOption.IGNORE_CASE)
+        val pickupSuffixRegex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)?\s*(?:away|pickup|to\s*pickup)\b(?!\s*(?:/\s*h|ph|/\s*hr))\b""", RegexOption.IGNORE_CASE)
+        val dropPrefixRegex = Regex("""(?:drop|trip|distance|destination|to\s*drop)[\s:]*([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)?(?!\s*(?:/\s*h|ph|/\s*hr))\b""", RegexOption.IGNORE_CASE)
+        val dropSuffixRegex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)?\s*(?:drop|trip|to\s*drop)\b(?!\s*(?:/\s*h|ph|/\s*hr))\b""", RegexOption.IGNORE_CASE)
 
         // 1. Explicit labeled distances per node
-        for (node in cleanTexts) {
+        for (node in normalized) {
+            if (node.contains("km/h", ignoreCase = true) || node.contains("kmph", ignoreCase = true)) continue
+
             if (pickupDist == null) {
                 val pMatch = pickupPrefixRegex.find(node) ?: pickupSuffixRegex.find(node)
                 if (pMatch != null) {
@@ -1082,11 +1223,16 @@ class RapidoAdapter(
 
         // 2. Sequential occurrence fallback in Rapido offer tree: 1st distance = Pickup, 2nd distance = Drop
         if (pickupDist == null || dropDist == null) {
-            val generalDistRegex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)\b""", RegexOption.IGNORE_CASE)
+            val generalDistRegex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*(?:km|kms|kilometers)\b(?!\s*(?:/\s*h|ph|/\s*hr))\b""", RegexOption.IGNORE_CASE)
             val foundDistances = mutableListOf<Float>()
-            for (node in cleanTexts) {
+            for (node in normalized) {
+                if (node.contains("km/h", ignoreCase = true) || node.contains("kmph", ignoreCase = true)) continue
                 generalDistRegex.findAll(node).forEach { m ->
-                    m.groupValues[1].toFloatOrNull()?.let { foundDistances.add(it) }
+                    m.groupValues[1].toFloatOrNull()?.let { dist ->
+                        if (dist in 0.1f..150f) {
+                            foundDistances.add(dist)
+                        }
+                    }
                 }
             }
 
@@ -1095,7 +1241,7 @@ class RapidoAdapter(
                     pickupDist = foundDistances[0]
                     dropDist = foundDistances[1]
                 } else if (foundDistances.size == 1) {
-                    val combined = cleanTexts.joinToString(" ").lowercase()
+                    val combined = normalized.joinToString(" ").lowercase()
                     if (combined.contains("drop") || combined.contains("trip") || combined.contains("destination")) {
                         dropDist = foundDistances[0]
                     } else {
