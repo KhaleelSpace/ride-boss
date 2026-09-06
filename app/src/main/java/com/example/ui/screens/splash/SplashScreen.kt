@@ -1,5 +1,6 @@
 package com.example.ui.screens.splash
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -11,10 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,10 +20,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.theme.ForestSubtle
 import com.example.ui.theme.PrimaryForest
 import com.example.ui.theme.PrimaryForestDark
@@ -57,15 +58,15 @@ fun SplashScreen(
                 modifier = Modifier
                     .size(100.dp)
                     .clip(RoundedCornerShape(32.dp))
-                .background(PrimaryForest)
-                .border(2.dp, ForestSubtle, RoundedCornerShape(32.dp)),
+                    .background(PrimaryForest)
+                    .border(2.dp, ForestSubtle, RoundedCornerShape(32.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Shield,
+                Image(
+                    painter = painterResource(id = R.drawable.ride_boss_selected_icon),
                     contentDescription = "Ride Boss Logo",
-                    tint = Color.White,
-                    modifier = Modifier.size(56.dp)
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(64.dp)
                 )
             }
 
