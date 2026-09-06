@@ -235,7 +235,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 } else if (txn?.status == com.example.model.TransactionStatus.FAILED) {
                     _uiToastEvent.emit("Payment was not successful.")
                 } else {
-                    _uiToastEvent.emit("Payment is still processing with PhonePe gateway...")
+                    _uiToastEvent.emit("Payment submitted. Waiting for Admin verification.")
                 }
             } else {
                 _uiToastEvent.emit("Payment verification check failed.")
