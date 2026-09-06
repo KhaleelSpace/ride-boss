@@ -282,7 +282,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         val directFound = searchRejectInNode(root)
         if (directFound != null) return directFound
 
-        // 2. Fallback: If root was a sub-branch, search the window root or highest ancestor
+        // 2. Fallback: If root was a sub-branch, search the window root or highest ancestor (avoiding duplicates)
         val windowRoot = try { root.window?.root } catch (_: Exception) { null }
         if (windowRoot != null && windowRoot != root) {
             val windowFound = searchRejectInNode(windowRoot)
@@ -409,24 +409,25 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         }
     }
 
-    private fun extractNodeTexts(node: AccessibilityNodeInfo?, output: MutableList<String>) {
-        if (node == null) return
+    private fun extractNodeTexts(node: AccessibilityNodeInfo?, output: MutableList<String>, maxDepth: Int = 3) {
+        if (node == null || maxDepth < 0) return
         node.text?.toString()?.trim()?.let { if (it.isNotEmpty()) output.add(it) }
         node.contentDescription?.toString()?.trim()?.let { if (it.isNotEmpty()) output.add(it) }
 
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            extractNodeTexts(child, output)
+            extractNodeTexts(child, output, maxDepth - 1)
         }
     }
 
     private fun isInsideOrderContext(node: AccessibilityNodeInfo): Boolean {
-        // 1. Inspect up to 8 ancestor levels for order-card signals (e.g. ₹ symbol, distance "km", or Accept button)
+        // Inspect up to 4 bounded ancestor levels for order-card signals (e.g. ₹ symbol, distance "km", or Accept button)
+        // Strictly bounded to local ancestors: NO full-window rescan or topRoot recursion
         var current: AccessibilityNodeInfo? = try { node.parent } catch (_: Exception) { null }
         var depth = 0
-        while (current != null && depth < 8) {
+        while (current != null && depth < 4) {
             val texts = mutableListOf<String>()
-            extractNodeTexts(current, texts)
+            extractNodeTexts(current, texts, maxDepth = 3)
             val combined = texts.joinToString(" ").lowercase()
             val hasFareMarker = combined.contains("₹") || combined.contains("rs") || combined.contains("inr")
             val hasDistMarker = combined.contains("km") || combined.contains("pickup") || combined.contains("drop")
@@ -436,20 +437,6 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
             current = try { current.parent } catch (_: Exception) { null }
             depth++
-        }
-
-        // 2. Check window root or highest ancestor if candidate is in a sibling card container
-        val topRoot = try { node.window?.root } catch (_: Exception) { null } ?: getHighestAncestor(node)
-        if (topRoot != null) {
-            val texts = mutableListOf<String>()
-            extractNodeTexts(topRoot, texts)
-            val combined = texts.joinToString(" ").lowercase()
-            val hasFareMarker = combined.contains("₹") || combined.contains("rs") || combined.contains("inr")
-            val hasAccept = combined.contains("accept")
-            val hasDist = combined.contains("km")
-            if (hasFareMarker && (hasAccept || hasDist)) {
-                return true
-            }
         }
 
         return false
