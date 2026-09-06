@@ -255,16 +255,13 @@ fun RideFiltersScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Auto-Skip Outside Filter Orders",
+                                text = "Auto-Reject All Orders (except filters)",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = if (isAutoRejectBadOrders)
-                                    "Outside Filter Orders are Skipped."
-                                else
-                                    "Outside Filter Orders are Ignored.",
+                                text = "Only Filters Option-Enabled",
                                 fontSize = 12.sp,
                                 color = Slate600,
                                 lineHeight = 16.sp

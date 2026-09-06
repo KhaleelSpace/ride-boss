@@ -324,8 +324,20 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         val lowerDesc = desc.lowercase()
         val lowerId = viewId.lowercase()
 
-        // Strict: Do NOT assume arbitrary "X", "-" or close button means Reject unless metadata explicitly confirms it
-        if (lowerText == "x" || lowerText == "-" || lowerDesc == "x" || lowerDesc == "close") {
+        // Rapido circular minus (- or −) decline button:
+        // Safely allow "-" or "−" only when metadata has reject/decline/skip OR when inside a verified order context
+        val isMinusSymbol = lowerText == "-" || lowerText == "\u2212" || lowerDesc == "-" || lowerDesc == "\u2212" ||
+                lowerText == "decline" || lowerDesc == "decline" || lowerText == "reject" || lowerDesc == "reject"
+        if (isMinusSymbol) {
+            val idHasReject = lowerId.contains("reject") || lowerId.contains("decline") || lowerId.contains("skip") ||
+                    lowerId.contains("cancel") || lowerId.contains("close") || lowerId.contains("btn") || lowerId.contains("action")
+            if (idHasReject) return true
+            // If viewId doesn't explicitly have it, check if node is in a verified order context (e.g. parent/sibling has order details)
+            if (isInsideOrderContext(node)) return true
+        }
+
+        // Strict: Do NOT assume arbitrary "X" or close button means Reject unless metadata explicitly confirms it
+        if (lowerText == "x" || lowerDesc == "x" || lowerDesc == "close") {
             val idHasReject = lowerId.contains("reject") || lowerId.contains("decline") || lowerId.contains("skip")
             if (!idHasReject) return false
         }
@@ -381,6 +393,26 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             val child = node.getChild(i) ?: continue
             extractNodeTexts(child, output)
         }
+    }
+
+    private fun isInsideOrderContext(node: AccessibilityNodeInfo): Boolean {
+        // Inspect up to 6 ancestor levels for order-card signals (e.g. ₹ symbol, distance "km", or Accept button)
+        var current: AccessibilityNodeInfo? = try { node.parent } catch (_: Exception) { null }
+        var depth = 0
+        while (current != null && depth < 6) {
+            val texts = mutableListOf<String>()
+            extractNodeTexts(current, texts)
+            val combined = texts.joinToString(" ").lowercase()
+            val hasFareMarker = combined.contains("₹") || combined.contains("rs") || combined.contains("inr")
+            val hasDistMarker = combined.contains("km") || combined.contains("pickup") || combined.contains("drop")
+            val hasAccept = combined.contains("accept")
+            if ((hasFareMarker && hasDistMarker) || (hasFareMarker && hasAccept)) {
+                return true
+            }
+            current = try { current.parent } catch (_: Exception) { null }
+            depth++
+        }
+        return false
     }
 }
 
