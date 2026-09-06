@@ -223,7 +223,20 @@ fun AreasScreen(
                         items(noGoAreas, key = { it.id }) { area ->
                             NoGoAreaCard(
                                 area = area,
-                                onToggle = { onToggleNoGoArea(area.id, it) },
+                                onToggle = { isChecked ->
+                                    if (isChecked) {
+                                        onUpdateNoGoArea(
+                                            area.copy(
+                                                isEnabled = true,
+                                                preferredAction = AreaAction.REJECT
+                                            )
+                                        )
+                                    } else {
+                                        onUpdateNoGoArea(
+                                            area.copy(isEnabled = false)
+                                        )
+                                    }
+                                },
                                 onEdit = { editingNoGo = area },
                                 onDelete = { itemToDelete = Pair(area.id, false) }
                             )
@@ -294,10 +307,10 @@ fun AreasScreen(
             onSave = { name, action ->
                 if (editingNoGo != null) {
                     onUpdateNoGoArea(
-                        editingNoGo!!.copy(name = name, preferredAction = action)
+                        editingNoGo!!.copy(name = name, preferredAction = AreaAction.REJECT)
                     )
                 } else {
-                    onCreateNoGoArea(name, action)
+                    onCreateNoGoArea(name, AreaAction.REJECT)
                 }
                 showAddNoGoDialog = false
                 editingNoGo = null
@@ -541,16 +554,6 @@ private fun NoGoAreaCard(
                         fontWeight = FontWeight.Bold,
                         color = if (area.isEnabled) MaterialTheme.colorScheme.onSurface else Slate500
                     )
-                    Text(
-                        text = "Action: ${area.preferredAction.displayName}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = when (area.preferredAction) {
-                            AreaAction.REJECT -> CrimsonRed
-                            AreaAction.SKIP -> ForestAccent
-                            AreaAction.IGNORE -> Slate500
-                        }
-                    )
                 }
             }
 
@@ -573,7 +576,7 @@ private fun NoGoAreaCard(
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 Switch(
-                    checked = area.isEnabled,
+                    checked = area.isEnabled && area.preferredAction == AreaAction.REJECT,
                     onCheckedChange = onToggle,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
@@ -754,7 +757,6 @@ private fun NoGoAreaDialog(
     onSave: (name: String, action: AreaAction) -> Unit
 ) {
     var areaName by remember { mutableStateOf(initialArea?.name ?: "") }
-    var selectedAction by remember { mutableStateOf(initialArea?.preferredAction ?: AreaAction.REJECT) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -774,39 +776,13 @@ private fun NoGoAreaDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-
-                Text(
-                    text = "Preferred Action for this Area:",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Slate700
-                )
-
-                AreaAction.entries.forEach { action ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = selectedAction == action,
-                            onClick = { selectedAction = action },
-                            colors = RadioButtonDefaults.colors(selectedColor = CrimsonRed)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = action.displayName,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
                     if (areaName.isNotBlank()) {
-                        onSave(areaName, selectedAction)
+                        onSave(areaName, AreaAction.REJECT)
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed)
