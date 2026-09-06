@@ -255,7 +255,7 @@ fun RideFiltersScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Auto-Reject All Orders (except filters)",
+                                text = "Auto-Reject Bad Fare & Distance",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
