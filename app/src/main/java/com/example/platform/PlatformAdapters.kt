@@ -278,6 +278,27 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     fun findRejectNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        // 1. Search in provided root
+        val directFound = searchRejectInNode(root)
+        if (directFound != null) return directFound
+
+        // 2. Fallback: If root was a sub-branch, search the window root or highest ancestor
+        val windowRoot = try { root.window?.root } catch (_: Exception) { null }
+        if (windowRoot != null && windowRoot != root) {
+            val windowFound = searchRejectInNode(windowRoot)
+            if (windowFound != null) return windowFound
+        }
+
+        val highestAncestor = getHighestAncestor(root)
+        if (highestAncestor != null && highestAncestor != root && highestAncestor != windowRoot) {
+            val ancestorFound = searchRejectInNode(highestAncestor)
+            if (ancestorFound != null) return ancestorFound
+        }
+
+        return null
+    }
+
+    private fun searchRejectInNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         // 1. Check direct view ID matches
         for (id in REJECT_VIEW_IDS) {
             val list = try { root.findAccessibilityNodeInfosByViewId(id) } catch (_: Exception) { null }
@@ -290,15 +311,18 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
         }
 
-        // 2. Native text search
-        val rejectMatches = try { root.findAccessibilityNodeInfosByText("Reject") } catch (_: Exception) { null }
-        if (rejectMatches != null) {
-            for (candidate in rejectMatches) {
-                if (isValidRejectNode(candidate)) return candidate
+        // 2. Native text search for direct words
+        val directWords = listOf("Reject", "Decline", "Pass", "Skip")
+        for (word in directWords) {
+            val matches = try { root.findAccessibilityNodeInfosByText(word) } catch (_: Exception) { null }
+            if (matches != null) {
+                for (candidate in matches) {
+                    if (isValidRejectNode(candidate)) return candidate
+                }
             }
         }
 
-        // 3. Traversal by text and contentDescription in hierarchy
+        // 3. Traversal by text, contentDescription, and viewId in hierarchy
         return searchRejectInHierarchy(root)
     }
 
@@ -324,29 +348,11 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         val lowerDesc = desc.lowercase()
         val lowerId = viewId.lowercase()
 
-        // Rapido circular minus (- or −) decline button:
-        // Safely allow "-" or "−" only when metadata has reject/decline/skip OR when inside a verified order context
-        val isMinusSymbol = lowerText == "-" || lowerText == "\u2212" || lowerDesc == "-" || lowerDesc == "\u2212" ||
-                lowerText == "decline" || lowerDesc == "decline" || lowerText == "reject" || lowerDesc == "reject"
-        if (isMinusSymbol) {
-            val idHasReject = lowerId.contains("reject") || lowerId.contains("decline") || lowerId.contains("skip") ||
-                    lowerId.contains("cancel") || lowerId.contains("close") || lowerId.contains("btn") || lowerId.contains("action")
-            if (idHasReject) return true
-            // If viewId doesn't explicitly have it, check if node is in a verified order context (e.g. parent/sibling has order details)
-            if (isInsideOrderContext(node)) return true
-        }
-
-        // Strict: Do NOT assume arbitrary "X" or close button means Reject unless metadata explicitly confirms it
-        if (lowerText == "x" || lowerDesc == "x" || lowerDesc == "close") {
-            val idHasReject = lowerId.contains("reject") || lowerId.contains("decline") || lowerId.contains("skip")
-            if (!idHasReject) return false
-        }
-
-        // Check viewId
+        // 1. Direct stable view ID matches
         if (REJECT_VIEW_IDS.any { viewId.equals(it, ignoreCase = true) }) return true
         if (lowerId.endsWith("reject") || lowerId.endsWith("decline") || lowerId.endsWith("btn_reject") || lowerId.endsWith("btn_decline")) return true
 
-        // Check text / description matches
+        // 2. Direct reject/decline/pass/skip phrases (safe anywhere)
         val rejectPattern = Regex("""^(?:tap\s*to\s*|swipe\s*to\s*)?(?:reject|decline|pass|skip)(?:\s*(?:ride|order|booking|trip))?$""", RegexOption.IGNORE_CASE)
         if (rejectPattern.matches(lowerText) || rejectPattern.matches(lowerDesc)) {
             return true
@@ -355,6 +361,25 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         val rejectWordRegex = Regex("""\b(?:reject|decline|pass|skip)\b""", RegexOption.IGNORE_CASE)
         if (rejectWordRegex.containsMatchIn(lowerText) || rejectWordRegex.containsMatchIn(lowerDesc)) {
             return true
+        }
+
+        // 3. Minus / Dismiss / Cancel / Close semantics:
+        // Strictly allowed ONLY when inside a verified Rapido order/offer context!
+        val isMinusOrDismiss = lowerText == "-" || lowerText == "\u2212" || lowerDesc == "-" || lowerDesc == "\u2212" ||
+                lowerText == "minus" || lowerDesc == "minus" ||
+                lowerText == "cancel" || lowerDesc == "cancel" ||
+                lowerText == "dismiss" || lowerDesc == "dismiss" ||
+                lowerText == "close" || lowerDesc == "close" ||
+                lowerId.contains("reject") || lowerId.contains("decline") || lowerId.contains("skip") ||
+                lowerId.contains("minus") || lowerId.contains("dismiss") ||
+                (lowerId.contains("cancel") && !lowerId.contains("order_cancelled")) ||
+                lowerId.contains("close")
+
+        if (isMinusOrDismiss) {
+            // Require verified Rapido order context to prevent clicking unrelated close/cancel buttons
+            if (isInsideOrderContext(node)) {
+                return true
+            }
         }
 
         return false
@@ -396,10 +421,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     private fun isInsideOrderContext(node: AccessibilityNodeInfo): Boolean {
-        // Inspect up to 6 ancestor levels for order-card signals (e.g. ₹ symbol, distance "km", or Accept button)
+        // 1. Inspect up to 8 ancestor levels for order-card signals (e.g. ₹ symbol, distance "km", or Accept button)
         var current: AccessibilityNodeInfo? = try { node.parent } catch (_: Exception) { null }
         var depth = 0
-        while (current != null && depth < 6) {
+        while (current != null && depth < 8) {
             val texts = mutableListOf<String>()
             extractNodeTexts(current, texts)
             val combined = texts.joinToString(" ").lowercase()
@@ -412,6 +437,21 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             current = try { current.parent } catch (_: Exception) { null }
             depth++
         }
+
+        // 2. Check window root or highest ancestor if candidate is in a sibling card container
+        val topRoot = try { node.window?.root } catch (_: Exception) { null } ?: getHighestAncestor(node)
+        if (topRoot != null) {
+            val texts = mutableListOf<String>()
+            extractNodeTexts(topRoot, texts)
+            val combined = texts.joinToString(" ").lowercase()
+            val hasFareMarker = combined.contains("₹") || combined.contains("rs") || combined.contains("inr")
+            val hasAccept = combined.contains("accept")
+            val hasDist = combined.contains("km")
+            if (hasFareMarker && (hasAccept || hasDist)) {
+                return true
+            }
+        }
+
         return false
     }
 }
