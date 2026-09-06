@@ -112,7 +112,17 @@ class RideRuleEngine {
             }
 
             // Check group-specific distance limits
-            if (input.pickupDistanceKm != null && input.pickupDistanceKm > matchedGoToGroup.maxPickupDistanceKm) {
+            if (input.pickupDistanceKm == null) {
+                return RideRuleResult(
+                    decision = RuleDecision.IGNORE,
+                    reason = "Pickup distance missing for GO TO evaluation (max: ${matchedGoToGroup.maxPickupDistanceKm} km)",
+                    appliedRule = "GO_TO_DISTANCE_MISMATCH_RULE",
+                    processingTimeMs = System.currentTimeMillis() - startTime,
+                    matchedArea = matchedGoToGroup.name
+                )
+            }
+
+            if (input.pickupDistanceKm > matchedGoToGroup.maxPickupDistanceKm) {
                 return RideRuleResult(
                     decision = RuleDecision.IGNORE,
                     reason = "Pickup ${input.pickupDistanceKm} km > GO TO max ${matchedGoToGroup.maxPickupDistanceKm} km",
