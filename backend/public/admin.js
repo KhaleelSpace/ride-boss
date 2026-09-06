@@ -421,6 +421,54 @@ function App() {
     } catch (e) {}
   };
 
+  // Quick Approve Membership for Pending User
+  const handleOpenApproveModal = (user) => {
+    if (!user || !user.pendingPayment || !user.pendingPayment.orderId || !user.pendingPayment.utr || !user.pendingPayment.utr.trim()) {
+      setErrorMsg(`No valid pending transaction or UTR found for ${user?.name || user?.email || 'this driver'}. Cannot activate membership.`);
+      return;
+    }
+    setActionModal({ type: 'approve_membership', data: user });
+  };
+
+  const handleConfirmApproveMembership = async (user) => {
+    if (!user || !user.pendingPayment || !user.pendingPayment.orderId) {
+      setErrorMsg('No valid pending transaction found for this user.');
+      setActionModal(null);
+      return;
+    }
+    const orderId = user.pendingPayment.orderId;
+    const utr = (user.pendingPayment.utr || '').trim();
+    if (!utr) {
+      setErrorMsg('No valid UTR found for this pending payment.');
+      setActionModal(null);
+      return;
+    }
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      await apiCall(`/admin/payments/${orderId}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({
+          utr: utr,
+          reason: `Admin quick approval for ${user.name || user.email}`,
+        }),
+      });
+      setSuccessMsg(`Membership successfully approved and activated for ${user.name || user.email} (${user.pendingPayment.planName})!`);
+      setActionModal(null);
+      await loadUsers();
+      loadPayments();
+      loadDashboard();
+      if (selectedUser && selectedUser.id === user.id) {
+        const updatedDetails = await apiCall(`/admin/users/${user.id}`);
+        setSelectedUser(updatedDetails);
+      }
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to approve membership');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Handle Payment Rejection
   const handleRejectPayment = async (orderId) => {
     const reason = prompt('Enter rejection reason for driver (e.g. Invalid UTR / Payment not received):', 'Payment could not be verified on UPI statement');
@@ -949,6 +997,11 @@ function App() {
                         </td>
                         <td className="px-5 py-3.5">
                           <StatusBadge status={u.accountStatus} />
+                          {u.pendingPayment?.utr && (
+                            <div className="text-[10px] text-emerald-800 font-mono font-bold mt-0.5 truncate max-w-[130px]" title={`Pending UTR: ${u.pendingPayment.utr}`}>
+                              UTR: {u.pendingPayment.utr}
+                            </div>
+                          )}
                         </td>
                         <td className="px-5 py-3.5">
                           {u.authorizedDevice ? (
@@ -978,6 +1031,15 @@ function App() {
                           )}
                         </td>
                         <td className="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
+                          {((u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && u.pendingPayment && u.pendingPayment.utr) && (
+                            <button
+                              onClick={() => handleOpenApproveModal(u)}
+                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition inline-flex items-center space-x-1"
+                              title={`Approve Membership for ${u.pendingPayment.planName} (₹${u.pendingPayment.amountRupees})`}
+                            >
+                              <span>Approve Membership</span>
+                            </button>
+                          )}
                           {!(u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE') ? (
                             <button
                               onClick={() => setActionModal({ type: 'grant_lifetime_free', data: u })}
@@ -1477,6 +1539,14 @@ function App() {
                 </div>
 
                 <div className="flex flex-wrap gap-2">
+                  {((selectedUser.accountStatus === 'PENDING_PAYMENT' || selectedUser.accountStatus === 'PAYMENT_PENDING') && selectedUser.pendingPayment && selectedUser.pendingPayment.utr) && (
+                    <button
+                      onClick={() => handleOpenApproveModal(selectedUser)}
+                      className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg shadow transition flex items-center space-x-1"
+                    >
+                      <span>Approve Membership</span>
+                    </button>
+                  )}
                   {selectedUser.accountStatus === 'ACTIVE' ? (
                     <button
                       onClick={() => setActionModal({ type: 'lock_user', data: selectedUser })}
@@ -1608,6 +1678,7 @@ function App() {
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-sageBorder">
             <h3 className="text-lg font-black text-darkForest">
+              {actionModal.type === 'approve_membership' && 'Approve Membership Payment'}
               {actionModal.type === 'lock_user' && 'Lock User Account'}
               {actionModal.type === 'grant_membership' && 'Administrative Membership Extension'}
               {actionModal.type === 'grant_lifetime_free' && '⭐ Grant Free User Status'}
@@ -1617,6 +1688,62 @@ function App() {
               {actionModal.type === 'edit_plan' && 'Edit Plan'}
               {actionModal.type === 'create_announcement' && 'Create Announcement'}
             </h3>
+
+            {actionModal.type === 'approve_membership' && (
+              <div className="space-y-3.5 text-xs">
+                <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3 text-xs space-y-1">
+                  <div className="font-bold text-emerald-950 flex items-center space-x-1.5">
+                    <span>✓</span>
+                    <span>Confirm UPI Payment Verification</span>
+                  </div>
+                  <p className="text-emerald-900 leading-relaxed text-[11px]">
+                    Approving will activate the exact purchased membership plan, calculate authoritative expiry date, and activate the driver account.
+                  </p>
+                </div>
+
+                <div className="bg-lightSage rounded-xl p-3.5 border border-sageBorder space-y-2">
+                  <div className="flex justify-between items-center py-1 border-b border-sageBorder/50">
+                    <span className="text-mutedText font-semibold">Driver Name / Email:</span>
+                    <div className="text-right">
+                      <div className="font-bold text-darkForest text-xs">{actionModal.data.name || 'Driver'}</div>
+                      <div className="text-[10px] text-mutedText font-mono">{actionModal.data.email}</div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between items-center py-1 border-b border-sageBorder/50">
+                    <span className="text-mutedText font-semibold">Selected Plan:</span>
+                    <span className="font-bold text-darkForest bg-white px-2 py-0.5 rounded border border-sageBorder">
+                      {actionModal.data.pendingPayment?.planName || '—'} ({actionModal.data.pendingPayment?.durationDays || '—'} Days)
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center py-1 border-b border-sageBorder/50">
+                    <span className="text-mutedText font-semibold">Amount:</span>
+                    <span className="font-black text-emerald-800 text-sm">
+                      ₹{actionModal.data.pendingPayment?.amountRupees ?? (actionModal.data.pendingPayment?.amountPaise ? actionModal.data.pendingPayment.amountPaise / 100 : '—')}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center py-1 border-b border-sageBorder/50">
+                    <span className="text-mutedText font-semibold">UTR / Transaction ID:</span>
+                    <span className="font-mono font-bold text-indigo-900 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                      {actionModal.data.pendingPayment?.utr || '—'}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center py-1">
+                    <span className="text-mutedText font-semibold">Submitted Date / Time:</span>
+                    <span className="text-stone-700 font-medium text-[11px]">
+                      {actionModal.data.pendingPayment?.updatedAt
+                        ? new Date(actionModal.data.pendingPayment.updatedAt).toLocaleString()
+                        : actionModal.data.pendingPayment?.createdAt
+                        ? new Date(actionModal.data.pendingPayment.createdAt).toLocaleString()
+                        : '—'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {actionModal.type === 'grant_lifetime_free' && (
               <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 text-xs space-y-1.5">
@@ -1746,36 +1873,46 @@ function App() {
                 Cancel
               </button>
 
-              <button
-                onClick={async () => {
-                  if (actionModal.type === 'lock_user') {
-                    await handleUserStatusUpdate(actionModal.data.id, 'LOCKED');
-                  } else if (actionModal.type === 'grant_membership') {
-                    await handleGrantMembership(actionModal.data.id);
-                  } else if (actionModal.type === 'grant_lifetime_free') {
-                    await handleGrantLifetimeFree(actionModal.data.id);
-                  } else if (actionModal.type === 'revoke_lifetime_free') {
-                    await handleRevokeLifetimeFree(actionModal.data.id);
-                  } else if (actionModal.type === 'reset_device') {
-                    await handleDeviceReset(actionModal.data.id);
-                  } else if (actionModal.type === 'create_plan') {
-                    await apiCall('/admin/plans', { method: 'POST', body: JSON.stringify(actionPlanForm) });
-                    setActionModal(null);
-                    loadPlans();
-                  } else if (actionModal.type === 'edit_plan') {
-                    await apiCall(`/admin/plans/${actionPlanForm.id}`, { method: 'PUT', body: JSON.stringify(actionPlanForm) });
-                    setActionModal(null);
-                    loadPlans();
-                  } else if (actionModal.type === 'create_announcement') {
-                    await apiCall('/admin/announcements', { method: 'POST', body: JSON.stringify(actionAnnouncementForm) });
-                    setActionModal(null);
-                    loadAnnouncements();
-                  }
-                }}
-                className="px-5 py-2 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl text-xs shadow"
-              >
-                Confirm & Audit
-              </button>
+              {actionModal.type === 'approve_membership' ? (
+                <button
+                  onClick={() => handleConfirmApproveMembership(actionModal.data)}
+                  disabled={loading}
+                  className="px-5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs shadow transition disabled:opacity-50"
+                >
+                  Approve Membership
+                </button>
+              ) : (
+                <button
+                  onClick={async () => {
+                    if (actionModal.type === 'lock_user') {
+                      await handleUserStatusUpdate(actionModal.data.id, 'LOCKED');
+                    } else if (actionModal.type === 'grant_membership') {
+                      await handleGrantMembership(actionModal.data.id);
+                    } else if (actionModal.type === 'grant_lifetime_free') {
+                      await handleGrantLifetimeFree(actionModal.data.id);
+                    } else if (actionModal.type === 'revoke_lifetime_free') {
+                      await handleRevokeLifetimeFree(actionModal.data.id);
+                    } else if (actionModal.type === 'reset_device') {
+                      await handleDeviceReset(actionModal.data.id);
+                    } else if (actionModal.type === 'create_plan') {
+                      await apiCall('/admin/plans', { method: 'POST', body: JSON.stringify(actionPlanForm) });
+                      setActionModal(null);
+                      loadPlans();
+                    } else if (actionModal.type === 'edit_plan') {
+                      await apiCall(`/admin/plans/${actionPlanForm.id}`, { method: 'PUT', body: JSON.stringify(actionPlanForm) });
+                      setActionModal(null);
+                      loadPlans();
+                    } else if (actionModal.type === 'create_announcement') {
+                      await apiCall('/admin/announcements', { method: 'POST', body: JSON.stringify(actionAnnouncementForm) });
+                      setActionModal(null);
+                      loadAnnouncements();
+                    }
+                  }}
+                  className="px-5 py-2 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl text-xs shadow"
+                >
+                  Confirm & Audit
+                </button>
+              )}
             </div>
           </div>
         </div>

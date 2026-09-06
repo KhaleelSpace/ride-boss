@@ -314,6 +314,14 @@ export class AdminService {
             orderBy: { createdAt: 'desc' },
             take: 1,
           },
+          payments: {
+            where: {
+              isMembershipApplied: false,
+              status: { notIn: [PaymentStatus.SUCCESS, PaymentStatus.FAILED, PaymentStatus.CANCELLED] },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 5,
+          },
           _count: {
             select: { payments: true, membershipGrants: true },
           },
@@ -330,6 +338,15 @@ export class AdminService {
         const latestGrant = u.membershipGrants?.[0] || null;
         const isLifetime = (u.membership?.status === MembershipStatus.ACTIVE || (u.membership?.status as any) === 'LIFETIME_FREE') &&
           (latestGrant?.source === 'ADMIN_LIFETIME_FREE' || (u.membership?.expiryDate != null && new Date(u.membership.expiryDate).getFullYear() >= 2099));
+
+        const pendingPayment = u.payments?.find((p: any) =>
+          !p.isMembershipApplied &&
+          p.status !== PaymentStatus.SUCCESS &&
+          p.status !== PaymentStatus.FAILED &&
+          p.status !== PaymentStatus.CANCELLED &&
+          p.utr && p.utr.trim().length > 0
+        ) || null;
+
         return {
           id: u.id,
           name: u.name,
@@ -345,6 +362,20 @@ export class AdminService {
           deviceCount: u.devices.length,
           authorizedDevice: u.devices.find((d: any) => d.status === DeviceStatus.AUTHORIZED) || null,
           isLifetimeFree: isLifetime,
+          pendingPayment: pendingPayment
+            ? {
+                id: pendingPayment.id,
+                orderId: pendingPayment.orderId,
+                planName: pendingPayment.planNameSnapshot,
+                amountRupees: pendingPayment.amountPaise / 100,
+                amountPaise: pendingPayment.amountPaise,
+                durationDays: pendingPayment.durationDaysSnapshot,
+                utr: pendingPayment.utr,
+                status: pendingPayment.status,
+                createdAt: pendingPayment.createdAt,
+                updatedAt: pendingPayment.updatedAt,
+              }
+            : null,
           membership: u.membership
             ? {
                 status: isLifetime ? 'LIFETIME_FREE' : u.membership.status,
@@ -381,9 +412,31 @@ export class AdminService {
     const isLifetime = (user.membership?.status === MembershipStatus.ACTIVE || (user.membership?.status as any) === 'LIFETIME_FREE') &&
       (latestGrant?.source === 'ADMIN_LIFETIME_FREE' || (user.membership?.expiryDate != null && new Date(user.membership.expiryDate).getFullYear() >= 2099));
 
+    const pendingPayment = user.payments?.find((p: any) =>
+      !p.isMembershipApplied &&
+      p.status !== PaymentStatus.SUCCESS &&
+      p.status !== PaymentStatus.FAILED &&
+      p.status !== PaymentStatus.CANCELLED &&
+      p.utr && p.utr.trim().length > 0
+    ) || null;
+
     return {
       ...user,
       isLifetimeFree: isLifetime,
+      pendingPayment: pendingPayment
+        ? {
+            id: pendingPayment.id,
+            orderId: pendingPayment.orderId,
+            planName: pendingPayment.planNameSnapshot,
+            amountRupees: pendingPayment.amountPaise / 100,
+            amountPaise: pendingPayment.amountPaise,
+            durationDays: pendingPayment.durationDaysSnapshot,
+            utr: pendingPayment.utr,
+            status: pendingPayment.status,
+            createdAt: pendingPayment.createdAt,
+            updatedAt: pendingPayment.updatedAt,
+          }
+        : null,
       membership: user.membership
         ? {
             ...user.membership,
@@ -920,6 +973,13 @@ export class AdminService {
       }
 
       const cleanUtr = (utr || payment.utr || '').trim();
+
+      if (!cleanUtr) {
+        throw {
+          code: ErrorCodes.VALIDATION_ERROR,
+          message: 'Cannot approve payment without a valid UTR / Transaction Reference ID.',
+        };
+      }
 
       // Duplicate UTR protection
       if (cleanUtr) {
