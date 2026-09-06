@@ -90,6 +90,7 @@ fun AreasScreen(
     var showAddNoGoDialog by remember { mutableStateOf(false) }
     var editingGroup by remember { mutableStateOf<GoToGroup?>(null) }
     var editingNoGo by remember { mutableStateOf<NoGoArea?>(null) }
+    var itemToDelete by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
 
     Box(
         modifier = modifier
@@ -195,7 +196,7 @@ fun AreasScreen(
                                 group = group,
                                 onToggle = { onToggleGoToGroup(group.id, it) },
                                 onEdit = { editingGroup = group },
-                                onDelete = { onDeleteGoToGroup(group.id) }
+                                onDelete = { itemToDelete = Pair(group.id, true) }
                             )
                         }
                         item { Spacer(modifier = Modifier.height(80.dp)) }
@@ -224,7 +225,7 @@ fun AreasScreen(
                                 area = area,
                                 onToggle = { onToggleNoGoArea(area.id, it) },
                                 onEdit = { editingNoGo = area },
-                                onDelete = { onDeleteNoGoArea(area.id) }
+                                onDelete = { itemToDelete = Pair(area.id, false) }
                             )
                         }
                         item { Spacer(modifier = Modifier.height(80.dp)) }
@@ -300,6 +301,44 @@ fun AreasScreen(
                 }
                 showAddNoGoDialog = false
                 editingNoGo = null
+            }
+        )
+    }
+
+    // Confirmation Dialog for Area Deletion (GO TO and NO GO)
+    itemToDelete?.let { (id, isGoTo) ->
+        AlertDialog(
+            onDismissRequest = { itemToDelete = null },
+            title = {
+                Text(
+                    text = "Delete Area",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(text = "Are you sure you want to delete this area?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (isGoTo) {
+                            onDeleteGoToGroup(id)
+                        } else {
+                            onDeleteNoGoArea(id)
+                        }
+                        itemToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { itemToDelete = null }
+                ) {
+                    Text("Cancel")
+                }
             }
         )
     }
