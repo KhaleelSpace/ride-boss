@@ -1,7 +1,12 @@
 package com.example.service
 
+import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import com.example.database.RideHistoryEntity
 import com.example.model.GoToGroup
 import com.example.model.NoGoArea
@@ -36,6 +41,7 @@ data class RideProcessingResult(
  * Rule Engine Evaluation, History/Screenshot Audit, and Floating Overlay Popup.
  */
 class RideProcessingCoordinator(
+    private val context: Context? = null,
     private val ruleEngine: RideRuleEngine = RideRuleEngine(),
     private val offerDetector: RideOfferDetector = RideOfferDetector(),
     private val preferencesRepository: RidePreferencesRepository,
@@ -158,20 +164,81 @@ class RideProcessingCoordinator(
         }
     }
 
+    private fun triggerVibration() {
+        try {
+            val ctx = context ?: overlayManager.activePopup.value?.let { null }
+            val vibrator = if (ctx != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vibratorManager = ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                    vibratorManager?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+            } else null
+
+            if (vibrator != null && vibrator.hasVibrator()) {
+                val timings = longArrayOf(0L, 350L, 150L, 350L)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val effect = VibrationEffect.createWaveform(timings, -1)
+                    vibrator.vibrate(effect)
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(timings, -1)
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun playDecisionChime() {
         try {
-            // Uses built-in Android ToneGenerator on STREAM_NOTIFICATION.
-            // Respects device ringer mode, silent mode, and Do Not Disturb (DND).
-            val toneGen = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80)
-            toneGen.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
-            // Release after short delay
-            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                try {
-                    toneGen.release()
-                } catch (_: Exception) {
+            val ctx = context
+            val audioManager = ctx?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            val ringerMode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
+
+            when (ringerMode) {
+                AudioManager.RINGER_MODE_VIBRATE -> {
+                    // Vibrate mode: no audio, medium vibration: 350ms ON -> 150ms pause -> 350ms ON
+                    triggerVibration()
                 }
-            }, 300)
+                AudioManager.RINGER_MODE_SILENT -> {
+                    // Silent/Mute mode: no forced audio, use the same medium vibration pattern
+                    triggerVibration()
+                }
+                else -> {
+                    // Normal / Sound mode:
+                    // Noticeable medium double-beep/chime (total duration roughly 0.7-1.0 sec)
+                    // Uses STREAM_NOTIFICATION, respects user's phone volume without forcing it.
+                    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+                    val toneGen = ToneGenerator(AudioManager.STREAM_NOTIFICATION, ToneGenerator.MAX_VOLUME)
+                    
+                    // Beep 1: 300ms chime
+                    toneGen.startTone(ToneGenerator.TONE_PROP_BEEP2, 300)
+                    
+                    // Pause 150ms, then Beep 2: 350ms chime
+                    handler.postDelayed({
+                        try {
+                            toneGen.startTone(ToneGenerator.TONE_PROP_BEEP2, 350)
+                        } catch (_: Exception) {
+                        }
+                    }, 450)
+                    
+                    // Release ToneGenerator after total alert sequence finishes (~850ms)
+                    handler.postDelayed({
+                        try {
+                            toneGen.release()
+                        } catch (_: Exception) {
+                        }
+                    }, 850)
+                }
+            }
         } catch (_: Exception) {
+            // Fallback safety
+            try {
+                triggerVibration()
+            } catch (_: Exception) {
+            }
         }
     }
 
