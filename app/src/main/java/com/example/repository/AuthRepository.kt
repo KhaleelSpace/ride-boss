@@ -308,30 +308,46 @@ class AuthRepository(
         val expiryMillis = parseIsoDate(liveMem.expiryDate)
         val activationMillis = parseIsoDate(liveMem.startDate)
 
+        val isExplicitActive = liveMem.isActive || liveMem.status.equals("ACTIVE", ignoreCase = true)
+        val isExplicitExpired = liveMem.status.equals("EXPIRED", ignoreCase = true)
+
         val updatedAccountStatus = when {
             base.accountStatus == AccountStatus.LOCKED -> AccountStatus.LOCKED
             base.accountStatus == AccountStatus.DISABLED -> AccountStatus.DISABLED
-            liveMem.accountStatus != null -> mapAccountStatus(liveMem.accountStatus, null)
-            isLifetime || liveMem.isActive -> AccountStatus.ACTIVE
+            liveMem.accountStatus != null -> {
+                val mapped = mapAccountStatus(liveMem.accountStatus, MembershipDto(status = liveMem.status, isActive = liveMem.isActive, isLifetime = isLifetime))
+                if (isExplicitActive && mapped != AccountStatus.LOCKED && mapped != AccountStatus.DISABLED) AccountStatus.ACTIVE
+                else mapped
+            }
+            isLifetime || isExplicitActive -> AccountStatus.ACTIVE
+            isExplicitExpired -> AccountStatus.EXPIRED
             else -> base.accountStatus
         }
 
         val updatedMembershipStatus = when {
-            isLifetime || liveMem.isActive -> MembershipStatus.ACTIVE
-            liveMem.status.equals("EXPIRED", ignoreCase = true) -> MembershipStatus.EXPIRED
-            liveMem.status.equals("PENDING_VERIFICATION", ignoreCase = true) -> MembershipStatus.PENDING_VERIFICATION
+            isLifetime || isExplicitActive -> MembershipStatus.ACTIVE
+            isExplicitExpired -> MembershipStatus.EXPIRED
+            liveMem.status.equals("PENDING_VERIFICATION", ignoreCase = true) || liveMem.status.equals("PENDING", ignoreCase = true) -> MembershipStatus.PENDING_VERIFICATION
             else -> mapMembershipStatus(MembershipDto(status = liveMem.status, isActive = liveMem.isActive, isLifetime = isLifetime))
         }
 
+        val effectiveAccountStatus = if (isLifetime && updatedAccountStatus != AccountStatus.LOCKED && updatedAccountStatus != AccountStatus.DISABLED) {
+            AccountStatus.ACTIVE
+        } else if (isExplicitActive && updatedAccountStatus != AccountStatus.LOCKED && updatedAccountStatus != AccountStatus.DISABLED) {
+            AccountStatus.ACTIVE
+        } else {
+            updatedAccountStatus
+        }
+
         return base.copy(
-            accountStatus = if (isLifetime && updatedAccountStatus != AccountStatus.LOCKED && updatedAccountStatus != AccountStatus.DISABLED) AccountStatus.ACTIVE else updatedAccountStatus,
+            accountStatus = effectiveAccountStatus,
             membershipStatus = updatedMembershipStatus,
             isLifetimeFree = isLifetime,
             activationDate = activationMillis ?: base.activationDate,
             expiryDate = if (isLifetime) null else expiryMillis,
             isDeviceAuthorized = liveMem.isDeviceAuthorized,
-            currentPlanId = if (isLifetime) "plan_lifetime_free" else if (liveMem.isActive) "plan_active" else base.currentPlanId,
-            currentPlanName = if (isLifetime) "Free User" else if (liveMem.isActive) "${liveMem.remainingDays} Days Membership" else base.currentPlanName,
+            currentPlanId = if (isLifetime) "plan_lifetime_free" else if (isExplicitActive) "plan_active" else base.currentPlanId,
+            currentPlanName = if (isLifetime) "Free User" else if (isExplicitActive) "${liveMem.remainingDays} Days Membership" else base.currentPlanName,
             isAuthenticated = true
         )
     }
@@ -493,6 +509,13 @@ class AuthRepository(
         val activationMillis = parseIsoDate(membershipDto?.startDate)
         val vType = mapVehicleType(userDto.vehicleType)
 
+        val isExplicitActive = membershipDto?.isActive == true ||
+                membershipDto?.status.equals("ACTIVE", ignoreCase = true)
+        val planName = if (isLifetime) "Free User" else if (isExplicitActive) {
+            val days = membershipDto?.daysRemaining ?: 0
+            if (days > 0) "$days Days Membership" else "Active Membership"
+        } else null
+
         return UserProfile(
             userId = userDto.id,
             displayName = userDto.name ?: userDto.email.substringBefore("@"),
@@ -504,8 +527,8 @@ class AuthRepository(
             accountStatus = if (isLifetime && accStatus != AccountStatus.LOCKED && accStatus != AccountStatus.DISABLED) AccountStatus.ACTIVE else accStatus,
             membershipStatus = if (isLifetime) MembershipStatus.ACTIVE else memStatus,
             isLifetimeFree = isLifetime,
-            currentPlanId = if (isLifetime) "plan_lifetime_free" else if (membershipDto?.isActive == true) "plan_active" else null,
-            currentPlanName = if (isLifetime) "Free User" else if (membershipDto?.isActive == true) "${membershipDto.daysRemaining} Days Membership" else null,
+            currentPlanId = if (isLifetime) "plan_lifetime_free" else if (isExplicitActive) "plan_active" else null,
+            currentPlanName = planName,
             activationDate = activationMillis,
             expiryDate = expiryMillis,
             deviceId = deviceDto.installationUuid,
@@ -534,6 +557,13 @@ class AuthRepository(
                 dto.authorizedDevice.status.equals("ACTIVE", ignoreCase = true)
         )
 
+        val isExplicitActive = dto.membership?.isActive == true ||
+                dto.membership?.status.equals("ACTIVE", ignoreCase = true)
+        val planName = if (isLifetime) "Free User" else if (isExplicitActive) {
+            val days = dto.membership?.daysRemaining ?: 0
+            if (days > 0) "$days Days Membership" else "Active Membership"
+        } else null
+
         return UserProfile(
             userId = dto.id,
             displayName = dto.name ?: dto.email.substringBefore("@"),
@@ -545,8 +575,8 @@ class AuthRepository(
             accountStatus = if (isLifetime && accStatus != AccountStatus.LOCKED && accStatus != AccountStatus.DISABLED) AccountStatus.ACTIVE else accStatus,
             membershipStatus = if (isLifetime) MembershipStatus.ACTIVE else memStatus,
             isLifetimeFree = isLifetime,
-            currentPlanId = if (isLifetime) "plan_lifetime_free" else if (dto.membership?.isActive == true) "plan_active" else null,
-            currentPlanName = if (isLifetime) "Free User" else if (dto.membership?.isActive == true) "${dto.membership.daysRemaining} Days Membership" else null,
+            currentPlanId = if (isLifetime) "plan_lifetime_free" else if (isExplicitActive) "plan_active" else null,
+            currentPlanName = planName,
             activationDate = activationMillis,
             expiryDate = expiryMillis,
             deviceId = dto.authorizedDevice?.installationUuid ?: sessionManager.getInstallationUuid(),
@@ -572,6 +602,10 @@ class AuthRepository(
                 raw.equals("LIFETIME_FREE", ignoreCase = true) ||
                 raw.equals("ADMIN_LIFETIME_FREE", ignoreCase = true)
 
+        val isExplicitActiveMembership = membership?.isActive == true ||
+                membership?.status.equals("ACTIVE", ignoreCase = true)
+        val isExplicitExpiredMembership = membership?.status.equals("EXPIRED", ignoreCase = true)
+
         if (isLifetime) {
             return if (raw.equals("LOCKED", ignoreCase = true)) AccountStatus.LOCKED
             else if (raw.equals("DISABLED", ignoreCase = true)) AccountStatus.DISABLED
@@ -582,14 +616,28 @@ class AuthRepository(
             "LOCKED" -> AccountStatus.LOCKED
             "DISABLED" -> AccountStatus.DISABLED
             "ACTIVE" -> {
-                if (membership?.isActive == true || membership?.status.equals("ACTIVE", ignoreCase = true)) AccountStatus.ACTIVE
-                else if (membership?.status.equals("EXPIRED", ignoreCase = true)) AccountStatus.EXPIRED
+                // Authoritative backend ACTIVE accountStatus must NOT be downgraded to NO_MEMBERSHIP
+                // merely because nested dto.membership is null or missing.
+                if (isExplicitExpiredMembership) AccountStatus.EXPIRED
+                else AccountStatus.ACTIVE
+            }
+            "NO_MEMBERSHIP" -> {
+                if (isExplicitActiveMembership) AccountStatus.ACTIVE
                 else AccountStatus.NO_MEMBERSHIP
             }
-            "NO_MEMBERSHIP" -> AccountStatus.NO_MEMBERSHIP
-            "EXPIRED" -> AccountStatus.EXPIRED
-            "PAYMENT_PENDING" -> AccountStatus.PAYMENT_PENDING
-            else -> AccountStatus.PENDING
+            "EXPIRED" -> {
+                if (isExplicitActiveMembership) AccountStatus.ACTIVE
+                else AccountStatus.EXPIRED
+            }
+            "PAYMENT_PENDING", "PENDING" -> {
+                if (isExplicitActiveMembership) AccountStatus.ACTIVE
+                else if (raw.equals("PAYMENT_PENDING", ignoreCase = true)) AccountStatus.PAYMENT_PENDING
+                else AccountStatus.PENDING
+            }
+            else -> {
+                if (isExplicitActiveMembership) AccountStatus.ACTIVE
+                else AccountStatus.PENDING
+            }
         }
     }
 
@@ -602,8 +650,7 @@ class AuthRepository(
 
         return when {
             isLifetime -> MembershipStatus.ACTIVE
-            dto.isActive -> MembershipStatus.ACTIVE
-            dto.status.equals("ACTIVE", ignoreCase = true) -> MembershipStatus.ACTIVE
+            dto.isActive || dto.status.equals("ACTIVE", ignoreCase = true) -> MembershipStatus.ACTIVE
             dto.status.equals("EXPIRED", ignoreCase = true) -> MembershipStatus.EXPIRED
             dto.status.equals("PENDING", ignoreCase = true) || dto.status.equals("PENDING_VERIFICATION", ignoreCase = true) -> MembershipStatus.PENDING_VERIFICATION
             else -> MembershipStatus.NONE

@@ -141,6 +141,22 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
+
+        // Automatically clear stale payment failure/pending state when user has authoritative premium access
+        viewModelScope.launch {
+            currentUser.collect { user ->
+                if (user != null && AccessManager.isPremiumAccessAllowed(user)) {
+                    val currentPaymentStateVal = paymentState.value
+                    if (currentPaymentStateVal == PaymentState.PAYMENT_FAILED ||
+                        currentPaymentStateVal == PaymentState.PAYMENT_PENDING ||
+                        currentPaymentStateVal == PaymentState.PAYMENT_PROCESSING
+                    ) {
+                        Log.i("RideBossViewModel", "Authoritative profile has active premium access. Clearing stale payment state: $currentPaymentStateVal")
+                        resetPayment()
+                    }
+                }
+            }
+        }
     }
 
     fun onAppForegrounded() {
