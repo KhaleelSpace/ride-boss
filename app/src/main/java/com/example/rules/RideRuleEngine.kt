@@ -143,9 +143,16 @@ class RideRuleEngine {
             }
         }
 
-        // 5. PRIORITY 3: FARE FILTER CHECK (if Mode is FARE or BOTH)
-        val shouldCheckFare = filterConfig.filterMode == FilterMode.FARE || filterConfig.filterMode == FilterMode.BOTH
-        if (shouldCheckFare) {
+        // 5. PRIORITY 3: FILTER CRITERIA EVALUATION BY MODE
+        // FARE ONLY: evaluate only Minimum Fare / Maximum Fare. Completely ignore Pickup and Drop Distance limits.
+        // DISTANCE ONLY: evaluate only Maximum Pickup and Maximum Drop Distance. Completely ignore Minimum and Maximum Fare.
+        // BOTH: evaluate Fare + Pickup Distance + Drop Distance. All enabled criteria must pass.
+        // Auto-Reject: respects selected filter mode only (Auto-Reject ON -> REJECT failing active criteria, OFF -> IGNORE).
+        val evaluateFare = filterConfig.filterMode == FilterMode.FARE || filterConfig.filterMode == FilterMode.BOTH
+        val evaluateDistance = filterConfig.filterMode == FilterMode.DISTANCE || filterConfig.filterMode == FilterMode.BOTH
+
+        // Fare Evaluation (strictly bypassed when Filter Mode is DISTANCE)
+        if (evaluateFare) {
             val fareConfig = filterConfig.fareFilterConfig
             val minFare = fareConfig.minFareRupees
             val maxFare = fareConfig.maxFareRupees
@@ -171,9 +178,8 @@ class RideRuleEngine {
             }
         }
 
-        // 6. PRIORITY 3: DISTANCE FILTER CHECK (if Mode is DISTANCE or BOTH)
-        val shouldCheckDistance = filterConfig.filterMode == FilterMode.DISTANCE || filterConfig.filterMode == FilterMode.BOTH
-        if (shouldCheckDistance) {
+        // Distance Evaluation (strictly bypassed when Filter Mode is FARE)
+        if (evaluateDistance) {
             val distConfig = filterConfig.distanceFilterConfig
             val maxPickup = distConfig.maxPickupDistanceKm
             val maxDrop = distConfig.maxDropDistanceKm
@@ -210,10 +216,14 @@ class RideRuleEngine {
             )
         }
 
-        val modeLabel = filterConfig.filterMode.displayName
+        val modeDetails = when (filterConfig.filterMode) {
+            FilterMode.DISTANCE -> "Distance filter criteria (Pickup: ${input.pickupDistanceKm?.toString() ?: "unknown"} km, Drop: ${input.dropDistanceKm?.toString() ?: "unknown"} km)"
+            FilterMode.FARE -> "Fare filter criteria (Fare: ₹${input.fareInRupees.toInt()})"
+            FilterMode.BOTH -> "Both Fare & Distance filter criteria (Fare: ₹${input.fareInRupees.toInt()}, Pickup: ${input.pickupDistanceKm?.toString() ?: "unknown"} km, Drop: ${input.dropDistanceKm?.toString() ?: "unknown"} km)"
+        }
         return RideRuleResult(
             decision = RuleDecision.ACCEPT,
-            reason = "Ride meets all active $modeLabel filter criteria (Fare: ₹${input.fareInRupees.toInt()}, Pickup: ${input.pickupDistanceKm?.toString() ?: "unknown"} km, Drop: ${input.dropDistanceKm?.toString() ?: "unknown"} km)",
+            reason = "Ride meets active $modeDetails",
             appliedRule = "STANDARD_ACCEPT_RULE",
             processingTimeMs = System.currentTimeMillis() - startTime
         )
