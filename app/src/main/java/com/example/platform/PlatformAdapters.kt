@@ -1,6 +1,7 @@
 package com.example.platform
 
 import android.graphics.Rect
+import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
@@ -33,6 +34,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
     companion object {
         // Stable view IDs for Rapido Accept
+        private const val DIAG_TAG = "RideBossRejectDiag"
         private val ACCEPT_VIEW_IDS = listOf(
             "com.rapido.rider:id/btn_accept",
             "com.rapido.rider:id/accept_button",
@@ -102,50 +104,139 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     override fun performReject(rootNode: Any?, bookingId: String?): Boolean {
-        val node = rootNode as? AccessibilityNodeInfo ?: return false
-        val targetNode = findRejectNode(node) ?: return false
-        val clickableNode = findClickableTarget(targetNode) ?: targetNode
+        val node = rootNode as? AccessibilityNodeInfo ?: run {
+            Log.w(DIAG_TAG, "[REJECT] Root node is not AccessibilityNodeInfo for bookingId=$bookingId")
+            return false
+        }
 
+        Log.i(DIAG_TAG, "========== [REJECT ATTEMPT START] bookingId=$bookingId ==========")
+
+        val acceptNode = findAcceptNode(node)
+        val acceptFound = acceptNode != null
+        Log.i(DIAG_TAG, "[REJECT] Verified Accept CTA found: $acceptFound")
+
+        var cardContainer: AccessibilityNodeInfo? = null
+        if (acceptNode != null) {
+            val aBounds = Rect()
+            acceptNode.getBoundsInScreen(aBounds)
+            Log.i(DIAG_TAG, "[REJECT] Accept node: class=${acceptNode.className}, text='${acceptNode.text}', desc='${acceptNode.contentDescription}', viewId=${acceptNode.viewIdResourceName}, bounds=$aBounds")
+            cardContainer = findOrderCardForAccept(acceptNode, node)
+            val cBounds = Rect()
+            cardContainer?.getBoundsInScreen(cBounds)
+            Log.i(DIAG_TAG, "[REJECT] Order-card/action-row container: class=${cardContainer?.className}, bounds=$cBounds")
+
+            if (cardContainer != null) {
+                var localClickables = 0
+                countClickablesInContainer(cardContainer) { localClickables++ }
+                Log.i(DIAG_TAG, "[REJECT] Number of clickable candidates inside local container: $localClickables")
+            }
+        } else {
+            Log.w(DIAG_TAG, "[REJECT] Accept anchor not found in initial hierarchy")
+        }
+
+        val targetNode = findRejectNode(node)
+        if (targetNode == null) {
+            val failReason = when {
+                !acceptFound -> "Accept anchor not found"
+                cardContainer == null -> "order card not found"
+                else -> "no local candidate"
+            }
+            Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: $failReason")
+            Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: FAIL] ==========")
+            return false
+        }
+
+        val clickableNode = findClickableTarget(targetNode) ?: targetNode
+        val clickBounds = Rect()
+        clickableNode.getBoundsInScreen(clickBounds)
+        val isClickable = isClickableOrHasClickAction(clickableNode)
+
+        Log.i(DIAG_TAG, "[REJECT CANDIDATE SELECTED] targetClass=${targetNode.className}, clickableTargetClass=${clickableNode.className}, bounds=$clickBounds, clickable=$isClickable")
+
+        if (!isClickable && !isClickableOrHasClickAction(targetNode)) {
+            Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: candidate not clickable")
+            Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: FAIL] ==========")
+            return false
+        }
+
+        Log.i(DIAG_TAG, "[REJECT ACTION_CLICK] ACTION_CLICK attempted: Yes (primary)")
         var clickDispatched = try {
             clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         } catch (e: Exception) {
+            Log.w(DIAG_TAG, "[REJECT ACTION_CLICK] Exception during performAction on clickableNode: ${e.message}")
             false
         }
+        Log.i(DIAG_TAG, "[REJECT ACTION_CLICK] ACTION_CLICK returned: $clickDispatched")
 
         if (!clickDispatched && clickableNode != targetNode) {
+            Log.i(DIAG_TAG, "[REJECT ACTION_CLICK] ACTION_CLICK attempted: Yes (targetNode fallback)")
             clickDispatched = try {
                 targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             } catch (e: Exception) {
+                Log.w(DIAG_TAG, "[REJECT ACTION_CLICK] Exception during performAction on targetNode: ${e.message}")
                 false
             }
+            Log.i(DIAG_TAG, "[REJECT ACTION_CLICK] Fallback targetNode ACTION_CLICK returned: $clickDispatched")
         }
 
         // Fresh-node one-time retry if the first attempt failed to dispatch click
         if (!clickDispatched) {
+            Log.i(DIAG_TAG, "[REJECT RETRY] retry started")
+            var retrySuccess = false
             try {
                 val refreshed = node.refresh()
+                Log.i(DIAG_TAG, "[REJECT RETRY] Root node refresh result: $refreshed")
                 val freshRoot = if (refreshed) node else (try { node.window?.root } catch (_: Exception) { null } ?: node)
                 val retryTarget = findRejectNode(freshRoot)
+                val candidateRefound = retryTarget != null
+                Log.i(DIAG_TAG, "[REJECT RETRY] candidate re-found: ${if (candidateRefound) "Yes" else "No"}")
+
                 if (retryTarget != null) {
                     val retryClickable = findClickableTarget(retryTarget) ?: retryTarget
-                    clickDispatched = try {
+                    Log.i(DIAG_TAG, "[REJECT RETRY] retry ACTION_CLICK attempted: Yes")
+                    retrySuccess = try {
                         retryClickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     } catch (e: Exception) {
                         false
                     }
-                    if (!clickDispatched && retryClickable != retryTarget) {
-                        clickDispatched = try {
+                    if (!retrySuccess && retryClickable != retryTarget) {
+                        retrySuccess = try {
                             retryTarget.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                         } catch (e: Exception) {
                             false
                         }
                     }
+                    Log.i(DIAG_TAG, "[REJECT RETRY] retry ACTION_CLICK result: $retrySuccess")
+                    clickDispatched = retrySuccess
+                } else {
+                    Log.w(DIAG_TAG, "[REJECT RETRY] stale node / refresh failure")
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w(DIAG_TAG, "[REJECT RETRY] Exception during retry: ${e.message}")
             }
         }
 
+        if (!clickDispatched) {
+            Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: ACTION_CLICK returned false")
+            Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: FAIL] ==========")
+        } else {
+            Log.i(DIAG_TAG, "[REJECT SUCCESS] Reject click successfully dispatched")
+            Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: SUCCESS] ==========")
+        }
+
         return clickDispatched
+    }
+
+    private fun countClickablesInContainer(node: AccessibilityNodeInfo?, onFound: () -> Unit) {
+        if (node == null) return
+        if (isClickableOrHasClickAction(node)) {
+            onFound()
+        }
+        val count = try { node.childCount } catch (_: Exception) { 0 }
+        for (i in 0 until count) {
+            val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
+            countClickablesInContainer(child, onFound)
+        }
     }
 
     override fun verifyStateTransition(rootNode: Any?): Boolean {
@@ -377,16 +468,27 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             val nodeBounds = Rect()
             node.getBoundsInScreen(nodeBounds)
 
+            var isLeftOfAccept = false
+            var verticalOverlap = 0
+            var centersClose = false
+            var isAligned = false
+
             if (!acceptBounds.isEmpty && !nodeBounds.isEmpty) {
                 // Must be to the left of the Accept CTA (candidate's right edge <= accept's center or right edge, left edge < accept's left edge)
-                val isLeftOfAccept = nodeBounds.left < acceptBounds.left && nodeBounds.centerX() < acceptBounds.centerX()
-                if (!isLeftOfAccept) return false
+                isLeftOfAccept = nodeBounds.left < acceptBounds.left && nodeBounds.centerX() < acceptBounds.centerX()
 
                 // Must vertically align/overlap with Accept CTA (vertical overlap > 0 or vertical centers close)
-                val verticalOverlap = Math.min(nodeBounds.bottom, acceptBounds.bottom) - Math.max(nodeBounds.top, acceptBounds.top)
-                val centersClose = Math.abs(nodeBounds.centerY() - acceptBounds.centerY()) <= Math.max(acceptBounds.height(), nodeBounds.height())
-                if (verticalOverlap <= 0 && !centersClose) return false
+                verticalOverlap = Math.min(nodeBounds.bottom, acceptBounds.bottom) - Math.max(nodeBounds.top, acceptBounds.top)
+                centersClose = Math.abs(nodeBounds.centerY() - acceptBounds.centerY()) <= Math.max(acceptBounds.height(), nodeBounds.height())
+                isAligned = verticalOverlap > 0 || centersClose
             }
+
+            val isSelected = isLeftOfAccept && isAligned
+            val isClickable = isClickableOrHasClickAction(node)
+
+            Log.i(DIAG_TAG, "[REJECT CANDIDATE] className=${node.className}, text='${node.text}', contentDescription='${node.contentDescription}', viewId=${node.viewIdResourceName}, clickable=$isClickable, enabled=${node.isEnabled}, visibleToUser=${node.isVisibleToUser}, bounds=$nodeBounds, isLeftOfAccept=$isLeftOfAccept, verticalOverlapResult=(overlap=$verticalOverlap, centersClose=$centersClose, aligned=$isAligned), selectedAsRejectCandidate=$isSelected")
+
+            if (!isLeftOfAccept || !isAligned) return false
 
             return true
         }
@@ -402,10 +504,12 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
                 // Check if this sibling or a child inside it is clickable/actionable
                 if (isClickableOrHasClickAction(child)) {
+                    Log.i(DIAG_TAG, "[REJECT CANDIDATE SELECTED] Found direct clickable sibling in action-row at depth=$depth: class=${child.className}")
                     return child
                 }
                 val clickableDescendant = findClickableChild(child, maxDepth = 2)
                 if (clickableDescendant != null && isCandidateMinusControl(clickableDescendant)) {
+                    Log.i(DIAG_TAG, "[REJECT CANDIDATE SELECTED] Found clickable descendant in action-row sibling at depth=$depth: class=${clickableDescendant.className}")
                     return clickableDescendant
                 }
             }
@@ -417,6 +521,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         if (cardContainer != null) {
             val candidate = findLeftClickableInContainer(cardContainer, acceptBounds, acceptNode, maxDepth = 4)
             if (candidate != null) {
+                Log.i(DIAG_TAG, "[REJECT CANDIDATE SELECTED] Found left clickable in cardContainer: class=${candidate.className}")
                 return candidate
             }
         }
@@ -444,13 +549,23 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
             val bounds = Rect()
             child.getBoundsInScreen(bounds)
-            val isLeftAndAligned = if (!acceptBounds.isEmpty && !bounds.isEmpty) {
-                bounds.left < acceptBounds.left && bounds.centerX() < acceptBounds.centerX() &&
-                        (Math.min(bounds.bottom, acceptBounds.bottom) - Math.max(bounds.top, acceptBounds.top) > 0 ||
-                                Math.abs(bounds.centerY() - acceptBounds.centerY()) <= Math.max(acceptBounds.height(), bounds.height()))
-            } else {
-                false
-            }
+            val isLeftOfAccept = if (!acceptBounds.isEmpty && !bounds.isEmpty) {
+                bounds.left < acceptBounds.left && bounds.centerX() < acceptBounds.centerX()
+            } else false
+
+            val verticalOverlap = if (!acceptBounds.isEmpty && !bounds.isEmpty) {
+                Math.min(bounds.bottom, acceptBounds.bottom) - Math.max(bounds.top, acceptBounds.top)
+            } else 0
+
+            val centersClose = if (!acceptBounds.isEmpty && !bounds.isEmpty) {
+                Math.abs(bounds.centerY() - acceptBounds.centerY()) <= Math.max(acceptBounds.height(), bounds.height())
+            } else false
+
+            val isAligned = verticalOverlap > 0 || centersClose
+            val isLeftAndAligned = isLeftOfAccept && isAligned
+            val isClickable = isClickableOrHasClickAction(child)
+
+            Log.i(DIAG_TAG, "[REJECT CONTAINER CANDIDATE] className=${child.className}, text='${child.text}', contentDescription='${child.contentDescription}', viewId=${child.viewIdResourceName}, clickable=$isClickable, enabled=${child.isEnabled}, visibleToUser=${child.isVisibleToUser}, bounds=$bounds, isLeftOfAccept=$isLeftOfAccept, verticalOverlapResult=(overlap=$verticalOverlap, centersClose=$centersClose, aligned=$isAligned), selectedAsRejectCandidate=$isLeftAndAligned")
 
             if (isLeftAndAligned) {
                 if (isClickableOrHasClickAction(child)) return child
