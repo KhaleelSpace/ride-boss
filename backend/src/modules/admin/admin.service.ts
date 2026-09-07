@@ -934,6 +934,8 @@ export class AdminService {
         status: p.status,
         provider: p.provider,
         providerTransactionId: p.providerTransactionId,
+        utr: p.utr,
+        rejectionReason: p.rejectionReason,
         isMembershipApplied: p.isMembershipApplied,
         membershipAppliedAt: p.membershipAppliedAt,
         createdAt: p.createdAt,

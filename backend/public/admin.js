@@ -74,11 +74,14 @@ function App() {
   const [auditLogs, setAuditLogs] = useState({ logs: [], total: 0 });
 
   // Action Modals State
-  const [actionModal, setActionModal] = useState(null); // { type: 'lock'|'grant'|'reset_device'|'edit_plan'|'create_announcement', data: {} }
+  const [actionModal, setActionModal] = useState(null); // { type: 'lock'|'grant'|'reset_device'|'edit_plan'|'create_announcement'|'activate_paid_plan', data: {} }
   const [actionReason, setActionReason] = useState('');
   const [actionDays, setActionDays] = useState(15);
   const [actionPlanForm, setActionPlanForm] = useState({ name: '', priceRupees: 79, durationDays: 3, displayOrder: 1, isEnabled: true });
   const [actionAnnouncementForm, setActionAnnouncementForm] = useState({ title: '', message: '', startDate: '', endDate: '', isEnabled: true, actionText: '', actionUrl: '' });
+  const [recoveryPlanDays, setRecoveryPlanDays] = useState(3);
+  const [recoveryUtr, setRecoveryUtr] = useState('');
+  const [recoveryNote, setRecoveryNote] = useState('');
 
   // PWA install listener
   useEffect(() => {
@@ -464,6 +467,69 @@ function App() {
       }
     } catch (err) {
       setErrorMsg(err.message || 'Failed to approve membership');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Open Recovery Modal for already-paid user with missing payment row
+  const handleOpenActivatePaidPlanModal = (user) => {
+    setRecoveryPlanDays(3);
+    setRecoveryUtr('');
+    setRecoveryNote('');
+    setErrorMsg('');
+    setActionModal({ type: 'activate_paid_plan', data: user });
+  };
+
+  // Confirm and execute Recovery Membership Grant
+  const handleConfirmActivatePaidPlan = async (user) => {
+    if (!user || !user.id) return;
+    const cleanUtr = (recoveryUtr || '').trim();
+    if (!cleanUtr) {
+      setErrorMsg('UTR / Transaction ID is required to activate an already-paid customer.');
+      return;
+    }
+
+    const planCatalog = {
+      3: { name: '3 Days Access', price: 79 },
+      15: { name: '15 Days Access', price: 199 },
+      30: { name: '30 Days Access', price: 349 },
+    };
+    const selectedCatalogPlan = planCatalog[recoveryPlanDays] || { name: `${recoveryPlanDays} Days Access`, price: '' };
+
+    const reasonParts = [
+      `Manual paid-plan recovery: ${recoveryPlanDays} Days`,
+      selectedCatalogPlan.price ? `₹${selectedCatalogPlan.price}` : '',
+      `UTR: ${cleanUtr}`,
+      'verified by Admin',
+    ].filter(Boolean).join(' / ');
+
+    const finalReason = recoveryNote.trim()
+      ? `${reasonParts} — Note: ${recoveryNote.trim()}`
+      : reasonParts;
+
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      await apiCall(`/admin/users/${user.id}/grant-membership`, {
+        method: 'POST',
+        body: JSON.stringify({
+          durationDays: Number(recoveryPlanDays),
+          reason: finalReason,
+          source: 'ADMIN',
+        }),
+      });
+
+      setSuccessMsg(`Paid membership activated successfully for ${user.name || user.email} (${recoveryPlanDays} Days, UTR: ${cleanUtr})!`);
+      setActionModal(null);
+      await loadUsers();
+      loadDashboard();
+      if (selectedUser && selectedUser.id === user.id) {
+        const updatedDetails = await apiCall(`/admin/users/${user.id}`);
+        setSelectedUser(updatedDetails);
+      }
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to activate paid plan');
     } finally {
       setLoading(false);
     }
@@ -1040,6 +1106,15 @@ function App() {
                               <span>Approve Membership</span>
                             </button>
                           )}
+                          {((u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && (!u.pendingPayment || !u.pendingPayment.utr)) && (
+                            <button
+                              onClick={() => handleOpenActivatePaidPlanModal(u)}
+                              className="px-3 py-1.5 bg-forest hover:bg-darkForest text-warmIvory text-xs font-bold rounded-lg shadow-sm transition inline-flex items-center space-x-1 border border-sageBorder"
+                              title="Activate paid plan for driver who paid via UPI without an existing backend payment record"
+                            >
+                              <span>Activate Paid Plan</span>
+                            </button>
+                          )}
                           {!(u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE') ? (
                             <button
                               onClick={() => setActionModal({ type: 'grant_lifetime_free', data: u })}
@@ -1547,6 +1622,14 @@ function App() {
                       <span>Approve Membership</span>
                     </button>
                   )}
+                  {((selectedUser.accountStatus === 'PENDING_PAYMENT' || selectedUser.accountStatus === 'PAYMENT_PENDING') && (!selectedUser.pendingPayment || !selectedUser.pendingPayment.utr)) && (
+                    <button
+                      onClick={() => handleOpenActivatePaidPlanModal(selectedUser)}
+                      className="px-3 py-1.5 bg-forest hover:bg-darkForest text-warmIvory text-xs font-bold rounded-lg shadow transition flex items-center space-x-1 border border-sageBorder"
+                    >
+                      <span>Activate Paid Plan</span>
+                    </button>
+                  )}
                   {selectedUser.accountStatus === 'ACTIVE' ? (
                     <button
                       onClick={() => setActionModal({ type: 'lock_user', data: selectedUser })}
@@ -1679,6 +1762,7 @@ function App() {
           <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-sageBorder">
             <h3 className="text-lg font-black text-darkForest">
               {actionModal.type === 'approve_membership' && 'Approve Membership Payment'}
+              {actionModal.type === 'activate_paid_plan' && 'Activate Paid Plan (Payment Recovery)'}
               {actionModal.type === 'lock_user' && 'Lock User Account'}
               {actionModal.type === 'grant_membership' && 'Administrative Membership Extension'}
               {actionModal.type === 'grant_lifetime_free' && '⭐ Grant Free User Status'}
@@ -1740,6 +1824,71 @@ function App() {
                         ? new Date(actionModal.data.pendingPayment.createdAt).toLocaleString()
                         : '—'}
                     </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {actionModal.type === 'activate_paid_plan' && (
+              <div className="space-y-3.5 text-xs">
+                <div className="bg-forest/10 border border-forest/30 rounded-xl p-3 text-xs space-y-1">
+                  <div className="font-bold text-darkForest flex items-center space-x-1.5">
+                    <span>⚡</span>
+                    <span>Paid Customer Recovery (No Payment Row)</span>
+                  </div>
+                  <p className="text-stone-700 leading-relaxed text-[11px]">
+                    This driver completed payment via UPI, but no backend transaction was recorded. Verify their payment UTR to grant the exact purchased duration without asking them to pay again.
+                  </p>
+                </div>
+
+                <div className="bg-lightSage rounded-xl p-3.5 border border-sageBorder space-y-2.5">
+                  <div className="flex justify-between items-center py-1 border-b border-sageBorder/50">
+                    <span className="text-mutedText font-semibold">Driver Name:</span>
+                    <span className="font-bold text-darkForest">{actionModal.data.name || 'Driver'}</span>
+                  </div>
+                  <div className="flex justify-between items-center py-1 border-b border-sageBorder/50">
+                    <span className="text-mutedText font-semibold">Email:</span>
+                    <span className="font-mono text-stone-700 text-[11px]">{actionModal.data.email}</span>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-darkForest mb-1">Select Purchased Plan *</label>
+                    <select
+                      value={recoveryPlanDays}
+                      onChange={(e) => setRecoveryPlanDays(Number(e.target.value))}
+                      className="w-full px-3 py-2 bg-white border border-sageBorder rounded-xl text-xs font-bold text-darkForest focus:outline-none focus:ring-2 focus:ring-forest"
+                    >
+                      <option value={3}>3 Days — ₹79</option>
+                      <option value={15}>15 Days — ₹199</option>
+                      <option value={30}>30 Days — ₹349</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-darkForest mb-1">
+                      UTR / Transaction ID * <span className="text-rose-600 font-normal">(Required)</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. 524109845672 or UPI ref"
+                      value={recoveryUtr}
+                      onChange={(e) => setRecoveryUtr(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-sageBorder rounded-xl text-xs font-mono font-bold text-indigo-950 focus:outline-none focus:ring-2 focus:ring-forest"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-darkForest mb-1">
+                      Admin Note <span className="text-mutedText font-normal">(Optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Verified on GPay/Bank statement"
+                      value={recoveryNote}
+                      onChange={(e) => setRecoveryNote(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-sageBorder rounded-xl text-xs text-darkForest focus:outline-none focus:ring-2 focus:ring-forest"
+                    />
                   </div>
                 </div>
               </div>
@@ -1880,6 +2029,14 @@ function App() {
                   className="px-5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs shadow transition disabled:opacity-50"
                 >
                   Approve Membership
+                </button>
+              ) : actionModal.type === 'activate_paid_plan' ? (
+                <button
+                  onClick={() => handleConfirmActivatePaidPlan(actionModal.data)}
+                  disabled={loading || !recoveryUtr.trim()}
+                  className="px-5 py-2 bg-forest hover:bg-darkForest text-warmIvory font-bold rounded-xl text-xs shadow transition disabled:opacity-50"
+                >
+                  Activate Paid Plan
                 </button>
               ) : (
                 <button
