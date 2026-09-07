@@ -146,12 +146,24 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return false
         }
 
-        val clickableNode = findClickableTarget(targetNode) ?: targetNode
+        val clickableNode = findClickableTarget(targetNode, cardContainer) ?: targetNode
         val clickBounds = Rect()
         clickableNode.getBoundsInScreen(clickBounds)
         val isClickable = isClickableOrHasClickAction(clickableNode)
 
         Log.i(DIAG_TAG, "[REJECT CANDIDATE SELECTED] targetClass=${targetNode.className}, clickableTargetClass=${clickableNode.className}, bounds=$clickBounds, clickable=$isClickable")
+
+        // Strict rejection validation: Never allow container or ancestor with equal bounds as target
+        if (isContainerOrOversizedTarget(clickableNode, cardContainer)) {
+            Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: clickableNode is card container or matches container bounds (bounds=$clickBounds)")
+            Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: FAIL] ==========")
+            return false
+        }
+        if (isContainerOrOversizedTarget(targetNode, cardContainer)) {
+            Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: targetNode is card container or matches container bounds")
+            Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: FAIL] ==========")
+            return false
+        }
 
         if (!isClickable && !isClickableOrHasClickAction(targetNode)) {
             Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: candidate not clickable")
@@ -187,29 +199,35 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 val refreshed = node.refresh()
                 Log.i(DIAG_TAG, "[REJECT RETRY] Root node refresh result: $refreshed")
                 val freshRoot = if (refreshed) node else (try { node.window?.root } catch (_: Exception) { null } ?: node)
+                val freshAccept = findAcceptNode(freshRoot)
+                val freshCardContainer = if (freshAccept != null) findOrderCardForAccept(freshAccept, freshRoot) else null
                 val retryTarget = findRejectNode(freshRoot)
                 val candidateRefound = retryTarget != null
                 Log.i(DIAG_TAG, "[REJECT RETRY] candidate re-found: ${if (candidateRefound) "Yes" else "No"}")
 
-                if (retryTarget != null) {
-                    val retryClickable = findClickableTarget(retryTarget) ?: retryTarget
-                    Log.i(DIAG_TAG, "[REJECT RETRY] retry ACTION_CLICK attempted: Yes")
-                    retrySuccess = try {
-                        retryClickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    } catch (e: Exception) {
-                        false
-                    }
-                    if (!retrySuccess && retryClickable != retryTarget) {
+                if (retryTarget != null && !isContainerOrOversizedTarget(retryTarget, freshCardContainer)) {
+                    val retryClickable = findClickableTarget(retryTarget, freshCardContainer) ?: retryTarget
+                    if (!isContainerOrOversizedTarget(retryClickable, freshCardContainer)) {
+                        Log.i(DIAG_TAG, "[REJECT RETRY] retry ACTION_CLICK attempted: Yes")
                         retrySuccess = try {
-                            retryTarget.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                            retryClickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                         } catch (e: Exception) {
                             false
                         }
+                        if (!retrySuccess && retryClickable != retryTarget) {
+                            retrySuccess = try {
+                                retryTarget.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                            } catch (e: Exception) {
+                                false
+                            }
+                        }
+                        Log.i(DIAG_TAG, "[REJECT RETRY] retry ACTION_CLICK result: $retrySuccess")
+                        clickDispatched = retrySuccess
+                    } else {
+                        Log.w(DIAG_TAG, "[REJECT RETRY] retry target rejected by container exclusion")
                     }
-                    Log.i(DIAG_TAG, "[REJECT RETRY] retry ACTION_CLICK result: $retrySuccess")
-                    clickDispatched = retrySuccess
                 } else {
-                    Log.w(DIAG_TAG, "[REJECT RETRY] stale node / refresh failure")
+                    Log.w(DIAG_TAG, "[REJECT RETRY] stale node / refresh failure or container excluded")
                 }
             } catch (e: Exception) {
                 Log.w(DIAG_TAG, "[REJECT RETRY] Exception during retry: ${e.message}")
@@ -404,7 +422,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             // A. Prefer semantic matches (viewId, text, minus, etc.) within this card container
             if (cardContainer != null) {
                 val semanticMatch = searchRejectInHierarchy(cardContainer)
-                if (semanticMatch != null && semanticMatch != acceptNode && !isDescendantOf(semanticMatch, acceptNode)) {
+                if (semanticMatch != null && semanticMatch != acceptNode && !isDescendantOf(semanticMatch, acceptNode) && !isContainerOrOversizedTarget(semanticMatch, cardContainer)) {
                     return semanticMatch
                 }
             }
@@ -412,7 +430,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             // B. Verified Action-Row Relative-Bounds Fallback:
             // Find circular minus button sibling horizontally aligned to the left of the verified Accept CTA
             val structuralSibling = findMinusButtonSibling(acceptNode, cardContainer)
-            if (structuralSibling != null) {
+            if (structuralSibling != null && !isContainerOrOversizedTarget(structuralSibling, cardContainer)) {
                 return structuralSibling
             }
         }
@@ -420,7 +438,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         // 3. Fallback: Search direct root if Accept anchor didn't yield a reject node
         val directFound = searchRejectInNode(root)
         if (directFound != null && (acceptNode == null || (directFound != acceptNode && !isDescendantOf(directFound, acceptNode)))) {
-            return directFound
+            val cardContainer = if (acceptNode != null) findOrderCardForAccept(acceptNode, root) else null
+            if (!isContainerOrOversizedTarget(directFound, cardContainer)) {
+                return directFound
+            }
         }
 
         return null
@@ -446,6 +467,42 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     /**
+     * Helper to verify whether a candidate node is the order-card container itself or has bounds
+     * identical/nearly identical to the container (or is card-sized > 300dp height).
+     */
+    private fun isContainerOrOversizedTarget(node: AccessibilityNodeInfo, container: AccessibilityNodeInfo?): Boolean {
+        if (container != null && node == container) return true
+
+        val nodeBounds = Rect()
+        node.getBoundsInScreen(nodeBounds)
+
+        if (container != null) {
+            val containerBounds = Rect()
+            container.getBoundsInScreen(containerBounds)
+            if (!containerBounds.isEmpty && !nodeBounds.isEmpty) {
+                // If bounds equal or nearly equal the order-card container (within 10px margin)
+                val isAlmostSameBounds = Math.abs(nodeBounds.left - containerBounds.left) <= 10 &&
+                        Math.abs(nodeBounds.top - containerBounds.top) <= 10 &&
+                        Math.abs(nodeBounds.right - containerBounds.right) <= 10 &&
+                        Math.abs(nodeBounds.bottom - containerBounds.bottom) <= 10
+                if (isAlmostSameBounds) return true
+
+                // Or if target covers > 70% of container height
+                if (containerBounds.height() > 0 && nodeBounds.height().toFloat() / containerBounds.height() > 0.70f) {
+                    return true
+                }
+            }
+        }
+
+        // Card-sized protection: button/icon controls are never > 350px in height or width
+        if (nodeBounds.height() > 400 || nodeBounds.width() > 500) {
+            return true
+        }
+
+        return false
+    }
+
+    /**
      * Finds the circular minus (−) button sibling in the action row immediately beside the yellow Accept button.
      * Layout: [ circular − button ] [ yellow Accept button ]
      * Uses relative bounds: candidate must be horizontally to the left of Accept and have vertical alignment/overlap.
@@ -459,6 +516,11 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             if (node == acceptNode || isDescendantOf(acceptNode, node) || isDescendantOf(node, acceptNode)) {
                 return false
             }
+            // Candidate cannot be the order-card container or match container bounds
+            if (isContainerOrOversizedTarget(node, cardContainer)) {
+                return false
+            }
+
             val texts = mutableListOf<String>()
             extractNodeTexts(node, texts, maxDepth = 2)
             val combined = texts.joinToString(" ").lowercase()
@@ -493,22 +555,22 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return true
         }
 
-        // Phase 1: Search within immediate action-row parents (up to 3 levels)
+        // Phase 1: Search within immediate action-row parents (up to 3 levels, stopping at cardContainer)
         var current: AccessibilityNodeInfo? = acceptNode.parent
         var depth = 0
-        while (current != null && depth < 3) {
+        while (current != null && depth < 3 && current != cardContainer) {
             val childCount = try { current.childCount } catch (_: Exception) { 0 }
             for (i in 0 until childCount) {
                 val child = try { current.getChild(i) } catch (_: Exception) { null } ?: continue
                 if (!isCandidateMinusControl(child)) continue
 
                 // Check if this sibling or a child inside it is clickable/actionable
-                if (isClickableOrHasClickAction(child)) {
+                if (isClickableOrHasClickAction(child) && !isContainerOrOversizedTarget(child, cardContainer)) {
                     Log.i(DIAG_TAG, "[REJECT CANDIDATE SELECTED] Found direct clickable sibling in action-row at depth=$depth: class=${child.className}")
                     return child
                 }
                 val clickableDescendant = findClickableChild(child, maxDepth = 2)
-                if (clickableDescendant != null && isCandidateMinusControl(clickableDescendant)) {
+                if (clickableDescendant != null && isCandidateMinusControl(clickableDescendant) && !isContainerOrOversizedTarget(clickableDescendant, cardContainer)) {
                     Log.i(DIAG_TAG, "[REJECT CANDIDATE SELECTED] Found clickable descendant in action-row sibling at depth=$depth: class=${clickableDescendant.className}")
                     return clickableDescendant
                 }
@@ -519,8 +581,8 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
         // Phase 2: If action row parents didn't yield a node, search locally within cardContainer
         if (cardContainer != null) {
-            val candidate = findLeftClickableInContainer(cardContainer, acceptBounds, acceptNode, maxDepth = 4)
-            if (candidate != null) {
+            val candidate = findLeftClickableInContainer(cardContainer, acceptBounds, acceptNode, cardContainer, maxDepth = 4)
+            if (candidate != null && !isContainerOrOversizedTarget(candidate, cardContainer)) {
                 Log.i(DIAG_TAG, "[REJECT CANDIDATE SELECTED] Found left clickable in cardContainer: class=${candidate.className}")
                 return candidate
             }
@@ -533,6 +595,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         container: AccessibilityNodeInfo,
         acceptBounds: Rect,
         acceptNode: AccessibilityNodeInfo,
+        cardContainer: AccessibilityNodeInfo?,
         maxDepth: Int
     ): AccessibilityNodeInfo? {
         if (maxDepth < 0) return null
@@ -540,6 +603,9 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         for (i in 0 until count) {
             val child = try { container.getChild(i) } catch (_: Exception) { null } ?: continue
             if (child == acceptNode || isDescendantOf(acceptNode, child) || isDescendantOf(child, acceptNode)) {
+                continue
+            }
+            if (isContainerOrOversizedTarget(child, cardContainer)) {
                 continue
             }
             val texts = mutableListOf<String>()
@@ -568,13 +634,13 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             Log.i(DIAG_TAG, "[REJECT CONTAINER CANDIDATE] className=${child.className}, text='${child.text}', contentDescription='${child.contentDescription}', viewId=${child.viewIdResourceName}, clickable=$isClickable, enabled=${child.isEnabled}, visibleToUser=${child.isVisibleToUser}, bounds=$bounds, isLeftOfAccept=$isLeftOfAccept, verticalOverlapResult=(overlap=$verticalOverlap, centersClose=$centersClose, aligned=$isAligned), selectedAsRejectCandidate=$isLeftAndAligned")
 
             if (isLeftAndAligned) {
-                if (isClickableOrHasClickAction(child)) return child
+                if (isClickableOrHasClickAction(child) && !isContainerOrOversizedTarget(child, cardContainer)) return child
                 val clickableChild = findClickableChild(child, maxDepth = 2)
-                if (clickableChild != null) return clickableChild
+                if (clickableChild != null && !isContainerOrOversizedTarget(clickableChild, cardContainer)) return clickableChild
             }
 
-            val deepFound = findLeftClickableInContainer(child, acceptBounds, acceptNode, maxDepth - 1)
-            if (deepFound != null) return deepFound
+            val deepFound = findLeftClickableInContainer(child, acceptBounds, acceptNode, cardContainer, maxDepth - 1)
+            if (deepFound != null && !isContainerOrOversizedTarget(deepFound, cardContainer)) return deepFound
         }
         return null
     }
@@ -689,12 +755,16 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         return false
     }
 
-    private fun findClickableTarget(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+    private fun findClickableTarget(node: AccessibilityNodeInfo, stopAtAncestor: AccessibilityNodeInfo? = null): AccessibilityNodeInfo? {
         if (isClickableOrHasClickAction(node)) {
             return node
         }
         var current: AccessibilityNodeInfo? = try { node.parent } catch (_: Exception) { null }
-        while (current != null) {
+        while (current != null && current != stopAtAncestor) {
+            // If current ancestor matches stopAtAncestor bounds or is oversized container, do NOT return it
+            if (stopAtAncestor != null && isContainerOrOversizedTarget(current, stopAtAncestor)) {
+                break
+            }
             if (isClickableOrHasClickAction(current)) {
                 return current
             }
