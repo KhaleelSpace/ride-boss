@@ -1,5 +1,6 @@
 package com.example.platform
 
+import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
@@ -116,6 +117,31 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             } catch (e: Exception) {
                 false
+            }
+        }
+
+        // Fresh-node one-time retry if the first attempt failed to dispatch click
+        if (!clickDispatched) {
+            try {
+                val refreshed = node.refresh()
+                val freshRoot = if (refreshed) node else (try { node.window?.root } catch (_: Exception) { null } ?: node)
+                val retryTarget = findRejectNode(freshRoot)
+                if (retryTarget != null) {
+                    val retryClickable = findClickableTarget(retryTarget) ?: retryTarget
+                    clickDispatched = try {
+                        retryClickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    } catch (e: Exception) {
+                        false
+                    }
+                    if (!clickDispatched && retryClickable != retryTarget) {
+                        clickDispatched = try {
+                            retryTarget.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        } catch (e: Exception) {
+                            false
+                        }
+                    }
+                }
+            } catch (_: Exception) {
             }
         }
 
@@ -283,8 +309,8 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
         // 2. If Accept node is found, restrict Reject search strictly to the SAME order card / action row
         if (acceptNode != null) {
-            // A. Prefer semantic matches (viewId, text, minus, etc.) within this card container
             val cardContainer = findOrderCardForAccept(acceptNode, root)
+            // A. Prefer semantic matches (viewId, text, minus, etc.) within this card container
             if (cardContainer != null) {
                 val semanticMatch = searchRejectInHierarchy(cardContainer)
                 if (semanticMatch != null && semanticMatch != acceptNode && !isDescendantOf(semanticMatch, acceptNode)) {
@@ -292,8 +318,9 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 }
             }
 
-            // B. Structural fallback: Locate the separate clickable minus/action sibling of Accept within the action row
-            val structuralSibling = findMinusButtonSibling(acceptNode)
+            // B. Verified Action-Row Relative-Bounds Fallback:
+            // Find circular minus button sibling horizontally aligned to the left of the verified Accept CTA
+            val structuralSibling = findMinusButtonSibling(acceptNode, cardContainer)
             if (structuralSibling != null) {
                 return structuralSibling
             }
@@ -330,36 +357,109 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     /**
      * Finds the circular minus (−) button sibling in the action row immediately beside the yellow Accept button.
      * Layout: [ circular − button ] [ yellow Accept button ]
+     * Uses relative bounds: candidate must be horizontally to the left of Accept and have vertical alignment/overlap.
      */
-    private fun findMinusButtonSibling(acceptNode: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        // Check up to 3 parent levels (action row, button layout container, card bottom bar)
+    private fun findMinusButtonSibling(acceptNode: AccessibilityNodeInfo, cardContainer: AccessibilityNodeInfo? = null): AccessibilityNodeInfo? {
+        val acceptBounds = Rect()
+        acceptNode.getBoundsInScreen(acceptBounds)
+
+        // Helper to evaluate whether a candidate node qualifies as the minus/reject button to the left of Accept
+        fun isCandidateMinusControl(node: AccessibilityNodeInfo): Boolean {
+            if (node == acceptNode || isDescendantOf(acceptNode, node) || isDescendantOf(node, acceptNode)) {
+                return false
+            }
+            val texts = mutableListOf<String>()
+            extractNodeTexts(node, texts, maxDepth = 2)
+            val combined = texts.joinToString(" ").lowercase()
+            if (combined.contains("accept")) return false
+
+            // Check relative bounds if valid screen bounds are available
+            val nodeBounds = Rect()
+            node.getBoundsInScreen(nodeBounds)
+
+            if (!acceptBounds.isEmpty && !nodeBounds.isEmpty) {
+                // Must be to the left of the Accept CTA (candidate's right edge <= accept's center or right edge, left edge < accept's left edge)
+                val isLeftOfAccept = nodeBounds.left < acceptBounds.left && nodeBounds.centerX() < acceptBounds.centerX()
+                if (!isLeftOfAccept) return false
+
+                // Must vertically align/overlap with Accept CTA (vertical overlap > 0 or vertical centers close)
+                val verticalOverlap = Math.min(nodeBounds.bottom, acceptBounds.bottom) - Math.max(nodeBounds.top, acceptBounds.top)
+                val centersClose = Math.abs(nodeBounds.centerY() - acceptBounds.centerY()) <= Math.max(acceptBounds.height(), nodeBounds.height())
+                if (verticalOverlap <= 0 && !centersClose) return false
+            }
+
+            return true
+        }
+
+        // Phase 1: Search within immediate action-row parents (up to 3 levels)
         var current: AccessibilityNodeInfo? = acceptNode.parent
         var depth = 0
         while (current != null && depth < 3) {
             val childCount = try { current.childCount } catch (_: Exception) { 0 }
             for (i in 0 until childCount) {
                 val child = try { current.getChild(i) } catch (_: Exception) { null } ?: continue
-                if (child == acceptNode || isDescendantOf(acceptNode, child) || isDescendantOf(child, acceptNode)) {
-                    continue
-                }
-
-                // Verify child does not contain Accept semantics
-                val texts = mutableListOf<String>()
-                extractNodeTexts(child, texts, maxDepth = 2)
-                val combined = texts.joinToString(" ").lowercase()
-                if (combined.contains("accept")) continue
+                if (!isCandidateMinusControl(child)) continue
 
                 // Check if this sibling or a child inside it is clickable/actionable
                 if (isClickableOrHasClickAction(child)) {
                     return child
                 }
                 val clickableDescendant = findClickableChild(child, maxDepth = 2)
-                if (clickableDescendant != null) {
+                if (clickableDescendant != null && isCandidateMinusControl(clickableDescendant)) {
                     return clickableDescendant
                 }
             }
             current = try { current.parent } catch (_: Exception) { null }
             depth++
+        }
+
+        // Phase 2: If action row parents didn't yield a node, search locally within cardContainer
+        if (cardContainer != null) {
+            val candidate = findLeftClickableInContainer(cardContainer, acceptBounds, acceptNode, maxDepth = 4)
+            if (candidate != null) {
+                return candidate
+            }
+        }
+
+        return null
+    }
+
+    private fun findLeftClickableInContainer(
+        container: AccessibilityNodeInfo,
+        acceptBounds: Rect,
+        acceptNode: AccessibilityNodeInfo,
+        maxDepth: Int
+    ): AccessibilityNodeInfo? {
+        if (maxDepth < 0) return null
+        val count = try { container.childCount } catch (_: Exception) { 0 }
+        for (i in 0 until count) {
+            val child = try { container.getChild(i) } catch (_: Exception) { null } ?: continue
+            if (child == acceptNode || isDescendantOf(acceptNode, child) || isDescendantOf(child, acceptNode)) {
+                continue
+            }
+            val texts = mutableListOf<String>()
+            extractNodeTexts(child, texts, maxDepth = 1)
+            val combined = texts.joinToString(" ").lowercase()
+            if (combined.contains("accept")) continue
+
+            val bounds = Rect()
+            child.getBoundsInScreen(bounds)
+            val isLeftAndAligned = if (!acceptBounds.isEmpty && !bounds.isEmpty) {
+                bounds.left < acceptBounds.left && bounds.centerX() < acceptBounds.centerX() &&
+                        (Math.min(bounds.bottom, acceptBounds.bottom) - Math.max(bounds.top, acceptBounds.top) > 0 ||
+                                Math.abs(bounds.centerY() - acceptBounds.centerY()) <= Math.max(acceptBounds.height(), bounds.height()))
+            } else {
+                false
+            }
+
+            if (isLeftAndAligned) {
+                if (isClickableOrHasClickAction(child)) return child
+                val clickableChild = findClickableChild(child, maxDepth = 2)
+                if (clickableChild != null) return clickableChild
+            }
+
+            val deepFound = findLeftClickableInContainer(child, acceptBounds, acceptNode, maxDepth - 1)
+            if (deepFound != null) return deepFound
         }
         return null
     }
