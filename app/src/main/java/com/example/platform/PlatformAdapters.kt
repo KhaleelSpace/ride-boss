@@ -166,28 +166,24 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         val startX = cardBounds.right.toFloat() - (cardW * 0.15f)
         val endX = cardBounds.left.toFloat() + (cardW * 0.15f)
 
-        // Choose Y from card body/action area safely outside Accept CTA
-        val safetyMargin = Math.max(16f, cardH * 0.04f)
-        var swipeY = if (!acceptBounds.isEmpty && acceptBounds.centerY() > cardBounds.centerY()) {
-            (acceptBounds.top.toFloat() - safetyMargin)
-        } else {
-            cardBounds.centerY().toFloat()
-        }
+        // Change swipe Y position away from the bottom Accept/action-button area.
+        // Use verified order card BODY: cardBounds.centerY()
+        var swipeY = cardBounds.centerY().toFloat()
 
         val minY = cardBounds.top.toFloat() + (cardH * 0.15f)
-        val maxY = cardBounds.bottom.toFloat() - (cardH * 0.08f)
-        if (swipeY < minY) swipeY = cardBounds.centerY().toFloat()
-        if (swipeY > maxY) swipeY = maxY
+        val maxY = cardBounds.bottom.toFloat() - (cardH * 0.15f)
+        swipeY = swipeY.coerceIn(minY, maxY)
 
-        // Ensure swipe line does NOT intersect Accept bounds
+        // Safety: If centerY intersects Accept CTA, use safest nearby relative card-body Y above Accept
         var intersectsAccept = !acceptBounds.isEmpty &&
-                (swipeY >= (acceptBounds.top.toFloat() - 4f) && swipeY <= (acceptBounds.bottom.toFloat() + 4f)) &&
+                (swipeY >= (acceptBounds.top.toFloat() - 8f) && swipeY <= (acceptBounds.bottom.toFloat() + 8f)) &&
                 (Math.max(endX, acceptBounds.left.toFloat()) <= Math.min(startX, acceptBounds.right.toFloat()))
 
         if (intersectsAccept) {
+            val safetyMargin = Math.max(16f, cardH * 0.06f)
             swipeY = (acceptBounds.top.toFloat() - safetyMargin).coerceIn(minY, maxY)
             intersectsAccept = !acceptBounds.isEmpty &&
-                    (swipeY >= (acceptBounds.top.toFloat() - 4f) && swipeY <= (acceptBounds.bottom.toFloat() + 4f)) &&
+                    (swipeY >= (acceptBounds.top.toFloat() - 8f) && swipeY <= (acceptBounds.bottom.toFloat() + 8f)) &&
                     (Math.max(endX, acceptBounds.left.toFloat()) <= Math.min(startX, acceptBounds.right.toFloat()))
         }
 
@@ -197,7 +193,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
         val gestureDurationMs = 500L
 
-        Log.i(DIAG_TAG, "[REJECT SLIDE GEOMETRY] start=($startX, $swipeY), end=($endX, $swipeY), duration=${gestureDurationMs}ms, coordinatesInsideCard=$coordinatesInsideCard, intersectsAccept=$intersectsAccept")
+        Log.i(DIAG_TAG, "[REJECT SLIDE GEOMETRY] Y source: card body centerY=${cardBounds.centerY()}, actual swipeY=$swipeY, start=($startX, $swipeY), end=($endX, $swipeY), duration=${gestureDurationMs}ms, coordinatesInsideCard=$coordinatesInsideCard, intersectsAccept=$intersectsAccept")
 
         if (!coordinatesInsideCard) {
             Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: calculated swipe coordinates outside card bounds")
@@ -224,60 +220,64 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         }
 
         // 6. Verify the SAME order after swipe: Card must disappear, or Accept CTA disappear, or change state
+        // Small bounded state-verification without repeated Thread.sleep loops
+        try {
+            Thread.sleep(150)
+        } catch (_: InterruptedException) {}
+
         var originalCardRefreshed = false
         var originalAcceptStillPresent = true
         var stateTransitionVerified = false
-        val maxWaitMs = 1200L
-        val pollIntervalMs = 100L
-        val startTime = System.currentTimeMillis()
 
-        while (System.currentTimeMillis() - startTime <= maxWaitMs) {
-            try {
-                Thread.sleep(pollIntervalMs)
-            } catch (_: InterruptedException) {
-                break
-            }
-
-            try {
+        fun verifyCurrentState(): Boolean {
+            return try {
                 val refreshed = node.refresh()
                 originalCardRefreshed = refreshed
                 if (!refreshed) {
                     // Node is detached or unrefreshed -> card transitioned away
                     stateTransitionVerified = true
                     originalAcceptStillPresent = false
-                    break
-                }
-
-                // Check if accept node still exists on the refreshed hierarchy
-                val currentAccept = findAcceptNode(node)
-                if (currentAccept == null) {
-                    stateTransitionVerified = true
-                    originalAcceptStillPresent = false
-                    break
-                }
-
-                // Check if cardContainer is still valid and has Accept
-                val currentCard = findOrderCardForAccept(currentAccept, node)
-                if (currentCard == null) {
-                    stateTransitionVerified = true
-                    originalAcceptStillPresent = false
-                    break
-                }
-
-                // Check if card texts indicate non-actionable state (cancelled, rejected, expired, searching)
-                val currentTexts = mutableListOf<String>()
-                extractNodeTexts(currentCard, currentTexts, maxDepth = 3)
-                val combinedTexts = currentTexts.joinToString(" ").lowercase()
-                if (combinedTexts.contains("rejected") || combinedTexts.contains("cancelled") ||
-                    combinedTexts.contains("expired") || combinedTexts.contains("passed") ||
-                    combinedTexts.contains("searching for orders") || combinedTexts.contains("today's earnings")) {
-                    stateTransitionVerified = true
-                    originalAcceptStillPresent = false
-                    break
+                    true
+                } else {
+                    val currentAccept = findAcceptNode(node)
+                    if (currentAccept == null) {
+                        stateTransitionVerified = true
+                        originalAcceptStillPresent = false
+                        true
+                    } else {
+                        val currentCard = findOrderCardForAccept(currentAccept, node)
+                        if (currentCard == null) {
+                            stateTransitionVerified = true
+                            originalAcceptStillPresent = false
+                            true
+                        } else {
+                            val currentTexts = mutableListOf<String>()
+                            extractNodeTexts(currentCard, currentTexts, maxDepth = 3)
+                            val combinedTexts = currentTexts.joinToString(" ").lowercase()
+                            if (combinedTexts.contains("rejected") || combinedTexts.contains("cancelled") ||
+                                combinedTexts.contains("expired") || combinedTexts.contains("passed") ||
+                                combinedTexts.contains("searching for orders") || combinedTexts.contains("today's earnings")) {
+                                stateTransitionVerified = true
+                                originalAcceptStillPresent = false
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 Log.w(DIAG_TAG, "[REJECT VERIFY] Exception checking state transition: ${e.message}")
+                false
             }
+        }
+
+        if (!verifyCurrentState()) {
+            // One bounded follow-up check after 200ms to allow card exit animation to settle
+            try {
+                Thread.sleep(200)
+            } catch (_: InterruptedException) {}
+            verifyCurrentState()
         }
 
         Log.i(DIAG_TAG, "[REJECT POST-SWIPE VERIFY] originalCardRefreshed=$originalCardRefreshed, originalAcceptStillPresent=$originalAcceptStillPresent, stateTransitionVerified=$stateTransitionVerified")

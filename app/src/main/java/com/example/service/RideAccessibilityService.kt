@@ -22,6 +22,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import java.lang.ref.WeakReference
@@ -64,6 +67,34 @@ class RideAccessibilityService : AccessibilityService() {
         private var serviceInstanceRef: WeakReference<RideAccessibilityService>? = null
         private val isGestureInProgress = AtomicBoolean(false)
 
+        @Volatile
+        private var gestureHandlerThread: HandlerThread? = null
+        @Volatile
+        private var gestureHandler: Handler? = null
+
+        @Synchronized
+        private fun getOrCreateGestureHandler(): Handler {
+            val existingHandler = gestureHandler
+            val currentThread = gestureHandlerThread
+            if (existingHandler != null && currentThread != null && currentThread.isAlive) {
+                return existingHandler
+            }
+            val newThread = HandlerThread("RideBossGestureCallbackThread").apply { start() }
+            gestureHandlerThread = newThread
+            val newHandler = Handler(newThread.looper)
+            gestureHandler = newHandler
+            return newHandler
+        }
+
+        @Synchronized
+        fun cleanupGestureHandler() {
+            try {
+                gestureHandlerThread?.quitSafely()
+            } catch (_: Exception) {}
+            gestureHandlerThread = null
+            gestureHandler = null
+        }
+
         fun setServiceConnectedForTesting(connected: Boolean) {
             isServiceConnected = connected
         }
@@ -86,6 +117,17 @@ class RideAccessibilityService : AccessibilityService() {
             durationMs: Long = 500L,
             timeoutMs: Long = 1200L
         ): GestureSwipeResult {
+            // Guard against blocking the Android UI thread
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                Log.e("RideBossRejectDiag", "[GESTURE DISPATCH] Refusing to block main thread for gesture dispatch!")
+                return GestureSwipeResult(
+                    dispatched = false,
+                    completed = false,
+                    cancelled = false,
+                    errorReason = "Cannot block main thread for gesture"
+                )
+            }
+
             // Single-flight reject gesture guard
             if (!isGestureInProgress.compareAndSet(false, true)) {
                 Log.w("RideBossRejectDiag", "[GESTURE DISPATCH] Rejected: gesture already in progress (single-flight)")
@@ -123,20 +165,25 @@ class RideAccessibilityService : AccessibilityService() {
 
                 val callback = object : AccessibilityService.GestureResultCallback() {
                     override fun onCompleted(gestureDescription: GestureDescription?) {
+                        Log.i("RideBossRejectDiag", "[GESTURE CALLBACK] onCompleted on thread ${Thread.currentThread().name}")
                         completedFlag.set(true)
                         isGestureInProgress.set(false)
                         latch.countDown()
                     }
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
+                        Log.i("RideBossRejectDiag", "[GESTURE CALLBACK] onCancelled on thread ${Thread.currentThread().name}")
                         cancelledFlag.set(true)
                         isGestureInProgress.set(false)
                         latch.countDown()
                     }
                 }
 
+                val callbackHandler = getOrCreateGestureHandler()
+                Log.i("RideBossRejectDiag", "[GESTURE DISPATCH] Dedicated background Handler thread: ${callbackHandler.looper.thread.name}")
+
                 val dispatched = try {
-                    service.dispatchGesture(gesture, callback, null)
+                    service.dispatchGesture(gesture, callback, callbackHandler)
                 } catch (e: Exception) {
                     Log.w("RideBossRejectDiag", "[GESTURE DISPATCH] Exception during dispatchGesture: ${e.message}")
                     false
@@ -496,10 +543,16 @@ class RideAccessibilityService : AccessibilityService() {
         // Handle service interruption gracefully
     }
 
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        cleanupGestureHandler()
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         isServiceConnected = false
         serviceInstanceRef = null
+        cleanupGestureHandler()
         isGestureInProgress.set(false)
         coordinatorOverride = null
         coordinator?.clearPopupPause()
