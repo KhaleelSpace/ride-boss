@@ -79,10 +79,10 @@ class RideRuleEngine {
         // NO GO restrictions apply to Drop/Destination only (Pickup from NO GO remains allowed).
         // NO GO has higher priority than GO TO.
         // If an order matches both: NO GO wins -> do not Accept.
-        // Independent of global toggle: REJECT preference = REJECT, old SKIP/IGNORE preference = IGNORE.
+        // Auto-Reject ON -> RuleDecision.REJECT, Auto-Reject OFF -> RuleDecision.IGNORE.
         val matchedNoGo = findMatchedNoGoArea(input.dropArea, noGoAreas)
         if (matchedNoGo != null) {
-            val decision = if (matchedNoGo.preferredAction == AreaAction.REJECT) RuleDecision.REJECT else RuleDecision.IGNORE
+            val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
             return RideRuleResult(
                 decision = decision,
                 reason = "Matched Danger / NO GO Drop Area: '${matchedNoGo.name}'",
@@ -97,14 +97,15 @@ class RideRuleEngine {
         // Ride Boss should ACCEPT only orders whose Drop/Destination area matches one of the enabled GO TO areas.
         // Orders going to other areas are NOT eligible for Accept.
         // Multiple enabled GO TO areas use OR logic: Charminar OR Falaknuma OR ...
-        // GO TO mismatch/distance failures do NOT use the global toggle; they remain IGNORE.
+        // GO TO mismatch/distance failures: Auto-Reject ON -> REJECT, Auto-Reject OFF -> IGNORE.
         val enabledGoToGroups = goToGroups.filter { it.isEnabled && (it.name.isNotBlank() || it.areas.isNotEmpty()) }
         var matchedGoToGroup: GoToGroup? = null
         if (enabledGoToGroups.isNotEmpty()) {
+            val goToDecision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
             matchedGoToGroup = findMatchedGoToGroup(input.dropArea, enabledGoToGroups)
             if (matchedGoToGroup == null) {
                 return RideRuleResult(
-                    decision = RuleDecision.IGNORE,
+                    decision = goToDecision,
                     reason = "Drop area '${input.dropArea}' does not match any enabled GO TO area",
                     appliedRule = "GO_TO_AREA_MISMATCH_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
@@ -114,7 +115,7 @@ class RideRuleEngine {
             // Check group-specific distance limits
             if (input.pickupDistanceKm == null) {
                 return RideRuleResult(
-                    decision = RuleDecision.IGNORE,
+                    decision = goToDecision,
                     reason = "Pickup distance missing for GO TO evaluation (max: ${matchedGoToGroup.maxPickupDistanceKm} km)",
                     appliedRule = "GO_TO_DISTANCE_MISMATCH_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime,
@@ -124,7 +125,7 @@ class RideRuleEngine {
 
             if (input.pickupDistanceKm > matchedGoToGroup.maxPickupDistanceKm) {
                 return RideRuleResult(
-                    decision = RuleDecision.IGNORE,
+                    decision = goToDecision,
                     reason = "Pickup ${input.pickupDistanceKm} km > GO TO max ${matchedGoToGroup.maxPickupDistanceKm} km",
                     appliedRule = "GO_TO_DISTANCE_MISMATCH_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime,
@@ -134,7 +135,7 @@ class RideRuleEngine {
 
             if (input.dropDistanceKm != null && input.dropDistanceKm > matchedGoToGroup.maxDropDistanceKm) {
                 return RideRuleResult(
-                    decision = RuleDecision.IGNORE,
+                    decision = goToDecision,
                     reason = "Drop ${input.dropDistanceKm} km > GO TO max ${matchedGoToGroup.maxDropDistanceKm} km",
                     appliedRule = "GO_TO_DISTANCE_MISMATCH_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime,

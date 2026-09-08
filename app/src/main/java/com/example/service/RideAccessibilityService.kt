@@ -22,6 +22,18 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import java.lang.ref.WeakReference
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+data class GestureSwipeResult(
+    val dispatched: Boolean,
+    val completed: Boolean,
+    val cancelled: Boolean,
+    val errorReason: String? = null
+)
 
 /**
  * Native Android Accessibility Service for safe, real-time ride offer detection.
@@ -49,6 +61,8 @@ class RideAccessibilityService : AccessibilityService() {
     companion object {
         var isServiceConnected: Boolean = false
         var coordinatorOverride: RideProcessingCoordinator? = null
+        private var serviceInstanceRef: WeakReference<RideAccessibilityService>? = null
+        private val isGestureInProgress = AtomicBoolean(false)
 
         fun setServiceConnectedForTesting(connected: Boolean) {
             isServiceConnected = connected
@@ -56,6 +70,119 @@ class RideAccessibilityService : AccessibilityService() {
 
         fun setCoordinatorForTesting(coordinator: RideProcessingCoordinator?) {
             coordinatorOverride = coordinator
+        }
+
+        fun setServiceInstanceForTesting(service: RideAccessibilityService?) {
+            serviceInstanceRef = service?.let { WeakReference(it) }
+        }
+
+        fun isGestureActive(): Boolean = isGestureInProgress.get()
+
+        fun dispatchSwipeGesture(
+            startX: Float,
+            startY: Float,
+            endX: Float,
+            endY: Float,
+            durationMs: Long = 500L,
+            timeoutMs: Long = 1200L
+        ): GestureSwipeResult {
+            // Single-flight reject gesture guard
+            if (!isGestureInProgress.compareAndSet(false, true)) {
+                Log.w("RideBossRejectDiag", "[GESTURE DISPATCH] Rejected: gesture already in progress (single-flight)")
+                return GestureSwipeResult(
+                    dispatched = false,
+                    completed = false,
+                    cancelled = false,
+                    errorReason = "Gesture already in progress"
+                )
+            }
+
+            try {
+                val service = serviceInstanceRef?.get()
+                if (service == null) {
+                    Log.w("RideBossRejectDiag", "[GESTURE DISPATCH] Service instance not available or destroyed")
+                    return GestureSwipeResult(
+                        dispatched = false,
+                        completed = false,
+                        cancelled = false,
+                        errorReason = "AccessibilityService not connected"
+                    )
+                }
+
+                val path = Path().apply {
+                    moveTo(startX, startY)
+                    lineTo(endX, endY)
+                }
+
+                val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
+                val gesture = GestureDescription.Builder().addStroke(stroke).build()
+
+                val latch = CountDownLatch(1)
+                val completedFlag = AtomicBoolean(false)
+                val cancelledFlag = AtomicBoolean(false)
+
+                val callback = object : AccessibilityService.GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        completedFlag.set(true)
+                        isGestureInProgress.set(false)
+                        latch.countDown()
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        cancelledFlag.set(true)
+                        isGestureInProgress.set(false)
+                        latch.countDown()
+                    }
+                }
+
+                val dispatched = try {
+                    service.dispatchGesture(gesture, callback, null)
+                } catch (e: Exception) {
+                    Log.w("RideBossRejectDiag", "[GESTURE DISPATCH] Exception during dispatchGesture: ${e.message}")
+                    false
+                }
+
+                if (!dispatched) {
+                    isGestureInProgress.set(false)
+                    return GestureSwipeResult(
+                        dispatched = false,
+                        completed = false,
+                        cancelled = false,
+                        errorReason = "dispatchGesture returned false"
+                    )
+                }
+
+                // Await gesture completion on background thread with bounded timeout
+                val awaited = try {
+                    latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+                } catch (e: InterruptedException) {
+                    false
+                }
+
+                if (!awaited) {
+                    Log.w("RideBossRejectDiag", "[GESTURE DISPATCH] Gesture result timed out after ${timeoutMs}ms")
+                }
+
+                return GestureSwipeResult(
+                    dispatched = true,
+                    completed = completedFlag.get(),
+                    cancelled = cancelledFlag.get(),
+                    errorReason = if (!completedFlag.get()) {
+                        if (cancelledFlag.get()) "Gesture cancelled by system" else "Gesture timed out"
+                    } else null
+                )
+            } catch (e: Exception) {
+                Log.e("RideBossRejectDiag", "[GESTURE DISPATCH] Unexpected exception during swipe gesture: ${e.message}", e)
+                return GestureSwipeResult(
+                    dispatched = false,
+                    completed = false,
+                    cancelled = false,
+                    errorReason = e.message ?: "Unknown error"
+                )
+            } finally {
+                // Guarantee guard release in all paths
+                isGestureInProgress.set(false)
+            }
         }
 
         const val DUPLICATE_COOLDOWN_MS = 8000L
@@ -217,6 +344,7 @@ class RideAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         isServiceConnected = true
+        serviceInstanceRef = WeakReference(this)
         RideOverlayManager.getInstance().attachContext(applicationContext)
 
         val info = AccessibilityServiceInfo().apply {
@@ -371,6 +499,8 @@ class RideAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         super.onDestroy()
         isServiceConnected = false
+        serviceInstanceRef = null
+        isGestureInProgress.set(false)
         coordinatorOverride = null
         coordinator?.clearPopupPause()
         clearDuplicateCache()

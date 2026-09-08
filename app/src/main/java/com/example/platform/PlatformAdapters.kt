@@ -5,6 +5,7 @@ import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
+import com.example.service.RideAccessibilityService
 import java.util.UUID
 
 interface PlatformAdapter {
@@ -111,138 +112,185 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
         Log.i(DIAG_TAG, "========== [REJECT ATTEMPT START] bookingId=$bookingId ==========")
 
-        val acceptNode = findAcceptNode(node)
-        val acceptFound = acceptNode != null
+        // 1. Locate verified Accept node on this card/hierarchy as primary anchor
+        var acceptNode = findAcceptNode(node)
+        var acceptFound = acceptNode != null
         Log.i(DIAG_TAG, "[REJECT] Verified Accept CTA found: $acceptFound")
 
-        var cardContainer: AccessibilityNodeInfo? = null
-        if (acceptNode != null) {
-            val aBounds = Rect()
-            acceptNode.getBoundsInScreen(aBounds)
-            Log.i(DIAG_TAG, "[REJECT] Accept node: class=${acceptNode.className}, text='${acceptNode.text}', desc='${acceptNode.contentDescription}', viewId=${acceptNode.viewIdResourceName}, bounds=$aBounds")
-            cardContainer = findOrderCardForAccept(acceptNode, node)
-            val cBounds = Rect()
-            cardContainer?.getBoundsInScreen(cBounds)
-            Log.i(DIAG_TAG, "[REJECT] Order-card/action-row container: class=${cardContainer?.className}, bounds=$cBounds")
+        // 2. Resolve the exact card being evaluated
+        var cardContainer: AccessibilityNodeInfo? = if (acceptNode != null) findOrderCardForAccept(acceptNode, node) else null
 
-            if (cardContainer != null) {
-                var localClickables = 0
-                countClickablesInContainer(cardContainer) { localClickables++ }
-                Log.i(DIAG_TAG, "[REJECT] Number of clickable candidates inside local container: $localClickables")
+        // 3. Safe fresh/current-root recovery: If Accept/card cannot be found initially, retry once
+        if (acceptNode == null || cardContainer == null) {
+            Log.i(DIAG_TAG, "[REJECT] Initial hierarchy missing Accept/card. Attempting one-time fresh-root recovery...")
+            val refreshed = try { node.refresh() } catch (_: Exception) { false }
+            val freshRoot = if (refreshed) node else (try { node.window?.root } catch (_: Exception) { null } ?: getHighestAncestor(node) ?: node)
+            val recoveredAccept = findAcceptNode(freshRoot)
+            if (recoveredAccept != null) {
+                acceptNode = recoveredAccept
+                acceptFound = true
+                cardContainer = findOrderCardForAccept(recoveredAccept, freshRoot)
             }
-        } else {
-            Log.w(DIAG_TAG, "[REJECT] Accept anchor not found in initial hierarchy")
+            Log.i(DIAG_TAG, "[REJECT] Recovery result: acceptFound=$acceptFound, cardContainer=${cardContainer != null}")
         }
 
-        val targetNode = findRejectNode(node)
-        if (targetNode == null) {
+        if (acceptNode == null || cardContainer == null) {
             val failReason = when {
                 !acceptFound -> "Accept anchor not found"
                 cardContainer == null -> "order card not found"
-                else -> "no local candidate"
+                else -> "no verified order card"
             }
             Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: $failReason")
             Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: FAIL] ==========")
             return false
         }
 
-        val clickableNode = findClickableTarget(targetNode, cardContainer) ?: targetNode
-        val clickBounds = Rect()
-        clickableNode.getBoundsInScreen(clickBounds)
-        val isClickable = isClickableOrHasClickAction(clickableNode)
+        val cardBounds = Rect()
+        cardContainer.getBoundsInScreen(cardBounds)
+        val acceptBounds = Rect()
+        acceptNode.getBoundsInScreen(acceptBounds)
 
-        Log.i(DIAG_TAG, "[REJECT CANDIDATE SELECTED] targetClass=${targetNode.className}, clickableTargetClass=${clickableNode.className}, bounds=$clickBounds, clickable=$isClickable")
+        Log.i(DIAG_TAG, "[REJECT] Verified card bounds: $cardBounds, Accept bounds: $acceptBounds")
 
-        // Strict rejection validation: Never allow container or ancestor with equal bounds as target
-        if (isContainerOrOversizedTarget(clickableNode, cardContainer)) {
-            Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: clickableNode is card container or matches container bounds (bounds=$clickBounds)")
-            Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: FAIL] ==========")
-            return false
-        }
-        if (isContainerOrOversizedTarget(targetNode, cardContainer)) {
-            Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: targetNode is card container or matches container bounds")
+        if (cardBounds.isEmpty || cardBounds.width() <= 0 || cardBounds.height() <= 0) {
+            Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: cardBounds empty or invalid")
             Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: FAIL] ==========")
             return false
         }
 
-        if (!isClickable && !isClickableOrHasClickAction(targetNode)) {
-            Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: candidate not clickable")
+        // 4. Calculate swipe coordinates strictly from cardBounds (horizontal travel ~70% of card width, LEFT direction)
+        val cardW = cardBounds.width().toFloat()
+        val cardH = cardBounds.height().toFloat()
+
+        // Start in right-side region (~85% width from left) and finish in left-side region (~15% width from left)
+        val startX = cardBounds.right.toFloat() - (cardW * 0.15f)
+        val endX = cardBounds.left.toFloat() + (cardW * 0.15f)
+
+        // Choose Y from card body/action area safely outside Accept CTA
+        val safetyMargin = Math.max(16f, cardH * 0.04f)
+        var swipeY = if (!acceptBounds.isEmpty && acceptBounds.centerY() > cardBounds.centerY()) {
+            (acceptBounds.top.toFloat() - safetyMargin)
+        } else {
+            cardBounds.centerY().toFloat()
+        }
+
+        val minY = cardBounds.top.toFloat() + (cardH * 0.15f)
+        val maxY = cardBounds.bottom.toFloat() - (cardH * 0.08f)
+        if (swipeY < minY) swipeY = cardBounds.centerY().toFloat()
+        if (swipeY > maxY) swipeY = maxY
+
+        // Ensure swipe line does NOT intersect Accept bounds
+        var intersectsAccept = !acceptBounds.isEmpty &&
+                (swipeY >= (acceptBounds.top.toFloat() - 4f) && swipeY <= (acceptBounds.bottom.toFloat() + 4f)) &&
+                (Math.max(endX, acceptBounds.left.toFloat()) <= Math.min(startX, acceptBounds.right.toFloat()))
+
+        if (intersectsAccept) {
+            swipeY = (acceptBounds.top.toFloat() - safetyMargin).coerceIn(minY, maxY)
+            intersectsAccept = !acceptBounds.isEmpty &&
+                    (swipeY >= (acceptBounds.top.toFloat() - 4f) && swipeY <= (acceptBounds.bottom.toFloat() + 4f)) &&
+                    (Math.max(endX, acceptBounds.left.toFloat()) <= Math.min(startX, acceptBounds.right.toFloat()))
+        }
+
+        val coordinatesInsideCard = startX >= cardBounds.left && startX <= cardBounds.right &&
+                endX >= cardBounds.left && endX <= cardBounds.right &&
+                swipeY >= cardBounds.top && swipeY <= cardBounds.bottom
+
+        val gestureDurationMs = 500L
+
+        Log.i(DIAG_TAG, "[REJECT SLIDE GEOMETRY] start=($startX, $swipeY), end=($endX, $swipeY), duration=${gestureDurationMs}ms, coordinatesInsideCard=$coordinatesInsideCard, intersectsAccept=$intersectsAccept")
+
+        if (!coordinatesInsideCard) {
+            Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: calculated swipe coordinates outside card bounds")
             Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: FAIL] ==========")
             return false
         }
 
-        Log.i(DIAG_TAG, "[REJECT ACTION_CLICK] ACTION_CLICK attempted: Yes (primary)")
-        var clickDispatched = try {
-            clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        } catch (e: Exception) {
-            Log.w(DIAG_TAG, "[REJECT ACTION_CLICK] Exception during performAction on clickableNode: ${e.message}")
-            false
-        }
-        Log.i(DIAG_TAG, "[REJECT ACTION_CLICK] ACTION_CLICK returned: $clickDispatched")
+        // 5. Dispatch Slide-to-Reject LEFT via RideAccessibilityService
+        val gestureResult = RideAccessibilityService.dispatchSwipeGesture(
+            startX = startX,
+            startY = swipeY,
+            endX = endX,
+            endY = swipeY,
+            durationMs = gestureDurationMs
+        )
 
-        if (!clickDispatched && clickableNode != targetNode) {
-            Log.i(DIAG_TAG, "[REJECT ACTION_CLICK] ACTION_CLICK attempted: Yes (targetNode fallback)")
-            clickDispatched = try {
-                targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            } catch (e: Exception) {
-                Log.w(DIAG_TAG, "[REJECT ACTION_CLICK] Exception during performAction on targetNode: ${e.message}")
-                false
+        Log.i(DIAG_TAG, "[REJECT GESTURE RESULT] dispatchGesture accepted=${gestureResult.dispatched}, completed=${gestureResult.completed}, cancelled=${gestureResult.cancelled}, reason=${gestureResult.errorReason}")
+
+        if (!gestureResult.dispatched || !gestureResult.completed) {
+            val failReason = gestureResult.errorReason ?: if (gestureResult.cancelled) "gesture cancelled" else "dispatch failed"
+            Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: $failReason")
+            Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: FAIL] ==========")
+            return false
+        }
+
+        // 6. Verify the SAME order after swipe: Card must disappear, or Accept CTA disappear, or change state
+        var originalCardRefreshed = false
+        var originalAcceptStillPresent = true
+        var stateTransitionVerified = false
+        val maxWaitMs = 1200L
+        val pollIntervalMs = 100L
+        val startTime = System.currentTimeMillis()
+
+        while (System.currentTimeMillis() - startTime <= maxWaitMs) {
+            try {
+                Thread.sleep(pollIntervalMs)
+            } catch (_: InterruptedException) {
+                break
             }
-            Log.i(DIAG_TAG, "[REJECT ACTION_CLICK] Fallback targetNode ACTION_CLICK returned: $clickDispatched")
-        }
 
-        // Fresh-node one-time retry if the first attempt failed to dispatch click
-        if (!clickDispatched) {
-            Log.i(DIAG_TAG, "[REJECT RETRY] retry started")
-            var retrySuccess = false
             try {
                 val refreshed = node.refresh()
-                Log.i(DIAG_TAG, "[REJECT RETRY] Root node refresh result: $refreshed")
-                val freshRoot = if (refreshed) node else (try { node.window?.root } catch (_: Exception) { null } ?: node)
-                val freshAccept = findAcceptNode(freshRoot)
-                val freshCardContainer = if (freshAccept != null) findOrderCardForAccept(freshAccept, freshRoot) else null
-                val retryTarget = findRejectNode(freshRoot)
-                val candidateRefound = retryTarget != null
-                Log.i(DIAG_TAG, "[REJECT RETRY] candidate re-found: ${if (candidateRefound) "Yes" else "No"}")
+                originalCardRefreshed = refreshed
+                if (!refreshed) {
+                    // Node is detached or unrefreshed -> card transitioned away
+                    stateTransitionVerified = true
+                    originalAcceptStillPresent = false
+                    break
+                }
 
-                if (retryTarget != null && !isContainerOrOversizedTarget(retryTarget, freshCardContainer)) {
-                    val retryClickable = findClickableTarget(retryTarget, freshCardContainer) ?: retryTarget
-                    if (!isContainerOrOversizedTarget(retryClickable, freshCardContainer)) {
-                        Log.i(DIAG_TAG, "[REJECT RETRY] retry ACTION_CLICK attempted: Yes")
-                        retrySuccess = try {
-                            retryClickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                        } catch (e: Exception) {
-                            false
-                        }
-                        if (!retrySuccess && retryClickable != retryTarget) {
-                            retrySuccess = try {
-                                retryTarget.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                            } catch (e: Exception) {
-                                false
-                            }
-                        }
-                        Log.i(DIAG_TAG, "[REJECT RETRY] retry ACTION_CLICK result: $retrySuccess")
-                        clickDispatched = retrySuccess
-                    } else {
-                        Log.w(DIAG_TAG, "[REJECT RETRY] retry target rejected by container exclusion")
-                    }
-                } else {
-                    Log.w(DIAG_TAG, "[REJECT RETRY] stale node / refresh failure or container excluded")
+                // Check if accept node still exists on the refreshed hierarchy
+                val currentAccept = findAcceptNode(node)
+                if (currentAccept == null) {
+                    stateTransitionVerified = true
+                    originalAcceptStillPresent = false
+                    break
+                }
+
+                // Check if cardContainer is still valid and has Accept
+                val currentCard = findOrderCardForAccept(currentAccept, node)
+                if (currentCard == null) {
+                    stateTransitionVerified = true
+                    originalAcceptStillPresent = false
+                    break
+                }
+
+                // Check if card texts indicate non-actionable state (cancelled, rejected, expired, searching)
+                val currentTexts = mutableListOf<String>()
+                extractNodeTexts(currentCard, currentTexts, maxDepth = 3)
+                val combinedTexts = currentTexts.joinToString(" ").lowercase()
+                if (combinedTexts.contains("rejected") || combinedTexts.contains("cancelled") ||
+                    combinedTexts.contains("expired") || combinedTexts.contains("passed") ||
+                    combinedTexts.contains("searching for orders") || combinedTexts.contains("today's earnings")) {
+                    stateTransitionVerified = true
+                    originalAcceptStillPresent = false
+                    break
                 }
             } catch (e: Exception) {
-                Log.w(DIAG_TAG, "[REJECT RETRY] Exception during retry: ${e.message}")
+                Log.w(DIAG_TAG, "[REJECT VERIFY] Exception checking state transition: ${e.message}")
             }
         }
 
-        if (!clickDispatched) {
-            Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: ACTION_CLICK returned false")
+        Log.i(DIAG_TAG, "[REJECT POST-SWIPE VERIFY] originalCardRefreshed=$originalCardRefreshed, originalAcceptStillPresent=$originalAcceptStillPresent, stateTransitionVerified=$stateTransitionVerified")
+
+        if (!stateTransitionVerified) {
+            Log.w(DIAG_TAG, "[REJECT FAILED] Exact reason: original card / Accept CTA still present and actionable after swipe")
             Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: FAIL] ==========")
-        } else {
-            Log.i(DIAG_TAG, "[REJECT SUCCESS] Reject click successfully dispatched")
-            Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: SUCCESS] ==========")
+            return false
         }
 
-        return clickDispatched
+        Log.i(DIAG_TAG, "[REJECT SUCCESS] SLIDE REJECT SUCCESS: order card transitioned/disappeared")
+        Log.i(DIAG_TAG, "========== [REJECT ATTEMPT END: SUCCESS] ==========")
+        return true
     }
 
     private fun countClickablesInContainer(node: AccessibilityNodeInfo?, onFound: () -> Unit) {
