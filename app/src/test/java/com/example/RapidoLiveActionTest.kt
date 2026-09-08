@@ -278,14 +278,13 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertTrue(result.actionExecuted)
-        assertEquals(1, mockExecutor.rejectCallCount)
-        assertEquals("RP_BAD_ORDER_01", mockExecutor.lastBookingId)
+        assertFalse(result.actionExecuted)
+        assertEquals(0, mockExecutor.rejectCallCount)
 
-        // History reflects REJECTED
+        // History reflects FILTERED
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
-        assertEquals("REJECTED", history[0].decision)
+        assertEquals("FILTERED", history[0].decision)
     }
 
     @Test
@@ -360,7 +359,7 @@ class RapidoLiveActionTest {
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
-        assertEquals("REJECT DECISION", history[0].decision)
+        assertEquals("FILTERED", history[0].decision)
     }
 
     @Test
@@ -394,8 +393,8 @@ class RapidoLiveActionTest {
 
         assertEquals(RuleDecision.REJECT, noGoResult.ruleResult.decision)
         assertEquals("NO_GO_AREA_RULE", noGoResult.ruleResult.appliedRule)
-        assertTrue(noGoResult.actionExecuted)
-        assertEquals(1, mockExecutor.rejectCallCount)
+        assertFalse(noGoResult.actionExecuted)
+        assertEquals(0, mockExecutor.rejectCallCount)
 
         // Add GO TO Area
         areaRepository.addGoToGroup(
@@ -625,13 +624,13 @@ class RapidoLiveActionTest {
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
         assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
-        assertTrue(result.actionExecuted)
-        assertEquals(1, mockExecutor.rejectCallCount)
+        assertFalse(result.actionExecuted)
+        assertEquals(0, mockExecutor.rejectCallCount)
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
         assertEquals(70f, history[0].fare, 0.01f)
-        assertEquals("REJECTED", history[0].decision)
+        assertEquals("FILTERED", history[0].decision)
     }
 
     @Test

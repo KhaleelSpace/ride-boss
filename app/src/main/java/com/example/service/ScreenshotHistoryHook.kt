@@ -185,11 +185,13 @@ class RideHistoryHook(
             )
         } else null
 
-        val decisionLabel = truthfulDecision ?: when (result.decision) {
-            com.example.model.RuleDecision.ACCEPT -> if (actionExecuted) "ACCEPTED" else "ACCEPT DECISION"
-            com.example.model.RuleDecision.REJECT -> if (actionExecuted) "REJECTED" else "REJECT FAILED"
-            com.example.model.RuleDecision.SKIP -> if (actionExecuted) "SKIPPED" else "SKIP DECISION"
-            com.example.model.RuleDecision.IGNORE -> "IGNORED"
+        val decisionLabel = when {
+            truthfulDecision != null -> if (truthfulDecision == "REJECT FAILED" || truthfulDecision == "REJECT DECISION") "FILTERED" else truthfulDecision
+            result.decision == com.example.model.RuleDecision.ACCEPT -> if (actionExecuted) "ACCEPTED" else "ACCEPT DECISION"
+            result.decision == com.example.model.RuleDecision.REJECT -> "FILTERED"
+            result.decision == com.example.model.RuleDecision.SKIP -> if (actionExecuted) "SKIPPED" else "SKIP DECISION"
+            result.decision == com.example.model.RuleDecision.IGNORE -> "IGNORED"
+            else -> "IGNORED"
         }
 
         val baseFare = input.baseFareInRupees

@@ -248,20 +248,20 @@ fun RideFiltersScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Cancel,
-                            contentDescription = "Auto-Reject",
+                            contentDescription = "Bad Ride Filter",
                             tint = if (isAutoRejectBadOrders) CrimsonRed else Slate500,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Auto-Reject Bad Fare & Distance",
+                                text = "Bad Ride Filter",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Only Filters Option-Enabled",
+                                text = "Alerts on orders failing active criteria",
                                 fontSize = 12.sp,
                                 color = Slate600,
                                 lineHeight = 16.sp

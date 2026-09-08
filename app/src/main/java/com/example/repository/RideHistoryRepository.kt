@@ -79,7 +79,9 @@ class RideHistoryRepository(
         val accepted = acceptedList.size
         val rejected = records.count {
             val d = it.decision.trim()
-            (d.equals("REJECTED", ignoreCase = true) || d.equals("RAPIDO REJECTED", ignoreCase = true) || d.equals("MANUAL REJECTED", ignoreCase = true)) && !d.contains("FAIL", ignoreCase = true)
+            d.equals("FILTERED", ignoreCase = true) || d.contains("FILTER", ignoreCase = true) ||
+            d.equals("REJECTED", ignoreCase = true) || d.equals("RAPIDO REJECTED", ignoreCase = true) ||
+            d.equals("MANUAL REJECTED", ignoreCase = true)
         }
         val skipped = records.count { it.decision.startsWith("SKIP", ignoreCase = true) }
         val ignored = records.count { it.decision.startsWith("IGNORE", ignoreCase = true) }

@@ -387,16 +387,21 @@ class RideProcessingCoordinator(
                     overlayManager.showOfferPopup(preActionSnapshot, ruleResult, autoDismissSeconds = 300)
                 }
             } else if (ruleResult.decision == RuleDecision.REJECT) {
-                val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
-                actionSuccess = if (adapter != null && rootNode != null) {
-                    adapter.performRejectWithNode(rootNode, offer.bookingId)
-                } else {
-                    adapter?.performReject(offer.bookingId ?: "") ?: false
-                }
+                // Feature changed from gesture-based auto-reject to BAD RIDE DETECTION / ALERT.
+                // DO NOT perform any touch, swipe or reject gesture.
+                actionSuccess = false
                 actionEndTime = System.currentTimeMillis()
-                if (actionSuccess) clicksDispatched = 1
+
+                overlayManager.showBadRideAlert(
+                    title = "Bad Ride Detected - Manual Reject",
+                    reason = ruleResult.reason
+                )
+
+                if (offer.bookingId != null) {
+                    markActionExecuted(offer.bookingId)
+                }
             }
-            if (offer.bookingId != null) {
+            if (offer.bookingId != null && ruleResult.decision == RuleDecision.ACCEPT) {
                 if (actionSuccess) {
                     markActionExecuted(offer.bookingId)
                 } else {
@@ -423,6 +428,7 @@ class RideProcessingCoordinator(
                 result = ruleResult,
                 customScreenshotRef = customScreenshotRef,
                 actionExecuted = actionSuccess,
+                truthfulDecision = if (ruleResult.decision == RuleDecision.REJECT) "FILTERED" else null,
                 latencyMs = latencyMs,
                 clicksCount = clicksDispatched
             )

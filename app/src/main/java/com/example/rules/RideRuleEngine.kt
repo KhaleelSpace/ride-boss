@@ -162,7 +162,7 @@ class RideRuleEngine {
                 val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
                 return RideRuleResult(
                     decision = decision,
-                    reason = "Booking fare (₹${input.fareInRupees.toInt()}) is below minimum configured fare (₹${minFare.toInt()})",
+                    reason = "Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}",
                     appliedRule = "MIN_FARE_FILTER_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )
@@ -172,7 +172,7 @@ class RideRuleEngine {
                 val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
                 return RideRuleResult(
                     decision = decision,
-                    reason = "Booking fare (₹${input.fareInRupees.toInt()}) exceeds maximum configured fare (₹${maxFare.toInt()})",
+                    reason = "Fare ₹${input.fareInRupees.toInt()} exceeds maximum ₹${maxFare.toInt()}",
                     appliedRule = "MAX_FARE_FILTER_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )
@@ -189,7 +189,7 @@ class RideRuleEngine {
                 val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
                 return RideRuleResult(
                     decision = decision,
-                    reason = "Pickup ${input.pickupDistanceKm} km > Max $maxPickup km",
+                    reason = "Pickup distance ${input.pickupDistanceKm} km exceeds your limit of $maxPickup km",
                     appliedRule = "MAX_PICKUP_DISTANCE_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )
@@ -199,7 +199,7 @@ class RideRuleEngine {
                 val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
                 return RideRuleResult(
                     decision = decision,
-                    reason = "Drop ${input.dropDistanceKm} km > Max $maxDrop km",
+                    reason = "Drop distance ${input.dropDistanceKm} km exceeds your limit of $maxDrop km",
                     appliedRule = "MAX_DROP_DISTANCE_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )

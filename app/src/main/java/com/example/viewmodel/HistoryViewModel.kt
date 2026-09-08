@@ -43,7 +43,9 @@ class HistoryViewModel(
             HistoryFilterChip.ACCEPTED -> list.filter { it.decision.startsWith("ACCEPT", ignoreCase = true) }
             HistoryFilterChip.REJECTED -> list.filter {
                 val d = it.decision.trim()
-                (d.equals("REJECTED", ignoreCase = true) || d.equals("RAPIDO REJECTED", ignoreCase = true) || d.equals("MANUAL REJECTED", ignoreCase = true)) && !d.contains("FAIL", ignoreCase = true)
+                d.equals("FILTERED", ignoreCase = true) || d.contains("FILTER", ignoreCase = true) ||
+                d.equals("REJECTED", ignoreCase = true) || d.equals("RAPIDO REJECTED", ignoreCase = true) ||
+                d.equals("MANUAL REJECTED", ignoreCase = true)
             }
             HistoryFilterChip.SKIPPED -> list.filter { it.decision.startsWith("SKIP", ignoreCase = true) }
             HistoryFilterChip.IGNORED -> list.filter { it.decision.startsWith("IGNORE", ignoreCase = true) }

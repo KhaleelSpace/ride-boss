@@ -564,4 +564,106 @@ class RideOverlayManager(
         }
         Log.i("RideOverlayManager", "Popup dismissed. Ride Boss processing resumed.")
     }
+
+    private var badRideBannerView: View? = null
+
+    fun showBadRideAlert(title: String, reason: String) {
+        val ctx = appContext ?: return
+        Log.i("RideOverlayManager", "[BAD RIDE ALERT] $title: $reason")
+
+        scope.launch(Dispatchers.Main) {
+            try {
+                android.widget.Toast.makeText(
+                    ctx,
+                    "⚠️ $title\n$reason",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            } catch (e: Exception) {
+                Log.w("RideOverlayManager", "Failed to show bad ride toast: ${e.message}")
+            }
+
+            if (floatingView == null && PermissionUtils.isOverlayPermissionGranted(ctx)) {
+                showBadRideBanner(ctx, title, reason)
+            }
+        }
+    }
+
+    private fun showBadRideBanner(ctx: Context, title: String, reason: String) {
+        try {
+            val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
+
+            badRideBannerView?.let { oldView ->
+                try { wm.removeView(oldView) } catch (_: Exception) {}
+            }
+
+            val dm = ctx.resources.displayMetrics
+            val banner = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                val padH = (16 * dm.density).toInt()
+                val padV = (12 * dm.density).toInt()
+                setPadding(padH, padV, padH, padV)
+                elevation = 16 * dm.density
+                background = GradientDrawable().apply {
+                    setColor(0xFF1E293B.toInt())
+                    cornerRadius = 14 * dm.density
+                    setStroke((2 * dm.density).toInt(), 0xFFE53935.toInt())
+                }
+            }
+
+            val titleText = TextView(ctx).apply {
+                text = "⚠️ $title"
+                textSize = 14f
+                setTextColor(0xFFFF5252.toInt())
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            banner.addView(titleText)
+
+            val reasonText = TextView(ctx).apply {
+                text = reason
+                textSize = 12f
+                setTextColor(0xFFF1F5F9.toInt())
+                setPadding(0, (4 * dm.density).toInt(), 0, 0)
+            }
+            banner.addView(reasonText)
+
+            val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_PHONE
+            }
+
+            val params = WindowManager.LayoutParams(
+                (dm.widthPixels * 0.90f).toInt(),
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                layoutFlag,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = (48 * dm.density).toInt()
+            }
+
+            banner.setOnClickListener {
+                try {
+                    wm.removeView(banner)
+                    if (badRideBannerView === banner) badRideBannerView = null
+                } catch (_: Exception) {}
+            }
+
+            wm.addView(banner, params)
+            badRideBannerView = banner
+
+            banner.postDelayed({
+                try {
+                    if (badRideBannerView === banner) {
+                        wm.removeView(banner)
+                        badRideBannerView = null
+                    }
+                } catch (_: Exception) {}
+            }, 3500L)
+        } catch (e: Exception) {
+            Log.w("RideOverlayManager", "Failed to display bad ride banner: ${e.message}")
+        }
+    }
 }
