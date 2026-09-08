@@ -616,13 +616,13 @@ class RideOverlayManager(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 val padH = (14 * dm.density).toInt()
-                val padV = (10 * dm.density).toInt()
+                val padV = (9 * dm.density).toInt()
                 setPadding(padH, padV, padH, padV)
-                elevation = 16 * dm.density
+                elevation = 6 * dm.density
                 background = GradientDrawable().apply {
-                    setColor(0xFF1E293B.toInt())
-                    cornerRadius = 14 * dm.density
-                    setStroke((2 * dm.density).toInt(), 0xFFE53935.toInt())
+                    setColor(0xBF20242C.toInt()) // Translucent smoky dark grey (~75% opacity)
+                    cornerRadius = 20 * dm.density // Rounded corners
+                    setStroke((1 * dm.density).toInt(), 0x33FFFFFF.toInt()) // Soft translucent border
                 }
             }
 
@@ -636,12 +636,13 @@ class RideOverlayManager(
             if (appIcon != null) {
                 val iconView = ImageView(ctx).apply {
                     setImageDrawable(appIcon)
-                    val iconSize = (34 * dm.density).toInt()
+                    val iconSize = (28 * dm.density).toInt()
                     val lp = LinearLayout.LayoutParams(iconSize, iconSize).apply {
                         gravity = Gravity.CENTER_VERTICAL
                         marginEnd = (10 * dm.density).toInt()
                     }
                     layoutParams = lp
+                    clipToOutline = true
                 }
                 banner.addView(iconView)
             }
@@ -650,28 +651,31 @@ class RideOverlayManager(
             val textCol = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(
-                    0,
                     LinearLayout.LayoutParams.WRAP_CONTENT,
-                    1f
+                    LinearLayout.LayoutParams.WRAP_CONTENT
                 )
             }
 
+            val maxTextWidth = (dm.widthPixels * 0.70f).toInt()
+
             val titleText = TextView(ctx).apply {
                 text = title
-                textSize = 13.5f
-                setTextColor(0xFFFF5252.toInt())
+                textSize = 13f
+                setTextColor(0xFFFFFFFF.toInt())
                 typeface = Typeface.DEFAULT_BOLD
                 maxLines = 1
+                maxWidth = maxTextWidth
                 ellipsize = TextUtils.TruncateAt.END
             }
             textCol.addView(titleText)
 
             val reasonText = TextView(ctx).apply {
                 text = reason
-                textSize = 12f
-                setTextColor(0xFFF1F5F9.toInt())
+                textSize = 11.5f
+                setTextColor(0xFFE2E8F0.toInt())
                 setPadding(0, (2 * dm.density).toInt(), 0, 0)
                 maxLines = 2
+                maxWidth = maxTextWidth
                 ellipsize = TextUtils.TruncateAt.END
             }
             textCol.addView(reasonText)
@@ -686,14 +690,15 @@ class RideOverlayManager(
             }
 
             val params = WindowManager.LayoutParams(
-                (dm.widthPixels * 0.90f).toInt(),
+                WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 layoutFlag,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = (32 * dm.density).toInt()
+                // Positioned in the upper-middle area (approx 22% of screen height from top)
+                y = (dm.heightPixels * 0.22f).toInt()
             }
 
             banner.setOnClickListener {
