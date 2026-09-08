@@ -281,10 +281,10 @@ class RapidoLiveActionTest {
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
 
-        // History reflects FILTERED
+        // History reflects IGNORED
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
-        assertEquals("FILTERED", history[0].decision)
+        assertEquals("IGNORED", history[0].decision)
     }
 
     @Test
@@ -359,7 +359,7 @@ class RapidoLiveActionTest {
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
-        assertEquals("FILTERED", history[0].decision)
+        assertEquals("IGNORED", history[0].decision)
     }
 
     @Test
@@ -630,7 +630,7 @@ class RapidoLiveActionTest {
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
         assertEquals(70f, history[0].fare, 0.01f)
-        assertEquals("FILTERED", history[0].decision)
+        assertEquals("IGNORED", history[0].decision)
     }
 
     @Test

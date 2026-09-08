@@ -172,7 +172,7 @@ class LiveRidePipelineTest {
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
         assertEquals(120f, history[0].fare, 0.1f)
-        assertEquals("FILTERED", history[0].decision)
+        assertEquals("IGNORED", history[0].decision)
 
         overlayManager.dismissPopup()
     }

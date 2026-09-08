@@ -189,6 +189,7 @@ fun RideHistoryScreen(
                     ) {
                         StatItem(label = "Accepted", value = "${weeklySummary.accepted}", color = PrimaryForest)
                         StatItem(label = "Rejected", value = "${weeklySummary.rejected}", color = CrimsonRed)
+                        StatItem(label = "Ignored", value = "${weeklySummary.ignored}", color = Slate700)
                         StatItem(label = "Skipped", value = "${weeklySummary.skipped}", color = ForestAccent)
                         StatItem(label = "Accept Rate", value = "${weeklySummary.acceptanceRatePercent.toInt()}%", color = PrimaryForestDark)
                     }
@@ -507,9 +508,8 @@ private fun StatusBadge(decision: String) {
     val upper = decision.uppercase().trim()
     val (label, containerColor, textColor) = when {
         upper.contains("SUCCESS") || upper == "ACCEPTED" -> Triple("SUCCESS — ACCEPTED", NaturalSageContainer, NaturalTextPrimary)
-        upper == "FILTERED" || upper.contains("FILTER") -> Triple("FILTERED", Color(0xFFFFEBEE), CrimsonRed)
+        upper == "FILTERED" || upper.contains("FILTER") || upper.contains("FAIL") || upper.startsWith("IGNORE") -> Triple("IGNORED", Slate100, Slate700)
         upper == "REJECTED" || upper == "RAPIDO REJECTED" || upper == "MANUAL REJECTED" -> Triple("REJECTED", Color(0xFFFFEBEE), CrimsonRed)
-        upper.contains("FAIL") -> Triple("FILTERED", Color(0xFFFFEBEE), CrimsonRed)
         upper.contains("SKIP") -> Triple("SKIPPED", Color(0xFFFFF3E0), Color(0xFFE65100))
         else -> Triple("IGNORED", Slate100, Slate700)
     }

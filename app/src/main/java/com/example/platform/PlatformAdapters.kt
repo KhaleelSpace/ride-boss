@@ -106,7 +106,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
     override fun performReject(rootNode: Any?, bookingId: String?): Boolean {
         // Automatic gesture reject is removed. Orders failing filters are handled via BAD RIDE detection / alert.
-        Log.i(DIAG_TAG, "[REJECT] Gesture-based auto-reject removed. BookingId=$bookingId marked as FILTERED.")
+        Log.i(DIAG_TAG, "[REJECT] Gesture-based auto-reject removed. BookingId=$bookingId marked as IGNORED.")
         return false
     }
 

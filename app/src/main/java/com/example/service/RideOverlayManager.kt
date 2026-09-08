@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.model.RidePopupData
@@ -566,22 +567,36 @@ class RideOverlayManager(
     }
 
     private var badRideBannerView: View? = null
+    private val badRideAlertCache = LinkedHashMap<String, Long>()
+    private val badRideLock = Any()
+    private val badRideDebounceMs = 8_000L
 
-    fun showBadRideAlert(title: String, reason: String) {
+    fun showBadRideAlert(orderId: String? = null, title: String, reason: String) {
         val ctx = appContext ?: return
-        Log.i("RideOverlayManager", "[BAD RIDE ALERT] $title: $reason")
+        val stableKey = orderId?.takeIf { it.isNotBlank() } ?: "$title|$reason"
+        val now = System.currentTimeMillis()
 
-        scope.launch(Dispatchers.Main) {
-            try {
-                android.widget.Toast.makeText(
-                    ctx,
-                    "⚠️ $title\n$reason",
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
-            } catch (e: Exception) {
-                Log.w("RideOverlayManager", "Failed to show bad ride toast: ${e.message}")
+        synchronized(badRideLock) {
+            val iterator = badRideAlertCache.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (now - entry.value > 60_000L) {
+                    iterator.remove()
+                }
             }
+            val lastTime = badRideAlertCache[stableKey]
+            if (lastTime != null && (now - lastTime) < badRideDebounceMs) {
+                Log.i("RideOverlayManager", "[BAD RIDE ALERT] Deduplicated duplicate alert for key=$stableKey")
+                return
+            }
+            badRideAlertCache[stableKey] = now
+        }
 
+        Log.i("RideOverlayManager", "[BAD RIDE ALERT] Displaying silent top alert for key=$stableKey: $title - $reason")
+
+        // Bad ride alert is completely silent: NO toast, NO chime, NO sound, NO vibration.
+        // DO NOT show duplicate lower grey alert/toast. Only ONE top alert banner.
+        scope.launch(Dispatchers.Main) {
             if (floatingView == null && PermissionUtils.isOverlayPermissionGranted(ctx)) {
                 showBadRideBanner(ctx, title, reason)
             }
@@ -598,9 +613,10 @@ class RideOverlayManager(
 
             val dm = ctx.resources.displayMetrics
             val banner = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                val padH = (16 * dm.density).toInt()
-                val padV = (12 * dm.density).toInt()
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                val padH = (14 * dm.density).toInt()
+                val padV = (10 * dm.density).toInt()
                 setPadding(padH, padV, padH, padV)
                 elevation = 16 * dm.density
                 background = GradientDrawable().apply {
@@ -610,21 +626,57 @@ class RideOverlayManager(
                 }
             }
 
+            // Ride Boss app icon on the left
+            val appIcon = try {
+                ctx.packageManager.getApplicationIcon(ctx.packageName)
+            } catch (_: Exception) {
+                try { ctx.applicationInfo.loadIcon(ctx.packageManager) } catch (_: Exception) { null }
+            }
+
+            if (appIcon != null) {
+                val iconView = ImageView(ctx).apply {
+                    setImageDrawable(appIcon)
+                    val iconSize = (34 * dm.density).toInt()
+                    val lp = LinearLayout.LayoutParams(iconSize, iconSize).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        marginEnd = (10 * dm.density).toInt()
+                    }
+                    layoutParams = lp
+                }
+                banner.addView(iconView)
+            }
+
+            // Text Column: Title on first line, filtering reason below
+            val textCol = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+            }
+
             val titleText = TextView(ctx).apply {
-                text = "⚠️ $title"
-                textSize = 14f
+                text = title
+                textSize = 13.5f
                 setTextColor(0xFFFF5252.toInt())
                 typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
             }
-            banner.addView(titleText)
+            textCol.addView(titleText)
 
             val reasonText = TextView(ctx).apply {
                 text = reason
                 textSize = 12f
                 setTextColor(0xFFF1F5F9.toInt())
-                setPadding(0, (4 * dm.density).toInt(), 0, 0)
+                setPadding(0, (2 * dm.density).toInt(), 0, 0)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
             }
-            banner.addView(reasonText)
+            textCol.addView(reasonText)
+
+            banner.addView(textCol)
 
             val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -641,7 +693,7 @@ class RideOverlayManager(
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = (48 * dm.density).toInt()
+                y = (32 * dm.density).toInt()
             }
 
             banner.setOnClickListener {

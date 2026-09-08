@@ -349,14 +349,16 @@ class RideProcessingCoordinator(
             goToGroups = goToGroups
         )
 
-        // 5.5. Sound Alert on Offer Evaluation: Play quick system chime once per offer decision if enabled
-        val soundOfferKey = offer.bookingId?.takeIf { it.isNotBlank() }
-            ?: "${offer.platform.name}|${offer.fareInRupees}|${offer.pickupDistanceKm}|${offer.dropDistanceKm}|${offer.pickupArea}|${offer.dropArea}"
-        if (!hasRecentlySoundedOffer(soundOfferKey)) {
-            markOfferSounded(soundOfferKey)
-            val soundEnabled = preferencesRepository.soundAlertsEnabled.first()
-            if (soundEnabled) {
-                playDecisionChime()
+        // 5.5. Sound Alert on Offer Evaluation: Play quick system chime once per offer decision ONLY for ACCEPT
+        if (ruleResult.decision == RuleDecision.ACCEPT) {
+            val soundOfferKey = offer.bookingId?.takeIf { it.isNotBlank() }
+                ?: "${offer.platform.name}|${offer.fareInRupees}|${offer.pickupDistanceKm}|${offer.dropDistanceKm}|${offer.pickupArea}|${offer.dropArea}"
+            if (!hasRecentlySoundedOffer(soundOfferKey)) {
+                markOfferSounded(soundOfferKey)
+                val soundEnabled = preferencesRepository.soundAlertsEnabled.first()
+                if (soundEnabled) {
+                    playDecisionChime()
+                }
             }
         }
 
@@ -388,11 +390,16 @@ class RideProcessingCoordinator(
                 }
             } else if (ruleResult.decision == RuleDecision.REJECT) {
                 // Feature changed from gesture-based auto-reject to BAD RIDE DETECTION / ALERT.
+                // Bad Ride alert is completely silent: NO sound, NO tone, NO TTS, NO vibration.
                 // DO NOT perform any touch, swipe or reject gesture.
                 actionSuccess = false
                 actionEndTime = System.currentTimeMillis()
 
+                val stableOrderId = offer.bookingId?.takeIf { it.isNotBlank() }
+                    ?: "${offer.platform.name}|${offer.fareInRupees.toInt()}|${((offer.pickupDistanceKm ?: 0f) * 10).toInt()}|${((offer.dropDistanceKm ?: 0f) * 10).toInt()}|${offer.pickupArea}|${offer.dropArea}"
+
                 overlayManager.showBadRideAlert(
+                    orderId = stableOrderId,
                     title = "Bad Ride Detected - Manual Reject",
                     reason = ruleResult.reason
                 )
@@ -428,7 +435,7 @@ class RideProcessingCoordinator(
                 result = ruleResult,
                 customScreenshotRef = customScreenshotRef,
                 actionExecuted = actionSuccess,
-                truthfulDecision = if (ruleResult.decision == RuleDecision.REJECT) "FILTERED" else null,
+                truthfulDecision = if (ruleResult.decision == RuleDecision.REJECT) "IGNORED" else null,
                 latencyMs = latencyMs,
                 clicksCount = clicksDispatched
             )
