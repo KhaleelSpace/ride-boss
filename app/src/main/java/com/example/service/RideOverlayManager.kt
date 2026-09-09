@@ -81,10 +81,24 @@ class RideOverlayManager(
     }
 
     override val isOverlayShowing: Boolean
-        get() = _activePopup.value != null && floatingView != null
+        get() {
+            val ctx = appContext
+            return if (ctx == null || !PermissionUtils.isOverlayPermissionGranted(ctx)) {
+                _activePopup.value != null
+            } else {
+                _activePopup.value != null && floatingView != null
+            }
+        }
 
     val isProcessingPaused: Boolean
-        get() = _activePopup.value != null && floatingView != null
+        get() {
+            val ctx = appContext
+            return if (ctx == null || !PermissionUtils.isOverlayPermissionGranted(ctx)) {
+                _activePopup.value != null
+            } else {
+                _activePopup.value != null && floatingView != null
+            }
+        }
 
     fun cleanState() {
         autoDismissJob?.cancel()
@@ -121,19 +135,6 @@ class RideOverlayManager(
             return
         }
 
-        val ctx = appContext
-        if (ctx == null) {
-            Log.w("RideOverlayManager", "Context unavailable; skipping popup & pause")
-            cleanState()
-            return
-        }
-
-        if (!PermissionUtils.isOverlayPermissionGranted(ctx)) {
-            Log.w("RideOverlayManager", "Overlay permission not granted; skipping popup & pause")
-            cleanState()
-            return
-        }
-
         isShowingOrPending = true
 
         // Freeze pre-action snapshot
@@ -166,10 +167,29 @@ class RideOverlayManager(
             appliedRule = result.appliedRule,
             matchedArea = result.matchedArea,
             createdTimestamp = System.currentTimeMillis(),
-            autoDismissSeconds = 300, // Exactly 5 minutes (05:00)
+            autoDismissSeconds = autoDismissSeconds, // Configured auto-dismiss duration
             baseFareInRupees = ride.baseFareInRupees,
             tipFareInRupees = ride.tipFareInRupees
         )
+
+        autoDismissJob?.cancel()
+        autoDismissJob = scope.launch {
+            kotlinx.coroutines.delay(autoDismissSeconds * 1000L)
+            cleanState()
+        }
+
+        val ctx = appContext
+        if (ctx == null) {
+            Log.w("RideOverlayManager", "Context unavailable; simulating popup state")
+            _activePopup.value = popupData
+            return
+        }
+
+        if (!PermissionUtils.isOverlayPermissionGranted(ctx)) {
+            Log.w("RideOverlayManager", "Overlay permission not granted; simulating popup state")
+            _activePopup.value = popupData
+            return
+        }
 
         // Display floating draggable overlay view on Main dispatcher.
         scope.launch(Dispatchers.Main) {
@@ -495,10 +515,10 @@ class RideOverlayManager(
                 _activePopup.value = popupData
                 isShowingOrPending = false
 
-                // Start 5-minute countdown (05:00 -> 00:00)
+                // Start countdown
                 autoDismissJob?.cancel()
                 autoDismissJob = scope.launch(Dispatchers.Main) {
-                    var remainingSeconds = 300 // Exactly 5 minutes
+                    var remainingSeconds = autoDismissSeconds
                     while (remainingSeconds > 0) {
                         val mins = remainingSeconds / 60
                         val secs = remainingSeconds % 60

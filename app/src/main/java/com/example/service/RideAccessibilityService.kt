@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.lang.ref.WeakReference
@@ -315,20 +316,35 @@ class RideAccessibilityService : AccessibilityService() {
         if (isRideBossPackage(targetPackage)) return
         val matchingAdapter = offerDetector.getAdapterForPackage(targetPackage) ?: return
 
+        // 0. Early Exit: If platform is disabled in settings, do not parse, capture screenshots, or process
+        val filterConfig = coordinator.preferencesRepository.filterConfig.first()
+        val isPlatformEnabled = when (matchingAdapter.platform) {
+            RidePlatform.RAPIDO -> filterConfig.rapidoEnabled
+            RidePlatform.UBER -> filterConfig.uberEnabled
+            RidePlatform.OLA -> filterConfig.olaEnabled
+        }
+        if (!isPlatformEnabled) {
+            Log.d("RideAccessibilityService", "Platform ${matchingAdapter.platform.displayName} disabled; exiting early.")
+            return
+        }
+
         // Resolve fresh root node from active windows on background thread (no main-thread IPC block)
         val platformRootNode = findPlatformRootNodeForPackage(targetPackage) ?: return
 
         val rootNodePkg = platformRootNode.packageName?.toString()
         if (isRideBossPackage(rootNodePkg)) return
 
-        // For Rapido, extract strictly from the verified genuine order card hierarchy
-        val detectedOffer = if (matchingAdapter.platform == RidePlatform.RAPIDO) {
-            matchingAdapter.parseNodeHierarchy(platformRootNode)
-        } else {
-            matchingAdapter.parseNodeHierarchy(platformRootNode) ?: run {
-                val texts = mutableListOf<String>()
-                extractNodeTexts(platformRootNode, targetPackage, texts)
-                if (texts.isNotEmpty()) matchingAdapter.parseNodeTexts(texts) else null
+        // For Rapido and Uber, extract strictly from the verified genuine order card hierarchy
+        val detectedOffer = when (matchingAdapter.platform) {
+            RidePlatform.RAPIDO, RidePlatform.UBER -> {
+                matchingAdapter.parseNodeHierarchy(platformRootNode)
+            }
+            else -> {
+                matchingAdapter.parseNodeHierarchy(platformRootNode) ?: run {
+                    val texts = mutableListOf<String>()
+                    extractNodeTexts(platformRootNode, targetPackage, texts)
+                    if (texts.isNotEmpty()) matchingAdapter.parseNodeTexts(texts) else null
+                }
             }
         }
 

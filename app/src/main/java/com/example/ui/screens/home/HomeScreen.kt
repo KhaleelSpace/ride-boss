@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -578,86 +579,48 @@ private fun RideStatsDashboardCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            if (currentStats.ridesDetected == 0) {
-                // Real data is strictly enforced: No fake numbers
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = Slate100,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Analytics,
-                            contentDescription = null,
-                            tint = Slate400,
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "No orders today",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Slate700
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Today's order counts will show here as soon as rides arrive.",
-                            fontSize = 12.sp,
-                            color = Slate500,
-                            textAlign = TextAlign.Center,
-                            lineHeight = 16.sp
-                        )
-                    }
-                }
-            } else {
-                // Real statistics grid - EXACTLY 5 requested items:
-                // Detected Orders, Accepted, Ignored, Rejected, All Orders
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    StatMetricTile(
-                        label = "Detected Orders",
-                        value = "${currentStats.ridesDetected}",
-                        color = NaturalTextPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatMetricTile(
-                        label = "Accepted",
-                        value = "${currentStats.accepted}",
-                        color = PrimaryForest,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            val detected = currentStats.ridesDetected
+            val accepted = currentStats.accepted
+            val ignored = currentStats.ignored
+            val acceptPercent = if (detected > 0) ((accepted.toFloat() / detected) * 100f).roundToInt() else 0
 
-                Spacer(modifier = Modifier.height(8.dp))
+            // Balanced 2 x 2 grid layout
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatMetricTile(
+                    label = "Detected Orders",
+                    value = "$detected",
+                    color = NaturalTextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                StatMetricTile(
+                    label = "Accepted",
+                    value = "$accepted",
+                    color = PrimaryForest,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    StatMetricTile(
-                        label = "Ignored",
-                        value = "${currentStats.ignored}",
-                        color = Slate600,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatMetricTile(
-                        label = "Rejected",
-                        value = "${currentStats.rejected}",
-                        color = CrimsonRed,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatMetricTile(
-                        label = "All Orders",
-                        value = "${currentStats.allOrders}",
-                        color = PrimaryForestDark,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatMetricTile(
+                    label = "Ignored",
+                    value = "$ignored",
+                    color = Slate600,
+                    modifier = Modifier.weight(1f)
+                )
+                StatMetricTile(
+                    label = "Accept %",
+                    value = "$acceptPercent%",
+                    color = PrimaryForestDark,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }

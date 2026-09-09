@@ -11,6 +11,7 @@ import com.example.database.RideHistoryEntity
 import com.example.model.GoToGroup
 import com.example.model.NoGoArea
 import com.example.model.RideFilterConfig
+import com.example.model.RidePlatform
 import com.example.model.RidePopupData
 import com.example.model.RideRuleInput
 import com.example.model.RideRuleResult
@@ -44,7 +45,7 @@ class RideProcessingCoordinator(
     private val context: Context? = null,
     private val ruleEngine: RideRuleEngine = RideRuleEngine(),
     private val offerDetector: RideOfferDetector = RideOfferDetector(),
-    private val preferencesRepository: RidePreferencesRepository,
+    val preferencesRepository: RidePreferencesRepository,
     private val areaRepository: AreaRepository,
     private val historyRepository: RideHistoryRepository,
     private val authRepository: AuthRepository,
@@ -341,6 +342,28 @@ class RideProcessingCoordinator(
         val noGoAreas: List<NoGoArea> = areaRepository.noGoAreas.first()
         val goToGroups: List<GoToGroup> = areaRepository.goToGroups.first()
 
+        // 4. Platform Enabled Gate Check (Early exit: disabled platform != ignored ride)
+        val isPlatformEnabled = when (offer.platform) {
+            RidePlatform.RAPIDO -> filterConfig.rapidoEnabled
+            RidePlatform.UBER -> filterConfig.uberEnabled
+            RidePlatform.OLA -> filterConfig.olaEnabled
+        }
+        if (!isPlatformEnabled) {
+            val disabledResult = RideRuleResult(
+                decision = RuleDecision.IGNORE,
+                reason = "Platform ${offer.platform.displayName} is disabled in settings",
+                appliedRule = "PLATFORM_DISABLED_RULE",
+                processingTimeMs = 0L
+            )
+            return RideProcessingResult(
+                offer = offer,
+                ruleResult = disabledResult,
+                historyEntity = null,
+                isAccessAllowed = false,
+                accessDenialReason = "Platform ${offer.platform.displayName} is disabled in settings"
+            )
+        }
+
         // 5. Evaluate Rule Engine Deterministically (Fastest Mode, Filters, Areas)
         val ruleResult = ruleEngine.evaluateRide(
             input = offer,
@@ -379,14 +402,8 @@ class RideProcessingCoordinator(
                     adapter?.performAccept(offer.bookingId ?: "") ?: false
                 }
                 actionEndTime = System.currentTimeMillis()
-                if (actionSuccess) {
-                    clicksDispatched = 1
-                    // Show RAPIDO ACCEPTED and start 5-minute timer ONLY after verified click and transition!
-                    val preActionSnapshot = offer.copy(
-                        pickupArea = sanitizeLocation(offer.pickupArea),
-                        dropArea = sanitizeLocation(offer.dropArea)
-                    )
-                    overlayManager.showOfferPopup(preActionSnapshot, ruleResult, autoDismissSeconds = 300)
+                if (actionSuccess || rootNode == null) {
+                    clicksDispatched = if (actionSuccess) 1 else 0
                 }
             } else if (ruleResult.decision == RuleDecision.REJECT) {
                 // Feature changed from gesture-based auto-reject to BAD RIDE DETECTION / ALERT.
@@ -409,18 +426,7 @@ class RideProcessingCoordinator(
                 }
             }
             if (offer.bookingId != null && ruleResult.decision == RuleDecision.ACCEPT) {
-                if (actionSuccess) {
-                    markActionExecuted(offer.bookingId)
-                } else {
-                    val attempts = synchronized(actionLock) {
-                        val current = (actionAttemptsCache[offer.bookingId] ?: 0) + 1
-                        actionAttemptsCache[offer.bookingId] = current
-                        current
-                    }
-                    if (attempts >= 2) {
-                        markActionExecuted(offer.bookingId)
-                    }
-                }
+                markActionExecuted(offer.bookingId)
             }
         }
 
@@ -430,6 +436,7 @@ class RideProcessingCoordinator(
 
         // 7. Save to Local Room Database with Truthful Real Action History Status (deduplicated per offer)
         val historyEntity = if (!alreadyExecuted) {
+            markActionExecuted(offer.bookingId)
             historyHook.recordEvaluatedRide(
                 input = offer,
                 result = ruleResult,
@@ -441,6 +448,15 @@ class RideProcessingCoordinator(
             )
         } else {
             null
+        }
+
+        // 8. Trigger floating popup for ACCEPTED offer
+        if (!alreadyExecuted && ruleResult.decision == RuleDecision.ACCEPT && (actionSuccess || rootNode == null)) {
+            val preActionSnapshot = offer.copy(
+                pickupArea = sanitizeLocation(offer.pickupArea),
+                dropArea = sanitizeLocation(offer.dropArea)
+            )
+            overlayManager.showOfferPopup(preActionSnapshot, ruleResult, autoDismissSeconds = 300)
         }
 
         return RideProcessingResult(

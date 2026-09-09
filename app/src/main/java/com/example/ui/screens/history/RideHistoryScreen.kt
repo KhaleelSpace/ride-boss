@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,10 +43,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +82,42 @@ fun RideHistoryScreen(
 ) {
     var viewingScreenshotFile by remember { mutableStateOf<File?>(null) }
     var showClearConfirmation by remember { mutableStateOf(false) }
+
+    // LazyListState to ensure latest order at top is visible on open & on new order insertion
+    val listState = rememberLazyListState()
+    val newestRideId = historyList.firstOrNull()?.id
+    var lastSeenNewestId by remember { mutableStateOf<String?>(null) }
+    var initialScrolled by remember { mutableStateOf(false) }
+
+    // A. When Ride History screen is opened: immediately show top of the list
+    LaunchedEffect(historyList.isNotEmpty()) {
+        if (historyList.isNotEmpty() && !initialScrolled) {
+            initialScrolled = true
+            lastSeenNewestId = newestRideId
+            listState.scrollToItem(0)
+        }
+    }
+
+    // B. When a genuinely NEW ride history record is added at the top:
+    // smoothly scroll to the top to reveal the new order
+    LaunchedEffect(newestRideId) {
+        if (newestRideId != null) {
+            if (lastSeenNewestId == null) {
+                lastSeenNewestId = newestRideId
+                listState.scrollToItem(0)
+            } else if (newestRideId != lastSeenNewestId) {
+                lastSeenNewestId = newestRideId
+                listState.animateScrollToItem(0)
+            }
+        }
+    }
+
+    // When switching filter chips, show top of that filtered view
+    LaunchedEffect(selectedChip) {
+        if (historyList.isNotEmpty()) {
+            listState.scrollToItem(0)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -156,43 +195,38 @@ fun RideHistoryScreen(
                         )
                     }
 
-                    if (weeklySummary.ridesDetected > 0) {
-                        Surface(
-                            color = NaturalSageContainer,
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            val ordersLabel = if (weeklySummary.ridesDetected == 1) "1 Order" else "${weeklySummary.ridesDetected} Orders"
-                            Text(
-                                text = ordersLabel,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NaturalTextPrimary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
+                    // Existing "XX Orders" pill/badge preserved as total count indicator
+                    Surface(
+                        color = NaturalSageContainer,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        val ordersLabel = if (weeklySummary.ridesDetected == 1) "1 Order" else "${weeklySummary.ridesDetected} Orders"
+                        Text(
+                            text = ordersLabel,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = NaturalTextPrimary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                if (weeklySummary.ridesDetected == 0) {
-                    Text(
-                        text = "No ride orders today",
-                        fontSize = 13.sp,
-                        color = Slate600,
-                        modifier = Modifier.padding(vertical = 4.dp)
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        StatItem(label = "Accepted", value = "${weeklySummary.accepted}", color = PrimaryForest)
-                        StatItem(label = "Rejected", value = "${weeklySummary.rejected}", color = CrimsonRed)
-                        StatItem(label = "Ignored", value = "${weeklySummary.ignored}", color = Slate700)
-                        StatItem(label = "Skipped", value = "${weeklySummary.skipped}", color = ForestAccent)
-                        StatItem(label = "Accept Rate", value = "${weeklySummary.acceptanceRatePercent.toInt()}%", color = PrimaryForestDark)
-                    }
+                val detected = weeklySummary.ridesDetected
+                val accepted = weeklySummary.accepted
+                val ignored = weeklySummary.ignored
+                val acceptRate = if (detected > 0) ((accepted.toFloat() / detected) * 100f).roundToInt() else 0
+
+                // Exactly 4 metrics: Detected, Accepted, Ignored, Accept Rate
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    StatItem(label = "Detected", value = "$detected", color = NaturalTextPrimary)
+                    StatItem(label = "Accepted", value = "$accepted", color = PrimaryForest)
+                    StatItem(label = "Ignored", value = "$ignored", color = Slate700)
+                    StatItem(label = "Accept Rate", value = "$acceptRate%", color = PrimaryForestDark)
                 }
             }
         }
@@ -229,6 +263,7 @@ fun RideHistoryScreen(
             )
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),

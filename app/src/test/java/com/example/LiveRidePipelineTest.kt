@@ -223,7 +223,7 @@ class LiveRidePipelineTest {
         val lowFareOffer = RideRuleInput(
             platform = RidePlatform.UBER,
             fareInRupees = 60f,
-            pickupDistanceKm = null, // Missing live distance remains unknown
+            pickupDistanceKm = 1.2f,
             pickupArea = "Station",
             dropDistanceKm = null,
             dropArea = "Market",
