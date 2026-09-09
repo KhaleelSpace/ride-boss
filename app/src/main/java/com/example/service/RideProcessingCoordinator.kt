@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
 import com.example.database.RideHistoryEntity
 import com.example.model.GoToGroup
 import com.example.model.NoGoArea
@@ -257,7 +258,8 @@ class RideProcessingCoordinator(
         overrideUser: UserProfile? = null,
         overrideEngineEnabled: Boolean? = null,
         overrideBossRunning: Boolean? = null,
-        customScreenshotRef: String? = null
+        customScreenshotRef: String? = null,
+        overrideAutoAccept: Boolean? = null
     ): RideProcessingResult {
         // 0. Ride Boss Running Gate Check (STOP clears any stale popup/pause)
         val isBossRunning = overrideBossRunning ?: (preferencesRepository.isRideBossRunning.first() || RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast)
@@ -348,7 +350,13 @@ class RideProcessingCoordinator(
             RidePlatform.UBER -> filterConfig.uberEnabled
             RidePlatform.OLA -> filterConfig.olaEnabled
         }
+        if (offer.platform == RidePlatform.UBER) {
+            Log.i("RideBossUberDiag", "uberEnabled=$isPlatformEnabled")
+        }
         if (!isPlatformEnabled) {
+            if (offer.platform == RidePlatform.UBER) {
+                Log.i("RideBossUberDiag", "Uber disabled in settings; exiting early.")
+            }
             val disabledResult = RideRuleResult(
                 decision = RuleDecision.IGNORE,
                 reason = "Platform ${offer.platform.displayName} is disabled in settings",
@@ -372,17 +380,13 @@ class RideProcessingCoordinator(
             goToGroups = goToGroups
         )
 
-        // 5.5. Sound Alert on Offer Evaluation: Play quick system chime once per offer decision ONLY for ACCEPT
-        if (ruleResult.decision == RuleDecision.ACCEPT) {
-            val soundOfferKey = offer.bookingId?.takeIf { it.isNotBlank() }
-                ?: "${offer.platform.name}|${offer.fareInRupees}|${offer.pickupDistanceKm}|${offer.dropDistanceKm}|${offer.pickupArea}|${offer.dropArea}"
-            if (!hasRecentlySoundedOffer(soundOfferKey)) {
-                markOfferSounded(soundOfferKey)
-                val soundEnabled = preferencesRepository.soundAlertsEnabled.first()
-                if (soundEnabled) {
-                    playDecisionChime()
-                }
-            }
+        val isAutoAcceptEnabled = overrideAutoAccept ?: (filterConfig.autoAcceptEnabled && isBossRunning)
+        val autoAcceptSource = if (overrideAutoAccept != null) "overrideAutoAccept" else "filterConfig.autoAcceptEnabled(${filterConfig.autoAcceptEnabled}) && isBossRunning($isBossRunning)"
+
+        if (offer.platform == RidePlatform.UBER) {
+            val decisionTag = if (ruleResult.decision == RuleDecision.ACCEPT) "ACCEPT" else "IGNORE"
+            Log.i("RideBossUberDiag", "RuleDecision $decisionTag (${ruleResult.reason})")
+            Log.i("RideBossUberDiag", "autoAcceptEnabled value=$isAutoAcceptEnabled AND source=$autoAcceptSource")
         }
 
         // 6. Trigger Overlay Popup & Safe Verified Live Action Execution
@@ -395,20 +399,43 @@ class RideProcessingCoordinator(
         if (!alreadyExecuted) {
             actionStartTime = System.currentTimeMillis()
             if (ruleResult.decision == RuleDecision.ACCEPT) {
-                val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
-                actionSuccess = if (adapter != null && rootNode != null) {
-                    adapter.performAcceptWithNode(rootNode, offer.bookingId)
+                val isUberProductionPaused = offer.platform == RidePlatform.UBER &&
+                        !com.example.platform.UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED &&
+                        overrideAutoAccept == null
+                val isOlaProductionPaused = offer.platform == RidePlatform.OLA &&
+                        !com.example.platform.OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED &&
+                        overrideAutoAccept == null
+                if (isAutoAcceptEnabled && !isUberProductionPaused && !isOlaProductionPaused) {
+                    val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
+                    actionSuccess = if (adapter != null && rootNode != null) {
+                        adapter.performAcceptWithNode(rootNode, offer.bookingId)
+                    } else {
+                        adapter?.performAccept(offer.bookingId ?: "") ?: false
+                    }
+                    actionEndTime = System.currentTimeMillis()
+                    if (actionSuccess || rootNode == null) {
+                        clicksDispatched = if (actionSuccess) 1 else 0
+                    }
                 } else {
-                    adapter?.performAccept(offer.bookingId ?: "") ?: false
-                }
-                actionEndTime = System.currentTimeMillis()
-                if (actionSuccess || rootNode == null) {
-                    clicksDispatched = if (actionSuccess) 1 else 0
+                    actionSuccess = false
+                    if (offer.platform == RidePlatform.UBER) {
+                        if (isUberProductionPaused) {
+                            Log.i("RideBossUberDiag", "Uber Auto-Accept is paused for MVP (Experimental / Coming Soon); skipping automatic Match tap.")
+                        } else {
+                            Log.i("RideBossUberDiag", "Auto-Accept disabled; skipping Match click for ${offer.bookingId}")
+                        }
+                    } else if (offer.platform == RidePlatform.OLA) {
+                        if (isOlaProductionPaused) {
+                            Log.i("RideBossOlaDiag", "Ola Auto-Accept is paused for MVP (Experimental / Coming Soon); skipping automatic tap.")
+                        } else {
+                            Log.i("RideBossOlaDiag", "Auto-Accept disabled; skipping tap for ${offer.bookingId}")
+                        }
+                    }
                 }
             } else if (ruleResult.decision == RuleDecision.REJECT) {
-                // Feature changed from gesture-based auto-reject to BAD RIDE DETECTION / ALERT.
-                // Bad Ride alert is completely silent: NO sound, NO tone, NO TTS, NO vibration.
-                // DO NOT perform any touch, swipe or reject gesture.
+                if (offer.platform == RidePlatform.UBER) {
+                    Log.i("RideBossUberDiag", "RuleDecision IGNORE (${ruleResult.reason})")
+                }
                 actionSuccess = false
                 actionEndTime = System.currentTimeMillis()
 
@@ -427,6 +454,23 @@ class RideProcessingCoordinator(
             }
             if (offer.bookingId != null && ruleResult.decision == RuleDecision.ACCEPT) {
                 markActionExecuted(offer.bookingId)
+            }
+        } else {
+            if (offer.platform == RidePlatform.UBER) {
+                Log.i("RideBossUberDiag", "duplicate suppressed for ${offer.bookingId}")
+            }
+        }
+
+        // 5.5. Sound Alert on Offer Evaluation: Play quick system chime once per offer decision ONLY when accept confirmed
+        if (ruleResult.decision == RuleDecision.ACCEPT && (actionSuccess || rootNode == null)) {
+            val soundOfferKey = offer.bookingId?.takeIf { it.isNotBlank() }
+                ?: "${offer.platform.name}|${offer.fareInRupees}|${offer.pickupDistanceKm}|${offer.dropDistanceKm}|${offer.pickupArea}|${offer.dropArea}"
+            if (!hasRecentlySoundedOffer(soundOfferKey)) {
+                markOfferSounded(soundOfferKey)
+                val soundEnabled = preferencesRepository.soundAlertsEnabled.first()
+                if (soundEnabled) {
+                    playDecisionChime()
+                }
             }
         }
 

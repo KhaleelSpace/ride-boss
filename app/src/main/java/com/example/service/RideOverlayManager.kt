@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -709,6 +710,32 @@ class RideOverlayManager(
                 WindowManager.LayoutParams.TYPE_PHONE
             }
 
+            // Calculate safe top inset below status bar and camera cutout / notch
+            val safeTopInset: Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                try {
+                    val windowMetrics = wm.currentWindowMetrics
+                    val insets = windowMetrics.windowInsets.getInsetsIgnoringVisibility(
+                        WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()
+                    )
+                    insets.top
+                } catch (_: Exception) {
+                    0
+                }
+            } else {
+                0
+            }
+
+            val resourceId = ctx.resources.getIdentifier("status_bar_height", "dimen", "android")
+            val resHeight = if (resourceId > 0) {
+                try { ctx.resources.getDimensionPixelSize(resourceId) } catch (_: Exception) { 0 }
+            } else {
+                0
+            }
+
+            val defaultFallback = (24 * dm.density).toInt()
+            val effectiveTopInset = maxOf(safeTopInset, resHeight, defaultFallback)
+            val topMargin = (12 * dm.density).toInt() // Safe top margin (approx 8–16dp) below system inset
+
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -717,8 +744,8 @@ class RideOverlayManager(
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                // Positioned in the upper-middle area (approx 22% of screen height from top)
-                y = (dm.heightPixels * 0.22f).toInt()
+                // Positioned safely at TOP of screen below status bar and display cutout (horizontally centered)
+                y = effectiveTopInset + topMargin
             }
 
             banner.setOnClickListener {

@@ -522,16 +522,24 @@ fun RideFiltersScreen(
                         modifier = Modifier.weight(1f)
                     )
                     CompactPlatformItem(
-                        name = "Uber",
-                        isEnabled = uberEnabled,
-                        onToggle = { uberEnabled = it },
-                        modifier = Modifier.weight(1f)
+                        name = "Uber — Coming Soon",
+                        statusBadge = "Experimental",
+                        isEnabled = false,
+                        isLocked = true,
+                        onToggle = {
+                            Toast.makeText(context, "Uber live automation is experimental and paused for MVP (Coming Soon)", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1.3f)
                     )
                     CompactPlatformItem(
-                        name = "Ola",
-                        isEnabled = olaEnabled,
-                        onToggle = { olaEnabled = it },
-                        modifier = Modifier.weight(1f)
+                        name = "Ola — Coming Soon",
+                        statusBadge = "Experimental",
+                        isEnabled = false,
+                        isLocked = true,
+                        onToggle = {
+                            Toast.makeText(context, "Ola live automation is experimental and paused for MVP (Coming Soon)", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1.3f)
                     )
                 }
             }
@@ -560,8 +568,8 @@ fun RideFiltersScreen(
                     isFastestModeEnabled = isFastestMode,
                     isAutoRejectBadOrdersEnabled = isAutoRejectBadOrders,
                     rapidoEnabled = rapidoEnabled,
-                    uberEnabled = uberEnabled,
-                    olaEnabled = olaEnabled
+                    uberEnabled = false, // Always disabled for MVP production use
+                    olaEnabled = false // Always disabled for MVP production use
                 )
                 onApplyChanges(updatedConfig)
                 Toast.makeText(context, "Filter settings applied successfully", Toast.LENGTH_SHORT).show()
@@ -597,7 +605,9 @@ private fun CompactPlatformItem(
     name: String,
     isEnabled: Boolean,
     onToggle: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    statusBadge: String? = null,
+    isLocked: Boolean = false
 ) {
     Surface(
         onClick = { onToggle(!isEnabled) },
@@ -607,29 +617,44 @@ private fun CompactPlatformItem(
             1.dp,
             if (isEnabled) PrimaryForest else Slate300
         ),
-        modifier = modifier.testTag("toggle_platform_${name.lowercase()}")
+        modifier = modifier.testTag("toggle_platform_${name.lowercase().split(" ")[0].trim()}")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 10.dp, horizontal = 6.dp),
+                .padding(vertical = 8.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Text(
                 text = name,
-                fontSize = 13.sp,
+                fontSize = if (statusBadge != null) 11.sp else 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (isEnabled) PrimaryForestDark else Slate700
+                color = if (isEnabled) PrimaryForestDark else Slate700,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                lineHeight = 14.sp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            if (statusBadge != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = statusBadge,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (isLocked) Slate500 else PrimaryForestDark,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
             Switch(
                 checked = isEnabled,
-                onCheckedChange = onToggle,
-                modifier = Modifier.scale(0.8f),
+                onCheckedChange = { if (!isLocked) onToggle(it) else onToggle(!isEnabled) },
+                enabled = !isLocked,
+                modifier = Modifier.scale(0.75f),
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
-                    checkedTrackColor = PrimaryForest
+                    checkedTrackColor = PrimaryForest,
+                    disabledUncheckedThumbColor = Slate400,
+                    disabledUncheckedTrackColor = Slate200
                 )
             )
         }

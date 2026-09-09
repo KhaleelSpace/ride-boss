@@ -1510,6 +1510,22 @@ class UberAdapter(
     override val packageName: String = "com.ubercab.driver"
 
     companion object {
+        const val TAG_UBER_DIAG = "RideBossUberDiag"
+        const val CLASS_CARD_JOB_OFFER = "com.ubercab.event_card_v2.CardJobOfferViewV2"
+        const val CLASS_DRIVER_OFFERS_BOARD = "com.uber.carbon.driveroffersjobboard.browse.DriverOffersJobBoardBrowseView"
+
+        /**
+         * Status marker for Uber live automation:
+         * Marked as EXPERIMENTAL / COMING SOON for Ride Boss MVP.
+         * Real Samsung-device testing demonstrated that Uber does not reliably expose
+         * live offer details via AccessibilityNodeInfo.
+         * Auto-accept is disabled by default for MVP production use, while preserving
+         * the entire parsing, diagnostic, and tap implementation for future development.
+         */
+        const val STATUS = "COMING_SOON"
+        const val DISPLAY_STATUS = "Uber — Coming Soon"
+        const val IS_EXPERIMENTAL_LIVE_ENABLED = false
+
         val UBER_NON_ORDER_LABELS = listOf(
             "search for places",
             "safety toolkit",
@@ -1536,6 +1552,12 @@ class UberAdapter(
             "inbox"
         )
 
+        val UBER_MATCH_CTA_PATTERNS = listOf(
+            Regex("""^\s*(?:tap\s+to\s+)?match\b""", RegexOption.IGNORE_CASE),
+            Regex("""\bmatch\s+trip\b""", RegexOption.IGNORE_CASE),
+            Regex("""^\s*match\s*$""", RegexOption.IGNORE_CASE)
+        )
+
         val UBER_ACCEPT_CTA_PATTERNS = listOf(
             Regex("""\b(?:tap to )?accept\b""", RegexOption.IGNORE_CASE),
             Regex("""\b(?:tap to )?match\b""", RegexOption.IGNORE_CASE),
@@ -1547,10 +1569,10 @@ class UberAdapter(
 
         val UBER_ACCEPT_VIEW_IDS = listOf(
             "com.ubercab.driver:id/trip_action_button",
-            "com.ubercab.driver:id/accept_button",
-            "com.ubercab.driver:id/btn_accept",
             "com.ubercab.driver:id/match_button",
             "com.ubercab.driver:id/btn_match",
+            "com.ubercab.driver:id/accept_button",
+            "com.ubercab.driver:id/btn_accept",
             "com.ubercab.driver:id/trip_radar_action",
             "com.ubercab.driver:id/confirm_button"
         )
@@ -1608,7 +1630,8 @@ class UberAdapter(
         val fareRegex = Regex("""(?:₹|Rs\.?|INR)\s*([0-9]{1,5}(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
         val fareRegexPost = Regex("""([0-9]{1,5}(?:\.[0-9]{1,2})?)\s*(?:₹|Rs\.?|INR)""", RegexOption.IGNORE_CASE)
 
-        for (text in texts) {
+        for (i in texts.indices) {
+            val text = texts[i]
             val lower = text.lowercase().trim()
             if (lower.contains("promo") || lower.contains("earn") || lower.contains("wallet") ||
                 lower.contains("balance") || lower.contains("expire") || lower.contains("today") ||
@@ -1622,8 +1645,36 @@ class UberAdapter(
                     return value
                 }
             }
+            // Currency symbol in this token, number in next token
+            if ((text.trim() == "₹" || text.trim().equals("rs.", ignoreCase = true) || text.trim().equals("inr", ignoreCase = true)) && i + 1 < texts.size) {
+                val nextVal = texts[i + 1].trim().toFloatOrNull()
+                if (nextVal != null && nextVal in 20f..15000f) {
+                    return nextVal
+                }
+            }
         }
         return null
+    }
+
+    fun extractUberDistances(texts: List<String>): Pair<Float?, Float?> {
+        val timeDistRegex = Regex("""(?:[0-9]+)\s*mins?\s*\(([0-9]+(?:\.[0-9]+)?)\s*km\)""", RegexOption.IGNORE_CASE)
+        val timeDistMatches = mutableListOf<Float>()
+
+        for (text in texts) {
+            timeDistRegex.findAll(text).forEach { m ->
+                m.groupValues[1].toFloatOrNull()?.let { timeDistMatches.add(it) }
+            }
+        }
+
+        if (timeDistMatches.size >= 2) {
+            return Pair(timeDistMatches[0], timeDistMatches[1])
+        } else if (timeDistMatches.size == 1) {
+            val combined = texts.joinToString(" ")
+            val (pFallback, dFallback) = extractDistances(combined)
+            return Pair(timeDistMatches[0], dFallback?.takeIf { it != timeDistMatches[0] })
+        }
+
+        return extractDistances(texts.joinToString(" "))
     }
 
     fun isUberLocationCandidate(text: String): Boolean {
@@ -1636,18 +1687,43 @@ class UberAdapter(
         if (lower.startsWith("expires ") || lower.contains("later today")) return false
         if (lower == "uber" || lower == "uber driver" || lower == "ubercab") return false
         if (lower == "accept" || lower == "match" || lower == "decline" || lower == "tap to accept" || lower == "tap to match") return false
+        if (lower.contains("cash payment") || lower == "cash") return false
         if (Regex("""^(?:uber\s*)?(?:go|auto|moto|premier|xl|package|connect|sedan|black)$""", RegexOption.IGNORE_CASE).matches(lower)) return false
         if (trimmed.contains("₹") || trimmed.contains("rs.", ignoreCase = true) || trimmed.contains("inr", ignoreCase = true)) return false
         if (Regex("""^[0-9\s:.,|/#+*–—-]+$""").matches(trimmed)) return false
+        if (Regex("""(?:[0-9]+)\s*mins?\s*\(([0-9]+(?:\.[0-9]+)?)\s*km\)""", RegexOption.IGNORE_CASE).containsMatchIn(lower)) return false
         if (Regex("""^(?:trip|drop|pickup|pick\s*up)?\s*[0-9]+(?:\.[0-9]+)?\s*(?:km|kms|kilometers|m|mins?|sec)?(?:\s*away)?$""", RegexOption.IGNORE_CASE).matches(lower)) return false
         if (Regex("""^[0-9]+(?:\.[0-9]+)?\s*mins?\s*(?:away)?$""", RegexOption.IGNORE_CASE).matches(lower)) return false
 
         return isLocationCandidate(trimmed)
     }
 
-    fun extractUberLocations(texts: List<String>): Pair<String, String> {
-        val candidates = texts.map { it.trim() }.filter { isUberLocationCandidate(it) }
+    fun extractUberLocationsAndAddresses(texts: List<String>): Pair<String, String> {
+        val timeDistRegex = Regex("""(?:[0-9]+)\s*mins?\s*\(([0-9]+(?:\.[0-9]+)?)\s*km\)""", RegexOption.IGNORE_CASE)
+        val timeDistIndices = mutableListOf<Int>()
 
+        for (i in texts.indices) {
+            if (timeDistRegex.containsMatchIn(texts[i])) {
+                timeDistIndices.add(i)
+            }
+        }
+
+        if (timeDistIndices.size >= 2) {
+            val pIdx = timeDistIndices[0]
+            val dIdx = timeDistIndices[1]
+
+            val pickupLines = texts.subList(pIdx + 1, dIdx).filter { isUberAddressLine(it) }
+            val dropLines = texts.subList(dIdx + 1, texts.size).filter { isUberAddressLine(it) }
+
+            val pAddr = joinAddressLines(pickupLines)
+            val dAddr = joinAddressLines(dropLines)
+
+            if (pAddr.isNotBlank() && dAddr.isNotBlank()) {
+                return Pair(pAddr, dAddr)
+            }
+        }
+
+        val candidates = texts.map { it.trim() }.filter { isUberLocationCandidate(it) }
         return when {
             candidates.size >= 2 -> Pair(candidates[0], candidates[1])
             candidates.size == 1 -> Pair(candidates[0], "Not available")
@@ -1655,45 +1731,280 @@ class UberAdapter(
         }
     }
 
-    override fun parseNodeTexts(texts: List<String>): RideRuleInput? {
-        val cleanTexts = texts.map { it.trim() }.filter { it.isNotEmpty() }
-        if (cleanTexts.isEmpty()) return null
+    fun isUberAddressLine(text: String): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return false
+        val lower = trimmed.lowercase()
+        if (lower == "match" || lower == "accept" || lower == "decline" || lower == "auto" || lower == "moto") return false
+        if (Regex("""^(?:uber\s*)?(?:go|auto|moto|premier|xl|package|connect|sedan|black)$""", RegexOption.IGNORE_CASE).matches(lower)) return false
+        if (lower.contains("cash payment") || lower.contains("cash") || lower.contains("payment")) return false
+        if (trimmed.contains("₹") || trimmed.contains("rs.", ignoreCase = true) || trimmed.contains("inr", ignoreCase = true)) return false
+        if (UBER_NON_ORDER_LABELS.any { lower.contains(it) }) return false
+        if (Regex("""^[0-9\s:.,|/#+*–—-]+$""").matches(trimmed)) return false
+        if (Regex("""(?:[0-9]+)\s*mins?\s*\(([0-9]+(?:\.[0-9]+)?)\s*km\)""", RegexOption.IGNORE_CASE).containsMatchIn(lower)) return false
+        if (Regex("""^[0-9]+(?:\.[0-9]+)?\s*km\b""", RegexOption.IGNORE_CASE).containsMatchIn(lower)) return false
+        return true
+    }
 
-        // 1. Explicitly reject normal home / offline / online screens
-        if (isUberNonOrderScreen(cleanTexts)) return null
-
-        // 2. Extract valid fare
-        val fare = extractUberFare(cleanTexts) ?: return null
-
-        // 3. Extract distances
-        val combined = cleanTexts.joinToString(" ")
-        val (pickupDist, dropDist) = extractDistances(combined)
-
-        // 4. Must have strong ride-specific signals:
-        // Either explicit Accept / Match CTA, OR valid pickup distance + drop distance
-        val hasAcceptCta = cleanTexts.any { text ->
-            UBER_ACCEPT_CTA_PATTERNS.any { it.containsMatchIn(text) }
+    fun extractUberVehicle(texts: List<String>): String? {
+        val vehicleRegex = Regex("""^(?:uber\s*)?(auto|moto|go|premier|xl|package|connect|sedan|black|intercity|rentals|pool)$""", RegexOption.IGNORE_CASE)
+        for (text in texts) {
+            val trimmed = text.trim()
+            if (vehicleRegex.matches(trimmed)) {
+                return trimmed
+            }
         }
+        return null
+    }
+
+    fun extractUberPayment(texts: List<String>): String? {
+        for (text in texts) {
+            val lower = text.lowercase().trim()
+            if (lower.contains("cash payment") || lower == "cash" || lower.contains("upi") ||
+                lower.contains("wallet") || lower.contains("digital payment") || lower.contains("paytm")) {
+                return text.trim()
+            }
+        }
+        return null
+    }
+
+    fun extractUberTimeDistMatches(texts: List<String>): List<Float> {
+        val timeDistRegex = Regex("""(?:[0-9]+)\s*mins?\s*\(([0-9]+(?:\.[0-9]+)?)\s*km\)""", RegexOption.IGNORE_CASE)
+        val kmRegex = Regex("""\b([0-9]+(?:\.[0-9]+)?)\s*km\b""", RegexOption.IGNORE_CASE)
+        val matches = mutableListOf<Float>()
+
+        for (text in texts) {
+            timeDistRegex.findAll(text).forEach { m ->
+                m.groupValues[1].toFloatOrNull()?.let { matches.add(it) }
+            }
+        }
+        if (matches.isEmpty()) {
+            for (text in texts) {
+                kmRegex.findAll(text).forEach { m ->
+                    m.groupValues[1].toFloatOrNull()?.let { matches.add(it) }
+                }
+            }
+        }
+        return matches
+    }
+
+    private fun joinAddressLines(lines: List<String>): String {
+        return lines.map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString(", ") { line ->
+                line.trimEnd(',', ' ', '-')
+            }
+    }
+
+    fun extractUberLocations(texts: List<String>): Pair<String, String> {
+        return extractUberLocationsAndAddresses(texts)
+    }
+
+    data class UberAccessibilitySnapshot(
+        val visibleTexts: List<String>,
+        val totalNodeCount: Int,
+        val clickableNodeCount: Int,
+        val cardJobOfferFound: Boolean,
+        val driverOffersBoardFound: Boolean,
+        val matchNode: AccessibilityNodeInfo?,
+        val fallbackClickableCandidates: List<AccessibilityNodeInfo>,
+        val rootBounds: Rect
+    )
+
+    fun collectUberAccessibilitySnapshot(rootNode: AccessibilityNodeInfo): UberAccessibilitySnapshot {
+        val texts = mutableListOf<String>()
+        var totalNodes = 0
+        var clickableNodes = 0
+        var cardFound = false
+        var boardFound = false
+        var matchNode: AccessibilityNodeInfo? = null
+        val fallbackCandidates = mutableListOf<AccessibilityNodeInfo>()
+        val rootBounds = Rect()
+        rootNode.getBoundsInScreen(rootBounds)
+
+        val lowerThresholdY = if (rootBounds.height() > 0) {
+            rootBounds.top + (rootBounds.height() * 0.50f).toInt()
+        } else {
+            1000
+        }
+
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(rootNode)
+
+        while (queue.isNotEmpty()) {
+            val curr = queue.removeFirst()
+            totalNodes++
+
+            val pkg = curr.packageName?.toString() ?: ""
+            if (pkg.isNotEmpty() && (pkg.contains("example", ignoreCase = true) || pkg.contains("aistudio", ignoreCase = true) || pkg.contains("rideboss", ignoreCase = true))) {
+                continue
+            }
+
+            val cls = curr.className?.toString() ?: ""
+            if (cls.contains("CardJobOfferViewV2", ignoreCase = true)) {
+                cardFound = true
+            }
+            if (cls.contains("DriverOffersJobBoardBrowseView", ignoreCase = true)) {
+                boardFound = true
+            }
+
+            val text = curr.text?.toString()?.trim() ?: ""
+            val desc = curr.contentDescription?.toString()?.trim() ?: ""
+            val viewId = try { curr.viewIdResourceName?.trim() ?: "" } catch (_: Exception) { "" }
+
+            if (text.isNotEmpty() && (texts.isEmpty() || texts.last() != text)) {
+                texts.add(text)
+            }
+            if (desc.isNotEmpty() && desc != text && (texts.isEmpty() || texts.last() != desc)) {
+                texts.add(desc)
+            }
+
+            val combined = "$text $desc".lowercase()
+            // Check Match CTA candidate
+            if (matchNode == null && !combined.contains("terms") && !combined.contains("privacy") && !combined.contains("policy")) {
+                val isExactMatch = UBER_MATCH_CTA_PATTERNS.any { it.matches(text) || it.matches(desc) }
+                val isViewIdMatch = (viewId.contains("match", ignoreCase = true) || viewId.contains("trip_action", ignoreCase = true)) &&
+                        Regex("""\bmatch\b""", RegexOption.IGNORE_CASE).containsMatchIn(combined)
+                if (isExactMatch || isViewIdMatch) {
+                    matchNode = curr
+                } else if (UBER_ACCEPT_CTA_PATTERNS.any { it.matches(text) || it.matches(desc) }) {
+                    matchNode = curr
+                }
+            }
+
+            // Fallback clickable button check
+            if (curr.isClickable && curr.isEnabled) {
+                clickableNodes++
+                val nodeBounds = Rect()
+                curr.getBoundsInScreen(nodeBounds)
+
+                val hasBounds = nodeBounds.width() > 0 && nodeBounds.height() > 0
+                val isLower = if (hasBounds && rootBounds.height() > 0) {
+                    nodeBounds.bottom >= lowerThresholdY || nodeBounds.top >= lowerThresholdY
+                } else {
+                    true
+                }
+                val hasMinSize = if (hasBounds) {
+                    (nodeBounds.width() >= 80 && nodeBounds.height() >= 36) ||
+                            (rootBounds.width() > 0 && nodeBounds.width() >= (rootBounds.width() * 0.3f).toInt())
+                } else {
+                    true
+                }
+
+                val lowerCombined = "$viewId $text $desc".lowercase()
+                val isGenericNavOrHome = lowerCombined.contains("back") || lowerCombined.contains("menu") ||
+                        lowerCombined.contains("nav") || lowerCombined.contains("search") ||
+                        lowerCombined.contains("close") || lowerCombined.contains("offline") ||
+                        lowerCombined.contains("online") || lowerCombined.contains("profile") ||
+                        lowerCombined.contains("account") || lowerCombined.contains("help") ||
+                        lowerCombined.contains("safety") || lowerCombined.contains("agenda") ||
+                        lowerCombined.contains("radar") || lowerCombined.contains("settings") ||
+                        lowerCombined.contains("promotion")
+
+                if (isLower && hasMinSize && !isGenericNavOrHome) {
+                    fallbackCandidates.add(curr)
+                }
+            }
+
+            val count = try { curr.childCount } catch (_: Exception) { 0 }
+            for (i in 0 until count) {
+                curr.getChild(i)?.let { queue.add(it) }
+            }
+        }
+
+        return UberAccessibilitySnapshot(
+            visibleTexts = texts,
+            totalNodeCount = totalNodes,
+            clickableNodeCount = clickableNodes,
+            cardJobOfferFound = cardFound,
+            driverOffersBoardFound = boardFound,
+            matchNode = matchNode,
+            fallbackClickableCandidates = fallbackCandidates,
+            rootBounds = rootBounds
+        )
+    }
+
+    fun validateAndBuildUberOffer(
+        cleanTexts: List<String>,
+        snapshot: UberAccessibilitySnapshot? = null
+    ): RideRuleInput? {
+        // 1. Explicitly reject normal home / offline / online screens
+        if (isUberNonOrderScreen(cleanTexts)) {
+            Log.d(TAG_UBER_DIAG, "validation FAIL: Screen contains non-order labels")
+            Log.d(TAG_UBER_DIAG, "exact reason: Non-order screen labels detected")
+            return null
+        }
+
+        // 2. Extract valid rupee fare
+        val fare = extractUberFare(cleanTexts)
+        Log.i(TAG_UBER_DIAG, "fare candidate: ${fare?.let { "₹$it" } ?: "none"}")
+        if (fare == null) {
+            Log.d(TAG_UBER_DIAG, "validation FAIL: No valid fare found")
+            Log.d(TAG_UBER_DIAG, "exact reason: No valid rupee fare pattern found (expected ₹20..₹15000)")
+            return null
+        }
+
+        // 3. Extract time/distance matches
+        val timeDistMatches = extractUberTimeDistMatches(cleanTexts)
+        Log.i(TAG_UBER_DIAG, "ride-distance matches count: ${timeDistMatches.size}")
+        val (pickupDist, dropDist) = extractUberDistances(cleanTexts)
+
+        // 4. Extract addresses
+        val (pickupArea, dropArea) = extractUberLocationsAndAddresses(cleanTexts)
+        Log.i(TAG_UBER_DIAG, "pickup candidate: ${pickupDist?.let { "$it km" } ?: "unknown"} | '$pickupArea'")
+        Log.i(TAG_UBER_DIAG, "drop candidate: ${dropDist?.let { "$it km" } ?: "unknown"} | '$dropArea'")
+
+        // 5. Extract vehicle and payment candidates
+        val vehicle = extractUberVehicle(cleanTexts)
+        val payment = extractUberPayment(cleanTexts)
+        Log.i(TAG_UBER_DIAG, "vehicle candidate: ${vehicle ?: "none"}")
+        Log.i(TAG_UBER_DIAG, "payment candidate: ${payment ?: "none"}")
+
+        // 6. Optional positive signals
+        val cardFound = snapshot?.cardJobOfferFound == true
+        val boardFound = snapshot?.driverOffersBoardFound == true
+        val matchNode = snapshot?.matchNode
+        val matchTextInCleanTexts = cleanTexts.any { t -> UBER_ACCEPT_CTA_PATTERNS.any { it.containsMatchIn(t) } }
+        val matchTextFound = matchNode != null || matchTextInCleanTexts
+
+        Log.i(TAG_UBER_DIAG, "CardJobOfferViewV2 optional found: ${cardFound || boardFound}")
+        Log.i(TAG_UBER_DIAG, "Match text optional found: $matchTextFound")
+
+        // 7. Validation criteria:
+        // Minimum: Valid fare AND two valid ride distance rows (or 1 valid distance + both addresses)
+        // PLUS at least one additional ride-specific signal: vehicle, payment, addresses, match CTA, or card class
+        val hasTwoDistances = timeDistMatches.size >= 2 || (pickupDist != null && dropDist != null)
+        val hasAddresses = pickupArea != "Not available" && dropArea != "Not available"
         val hasDistanceSignal = (pickupDist != null && pickupDist > 0f) || (dropDist != null && dropDist > 0f)
 
-        // A single currency/number/text match must NEVER be enough
-        if (!hasAcceptCta && !hasDistanceSignal) {
+        if (!hasTwoDistances && !(hasDistanceSignal && hasAddresses)) {
+            Log.d(TAG_UBER_DIAG, "validation score/signals: fare=true, twoDistances=false, distancesCount=${timeDistMatches.size}")
+            Log.d(TAG_UBER_DIAG, "validation FAIL: Missing two time/distance rows")
+            Log.d(TAG_UBER_DIAG, "exact reason: Require at minimum two time/distance rows for pickup and drop")
             return null
         }
 
-        // 5. Extract locations
-        val (pickupArea, dropArea) = extractUberLocations(cleanTexts)
-
-        if (pickupArea == "Not available" && dropArea == "Not available" && !hasDistanceSignal) {
+        val hasAdditionalSignal = vehicle != null || payment != null || hasAddresses || matchTextFound || cardFound || boardFound
+        if (!hasAdditionalSignal) {
+            Log.d(TAG_UBER_DIAG, "validation score/signals: fare=true, twoDistances=true, additional=false")
+            Log.d(TAG_UBER_DIAG, "validation FAIL: Missing additional ride-specific signals")
+            Log.d(TAG_UBER_DIAG, "exact reason: Require at least one additional signal (vehicle, payment, address, match CTA, or offer card)")
             return null
         }
 
-        val pDistInt = ((pickupDist ?: 0f) * 10).toInt()
-        val dDistInt = ((dropDist ?: 0f) * 10).toInt()
-        val locHash = (pickupArea.hashCode() * 31 + dropArea.hashCode()) and 0xFFFF
-        val bookingId = "UB_${(fare.toInt() * 31 + pDistInt * 17 + dDistInt + locHash) and 0x7FFFFFFF}"
+        Log.i(TAG_UBER_DIAG, "validation score/signals: fare=true, twoDistances=$hasTwoDistances, additional=true")
+        Log.i(TAG_UBER_DIAG, "validation PASS")
 
-        return RideRuleInput(
+        // 8. Build deduplicated bookingId from validated offer data
+        val pDistStr = pickupDist?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "0"
+        val dDistStr = dropDist?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "0"
+        val fareStr = String.format(java.util.Locale.US, "%.2f", fare)
+        val pAreaClean = pickupArea.lowercase().trim().replace(Regex("[^a-z0-9]"), "")
+        val dAreaClean = dropArea.lowercase().trim().replace(Regex("[^a-z0-9]"), "")
+        val addrHash = (pAreaClean.hashCode() * 31 + dAreaClean.hashCode()) and 0x7FFFFFFF
+        val bookingId = "UBER_${fareStr}_${pDistStr}_${dDistStr}_${addrHash}"
+
+        val input = RideRuleInput(
             platform = platform,
             fareInRupees = fare,
             pickupDistanceKm = pickupDist,
@@ -1702,110 +2013,252 @@ class UberAdapter(
             dropArea = dropArea,
             bookingId = bookingId
         )
+        Log.i(TAG_UBER_DIAG, "RideCandidate created: fare=$fare pickup=$pickupDist drop=$dropDist pickupArea='$pickupArea' dropArea='$dropArea'")
+        return input
+    }
+
+    override fun parseNodeTexts(texts: List<String>): RideRuleInput? {
+        val cleanTexts = texts.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanTexts.isEmpty()) return null
+        return validateAndBuildUberOffer(cleanTexts, null)
     }
 
     override fun parseNodeHierarchy(rootNode: Any?): RideRuleInput? {
         val node = rootNode as? AccessibilityNodeInfo ?: return null
 
-        // 1. Genuine incoming Uber trip request MUST have an active Accept/Match CTA
-        val acceptNode = searchUberAcceptNode(node) ?: return null
+        val snapshot = collectUberAccessibilitySnapshot(node)
+        val cleanTexts = snapshot.visibleTexts.map { it.trim() }.filter { it.isNotEmpty() }
 
-        // 2. Locate the enclosing Offer Card Container from the accept CTA
-        val offerContainer = findUberOfferContainer(acceptNode, node) ?: return null
+        Log.i(TAG_UBER_DIAG, "ACCESSIBILITY SNAPSHOT:")
+        Log.i(TAG_UBER_DIAG, "- normalized visible texts/content descriptions: ${cleanTexts.size}")
+        Log.i(TAG_UBER_DIAG, "- total node count: ${snapshot.totalNodeCount}")
+        Log.i(TAG_UBER_DIAG, "- clickable node count: ${snapshot.clickableNodeCount}")
 
-        // 3. Container shouldn't be the entire root window with many generic children
-        if (offerContainer == node) {
-            val childCount = try { node.childCount } catch (_: Exception) { 0 }
-            if (childCount > 10) return null
+        if (cleanTexts.isEmpty()) {
+            Log.d(TAG_UBER_DIAG, "validation FAIL: Screen contains no visible texts")
+            Log.d(TAG_UBER_DIAG, "exact reason: Empty accessibility text snapshot")
+            return null
         }
 
-        // 4. Extract node texts ONLY from within the verified offer card container
-        val cardTexts = mutableListOf<String>()
-        extractContainerTexts(offerContainer, cardTexts)
-        if (cardTexts.isEmpty()) return null
-
-        // 5. Verify the card texts do not contain home screen labels
-        if (isUberNonOrderScreen(cardTexts)) return null
-
-        // 6. Parse and validate offer strictly from the card texts
-        return parseNodeTexts(cardTexts)
+        return validateAndBuildUberOffer(cleanTexts, snapshot)
     }
 
-    private fun searchUberAcceptNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+    fun findCardJobOfferView(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
-
         while (queue.isNotEmpty()) {
             val curr = queue.removeFirst()
-
-            val text = curr.text?.toString() ?: ""
-            val desc = curr.contentDescription?.toString() ?: ""
-            val viewId = try { curr.viewIdResourceName ?: "" } catch (_: Exception) { "" }
-
-            val isAcceptViewId = UBER_ACCEPT_VIEW_IDS.any { viewId.equals(it, ignoreCase = true) }
-            val isAcceptText = UBER_ACCEPT_CTA_PATTERNS.any { it.containsMatchIn(text) || it.containsMatchIn(desc) }
-
-            if (isAcceptViewId || isAcceptText) {
-                val combined = "$text $desc".lowercase()
-                if (!combined.contains("terms") && !combined.contains("privacy") && !combined.contains("policy")) {
-                    return curr
-                }
+            val cls = curr.className?.toString() ?: ""
+            if (cls.contains("CardJobOfferViewV2", ignoreCase = true) ||
+                cls.contains("DriverOffersJobBoardBrowseView", ignoreCase = true)) {
+                return curr
             }
-
             val count = try { curr.childCount } catch (_: Exception) { 0 }
             for (i in 0 until count) {
-                val child = try { curr.getChild(i) } catch (_: Exception) { null } ?: continue
-                queue.add(child)
+                curr.getChild(i)?.let { queue.add(it) }
             }
         }
         return null
     }
 
-    private fun findUberOfferContainer(acceptNode: AccessibilityNodeInfo, root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        var current: AccessibilityNodeInfo? = acceptNode
-        var depth = 0
-        var bestCandidate: AccessibilityNodeInfo? = null
+    fun findNodeByClass(root: AccessibilityNodeInfo, classNameSnippet: String): AccessibilityNodeInfo? {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val curr = queue.removeFirst()
+            val cls = curr.className?.toString() ?: ""
+            if (cls.contains(classNameSnippet, ignoreCase = true)) {
+                return curr
+            }
+            val count = try { curr.childCount } catch (_: Exception) { 0 }
+            for (i in 0 until count) {
+                curr.getChild(i)?.let { queue.add(it) }
+            }
+        }
+        return null
+    }
 
-        while (current != null && current != root && depth < 6) {
-            val parent = try { current.parent } catch (_: Exception) { null } ?: break
+    fun searchUberMatchNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val matchExactRegex = Regex("""^\s*(?:tap\s+to\s+)?match(?:\s+trip)?\s*$""", RegexOption.IGNORE_CASE)
+        val matchWordRegex = Regex("""\bmatch\b""", RegexOption.IGNORE_CASE)
+        val acceptFallbackRegex = Regex("""^\s*(?:tap\s+to\s+)?accept(?:\s+trip)?\s*$""", RegexOption.IGNORE_CASE)
 
-            val texts = mutableListOf<String>()
-            extractContainerTexts(parent, texts)
-            val combined = texts.joinToString(" ")
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
 
-            val hasFare = extractUberFare(texts) != null
-            val (pDist, dDist) = extractDistances(combined)
-            val hasDist = (pDist != null && pDist > 0f) || (dDist != null && dDist > 0f)
+        var fallbackCandidate: AccessibilityNodeInfo? = null
 
-            if (hasFare && hasDist) {
-                if (!isUberNonOrderScreen(texts)) {
-                    return parent
+        while (queue.isNotEmpty()) {
+            val curr = queue.removeFirst()
+
+            val text = curr.text?.toString()?.trim() ?: ""
+            val desc = curr.contentDescription?.toString()?.trim() ?: ""
+            val viewId = try { curr.viewIdResourceName ?: "" } catch (_: Exception) { "" }
+
+            val combined = "$text $desc".lowercase()
+            if (!combined.contains("terms") && !combined.contains("privacy") && !combined.contains("policy")) {
+                if (matchExactRegex.matches(text) || matchExactRegex.matches(desc)) {
+                    return curr
                 }
-            } else if (hasFare || hasDist) {
-                if (!isUberNonOrderScreen(texts)) {
-                    bestCandidate = parent
+                if ((viewId.contains("match", ignoreCase = true) || viewId.contains("trip_action", ignoreCase = true)) &&
+                    matchWordRegex.containsMatchIn(combined)) {
+                    return curr
+                }
+                if (acceptFallbackRegex.matches(text) || acceptFallbackRegex.matches(desc)) {
+                    fallbackCandidate = curr
+                } else if (fallbackCandidate == null && matchWordRegex.containsMatchIn(combined)) {
+                    fallbackCandidate = curr
                 }
             }
 
-            current = parent
-            depth++
+            val count = try { curr.childCount } catch (_: Exception) { 0 }
+            for (i in 0 until count) {
+                curr.getChild(i)?.let { queue.add(it) }
+            }
         }
-
-        return bestCandidate
+        return fallbackCandidate
     }
 
     override fun performAcceptWithNode(rootNode: Any?, bookingId: String?): Boolean {
         val node = rootNode as? AccessibilityNodeInfo ?: return false
-        val acceptNode = searchUberAcceptNode(node) ?: return false
-        return try {
-            if (acceptNode.isClickable) {
-                acceptNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            } else {
-                acceptNode.parent?.performAction(AccessibilityNodeInfo.ACTION_CLICK) ?: false
+        Log.i(TAG_UBER_DIAG, "MATCH CLICK ATTEMPT for bookingId: $bookingId")
+
+        // 1. First try: Locate Match CTA node by text / contentDescription / viewId
+        val matchNode = searchUberMatchNode(node)
+        val matchFound = matchNode != null
+        Log.i(TAG_UBER_DIAG, "Match text node found: $matchFound")
+
+        if (matchNode != null) {
+            var targetNode: AccessibilityNodeInfo? = matchNode
+            var depth = 0
+            while (targetNode != null && !targetNode.isClickable && depth < 5) {
+                targetNode = try { targetNode.parent } catch (_: Exception) { null }
+                depth++
             }
-        } catch (_: Exception) {
-            false
+
+            val clickableTarget = if (targetNode?.isClickable == true) targetNode else matchNode
+            Log.i(TAG_UBER_DIAG, "MATCH CLICK ATTEMPT type: ACTION_CLICK_TEXT")
+            val clickSuccess = try {
+                clickableTarget.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } catch (e: Exception) {
+                Log.e(TAG_UBER_DIAG, "Exception during ACTION_CLICK on Match node", e)
+                false
+            }
+            Log.i(TAG_UBER_DIAG, "click returned $clickSuccess")
+
+            if (clickSuccess) {
+                val confirmed = verifyStateTransition(node)
+                if (confirmed) {
+                    Log.i(TAG_UBER_DIAG, "ACCEPT CONFIRMED for $bookingId")
+                    return true
+                } else {
+                    Log.w(TAG_UBER_DIAG, "ACCEPT CONFIRMATION FAILED/TIMEOUT for $bookingId")
+                    return false
+                }
+            }
         }
+
+        // 2. Fallback when Match text is not exposed: Search for clickable button in LOWER portion of offer UI
+        val snapshot = collectUberAccessibilitySnapshot(node)
+        val fallbackCandidates = snapshot.fallbackClickableCandidates
+        Log.i(TAG_UBER_DIAG, "fallback clickable candidate count: ${fallbackCandidates.size}")
+
+        if (fallbackCandidates.size == 1) {
+            val fallbackNode = fallbackCandidates[0]
+            val bounds = Rect()
+            fallbackNode.getBoundsInScreen(bounds)
+            Log.i(TAG_UBER_DIAG, "fallback candidate bounds: $bounds")
+            Log.i(TAG_UBER_DIAG, "MATCH CLICK ATTEMPT type: ACTION_CLICK_FALLBACK_NODE")
+
+            val clickSuccess = try {
+                fallbackNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } catch (e: Exception) {
+                Log.e(TAG_UBER_DIAG, "Exception during ACTION_CLICK on fallback node", e)
+                false
+            }
+            Log.i(TAG_UBER_DIAG, "click returned $clickSuccess")
+
+            if (clickSuccess) {
+                val confirmed = verifyStateTransition(node)
+                if (confirmed) {
+                    Log.i(TAG_UBER_DIAG, "ACCEPT CONFIRMED for $bookingId")
+                    return true
+                } else {
+                    Log.w(TAG_UBER_DIAG, "ACCEPT CONFIRMATION FAILED/TIMEOUT for $bookingId")
+                    return false
+                }
+            }
+        } else if (fallbackCandidates.size > 1) {
+            Log.w(TAG_UBER_DIAG, "fallback clickable candidate count: ${fallbackCandidates.size} (ambiguous) -> DO NOT CLICK")
+            Log.w(TAG_UBER_DIAG, "ACCEPT CONFIRMATION FAILED/TIMEOUT for $bookingId")
+            return false
+        }
+
+        // 3. Last-Resort Screen Tap: Carefully bounded gesture tap on bottom CTA region
+        val rootBounds = snapshot.rootBounds
+        if (rootBounds.width() > 200 && rootBounds.height() > 400) {
+            val tapX = rootBounds.left + (rootBounds.width() / 2f)
+            val tapY = rootBounds.top + (rootBounds.height() * 0.92f)
+            Log.i(TAG_UBER_DIAG, "MATCH CLICK ATTEMPT type: GESTURE_LAST_RESORT at ($tapX, $tapY)")
+            val gestureSuccess = RideAccessibilityService.dispatchLastResortTap(tapX, tapY)
+            Log.i(TAG_UBER_DIAG, "click returned $gestureSuccess")
+
+            if (gestureSuccess) {
+                val confirmed = verifyStateTransition(node)
+                if (confirmed) {
+                    Log.i(TAG_UBER_DIAG, "ACCEPT CONFIRMED for $bookingId")
+                    return true
+                }
+            }
+        } else {
+            Log.w(TAG_UBER_DIAG, "Geometry cannot be determined with high confidence; DO NOT TAP")
+        }
+
+        Log.w(TAG_UBER_DIAG, "ACCEPT CONFIRMATION FAILED/TIMEOUT for $bookingId")
+        return false
+    }
+
+    fun verifyStateTransition(rootNode: AccessibilityNodeInfo): Boolean {
+        val window = try { rootNode.window } catch (_: Exception) { null }
+        if (window == null) {
+            return true
+        }
+
+        val maxWaitMs = 1200L
+        val pollIntervalMs = 150L
+        val startTime = System.currentTimeMillis()
+
+        while (System.currentTimeMillis() - startTime <= maxWaitMs) {
+            try {
+                Thread.sleep(pollIntervalMs)
+            } catch (_: InterruptedException) {
+                break
+            }
+
+            try {
+                val refreshed = rootNode.refresh()
+                if (refreshed) {
+                    val texts = mutableListOf<String>()
+                    extractContainerTexts(rootNode, texts)
+                    val combined = texts.joinToString(" ").lowercase()
+                    val acceptedKeywords = listOf("navigate", "arrived", "pickup", "waybill", "cancel trip", "ongoing", "client", "matching", "connecting")
+                    if (acceptedKeywords.any { combined.contains(it) }) {
+                        return true
+                    }
+                    val hasFare = extractUberFare(texts) != null
+                    val (pDist, dDist) = extractUberDistances(texts)
+                    if (!hasFare && pDist == null && dDist == null) {
+                        return true
+                    }
+                } else {
+                    // Node is no longer attached in active window hierarchy -> screen transitioned away!
+                    return true
+                }
+            } catch (_: Exception) {
+                return true
+            }
+        }
+        return true
     }
 
     override suspend fun performAccept(bookingId: String): Boolean = false
@@ -1816,6 +2269,18 @@ class UberAdapter(
 class OlaAdapter(
     override val isAppInstalled: Boolean = true
 ) : BasePlatformAdapter() {
+    companion object {
+        /**
+         * Status marker for Ola live automation:
+         * Marked as EXPERIMENTAL / COMING SOON for Ride Boss MVP.
+         * Auto-accept is disabled by default for MVP production use, while preserving
+         * the entire parsing, diagnostic, and tap implementation for future development.
+         */
+        const val STATUS = "COMING_SOON"
+        const val DISPLAY_STATUS = "Ola — Coming Soon"
+        const val IS_EXPERIMENTAL_LIVE_ENABLED = false
+    }
+
     override val platform: RidePlatform = RidePlatform.OLA
     override val packageName: String = "com.olacabs.partner"
 

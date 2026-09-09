@@ -73,6 +73,39 @@ class RideAccessibilityService : AccessibilityService() {
             "com.rapido.rider",
             "com.rapido"
         )
+
+        fun dispatchLastResortTap(x: Float, y: Float): Boolean {
+            val service = serviceInstanceRef?.get()
+            return service?.performTapGesture(x, y) ?: false
+        }
+    }
+
+    fun performTapGesture(x: Float, y: Float): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) return false
+        val path = android.graphics.Path().apply { moveTo(x, y) }
+        val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 50)
+        val gesture = android.accessibilityservice.GestureDescription.Builder().addStroke(stroke).build()
+        var result = false
+        val latch = java.util.concurrent.CountDownLatch(1)
+        val dispatched = try {
+            dispatchGesture(gesture, object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                    result = true
+                    latch.countDown()
+                }
+                override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
+                    result = false
+                    latch.countDown()
+                }
+            }, null)
+        } catch (_: Exception) {
+            false
+        }
+        if (!dispatched) return false
+        try {
+            latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {}
+        return result
     }
 
     fun isRideBossPackage(pkg: String?): Boolean {
@@ -320,16 +353,32 @@ class RideAccessibilityService : AccessibilityService() {
         val filterConfig = coordinator.preferencesRepository.filterConfig.first()
         val isPlatformEnabled = when (matchingAdapter.platform) {
             RidePlatform.RAPIDO -> filterConfig.rapidoEnabled
-            RidePlatform.UBER -> filterConfig.uberEnabled
-            RidePlatform.OLA -> filterConfig.olaEnabled
+            RidePlatform.UBER -> filterConfig.uberEnabled && com.example.platform.UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
+            RidePlatform.OLA -> filterConfig.olaEnabled && com.example.platform.OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
+        }
+        if (matchingAdapter.platform == RidePlatform.UBER) {
+            Log.i("RideBossUberDiag", "UBER EVENT RECEIVED")
+            Log.i("RideBossUberDiag", "uberEnabled=$isPlatformEnabled (experimentalLiveEnabled=${com.example.platform.UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED})")
+        } else if (matchingAdapter.platform == RidePlatform.OLA) {
+            Log.i("RideBossOlaDiag", "OLA EVENT RECEIVED")
+            Log.i("RideBossOlaDiag", "olaEnabled=$isPlatformEnabled (experimentalLiveEnabled=${com.example.platform.OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED})")
         }
         if (!isPlatformEnabled) {
+            if (matchingAdapter.platform == RidePlatform.UBER) {
+                Log.i("RideBossUberDiag", "Uber live automation is experimental/paused for MVP (Coming Soon); exiting early.")
+            } else if (matchingAdapter.platform == RidePlatform.OLA) {
+                Log.i("RideBossOlaDiag", "Ola live automation is experimental/paused for MVP (Coming Soon); exiting early.")
+            }
             Log.d("RideAccessibilityService", "Platform ${matchingAdapter.platform.displayName} disabled; exiting early.")
             return
         }
 
         // Resolve fresh root node from active windows on background thread (no main-thread IPC block)
-        val platformRootNode = findPlatformRootNodeForPackage(targetPackage) ?: return
+        val platformRootNode = findPlatformRootNodeForPackage(targetPackage)
+        if (matchingAdapter.platform == RidePlatform.UBER) {
+            Log.i("RideBossUberDiag", "root available=${platformRootNode != null}")
+        }
+        if (platformRootNode == null) return
 
         val rootNodePkg = platformRootNode.packageName?.toString()
         if (isRideBossPackage(rootNodePkg)) return

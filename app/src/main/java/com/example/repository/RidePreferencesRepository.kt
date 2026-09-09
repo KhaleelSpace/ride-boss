@@ -35,6 +35,7 @@ class RidePreferencesRepository(private val context: Context) {
         val RAPIDO_ENABLED = booleanPreferencesKey("rapido_enabled")
         val UBER_ENABLED = booleanPreferencesKey("uber_enabled")
         val OLA_ENABLED = booleanPreferencesKey("ola_enabled")
+        val AUTO_ACCEPT_ENABLED = booleanPreferencesKey("auto_accept_enabled")
 
         val SOUND_ALERTS_ENABLED = booleanPreferencesKey("sound_alerts_enabled")
     }
@@ -89,8 +90,9 @@ class RidePreferencesRepository(private val context: Context) {
         val isFastest = prefs[Keys.FASTEST_MODE] ?: false
         val isAutoReject = prefs[Keys.AUTO_REJECT_BAD_ORDERS] ?: false
         val rapido = prefs[Keys.RAPIDO_ENABLED] ?: true
-        val uber = prefs[Keys.UBER_ENABLED] ?: true
-        val ola = prefs[Keys.OLA_ENABLED] ?: true
+        val uber = prefs[Keys.UBER_ENABLED] ?: true // Live automation gated by UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
+        val ola = prefs[Keys.OLA_ENABLED] ?: true // Live automation gated by OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
+        val autoAccept = prefs[Keys.AUTO_ACCEPT_ENABLED] ?: true
 
         RideFilterConfig(
             filterMode = mode,
@@ -106,7 +108,8 @@ class RidePreferencesRepository(private val context: Context) {
             isAutoRejectBadOrdersEnabled = isAutoReject,
             rapidoEnabled = rapido,
             uberEnabled = uber,
-            olaEnabled = ola
+            olaEnabled = ola,
+            autoAcceptEnabled = autoAccept
         )
     }
 
@@ -157,7 +160,12 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.RAPIDO_ENABLED] = config.rapidoEnabled
             prefs[Keys.UBER_ENABLED] = config.uberEnabled
             prefs[Keys.OLA_ENABLED] = config.olaEnabled
+            prefs[Keys.AUTO_ACCEPT_ENABLED] = config.autoAcceptEnabled
         }
+    }
+
+    suspend fun setAutoAcceptEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { it[Keys.AUTO_ACCEPT_ENABLED] = enabled }
     }
 
     suspend fun setSoundAlertsEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
