@@ -350,7 +350,7 @@ class RideAccessibilityService : AccessibilityService() {
         val matchingAdapter = offerDetector.getAdapterForPackage(targetPackage) ?: return
 
         // 0. Early Exit: If platform is disabled in settings, do not parse, capture screenshots, or process
-        val filterConfig = coordinator.preferencesRepository.filterConfig.first()
+        val filterConfig = coordinator.getActiveFilterConfig()
         val isPlatformEnabled = when (matchingAdapter.platform) {
             RidePlatform.RAPIDO -> filterConfig.rapidoEnabled
             RidePlatform.UBER -> filterConfig.uberEnabled && com.example.platform.UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
@@ -402,18 +402,20 @@ class RideAccessibilityService : AccessibilityService() {
                 Log.i("RideAccessibilityService", "Forwarding verified offer to RuleEngine: $detectedOffer")
                 val bookingId = detectedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
 
-                // Capture ONE real order screenshot BEFORE Accept/Reject changes the screen
-                val screenshotPath = RealOrderScreenshotManager.captureScreenshot(
-                    service = this@RideAccessibilityService,
-                    bookingId = bookingId,
-                    platformName = detectedOffer.platform.name
-                )
-
+                // 1. Process offer on the critical path immediately without waiting for screenshot IO
                 coordinator.processOffer(
                     offer = detectedOffer,
-                    rootNode = platformRootNode,
-                    customScreenshotRef = screenshotPath
+                    rootNode = platformRootNode
                 )
+
+                // 2. Offload non-critical screenshot capture asynchronously off the accept critical path
+                serviceScope.launch(Dispatchers.IO) {
+                    RealOrderScreenshotManager.captureScreenshot(
+                        service = this@RideAccessibilityService,
+                        bookingId = bookingId,
+                        platformName = detectedOffer.platform.name
+                    )
+                }
             } else {
                 Log.d("RideAccessibilityService", "Duplicate offer ignored: ${detectedOffer.bookingId}")
             }

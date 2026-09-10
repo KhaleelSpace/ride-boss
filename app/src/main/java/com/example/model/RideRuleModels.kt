@@ -7,6 +7,14 @@ enum class RuleDecision(val displayName: String) {
     IGNORE("Ignore")
 }
 
+enum class AcceptState {
+    ACCEPT_ATTEMPTED,
+    ACCEPT_CONFIRMED,
+    ACCEPT_FAILED,
+    TAKEN_BY_ANOTHER,
+    IGNORED
+}
+
 data class RideRuleInput(
     val platform: RidePlatform,
     val fareInRupees: Float,
@@ -17,7 +25,8 @@ data class RideRuleInput(
     val bookingId: String? = null,
     val detectedTimestamp: Long = System.currentTimeMillis(),
     val baseFareInRupees: Float? = null,
-    val tipFareInRupees: Float? = null
+    val tipFareInRupees: Float? = null,
+    val isBundleOrder: Boolean = false
 )
 
 data class RideRuleResult(

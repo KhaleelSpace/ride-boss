@@ -228,16 +228,27 @@ fun MainScreen(
                     AreasScreen(
                         goToGroups = goToGroups,
                         noGoAreas = noGoAreas,
-                        onCreateGoToGroup = { name, areas, minP, maxP, minD, maxD ->
-                            areasViewModel.createGoToGroup(name, areas, minP, maxP, minD, maxD)
+                        onCreateGoToGroup = { name, areas, maxP, maxD, minF, maxF, oMaxP, oMaxD, oMinF, oMaxF ->
+                            areasViewModel.createGoToGroup(
+                                name = name,
+                                areas = areas,
+                                maxPickup = maxP,
+                                maxDrop = maxD,
+                                minFare = minF,
+                                maxFare = maxF,
+                                overrideMaxPickup = oMaxP,
+                                overrideMaxDrop = oMaxD,
+                                overrideMinFare = oMinF,
+                                overrideMaxFare = oMaxF
+                            )
                         },
                         onUpdateGoToGroup = { group -> areasViewModel.updateGoToGroup(group) },
                         onDeleteGoToGroup = { id -> areasViewModel.deleteGoToGroup(id) },
                         onToggleGoToGroup = { id, enabled -> areasViewModel.toggleGoToGroup(id, enabled) },
-                        onCreateNoGoArea = { name, action -> areasViewModel.createNoGoArea(name, action) },
-                        onUpdateNoGoArea = { area -> areasViewModel.updateNoGoArea(area) },
-                        onDeleteNoGoArea = { id -> areasViewModel.deleteNoGoArea(id) },
-                        onToggleNoGoArea = { id, enabled -> areasViewModel.toggleNoGoArea(id, enabled) }
+                        onCreateNoGoGroup = { name, areas, action -> areasViewModel.createNoGoGroup(name, areas, action) },
+                        onUpdateNoGoGroup = { group -> areasViewModel.updateNoGoGroup(group) },
+                        onDeleteNoGoGroup = { id -> areasViewModel.deleteNoGoGroup(id) },
+                        onToggleNoGoGroup = { id, enabled -> areasViewModel.toggleNoGoGroup(id, enabled) }
                     )
                 }
 

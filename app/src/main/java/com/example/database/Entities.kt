@@ -4,7 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.example.model.AreaAction
 import com.example.model.GoToGroup
-import com.example.model.NoGoArea
+import com.example.model.NoGoGroup
 
 @Entity(tableName = "goto_groups")
 data class GoToGroupEntity(
@@ -12,10 +12,16 @@ data class GoToGroupEntity(
     val name: String,
     val isEnabled: Boolean,
     val areasCsv: String,
-    val minPickupDistanceKm: Float,
-    val maxPickupDistanceKm: Float,
-    val minDropDistanceKm: Float,
-    val maxDropDistanceKm: Float,
+    val minPickupDistanceKm: Float = 0f,
+    val maxPickupDistanceKm: Float?,
+    val minDropDistanceKm: Float = 0f,
+    val maxDropDistanceKm: Float?,
+    val minFareRupees: Float? = null,
+    val maxFareRupees: Float? = null,
+    val overrideMaxPickupDistance: Boolean = false,
+    val overrideMaxDropDistance: Boolean = false,
+    val overrideMinFare: Boolean = false,
+    val overrideMaxFare: Boolean = false,
     val createdAt: Long
 ) {
     fun toDomain(): GoToGroup {
@@ -29,6 +35,12 @@ data class GoToGroupEntity(
             maxPickupDistanceKm = maxPickupDistanceKm,
             minDropDistanceKm = minDropDistanceKm,
             maxDropDistanceKm = maxDropDistanceKm,
+            minFareRupees = minFareRupees,
+            maxFareRupees = maxFareRupees,
+            overrideMaxPickupDistance = overrideMaxPickupDistance,
+            overrideMaxDropDistance = overrideMaxDropDistance,
+            overrideMinFare = overrideMinFare,
+            overrideMaxFare = overrideMaxFare,
             createdAt = createdAt
         )
     }
@@ -44,47 +56,59 @@ data class GoToGroupEntity(
                 maxPickupDistanceKm = group.maxPickupDistanceKm,
                 minDropDistanceKm = group.minDropDistanceKm,
                 maxDropDistanceKm = group.maxDropDistanceKm,
+                minFareRupees = group.minFareRupees,
+                maxFareRupees = group.maxFareRupees,
+                overrideMaxPickupDistance = group.overrideMaxPickupDistance,
+                overrideMaxDropDistance = group.overrideMaxDropDistance,
+                overrideMinFare = group.overrideMinFare,
+                overrideMaxFare = group.overrideMaxFare,
                 createdAt = group.createdAt
             )
         }
     }
 }
 
-@Entity(tableName = "nogo_areas")
-data class NoGoAreaEntity(
+@Entity(tableName = "nogo_groups")
+data class NoGoGroupEntity(
     @PrimaryKey val id: String,
     val name: String,
     val isEnabled: Boolean,
+    val areasCsv: String,
     val actionName: String,
     val createdAt: Long
 ) {
-    fun toDomain(): NoGoArea {
+    fun toDomain(): NoGoGroup {
         val action = try {
             AreaAction.valueOf(actionName)
         } catch (_: Exception) {
             AreaAction.REJECT
         }
-        return NoGoArea(
+        val areaList = if (areasCsv.isBlank()) emptyList() else areasCsv.split(";;;").filter { it.isNotBlank() }
+        return NoGoGroup(
             id = id,
             name = name,
             isEnabled = isEnabled,
+            areas = areaList,
             preferredAction = action,
             createdAt = createdAt
         )
     }
 
     companion object {
-        fun fromDomain(area: NoGoArea): NoGoAreaEntity {
-            return NoGoAreaEntity(
-                id = area.id,
-                name = area.name,
-                isEnabled = area.isEnabled,
-                actionName = area.preferredAction.name,
-                createdAt = area.createdAt
+        fun fromDomain(group: NoGoGroup): NoGoGroupEntity {
+            return NoGoGroupEntity(
+                id = group.id,
+                name = group.name,
+                isEnabled = group.isEnabled,
+                areasCsv = group.areas.joinToString(";;;"),
+                actionName = group.preferredAction.name,
+                createdAt = group.createdAt
             )
         }
     }
 }
+
+typealias NoGoAreaEntity = NoGoGroupEntity
 
 @Entity(tableName = "ride_history")
 data class RideHistoryEntity(

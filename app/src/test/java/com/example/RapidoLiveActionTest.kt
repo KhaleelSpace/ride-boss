@@ -17,6 +17,7 @@ import com.example.model.RideRuleInput
 import com.example.model.RuleDecision
 import com.example.model.UserProfile
 import com.example.platform.DefaultRapidoActionExecutor
+import com.example.platform.RapidoAcceptResult
 import com.example.platform.RapidoActionExecutor
 import com.example.platform.RapidoAdapter
 import com.example.platform.RideOfferDetector
@@ -46,7 +47,8 @@ class MockRapidoActionExecutor(
     var rejectShouldSucceed: Boolean = true,
     var acceptCallCount: Int = 0,
     var rejectCallCount: Int = 0,
-    var lastBookingId: String? = null
+    var lastBookingId: String? = null,
+    var customAcceptResult: RapidoAcceptResult? = null
 ) : RapidoActionExecutor {
     override fun performAccept(rootNode: Any?, bookingId: String?): Boolean {
         acceptCallCount++
@@ -61,6 +63,12 @@ class MockRapidoActionExecutor(
     }
 
     override fun verifyStateTransition(rootNode: Any?): Boolean = true
+
+    override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
+        acceptCallCount++
+        lastBookingId = bookingId
+        return customAcceptResult ?: if (acceptShouldSucceed) RapidoAcceptResult.Confirmed else RapidoAcceptResult.Failed("Action failed")
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -750,6 +758,73 @@ class RapidoLiveActionTest {
         assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
         assertFalse("actionExecuted must be false when click or transition fails", result.actionExecuted)
         org.junit.Assert.assertNull("Popup must NOT be active when action fails", overlayManager.activePopup.value)
+
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("ACCEPT DECISION", history[0].decision)
+    }
+
+    @Test
+    fun testConfirmedAcceptanceShowsAcceptedPopupWithFiveMinuteCountdown() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        mockExecutor.customAcceptResult = RapidoAcceptResult.Confirmed
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 150f,
+            pickupDistanceKm = 0.8f,
+            pickupArea = "Indiranagar",
+            dropDistanceKm = 4.0f,
+            dropArea = "Koramangala",
+            bookingId = "RP_CONFIRMED_POPUP_01"
+        )
+
+        val fakeNode = Any()
+        val result = coordinator.processOffer(offer, rootNode = fakeNode, overrideUser = premiumUser, overrideBossRunning = true)
+
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertEquals(com.example.model.AcceptState.ACCEPT_CONFIRMED, result.acceptState)
+        assertTrue(result.actionExecuted)
+
+        val popup = overlayManager.activePopup.value
+        assertNotNull("Popup MUST be active after ACCEPT_CONFIRMED", popup)
+        assertEquals(offer.bookingId, popup?.bookingId)
+        assertEquals(150f, popup?.fareInRupees)
+        assertEquals(300, popup?.autoDismissSeconds) // 300 seconds = 05:00 minutes
+
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("ACCEPTED", history[0].decision)
+    }
+
+    @Test
+    fun testTakenByAnotherDoesNotShowPopupAndRecordsIgnored() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        mockExecutor.customAcceptResult = RapidoAcceptResult.TakenByAnother("Sorry, order is already accepted by another captain")
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 135f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "BTM Layout",
+            dropDistanceKm = 3.5f,
+            dropArea = "Jayanagar",
+            bookingId = "RP_TAKEN_ANOTHER_01"
+        )
+
+        val fakeNode = Any()
+        val result = coordinator.processOffer(offer, rootNode = fakeNode, overrideUser = premiumUser, overrideBossRunning = true)
+
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertEquals(com.example.model.AcceptState.TAKEN_BY_ANOTHER, result.acceptState)
+        assertFalse("actionExecuted must be false when taken by another", result.actionExecuted)
+        org.junit.Assert.assertNull("Popup must NOT be shown when order is taken by another", overlayManager.activePopup.value)
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)

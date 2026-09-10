@@ -9,6 +9,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 import com.example.database.RideHistoryEntity
+import com.example.model.AcceptState
 import com.example.model.GoToGroup
 import com.example.model.NoGoArea
 import com.example.model.RideFilterConfig
@@ -26,7 +27,11 @@ import com.example.repository.RideHistoryRepository
 import com.example.repository.RidePreferencesRepository
 import com.example.rules.AccessManager
 import com.example.rules.RideRuleEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 data class RideProcessingResult(
     val offer: RideRuleInput,
@@ -35,7 +40,8 @@ data class RideProcessingResult(
     val isAccessAllowed: Boolean,
     val accessDenialReason: String? = null,
     val popupData: RidePopupData? = null,
-    val actionExecuted: Boolean = false
+    val actionExecuted: Boolean = false,
+    val acceptState: AcceptState = AcceptState.IGNORED
 )
 
 /**
@@ -64,6 +70,55 @@ class RideProcessingCoordinator(
     // Sound alert deduplication: prevents replaying chime for repeated accessibility events on same offer
     private val soundedOffersCache = LinkedHashMap<String, Long>()
     private val soundLock = Any()
+
+    // Pre-warmed in-memory caches to keep pre-accept critical path 0ms
+    @Volatile private var cachedFilterConfig: RideFilterConfig = RideFilterConfig()
+    @Volatile private var cachedNoGoAreas: List<NoGoArea> = emptyList()
+    @Volatile private var cachedGoToGroups: List<GoToGroup> = emptyList()
+    @Volatile private var cachedUser: UserProfile? = null
+    @Volatile private var cachedEngineEnabled: Boolean = true
+
+    private val coordinatorScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+
+    init {
+        coordinatorScope.launch {
+            try {
+                preferencesRepository.filterConfig.collect { config ->
+                    cachedFilterConfig = config
+                }
+            } catch (_: Exception) {}
+        }
+        coordinatorScope.launch {
+            try {
+                areaRepository.noGoAreas.collect { areas ->
+                    cachedNoGoAreas = areas
+                }
+            } catch (_: Exception) {}
+        }
+        coordinatorScope.launch {
+            try {
+                areaRepository.goToGroups.collect { groups ->
+                    cachedGoToGroups = groups
+                }
+            } catch (_: Exception) {}
+        }
+        coordinatorScope.launch {
+            try {
+                authRepository.currentUser.collect { user ->
+                    cachedUser = user
+                }
+            } catch (_: Exception) {}
+        }
+        coordinatorScope.launch {
+            try {
+                appConfigRepository?.appConfig?.collect { cfg ->
+                    cachedEngineEnabled = cfg.engineEnabled
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun getActiveFilterConfig(): RideFilterConfig = cachedFilterConfig
 
     companion object {
         const val ACTION_COOLDOWN_MS = 10_000L
@@ -130,6 +185,14 @@ class RideProcessingCoordinator(
         if (bookingId.isNullOrBlank()) return
         synchronized(actionLock) {
             executedActionsCache[bookingId] = now
+        }
+    }
+
+    fun clearActionForBooking(bookingId: String?) {
+        if (bookingId.isNullOrBlank()) return
+        synchronized(actionLock) {
+            executedActionsCache.remove(bookingId)
+            actionAttemptsCache.remove(bookingId)
         }
     }
 
@@ -261,6 +324,9 @@ class RideProcessingCoordinator(
         customScreenshotRef: String? = null,
         overrideAutoAccept: Boolean? = null
     ): RideProcessingResult {
+        val tEvent = offer.detectedTimestamp
+        val tStart = System.currentTimeMillis()
+
         // 0. Ride Boss Running Gate Check (STOP clears any stale popup/pause)
         val isBossRunning = overrideBossRunning ?: (preferencesRepository.isRideBossRunning.first() || RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast)
         if (!isBossRunning) {
@@ -276,7 +342,8 @@ class RideProcessingCoordinator(
                 ruleResult = stoppedResult,
                 historyEntity = null,
                 isAccessAllowed = false,
-                accessDenialReason = "Ride Boss monitoring is paused."
+                accessDenialReason = "Ride Boss monitoring is paused.",
+                acceptState = AcceptState.IGNORED
             )
         }
 
@@ -293,7 +360,8 @@ class RideProcessingCoordinator(
                 ruleResult = pausedResult,
                 historyEntity = null,
                 isAccessAllowed = true,
-                accessDenialReason = "PAUSED"
+                accessDenialReason = "PAUSED",
+                acceptState = AcceptState.IGNORED
             )
         }
 
@@ -317,7 +385,8 @@ class RideProcessingCoordinator(
                 ruleResult = lockedResult,
                 historyEntity = null,
                 isAccessAllowed = false,
-                accessDenialReason = denialReason
+                accessDenialReason = denialReason,
+                acceptState = AcceptState.IGNORED
             )
         }
 
@@ -335,7 +404,8 @@ class RideProcessingCoordinator(
                 ruleResult = disabledResult,
                 historyEntity = null,
                 isAccessAllowed = false,
-                accessDenialReason = "Ride Boss Engine is disabled by Admin."
+                accessDenialReason = "Ride Boss Engine is disabled by Admin.",
+                acceptState = AcceptState.IGNORED
             )
         }
 
@@ -368,7 +438,8 @@ class RideProcessingCoordinator(
                 ruleResult = disabledResult,
                 historyEntity = null,
                 isAccessAllowed = false,
-                accessDenialReason = "Platform ${offer.platform.displayName} is disabled in settings"
+                accessDenialReason = "Platform ${offer.platform.displayName} is disabled in settings",
+                acceptState = AcceptState.IGNORED
             )
         }
 
@@ -379,6 +450,7 @@ class RideProcessingCoordinator(
             noGoAreas = noGoAreas,
             goToGroups = goToGroups
         )
+        val tRule = System.currentTimeMillis()
 
         val isAutoAcceptEnabled = overrideAutoAccept ?: (filterConfig.autoAcceptEnabled && isBossRunning)
         val autoAcceptSource = if (overrideAutoAccept != null) "overrideAutoAccept" else "filterConfig.autoAcceptEnabled(${filterConfig.autoAcceptEnabled}) && isBossRunning($isBossRunning)"
@@ -394,6 +466,7 @@ class RideProcessingCoordinator(
         var clicksDispatched = 0
         var actionStartTime = 0L
         var actionEndTime = 0L
+        var acceptState = if (ruleResult.decision == RuleDecision.ACCEPT) AcceptState.ACCEPT_ATTEMPTED else AcceptState.IGNORED
         val alreadyExecuted = hasRecentlyExecutedAction(offer.bookingId)
 
         if (!alreadyExecuted) {
@@ -407,17 +480,47 @@ class RideProcessingCoordinator(
                         overrideAutoAccept == null
                 if (isAutoAcceptEnabled && !isUberProductionPaused && !isOlaProductionPaused) {
                     val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
-                    actionSuccess = if (adapter != null && rootNode != null) {
-                        adapter.performAcceptWithNode(rootNode, offer.bookingId)
+                    if (adapter is com.example.platform.RapidoAdapter && rootNode != null) {
+                        val rapidoResult = adapter.performAcceptWithResult(rootNode, offer.bookingId)
+                        actionEndTime = System.currentTimeMillis()
+                        when (rapidoResult) {
+                            is com.example.platform.RapidoAcceptResult.Confirmed -> {
+                                acceptState = AcceptState.ACCEPT_CONFIRMED
+                                actionSuccess = true
+                                clicksDispatched = 1
+                            }
+                            is com.example.platform.RapidoAcceptResult.TakenByAnother -> {
+                                acceptState = AcceptState.TAKEN_BY_ANOTHER
+                                actionSuccess = false
+                                clicksDispatched = 1
+                                clearActionForBooking(offer.bookingId)
+                                overlayManager.cleanState()
+                            }
+                            is com.example.platform.RapidoAcceptResult.Failed -> {
+                                acceptState = AcceptState.ACCEPT_FAILED
+                                actionSuccess = false
+                                clicksDispatched = 1
+                                clearActionForBooking(offer.bookingId)
+                                overlayManager.cleanState()
+                            }
+                        }
                     } else {
-                        adapter?.performAccept(offer.bookingId ?: "") ?: false
-                    }
-                    actionEndTime = System.currentTimeMillis()
-                    if (actionSuccess || rootNode == null) {
+                        actionSuccess = if (adapter != null && rootNode != null) {
+                            adapter.performAcceptWithNode(rootNode, offer.bookingId)
+                        } else {
+                            adapter?.performAccept(offer.bookingId ?: "") ?: false
+                        }
+                        actionEndTime = System.currentTimeMillis()
+                        acceptState = if (actionSuccess || rootNode == null) AcceptState.ACCEPT_CONFIRMED else AcceptState.ACCEPT_FAILED
                         clicksDispatched = if (actionSuccess) 1 else 0
+                        if (!actionSuccess && rootNode != null) {
+                            clearActionForBooking(offer.bookingId)
+                            overlayManager.cleanState()
+                        }
                     }
                 } else {
                     actionSuccess = false
+                    acceptState = AcceptState.IGNORED
                     if (offer.platform == RidePlatform.UBER) {
                         if (isUberProductionPaused) {
                             Log.i("RideBossUberDiag", "Uber Auto-Accept is paused for MVP (Experimental / Coming Soon); skipping automatic Match tap.")
@@ -437,6 +540,7 @@ class RideProcessingCoordinator(
                     Log.i("RideBossUberDiag", "RuleDecision IGNORE (${ruleResult.reason})")
                 }
                 actionSuccess = false
+                acceptState = AcceptState.IGNORED
                 actionEndTime = System.currentTimeMillis()
 
                 val stableOrderId = offer.bookingId?.takeIf { it.isNotBlank() }
@@ -444,7 +548,7 @@ class RideProcessingCoordinator(
 
                 overlayManager.showBadRideAlert(
                     orderId = stableOrderId,
-                    title = "Bad Ride Detected - Manual Reject",
+                    title = "Bad Ride Detected - Ignored",
                     reason = ruleResult.reason
                 )
 
@@ -452,8 +556,14 @@ class RideProcessingCoordinator(
                     markActionExecuted(offer.bookingId)
                 }
             }
-            if (offer.bookingId != null && ruleResult.decision == RuleDecision.ACCEPT) {
-                markActionExecuted(offer.bookingId)
+            if (offer.bookingId != null) {
+                if (offer.platform == RidePlatform.RAPIDO) {
+                    if (acceptState == AcceptState.ACCEPT_CONFIRMED) {
+                        markActionExecuted(offer.bookingId)
+                    }
+                } else {
+                    markActionExecuted(offer.bookingId)
+                }
             }
         } else {
             if (offer.platform == RidePlatform.UBER) {
@@ -461,8 +571,19 @@ class RideProcessingCoordinator(
             }
         }
 
-        // 5.5. Sound Alert on Offer Evaluation: Play quick system chime once per offer decision ONLY when accept confirmed
-        if (ruleResult.decision == RuleDecision.ACCEPT && (actionSuccess || rootNode == null)) {
+        // Speed diagnostics logging for Rapido
+        if (offer.platform == RidePlatform.RAPIDO) {
+            val tAction = if (actionEndTime > 0L) actionEndTime else System.currentTimeMillis()
+            Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] eventToStart=${tStart - tEvent}ms, ruleEval=${tRule - tStart}ms, actionEval=${tAction - tRule}ms, totalMs=${tAction - tEvent}ms | STATE=$acceptState")
+        }
+
+        // 5.5. Sound Alert on Offer Evaluation: Play quick system chime once per offer decision ONLY when accept confirmed for Rapido
+        val shouldPlayChime = if (offer.platform == RidePlatform.RAPIDO) {
+            ruleResult.decision == RuleDecision.ACCEPT && acceptState == AcceptState.ACCEPT_CONFIRMED
+        } else {
+            ruleResult.decision == RuleDecision.ACCEPT
+        }
+        if (shouldPlayChime) {
             val soundOfferKey = offer.bookingId?.takeIf { it.isNotBlank() }
                 ?: "${offer.platform.name}|${offer.fareInRupees}|${offer.pickupDistanceKm}|${offer.dropDistanceKm}|${offer.pickupArea}|${offer.dropArea}"
             if (!hasRecentlySoundedOffer(soundOfferKey)) {
@@ -480,13 +601,22 @@ class RideProcessingCoordinator(
 
         // 7. Save to Local Room Database with Truthful Real Action History Status (deduplicated per offer)
         val historyEntity = if (!alreadyExecuted) {
-            markActionExecuted(offer.bookingId)
+            val truthfulDecision = when {
+                acceptState == AcceptState.ACCEPT_CONFIRMED -> "ACCEPTED"
+                ruleResult.decision == RuleDecision.ACCEPT && (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) -> "ACCEPT DECISION"
+                ruleResult.decision == RuleDecision.REJECT -> "IGNORED"
+                else -> null
+            }
             historyHook.recordEvaluatedRide(
                 input = offer,
                 result = ruleResult,
                 customScreenshotRef = customScreenshotRef,
-                actionExecuted = actionSuccess,
-                truthfulDecision = if (ruleResult.decision == RuleDecision.REJECT) "IGNORED" else null,
+                actionExecuted = if (offer.platform == RidePlatform.RAPIDO) {
+                    acceptState == AcceptState.ACCEPT_CONFIRMED
+                } else {
+                    actionSuccess
+                },
+                truthfulDecision = truthfulDecision,
                 latencyMs = latencyMs,
                 clicksCount = clicksDispatched
             )
@@ -494,8 +624,13 @@ class RideProcessingCoordinator(
             null
         }
 
-        // 8. Trigger floating popup for ACCEPTED offer
-        if (!alreadyExecuted && ruleResult.decision == RuleDecision.ACCEPT && (actionSuccess || rootNode == null)) {
+        // 8. Trigger floating popup for ACCEPTED offer strictly after ACCEPT_CONFIRMED for Rapido
+        val shouldShowAcceptedPopup = if (offer.platform == RidePlatform.RAPIDO) {
+            ruleResult.decision == RuleDecision.ACCEPT && acceptState == AcceptState.ACCEPT_CONFIRMED
+        } else {
+            ruleResult.decision == RuleDecision.ACCEPT
+        }
+        if (!alreadyExecuted && shouldShowAcceptedPopup) {
             val preActionSnapshot = offer.copy(
                 pickupArea = sanitizeLocation(offer.pickupArea),
                 dropArea = sanitizeLocation(offer.dropArea)
@@ -509,7 +644,8 @@ class RideProcessingCoordinator(
             historyEntity = historyEntity,
             isAccessAllowed = true,
             popupData = overlayManager.activePopup.value,
-            actionExecuted = actionSuccess
+            actionExecuted = actionSuccess,
+            acceptState = acceptState
         )
     }
 

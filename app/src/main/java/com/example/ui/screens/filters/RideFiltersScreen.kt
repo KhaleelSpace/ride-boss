@@ -457,7 +457,7 @@ fun RideFiltersScreen(
                         value = maxPickupKmText,
                         onValueChange = { maxPickupKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         label = { Text("Maximum Pickup Distance (km)") },
-                        placeholder = { Text("e.g. 0.6, 1.5, 2.5 (Blank = disabled)") },
+                        placeholder = { Text("e.g. 0.8, 1.5 (Blank = disabled)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         colors = OutlinedTextFieldDefaults.colors(

@@ -18,16 +18,25 @@ data class GoToGroup(
     val isEnabled: Boolean = true,
     val areas: List<String> = emptyList(),
     val minPickupDistanceKm: Float = 0f,
-    val maxPickupDistanceKm: Float = 10f,
+    val maxPickupDistanceKm: Float? = null,
     val minDropDistanceKm: Float = 0f,
-    val maxDropDistanceKm: Float = 35f,
+    val maxDropDistanceKm: Float? = null,
+    val minFareRupees: Float? = null,
+    val maxFareRupees: Float? = null,
+    val overrideMaxPickupDistance: Boolean = false,
+    val overrideMaxDropDistance: Boolean = false,
+    val overrideMinFare: Boolean = false,
+    val overrideMaxFare: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )
 
-data class NoGoArea(
+data class NoGoGroup(
     val id: String,
     val name: String,
     val isEnabled: Boolean = true,
+    val areas: List<String> = if (name.isNotBlank()) listOf(name) else emptyList(),
     val preferredAction: AreaAction = AreaAction.REJECT,
     val createdAt: Long = System.currentTimeMillis()
 )
+
+typealias NoGoArea = NoGoGroup

@@ -25,17 +25,25 @@ interface PlatformAdapter {
     suspend fun performSkip(bookingId: String): Boolean
 }
 
+sealed class RapidoAcceptResult {
+    object Confirmed : RapidoAcceptResult()
+    data class TakenByAnother(val message: String) : RapidoAcceptResult()
+    data class Failed(val reason: String) : RapidoAcceptResult()
+}
+
 interface RapidoActionExecutor {
     fun performAccept(rootNode: Any?, bookingId: String? = null): Boolean
     fun performReject(rootNode: Any?, bookingId: String? = null): Boolean
     fun verifyStateTransition(rootNode: Any?): Boolean
+    fun performAcceptAndVerify(rootNode: Any?, bookingId: String? = null): RapidoAcceptResult {
+        return if (performAccept(rootNode, bookingId)) RapidoAcceptResult.Confirmed else RapidoAcceptResult.Failed("Action failed")
+    }
 }
 
 class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
     companion object {
-        // Stable view IDs for Rapido Accept
-        private const val DIAG_TAG = "RideBossRejectDiag"
+        private const val DIAG_TAG = "RideBossRapidoSpeed"
         private val ACCEPT_VIEW_IDS = listOf(
             "com.rapido.rider:id/btn_accept",
             "com.rapido.rider:id/accept_button",
@@ -71,17 +79,76 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             "com.rapido.rider:id/tv_decline"
         )
 
+        // Explicit failure markers: order taken by another captain
+        private val TAKEN_BY_ANOTHER_KEYWORDS = listOf(
+            "already accepted by another captain",
+            "order is already accepted",
+            "already accepted",
+            "order accepted by another",
+            "accepted by another",
+            "taken by another",
+            "order is no longer available",
+            "order missed"
+        )
+
         // Accepted / active trip state markers for post-click verification
         private val ACCEPTED_STATE_KEYWORDS = listOf(
-            "navigate", "arrived at pickup", "pickup otp", "start ride",
+            "thanks for accepting", "checking order status", "go to pickup", "go to pickup zone",
+            "pickup zone", "arrived", "customer details",
+            "navigate to pickup", "reach pickup", "arrived at pickup", "pickup otp", "start ride",
             "order accepted", "trip details", "cancel ride", "call customer",
-            "reach pickup", "ongoing ride"
+            "ongoing ride", "navigate"
         )
+
+        fun isRapidoBundleOrder(rootNode: AccessibilityNodeInfo?, cardTexts: List<String> = emptyList()): Boolean {
+            val combined = cardTexts.joinToString(" ").lowercase()
+            if (combined.contains("bundle order") || combined.contains("bundled order")) {
+                return true
+            }
+            val hasOrder1 = cardTexts.any { it.contains("order 1", ignoreCase = true) || it.matches(Regex("""(?i)\border\s*1\b""")) }
+            val hasOrder2 = cardTexts.any { it.contains("order 2", ignoreCase = true) || it.matches(Regex("""(?i)\border\s*2\b""")) }
+            if (hasOrder1 && hasOrder2) {
+                return true
+            }
+            if (rootNode != null) {
+                val windowTexts = mutableListOf<String>()
+                extractNodeTextsBounded(rootNode, windowTexts, maxDepth = 4)
+                val combinedWindow = windowTexts.joinToString(" ").lowercase()
+                if (combinedWindow.contains("bundle order") || combinedWindow.contains("bundled order")) {
+                    return true
+                }
+                val winOrder1 = windowTexts.any { it.contains("order 1", ignoreCase = true) || it.matches(Regex("""(?i)\border\s*1\b""")) }
+                val winOrder2 = windowTexts.any { it.contains("order 2", ignoreCase = true) || it.matches(Regex("""(?i)\border\s*2\b""")) }
+                if (winOrder1 && winOrder2) {
+                    return true
+                }
+            }
+            return false
+        }
+
+        private fun extractNodeTextsBounded(node: AccessibilityNodeInfo?, output: MutableList<String>, maxDepth: Int, currentDepth: Int = 0) {
+            if (node == null || currentDepth > maxDepth) return
+            val text = node.text?.toString()?.trim()
+            if (!text.isNullOrEmpty()) output.add(text)
+            val desc = node.contentDescription?.toString()?.trim()
+            if (!desc.isNullOrEmpty() && desc != text) output.add(desc)
+            val count = try { node.childCount } catch (_: Exception) { 0 }
+            for (i in 0 until count) {
+                val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
+                extractNodeTextsBounded(child, output, maxDepth, currentDepth + 1)
+            }
+        }
     }
 
-    override fun performAccept(rootNode: Any?, bookingId: String?): Boolean {
-        val node = rootNode as? AccessibilityNodeInfo ?: return false
-        val targetNode = findAcceptNode(node) ?: return false
+    override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
+        val node = rootNode as? AccessibilityNodeInfo ?: return RapidoAcceptResult.Failed("Root node is null or invalid")
+
+        if (isRapidoBundleOrder(node)) {
+            Log.w(DIAG_TAG, "[ACCEPT BLOCKED] Rapido Bundle Order detected. Auto-Accept disabled.")
+            return RapidoAcceptResult.Failed("Bundle Order — Auto-Accept disabled")
+        }
+
+        val targetNode = findAcceptNode(node) ?: return RapidoAcceptResult.Failed("Accept button not found")
         val clickableNode = findClickableTarget(targetNode) ?: targetNode
 
         var clickDispatched = try {
@@ -98,10 +165,54 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
         }
 
-        if (!clickDispatched) return false
+        if (!clickDispatched) {
+            return RapidoAcceptResult.Failed("Failed to dispatch click action")
+        }
 
-        // Post-click verification
-        return verifyStateTransition(rootNode)
+        // State Machine: ACCEPT_ATTEMPTED -> Confirm via positive evidence or detect explicit failure
+        val maxWaitMs = 1500L
+        val pollIntervalMs = 100L
+        val startTime = System.currentTimeMillis()
+
+        while (System.currentTimeMillis() - startTime <= maxWaitMs) {
+            try {
+                Thread.sleep(pollIntervalMs)
+            } catch (_: InterruptedException) {
+                break
+            }
+
+            try {
+                val activeRoot = try { (node.window?.root ?: node) } catch (_: Exception) { node }
+                val refreshed = try { activeRoot.refresh() } catch (_: Exception) { false }
+                val searchNode = if (refreshed) activeRoot else (try { node.refresh(); node } catch (_: Exception) { node })
+
+                val texts = mutableListOf<String>()
+                extractNodeTexts(searchNode, texts)
+                val combined = texts.joinToString(" ").lowercase()
+
+                // 1. Explicit failure evidence: Order taken by another captain
+                if (TAKEN_BY_ANOTHER_KEYWORDS.any { combined.contains(it) }) {
+                    Log.i(DIAG_TAG, "[ACCEPT RESULT] Order taken by another captain: $combined")
+                    return RapidoAcceptResult.TakenByAnother("Sorry, order is already accepted by another captain")
+                }
+
+                // 2. Positive confirmation evidence: Active ride / Captain navigation
+                if (ACCEPTED_STATE_KEYWORDS.any { combined.contains(it) }) {
+                    Log.i(DIAG_TAG, "[ACCEPT RESULT] Confirmed active ride: $combined")
+                    return RapidoAcceptResult.Confirmed
+                }
+            } catch (_: Exception) {
+                // Continue polling within maxWaitMs
+            }
+        }
+
+        // Bounded wait elapsed without positive evidence: Fail safe!
+        Log.w(DIAG_TAG, "[ACCEPT RESULT] Bounded wait elapsed without positive confirmation. Failing safe.")
+        return RapidoAcceptResult.Failed("No positive active ride evidence found")
+    }
+
+    override fun performAccept(rootNode: Any?, bookingId: String?): Boolean {
+        return performAcceptAndVerify(rootNode, bookingId) is RapidoAcceptResult.Confirmed
     }
 
     override fun performReject(rootNode: Any?, bookingId: String?): Boolean {
@@ -123,9 +234,9 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     override fun verifyStateTransition(rootNode: Any?): Boolean {
-        val node = rootNode as? AccessibilityNodeInfo ?: return true
+        val node = rootNode as? AccessibilityNodeInfo ?: return false
         val maxWaitMs = 1500L
-        val pollIntervalMs = 150L
+        val pollIntervalMs = 100L
         val startTime = System.currentTimeMillis()
 
         while (System.currentTimeMillis() - startTime <= maxWaitMs) {
@@ -136,33 +247,25 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
 
             try {
-                val refreshed = node.refresh()
-                if (refreshed) {
-                    val texts = mutableListOf<String>()
-                    extractNodeTexts(node, texts)
-                    val combined = texts.joinToString(" ").lowercase()
-                    if (ACCEPTED_STATE_KEYWORDS.any { combined.contains(it) }) {
-                        return true
-                    }
-                    val acceptStillPresent = findAcceptNode(node) != null
-                    if (!acceptStillPresent) {
-                        return true
-                    }
-                } else {
-                    // Node is no longer attached/refreshed in the active window hierarchy -> screen transitioned away!
+                val activeRoot = try { (node.window?.root ?: node) } catch (_: Exception) { node }
+                val refreshed = try { activeRoot.refresh() } catch (_: Exception) { false }
+                val searchNode = if (refreshed) activeRoot else (try { node.refresh(); node } catch (_: Exception) { node })
+
+                val texts = mutableListOf<String>()
+                extractNodeTexts(searchNode, texts)
+                val combined = texts.joinToString(" ").lowercase()
+
+                if (TAKEN_BY_ANOTHER_KEYWORDS.any { combined.contains(it) }) {
+                    return false
+                }
+
+                if (ACCEPTED_STATE_KEYWORDS.any { combined.contains(it) }) {
                     return true
                 }
-            } catch (_: Exception) {
-                return true
-            }
+            } catch (_: Exception) {}
         }
 
-        return try {
-            node.refresh()
-            findAcceptNode(node) == null
-        } catch (_: Exception) {
-            true
-        }
+        return false
     }
 
     fun findAcceptNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -865,6 +968,10 @@ class RapidoAdapter(
         return actionExecutor.performAccept(rootNode, bookingId)
     }
 
+    fun performAcceptWithResult(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
+        return actionExecutor.performAcceptAndVerify(rootNode, bookingId)
+    }
+
     override fun performRejectWithNode(rootNode: Any?, bookingId: String?): Boolean {
         return actionExecutor.performReject(rootNode, bookingId)
     }
@@ -945,6 +1052,7 @@ class RapidoAdapter(
         val pDistInt = ((pickupDist ?: 0f) * 10).toInt()
         val dDistInt = ((dropDist ?: 0f) * 10).toInt()
         val bookingId = "RP_${(fare.toInt() * 31 + pDistInt * 17 + dDistInt) and 0x7FFFFFFF}"
+        val isBundle = DefaultRapidoActionExecutor.isRapidoBundleOrder(null, cleanTexts)
 
         return RideRuleInput(
             platform = platform,
@@ -955,7 +1063,8 @@ class RapidoAdapter(
             dropArea = dropArea,
             bookingId = bookingId,
             baseFareInRupees = fareDetails.baseFare,
-            tipFareInRupees = fareDetails.tipFare
+            tipFareInRupees = fareDetails.tipFare,
+            isBundleOrder = isBundle
         )
     }
 
@@ -977,22 +1086,27 @@ class RapidoAdapter(
 
         // 4. Validate and parse offer strictly from the card texts
         val initialOffer = parseNodeTexts(cardTexts) ?: return null
+        val isBundle = initialOffer.isBundleOrder ||
+                DefaultRapidoActionExecutor.isRapidoBundleOrder(orderCardContainer, cardTexts) ||
+                DefaultRapidoActionExecutor.isRapidoBundleOrder(node, emptyList())
+        val offerWithBundle = if (isBundle) initialOffer.copy(isBundleOrder = true) else initialOffer
 
         // 5. If drop distance is missing for Next Order, inspect small bounded parent/sibling context
-        if (initialOffer.dropDistanceKm == null && initialOffer.pickupDistanceKm != null) {
-            val secondDist = findBoundedSecondDistance(orderCardContainer, node, initialOffer.pickupDistanceKm, initialOffer.fareInRupees)
+        if (offerWithBundle.dropDistanceKm == null && offerWithBundle.pickupDistanceKm != null) {
+            val secondDist = findBoundedSecondDistance(orderCardContainer, node, offerWithBundle.pickupDistanceKm, offerWithBundle.fareInRupees)
             if (secondDist != null) {
-                val pDistInt = (initialOffer.pickupDistanceKm * 10).toInt()
+                val pDistInt = (offerWithBundle.pickupDistanceKm * 10).toInt()
                 val dDistInt = (secondDist * 10).toInt()
-                val updatedBookingId = "RP_${(initialOffer.fareInRupees.toInt() * 31 + pDistInt * 17 + dDistInt) and 0x7FFFFFFF}"
-                return initialOffer.copy(
+                val updatedBookingId = "RP_${(offerWithBundle.fareInRupees.toInt() * 31 + pDistInt * 17 + dDistInt) and 0x7FFFFFFF}"
+                return offerWithBundle.copy(
                     dropDistanceKm = secondDist,
-                    bookingId = updatedBookingId
+                    bookingId = updatedBookingId,
+                    isBundleOrder = isBundle
                 )
             }
         }
 
-        return initialOffer
+        return offerWithBundle
     }
 
     private fun findBoundedSecondDistance(

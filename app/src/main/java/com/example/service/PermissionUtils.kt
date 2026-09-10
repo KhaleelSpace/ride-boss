@@ -119,13 +119,15 @@ object PermissionUtils {
      * Checks if Notification permission is enabled.
      */
     fun isNotificationPermissionGranted(context: Context): Boolean {
+        val areEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
+            val hasPermission = ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED || NotificationManagerCompat.from(context).areNotificationsEnabled()
+            ) == PackageManager.PERMISSION_GRANTED
+            hasPermission || areEnabled
         } else {
-            NotificationManagerCompat.from(context).areNotificationsEnabled()
+            areEnabled
         }
     }
 
