@@ -38,7 +38,7 @@ class HistoryViewModel(
     ) { list, chip ->
         when (chip) {
             HistoryFilterChip.ALL -> list
-            HistoryFilterChip.ACCEPTED -> list.filter { it.decision.startsWith("ACCEPT", ignoreCase = true) }
+            HistoryFilterChip.ACCEPTED -> list.filter { it.decision.startsWith("ACCEPT", ignoreCase = true) || it.decision.contains("SUCCESS", ignoreCase = true) }
             HistoryFilterChip.IGNORED -> list.filter {
                 val d = it.decision.trim()
                 d.startsWith("IGNORE", ignoreCase = true) ||

@@ -176,7 +176,8 @@ class RideHistoryHook(
         val now = Date(input.detectedTimestamp)
         val dateStr = dateFormat.format(now)
         val timeStr = timeFormat.format(now)
-        val historyId = "RH_${UUID.randomUUID().toString().take(12)}"
+        val historyId = input.bookingId?.takeIf { it.isNotBlank() }?.let { "RH_$it" }
+            ?: "RH_${input.platform.name}_${input.fareInRupees.toInt()}_${((input.pickupDistanceKm ?: 0f) * 10).toInt()}_${((input.dropDistanceKm ?: 0f) * 10).toInt()}"
 
         val screenshotRef = customScreenshotRef ?: if (screenshotHook.isScreenshotCaptureEnabled) {
             screenshotHook.captureSnapshotReference(
@@ -187,7 +188,7 @@ class RideHistoryHook(
 
         val decisionLabel = when {
             truthfulDecision != null -> if (truthfulDecision == "REJECT FAILED" || truthfulDecision == "REJECT DECISION" || truthfulDecision == "FILTERED") "IGNORED" else truthfulDecision
-            result.decision == com.example.model.RuleDecision.ACCEPT -> if (actionExecuted) "ACCEPTED" else "ACCEPT DECISION"
+            result.decision == com.example.model.RuleDecision.ACCEPT -> if (actionExecuted) "SUCCESS-ACCEPTED" else "ACCEPT DECISION"
             result.decision == com.example.model.RuleDecision.REJECT -> "IGNORED"
             result.decision == com.example.model.RuleDecision.SKIP -> if (actionExecuted) "SKIPPED" else "SKIP DECISION"
             result.decision == com.example.model.RuleDecision.IGNORE -> "IGNORED"

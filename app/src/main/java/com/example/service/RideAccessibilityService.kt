@@ -78,6 +78,11 @@ class RideAccessibilityService : AccessibilityService() {
             val service = serviceInstanceRef?.get()
             return service?.performTapGesture(x, y) ?: false
         }
+
+        fun getActivePlatformRootNode(targetPackage: String): AccessibilityNodeInfo? {
+            val service = serviceInstanceRef?.get() ?: return null
+            return service.findPlatformRootNodeForPackage(targetPackage)
+        }
     }
 
     fun performTapGesture(x: Float, y: Float): Boolean {

@@ -82,13 +82,17 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         // Explicit failure markers: order taken by another captain
         private val TAKEN_BY_ANOTHER_KEYWORDS = listOf(
             "already accepted by another captain",
+            "order is already accepted by another captain",
             "order is already accepted",
+            "already accepted by another",
             "already accepted",
             "order accepted by another",
             "accepted by another",
             "taken by another",
             "order is no longer available",
-            "order missed"
+            "order missed",
+            "captain assigned",
+            "another captain"
         )
 
         // Accepted / active trip state markers for post-click verification
@@ -97,7 +101,8 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             "pickup zone", "arrived", "customer details",
             "navigate to pickup", "reach pickup", "arrived at pickup", "pickup otp", "start ride",
             "order accepted", "trip details", "cancel ride", "call customer",
-            "ongoing ride", "navigate"
+            "ongoing ride", "navigate", "customer", "trip", "pickup location",
+            "message customer", "send message"
         )
 
         fun isRapidoBundleOrder(rootNode: AccessibilityNodeInfo?, cardTexts: List<String> = emptyList()): Boolean {
@@ -140,6 +145,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         }
     }
 
+    var activeNodeSupplier: (() -> AccessibilityNodeInfo?)? = {
+        RideAccessibilityService.getActivePlatformRootNode("com.rapido.rider")
+    }
+
     override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
         val node = rootNode as? AccessibilityNodeInfo ?: return RapidoAcceptResult.Failed("Root node is null or invalid")
 
@@ -170,7 +179,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         }
 
         // State Machine: ACCEPT_ATTEMPTED -> Confirm via positive evidence or detect explicit failure
-        val maxWaitMs = 1500L
+        val maxWaitMs = 3500L
         val pollIntervalMs = 100L
         val startTime = System.currentTimeMillis()
 
@@ -182,9 +191,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
 
             try {
-                val activeRoot = try { (node.window?.root ?: node) } catch (_: Exception) { node }
+                val liveRoot = activeNodeSupplier?.invoke()
+                val activeRoot = liveRoot ?: try { (node.window?.root ?: node) } catch (_: Exception) { node }
                 val refreshed = try { activeRoot.refresh() } catch (_: Exception) { false }
-                val searchNode = if (refreshed) activeRoot else (try { node.refresh(); node } catch (_: Exception) { node })
+                val searchNode = if (refreshed) activeRoot else (liveRoot ?: activeRoot)
 
                 val texts = mutableListOf<String>()
                 extractNodeTexts(searchNode, texts)

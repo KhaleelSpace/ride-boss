@@ -25,7 +25,7 @@ class RideRuleEngine {
         if (input.isBundleOrder) {
             return RideRuleResult(
                 decision = RuleDecision.IGNORE,
-                reason = "Bundle Order — Auto-Accept disabled",
+                reason = "Bundle Order",
                 appliedRule = "RAPIDO_BUNDLE_IGNORED",
                 processingTimeMs = System.currentTimeMillis() - startTime
             )

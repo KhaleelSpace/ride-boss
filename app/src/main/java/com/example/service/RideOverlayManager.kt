@@ -592,8 +592,20 @@ class RideOverlayManager(
     private val badRideLock = Any()
     private val badRideDebounceMs = 8_000L
 
+    var lastBadRideAlert: Pair<String, String>? = null
+        private set
+    var badRideAlertCount: Int = 0
+        private set
+
+    fun clearBadRideAlertsForTesting() {
+        synchronized(badRideLock) {
+            badRideAlertCache.clear()
+            lastBadRideAlert = null
+            badRideAlertCount = 0
+        }
+    }
+
     fun showBadRideAlert(orderId: String? = null, title: String, reason: String) {
-        val ctx = appContext ?: return
         val stableKey = orderId?.takeIf { it.isNotBlank() } ?: "$title|$reason"
         val now = System.currentTimeMillis()
 
@@ -611,10 +623,13 @@ class RideOverlayManager(
                 return
             }
             badRideAlertCache[stableKey] = now
+            lastBadRideAlert = Pair(title, reason)
+            badRideAlertCount++
         }
 
         Log.i("RideOverlayManager", "[BAD RIDE ALERT] Displaying silent top alert for key=$stableKey: $title - $reason")
 
+        val ctx = appContext ?: return
         // Bad ride alert is completely silent: NO toast, NO chime, NO sound, NO vibration.
         // DO NOT show duplicate lower grey alert/toast. Only ONE top alert banner.
         scope.launch(Dispatchers.Main) {

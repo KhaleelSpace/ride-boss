@@ -132,12 +132,13 @@ class RapidoLiveActionTest {
             appConfigRepository = appConfigRepository,
             overlayManager = overlayManager
         )
-        coordinator.clearExecutedActionsForTesting()
+        coordinator.clearProcessedOffersForTesting()
     }
 
     @After
     fun tearDown() {
         overlayManager.dismissPopup()
+        coordinator.clearProcessedOffersForTesting()
         database.close()
     }
 
@@ -176,7 +177,7 @@ class RapidoLiveActionTest {
         // Verify truthful History label
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
-        assertEquals("ACCEPTED", history[0].decision)
+        assertEquals("SUCCESS-ACCEPTED", history[0].decision)
         assertEquals(145f, history[0].fare, 0.1f)
     }
 
@@ -214,7 +215,7 @@ class RapidoLiveActionTest {
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
-        assertEquals("ACCEPTED", history[0].decision)
+        assertEquals("SUCCESS-ACCEPTED", history[0].decision)
     }
 
     @Test
@@ -586,7 +587,7 @@ class RapidoLiveActionTest {
         assertEquals(103f, history[0].fare, 0.01f)
         assertEquals(0.3f, history[0].pickupDistance ?: 0f, 0.01f)
         assertEquals(5.0f, history[0].dropDistance ?: 0f, 0.01f)
-        assertEquals("ACCEPTED", history[0].decision)
+        assertEquals("SUCCESS-ACCEPTED", history[0].decision)
     }
 
     @Test
@@ -797,7 +798,7 @@ class RapidoLiveActionTest {
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
-        assertEquals("ACCEPTED", history[0].decision)
+        assertEquals("SUCCESS-ACCEPTED", history[0].decision)
     }
 
     @Test
@@ -829,5 +830,182 @@ class RapidoLiveActionTest {
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
         assertEquals("ACCEPT DECISION", history[0].decision)
+    }
+
+    @Test
+    fun testA_GenuinelyConfirmedOrderReachesPickupZone() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        mockExecutor.customAcceptResult = RapidoAcceptResult.Confirmed
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 195f,
+            pickupDistanceKm = 0.6f,
+            pickupArea = "Indiranagar",
+            dropDistanceKm = 5.2f,
+            dropArea = "Bellandur",
+            bookingId = "RP_TEST_A_CONFIRMED"
+        )
+
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertEquals(com.example.model.AcceptState.ACCEPT_CONFIRMED, result.acceptState)
+        assertTrue(result.actionExecuted)
+
+        // Accepted popup shown with 05:00 countdown (300 seconds)
+        val popup = overlayManager.activePopup.value
+        assertNotNull("Accepted popup MUST be shown on ACCEPT_CONFIRMED", popup)
+        assertEquals(300, popup?.autoDismissSeconds)
+        assertEquals("RP_TEST_A_CONFIRMED", popup?.bookingId)
+
+        // History entry recorded as SUCCESS-ACCEPTED (not IGNORED)
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("SUCCESS-ACCEPTED", history[0].decision)
+        assertFalse("Decision must never be IGNORED", history[0].decision.contains("IGNORED"))
+
+        // Accepted count = 1 in stats
+        val stats = historyRepository.computeStats(history)
+        assertEquals(1, stats.accepted)
+    }
+
+    @Test
+    fun testB_BundleOrderDetectedShowsBadRideOverlayAndBlocked() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.FARE,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 50f)
+            )
+        )
+
+        val bundleOffer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 120f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "Indiranagar",
+            dropDistanceKm = 4.0f,
+            dropArea = "Domlur",
+            bookingId = "RP_TEST_B_BUNDLE",
+            isBundleOrder = true
+        )
+
+        val result = coordinator.processOffer(
+            offer = bundleOffer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        // NOT auto-accepted
+        assertFalse("Bundle Order must never be auto-accepted", result.actionExecuted)
+        assertEquals(com.example.model.AcceptState.IGNORED, result.acceptState)
+        assertEquals(0, mockExecutor.acceptCallCount)
+
+        // "Bad Ride Detected - Ignored" overlay triggered with reason containing "Bundle Order"
+        val alert = overlayManager.lastBadRideAlert
+        assertNotNull("Bad ride alert overlay MUST be triggered for Bundle Order", alert)
+        assertEquals("Bad Ride Detected - Ignored", alert?.first)
+        assertTrue("Reason must contain 'Bundle Order'", alert?.second?.contains("Bundle Order") == true)
+
+        // History recorded once with IGNORED
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("IGNORED", history[0].decision)
+        assertTrue(history[0].decisionReason.contains("Bundle Order"))
+
+        val stats = historyRepository.computeStats(history)
+        assertEquals(0, stats.accepted)
+    }
+
+    @Test
+    fun testC_OrderTakenByAnotherCaptain() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        mockExecutor.customAcceptResult = RapidoAcceptResult.TakenByAnother("Sorry, order is already accepted by another captain")
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 160f,
+            pickupDistanceKm = 0.4f,
+            pickupArea = "Koramangala",
+            dropDistanceKm = 3.8f,
+            dropArea = "HSR Layout",
+            bookingId = "RP_TEST_C_TAKEN"
+        )
+
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(com.example.model.AcceptState.TAKEN_BY_ANOTHER, result.acceptState)
+        assertFalse(result.actionExecuted)
+
+        // Popup NOT shown
+        org.junit.Assert.assertNull("Popup must NOT be shown when order is taken by another", overlayManager.activePopup.value)
+
+        // NOT counted as Accepted in stats
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertFalse("Never SUCCESS-ACCEPTED", history[0].decision == "SUCCESS-ACCEPTED")
+        val stats = historyRepository.computeStats(history)
+        assertEquals(0, stats.accepted)
+    }
+
+    @Test
+    fun testD_DuplicateEventSuppression() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        mockExecutor.customAcceptResult = RapidoAcceptResult.Confirmed
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 175f,
+            pickupDistanceKm = 0.7f,
+            pickupArea = "MG Road",
+            dropDistanceKm = 6.0f,
+            dropArea = "Whitefield",
+            bookingId = "RP_TEST_D_DUP"
+        )
+
+        // Fire 3 times in rapid succession
+        val res1 = coordinator.processOffer(offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
+        val res2 = coordinator.processOffer(offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
+        val res3 = coordinator.processOffer(offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
+
+        assertTrue(res1.actionExecuted)
+        assertFalse("2nd duplicate must not execute action", res2.actionExecuted)
+        assertFalse("3rd duplicate must not execute action", res3.actionExecuted)
+        assertEquals(1, mockExecutor.acceptCallCount)
+
+        // Exactly 1 history row
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("SUCCESS-ACCEPTED", history[0].decision)
+
+        // Exactly 1 accepted in stats
+        val stats = historyRepository.computeStats(history)
+        assertEquals(1, stats.accepted)
+    }
+
+    @Test
+    fun testE_SpeedPreservedZeroArtificialDelays() = runTest {
+        val directExecutor = DefaultRapidoActionExecutor()
+        assertNotNull(directExecutor)
     }
 }

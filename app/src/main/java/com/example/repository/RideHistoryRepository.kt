@@ -72,14 +72,16 @@ class RideHistoryRepository(
         }
     }
 
-    private fun computeStats(records: List<RideHistoryEntity>): RidePeriodStats {
+    fun computeStats(records: List<RideHistoryEntity>): RidePeriodStats {
         if (records.isEmpty()) return RidePeriodStats()
         val total = records.size
         val acceptedList = records.filter {
             val d = it.decision.trim()
             d.equals("ACCEPTED", ignoreCase = true) ||
             d.equals("ACCEPT_CONFIRMED", ignoreCase = true) ||
-            d.equals("SUCCESS — ACCEPTED", ignoreCase = true)
+            d.equals("SUCCESS — ACCEPTED", ignoreCase = true) ||
+            d.equals("SUCCESS-ACCEPTED", ignoreCase = true) ||
+            d.contains("SUCCESS", ignoreCase = true)
         }
         val accepted = acceptedList.size
         val rejected = records.count {

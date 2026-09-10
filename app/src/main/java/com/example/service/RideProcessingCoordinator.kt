@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 data class RideProcessingResult(
     val offer: RideRuleInput,
@@ -70,6 +71,11 @@ class RideProcessingCoordinator(
     // Sound alert deduplication: prevents replaying chime for repeated accessibility events on same offer
     private val soundedOffersCache = LinkedHashMap<String, Long>()
     private val soundLock = Any()
+
+    // Authoritative per-offer deduplication: prevents duplicate history rows, alerts, or actions
+    private val processedOffersCache = LinkedHashMap<String, Long>()
+    private val processedOffersLock = Any()
+    val OFFER_DEDUPE_COOLDOWN_MS = 25_000L
 
     // Pre-warmed in-memory caches to keep pre-accept critical path 0ms
     @Volatile private var cachedFilterConfig: RideFilterConfig = RideFilterConfig()
@@ -164,6 +170,46 @@ class RideProcessingCoordinator(
 
             return if (cleanParts.isNotEmpty()) cleanParts.joinToString(" — ") else "Not available"
         }
+
+        fun generateOfferFingerprint(offer: RideRuleInput): String {
+            val bId = offer.bookingId?.takeIf { it.isNotBlank() } ?: ""
+            val pDist = offer.pickupDistanceKm?.let { String.format(Locale.US, "%.1f", it) } ?: "null"
+            val dDist = offer.dropDistanceKm?.let { String.format(Locale.US, "%.1f", it) } ?: "null"
+            val fare = offer.fareInRupees.toInt()
+            val isBundle = offer.isBundleOrder
+            val pArea = sanitizeLocation(offer.pickupArea).lowercase().replace(Regex("""[^a-z0-9]"""), " ").trim().replace(Regex("""\s+"""), " ").take(25)
+            val dArea = sanitizeLocation(offer.dropArea).lowercase().replace(Regex("""[^a-z0-9]"""), " ").trim().replace(Regex("""\s+"""), " ").take(25)
+            return "${offer.platform.name}|$isBundle|$fare|$pDist|$dDist|$pArea|$dArea|$bId"
+        }
+    }
+
+    fun hasRecentlyProcessedOffer(fingerprint: String, now: Long = System.currentTimeMillis()): Boolean {
+        synchronized(processedOffersLock) {
+            val iterator = processedOffersCache.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (now - entry.value > 60_000L) {
+                    iterator.remove()
+                }
+            }
+            val lastTime = processedOffersCache[fingerprint]
+            return lastTime != null && (now - lastTime) < OFFER_DEDUPE_COOLDOWN_MS
+        }
+    }
+
+    fun markOfferProcessed(fingerprint: String, now: Long = System.currentTimeMillis()) {
+        synchronized(processedOffersLock) {
+            processedOffersCache[fingerprint] = now
+        }
+    }
+
+    fun clearProcessedOffersForTesting() {
+        synchronized(processedOffersLock) {
+            processedOffersCache.clear()
+        }
+        clearExecutedActionsForTesting()
+        clearSoundedOffersForTesting()
+        overlayManager.clearBadRideAlertsForTesting()
     }
 
     fun hasRecentlyExecutedAction(bookingId: String?, now: Long = System.currentTimeMillis()): Boolean {
@@ -444,6 +490,28 @@ class RideProcessingCoordinator(
         }
 
         // 5. Evaluate Rule Engine Deterministically (Fastest Mode, Filters, Areas)
+        val offerFingerprint = generateOfferFingerprint(offer)
+        val alreadyProcessed = hasRecentlyProcessedOffer(offerFingerprint) || hasRecentlyExecutedAction(offer.bookingId)
+        if (alreadyProcessed) {
+            Log.i("RideProcessingCoordinator", "Duplicate offer event suppressed: fingerprint=$offerFingerprint, bookingId=${offer.bookingId}")
+            val cachedRuleResult = ruleEngine.evaluateRide(
+                input = offer,
+                filterConfig = filterConfig,
+                noGoAreas = noGoAreas,
+                goToGroups = goToGroups
+            )
+            return RideProcessingResult(
+                offer = offer,
+                ruleResult = cachedRuleResult,
+                historyEntity = null,
+                isAccessAllowed = true,
+                popupData = overlayManager.activePopup.value,
+                actionExecuted = false,
+                acceptState = AcceptState.IGNORED
+            )
+        }
+        markOfferProcessed(offerFingerprint)
+
         val ruleResult = ruleEngine.evaluateRide(
             input = offer,
             filterConfig = filterConfig,
@@ -535,7 +603,7 @@ class RideProcessingCoordinator(
                         }
                     }
                 }
-            } else if (ruleResult.decision == RuleDecision.REJECT) {
+            } else if (ruleResult.decision == RuleDecision.REJECT || offer.isBundleOrder) {
                 if (offer.platform == RidePlatform.UBER) {
                     Log.i("RideBossUberDiag", "RuleDecision IGNORE (${ruleResult.reason})")
                 }
@@ -543,13 +611,12 @@ class RideProcessingCoordinator(
                 acceptState = AcceptState.IGNORED
                 actionEndTime = System.currentTimeMillis()
 
-                val stableOrderId = offer.bookingId?.takeIf { it.isNotBlank() }
-                    ?: "${offer.platform.name}|${offer.fareInRupees.toInt()}|${((offer.pickupDistanceKm ?: 0f) * 10).toInt()}|${((offer.dropDistanceKm ?: 0f) * 10).toInt()}|${offer.pickupArea}|${offer.dropArea}"
+                val stableOrderId = offer.bookingId?.takeIf { it.isNotBlank() } ?: offerFingerprint
 
                 overlayManager.showBadRideAlert(
                     orderId = stableOrderId,
                     title = "Bad Ride Detected - Ignored",
-                    reason = ruleResult.reason
+                    reason = if (offer.isBundleOrder) "Bundle Order" else ruleResult.reason
                 )
 
                 if (offer.bookingId != null) {
@@ -584,8 +651,7 @@ class RideProcessingCoordinator(
             ruleResult.decision == RuleDecision.ACCEPT
         }
         if (shouldPlayChime) {
-            val soundOfferKey = offer.bookingId?.takeIf { it.isNotBlank() }
-                ?: "${offer.platform.name}|${offer.fareInRupees}|${offer.pickupDistanceKm}|${offer.dropDistanceKm}|${offer.pickupArea}|${offer.dropArea}"
+            val soundOfferKey = offer.bookingId?.takeIf { it.isNotBlank() } ?: offerFingerprint
             if (!hasRecentlySoundedOffer(soundOfferKey)) {
                 markOfferSounded(soundOfferKey)
                 val soundEnabled = preferencesRepository.soundAlertsEnabled.first()
@@ -600,12 +666,12 @@ class RideProcessingCoordinator(
         } else null
 
         // 7. Save to Local Room Database with Truthful Real Action History Status (deduplicated per offer)
-        val historyEntity = if (!alreadyExecuted) {
+        val historyEntity = if (!alreadyExecuted && !alreadyProcessed) {
             val truthfulDecision = when {
-                acceptState == AcceptState.ACCEPT_CONFIRMED -> "ACCEPTED"
+                acceptState == AcceptState.ACCEPT_CONFIRMED -> "SUCCESS-ACCEPTED"
                 ruleResult.decision == RuleDecision.ACCEPT && (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) -> "ACCEPT DECISION"
-                ruleResult.decision == RuleDecision.REJECT -> "IGNORED"
-                else -> null
+                ruleResult.decision == RuleDecision.REJECT || offer.isBundleOrder -> "IGNORED"
+                else -> "IGNORED"
             }
             historyHook.recordEvaluatedRide(
                 input = offer,
@@ -630,7 +696,7 @@ class RideProcessingCoordinator(
         } else {
             ruleResult.decision == RuleDecision.ACCEPT
         }
-        if (!alreadyExecuted && shouldShowAcceptedPopup) {
+        if (!alreadyExecuted && !alreadyProcessed && shouldShowAcceptedPopup) {
             val preActionSnapshot = offer.copy(
                 pickupArea = sanitizeLocation(offer.pickupArea),
                 dropArea = sanitizeLocation(offer.dropArea)
