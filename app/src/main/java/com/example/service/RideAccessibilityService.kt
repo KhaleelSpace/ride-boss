@@ -388,6 +388,11 @@ class RideAccessibilityService : AccessibilityService() {
         val rootNodePkg = platformRootNode.packageName?.toString()
         if (isRideBossPackage(rootNodePkg)) return
 
+        // Fast state check for Rapido pending confirmation observers
+        if (matchingAdapter.platform == RidePlatform.RAPIDO && coordinator.hasPendingConfirmations()) {
+            coordinator.checkPendingConfirmations(platformRootNode)
+        }
+
         // For Rapido and Uber, extract strictly from the verified genuine order card hierarchy
         val detectedOffer = when (matchingAdapter.platform) {
             RidePlatform.RAPIDO, RidePlatform.UBER -> {

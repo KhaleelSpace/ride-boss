@@ -9,6 +9,7 @@ enum class RuleDecision(val displayName: String) {
 
 enum class AcceptState {
     ACCEPT_ATTEMPTED,
+    PENDING_CONFIRMATION,
     ACCEPT_CONFIRMED,
     ACCEPT_FAILED,
     TAKEN_BY_ANOTHER,

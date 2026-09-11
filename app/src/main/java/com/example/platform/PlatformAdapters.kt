@@ -27,9 +27,22 @@ interface PlatformAdapter {
 
 sealed class RapidoAcceptResult {
     object Confirmed : RapidoAcceptResult()
+    object PendingConfirmation : RapidoAcceptResult()
     data class TakenByAnother(val message: String) : RapidoAcceptResult()
     data class Failed(val reason: String) : RapidoAcceptResult()
 }
+
+enum class RapidoObservationStatus {
+    CONFIRMED,
+    TRANSITIONAL,
+    TAKEN_BY_ANOTHER,
+    NONE
+}
+
+data class RapidoConfirmationObservation(
+    val status: RapidoObservationStatus,
+    val matchedMarker: String? = null
+)
 
 interface RapidoActionExecutor {
     fun performAccept(rootNode: Any?, bookingId: String? = null): Boolean
@@ -80,7 +93,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         )
 
         // Explicit failure markers: order taken by another captain
-        private val TAKEN_BY_ANOTHER_KEYWORDS = listOf(
+        val TAKEN_BY_ANOTHER_KEYWORDS = listOf(
             "already accepted by another captain",
             "order is already accepted by another captain",
             "order is already accepted",
@@ -95,15 +108,58 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             "another captain"
         )
 
-        // Accepted / active trip state markers for post-click verification
-        private val ACCEPTED_STATE_KEYWORDS = listOf(
-            "thanks for accepting", "checking order status", "go to pickup", "go to pickup zone",
-            "pickup zone", "arrived", "customer details",
-            "navigate to pickup", "reach pickup", "arrived at pickup", "pickup otp", "start ride",
+        // Transitional keywords during server-side order assignment (keep pending confirmation)
+        val TRANSITIONAL_KEYWORDS = listOf(
+            "thanks for accepting",
+            "checking order status",
+            "please wait",
+            "assigning order",
+            "accepting order",
+            "checking status",
+            "assigning"
+        )
+
+        // Strong positive confirmation state markers (active ride / captain navigation)
+        val STRONG_ACCEPTED_KEYWORDS = listOf(
+            "go to pickup zone", "go to pickup",
+            "pickup zone", "arrived", "arrived at pickup", "customer details",
+            "navigate to pickup", "reach pickup", "pickup otp", "start ride",
             "order accepted", "trip details", "cancel ride", "call customer",
             "ongoing ride", "navigate", "customer", "trip", "pickup location",
-            "message customer", "send message"
+            "message customer", "send message", "reach customer", "reach destination"
         )
+        val ACCEPTED_STATE_KEYWORDS = STRONG_ACCEPTED_KEYWORDS
+
+        fun checkConfirmationObservation(rootNode: Any?): RapidoConfirmationObservation {
+            val texts = mutableListOf<String>()
+            when (rootNode) {
+                is AccessibilityNodeInfo -> extractNodeTextsBounded(rootNode, texts, maxDepth = 12)
+                is List<*> -> rootNode.forEach { it?.toString()?.trim()?.let { s -> if (s.isNotEmpty()) texts.add(s) } }
+                is String -> texts.add(rootNode)
+            }
+            if (texts.isEmpty()) return RapidoConfirmationObservation(RapidoObservationStatus.NONE)
+            val combined = texts.joinToString(" ").lowercase()
+
+            // 1. Explicit failure evidence: Order taken by another captain (immediate hard negative)
+            val hardNegative = TAKEN_BY_ANOTHER_KEYWORDS.firstOrNull { combined.contains(it) }
+            if (hardNegative != null) {
+                return RapidoConfirmationObservation(RapidoObservationStatus.TAKEN_BY_ANOTHER, hardNegative)
+            }
+
+            // 2. Strong positive confirmation evidence: Active ride / Captain navigation
+            val positive = STRONG_ACCEPTED_KEYWORDS.firstOrNull { combined.contains(it) }
+            if (positive != null) {
+                return RapidoConfirmationObservation(RapidoObservationStatus.CONFIRMED, positive)
+            }
+
+            // 3. Transitional state: Thanks for accepting / Checking order status
+            val transitional = TRANSITIONAL_KEYWORDS.firstOrNull { combined.contains(it) }
+            if (transitional != null) {
+                return RapidoConfirmationObservation(RapidoObservationStatus.TRANSITIONAL, transitional)
+            }
+
+            return RapidoConfirmationObservation(RapidoObservationStatus.NONE)
+        }
 
         fun isRapidoBundleOrder(rootNode: AccessibilityNodeInfo?, cardTexts: List<String> = emptyList()): Boolean {
             val combined = cardTexts.joinToString(" ").lowercase()
@@ -178,51 +234,31 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return RapidoAcceptResult.Failed("Failed to dispatch click action")
         }
 
-        // State Machine: ACCEPT_ATTEMPTED -> Confirm via positive evidence or detect explicit failure
-        val maxWaitMs = 3500L
-        val pollIntervalMs = 100L
-        val startTime = System.currentTimeMillis()
-
-        while (System.currentTimeMillis() - startTime <= maxWaitMs) {
-            try {
-                Thread.sleep(pollIntervalMs)
-            } catch (_: InterruptedException) {
-                break
+        // Fast non-blocking verification: Check if window already displays positive confirmation or hard negative
+        val observation = checkConfirmationObservation(node)
+        return when (observation.status) {
+            RapidoObservationStatus.CONFIRMED -> {
+                Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate positive confirmation: ${observation.matchedMarker}")
+                RapidoAcceptResult.Confirmed
             }
-
-            try {
-                val liveRoot = activeNodeSupplier?.invoke()
-                val activeRoot = liveRoot ?: try { (node.window?.root ?: node) } catch (_: Exception) { node }
-                val refreshed = try { activeRoot.refresh() } catch (_: Exception) { false }
-                val searchNode = if (refreshed) activeRoot else (liveRoot ?: activeRoot)
-
-                val texts = mutableListOf<String>()
-                extractNodeTexts(searchNode, texts)
-                val combined = texts.joinToString(" ").lowercase()
-
-                // 1. Explicit failure evidence: Order taken by another captain
-                if (TAKEN_BY_ANOTHER_KEYWORDS.any { combined.contains(it) }) {
-                    Log.i(DIAG_TAG, "[ACCEPT RESULT] Order taken by another captain: $combined")
-                    return RapidoAcceptResult.TakenByAnother("Sorry, order is already accepted by another captain")
-                }
-
-                // 2. Positive confirmation evidence: Active ride / Captain navigation
-                if (ACCEPTED_STATE_KEYWORDS.any { combined.contains(it) }) {
-                    Log.i(DIAG_TAG, "[ACCEPT RESULT] Confirmed active ride: $combined")
-                    return RapidoAcceptResult.Confirmed
-                }
-            } catch (_: Exception) {
-                // Continue polling within maxWaitMs
+            RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
+                Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate order taken by another: ${observation.matchedMarker}")
+                RapidoAcceptResult.TakenByAnother("Sorry, order is already accepted by another captain")
+            }
+            RapidoObservationStatus.TRANSITIONAL -> {
+                Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate transitional state: ${observation.matchedMarker}. Entering PENDING_CONFIRMATION.")
+                RapidoAcceptResult.PendingConfirmation
+            }
+            RapidoObservationStatus.NONE -> {
+                Log.i(DIAG_TAG, "[ACCEPT RESULT] Click dispatched. Entering PENDING_CONFIRMATION.")
+                RapidoAcceptResult.PendingConfirmation
             }
         }
-
-        // Bounded wait elapsed without positive evidence: Fail safe!
-        Log.w(DIAG_TAG, "[ACCEPT RESULT] Bounded wait elapsed without positive confirmation. Failing safe.")
-        return RapidoAcceptResult.Failed("No positive active ride evidence found")
     }
 
     override fun performAccept(rootNode: Any?, bookingId: String?): Boolean {
-        return performAcceptAndVerify(rootNode, bookingId) is RapidoAcceptResult.Confirmed
+        val res = performAcceptAndVerify(rootNode, bookingId)
+        return res is RapidoAcceptResult.Confirmed || res is RapidoAcceptResult.PendingConfirmation
     }
 
     override fun performReject(rootNode: Any?, bookingId: String?): Boolean {
@@ -980,6 +1016,10 @@ class RapidoAdapter(
 
     fun performAcceptWithResult(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
         return actionExecutor.performAcceptAndVerify(rootNode, bookingId)
+    }
+
+    fun checkConfirmation(rootNode: Any?): RapidoConfirmationObservation {
+        return DefaultRapidoActionExecutor.checkConfirmationObservation(rootNode)
     }
 
     override fun performRejectWithNode(rootNode: Any?, bookingId: String?): Boolean {

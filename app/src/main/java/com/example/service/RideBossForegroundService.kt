@@ -36,6 +36,7 @@ class RideBossForegroundService : Service() {
         }
 
         fun startMonitoring(context: Context): Boolean {
+            RideOverlayManager.getInstance().attachContext(context.applicationContext)
             val intent = Intent(context, RideBossForegroundService::class.java).apply {
                 action = ACTION_START
             }
@@ -91,6 +92,7 @@ class RideBossForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        RideOverlayManager.getInstance().attachContext(applicationContext)
         createNotificationChannel(this)
     }
 

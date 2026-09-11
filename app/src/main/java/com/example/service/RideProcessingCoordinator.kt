@@ -29,10 +29,25 @@ import com.example.rules.AccessManager
 import com.example.rules.RideRuleEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
+import com.example.platform.DefaultRapidoActionExecutor
+import com.example.platform.RapidoObservationStatus
+
+data class PendingRapidoOffer(
+    val offer: RideRuleInput,
+    val ruleResult: RideRuleResult,
+    val offerFingerprint: String,
+    val clickTimestamp: Long,
+    val maxWaitMs: Long = 15_000L,
+    val customScreenshotRef: String? = null,
+    var job: kotlinx.coroutines.Job? = null
+)
 
 data class RideProcessingResult(
     val offer: RideRuleInput,
@@ -209,6 +224,7 @@ class RideProcessingCoordinator(
         }
         clearExecutedActionsForTesting()
         clearSoundedOffersForTesting()
+        clearPendingConfirmationsForTesting()
         overlayManager.clearBadRideAlertsForTesting()
     }
 
@@ -247,6 +263,218 @@ class RideProcessingCoordinator(
             executedActionsCache.clear()
             actionAttemptsCache.clear()
         }
+    }
+
+    private val pendingConfirmationsLock = Any()
+    private val pendingConfirmations = mutableMapOf<String, PendingRapidoOffer>()
+    private val pendingConfirmationsByBookingId = mutableMapOf<String, PendingRapidoOffer>()
+
+    var activeNodeSupplier: (() -> Any?)? = {
+        RideAccessibilityService.getActivePlatformRootNode("com.rapido.rider")
+    }
+
+    fun hasPendingConfirmations(): Boolean = synchronized(pendingConfirmationsLock) {
+        pendingConfirmations.isNotEmpty()
+    }
+
+    fun getPendingConfirmationsCount(): Int = synchronized(pendingConfirmationsLock) {
+        pendingConfirmations.size
+    }
+
+    fun hasPendingConfirmationForBooking(bookingId: String?): Boolean = synchronized(pendingConfirmationsLock) {
+        if (bookingId.isNullOrBlank()) false else pendingConfirmationsByBookingId.containsKey(bookingId)
+    }
+
+    fun clearPendingConfirmationsForTesting() {
+        synchronized(pendingConfirmationsLock) {
+            pendingConfirmations.values.forEach { it.job?.cancel() }
+            pendingConfirmations.clear()
+            pendingConfirmationsByBookingId.clear()
+        }
+    }
+
+    fun registerPendingRapidoConfirmation(
+        offer: RideRuleInput,
+        ruleResult: RideRuleResult,
+        offerFingerprint: String,
+        clickTimestamp: Long = System.currentTimeMillis(),
+        maxWaitMs: Long = 15_000L,
+        customScreenshotRef: String? = null
+    ) {
+        val pending = PendingRapidoOffer(
+            offer = offer,
+            ruleResult = ruleResult,
+            offerFingerprint = offerFingerprint,
+            clickTimestamp = clickTimestamp,
+            maxWaitMs = maxWaitMs,
+            customScreenshotRef = customScreenshotRef
+        )
+
+        synchronized(pendingConfirmationsLock) {
+            pendingConfirmations[offerFingerprint] = pending
+            offer.bookingId?.takeIf { it.isNotBlank() }?.let {
+                pendingConfirmationsByBookingId[it] = pending
+            }
+        }
+
+        Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [PENDING_CONFIRMATION] Registered confirmation observer for ${offer.bookingId ?: offerFingerprint} with maxWaitMs=${maxWaitMs}")
+
+        val job = coordinatorScope.launch {
+            val pollIntervalMs = 150L
+            var isDone = false
+            while (!isDone && (System.currentTimeMillis() - clickTimestamp) <= maxWaitMs) {
+                delay(pollIntervalMs)
+                val activeRoot = activeNodeSupplier?.invoke()
+                if (activeRoot != null) {
+                    val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(activeRoot)
+                    when (observation.status) {
+                        RapidoObservationStatus.CONFIRMED -> {
+                            isDone = true
+                            onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+                        }
+                        RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
+                            isDone = true
+                            onRapidoFailed(pending, isTakenByAnother = true, marker = observation.matchedMarker ?: "taken by another")
+                        }
+                        RapidoObservationStatus.TRANSITIONAL -> {
+                            Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [TRANSITIONAL_STATE] '${observation.matchedMarker}' observed at +${System.currentTimeMillis() - clickTimestamp}ms post-click | STATE=PENDING_CONFIRMATION")
+                        }
+                        RapidoObservationStatus.NONE -> {}
+                    }
+                }
+            }
+
+            if (!isDone) {
+                val totalElapsed = System.currentTimeMillis() - clickTimestamp
+                Log.w("RideBossRapidoSpeed", "[RAPIDO SPEED] [CONFIRMATION_TIMEOUT] Bounded wait elapsed (${totalElapsed}ms) without positive confirmation. Failing safe. | STATE=ACCEPT_FAILED")
+                onRapidoFailed(pending, isTakenByAnother = false, marker = "Confirmation timeout after ${totalElapsed}ms")
+            }
+        }
+        pending.job = job
+    }
+
+    suspend fun checkPendingConfirmations(rootNode: Any?): Boolean {
+        val pendingList = synchronized(pendingConfirmationsLock) {
+            pendingConfirmations.values.toList()
+        }
+        if (pendingList.isEmpty() || rootNode == null) return false
+
+        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(rootNode)
+        when (observation.status) {
+            RapidoObservationStatus.CONFIRMED -> {
+                for (pending in pendingList) {
+                    onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+                }
+                return true
+            }
+            RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
+                for (pending in pendingList) {
+                    onRapidoFailed(pending, isTakenByAnother = true, marker = observation.matchedMarker ?: "taken by another")
+                }
+                return true
+            }
+            RapidoObservationStatus.TRANSITIONAL -> {
+                for (pending in pendingList) {
+                    Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [TRANSITIONAL_STATE] '${observation.matchedMarker}' observed at +${System.currentTimeMillis() - pending.clickTimestamp}ms post-click | STATE=PENDING_CONFIRMATION")
+                }
+                return false
+            }
+            RapidoObservationStatus.NONE -> return false
+        }
+    }
+
+    suspend fun onRapidoConfirmed(pending: PendingRapidoOffer, marker: String) = withContext(NonCancellable) {
+        synchronized(pendingConfirmationsLock) {
+            if (!pendingConfirmations.containsKey(pending.offerFingerprint)) return@withContext
+            pendingConfirmations.remove(pending.offerFingerprint)
+            pending.offer.bookingId?.takeIf { it.isNotBlank() }?.let { pendingConfirmationsByBookingId.remove(it) }
+        }
+
+        val now = System.currentTimeMillis()
+        val eventToClick = (pending.clickTimestamp - pending.offer.detectedTimestamp).coerceAtLeast(0L)
+        val clickToConfirm = (now - pending.clickTimestamp).coerceAtLeast(0L)
+        val totalMs = (now - pending.offer.detectedTimestamp).coerceAtLeast(0L)
+
+        Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [ACCEPT_CONFIRMED] eventToClick=${eventToClick}ms, clickToConfirm=${clickToConfirm}ms, totalMs=${totalMs}ms (marker='$marker') | STATE=ACCEPT_CONFIRMED")
+        Log.i("RideBossAcceptedPopup", "[ACCEPT_CONFIRMED_CALLBACK] bookingId=${pending.offer.bookingId} platform=${pending.offer.platform.name}")
+
+        // 1. Authoritatively mark action executed so duplicates are blocked
+        pending.offer.bookingId?.takeIf { it.isNotBlank() }?.let { markActionExecuted(it) }
+
+        // 2. Exactly once: Room Database History recorded as SUCCESS-ACCEPTED
+        try {
+            historyHook.recordEvaluatedRide(
+                input = pending.offer,
+                result = pending.ruleResult,
+                customScreenshotRef = pending.customScreenshotRef,
+                actionExecuted = true,
+                truthfulDecision = "SUCCESS-ACCEPTED",
+                latencyMs = clickToConfirm,
+                clicksCount = 1
+            )
+        } catch (e: Exception) {
+            Log.e("RideProcessingCoordinator", "Failed to record history on confirm", e)
+        }
+
+        // 3. Exactly once: Play accepted sound chime
+        val soundOfferKey = pending.offer.bookingId?.takeIf { it.isNotBlank() } ?: pending.offerFingerprint
+        if (!hasRecentlySoundedOffer(soundOfferKey)) {
+            markOfferSounded(soundOfferKey)
+            try {
+                if (preferencesRepository.soundAlertsEnabled.first()) {
+                    playDecisionChime()
+                }
+            } catch (_: Exception) {}
+        }
+
+        // 4. Exactly once: Show RAPIDO ACCEPTED popup with 05:00 countdown timer
+        val preActionSnapshot = pending.offer.copy(
+            pickupArea = sanitizeLocation(pending.offer.pickupArea),
+            dropArea = sanitizeLocation(pending.offer.dropArea)
+        )
+        overlayManager.showOfferPopup(preActionSnapshot, pending.ruleResult, autoDismissSeconds = 300)
+
+        // Cancel background poller job safely after all confirmation side effects are dispatched
+        try {
+            pending.job?.cancel()
+        } catch (_: Exception) {}
+    }
+
+    suspend fun onRapidoFailed(pending: PendingRapidoOffer, isTakenByAnother: Boolean, marker: String) = withContext(NonCancellable) {
+        synchronized(pendingConfirmationsLock) {
+            if (!pendingConfirmations.containsKey(pending.offerFingerprint)) return@withContext
+            pendingConfirmations.remove(pending.offerFingerprint)
+            pending.offer.bookingId?.takeIf { it.isNotBlank() }?.let { pendingConfirmationsByBookingId.remove(it) }
+        }
+
+        val now = System.currentTimeMillis()
+        val totalMs = (now - pending.offer.detectedTimestamp).coerceAtLeast(0L)
+
+        if (isTakenByAnother) {
+            Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [TAKEN_BY_ANOTHER] '$marker' observed at +${now - pending.clickTimestamp}ms post-click, totalMs=${totalMs}ms | STATE=TAKEN_BY_ANOTHER")
+        }
+
+        pending.offer.bookingId?.takeIf { it.isNotBlank() }?.let { clearActionForBooking(it) }
+        overlayManager.cleanState(if (isTakenByAnother) "taken_by_another" else "accept_failed")
+
+        // Room Database History recorded as ACCEPT DECISION (displays as IGNORED)
+        try {
+            historyHook.recordEvaluatedRide(
+                input = pending.offer,
+                result = pending.ruleResult.copy(reason = if (isTakenByAnother) marker else "Accept not confirmed within 15s"),
+                customScreenshotRef = pending.customScreenshotRef,
+                actionExecuted = false,
+                truthfulDecision = "ACCEPT DECISION",
+                latencyMs = now - pending.clickTimestamp,
+                clicksCount = 1
+            )
+        } catch (e: Exception) {
+            Log.e("RideProcessingCoordinator", "Failed to record history on fail", e)
+        }
+
+        try {
+            pending.job?.cancel()
+        } catch (_: Exception) {}
     }
 
     private fun hasRecentlySoundedOffer(signature: String, now: Long = System.currentTimeMillis()): Boolean {
@@ -491,7 +719,7 @@ class RideProcessingCoordinator(
 
         // 5. Evaluate Rule Engine Deterministically (Fastest Mode, Filters, Areas)
         val offerFingerprint = generateOfferFingerprint(offer)
-        val alreadyProcessed = hasRecentlyProcessedOffer(offerFingerprint) || hasRecentlyExecutedAction(offer.bookingId)
+        val alreadyProcessed = hasRecentlyProcessedOffer(offerFingerprint) || hasRecentlyExecutedAction(offer.bookingId) || hasPendingConfirmationForBooking(offer.bookingId)
         if (alreadyProcessed) {
             Log.i("RideProcessingCoordinator", "Duplicate offer event suppressed: fingerprint=$offerFingerprint, bookingId=${offer.bookingId}")
             val cachedRuleResult = ruleEngine.evaluateRide(
@@ -556,6 +784,18 @@ class RideProcessingCoordinator(
                                 acceptState = AcceptState.ACCEPT_CONFIRMED
                                 actionSuccess = true
                                 clicksDispatched = 1
+                            }
+                            is com.example.platform.RapidoAcceptResult.PendingConfirmation -> {
+                                acceptState = AcceptState.PENDING_CONFIRMATION
+                                actionSuccess = true
+                                clicksDispatched = 1
+                                registerPendingRapidoConfirmation(
+                                    offer = offer,
+                                    ruleResult = ruleResult,
+                                    offerFingerprint = offerFingerprint,
+                                    clickTimestamp = actionStartTime,
+                                    customScreenshotRef = customScreenshotRef
+                                )
                             }
                             is com.example.platform.RapidoAcceptResult.TakenByAnother -> {
                                 acceptState = AcceptState.TAKEN_BY_ANOTHER
@@ -641,7 +881,11 @@ class RideProcessingCoordinator(
         // Speed diagnostics logging for Rapido
         if (offer.platform == RidePlatform.RAPIDO) {
             val tAction = if (actionEndTime > 0L) actionEndTime else System.currentTimeMillis()
-            Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] eventToStart=${tStart - tEvent}ms, ruleEval=${tRule - tStart}ms, actionEval=${tAction - tRule}ms, totalMs=${tAction - tEvent}ms | STATE=$acceptState")
+            if (acceptState == AcceptState.PENDING_CONFIRMATION) {
+                Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [ACCEPT_CLICK_ATTEMPT] eventToClick=${tAction - tEvent}ms (eventToStart=${tStart - tEvent}ms, ruleEval=${tRule - tStart}ms, actionEval=${tAction - tRule}ms) | STATE=PENDING_CONFIRMATION")
+            } else {
+                Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] eventToStart=${tStart - tEvent}ms, ruleEval=${tRule - tStart}ms, actionEval=${tAction - tRule}ms, totalMs=${tAction - tEvent}ms | STATE=$acceptState")
+            }
         }
 
         // 5.5. Sound Alert on Offer Evaluation: Play quick system chime once per offer decision ONLY when accept confirmed for Rapido
@@ -667,25 +911,29 @@ class RideProcessingCoordinator(
 
         // 7. Save to Local Room Database with Truthful Real Action History Status (deduplicated per offer)
         val historyEntity = if (!alreadyExecuted && !alreadyProcessed) {
-            val truthfulDecision = when {
-                acceptState == AcceptState.ACCEPT_CONFIRMED -> "SUCCESS-ACCEPTED"
-                ruleResult.decision == RuleDecision.ACCEPT && (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) -> "ACCEPT DECISION"
-                ruleResult.decision == RuleDecision.REJECT || offer.isBundleOrder -> "IGNORED"
-                else -> "IGNORED"
+            if (offer.platform == RidePlatform.RAPIDO && acceptState == AcceptState.PENDING_CONFIRMATION) {
+                null
+            } else {
+                val truthfulDecision = when {
+                    acceptState == AcceptState.ACCEPT_CONFIRMED -> "SUCCESS-ACCEPTED"
+                    ruleResult.decision == RuleDecision.ACCEPT && (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) -> "ACCEPT DECISION"
+                    ruleResult.decision == RuleDecision.REJECT || offer.isBundleOrder -> "IGNORED"
+                    else -> "IGNORED"
+                }
+                historyHook.recordEvaluatedRide(
+                    input = offer,
+                    result = ruleResult,
+                    customScreenshotRef = customScreenshotRef,
+                    actionExecuted = if (offer.platform == RidePlatform.RAPIDO) {
+                        acceptState == AcceptState.ACCEPT_CONFIRMED
+                    } else {
+                        actionSuccess
+                    },
+                    truthfulDecision = truthfulDecision,
+                    latencyMs = latencyMs,
+                    clicksCount = clicksDispatched
+                )
             }
-            historyHook.recordEvaluatedRide(
-                input = offer,
-                result = ruleResult,
-                customScreenshotRef = customScreenshotRef,
-                actionExecuted = if (offer.platform == RidePlatform.RAPIDO) {
-                    acceptState == AcceptState.ACCEPT_CONFIRMED
-                } else {
-                    actionSuccess
-                },
-                truthfulDecision = truthfulDecision,
-                latencyMs = latencyMs,
-                clicksCount = clicksDispatched
-            )
         } else {
             null
         }
@@ -697,6 +945,9 @@ class RideProcessingCoordinator(
             ruleResult.decision == RuleDecision.ACCEPT
         }
         if (!alreadyExecuted && !alreadyProcessed && shouldShowAcceptedPopup) {
+            if (offer.platform == RidePlatform.RAPIDO) {
+                Log.i("RideBossAcceptedPopup", "[ACCEPT_CONFIRMED_CALLBACK] bookingId=${offer.bookingId} platform=${offer.platform.name}")
+            }
             val preActionSnapshot = offer.copy(
                 pickupArea = sanitizeLocation(offer.pickupArea),
                 dropArea = sanitizeLocation(offer.dropArea)

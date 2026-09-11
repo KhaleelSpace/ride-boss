@@ -101,7 +101,8 @@ class RideOverlayManager(
             }
         }
 
-    fun cleanState() {
+    fun cleanState(source: String = "unknown") {
+        Log.i("RideBossAcceptedPopup", "[POPUP_CLEANUP_CALLED] source=$source")
         autoDismissJob?.cancel()
         autoDismissJob = null
         isShowingOrPending = false
@@ -129,11 +130,22 @@ class RideOverlayManager(
         result: RideRuleResult,
         autoDismissSeconds: Int = 300
     ) {
-        // Only ONE popup/timer per processed order.
-        // Repeated events must NOT create another popup, restart the 5-minute timer, or reset countdown.
-        if (_activePopup.value != null || isShowingOrPending) {
-            Log.d("RideOverlayManager", "Ignored: Order popup already active or pending for ${_activePopup.value?.bookingId}")
+        val bId = ride.bookingId ?: "BK_${System.currentTimeMillis() % 100000}"
+        Log.i("RideBossAcceptedPopup", "[POPUP_REQUESTED] bookingId=$bId timerSec=$autoDismissSeconds")
+
+        val current = _activePopup.value
+        val isSameOrderAlreadyShowing = current != null && current.bookingId == bId && (floatingView != null || isShowingOrPending)
+        val allowed = !isSameOrderAlreadyShowing
+        Log.i("RideBossAcceptedPopup", "[POPUP_DEDUPE_CHECK] activePopup=${current?.bookingId} isShowingOrPending=$isShowingOrPending allowed=$allowed")
+
+        if (!allowed) {
+            Log.i("RideBossAcceptedPopup", "[POPUP_SUPPRESSED] reason=already_showing_for_$bId")
             return
+        }
+
+        // If an older or stale popup exists for a different bookingId, clean it first
+        if (current != null && current.bookingId != bId) {
+            cleanState("replace_stale_popup")
         }
 
         isShowingOrPending = true
@@ -156,7 +168,7 @@ class RideOverlayManager(
         }
 
         val popupData = RidePopupData(
-            bookingId = ride.bookingId ?: "BK_${System.currentTimeMillis() % 100000}",
+            bookingId = bId,
             platform = ride.platform,
             fareInRupees = ride.fareInRupees,
             pickupDistanceKm = ride.pickupDistanceKm ?: 0f,
@@ -173,35 +185,41 @@ class RideOverlayManager(
             tipFareInRupees = ride.tipFareInRupees
         )
 
-        autoDismissJob?.cancel()
-        autoDismissJob = scope.launch {
-            kotlinx.coroutines.delay(autoDismissSeconds * 1000L)
-            cleanState()
-        }
-
         val ctx = appContext
-        if (ctx == null) {
+        val hasContext = ctx != null
+        val hasOverlayPermission = ctx != null && PermissionUtils.isOverlayPermissionGranted(ctx)
+        Log.i("RideBossAcceptedPopup", "[POPUP_CONTEXT_CHECK] hasContext=$hasContext hasOverlayPermission=$hasOverlayPermission")
+
+        if (!hasContext) {
             Log.w("RideOverlayManager", "Context unavailable; simulating popup state")
+            isShowingOrPending = false
             _activePopup.value = popupData
             return
         }
 
-        if (!PermissionUtils.isOverlayPermissionGranted(ctx)) {
+        if (!hasOverlayPermission) {
             Log.w("RideOverlayManager", "Overlay permission not granted; simulating popup state")
+            isShowingOrPending = false
             _activePopup.value = popupData
             return
         }
+
+        Log.i("RideBossAcceptedPopup", "[POPUP_LAUNCH_MAIN] bookingId=$bId")
 
         // Display floating draggable overlay view on Main dispatcher.
         scope.launch(Dispatchers.Main) {
             try {
                 val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
                 if (wm == null) {
-                    cleanState()
+                    cleanState("wm_null")
                     return@launch
                 }
 
                 removeNativeFloatingOverlay()
+                badRideBannerView?.let { oldBanner ->
+                    try { wm.removeView(oldBanner) } catch (_: Exception) {}
+                    badRideBannerView = null
+                }
 
                 val dm = ctx.resources.displayMetrics
                 val screenWidth = dm.widthPixels
@@ -295,7 +313,7 @@ class RideOverlayManager(
                         (6 * dm.density).toInt()
                     )
                     setOnClickListener {
-                        dismissPopup()
+                        dismissPopup(source = "close_button")
                     }
                 }
 
@@ -387,7 +405,7 @@ class RideOverlayManager(
                         (4 * dm.density).toInt()
                     )
                     setOnClickListener {
-                        dismissPopup()
+                        dismissPopup(source = "close_button")
                     }
                 }
 
@@ -511,10 +529,17 @@ class RideOverlayManager(
                 attachDragTouchListener(expandedLayout)
                 attachDragTouchListener(compactLayout)
 
-                wm.addView(container, params)
-                floatingView = container
-                _activePopup.value = popupData
-                isShowingOrPending = false
+                try {
+                    wm.addView(container, params)
+                    floatingView = container
+                    _activePopup.value = popupData
+                    isShowingOrPending = false
+                    Log.i("RideBossAcceptedPopup", "[POPUP_ADDVIEW_SUCCESS] bookingId=$bId timer=05:00")
+                } catch (e: Exception) {
+                    Log.e("RideBossAcceptedPopup", "[POPUP_ADDVIEW_FAILED] reason=${e.message}", e)
+                    cleanState("addview_exception")
+                    return@launch
+                }
 
                 // Start countdown
                 autoDismissJob?.cancel()
@@ -541,11 +566,11 @@ class RideOverlayManager(
                     expandedTimerText.text = "⏳ 00:00"
                     compactTimerText.text = "⏳ 00:00"
                     Log.i("RideOverlayManager", "5-minute countdown reached 00:00. Auto-dismissing.")
-                    dismissPopup()
+                    dismissPopup(source = "countdown_expired", remainingSec = 0)
                 }
             } catch (e: Exception) {
                 Log.w("RideOverlayManager", "Failed to add native floating overlay view", e)
-                cleanState()
+                cleanState("launch_exception")
             }
         }
     }
@@ -563,27 +588,12 @@ class RideOverlayManager(
     }
 
     override fun dismissOverlay() {
-        dismissPopup()
+        dismissPopup(source = "dismiss_overlay")
     }
 
-    fun dismissPopup() {
-        autoDismissJob?.cancel()
-        autoDismissJob = null
-        isShowingOrPending = false
-        _activePopup.value = null
-        val viewToRemove = floatingView
-        floatingView = null
-
-        scope.launch(Dispatchers.Main) {
-            val ctx = appContext
-            if (viewToRemove != null && ctx != null) {
-                try {
-                    val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-                    wm?.removeView(viewToRemove)
-                } catch (_: Exception) {
-                }
-            }
-        }
+    fun dismissPopup(source: String = "user", remainingSec: Int = 0) {
+        Log.i("RideBossAcceptedPopup", "[POPUP_DISMISSED] source=$source remainingSec=$remainingSec")
+        cleanState("dismiss_$source")
         Log.i("RideOverlayManager", "Popup dismissed. Ride Boss processing resumed.")
     }
 

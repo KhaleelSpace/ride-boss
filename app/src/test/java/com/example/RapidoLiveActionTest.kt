@@ -14,6 +14,7 @@ import com.example.model.NoGoArea
 import com.example.model.RideFilterConfig
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
+import com.example.model.RideRuleResult
 import com.example.model.RuleDecision
 import com.example.model.UserProfile
 import com.example.platform.DefaultRapidoActionExecutor
@@ -35,6 +36,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -1007,5 +1009,368 @@ class RapidoLiveActionTest {
     fun testE_SpeedPreservedZeroArtificialDelays() = runTest {
         val directExecutor = DefaultRapidoActionExecutor()
         assertNotNull(directExecutor)
+    }
+
+    @Test
+    fun testF_DelayedConfirmation_TransitionalToConfirmed() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        // Mock returns PendingConfirmation (click succeeded, awaiting server-side assignment)
+        mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 195f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "Indiranagar 100ft Road",
+            dropDistanceKm = 5.2f,
+            dropArea = "Koramangala 4th Block",
+            bookingId = "RP_ASYNC_CONFIRM_01"
+        )
+
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        // Immediately after click: In PENDING_CONFIRMATION state, click was dispatched
+        assertEquals(com.example.model.AcceptState.PENDING_CONFIRMATION, result.acceptState)
+        assertTrue(result.actionExecuted)
+        assertEquals(1, mockExecutor.acceptCallCount)
+        assertTrue(coordinator.hasPendingConfirmations())
+        assertTrue(coordinator.hasPendingConfirmationForBooking("RP_ASYNC_CONFIRM_01"))
+
+        // While pending: History is not finalised as IGNORED, popup is not shown yet
+        val initialHistory = historyRepository.historyList.first()
+        assertEquals("History must not be written while pending", 0, initialHistory.size)
+        org.junit.Assert.assertNull("Popup must wait for positive confirmation", overlayManager.activePopup.value)
+
+        // Step 1: Rapido displays transitional state ("Thanks for accepting", "Checking order status")
+        val transitionalHandled = coordinator.checkPendingConfirmations(
+            listOf("Thanks for accepting", "Checking order status", "Please wait")
+        )
+        assertFalse("Transitional state keeps pending", transitionalHandled)
+        assertTrue("Still pending confirmation", coordinator.hasPendingConfirmations())
+
+        // Step 2: Rapido reaches real assigned state ("Go to Pickup Zone", "Customer details", "Arrived")
+        val confirmedHandled = coordinator.checkPendingConfirmations(
+            listOf("Go to Pickup Zone", "Customer details", "Arrived at pickup")
+        )
+        assertTrue("Positive confirmation resolved", confirmedHandled)
+        assertFalse("Pending confirmation cleared", coordinator.hasPendingConfirmations())
+
+        // Exactly 1 SUCCESS-ACCEPTED in Room Database History
+        val finalHistory = historyRepository.historyList.first()
+        assertEquals(1, finalHistory.size)
+        assertEquals("SUCCESS-ACCEPTED", finalHistory[0].decision)
+        assertEquals(195f, finalHistory[0].fare, 0.1f)
+
+        // Exactly 1 Accepted in stats
+        val stats = historyRepository.computeStats(finalHistory)
+        assertEquals(1, stats.accepted)
+
+        // RAPIDO ACCEPTED popup shown with 05:00 (300s) timer
+        val activePopup = overlayManager.activePopup.value
+        assertNotNull("Accepted popup must be shown after confirmation", activePopup)
+        assertEquals("Indiranagar 100ft Road", activePopup?.pickupArea)
+    }
+
+    @Test
+    fun testG_DelayedConfirmation_HardNegativeTakenByAnother() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 130f,
+            pickupDistanceKm = 0.9f,
+            pickupArea = "BTM Layout",
+            dropDistanceKm = 3.5f,
+            dropArea = "Jayanagar",
+            bookingId = "RP_ASYNC_TAKEN_02"
+        )
+
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(com.example.model.AcceptState.PENDING_CONFIRMATION, result.acceptState)
+        assertTrue(coordinator.hasPendingConfirmations())
+
+        // Rapido reports order taken by another captain
+        val takenHandled = coordinator.checkPendingConfirmations(
+            listOf("Sorry, order is already accepted by another captain")
+        )
+        assertTrue("Taken by another resolved immediately", takenHandled)
+        assertFalse("Pending confirmation cleared", coordinator.hasPendingConfirmations())
+
+        // History recorded as ACCEPT DECISION (not SUCCESS-ACCEPTED)
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertFalse("Must NOT be SUCCESS-ACCEPTED", history[0].decision == "SUCCESS-ACCEPTED")
+
+        // Stats accepted == 0
+        val stats = historyRepository.computeStats(history)
+        assertEquals(0, stats.accepted)
+
+        // Popup NOT shown
+        org.junit.Assert.assertNull("Popup must NOT be shown when taken by another", overlayManager.activePopup.value)
+    }
+
+    @Test
+    fun testH_PendingConfirmation_DuplicateOfferSuppressed() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 185f,
+            pickupDistanceKm = 0.6f,
+            pickupArea = "Bellandur",
+            dropDistanceKm = 7.0f,
+            dropArea = "Marathahalli",
+            bookingId = "RP_ASYNC_DUP_03"
+        )
+
+        // First dispatch
+        val res1 = coordinator.processOffer(offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
+        assertEquals(com.example.model.AcceptState.PENDING_CONFIRMATION, res1.acceptState)
+        assertEquals(1, mockExecutor.acceptCallCount)
+
+        // Duplicate event arrives while still pending
+        val res2 = coordinator.processOffer(offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
+        assertFalse("Duplicate event must not re-dispatch click", res2.actionExecuted)
+        assertEquals("Accept call count must remain 1", 1, mockExecutor.acceptCallCount)
+
+        // Now confirm
+        coordinator.checkPendingConfirmations(listOf("Go to Pickup Zone", "Customer"))
+
+        val history = historyRepository.historyList.first()
+        assertEquals("Only 1 history record created", 1, history.size)
+        assertEquals("SUCCESS-ACCEPTED", history[0].decision)
+
+        val stats = historyRepository.computeStats(history)
+        assertEquals(1, stats.accepted)
+    }
+
+    @Test
+    fun testPopup_A_ConfirmedRapidoOfferShows0500Popup() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 210f,
+            pickupDistanceKm = 0.4f,
+            pickupArea = "HSR Layout Sector 1",
+            dropDistanceKm = 4.8f,
+            dropArea = "Koramangala Sony Signal",
+            bookingId = "RP_POPUP_A_01"
+        )
+
+        val res = coordinator.processOffer(offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
+        assertEquals(com.example.model.AcceptState.PENDING_CONFIRMATION, res.acceptState)
+        assertNull("Popup not shown while pending confirmation", overlayManager.activePopup.value)
+
+        // Positive confirmation arrives: Go to Pickup Zone
+        coordinator.checkPendingConfirmations(listOf("Go to Pickup Zone", "Customer"))
+
+        val popup = overlayManager.activePopup.value
+        assertNotNull("RAPIDO ACCEPTED popup must show after ACCEPT_CONFIRMED", popup)
+        assertEquals("RP_POPUP_A_01", popup?.bookingId)
+        assertEquals(RidePlatform.RAPIDO, popup?.platform)
+        assertEquals(RuleDecision.ACCEPT, popup?.decision)
+        assertEquals("HSR Layout Sector 1", popup?.pickupArea)
+        assertEquals("Koramangala Sony Signal", popup?.dropArea)
+        assertEquals(210f, popup?.fareInRupees ?: 0f, 0.1f)
+        assertEquals(300, popup?.autoDismissSeconds)
+    }
+
+    @Test
+    fun testPopup_B_DeduplicationDoesNotBlockPopup_RepeatedEventsDoNotResetTimer() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 175f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "Electronic City",
+            dropDistanceKm = 8.0f,
+            dropArea = "Silk Board",
+            bookingId = "RP_POPUP_B_01"
+        )
+
+        val ruleResult = RideRuleResult(
+            decision = RuleDecision.ACCEPT,
+            reason = "Fastest Mode Accept",
+            appliedRule = "FASTEST_MODE",
+            processingTimeMs = 5L
+        )
+
+        // Show offer popup first time
+        overlayManager.showOfferPopup(offer, ruleResult, autoDismissSeconds = 300)
+        val initialPopup = overlayManager.activePopup.value
+        assertNotNull(initialPopup)
+        val initialTimestamp = initialPopup?.createdTimestamp ?: 0L
+
+        // Repeated trigger with same bookingId must be deduplicated
+        overlayManager.showOfferPopup(offer, ruleResult, autoDismissSeconds = 300)
+        val secondPopup = overlayManager.activePopup.value
+        assertEquals("Timestamp must remain same - not restarted", initialTimestamp, secondPopup?.createdTimestamp)
+    }
+
+    @Test
+    fun testPopup_C_TakenByAnotherDoesNotShowPopup() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 140f,
+            pickupDistanceKm = 1.5f,
+            pickupArea = "Bannerghatta Road",
+            dropDistanceKm = 5.0f,
+            dropArea = "JP Nagar",
+            bookingId = "RP_POPUP_C_01"
+        )
+
+        coordinator.processOffer(offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
+        assertTrue(coordinator.hasPendingConfirmations())
+
+        // Rapido reports order taken by another
+        coordinator.checkPendingConfirmations(listOf("Sorry, order is already accepted by another captain"))
+        assertFalse(coordinator.hasPendingConfirmations())
+
+        // Popup must NOT be shown
+        assertNull("Popup must not be displayed for taken-by-another", overlayManager.activePopup.value)
+    }
+
+    @Test
+    fun testPopup_D_BundleOrderHandling() = runTest {
+        val bundleOffer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 320f,
+            pickupDistanceKm = 0.8f,
+            pickupArea = "Koramangala",
+            dropDistanceKm = 12.0f,
+            dropArea = "Hebbal",
+            bookingId = "RP_POPUP_D_BUNDLE",
+            isBundleOrder = true
+        )
+
+        val ruleResult = RideRuleResult(
+            decision = RuleDecision.ACCEPT,
+            reason = "Accepted",
+            appliedRule = "TEST_RULE",
+            processingTimeMs = 5L
+        )
+
+        overlayManager.showOfferPopup(bundleOffer, ruleResult, autoDismissSeconds = 300)
+        val popup = overlayManager.activePopup.value
+        assertNotNull("Bundle order popup shows if confirmed", popup)
+        assertEquals("RP_POPUP_D_BUNDLE", popup?.bookingId)
+    }
+
+    @Test
+    fun testPopup_E_TimerStartsAt300Seconds() = runTest {
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 160f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "Indiranagar",
+            dropDistanceKm = 3.0f,
+            dropArea = "Domlur",
+            bookingId = "RP_POPUP_E_01"
+        )
+
+        val ruleResult = RideRuleResult(
+            decision = RuleDecision.ACCEPT,
+            reason = "Fastest Mode Accept",
+            appliedRule = "FASTEST_MODE",
+            processingTimeMs = 3L
+        )
+
+        overlayManager.showOfferPopup(offer, ruleResult, autoDismissSeconds = 300)
+        val popup = overlayManager.activePopup.value
+        assertNotNull(popup)
+        assertEquals(300, popup?.autoDismissSeconds)
+    }
+
+    @Test
+    fun testPopup_F_CleanupDoesNotDismissOnPostAcceptEvents() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 220f,
+            pickupDistanceKm = 0.3f,
+            pickupArea = "MG Road Metro",
+            dropDistanceKm = 6.5f,
+            dropArea = "Whitefield ITPL",
+            bookingId = "RP_POPUP_F_01"
+        )
+
+        coordinator.processOffer(offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
+        coordinator.checkPendingConfirmations(listOf("Go to Pickup Zone", "Customer details"))
+
+        // Accepted popup is now active
+        assertNotNull("Accepted popup active", overlayManager.activePopup.value)
+
+        // Subsequent post-accept screens arrival must NOT dismiss popup
+        val duplicateCheckResult = coordinator.processOffer(offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
+        assertFalse("Duplicate event ignored", duplicateCheckResult.actionExecuted)
+        assertNotNull("Popup still active after subsequent event", overlayManager.activePopup.value)
+    }
+
+    @Test
+    fun testPopup_G_CloseButtonOrDismissCleansUpOverlay() = runTest {
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 190f,
+            pickupDistanceKm = 0.7f,
+            pickupArea = "BTM 2nd Stage",
+            dropDistanceKm = 4.0f,
+            dropArea = "HSR Layout",
+            bookingId = "RP_POPUP_G_01"
+        )
+
+        val ruleResult = RideRuleResult(
+            decision = RuleDecision.ACCEPT,
+            reason = "Fastest Mode Accept",
+            appliedRule = "FASTEST_MODE",
+            processingTimeMs = 4L
+        )
+
+        overlayManager.showOfferPopup(offer, ruleResult, autoDismissSeconds = 300)
+        assertNotNull(overlayManager.activePopup.value)
+
+        // User clicks close 'X'
+        overlayManager.dismissPopup(source = "close_button")
+        assertNull("Popup cleared after close button clicked", overlayManager.activePopup.value)
     }
 }
