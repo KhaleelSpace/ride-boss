@@ -220,7 +220,9 @@ fun MainScreen(
                         config = filterConfig,
                         onApplyChanges = { updatedConfig ->
                             filtersViewModel.applyChanges(updatedConfig)
-                        }
+                        },
+                        goToGroups = goToGroups,
+                        noGoAreas = noGoAreas
                     )
                 }
 

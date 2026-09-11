@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.sp
 import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
 import com.example.model.FilterMode
+import com.example.model.GoToGroup
+import com.example.model.NoGoGroup
 import com.example.model.RideFilterConfig
 import com.example.model.RidePlatform
 import com.example.ui.theme.CrimsonRed
@@ -82,7 +84,9 @@ import java.util.Locale
 fun RideFiltersScreen(
     config: RideFilterConfig,
     onApplyChanges: (RideFilterConfig) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    goToGroups: List<GoToGroup> = emptyList(),
+    noGoAreas: List<NoGoGroup> = emptyList()
 ) {
     val context = LocalContext.current
 
@@ -295,7 +299,7 @@ fun RideFiltersScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Filter Mode",
+                        text = "Global Filter Mode",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -491,7 +495,66 @@ fun RideFiltersScreen(
             }
         }
 
-        // 6. PLATFORM SETTINGS CARD (Compact 1-row)
+        // 6. APPLY CHANGES BUTTON (Moved above Supported Platforms)
+        Button(
+            onClick = {
+                val parsedMinFare = minFareText.trim().toFloatOrNull()
+                val parsedMaxFare = maxFareText.trim().toFloatOrNull()
+                val parsedMaxPickup = maxPickupKmText.trim().toFloatOrNull()
+                val parsedMaxDrop = maxDropKmText.trim().toFloatOrNull()
+
+                val updatedConfig = RideFilterConfig(
+                    filterMode = filterMode,
+                    fareFilterConfig = FareFilterConfig(
+                        minFareRupees = parsedMinFare,
+                        maxFareRupees = parsedMaxFare
+                    ),
+                    distanceFilterConfig = DistanceFilterConfig(
+                        maxPickupDistanceKm = parsedMaxPickup,
+                        maxDropDistanceKm = parsedMaxDrop
+                    ),
+                    isFastestModeEnabled = isFastestMode,
+                    isAutoRejectBadOrdersEnabled = isAutoRejectBadOrders,
+                    rapidoEnabled = rapidoEnabled,
+                    uberEnabled = false, // Always disabled for MVP production use
+                    olaEnabled = false // Always disabled for MVP production use
+                )
+                onApplyChanges(updatedConfig)
+
+                val activeGoToNames = goToGroups.filter { it.isEnabled }.map { it.name.trim() }.filter { it.isNotEmpty() }
+                val activeNoGoNames = noGoAreas.filter { it.isEnabled }.map { it.name.trim() }.filter { it.isNotEmpty() }
+
+                val goToText = if (activeGoToNames.isNotEmpty()) activeGoToNames.joinToString(", ") else "None"
+                val noGoText = if (activeNoGoNames.isNotEmpty()) activeNoGoNames.joinToString(", ") else "None"
+
+                val feedbackMessage = "Global Filter Mode applied\nGO TO: $goToText\nNO GO: $noGoText"
+                Toast.makeText(context, feedbackMessage, Toast.LENGTH_LONG).show()
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .testTag("btn_apply_filters"),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = "Apply",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Apply Global Filter Mode Changes",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // 7. PLATFORM SETTINGS CARD (Compact 1-row, equal card sizes)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -529,7 +592,7 @@ fun RideFiltersScreen(
                         onToggle = {
                             Toast.makeText(context, "Uber live automation is experimental and paused for MVP (Coming Soon)", Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier.weight(1.3f)
+                        modifier = Modifier.weight(1f)
                     )
                     CompactPlatformItem(
                         name = "Ola — Coming Soon",
@@ -539,61 +602,10 @@ fun RideFiltersScreen(
                         onToggle = {
                             Toast.makeText(context, "Ola live automation is experimental and paused for MVP (Coming Soon)", Toast.LENGTH_SHORT).show()
                         },
-                        modifier = Modifier.weight(1.3f)
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        // 7. APPLY CHANGES BUTTON
-        Button(
-            onClick = {
-                val parsedMinFare = minFareText.trim().toFloatOrNull()
-                val parsedMaxFare = maxFareText.trim().toFloatOrNull()
-                val parsedMaxPickup = maxPickupKmText.trim().toFloatOrNull()
-                val parsedMaxDrop = maxDropKmText.trim().toFloatOrNull()
-
-                val updatedConfig = RideFilterConfig(
-                    filterMode = filterMode,
-                    fareFilterConfig = FareFilterConfig(
-                        minFareRupees = parsedMinFare,
-                        maxFareRupees = parsedMaxFare
-                    ),
-                    distanceFilterConfig = DistanceFilterConfig(
-                        maxPickupDistanceKm = parsedMaxPickup,
-                        maxDropDistanceKm = parsedMaxDrop
-                    ),
-                    isFastestModeEnabled = isFastestMode,
-                    isAutoRejectBadOrdersEnabled = isAutoRejectBadOrders,
-                    rapidoEnabled = rapidoEnabled,
-                    uberEnabled = false, // Always disabled for MVP production use
-                    olaEnabled = false // Always disabled for MVP production use
-                )
-                onApplyChanges(updatedConfig)
-                Toast.makeText(context, "Filter settings applied successfully", Toast.LENGTH_SHORT).show()
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .testTag("btn_apply_filters"),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = "Apply",
-                tint = Color.White,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "APPLY CHANGES",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -617,11 +629,13 @@ private fun CompactPlatformItem(
             1.dp,
             if (isEnabled) PrimaryForest else Slate300
         ),
-        modifier = modifier.testTag("toggle_platform_${name.lowercase().split(" ")[0].trim()}")
+        modifier = modifier
+            .height(84.dp)
+            .testTag("toggle_platform_${name.lowercase().split(" ")[0].trim()}")
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .padding(vertical = 8.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -632,7 +646,8 @@ private fun CompactPlatformItem(
                 fontWeight = FontWeight.Bold,
                 color = if (isEnabled) PrimaryForestDark else Slate700,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                lineHeight = 14.sp
+                lineHeight = 14.sp,
+                maxLines = 2
             )
             if (statusBadge != null) {
                 Spacer(modifier = Modifier.height(2.dp))

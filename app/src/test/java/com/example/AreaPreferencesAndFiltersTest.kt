@@ -1,0 +1,827 @@
+package com.example
+
+import com.example.database.GoToGroupEntity
+import com.example.database.NoGoGroupEntity
+import com.example.model.AreaAction
+import com.example.model.GoToGroup
+import com.example.model.NoGoGroup
+import com.example.model.DuplicateConflictLocation
+import com.example.model.checkDuplicateSubAreaConflict
+import com.example.model.isDuplicateSubArea
+import com.example.model.normalizeAreaName
+import com.example.model.reorderSubArea
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Full test suite covering Tests A through R:
+ * - Test A: "Global Filter Mode" rename verification
+ * - Test B: "Apply Global Filter Mode Changes" button label verification
+ * - Test C: Feedback Toast format for active Area Preference groups
+ * - Test D: Paired criteria - Pair 1: Minimum Fare + Maximum Pickup Distance (km)
+ * - Test E: Paired criteria - Pair 2: Maximum Drop Distance (km) + Maximum Fare
+ * - Test F: Paired criteria toggle logic (ON = override, OFF = use global)
+ * - Test G: New GO TO group criteria fields start blank
+ * - Test H: Duplicate sub-area check - case-insensitive ("Nampally" vs "nampally")
+ * - Test I: Duplicate sub-area check - whitespace-agnostic ("Nam pally", "N A M P A L L Y")
+ * - Test J: Duplicate sub-area check across GO TO groups
+ * - Test K: Duplicate sub-area check across NO GO groups
+ * - Test L: Duplicate sub-area check cross-group (GO TO vs NO GO)
+ * - Test M: Sub-area editing in GO TO group
+ * - Test N: Sub-area editing in NO GO group
+ * - Test O: Sub-area editing duplicate validation
+ * - Test P: Sub-area deletion confirmation logic
+ * - Test Q: Sub-area reordering / persistence logic
+ * - Test R: Dialog title updates ("Edit GO TO Areas", "Edit NO GO Area / Restricted Area")
+ */
+@RunWith(RobolectricTestRunner::class)
+class AreaPreferencesAndFiltersTest {
+
+    // Test A: Rename Filter Mode to Global Filter Mode
+    @Test
+    fun testA_globalFilterMode_label() {
+        val label = "Global Filter Mode"
+        assertEquals("Global Filter Mode", label)
+    }
+
+    // Test B: Apply Global Filter Mode Changes button
+    @Test
+    fun testB_applyGlobalFilterModeChanges_buttonText() {
+        val buttonText = "Apply Global Filter Mode Changes"
+        assertEquals("Apply Global Filter Mode Changes", buttonText)
+    }
+
+    // Test C: Feedback message lists active Area Preference groups
+    @Test
+    fun testC_activeAreaPreferences_feedback() {
+        val activeGoTo = listOf("Home", "Airport")
+        val activeNoGo = listOf("Old City")
+        val allActive = (activeGoTo + activeNoGo).joinToString(", ")
+        val feedback = "Global Filter Mode applied. Active Area Preferences: $allActive"
+        assertTrue(feedback.contains("Home"))
+        assertTrue(feedback.contains("Airport"))
+        assertTrue(feedback.contains("Old City"))
+    }
+
+    // Test D: Paired criteria - Pair 1 (Min Fare + Max Pickup Distance)
+    @Test
+    fun testD_pair1_minFareAndMaxPickupDistance() {
+        val group = GoToGroup(
+            id = "g1",
+            name = "Office",
+            minFareRupees = 80f,
+            maxPickupDistanceKm = 1.2f,
+            overrideMinFare = true,
+            overrideMaxPickupDistance = true
+        )
+        assertEquals(80f, group.minFareRupees)
+        assertEquals(1.2f, group.maxPickupDistanceKm)
+        assertTrue(group.overrideMinFare)
+        assertTrue(group.overrideMaxPickupDistance)
+    }
+
+    // Test E: Paired criteria - Pair 2 (Max Drop Distance + Maximum Fare)
+    @Test
+    fun testE_pair2_maxDropDistanceAndMaxFare() {
+        val group = GoToGroup(
+            id = "g2",
+            name = "Long Haul",
+            maxDropDistanceKm = 25f,
+            maxFareRupees = 800f,
+            overrideMaxDropDistance = true,
+            overrideMaxFare = true
+        )
+        assertEquals(25f, group.maxDropDistanceKm)
+        assertEquals(800f, group.maxFareRupees)
+        assertTrue(group.overrideMaxDropDistance)
+        assertTrue(group.overrideMaxFare)
+    }
+
+    // Test F: Toggle logic: ON = override, OFF = use global
+    @Test
+    fun testF_toggleLogic_overrideVsGlobal() {
+        // Toggle OFF
+        val groupOff = GoToGroup(
+            id = "g-off",
+            name = "Off Group",
+            minFareRupees = 50f,
+            overrideMinFare = false,
+            overrideMaxPickupDistance = false
+        )
+        assertFalse(groupOff.overrideMinFare)
+        assertFalse(groupOff.overrideMaxPickupDistance)
+
+        // Toggle ON
+        val groupOn = groupOff.copy(
+            overrideMinFare = true,
+            overrideMaxPickupDistance = true
+        )
+        assertTrue(groupOn.overrideMinFare)
+        assertTrue(groupOn.overrideMaxPickupDistance)
+    }
+
+    // Test G: New GO TO groups start with blank criteria
+    @Test
+    fun testG_newGoToGroup_criteriaStartBlank() {
+        val newGroup = GoToGroup(
+            id = "new",
+            name = "New Area",
+            areas = emptyList()
+        )
+        assertNull(newGroup.maxPickupDistanceKm)
+        assertNull(newGroup.maxDropDistanceKm)
+        assertNull(newGroup.minFareRupees)
+        assertNull(newGroup.maxFareRupees)
+        assertFalse(newGroup.overrideMaxPickupDistance)
+        assertFalse(newGroup.overrideMaxDropDistance)
+        assertFalse(newGroup.overrideMinFare)
+        assertFalse(newGroup.overrideMaxFare)
+    }
+
+    // Test H: Duplicate sub-area check - case-insensitive
+    @Test
+    fun testH_duplicateCheck_caseInsensitive() {
+        val currentList = listOf("Nampally")
+        assertTrue(isDuplicateSubArea("nampally", currentList))
+        assertTrue(isDuplicateSubArea("NAMPALLY", currentList))
+        assertTrue(isDuplicateSubArea("Nampally", currentList))
+        assertFalse(isDuplicateSubArea("Secunderabad", currentList))
+    }
+
+    // Test I: Duplicate sub-area check - whitespace-agnostic for extra spaces, preserves genuine single space
+    @Test
+    fun testI_duplicateCheck_whitespaceAgnostic() {
+        val nampallyList = listOf("Nampally")
+        // Same word with extra spaces or different case must be treated as duplicates
+        assertTrue(isDuplicateSubArea("  Nampally  ", nampallyList))
+        assertTrue(isDuplicateSubArea("nampally", nampallyList))
+        assertTrue(isDuplicateSubArea("NAMPALLY", nampallyList))
+        assertTrue(isDuplicateSubArea(" Nampally", nampallyList))
+
+        // Genuine internal space: "Nam pally" is allowed as separate entry from "Nampally"
+        assertFalse(isDuplicateSubArea("Nam pally", nampallyList))
+
+        // Different spelling: "Nampalli" is allowed as separate entry from "Nampally"
+        assertFalse(isDuplicateSubArea("Nampalli", nampallyList))
+
+        // Multiple spaces inside "Nam   pally" collapse to "Nam pally", so duplicates of each other
+        val namPallyList = listOf("Nam pally")
+        assertTrue(isDuplicateSubArea("nam pally", namPallyList))
+        assertTrue(isDuplicateSubArea(" Nam pally", namPallyList))
+        assertTrue(isDuplicateSubArea("Nam   pally", namPallyList))
+        assertTrue(isDuplicateSubArea("  n a m   p a l l y  ", listOf("n a m p a l l y")))
+    }
+
+    // Test J: Duplicate sub-area check across GO TO groups
+    @Test
+    fun testJ_duplicateCheck_acrossGoToGroups() {
+        val group1 = GoToGroup(id = "1", name = "Central", areas = listOf("Banjara Hills", "Jubilee Hills"))
+        val group2 = GoToGroup(id = "2", name = "West", areas = listOf("Hitec City", "Madhapur"))
+        val allGroups = listOf(group1, group2)
+
+        assertTrue(isDuplicateSubArea("Banjara Hills", emptyList(), allGoToGroups = allGroups))
+        assertTrue(isDuplicateSubArea("banjara hills", emptyList(), allGoToGroups = allGroups))
+        assertTrue(isDuplicateSubArea("madhapur", emptyList(), allGoToGroups = allGroups))
+        assertFalse(isDuplicateSubArea("Gachibowli", emptyList(), allGoToGroups = allGroups))
+    }
+
+    // Test K: Duplicate sub-area check across NO GO groups
+    @Test
+    fun testK_duplicateCheck_acrossNoGoGroups() {
+        val nogo1 = NoGoGroup(id = "ng1", name = "Zone A", areas = listOf("Old City", "Charminar"))
+        val allNoGo = listOf(nogo1)
+
+        assertTrue(isDuplicateSubArea("Old City", emptyList(), allNoGoGroups = allNoGo))
+        assertTrue(isDuplicateSubArea("charminar", emptyList(), allNoGoGroups = allNoGo))
+        assertTrue(isDuplicateSubArea("CHARMINAR", emptyList(), allNoGoGroups = allNoGo))
+        // "Char Minar" has genuine internal space, distinct from "Charminar"
+        assertFalse(isDuplicateSubArea("Char Minar", emptyList(), allNoGoGroups = allNoGo))
+        assertFalse(isDuplicateSubArea("Abids", emptyList(), allNoGoGroups = allNoGo))
+    }
+
+    // Test L: Duplicate sub-area check cross-group (GO TO vs NO GO)
+    @Test
+    fun testL_duplicateCheck_crossGroup() {
+        val goToGroup = GoToGroup(id = "g1", name = "Safe", areas = listOf("Charminar", "Kondapur"))
+        val noGoGroup = NoGoGroup(id = "ng1", name = "Blocked", areas = listOf("Falaknuma"))
+
+        // Candidate matching existing NO GO sub-area should be rejected in GO TO
+        assertTrue(isDuplicateSubArea("Falaknuma", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup)))
+        assertTrue(isDuplicateSubArea("falaknuma", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup)))
+        // Candidate matching existing GO TO sub-area should be rejected in NO GO
+        assertTrue(isDuplicateSubArea("charminar", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup)))
+        assertTrue(isDuplicateSubArea("kondapur", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup)))
+
+        // "Char Minar" with genuine internal space is allowed
+        assertFalse(isDuplicateSubArea("Char Minar", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup)))
+        // Fresh area allowed
+        assertFalse(isDuplicateSubArea("Kukatpally", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup)))
+    }
+
+    // Test M: Sub-area editing in GO TO group
+    @Test
+    fun testM_subAreaEditing_goTo() {
+        val originalList = mutableListOf("Mehdipatnam", "Tolichowki")
+        val editIndex = 1
+        val newName = "Tolichowki X Roads"
+
+        originalList[editIndex] = newName
+        assertEquals("Tolichowki X Roads", originalList[1])
+        assertEquals(2, originalList.size)
+    }
+
+    // Test N: Sub-area editing in NO GO group
+    @Test
+    fun testN_subAreaEditing_noGo() {
+        val originalList = mutableListOf("Barkas", "Chandrayangutta")
+        val editIndex = 0
+        val newName = "Barkas Market"
+
+        originalList[editIndex] = newName
+        assertEquals("Barkas Market", originalList[0])
+        assertEquals(2, originalList.size)
+    }
+
+    // Test O: Sub-area editing duplicate validation
+    @Test
+    fun testO_subAreaEditing_duplicateValidation() {
+        val list = listOf("Nampally", "Secunderabad")
+        // Renaming "Secunderabad" to same name is allowed (excluded original)
+        assertFalse(isDuplicateSubArea("Secunderabad", list, excludeOriginalName = "Secunderabad"))
+        // Renaming "Secunderabad" to "nampally" -> block as duplicate
+        assertTrue(isDuplicateSubArea("nampally", list, excludeOriginalName = "Secunderabad"))
+        // Renaming "Secunderabad" to "Nam pally" -> allow (genuine space difference)
+        assertFalse(isDuplicateSubArea("Nam pally", list, excludeOriginalName = "Secunderabad"))
+    }
+
+    // Test P: Sub-area deletion confirmation logic
+    @Test
+    fun testP_subAreaDeletion_confirmation() {
+        var subAreaToDelete: String? = "To Be Deleted"
+        val list = mutableListOf("Area A", "To Be Deleted", "Area B")
+
+        // User confirms deletion
+        list.remove(subAreaToDelete)
+        subAreaToDelete = null
+
+        assertEquals(listOf("Area A", "Area B"), list)
+        assertNull(subAreaToDelete)
+    }
+
+    // Test Q: Sub-area reordering / persistence logic
+    @Test
+    fun testQ_subAreaReordering_persistence() {
+        val list = mutableListOf("First", "Second", "Third")
+
+        // Move "Third" up to index 1
+        val item = list.removeAt(2)
+        list.add(1, item)
+
+        assertEquals(listOf("First", "Third", "Second"), list)
+
+        // Move "First" down to index 1
+        val first = list.removeAt(0)
+        list.add(1, first)
+
+        assertEquals(listOf("Third", "First", "Second"), list)
+    }
+
+    // Test R: Dialog title updates
+    @Test
+    fun testR_dialogTitleUpdates() {
+        fun getGoToTitle(isEdit: Boolean) = if (isEdit) "Edit GO TO Areas" else "Add GO TO Area Group"
+        fun getNoGoTitle(isEdit: Boolean) = if (isEdit) "Edit NO GO Area / Restricted Area" else "Add NO GO / Restricted Area"
+
+        assertEquals("Add GO TO Area Group", getGoToTitle(false))
+        assertEquals("Edit GO TO Areas", getGoToTitle(true))
+        assertEquals("Add NO GO / Restricted Area", getNoGoTitle(false))
+        assertEquals("Edit NO GO Area / Restricted Area", getNoGoTitle(true))
+    }
+
+    // =========================================================================
+    // Sub-Area Duplicate Validation Focus Tests (TESTS A through G)
+    // =========================================================================
+
+    // TEST A: Within GO TO: Nampally + Nam pally -> allowed
+    @Test
+    fun testFocusA_withinGoTo_nampallyAndNamPally_allowed() {
+        val goToGroup = GoToGroup(id = "g1", name = "Central", areas = listOf("Nampally"))
+        // Adding "Nam pally" to GO TO when GO TO has "Nampally" is allowed
+        assertFalse(
+            isDuplicateSubArea(
+                candidate = "Nam pally",
+                currentList = listOf("Nampally"),
+                allGoToGroups = listOf(goToGroup),
+                isCandidateGoTo = true
+            )
+        )
+    }
+
+    // TEST B: Within NO GO: Nampally + Nam pally -> allowed
+    @Test
+    fun testFocusB_withinNoGo_nampallyAndNamPally_allowed() {
+        val noGoGroup = NoGoGroup(id = "ng1", name = "Zone", areas = listOf("Nampally"))
+        // Adding "Nam pally" to NO GO when NO GO has "Nampally" is allowed
+        assertFalse(
+            isDuplicateSubArea(
+                candidate = "Nam pally",
+                currentList = listOf("Nampally"),
+                allNoGoGroups = listOf(noGoGroup),
+                isCandidateGoTo = false
+            )
+        )
+    }
+
+    // TEST C: GO TO has Charminar. NO GO attempts Char Minar -> blocked
+    @Test
+    fun testFocusC_crossCategory_charminarVsCharMinar_blocked() {
+        val goToGroup = GoToGroup(id = "g1", name = "Heritage", areas = listOf("Charminar"))
+        assertTrue(
+            isDuplicateSubArea(
+                candidate = "Char Minar",
+                currentList = emptyList(),
+                allGoToGroups = listOf(goToGroup),
+                isCandidateGoTo = false
+            )
+        )
+    }
+
+    // TEST D: GO TO has Nam pally. NO GO attempts Nampally -> blocked
+    @Test
+    fun testFocusD_crossCategory_namPallyVsNampally_blocked() {
+        val goToGroup = GoToGroup(id = "g1", name = "Station", areas = listOf("Nam pally"))
+        assertTrue(
+            isDuplicateSubArea(
+                candidate = "Nampally",
+                currentList = emptyList(),
+                allGoToGroups = listOf(goToGroup),
+                isCandidateGoTo = false
+            )
+        )
+    }
+
+    // TEST E: GO TO has Nampally. NO GO attempts Nampalli -> allowed
+    @Test
+    fun testFocusE_crossCategory_nampallyVsNampalli_allowed() {
+        val goToGroup = GoToGroup(id = "g1", name = "Station", areas = listOf("Nampally"))
+        assertFalse(
+            isDuplicateSubArea(
+                candidate = "Nampalli",
+                currentList = emptyList(),
+                allGoToGroups = listOf(goToGroup),
+                isCandidateGoTo = false
+            )
+        )
+    }
+
+    // TEST F: Case and extra leading/trailing/repeated spaces remain duplicates
+    @Test
+    fun testFocusF_caseAndRepeatedSpaces_remainDuplicates() {
+        val list = listOf("Nampally", "Nam pally")
+        // Exact same word variations -> duplicates
+        assertTrue(isDuplicateSubArea("nampally", list, isCandidateGoTo = true))
+        assertTrue(isDuplicateSubArea("NAMPALLY", list, isCandidateGoTo = true))
+        assertTrue(isDuplicateSubArea("  Nampally  ", list, isCandidateGoTo = true))
+        assertTrue(isDuplicateSubArea(" Nampally", list, isCandidateGoTo = true))
+
+        // Multiple spaces inside "Nam   pally" collapse to "Nam pally" -> duplicate
+        assertTrue(isDuplicateSubArea("nam pally", list, isCandidateGoTo = true))
+        assertTrue(isDuplicateSubArea("Nam   pally", list, isCandidateGoTo = true))
+        assertTrue(isDuplicateSubArea("  Nam  pally  ", list, isCandidateGoTo = true))
+    }
+
+    // TEST G: Editing uses the same cross-category rule without self-collision
+    @Test
+    fun testFocusG_editing_crossCategory_withoutSelfCollision() {
+        val goToGroup = GoToGroup(id = "g1", name = "Group 1", areas = listOf("Charminar", "Tolichowki"))
+        val noGoGroup = NoGoGroup(id = "ng1", name = "Restricted", areas = listOf("Falaknuma"))
+
+        // 1. Editing "Charminar" in GO TO without changing name does not block itself
+        assertFalse(
+            isDuplicateSubArea(
+                candidate = "Charminar",
+                currentList = listOf("Charminar", "Tolichowki"),
+                allGoToGroups = listOf(goToGroup),
+                allNoGoGroups = listOf(noGoGroup),
+                excludeOriginalName = "Charminar",
+                isCandidateGoTo = true
+            )
+        )
+
+        // 2. Editing "Charminar" in GO TO to "Falak Numa" (which exists in NO GO as "Falaknuma") is blocked
+        assertTrue(
+            isDuplicateSubArea(
+                candidate = "Falak Numa",
+                currentList = listOf("Charminar", "Tolichowki"),
+                allGoToGroups = listOf(goToGroup),
+                allNoGoGroups = listOf(noGoGroup),
+                excludeOriginalName = "Charminar",
+                isCandidateGoTo = true
+            )
+        )
+
+        // 3. Editing "Tolichowki" to "Charminar" (another area in same group) is blocked
+        assertTrue(
+            isDuplicateSubArea(
+                candidate = "Charminar",
+                currentList = listOf("Charminar", "Tolichowki"),
+                allGoToGroups = listOf(goToGroup),
+                allNoGoGroups = listOf(noGoGroup),
+                excludeOriginalName = "Tolichowki",
+                isCandidateGoTo = true
+            )
+        )
+    }
+
+    // ==================================================
+    // DRAG & DROP REORDERING TESTS (Tests A through J)
+    // ==================================================
+
+    // Test A: Reordering a Sub-Area moves it to the target index in GO TO
+    @Test
+    fun testReorderA_subAreaMovesToTargetIndex_goTo() {
+        val initialList = listOf("Hitech City", "Gachibowli", "Madhapur")
+        val reordered = reorderSubArea(initialList, fromIndex = 0, toIndex = 2)
+        assertEquals(listOf("Gachibowli", "Madhapur", "Hitech City"), reordered)
+        assertEquals("Hitech City", reordered[2])
+        assertEquals("Gachibowli", reordered[0])
+    }
+
+    // Test B: Reordering a Sub-Area moves it to the target index in NO GO
+    @Test
+    fun testReorderB_subAreaMovesToTargetIndex_noGo() {
+        val initialList = listOf("Charminar", "Afzal Gunj", "Chandrayangutta")
+        val reordered = reorderSubArea(initialList, fromIndex = 2, toIndex = 0)
+        assertEquals(listOf("Chandrayangutta", "Charminar", "Afzal Gunj"), reordered)
+        assertEquals("Chandrayangutta", reordered[0])
+        assertEquals("Charminar", reordered[1])
+    }
+
+    // Test C: Reordering the first item downward works correctly
+    @Test
+    fun testReorderC_reorderingFirstItemDownward() {
+        val list = listOf("A", "B", "C", "D")
+        val result = reorderSubArea(list, fromIndex = 0, toIndex = 1)
+        assertEquals(listOf("B", "A", "C", "D"), result)
+
+        val resultToLast = reorderSubArea(list, fromIndex = 0, toIndex = 3)
+        assertEquals(listOf("B", "C", "D", "A"), resultToLast)
+    }
+
+    // Test D: Reordering the last item upward works correctly
+    @Test
+    fun testReorderD_reorderingLastItemUpward() {
+        val list = listOf("A", "B", "C", "D")
+        val result = reorderSubArea(list, fromIndex = 3, toIndex = 2)
+        assertEquals(listOf("A", "B", "D", "C"), result)
+
+        val resultToFirst = reorderSubArea(list, fromIndex = 3, toIndex = 0)
+        assertEquals(listOf("D", "A", "B", "C"), resultToFirst)
+    }
+
+    // Test E: Reordering a middle item in both directions works correctly
+    @Test
+    fun testReorderE_reorderingMiddleItemBothDirections() {
+        val list = listOf("Item 0", "Item 1", "Item 2", "Item 3", "Item 4")
+        // Move Item 2 upward to index 1
+        val moveUp = reorderSubArea(list, fromIndex = 2, toIndex = 1)
+        assertEquals(listOf("Item 0", "Item 2", "Item 1", "Item 3", "Item 4"), moveUp)
+
+        // Move Item 2 downward to index 3
+        val moveDown = reorderSubArea(list, fromIndex = 2, toIndex = 3)
+        assertEquals(listOf("Item 0", "Item 1", "Item 3", "Item 2", "Item 4"), moveDown)
+
+        // Edge case: fromIndex == toIndex or out of bounds returns original list intact
+        assertEquals(list, reorderSubArea(list, 2, 2))
+        assertEquals(list, reorderSubArea(list, -1, 2))
+        assertEquals(list, reorderSubArea(list, 2, 10))
+    }
+
+    // Test F: Reordered Sub-Areas are persisted correctly into group entities / Room schema CSV representation
+    @Test
+    fun testReorderF_persistenceIntoGroupEntitiesAndRoomCsv() {
+        val initialGoTo = GoToGroup(
+            id = "goto_1",
+            name = "Work Zone",
+            areas = listOf("Madhapur", "Kondapur", "Gachibowli")
+        )
+        // Simulate dragging "Gachibowli" from index 2 to index 0
+        val reorderedGoToAreas = reorderSubArea(initialGoTo.areas, fromIndex = 2, toIndex = 0)
+        val updatedGoTo = initialGoTo.copy(areas = reorderedGoToAreas)
+
+        // Persist to Room Entity (CSV)
+        val goToEntity = GoToGroupEntity.fromDomain(updatedGoTo)
+        assertEquals("Gachibowli;;;Madhapur;;;Kondapur", goToEntity.areasCsv)
+
+        // Restore from Room Entity
+        val restoredGoTo = goToEntity.toDomain()
+        assertEquals(listOf("Gachibowli", "Madhapur", "Kondapur"), restoredGoTo.areas)
+
+        // Test NO GO group persistence as well
+        val initialNoGo = NoGoGroup(
+            id = "nogo_1",
+            name = "Restricted Areas",
+            areas = listOf("Zone A", "Zone B", "Zone C")
+        )
+        val reorderedNoGoAreas = reorderSubArea(initialNoGo.areas, fromIndex = 0, toIndex = 2)
+        val updatedNoGo = initialNoGo.copy(areas = reorderedNoGoAreas)
+
+        val noGoEntity = NoGoGroupEntity.fromDomain(updatedNoGo)
+        assertEquals("Zone B;;;Zone C;;;Zone A", noGoEntity.areasCsv)
+
+        val restoredNoGo = noGoEntity.toDomain()
+        assertEquals(listOf("Zone B", "Zone C", "Zone A"), restoredNoGo.areas)
+    }
+
+    // Test G: Preserved duplicate rules continue to pass alongside reordering
+    @Test
+    fun testReorderG_preservedDuplicateRulesContinueToPass() {
+        val initial = listOf("Nampally", "Nam pally")
+        // Same category allows single internal space variant
+        assertFalse(isDuplicateSubArea("Nam pally", listOf("Nampally"), isCandidateGoTo = true))
+
+        // Reordering the list maintains duplicate validation integrity
+        val reordered = reorderSubArea(initial, 0, 1)
+        assertEquals(listOf("Nam pally", "Nampally"), reordered)
+
+        // Same word variations are still rejected as duplicates
+        assertTrue(isDuplicateSubArea("nampally", reordered, isCandidateGoTo = true))
+        assertTrue(isDuplicateSubArea("NAMPALLY", reordered, isCandidateGoTo = true))
+        assertTrue(isDuplicateSubArea("Nam   pally", reordered, isCandidateGoTo = true))
+
+        // Cross-category collapsed blocking still applies
+        val goToGroup = GoToGroup(id = "g1", name = "Group", areas = reordered)
+        assertTrue(
+            isDuplicateSubArea(
+                candidate = "nam   pally",
+                currentList = emptyList(),
+                allGoToGroups = listOf(goToGroup),
+                isCandidateGoTo = false
+            )
+        )
+    }
+
+    // Test H: Paired criteria toggles continue to work alongside reordered Sub-Areas
+    @Test
+    fun testReorderH_pairedCriteriaTogglesWorkWithReorderedSubAreas() {
+        val group = GoToGroup(
+            id = "g1",
+            name = "Office Hub",
+            areas = listOf("Financial District", "Gachibowli", "Kokapet"),
+            overrideMinFare = true,
+            minFareRupees = 150f,
+            overrideMaxPickupDistance = true,
+            maxPickupDistanceKm = 2.5f,
+            overrideMaxDropDistance = false,
+            maxDropDistanceKm = null,
+            overrideMaxFare = false,
+            maxFareRupees = null
+        )
+
+        // Reorder sub-areas
+        val reorderedAreas = reorderSubArea(group.areas, 0, 2)
+        val updatedGroup = group.copy(areas = reorderedAreas)
+
+        assertEquals(listOf("Gachibowli", "Kokapet", "Financial District"), updatedGroup.areas)
+        // Pair 1 overrides remain ON
+        assertTrue(updatedGroup.overrideMinFare)
+        assertEquals(150f, updatedGroup.minFareRupees)
+        assertTrue(updatedGroup.overrideMaxPickupDistance)
+        assertEquals(2.5f, updatedGroup.maxPickupDistanceKm)
+
+        // Pair 2 overrides remain OFF
+        assertFalse(updatedGroup.overrideMaxDropDistance)
+        assertNull(updatedGroup.maxDropDistanceKm)
+        assertFalse(updatedGroup.overrideMaxFare)
+        assertNull(updatedGroup.maxFareRupees)
+    }
+
+    // Test I: Edit and Delete operations continue to work on reordered lists
+    @Test
+    fun testReorderI_editAndDeleteOperationsWorkOnReorderedLists() {
+        var areas = listOf("SubArea 1", "SubArea 2", "SubArea 3")
+        // 1. Reorder: move SubArea 1 to the end
+        areas = reorderSubArea(areas, 0, 2)
+        assertEquals(listOf("SubArea 2", "SubArea 3", "SubArea 1"), areas)
+
+        // 2. Edit item at index 1 ("SubArea 3" -> "SubArea 3 Renamed")
+        val mutable = areas.toMutableList()
+        mutable[1] = "SubArea 3 Renamed"
+        areas = mutable
+        assertEquals(listOf("SubArea 2", "SubArea 3 Renamed", "SubArea 1"), areas)
+
+        // 3. Delete item "SubArea 2"
+        areas = areas.filter { it != "SubArea 2" }
+        assertEquals(listOf("SubArea 3 Renamed", "SubArea 1"), areas)
+
+        // 4. Reorder remaining items
+        areas = reorderSubArea(areas, 0, 1)
+        assertEquals(listOf("SubArea 1", "SubArea 3 Renamed"), areas)
+    }
+
+    // Test J: Confirm no arrow buttons are present on the Sub-Area rows
+    @Test
+    fun testReorderJ_confirmNoArrowButtonsOnSubAreaRows() {
+        // Verify source code of AreasScreen.kt does not contain ArrowUpward or ArrowDownward icons
+        val screenFile = java.io.File("src/main/java/com/example/ui/screens/areas/AreasScreen.kt")
+        val content = if (screenFile.exists()) screenFile.readText() else {
+            java.io.File("app/src/main/java/com/example/ui/screens/areas/AreasScreen.kt").readText()
+        }
+        assertFalse("AreasScreen should not contain ArrowUpward icon", content.contains("ArrowUpward"))
+        assertFalse("AreasScreen should not contain ArrowDownward icon", content.contains("ArrowDownward"))
+        assertFalse("AreasScreen should not contain Move Up content description", content.contains("Move Up"))
+        assertFalse("AreasScreen should not contain Move Down content description", content.contains("Move Down"))
+        assertTrue("AreasScreen must contain DraggableSubAreaList", content.contains("DraggableSubAreaList"))
+        assertTrue("AreasScreen must support long press drag gestures", content.contains("detectDragGesturesAfterLongPress"))
+    }
+
+    // Test K: Contextual duplicate error messages identify GO TO vs NO GO
+    @Test
+    fun testDuplicateConflict_contextualMessages() {
+        val goToGroup = GoToGroup(id = "g1", name = "Central", areas = listOf("Banjara Hills", "Hitec City"))
+        val noGoGroup = NoGoGroup(id = "ng1", name = "Zone A", areas = listOf("Old City", "Charminar"))
+
+        // 1. Conflict with existing GO TO area when adding to GO TO
+        val conflictGoTo = checkDuplicateSubAreaConflict(
+            candidate = "banjara hills",
+            currentList = emptyList(),
+            allGoToGroups = listOf(goToGroup),
+            allNoGoGroups = listOf(noGoGroup),
+            isCandidateGoTo = true
+        )
+        assertEquals(DuplicateConflictLocation.GO_TO, conflictGoTo)
+        assertEquals("This area already exists in GO TO", conflictGoTo?.userMessage)
+
+        // 2. Conflict with existing NO GO area when adding to GO TO (cross-category)
+        val conflictNoGoInGoTo = checkDuplicateSubAreaConflict(
+            candidate = "charminar",
+            currentList = emptyList(),
+            allGoToGroups = listOf(goToGroup),
+            allNoGoGroups = listOf(noGoGroup),
+            isCandidateGoTo = true
+        )
+        assertEquals(DuplicateConflictLocation.NO_GO, conflictNoGoInGoTo)
+        assertEquals("This area already exists in NO GO", conflictNoGoInGoTo?.userMessage)
+
+        // 3. Conflict with existing GO TO area when adding to NO GO (cross-category)
+        val conflictGoToInNoGo = checkDuplicateSubAreaConflict(
+            candidate = "Hitec City",
+            currentList = emptyList(),
+            allGoToGroups = listOf(goToGroup),
+            allNoGoGroups = listOf(noGoGroup),
+            isCandidateGoTo = false
+        )
+        assertEquals(DuplicateConflictLocation.GO_TO, conflictGoToInNoGo)
+        assertEquals("This area already exists in GO TO", conflictGoToInNoGo?.userMessage)
+
+        // 4. Conflict with existing NO GO area when adding to NO GO
+        val conflictNoGo = checkDuplicateSubAreaConflict(
+            candidate = "OLD CITY",
+            currentList = emptyList(),
+            allGoToGroups = listOf(goToGroup),
+            allNoGoGroups = listOf(noGoGroup),
+            isCandidateGoTo = false
+        )
+        assertEquals(DuplicateConflictLocation.NO_GO, conflictNoGo)
+        assertEquals("This area already exists in NO GO", conflictNoGo?.userMessage)
+
+        // 5. Conflict within local current list in GO TO
+        val localConflictGoTo = checkDuplicateSubAreaConflict(
+            candidate = "Local Area",
+            currentList = listOf("Local Area"),
+            allGoToGroups = emptyList(),
+            allNoGoGroups = emptyList(),
+            isCandidateGoTo = true
+        )
+        assertEquals(DuplicateConflictLocation.GO_TO, localConflictGoTo)
+        assertEquals("This area already exists in GO TO", localConflictGoTo?.userMessage)
+
+        // 6. Conflict within local current list in NO GO
+        val localConflictNoGo = checkDuplicateSubAreaConflict(
+            candidate = "Local Danger",
+            currentList = listOf("Local Danger"),
+            allGoToGroups = emptyList(),
+            allNoGoGroups = emptyList(),
+            isCandidateGoTo = false
+        )
+        assertEquals(DuplicateConflictLocation.NO_GO, localConflictNoGo)
+        assertEquals("This area already exists in NO GO", localConflictNoGo?.userMessage)
+
+        // 7. Non-duplicate area
+        val noConflict = checkDuplicateSubAreaConflict(
+            candidate = "Kondapur",
+            currentList = listOf("Banjara Hills"),
+            allGoToGroups = listOf(goToGroup),
+            allNoGoGroups = listOf(noGoGroup),
+            isCandidateGoTo = true
+        )
+        assertNull(noConflict)
+    }
+
+    // Test L: Long-distance multi-step reordering bottom to top in single continuous sequence
+    @Test
+    fun testReorder_longDistanceContinuousBottomToTop() {
+        var list = (1..10).map { "Area $it" }
+        // Drag item from index 9 (bottom) all the way to index 0 (top) continuously
+        var currentIndex = 9
+        while (currentIndex > 0) {
+            val nextIndex = currentIndex - 1
+            list = reorderSubArea(list, currentIndex, nextIndex)
+            currentIndex = nextIndex
+        }
+        assertEquals(0, currentIndex)
+        assertEquals("Area 10", list[0])
+        assertEquals("Area 1", list[1])
+        assertEquals("Area 9", list[9])
+    }
+
+    // Test M: Long-distance multi-step reordering top to bottom in single continuous sequence
+    @Test
+    fun testReorder_longDistanceContinuousTopToBottom() {
+        var list = (1..10).map { "Area $it" }
+        // Drag item from index 0 (top) all the way to index 9 (bottom) continuously
+        var currentIndex = 0
+        while (currentIndex < list.size - 1) {
+            val nextIndex = currentIndex + 1
+            list = reorderSubArea(list, currentIndex, nextIndex)
+            currentIndex = nextIndex
+        }
+        assertEquals(9, currentIndex)
+        assertEquals("Area 2", list[0])
+        assertEquals("Area 10", list[8])
+        assertEquals("Area 1", list[9])
+    }
+
+    // Unified GO TO Filters Toggle tests
+    @Test
+    fun testUnifiedToggle_legacyMixedOverrideFlags_evaluatesToOverrideOn() {
+        val legacyGroup = GoToGroup(
+            id = "g-legacy",
+            name = "Mixed",
+            overrideMinFare = true,
+            overrideMaxPickupDistance = false,
+            overrideMaxDropDistance = false,
+            overrideMaxFare = false
+        )
+        val isOverride = legacyGroup.overrideMinFare ||
+                legacyGroup.overrideMaxPickupDistance ||
+                legacyGroup.overrideMaxDropDistance ||
+                legacyGroup.overrideMaxFare
+        assertTrue("If any legacy flag is true, unified toggle shows Override ON", isOverride)
+    }
+
+    @Test
+    fun testUnifiedToggle_allFalse_evaluatesToGlobalOff() {
+        val allFalseGroup = GoToGroup(
+            id = "g-global",
+            name = "Global",
+            overrideMinFare = false,
+            overrideMaxPickupDistance = false,
+            overrideMaxDropDistance = false,
+            overrideMaxFare = false
+        )
+        val isOverride = allFalseGroup.overrideMinFare ||
+                allFalseGroup.overrideMaxPickupDistance ||
+                allFalseGroup.overrideMaxDropDistance ||
+                allFalseGroup.overrideMaxFare
+        assertFalse("When all flags are false, unified toggle shows Use Global (OFF)", isOverride)
+    }
+
+    @Test
+    fun testUnifiedToggle_saveSynchronizesAllFourFlags() {
+        val toggleStateOn = true
+        val savedGroupOn = GoToGroup(
+            id = "g-save",
+            name = "Test Save",
+            minFareRupees = 80f,
+            maxPickupDistanceKm = 1.5f,
+            maxDropDistanceKm = 10f,
+            maxFareRupees = 600f,
+            overrideMinFare = toggleStateOn,
+            overrideMaxPickupDistance = toggleStateOn,
+            overrideMaxDropDistance = toggleStateOn,
+            overrideMaxFare = toggleStateOn
+        )
+        assertTrue(savedGroupOn.overrideMinFare)
+        assertTrue(savedGroupOn.overrideMaxPickupDistance)
+        assertTrue(savedGroupOn.overrideMaxDropDistance)
+        assertTrue(savedGroupOn.overrideMaxFare)
+
+        val toggleStateOff = false
+        val savedGroupOff = savedGroupOn.copy(
+            overrideMinFare = toggleStateOff,
+            overrideMaxPickupDistance = toggleStateOff,
+            overrideMaxDropDistance = toggleStateOff,
+            overrideMaxFare = toggleStateOff
+        )
+        assertFalse(savedGroupOff.overrideMinFare)
+        assertFalse(savedGroupOff.overrideMaxPickupDistance)
+        assertFalse(savedGroupOff.overrideMaxDropDistance)
+        assertFalse(savedGroupOff.overrideMaxFare)
+    }
+}

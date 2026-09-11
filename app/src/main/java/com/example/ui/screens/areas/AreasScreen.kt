@@ -1,10 +1,12 @@
 package com.example.ui.screens.areas
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -50,14 +55,32 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
+import com.example.model.checkDuplicateSubAreaConflict
+import com.example.model.reorderSubArea
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -66,6 +89,8 @@ import androidx.compose.ui.unit.sp
 import com.example.model.AreaAction
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
+import com.example.model.isDuplicateSubArea
+import com.example.model.normalizeAreaName
 import com.example.ui.components.EmptyStateView
 import com.example.ui.theme.*
 
@@ -276,6 +301,8 @@ fun AreasScreen(
                 showAddGroupDialog = false
                 editingGroup = null
             },
+            allGoToGroups = goToGroups,
+            allNoGoGroups = noGoAreas,
             onSave = { name, areas, maxP, maxD, minF, maxF, oMaxP, oMaxD, oMinF, oMaxF ->
                 if (editingGroup != null) {
                     onUpdateGoToGroup(
@@ -309,6 +336,8 @@ fun AreasScreen(
                 showAddNoGoDialog = false
                 editingNoGo = null
             },
+            allGoToGroups = goToGroups,
+            allNoGoGroups = noGoAreas,
             onSave = { name, areas, action ->
                 if (editingNoGo != null) {
                     onUpdateNoGoGroup(
@@ -483,36 +512,44 @@ private fun GoToGroupCard(
             HorizontalDivider(color = Slate200, thickness = 1.dp)
             Spacer(modifier = Modifier.height(8.dp))
 
-            val pickupDisplay = if (group.overrideMaxPickupDistance) {
-                group.maxPickupDistanceKm?.let { "$it km" } ?: "Disabled"
-            } else "Global"
+            val hasOverride = group.overrideMinFare || group.overrideMaxPickupDistance || group.overrideMaxDropDistance || group.overrideMaxFare
+            val filterStatus = if (hasOverride) "Filters: Override" else "Filters: Global"
 
-            val dropDisplay = if (group.overrideMaxDropDistance) {
-                group.maxDropDistanceKm?.let { "$it km" } ?: "Disabled"
-            } else "Global"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = filterStatus,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (hasOverride) PrimaryForest else Slate600
+                )
+            }
 
-            val minFareDisplay = if (group.overrideMinFare) {
-                group.minFareRupees?.let { "₹${it.toInt()}" } ?: "Disabled"
-            } else "Global"
+            if (hasOverride) {
+                Spacer(modifier = Modifier.height(4.dp))
+                val minFareDisplay = group.minFareRupees?.let { "₹${it.toInt()}" } ?: "Disabled"
+                val pickupDisplay = group.maxPickupDistanceKm?.let { "$it km" } ?: "Disabled"
+                val dropDisplay = group.maxDropDistanceKm?.let { "$it km" } ?: "Disabled"
+                val maxFareDisplay = group.maxFareRupees?.let { "₹${it.toInt()}" } ?: "No max limit"
 
-            val maxFareDisplay = if (group.overrideMaxFare) {
-                group.maxFareRupees?.let { "₹${it.toInt()}" } ?: "No max limit"
-            } else "Global"
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(text = "Pickup: $pickupDisplay", fontSize = 11.sp, color = Slate600)
-                    Text(text = "Drop: $dropDisplay", fontSize = 11.sp, color = Slate600)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(text = "Min Fare: $minFareDisplay", fontSize = 11.sp, color = Slate600)
-                    Text(text = "Max Fare: $maxFareDisplay", fontSize = 11.sp, color = Slate600)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(text = "Min Fare: $minFareDisplay", fontSize = 11.sp, color = Slate600)
+                        Text(text = "Max Pickup: $pickupDisplay", fontSize = 11.sp, color = Slate600)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(text = "Max Drop: $dropDisplay", fontSize = 11.sp, color = Slate600)
+                        Text(text = "Max Fare: $maxFareDisplay", fontSize = 11.sp, color = Slate600)
+                    }
                 }
             }
         }
@@ -631,9 +668,245 @@ private fun NoGoGroupCard(
 }
 
 @Composable
+private fun DraggableSubAreaList(
+    areasList: List<String>,
+    onAreasReordered: (List<String>) -> Unit,
+    onEditSubArea: (Int, String) -> Unit,
+    onDeleteSubArea: (String) -> Unit,
+    isNoGo: Boolean,
+    scrollState: ScrollState? = null,
+    testTagPrefix: String
+) {
+    var draggedIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    var itemHeightPx by remember { mutableFloatStateOf(0f) }
+    var containerBounds by remember { mutableStateOf<Rect?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+    var autoScrollJob by remember { mutableStateOf<Job?>(null) }
+    var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
+
+    val currentAreasList by rememberUpdatedState(areasList)
+    val onReorderedState by rememberUpdatedState(onAreasReordered)
+
+    fun startOrUpdateAutoScroll(speed: Float) {
+        autoScrollSpeed = speed
+        if (speed == 0f) {
+            autoScrollJob?.cancel()
+            autoScrollJob = null
+            return
+        }
+        if (autoScrollJob == null || autoScrollJob?.isActive == false) {
+            autoScrollJob = coroutineScope.launch {
+                while (isActive && draggedIndex != null && scrollState != null) {
+                    val currentSpeed = autoScrollSpeed
+                    if (currentSpeed == 0f) break
+                    if (currentSpeed < 0f && !scrollState.canScrollBackward) break
+                    if (currentSpeed > 0f && !scrollState.canScrollForward) break
+
+                    val scrolled = scrollState.scrollBy(currentSpeed)
+
+                    // As viewport scrolls under the dragged item, adjust dragOffsetY to trigger reordering
+                    val effectiveItemHeight = if (itemHeightPx > 0f) itemHeightPx else with(density) { 44.dp.toPx() }
+                    val threshold = effectiveItemHeight * 0.5f
+                    var currentIdx = draggedIndex ?: break
+                    var list = currentAreasList
+
+                    if (scrolled != 0f) {
+                        dragOffsetY += scrolled
+                    }
+
+                    while (effectiveItemHeight > 0f && dragOffsetY > threshold && currentIdx < list.size - 1) {
+                        val nextIdx = currentIdx + 1
+                        list = reorderSubArea(list, currentIdx, nextIdx)
+                        onReorderedState(list)
+                        draggedIndex = nextIdx
+                        currentIdx = nextIdx
+                        dragOffsetY -= effectiveItemHeight
+                    }
+                    while (effectiveItemHeight > 0f && dragOffsetY < -threshold && currentIdx > 0) {
+                        val prevIdx = currentIdx - 1
+                        list = reorderSubArea(list, currentIdx, prevIdx)
+                        onReorderedState(list)
+                        draggedIndex = prevIdx
+                        currentIdx = prevIdx
+                        dragOffsetY += effectiveItemHeight
+                    }
+
+                    delay(16)
+                }
+                autoScrollJob = null
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coordinates ->
+                containerBounds = coordinates.boundsInWindow()
+            },
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        areasList.forEachIndexed { index, area ->
+            val isDragging = draggedIndex == index
+            val rowZIndex = if (isDragging) 10f else 1f
+            val rowOffset = if (isDragging) dragOffsetY else 0f
+
+            val normalBg = if (isNoGo) CrimsonRed.copy(alpha = 0.08f) else NaturalSageMuted
+            val draggingBg = if (isNoGo) CrimsonRed.copy(alpha = 0.16f) else NaturalSageMuted.copy(alpha = 0.95f)
+            val borderColor = if (isDragging) {
+                if (isNoGo) CrimsonRed.copy(alpha = 0.5f) else PrimaryForest.copy(alpha = 0.5f)
+            } else Color.Transparent
+
+            var rowTopInWindow by remember { mutableFloatStateOf(0f) }
+            val currentIndex by rememberUpdatedState(index)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .zIndex(rowZIndex)
+                    .graphicsLayer {
+                        translationY = rowOffset
+                        shadowElevation = if (isDragging) with(density) { 6.dp.toPx() } else 0f
+                        shape = RoundedCornerShape(8.dp)
+                        clip = false
+                    }
+                    .background(if (isDragging) draggingBg else normalBg, RoundedCornerShape(8.dp))
+                    .border(if (isDragging) 1.5.dp else 0.dp, borderColor, RoundedCornerShape(8.dp))
+                    .onGloballyPositioned { coordinates ->
+                        val h = coordinates.size.height.toFloat()
+                        if (h > 0f) {
+                            val spacingPx = with(density) { 4.dp.toPx() }
+                            itemHeightPx = h + spacingPx
+                        }
+                        rowTopInWindow = coordinates.positionInWindow().y
+                    }
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Draggable label area (excluding Edit/Delete buttons)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 4.dp, horizontal = 4.dp)
+                        .testTag("${testTagPrefix}_drag_target_$index")
+                        .pointerInput(Unit) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    draggedIndex = currentIndex
+                                    dragOffsetY = 0f
+                                    autoScrollSpeed = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragOffsetY += dragAmount.y
+                                    val effectiveItemHeight = if (itemHeightPx > 0f) itemHeightPx else with(density) { 44.dp.toPx() }
+                                    val threshold = effectiveItemHeight * 0.5f
+                                    var currentIdx = draggedIndex ?: return@detectDragGesturesAfterLongPress
+                                    var list = currentAreasList
+
+                                    while (effectiveItemHeight > 0f && dragOffsetY > threshold && currentIdx < list.size - 1) {
+                                        val nextIdx = currentIdx + 1
+                                        list = reorderSubArea(list, currentIdx, nextIdx)
+                                        onReorderedState(list)
+                                        draggedIndex = nextIdx
+                                        currentIdx = nextIdx
+                                        dragOffsetY -= effectiveItemHeight
+                                    }
+                                    while (effectiveItemHeight > 0f && dragOffsetY < -threshold && currentIdx > 0) {
+                                        val prevIdx = currentIdx - 1
+                                        list = reorderSubArea(list, currentIdx, prevIdx)
+                                        onReorderedState(list)
+                                        draggedIndex = prevIdx
+                                        currentIdx = prevIdx
+                                        dragOffsetY += effectiveItemHeight
+                                    }
+
+                                    // Continuous edge auto-scrolling when dragging in long scrollable lists
+                                    if (scrollState != null && containerBounds != null) {
+                                        val bounds = containerBounds!!
+                                        if (bounds.height > 0) {
+                                            val pointerWindowY = rowTopInWindow + dragOffsetY + change.position.y
+                                            val edgeMargin = with(density) { 70.dp.toPx() }
+                                            val topZone = bounds.top + edgeMargin
+                                            val bottomZone = bounds.bottom - edgeMargin
+
+                                            if (pointerWindowY < topZone && scrollState.canScrollBackward) {
+                                                val fraction = ((topZone - pointerWindowY) / edgeMargin).coerceIn(0.1f, 1.0f)
+                                                val targetSpeed = -((10f + fraction * 22f))
+                                                startOrUpdateAutoScroll(targetSpeed)
+                                            } else if (pointerWindowY > bottomZone && scrollState.canScrollForward) {
+                                                val fraction = ((pointerWindowY - bottomZone) / edgeMargin).coerceIn(0.1f, 1.0f)
+                                                val targetSpeed = 10f + fraction * 22f
+                                                startOrUpdateAutoScroll(targetSpeed)
+                                            } else {
+                                                startOrUpdateAutoScroll(0f)
+                                            }
+                                        }
+                                    }
+                                },
+                                onDragEnd = {
+                                    startOrUpdateAutoScroll(0f)
+                                    draggedIndex = null
+                                    dragOffsetY = 0f
+                                },
+                                onDragCancel = {
+                                    startOrUpdateAutoScroll(0f)
+                                    draggedIndex = null
+                                    dragOffsetY = 0f
+                                }
+                            )
+                        }
+                ) {
+                    Text(
+                        text = area,
+                        fontSize = 13.sp,
+                        fontWeight = if (isDragging) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (isDragging) (if (isNoGo) CrimsonRed else PrimaryForest) else NaturalTextPrimary
+                    )
+                }
+
+                // Edit and Delete controls
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Edit Sub-Area
+                    IconButton(
+                        onClick = { onEditSubArea(index, area) },
+                        modifier = Modifier.size(28.dp).testTag("btn_edit_${testTagPrefix}_$index")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit Sub-Area",
+                            tint = PrimaryForest,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    // Delete Sub-Area
+                    IconButton(
+                        onClick = { onDeleteSubArea(area) },
+                        modifier = Modifier.size(28.dp).testTag("btn_delete_${testTagPrefix}_$index")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Delete Sub-Area",
+                            tint = CrimsonRed,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun GoToGroupDialog(
     initialGroup: GoToGroup?,
     onDismiss: () -> Unit,
+    allGoToGroups: List<GoToGroup> = emptyList(),
+    allNoGoGroups: List<NoGoGroup> = emptyList(),
     onSave: (
         name: String,
         areas: List<String>,
@@ -647,29 +920,28 @@ private fun GoToGroupDialog(
         overrideMaxFare: Boolean
     ) -> Unit
 ) {
+    val context = LocalContext.current
     var groupName by remember { mutableStateOf(initialGroup?.name ?: "") }
     var areaInput by remember { mutableStateOf("") }
+    var areaError by remember { mutableStateOf<String?>(null) }
     var areasList by remember { mutableStateOf(initialGroup?.areas ?: emptyList()) }
 
-    var overrideMaxPickup by remember { mutableStateOf(initialGroup?.overrideMaxPickupDistance ?: false) }
-    var maxPickupText by remember {
+    // Sub-area editing state
+    var editingSubAreaIndex by remember { mutableStateOf<Int?>(null) }
+    var editingSubAreaText by remember { mutableStateOf("") }
+    var editingSubAreaError by remember { mutableStateOf<String?>(null) }
+
+    // Sub-area delete confirmation state
+    var subAreaToDelete by remember { mutableStateOf<String?>(null) }
+
+    // Unified Override: Min Fare, Max Pickup, Max Drop, Max Fare
+    var isOverride by remember {
         mutableStateOf(
-            initialGroup?.maxPickupDistanceKm?.let {
-                if (it % 1f == 0f) it.toInt().toString() else it.toString()
-            } ?: ""
+            initialGroup?.let {
+                it.overrideMinFare || it.overrideMaxPickupDistance || it.overrideMaxDropDistance || it.overrideMaxFare
+            } ?: false
         )
     }
-
-    var overrideMaxDrop by remember { mutableStateOf(initialGroup?.overrideMaxDropDistance ?: false) }
-    var maxDropText by remember {
-        mutableStateOf(
-            initialGroup?.maxDropDistanceKm?.let {
-                if (it % 1f == 0f) it.toInt().toString() else it.toString()
-            } ?: ""
-        )
-    }
-
-    var overrideMinFare by remember { mutableStateOf(initialGroup?.overrideMinFare ?: false) }
     var minFareText by remember {
         mutableStateOf(
             initialGroup?.minFareRupees?.let {
@@ -677,8 +949,20 @@ private fun GoToGroupDialog(
             } ?: ""
         )
     }
-
-    var overrideMaxFare by remember { mutableStateOf(initialGroup?.overrideMaxFare ?: false) }
+    var maxPickupText by remember {
+        mutableStateOf(
+            initialGroup?.maxPickupDistanceKm?.let {
+                if (it % 1f == 0f) it.toInt().toString() else it.toString()
+            } ?: ""
+        )
+    }
+    var maxDropText by remember {
+        mutableStateOf(
+            initialGroup?.maxDropDistanceKm?.let {
+                if (it % 1f == 0f) it.toInt().toString() else it.toString()
+            } ?: ""
+        )
+    }
     var maxFareText by remember {
         mutableStateOf(
             initialGroup?.maxFareRupees?.let {
@@ -687,18 +971,46 @@ private fun GoToGroupDialog(
         )
     }
 
+    // Add sub-area handler with duplicate checking
+    fun handleAddSubArea() {
+        val trimmed = areaInput.trim()
+        if (trimmed.isBlank()) {
+            areaError = "Please enter an area name"
+            Toast.makeText(context, "Please enter an area name", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val conflict = checkDuplicateSubAreaConflict(
+            candidate = trimmed,
+            currentList = areasList,
+            allGoToGroups = allGoToGroups.filter { it.id != initialGroup?.id },
+            allNoGoGroups = allNoGoGroups,
+            isCandidateGoTo = true
+        )
+        if (conflict != null) {
+            val msg = conflict.userMessage
+            areaError = msg
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            return
+        }
+        areasList = areasList + trimmed
+        areaInput = ""
+        areaError = null
+    }
+
+    val scrollState = rememberScrollState()
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (initialGroup == null) "Add GO TO Area Group" else "Edit Group",
+                text = if (initialGroup == null) "Add GO TO Area Group" else "Edit GO TO Areas",
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
         },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier.verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
@@ -709,234 +1021,309 @@ private fun GoToGroupDialog(
                     modifier = Modifier.fillMaxWidth().testTag("input_goto_group_name")
                 )
 
-                // Area input row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = areaInput,
-                        onValueChange = { areaInput = it },
-                        label = { Text("Add Sub-Area Name") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f).testTag("input_goto_subarea")
+                // 2 & 3. GO TO Filters heading + Helper text
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "GO TO Filters",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            if (areaInput.isNotBlank()) {
-                                areasList = areasList + areaInput.trim()
-                                areaInput = ""
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
-                        modifier = Modifier.testTag("btn_add_goto_subarea")
-                    ) {
-                        Text("Add", color = Color.White)
-                    }
+                    Text(
+                        text = "Use Global filters or set custom limits for this area",
+                        fontSize = 12.sp,
+                        color = Slate500
+                    )
                 }
 
-                // Added areas list
-                if (areasList.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        areasList.forEach { area ->
+                // 4. ONE Use Global / Override toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Use Global",
+                        fontSize = 13.sp,
+                        fontWeight = if (!isOverride) FontWeight.Bold else FontWeight.Medium,
+                        color = if (!isOverride) PrimaryForest else Slate500
+                    )
+                    Switch(
+                        checked = isOverride,
+                        onCheckedChange = { isOverride = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = PrimaryForest,
+                            uncheckedThumbColor = Slate400,
+                            uncheckedTrackColor = Slate200
+                        ),
+                        modifier = Modifier.testTag("switch_goto_filter_override")
+                    )
+                    Text(
+                        text = "Override",
+                        fontSize = 13.sp,
+                        fontWeight = if (isOverride) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isOverride) PrimaryForest else Slate500
+                    )
+                }
+
+                // 5. Four GO TO filter inputs
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (maxWidth >= 360.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(NaturalSageMuted, RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(text = area, fontSize = 12.sp, color = NaturalTextPrimary)
-                                IconButton(
-                                    onClick = { areasList = areasList.filter { it != area } },
-                                    modifier = Modifier.size(20.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Remove",
-                                        tint = Slate600,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
+                                OutlinedTextField(
+                                    value = minFareText,
+                                    onValueChange = { input ->
+                                        val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                        if (sanitized.count { it == '.' } <= 1) {
+                                            minFareText = sanitized
+                                        }
+                                    },
+                                    enabled = isOverride,
+                                    label = { Text("Min Fare") },
+                                    placeholder = { Text("e.g. 70 (Blank = disabled)") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = PrimaryForest,
+                                        focusedLabelColor = PrimaryForest,
+                                        cursorColor = PrimaryForest
+                                    ),
+                                    modifier = Modifier.weight(1f).testTag("input_area_min_fare")
+                                )
+                                OutlinedTextField(
+                                    value = maxPickupText,
+                                    onValueChange = { input ->
+                                        val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                        if (sanitized.count { it == '.' } <= 1) {
+                                            maxPickupText = sanitized
+                                        }
+                                    },
+                                    enabled = isOverride,
+                                    label = { Text("Max Pickup (km)") },
+                                    placeholder = { Text("e.g. 0.8, 1.5 (Blank = disabled)") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = PrimaryForest,
+                                        focusedLabelColor = PrimaryForest,
+                                        cursorColor = PrimaryForest
+                                    ),
+                                    modifier = Modifier.weight(1f).testTag("input_area_max_pickup")
+                                )
                             }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = maxDropText,
+                                    onValueChange = { input ->
+                                        val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                        if (sanitized.count { it == '.' } <= 1) {
+                                            maxDropText = sanitized
+                                        }
+                                    },
+                                    enabled = isOverride,
+                                    label = { Text("Max Drop (km)") },
+                                    placeholder = { Text("e.g. 15.0 (Blank = disabled)") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = PrimaryForest,
+                                        focusedLabelColor = PrimaryForest,
+                                        cursorColor = PrimaryForest
+                                    ),
+                                    modifier = Modifier.weight(1f).testTag("input_area_max_drop")
+                                )
+                                OutlinedTextField(
+                                    value = maxFareText,
+                                    onValueChange = { input ->
+                                        val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                        if (sanitized.count { it == '.' } <= 1) {
+                                            maxFareText = sanitized
+                                        }
+                                    },
+                                    enabled = isOverride,
+                                    label = { Text("Max Fare") },
+                                    placeholder = { Text("e.g. 500 (Blank = no max limit)") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = PrimaryForest,
+                                        focusedLabelColor = PrimaryForest,
+                                        cursorColor = PrimaryForest
+                                    ),
+                                    modifier = Modifier.weight(1f).testTag("input_area_max_fare")
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = minFareText,
+                                onValueChange = { input ->
+                                    val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                    if (sanitized.count { it == '.' } <= 1) {
+                                        minFareText = sanitized
+                                    }
+                                },
+                                enabled = isOverride,
+                                label = { Text("Min Fare") },
+                                placeholder = { Text("e.g. 70 (Blank = disabled)") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = PrimaryForest,
+                                    focusedLabelColor = PrimaryForest,
+                                    cursorColor = PrimaryForest
+                                ),
+                                modifier = Modifier.fillMaxWidth().testTag("input_area_min_fare")
+                            )
+                            OutlinedTextField(
+                                value = maxPickupText,
+                                onValueChange = { input ->
+                                    val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                    if (sanitized.count { it == '.' } <= 1) {
+                                        maxPickupText = sanitized
+                                    }
+                                },
+                                enabled = isOverride,
+                                label = { Text("Max Pickup (km)") },
+                                placeholder = { Text("e.g. 0.8, 1.5 (Blank = disabled)") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = PrimaryForest,
+                                    focusedLabelColor = PrimaryForest,
+                                    cursorColor = PrimaryForest
+                                ),
+                                modifier = Modifier.fillMaxWidth().testTag("input_area_max_pickup")
+                            )
+                            OutlinedTextField(
+                                value = maxDropText,
+                                onValueChange = { input ->
+                                    val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                    if (sanitized.count { it == '.' } <= 1) {
+                                        maxDropText = sanitized
+                                    }
+                                },
+                                enabled = isOverride,
+                                label = { Text("Max Drop (km)") },
+                                placeholder = { Text("e.g. 15.0 (Blank = disabled)") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = PrimaryForest,
+                                    focusedLabelColor = PrimaryForest,
+                                    cursorColor = PrimaryForest
+                                ),
+                                modifier = Modifier.fillMaxWidth().testTag("input_area_max_drop")
+                            )
+                            OutlinedTextField(
+                                value = maxFareText,
+                                onValueChange = { input ->
+                                    val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                    if (sanitized.count { it == '.' } <= 1) {
+                                        maxFareText = sanitized
+                                    }
+                                },
+                                enabled = isOverride,
+                                label = { Text("Max Fare") },
+                                placeholder = { Text("e.g. 500 (Blank = no max limit)") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = PrimaryForest,
+                                    focusedLabelColor = PrimaryForest,
+                                    cursorColor = PrimaryForest
+                                ),
+                                modifier = Modifier.fillMaxWidth().testTag("input_area_max_fare")
+                            )
                         }
                     }
                 }
 
                 HorizontalDivider(color = Slate200, thickness = 1.dp)
 
-                // Criterion 1: Maximum Pickup Distance (km)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                // 6 & 7. Sub-Areas heading & Drag helper text
+                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "Maximum Pickup Distance (km)",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        text = if (areasList.isNotEmpty()) "Sub-Areas (${areasList.size})" else "Sub-Areas",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = if (overrideMaxPickup) "Override ON" else "Use Global", fontSize = 11.sp, color = Slate500)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Switch(
-                            checked = overrideMaxPickup,
-                            onCheckedChange = { overrideMaxPickup = it },
-                            modifier = Modifier.testTag("switch_override_pickup")
+                    if (areasList.size >= 2) {
+                        Text(
+                            text = "Press & hold, then drag to reorder",
+                            fontSize = 12.sp,
+                            color = Slate500
                         )
                     }
                 }
-                OutlinedTextField(
-                    value = maxPickupText,
-                    onValueChange = { input ->
-                        val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                        if (sanitized.count { it == '.' } <= 1) {
-                            maxPickupText = sanitized
-                        }
-                    },
-                    label = { Text("Maximum Pickup Distance (km)") },
-                    placeholder = { Text("e.g. 0.8, 1.5 (Blank = disabled)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryForest,
-                        focusedLabelColor = PrimaryForest,
-                        cursorColor = PrimaryForest
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("input_area_max_pickup")
-                )
 
-                // Criterion 2: Maximum Drop Distance (km)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Maximum Drop Distance (km)",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = if (overrideMaxDrop) "Override ON" else "Use Global", fontSize = 11.sp, color = Slate500)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Switch(
-                            checked = overrideMaxDrop,
-                            onCheckedChange = { overrideMaxDrop = it },
-                            modifier = Modifier.testTag("switch_override_drop")
+                // 8. Add Sub-Area Input Row
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = areaInput,
+                            onValueChange = {
+                                areaInput = it
+                                if (areaError != null) areaError = null
+                            },
+                            label = { Text("Add Sub-Area Name") },
+                            isError = areaError != null,
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("input_goto_subarea")
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { handleAddSubArea() },
+                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                            modifier = Modifier.testTag("btn_add_goto_subarea")
+                        ) {
+                            Text("Add", color = Color.White)
+                        }
+                    }
+                    if (areaError != null) {
+                        Text(
+                            text = areaError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(start = 4.dp, top = 2.dp)
                         )
                     }
                 }
-                OutlinedTextField(
-                    value = maxDropText,
-                    onValueChange = { input ->
-                        val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                        if (sanitized.count { it == '.' } <= 1) {
-                            maxDropText = sanitized
-                        }
-                    },
-                    label = { Text("Maximum Drop Distance (km)") },
-                    placeholder = { Text("e.g. 15.0 (Blank = disabled)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryForest,
-                        focusedLabelColor = PrimaryForest,
-                        cursorColor = PrimaryForest
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("input_area_max_drop")
-                )
 
-                // Criterion 3: Minimum Fare
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Minimum Fare (₹)",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                // 9. Existing Sub-Area list with Drag-and-Drop Reorder, Edit, and Delete
+                if (areasList.isNotEmpty()) {
+                    DraggableSubAreaList(
+                        areasList = areasList,
+                        onAreasReordered = { areasList = it },
+                        onEditSubArea = { index, area ->
+                            editingSubAreaIndex = index
+                            editingSubAreaText = area
+                            editingSubAreaError = null
+                        },
+                        onDeleteSubArea = { area ->
+                            subAreaToDelete = area
+                        },
+                        isNoGo = false,
+                        scrollState = scrollState,
+                        testTagPrefix = "subarea"
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = if (overrideMinFare) "Override ON" else "Use Global", fontSize = 11.sp, color = Slate500)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Switch(
-                            checked = overrideMinFare,
-                            onCheckedChange = { overrideMinFare = it },
-                            modifier = Modifier.testTag("switch_override_min_fare")
-                        )
-                    }
                 }
-                OutlinedTextField(
-                    value = minFareText,
-                    onValueChange = { input ->
-                        val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                        if (sanitized.count { it == '.' } <= 1) {
-                            minFareText = sanitized
-                        }
-                    },
-                    label = { Text("Minimum Fare") },
-                    placeholder = { Text("e.g. 70 (Blank = disabled)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryForest,
-                        focusedLabelColor = PrimaryForest,
-                        cursorColor = PrimaryForest
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("input_area_min_fare")
-                )
-
-                // Criterion 4: Maximum Fare
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Maximum Fare (₹)",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = if (overrideMaxFare) "Override ON" else "Use Global", fontSize = 11.sp, color = Slate500)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Switch(
-                            checked = overrideMaxFare,
-                            onCheckedChange = { overrideMaxFare = it },
-                            modifier = Modifier.testTag("switch_override_max_fare")
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = maxFareText,
-                    onValueChange = { input ->
-                        val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                        if (sanitized.count { it == '.' } <= 1) {
-                            maxFareText = sanitized
-                        }
-                    },
-                    label = { Text("Maximum Fare") },
-                    placeholder = { Text("e.g. 500 (Blank = no max limit)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryForest,
-                        focusedLabelColor = PrimaryForest,
-                        cursorColor = PrimaryForest
-                    ),
-                    modifier = Modifier.fillMaxWidth().testTag("input_area_max_fare")
-                )
             }
         },
         confirmButton = {
@@ -954,10 +1341,10 @@ private fun GoToGroupDialog(
                             parsedMaxDrop,
                             parsedMinFare,
                             parsedMaxFare,
-                            overrideMaxPickup,
-                            overrideMaxDrop,
-                            overrideMinFare,
-                            overrideMaxFare
+                            isOverride,
+                            isOverride,
+                            isOverride,
+                            isOverride
                         )
                     }
                 },
@@ -973,30 +1360,169 @@ private fun GoToGroupDialog(
             }
         }
     )
+
+    // Sub-Area Editing Dialog
+    if (editingSubAreaIndex != null) {
+        AlertDialog(
+            onDismissRequest = { editingSubAreaIndex = null },
+            title = { Text("Edit Sub-Area", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editingSubAreaText,
+                        onValueChange = {
+                            editingSubAreaText = it
+                            editingSubAreaError = null
+                        },
+                        label = { Text("Sub-Area Name") },
+                        isError = editingSubAreaError != null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("input_edit_subarea")
+                    )
+                    if (editingSubAreaError != null) {
+                        Text(
+                            text = editingSubAreaError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = editingSubAreaText.trim()
+                        val originalName = areasList.getOrNull(editingSubAreaIndex!!) ?: ""
+                        if (trimmed.isBlank()) {
+                            editingSubAreaError = "Please enter an area name"
+                            Toast.makeText(context, "Please enter an area name", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        val conflict = checkDuplicateSubAreaConflict(
+                            candidate = trimmed,
+                            currentList = areasList,
+                            allGoToGroups = allGoToGroups.filter { it.id != initialGroup?.id },
+                            allNoGoGroups = allNoGoGroups,
+                            excludeOriginalName = originalName,
+                            isCandidateGoTo = true
+                        )
+                        if (conflict != null) {
+                            val msg = conflict.userMessage
+                            editingSubAreaError = msg
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        val updated = areasList.toMutableList()
+                        updated[editingSubAreaIndex!!] = trimmed
+                        areasList = updated
+                        editingSubAreaIndex = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    modifier = Modifier.testTag("btn_save_edit_subarea")
+                ) {
+                    Text("Save", color = Color.White)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { editingSubAreaIndex = null }) {
+                    Text("Cancel", color = Slate600)
+                }
+            }
+        )
+    }
+
+    // Sub-Area Deletion Confirmation Dialog
+    if (subAreaToDelete != null) {
+        AlertDialog(
+            onDismissRequest = { subAreaToDelete = null },
+            title = { Text("Delete Area", fontWeight = FontWeight.Bold) },
+            text = { Text("Are you sure you want to delete this area?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        areasList = areasList.filter { it != subAreaToDelete }
+                        subAreaToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag("btn_confirm_delete_subarea")
+                ) {
+                    Text("Delete", color = Color.White)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { subAreaToDelete = null },
+                    modifier = Modifier.testTag("btn_cancel_delete_subarea")
+                ) {
+                    Text("Cancel", color = Slate600)
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun NoGoGroupDialog(
     initialGroup: NoGoGroup?,
     onDismiss: () -> Unit,
+    allGoToGroups: List<GoToGroup> = emptyList(),
+    allNoGoGroups: List<NoGoGroup> = emptyList(),
     onSave: (name: String, areas: List<String>, action: AreaAction) -> Unit
 ) {
+    val context = LocalContext.current
     var groupName by remember { mutableStateOf(initialGroup?.name ?: "") }
     var areaInput by remember { mutableStateOf("") }
+    var areaError by remember { mutableStateOf<String?>(null) }
     var areasList by remember { mutableStateOf(initialGroup?.areas ?: emptyList()) }
+
+    // Sub-area editing state
+    var editingSubAreaIndex by remember { mutableStateOf<Int?>(null) }
+    var editingSubAreaText by remember { mutableStateOf("") }
+    var editingSubAreaError by remember { mutableStateOf<String?>(null) }
+
+    // Sub-area delete confirmation state
+    var subAreaToDelete by remember { mutableStateOf<String?>(null) }
+
+    // Add sub-area handler with duplicate checking
+    fun handleAddSubArea() {
+        val trimmed = areaInput.trim()
+        if (trimmed.isBlank()) {
+            areaError = "Please enter an area name"
+            Toast.makeText(context, "Please enter an area name", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val conflict = checkDuplicateSubAreaConflict(
+            candidate = trimmed,
+            currentList = areasList,
+            allGoToGroups = allGoToGroups,
+            allNoGoGroups = allNoGoGroups.filter { it.id != initialGroup?.id },
+            isCandidateGoTo = false
+        )
+        if (conflict != null) {
+            val msg = conflict.userMessage
+            areaError = msg
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            return
+        }
+        areasList = areasList + trimmed
+        areaInput = ""
+        areaError = null
+    }
+
+    val scrollState = rememberScrollState()
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (initialGroup == null) "Add NO GO / Restricted Area" else "Edit NO GO Area",
+                text = if (initialGroup == null) "Add NO GO / Restricted Area" else "Edit NO GO Area / Restricted Area",
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
         },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier.verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
@@ -1008,64 +1534,66 @@ private fun NoGoGroupDialog(
                     modifier = Modifier.fillMaxWidth().testTag("input_nogo_group_name")
                 )
 
-                // Sub-Area input row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = areaInput,
-                        onValueChange = { areaInput = it },
-                        label = { Text("Add Sub-Area Name") },
-                        placeholder = { Text("e.g. Chandrayangutta") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f).testTag("input_nogo_subarea")
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            if (areaInput.isNotBlank()) {
-                                areasList = areasList + areaInput.trim()
-                                areaInput = ""
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
-                        modifier = Modifier.testTag("btn_add_nogo_subarea")
+                // Sub-Area Input Row
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Add", color = Color.White)
+                        OutlinedTextField(
+                            value = areaInput,
+                            onValueChange = {
+                                areaInput = it
+                                if (areaError != null) areaError = null
+                            },
+                            label = { Text("Add Sub-Area Name") },
+                            placeholder = { Text("e.g. Chandrayangutta") },
+                            isError = areaError != null,
+                            singleLine = true,
+                            modifier = Modifier.weight(1f).testTag("input_nogo_subarea")
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = { handleAddSubArea() },
+                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
+                            modifier = Modifier.testTag("btn_add_nogo_subarea")
+                        ) {
+                            Text("Add", color = Color.White)
+                        }
+                    }
+                    if (areaError != null) {
+                        Text(
+                            text = areaError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                        )
                     }
                 }
 
-                // Added sub-areas list
+                // Added Sub-Areas List with Drag-and-Drop Reorder, Edit, and Delete
                 if (areasList.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        areasList.forEach { area ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(CrimsonRed.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(text = area, fontSize = 12.sp, color = NaturalTextPrimary)
-                                IconButton(
-                                    onClick = { areasList = areasList.filter { it != area } },
-                                    modifier = Modifier.size(20.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Remove",
-                                        tint = Slate600,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    Text(
+                        text = "Sub-Areas (${areasList.size})",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Slate700
+                    )
+                    DraggableSubAreaList(
+                        areasList = areasList,
+                        onAreasReordered = { areasList = it },
+                        onEditSubArea = { index, area ->
+                            editingSubAreaIndex = index
+                            editingSubAreaText = area
+                            editingSubAreaError = null
+                        },
+                        onDeleteSubArea = { area ->
+                            subAreaToDelete = area
+                        },
+                        isNoGo = true,
+                        scrollState = scrollState,
+                        testTagPrefix = "nogo_subarea"
+                    )
                 }
             }
         },
@@ -1088,4 +1616,103 @@ private fun NoGoGroupDialog(
             }
         }
     )
+
+    // Sub-Area Editing Dialog
+    if (editingSubAreaIndex != null) {
+        AlertDialog(
+            onDismissRequest = { editingSubAreaIndex = null },
+            title = { Text("Edit Sub-Area", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editingSubAreaText,
+                        onValueChange = {
+                            editingSubAreaText = it
+                            editingSubAreaError = null
+                        },
+                        label = { Text("Sub-Area Name") },
+                        isError = editingSubAreaError != null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("input_edit_nogo_subarea")
+                    )
+                    if (editingSubAreaError != null) {
+                        Text(
+                            text = editingSubAreaError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = editingSubAreaText.trim()
+                        val originalName = areasList.getOrNull(editingSubAreaIndex!!) ?: ""
+                        if (trimmed.isBlank()) {
+                            editingSubAreaError = "Please enter an area name"
+                            Toast.makeText(context, "Please enter an area name", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        val conflict = checkDuplicateSubAreaConflict(
+                            candidate = trimmed,
+                            currentList = areasList,
+                            allGoToGroups = allGoToGroups,
+                            allNoGoGroups = allNoGoGroups.filter { it.id != initialGroup?.id },
+                            excludeOriginalName = originalName,
+                            isCandidateGoTo = false
+                        )
+                        if (conflict != null) {
+                            val msg = conflict.userMessage
+                            editingSubAreaError = msg
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        val updated = areasList.toMutableList()
+                        updated[editingSubAreaIndex!!] = trimmed
+                        areasList = updated
+                        editingSubAreaIndex = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
+                    modifier = Modifier.testTag("btn_save_edit_nogo_subarea")
+                ) {
+                    Text("Save", color = Color.White)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { editingSubAreaIndex = null }) {
+                    Text("Cancel", color = Slate600)
+                }
+            }
+        )
+    }
+
+    // Sub-Area Deletion Confirmation Dialog
+    if (subAreaToDelete != null) {
+        AlertDialog(
+            onDismissRequest = { subAreaToDelete = null },
+            title = { Text("Delete Area", fontWeight = FontWeight.Bold) },
+            text = { Text("Are you sure you want to delete this area?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        areasList = areasList.filter { it != subAreaToDelete }
+                        subAreaToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.testTag("btn_confirm_delete_nogo_subarea")
+                ) {
+                    Text("Delete", color = Color.White)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { subAreaToDelete = null },
+                    modifier = Modifier.testTag("btn_cancel_delete_nogo_subarea")
+                ) {
+                    Text("Cancel", color = Slate600)
+                }
+            }
+        )
+    }
 }

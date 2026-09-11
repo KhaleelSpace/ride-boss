@@ -194,6 +194,11 @@ class RideOverlayManager(
             Log.w("RideOverlayManager", "Context unavailable; simulating popup state")
             isShowingOrPending = false
             _activePopup.value = popupData
+            autoDismissJob?.cancel()
+            autoDismissJob = scope.launch {
+                delay(autoDismissSeconds * 1000L)
+                cleanState("simulated_timeout")
+            }
             return
         }
 
@@ -201,6 +206,11 @@ class RideOverlayManager(
             Log.w("RideOverlayManager", "Overlay permission not granted; simulating popup state")
             isShowingOrPending = false
             _activePopup.value = popupData
+            autoDismissJob?.cancel()
+            autoDismissJob = scope.launch {
+                delay(autoDismissSeconds * 1000L)
+                cleanState("simulated_timeout")
+            }
             return
         }
 

@@ -40,3 +40,109 @@ data class NoGoGroup(
 )
 
 typealias NoGoArea = NoGoGroup
+
+fun normalizeAreaName(name: String): String {
+    return name.trim().lowercase().replace("\\s+".toRegex(), " ")
+}
+
+fun normalizeAreaNameCrossCategory(name: String): String {
+    return name.trim().lowercase().replace("\\s+".toRegex(), "")
+}
+
+enum class DuplicateConflictLocation(val userMessage: String) {
+    GO_TO("This area already exists in GO TO"),
+    NO_GO("This area already exists in NO GO")
+}
+
+fun checkDuplicateSubAreaConflict(
+    candidate: String,
+    currentList: List<String>,
+    allGoToGroups: List<GoToGroup> = emptyList(),
+    allNoGoGroups: List<NoGoGroup> = emptyList(),
+    excludeOriginalName: String? = null,
+    isCandidateGoTo: Boolean? = null
+): DuplicateConflictLocation? {
+    val candidateIsGoTo = isCandidateGoTo ?: (allNoGoGroups.isEmpty() || allGoToGroups.isNotEmpty())
+    val normCandidateSame = normalizeAreaName(candidate)
+    val normCandidateCross = normalizeAreaNameCrossCategory(candidate)
+    if (normCandidateCross.isEmpty()) return null
+
+    val normExcludeSame = excludeOriginalName?.let { normalizeAreaName(it) }
+    val normExcludeCross = excludeOriginalName?.let { normalizeAreaNameCrossCategory(it) }
+
+    // 1. Check in current local list (same category as candidate)
+    for (area in currentList) {
+        val norm = normalizeAreaName(area)
+        if (norm == normCandidateSame && norm != normExcludeSame) {
+            return if (candidateIsGoTo) DuplicateConflictLocation.GO_TO else DuplicateConflictLocation.NO_GO
+        }
+    }
+
+    // 2. Check across all GO TO groups
+    for (group in allGoToGroups) {
+        for (area in group.areas) {
+            if (candidateIsGoTo) {
+                // Same category check (GO TO candidate vs GO TO group): preserve genuine single spaces
+                val norm = normalizeAreaName(area)
+                if (norm == normCandidateSame && norm != normExcludeSame) {
+                    return DuplicateConflictLocation.GO_TO
+                }
+            } else {
+                // Cross category check (NO GO candidate vs GO TO group): ignore all whitespace
+                val normCross = normalizeAreaNameCrossCategory(area)
+                if (normCross == normCandidateCross && normCross != normExcludeCross) {
+                    return DuplicateConflictLocation.GO_TO
+                }
+            }
+        }
+    }
+
+    // 3. Check across all NO GO groups
+    for (group in allNoGoGroups) {
+        for (area in group.areas) {
+            if (!candidateIsGoTo) {
+                // Same category check (NO GO candidate vs NO GO group): preserve genuine single spaces
+                val norm = normalizeAreaName(area)
+                if (norm == normCandidateSame && norm != normExcludeSame) {
+                    return DuplicateConflictLocation.NO_GO
+                }
+            } else {
+                // Cross category check (GO TO candidate vs NO GO group): ignore all whitespace
+                val normCross = normalizeAreaNameCrossCategory(area)
+                if (normCross == normCandidateCross && normCross != normExcludeCross) {
+                    return DuplicateConflictLocation.NO_GO
+                }
+            }
+        }
+    }
+
+    return null
+}
+
+fun isDuplicateSubArea(
+    candidate: String,
+    currentList: List<String>,
+    allGoToGroups: List<GoToGroup> = emptyList(),
+    allNoGoGroups: List<NoGoGroup> = emptyList(),
+    excludeOriginalName: String? = null,
+    isCandidateGoTo: Boolean? = null
+): Boolean {
+    return checkDuplicateSubAreaConflict(
+        candidate = candidate,
+        currentList = currentList,
+        allGoToGroups = allGoToGroups,
+        allNoGoGroups = allNoGoGroups,
+        excludeOriginalName = excludeOriginalName,
+        isCandidateGoTo = isCandidateGoTo
+    ) != null
+}
+
+fun reorderSubArea(list: List<String>, fromIndex: Int, toIndex: Int): List<String> {
+    if (fromIndex !in list.indices || toIndex !in list.indices || fromIndex == toIndex) {
+        return list
+    }
+    val mutable = list.toMutableList()
+    val item = mutable.removeAt(fromIndex)
+    mutable.add(toIndex, item)
+    return mutable
+}
