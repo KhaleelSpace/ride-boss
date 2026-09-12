@@ -1,4 +1,4 @@
-name: Runtime self-healing validation
+name: Branch validation
 on:
   pull_request:
     branches: [main]
@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   validate:
-    if: github.head_ref == 'runtime-self-healing' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'runtime-self-healing')
+    if: github.head_ref == 'runtime-self-healing' || github.head_ref == 'uber-ola-live-validation' || (github.event_name == 'workflow_dispatch' && (github.ref_name == 'runtime-self-healing' || github.ref_name == 'uber-ola-live-validation'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -31,8 +31,6 @@ jobs:
           cache-read-only: true
       - name: Generate missing wrapper in runner only
         run: |
-          # The repository tracks wrapper properties but not gradlew or the wrapper JAR.
-          # Generate them from the actual project so Gradle can resolve the wrapper task.
           gradle wrapper --gradle-version "$GRADLE_VERSION" --distribution-type bin
           chmod +x ./gradlew
       - name: Create disposable validation signing key
