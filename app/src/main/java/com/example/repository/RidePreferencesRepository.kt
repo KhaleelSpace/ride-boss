@@ -11,6 +11,7 @@ import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
 import com.example.model.FilterMode
 import com.example.model.RideFilterConfig
+import com.example.model.RidePlatform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -19,11 +20,9 @@ import kotlinx.coroutines.withContext
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "ride_boss_prefs")
 
 class RidePreferencesRepository(private val context: Context) {
-
     private object Keys {
         val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorial_completed")
         val RIDE_BOSS_RUNNING = booleanPreferencesKey("ride_boss_running")
-
         val FILTER_MODE = stringPreferencesKey("filter_mode_setting")
         val FARE_MIN = stringPreferencesKey("fare_min_val")
         val FARE_MAX = stringPreferencesKey("fare_max_val")
@@ -31,97 +30,39 @@ class RidePreferencesRepository(private val context: Context) {
         val MAX_DROP_KM = stringPreferencesKey("max_drop_km_val")
         val FASTEST_MODE = booleanPreferencesKey("fastest_mode_enabled")
         val AUTO_REJECT_BAD_ORDERS = booleanPreferencesKey("auto_reject_bad_orders_enabled")
-
         val RAPIDO_ENABLED = booleanPreferencesKey("rapido_enabled")
         val UBER_ENABLED = booleanPreferencesKey("uber_enabled")
         val OLA_ENABLED = booleanPreferencesKey("ola_enabled")
         val AUTO_ACCEPT_ENABLED = booleanPreferencesKey("auto_accept_enabled")
-
         val SOUND_ALERTS_ENABLED = booleanPreferencesKey("sound_alerts_enabled")
     }
 
-    val soundAlertsEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[Keys.SOUND_ALERTS_ENABLED] ?: true
-    }
-
-    val isTutorialCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[Keys.TUTORIAL_COMPLETED] ?: false
-    }
-
-    val isRideBossRunning: Flow<Boolean> = context.dataStore.data.map { prefs ->
-        prefs[Keys.RIDE_BOSS_RUNNING] ?: false
-    }
+    val soundAlertsEnabled: Flow<Boolean> = context.dataStore.data.map { it[Keys.SOUND_ALERTS_ENABLED] ?: true }
+    val isTutorialCompleted: Flow<Boolean> = context.dataStore.data.map { it[Keys.TUTORIAL_COMPLETED] ?: false }
+    val isRideBossRunning: Flow<Boolean> = context.dataStore.data.map { it[Keys.RIDE_BOSS_RUNNING] ?: false }
 
     val filterConfig: Flow<RideFilterConfig> = context.dataStore.data.map { prefs ->
-        val mode = try {
-            FilterMode.valueOf(prefs[Keys.FILTER_MODE] ?: FilterMode.BOTH.name)
-        } catch (_: Exception) {
-            FilterMode.BOTH
-        }
-
-        val hasMinFare = prefs[Keys.FARE_MIN]
-        val minFare = when {
-            hasMinFare == "DISABLED" -> null
-            hasMinFare != null -> hasMinFare.toFloatOrNull()
-            else -> 70f
-        }
-
-        val hasMaxFare = prefs[Keys.FARE_MAX]
-        val maxFare = when {
-            hasMaxFare == "DISABLED" -> null
-            hasMaxFare != null -> hasMaxFare.toFloatOrNull()
-            else -> 999f
-        }
-
-        val hasMaxPickup = prefs[Keys.MAX_PICKUP_KM]
-        val maxPickup = when {
-            hasMaxPickup == "DISABLED" -> null
-            hasMaxPickup != null -> hasMaxPickup.toFloatOrNull()
-            else -> 3.0f
-        }
-
-        val hasMaxDrop = prefs[Keys.MAX_DROP_KM]
-        val maxDrop = when {
-            hasMaxDrop == "DISABLED" -> null
-            hasMaxDrop != null -> hasMaxDrop.toFloatOrNull()
-            else -> 15.0f
-        }
-
-        val isFastest = prefs[Keys.FASTEST_MODE] ?: false
-        val isAutoReject = prefs[Keys.AUTO_REJECT_BAD_ORDERS] ?: false
-        val rapido = prefs[Keys.RAPIDO_ENABLED] ?: true
-        val uber = prefs[Keys.UBER_ENABLED] ?: true // Live automation gated by UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
-        val ola = prefs[Keys.OLA_ENABLED] ?: true // Live automation gated by OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
-        val autoAccept = prefs[Keys.AUTO_ACCEPT_ENABLED] ?: true
-
+        val mode = try { FilterMode.valueOf(prefs[Keys.FILTER_MODE] ?: FilterMode.BOTH.name) } catch (_: Exception) { FilterMode.BOTH }
+        val minFare = prefs[Keys.FARE_MIN].let { if (it == "DISABLED") null else it?.toFloatOrNull() ?: 70f }
+        val maxFare = prefs[Keys.FARE_MAX].let { if (it == "DISABLED") null else it?.toFloatOrNull() ?: 999f }
+        val maxPickup = prefs[Keys.MAX_PICKUP_KM].let { if (it == "DISABLED") null else it?.toFloatOrNull() ?: 3.0f }
+        val maxDrop = prefs[Keys.MAX_DROP_KM].let { if (it == "DISABLED") null else it?.toFloatOrNull() ?: 15.0f }
         RideFilterConfig(
             filterMode = mode,
-            fareFilterConfig = FareFilterConfig(
-                minFareRupees = minFare,
-                maxFareRupees = maxFare
-            ),
-            distanceFilterConfig = DistanceFilterConfig(
-                maxPickupDistanceKm = maxPickup,
-                maxDropDistanceKm = maxDrop
-            ),
-            isFastestModeEnabled = isFastest,
-            isAutoRejectBadOrdersEnabled = isAutoReject,
-            rapidoEnabled = rapido,
-            uberEnabled = uber,
-            olaEnabled = ola,
-            autoAcceptEnabled = autoAccept
+            fareFilterConfig = FareFilterConfig(minFareRupees = minFare, maxFareRupees = maxFare),
+            distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = maxPickup, maxDropDistanceKm = maxDrop),
+            isFastestModeEnabled = prefs[Keys.FASTEST_MODE] ?: false,
+            isAutoRejectBadOrdersEnabled = prefs[Keys.AUTO_REJECT_BAD_ORDERS] ?: false,
+            rapidoEnabled = prefs[Keys.RAPIDO_ENABLED] ?: true,
+            uberEnabled = prefs[Keys.UBER_ENABLED] ?: true,
+            olaEnabled = prefs[Keys.OLA_ENABLED] ?: true,
+            autoAcceptEnabled = prefs[Keys.AUTO_ACCEPT_ENABLED] ?: true
         )
     }
 
-    companion object {
-        @Volatile
-        var isRideBossRunningFast: Boolean = false
-    }
+    companion object { @Volatile var isRideBossRunningFast: Boolean = false }
 
-    suspend fun setTutorialCompleted(completed: Boolean) = withContext(Dispatchers.IO) {
-        context.dataStore.edit { it[Keys.TUTORIAL_COMPLETED] = completed }
-    }
-
+    suspend fun setTutorialCompleted(completed: Boolean) = withContext(Dispatchers.IO) { context.dataStore.edit { it[Keys.TUTORIAL_COMPLETED] = completed } }
     suspend fun setRideBossRunning(running: Boolean) = withContext(Dispatchers.IO) {
         context.dataStore.edit { it[Keys.RIDE_BOSS_RUNNING] = running }
         isRideBossRunningFast = running
@@ -131,33 +72,13 @@ class RidePreferencesRepository(private val context: Context) {
     suspend fun updateFilterConfig(config: RideFilterConfig) = withContext(Dispatchers.IO) {
         context.dataStore.edit { prefs ->
             prefs[Keys.FILTER_MODE] = config.filterMode.name
-
-            if (config.fareFilterConfig.minFareRupees != null) {
-                prefs[Keys.FARE_MIN] = config.fareFilterConfig.minFareRupees.toString()
-            } else {
-                prefs[Keys.FARE_MIN] = "DISABLED"
-            }
-
-            if (config.fareFilterConfig.maxFareRupees != null) {
-                prefs[Keys.FARE_MAX] = config.fareFilterConfig.maxFareRupees.toString()
-            } else {
-                prefs[Keys.FARE_MAX] = "DISABLED"
-            }
-
-            if (config.distanceFilterConfig.maxPickupDistanceKm != null) {
-                prefs[Keys.MAX_PICKUP_KM] = config.distanceFilterConfig.maxPickupDistanceKm.toString()
-            } else {
-                prefs[Keys.MAX_PICKUP_KM] = "DISABLED"
-            }
-
-            if (config.distanceFilterConfig.maxDropDistanceKm != null) {
-                prefs[Keys.MAX_DROP_KM] = config.distanceFilterConfig.maxDropDistanceKm.toString()
-            } else {
-                prefs[Keys.MAX_DROP_KM] = "DISABLED"
-            }
-
+            prefs[Keys.FARE_MIN] = config.fareFilterConfig.minFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.FARE_MAX] = config.fareFilterConfig.maxFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.MAX_PICKUP_KM] = config.distanceFilterConfig.maxPickupDistanceKm?.toString() ?: "DISABLED"
+            prefs[Keys.MAX_DROP_KM] = config.distanceFilterConfig.maxDropDistanceKm?.toString() ?: "DISABLED"
             prefs[Keys.FASTEST_MODE] = config.isFastestModeEnabled
             prefs[Keys.AUTO_REJECT_BAD_ORDERS] = config.isAutoRejectBadOrdersEnabled
+            // Persist the user's actual platform selections; never force Uber/Ola off while saving filters.
             prefs[Keys.RAPIDO_ENABLED] = config.rapidoEnabled
             prefs[Keys.UBER_ENABLED] = config.uberEnabled
             prefs[Keys.OLA_ENABLED] = config.olaEnabled
@@ -165,11 +86,16 @@ class RidePreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setAutoAcceptEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
-        context.dataStore.edit { it[Keys.AUTO_ACCEPT_ENABLED] = enabled }
+    suspend fun setPlatformEnabled(platform: RidePlatform, enabled: Boolean) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { prefs ->
+            when (platform) {
+                RidePlatform.RAPIDO -> prefs[Keys.RAPIDO_ENABLED] = enabled
+                RidePlatform.UBER -> prefs[Keys.UBER_ENABLED] = enabled
+                RidePlatform.OLA -> prefs[Keys.OLA_ENABLED] = enabled
+            }
+        }
     }
 
-    suspend fun setSoundAlertsEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
-        context.dataStore.edit { it[Keys.SOUND_ALERTS_ENABLED] = enabled }
-    }
+    suspend fun setAutoAcceptEnabled(enabled: Boolean) = withContext(Dispatchers.IO) { context.dataStore.edit { it[Keys.AUTO_ACCEPT_ENABLED] = enabled } }
+    suspend fun setSoundAlertsEnabled(enabled: Boolean) = withContext(Dispatchers.IO) { context.dataStore.edit { it[Keys.SOUND_ALERTS_ENABLED] = enabled } }
 }
