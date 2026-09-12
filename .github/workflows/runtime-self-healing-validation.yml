@@ -10,6 +10,8 @@ jobs:
     if: github.head_ref == 'runtime-self-healing' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'runtime-self-healing')
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,12 +35,6 @@ jobs:
           # Generate them from the actual project so Gradle can resolve the wrapper task.
           gradle wrapper --gradle-version "$GRADLE_VERSION" --distribution-type bin
           chmod +x ./gradlew
-      - name: Configure Robolectric runner compatibility
-        run: |
-          # Robolectric in this project does not yet provide an Android 16 (API 36)
-          # instrumented SDK. Keep JVM tests on its highest supported SDK; this does
-          # not change the app's compile/target SDK or the Android 16 production path.
-          echo "robolectric.enabledSdks=35" >> gradle.properties
       - name: Create disposable validation signing key
         run: |
           keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Validation" -keyalg RSA -keysize 2048 -validity 2
