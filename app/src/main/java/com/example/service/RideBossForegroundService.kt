@@ -32,6 +32,8 @@ class RideBossForegroundService : Service() {
         const val ACTION_START = "com.example.action.START_MONITORING"
         const val ACTION_STOP = "com.example.action.STOP_MONITORING"
 
+        // Legacy lifecycle compatibility flag. RuntimeHealthMonitor remains the source of truth
+        // for whether the engine is actually HEALTHY.
         var isRunning: Boolean = false
 
         fun setRunningForTesting(running: Boolean) {
@@ -50,6 +52,9 @@ class RideBossForegroundService : Service() {
                 } else {
                     context.startService(intent)
                 }
+                // This records that Android accepted the service-start request. It deliberately
+                // does not mark RuntimeHealth HEALTHY; onStartCommand reports actual FGS health.
+                isRunning = true
                 true
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start monitoring service", e)
