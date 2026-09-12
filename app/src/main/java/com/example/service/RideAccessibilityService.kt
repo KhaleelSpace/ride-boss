@@ -12,7 +12,6 @@ import com.example.network.NetworkClient
 import com.example.network.SessionManager
 import com.example.platform.LiveOlaAdapter
 import com.example.platform.LiveUberAdapter
-import com.example.platform.OlaAdapter
 import com.example.platform.RapidoAdapter
 import com.example.platform.RideOfferDetector
 import com.example.repository.AreaRepository
@@ -59,10 +58,7 @@ class RideAccessibilityService : AccessibilityService() {
         fun setCoordinatorForTesting(coordinator: RideProcessingCoordinator?) { coordinatorOverride = coordinator }
         fun setServiceInstanceForTesting(service: RideAccessibilityService?) { serviceInstanceRef = service?.let { WeakReference(it) } }
         const val DUPLICATE_COOLDOWN_MS = 8000L
-        val SUPPORTED_PACKAGES = setOf(
-            "com.ubercab.driver", "com.olacabs.partner", "com.olacabs.oladriver",
-            "com.rapido.rider", "com.rapido"
-        )
+        val SUPPORTED_PACKAGES = setOf("com.ubercab.driver", "com.olacabs.partner", "com.olacabs.oladriver", "com.rapido.rider", "com.rapido")
         fun dispatchLastResortTap(x: Float, y: Float): Boolean = serviceInstanceRef?.get()?.performTapGesture(x, y) ?: false
         fun getActivePlatformRootNode(targetPackage: String): AccessibilityNodeInfo? = serviceInstanceRef?.get()?.findPlatformRootNodeForPackage(targetPackage)
     }
@@ -150,11 +146,9 @@ class RideAccessibilityService : AccessibilityService() {
         val sessionManager = SessionManager(applicationContext)
         val apiService = NetworkClient.getApiService(sessionManager)
         val appConfigRepo = com.example.repository.AppConfigRepository(apiService)
-        return RideProcessingCoordinator(
-            ruleEngine = RideRuleEngine(), offerDetector = offerDetector, preferencesRepository = prefRepo,
+        return RideProcessingCoordinator(ruleEngine = RideRuleEngine(), offerDetector = offerDetector, preferencesRepository = prefRepo,
             areaRepository = areaRepo, historyRepository = historyRepo, authRepository = authRepo,
-            appConfigRepository = appConfigRepo, overlayManager = RideOverlayManager.getInstance()
-        ).also { coordinator = it }
+            appConfigRepository = appConfigRepo, overlayManager = RideOverlayManager.getInstance()).also { coordinator = it }
     }
 
     fun isDuplicateOffer(offer: RideRuleInput, now: Long = System.currentTimeMillis()): Boolean {
@@ -174,30 +168,21 @@ class RideAccessibilityService : AccessibilityService() {
     fun clearDuplicateCacheForTesting() = clearDuplicateCache()
 
     override fun onServiceConnected() {
-        super.onServiceConnected()
-        isServiceConnected = true
-        serviceInstanceRef = WeakReference(this)
+        super.onServiceConnected(); isServiceConnected = true; serviceInstanceRef = WeakReference(this)
         RideOverlayManager.getInstance().attachContext(applicationContext)
         val info = AccessibilityServiceInfo().apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
             flags = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-            packageNames = SUPPORTED_PACKAGES.toTypedArray()
-            notificationTimeout = 100
+            packageNames = SUPPORTED_PACKAGES.toTypedArray(); notificationTimeout = 100
         }
-        serviceInfo = info
-        coordinator?.clearPopupPause()
-        RideRuntime.health.accessibility(true)
-        getCoordinator()
+        serviceInfo = info; coordinator?.clearPopupPause(); RideRuntime.health.accessibility(true); getCoordinator()
         requestJob?.cancel()
         requestJob = serviceScope.launch {
-            RidePreferencesRepository(applicationContext).isRideBossRunning
-                .recoverRuntimeFlow { RideRuntime.health.recovering() }
-                .collect {
-                    RideRuntime.health.request(it)
-                    RidePreferencesRepository.isRideBossRunningFast = it
-                    if (!it) { workerJob?.cancel(); currentCoordinatorCleanup() }
-                }
+            RidePreferencesRepository(applicationContext).isRideBossRunning.recoverRuntimeFlow { RideRuntime.health.recovering() }.collect {
+                RideRuntime.health.request(it); RidePreferencesRepository.isRideBossRunningFast = it
+                if (!it) { workerJob?.cancel(); currentCoordinatorCleanup() }
+            }
         }
         watchdogJob?.cancel()
         watchdogJob = serviceScope.launch {
@@ -207,16 +192,13 @@ class RideAccessibilityService : AccessibilityService() {
                         val component = android.content.ComponentName(this@RideAccessibilityService, RideAccessibilityService::class.java)
                         val enabled = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
                             ?.split(':')?.any { it == component.flattenToString() || it == component.flattenToShortString() } == true
-                        if (!enabled) {
-                            isServiceConnected = false; RideRuntime.health.accessibility(false); workerJob?.cancel()
-                        } else {
+                        if (!enabled) { isServiceConnected = false; RideRuntime.health.accessibility(false); workerJob?.cancel() }
+                        else {
                             serviceInfo = info; windows; isServiceConnected = true; RideRuntime.health.accessibility(true)
                             if (RideRuntime.health.isWorkerStale()) { RideRuntime.health.recovering(); workerJob?.cancel() }
                             else RideRuntime.health.probe(getCoordinator().isRuntimeReady())
                             val now = android.os.SystemClock.elapsedRealtime()
-                            if (!RideBossForegroundService.isRunning && now - lastServiceRestart >= 30_000L) {
-                                lastServiceRestart = now; RideBossForegroundService.startMonitoring(applicationContext)
-                            }
+                            if (!RideBossForegroundService.isRunning && now - lastServiceRestart >= 30_000L) { lastServiceRestart = now; RideBossForegroundService.startMonitoring(applicationContext) }
                         }
                     } catch (e: Exception) { RideRuntime.health.recovering(); Log.w("RideBossRuntime", "Service probe failed", e) }
                     RideRuntime.health.tick()
@@ -227,21 +209,17 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     private fun currentCoordinatorCleanup() { coordinator?.clearPopupPause(); clearDuplicateCache() }
-
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val pkg = event.packageName?.toString() ?: return
         RideRuntime.health.event()
-        val isBossRunning = RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast
-        if (!isBossRunning) { getCoordinator().clearPopupPause(); clearDuplicateCache(); return }
+        if (!(RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast)) { getCoordinator().clearPopupPause(); clearDuplicateCache(); return }
         val currentCoordinator = getCoordinator()
-        if (currentCoordinator.isPopupPauseActive()) return
-        if (isRideBossPackage(pkg)) return
+        if (currentCoordinator.isPopupPauseActive() || isRideBossPackage(pkg)) return
         offerDetector.getAdapterForPackage(pkg) ?: return
         pendingPackageName = pkg
-        if (isProcessingJobActive.compareAndSet(false, true)) {
-            workerJob = serviceScope.launch { processAccessibilityQueue(currentCoordinator) }
-        } else isRecheckPending.set(true)
+        if (isProcessingJobActive.compareAndSet(false, true)) workerJob = serviceScope.launch { processAccessibilityQueue(currentCoordinator) }
+        else isRecheckPending.set(true)
     }
 
     private suspend fun processAccessibilityQueue(coordinator: RideProcessingCoordinator) {
@@ -261,9 +239,7 @@ class RideAccessibilityService : AccessibilityService() {
         catch (e: Exception) { RideRuntime.health.recovering(); Log.e("RideAccessibilityService", "Error during accessibility queue processing", e) }
         finally {
             isProcessingJobActive.set(false)
-            if (RideRuntime.health.requested && currentCoroutineContext().isActive && isRecheckPending.get() && isProcessingJobActive.compareAndSet(false, true)) {
-                workerJob = serviceScope.launch { processAccessibilityQueue(coordinator) }
-            }
+            if (RideRuntime.health.requested && currentCoroutineContext().isActive && isRecheckPending.get() && isProcessingJobActive.compareAndSet(false, true)) workerJob = serviceScope.launch { processAccessibilityQueue(coordinator) }
         }
     }
 
@@ -283,23 +259,21 @@ class RideAccessibilityService : AccessibilityService() {
         val platformRootNode = findPlatformRootNodeForPackage(targetPackage) ?: return
         if (isRideBossPackage(platformRootNode.packageName?.toString())) return
         if (matchingAdapter.platform == RidePlatform.RAPIDO && coordinator.hasPendingConfirmations()) coordinator.checkPendingConfirmations(platformRootNode)
-        val detectedOffer = when (matchingAdapter.platform) {
-            RidePlatform.RAPIDO, RidePlatform.UBER, RidePlatform.OLA -> matchingAdapter.parseNodeHierarchy(platformRootNode)
-        }
+        val detectedOffer = matchingAdapter.parseNodeHierarchy(platformRootNode)
         if (detectedOffer != null && !isDuplicateOffer(detectedOffer)) {
             Log.i("RideAccessibilityService", "Forwarding verified offer to RuleEngine: $detectedOffer")
             val bookingId = detectedOffer.bookingId ?: "${detectedOffer.platform.name}_${System.currentTimeMillis()}"
-            coordinator.processOffer(offer = detectedOffer, rootNode = platformRootNode, liveRuntime = true)
-            serviceScope.launch(Dispatchers.IO) {
-                RealOrderScreenshotManager.captureScreenshot(this@RideAccessibilityService, bookingId, detectedOffer.platform.name)
-            }
+            // Non-null override only for Uber/Ola bypasses their old Coming-Soon constant guard;
+            // the coordinator's platform toggle, runtime health and complete rule pipeline still run first.
+            val liveAutoAcceptOverride = if (detectedOffer.platform == RidePlatform.RAPIDO) null else filterConfig.autoAcceptEnabled
+            coordinator.processOffer(offer = detectedOffer, rootNode = platformRootNode, liveRuntime = true, overrideAutoAccept = liveAutoAcceptOverride)
+            serviceScope.launch(Dispatchers.IO) { RealOrderScreenshotManager.captureScreenshot(this@RideAccessibilityService, bookingId, detectedOffer.platform.name) }
         }
     }
 
     override fun onInterrupt() { RideRuntime.health.interrupted(); workerJob?.cancel(); currentCoordinatorCleanup() }
     override fun onUnbind(intent: android.content.Intent?): Boolean {
-        isServiceConnected = false; RideRuntime.health.accessibility(false); watchdogJob?.cancel(); requestJob?.cancel(); workerJob?.cancel(); currentCoordinatorCleanup()
-        return super.onUnbind(intent)
+        isServiceConnected = false; RideRuntime.health.accessibility(false); watchdogJob?.cancel(); requestJob?.cancel(); workerJob?.cancel(); currentCoordinatorCleanup(); return super.onUnbind(intent)
     }
     override fun onDestroy() {
         super.onDestroy(); isServiceConnected = false; RideRuntime.health.accessibility(false); serviceInstanceRef = null; coordinatorOverride = null
