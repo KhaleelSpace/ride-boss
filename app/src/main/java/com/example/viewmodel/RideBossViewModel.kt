@@ -1,4 +1,5 @@
 package com.example.viewmodel
+import com.example.service.recoverRuntimeFlow
 
 import android.app.Application
 import android.content.Context
@@ -78,6 +79,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     val isRideBossRunning: StateFlow<Boolean> = preferencesRepository.isRideBossRunning
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val runtimeHealth = com.example.service.RideRuntime.health.state
 
     val paymentState: StateFlow<PaymentState> = paymentRepository.currentPaymentState
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PaymentState.SELECT_PLAN)
@@ -101,6 +103,16 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     private var lastObservedEngineEnabled: Boolean? = null
 
     init {
+        viewModelScope.launch {
+            preferencesRepository.isRideBossRunning.recoverRuntimeFlow()
+                .collect { com.example.service.RideRuntime.health.request(it) }
+        }
+        viewModelScope.launch {
+            while (isActive) {
+                com.example.service.RideRuntime.health.tick()
+                delay(10_000L)
+            }
+        }
         // Purge expired history older than today immediately on launch (along with older screenshots)
         viewModelScope.launch {
             historyRepository.purgeRecordsOlderThanToday(getApplication())
@@ -331,21 +343,22 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
         // 4. Safe service launch
         return try {
-            val started = RideBossForegroundService.startMonitoring(context)
-            if (started) {
-                viewModelScope.launch {
+            viewModelScope.launch {
+                try {
                     preferencesRepository.setRideBossRunning(true)
-                    _uiToastEvent.emit("Ride Boss is now RUNNING")
+                    if (RideBossForegroundService.startMonitoring(context)) {
+                        _uiToastEvent.emit("Starting Ride Boss")
+                        startEngineMonitoring(context.applicationContext)
+                    } else {
+                        com.example.service.RideRuntime.health.recovering()
+                        _uiToastEvent.emit("Could not start service. Check permissions and retry.")
+                    }
+                } catch (e: Exception) {
+                    com.example.service.RideRuntime.health.recovering()
+                    _uiToastEvent.emit("Could not start Ride Boss")
                 }
-                startEngineMonitoring(context.applicationContext)
-                true
-            } else {
-                viewModelScope.launch {
-                    preferencesRepository.setRideBossRunning(false)
-                    _uiToastEvent.emit("Failed to start background service. Please check device permissions.")
-                }
-                false
             }
+            true
         } catch (e: Exception) {
             Log.e("RideBossViewModel", "Crash prevented when starting Ride Boss service", e)
             viewModelScope.launch {
@@ -357,6 +370,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun stopRideBossService(context: Context, customMessage: String? = null) {
+        com.example.service.RideRuntime.health.request(false)
         engineMonitoringJob?.cancel()
         engineMonitoringJob = null
         try {

@@ -123,8 +123,9 @@ class RidePreferencesRepository(private val context: Context) {
     }
 
     suspend fun setRideBossRunning(running: Boolean) = withContext(Dispatchers.IO) {
-        isRideBossRunningFast = running
         context.dataStore.edit { it[Keys.RIDE_BOSS_RUNNING] = running }
+        isRideBossRunningFast = running
+        com.example.service.RideRuntime.health.request(running)
     }
 
     suspend fun updateFilterConfig(config: RideFilterConfig) = withContext(Dispatchers.IO) {

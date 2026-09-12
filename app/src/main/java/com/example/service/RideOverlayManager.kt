@@ -71,6 +71,8 @@ class RideOverlayManager(
     private var appContext: Context? = null
     private var floatingView: View? = null
     private var isShowingOrPending: Boolean = false
+    private val popupGeneration = java.util.concurrent.atomic.AtomicLong()
+    @Volatile private var pauseDeadlineElapsed = 0L
 
     // Saved overlay coordinates to preserve position during collapse/expand
     private var overlayX: Int = -1
@@ -94,14 +96,14 @@ class RideOverlayManager(
     val isProcessingPaused: Boolean
         get() {
             val ctx = appContext
-            return if (ctx == null || !PermissionUtils.isOverlayPermissionGranted(ctx)) {
-                _activePopup.value != null
-            } else {
-                _activePopup.value != null && floatingView != null
-            }
+            return ctx != null && PermissionUtils.isOverlayPermissionGranted(ctx) &&
+                _activePopup.value != null && floatingView?.isAttachedToWindow == true &&
+                android.os.SystemClock.elapsedRealtime() < pauseDeadlineElapsed
         }
 
     fun cleanState(source: String = "unknown") {
+        popupGeneration.incrementAndGet()
+        pauseDeadlineElapsed = 0L
         Log.i("RideBossAcceptedPopup", "[POPUP_CLEANUP_CALLED] source=$source")
         autoDismissJob?.cancel()
         autoDismissJob = null
@@ -149,6 +151,7 @@ class RideOverlayManager(
         }
 
         isShowingOrPending = true
+        val generation = popupGeneration.incrementAndGet()
 
         // Freeze pre-action snapshot
         val sanitizedPickup = if (ride.pickupArea.isNotBlank() &&
@@ -219,6 +222,7 @@ class RideOverlayManager(
         // Display floating draggable overlay view on Main dispatcher.
         scope.launch(Dispatchers.Main) {
             try {
+                if (generation != popupGeneration.get()) return@launch
                 val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
                 if (wm == null) {
                     cleanState("wm_null")
@@ -542,6 +546,7 @@ class RideOverlayManager(
                 try {
                     wm.addView(container, params)
                     floatingView = container
+                    pauseDeadlineElapsed = android.os.SystemClock.elapsedRealtime() + autoDismissSeconds * 1000L
                     _activePopup.value = popupData
                     isShowingOrPending = false
                     Log.i("RideBossAcceptedPopup", "[POPUP_ADDVIEW_SUCCESS] bookingId=$bId timer=05:00")

@@ -34,6 +34,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import com.example.platform.DefaultRapidoActionExecutor
@@ -92,54 +96,46 @@ class RideProcessingCoordinator(
     private val processedOffersLock = Any()
     val OFFER_DEDUPE_COOLDOWN_MS = 25_000L
 
-    // Pre-warmed in-memory caches to keep pre-accept critical path 0ms
-    @Volatile private var cachedFilterConfig: RideFilterConfig = RideFilterConfig()
-    @Volatile private var cachedNoGoAreas: List<NoGoArea> = emptyList()
-    @Volatile private var cachedGoToGroups: List<GoToGroup> = emptyList()
-    @Volatile private var cachedUser: UserProfile? = null
-    @Volatile private var cachedEngineEnabled: Boolean = true
-
+    private data class RuntimeRules(
+        val config: RideFilterConfig,
+        val noGo: List<NoGoArea>,
+        val goTo: List<GoToGroup>
+    )
+    private val cachedRules = kotlinx.coroutines.flow.MutableStateFlow<RuntimeRules?>(null)
     private val coordinatorScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    @Volatile private var cachedEngineEnabled = true
+    @Volatile private var cachedEngineReady = appConfigRepository == null
+    @Volatile private var cachedSoundEnabled = true
 
     init {
         coordinatorScope.launch {
-            try {
-                preferencesRepository.filterConfig.collect { config ->
-                    cachedFilterConfig = config
-                }
-            } catch (_: Exception) {}
+            kotlinx.coroutines.flow.combine(
+                preferencesRepository.filterConfig,
+                areaRepository.noGoAreas,
+                areaRepository.goToGroups
+            ) { config, noGo, goTo -> RuntimeRules(config, noGo, goTo) }
+                .recoverRuntimeFlow { error ->
+                    cachedRules.value = null
+                    Log.w("RideBossRuntime", "Rule subscription failed; retrying", error)
+                }.collect { cachedRules.value = it }
         }
         coordinatorScope.launch {
-            try {
-                areaRepository.noGoAreas.collect { areas ->
-                    cachedNoGoAreas = areas
-                }
-            } catch (_: Exception) {}
+            appConfigRepository?.appConfig
+                ?.recoverRuntimeFlow { cachedEngineReady = false }
+                ?.collect { cachedEngineEnabled = it.engineEnabled; cachedEngineReady = true }
         }
         coordinatorScope.launch {
-            try {
-                areaRepository.goToGroups.collect { groups ->
-                    cachedGoToGroups = groups
-                }
-            } catch (_: Exception) {}
-        }
-        coordinatorScope.launch {
-            try {
-                authRepository.currentUser.collect { user ->
-                    cachedUser = user
-                }
-            } catch (_: Exception) {}
-        }
-        coordinatorScope.launch {
-            try {
-                appConfigRepository?.appConfig?.collect { cfg ->
-                    cachedEngineEnabled = cfg.engineEnabled
-                }
-            } catch (_: Exception) {}
+            preferencesRepository.soundAlertsEnabled.recoverRuntimeFlow()
+                .collect { cachedSoundEnabled = it }
         }
     }
 
-    fun getActiveFilterConfig(): RideFilterConfig = cachedFilterConfig
+    fun isRuntimeReady(): Boolean = cachedRules.value != null && cachedEngineReady
+    fun getActiveFilterConfig(): RideFilterConfig = cachedRules.value?.config ?: RideFilterConfig()
+    fun close() {
+        clearPendingConfirmationsForTesting()
+        coordinatorScope.cancel()
+    }
 
     companion object {
         const val ACTION_COOLDOWN_MS = 10_000L
@@ -596,13 +592,14 @@ class RideProcessingCoordinator(
         overrideEngineEnabled: Boolean? = null,
         overrideBossRunning: Boolean? = null,
         customScreenshotRef: String? = null,
-        overrideAutoAccept: Boolean? = null
+        overrideAutoAccept: Boolean? = null,
+        liveRuntime: Boolean = false
     ): RideProcessingResult {
         val tEvent = offer.detectedTimestamp
         val tStart = System.currentTimeMillis()
 
         // 0. Ride Boss Running Gate Check (STOP clears any stale popup/pause)
-        val isBossRunning = overrideBossRunning ?: (preferencesRepository.isRideBossRunning.first() || RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast)
+        val isBossRunning = overrideBossRunning ?: if (liveRuntime) RideRuntime.health.requested else (preferencesRepository.isRideBossRunning.first() || RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast)
         if (!isBossRunning) {
             clearPopupPause()
             val stoppedResult = RideRuleResult(
@@ -640,7 +637,7 @@ class RideProcessingCoordinator(
         }
 
         // 1. Authoritative Access Gate Check (Google Auth, Device Binding, Active/Lifetime Membership)
-        val currentUser = overrideUser ?: authRepository.currentUserValue ?: authRepository.currentUser.first()
+        val currentUser = overrideUser ?: authRepository.currentUserValue ?: if (liveRuntime) null else authRepository.currentUser.first()
         val isAllowed = currentUser != null && AccessManager.isPremiumAccessAllowed(currentUser)
         val denialReason = if (!isAllowed) {
             if (currentUser == null) "Sign in with Google to evaluate ride offers."
@@ -665,7 +662,7 @@ class RideProcessingCoordinator(
         }
 
         // 2. Admin Engine Remote ON/OFF Gate Check
-        val isEngineEnabled = overrideEngineEnabled ?: (appConfigRepository?.appConfig?.first()?.engineEnabled ?: true)
+        val isEngineEnabled = overrideEngineEnabled ?: if (liveRuntime) cachedEngineEnabled else (appConfigRepository?.appConfig?.first()?.engineEnabled ?: true)
         if (!isEngineEnabled) {
             val disabledResult = RideRuleResult(
                 decision = RuleDecision.IGNORE,
@@ -684,9 +681,12 @@ class RideProcessingCoordinator(
         }
 
         // 3. Fetch Active Filter Configuration & Area Rules
-        val filterConfig: RideFilterConfig = preferencesRepository.filterConfig.first()
-        val noGoAreas: List<NoGoArea> = areaRepository.noGoAreas.first()
-        val goToGroups: List<GoToGroup> = areaRepository.goToGroups.first()
+        // Live service only forwards after readiness; awaiting is for initialization/test callers.
+        val rules = if (liveRuntime) cachedRules.value ?: cachedRules.filterNotNull().first()
+            else RuntimeRules(preferencesRepository.filterConfig.first(), areaRepository.noGoAreas.first(), areaRepository.goToGroups.first())
+        val filterConfig = rules.config
+        val noGoAreas = rules.noGo
+        val goToGroups = rules.goTo
 
         // 4. Platform Enabled Gate Check (Early exit: disabled platform != ignored ride)
         val isPlatformEnabled = when (offer.platform) {
@@ -766,6 +766,8 @@ class RideProcessingCoordinator(
         val alreadyExecuted = hasRecentlyExecutedAction(offer.bookingId)
 
         if (!alreadyExecuted) {
+            // A cancelled/timed-out worker must never resume into a stale Accept.
+            currentCoroutineContext().ensureActive()
             actionStartTime = System.currentTimeMillis()
             if (ruleResult.decision == RuleDecision.ACCEPT) {
                 val isUberProductionPaused = offer.platform == RidePlatform.UBER &&
@@ -898,7 +900,7 @@ class RideProcessingCoordinator(
             val soundOfferKey = offer.bookingId?.takeIf { it.isNotBlank() } ?: offerFingerprint
             if (!hasRecentlySoundedOffer(soundOfferKey)) {
                 markOfferSounded(soundOfferKey)
-                val soundEnabled = preferencesRepository.soundAlertsEnabled.first()
+                val soundEnabled = cachedSoundEnabled
                 if (soundEnabled) {
                     playDecisionChime()
                 }
@@ -920,7 +922,7 @@ class RideProcessingCoordinator(
                     ruleResult.decision == RuleDecision.REJECT || offer.isBundleOrder -> "IGNORED"
                     else -> "IGNORED"
                 }
-                historyHook.recordEvaluatedRide(
+                val record: suspend () -> RideHistoryEntity = { historyHook.recordEvaluatedRide(
                     input = offer,
                     result = ruleResult,
                     customScreenshotRef = customScreenshotRef,
@@ -932,7 +934,14 @@ class RideProcessingCoordinator(
                     truthfulDecision = truthfulDecision,
                     latencyMs = latencyMs,
                     clicksCount = clicksDispatched
-                )
+                ) }
+                if (liveRuntime) {
+                    coordinatorScope.launch(Dispatchers.IO) {
+                        try { record() } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) { Log.e("RideBossRuntime", "History write failed", e) }
+                    }
+                    null
+                } else record()
             }
         } else {
             null

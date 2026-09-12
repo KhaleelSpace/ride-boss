@@ -95,7 +95,9 @@ fun HomeScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToNativeInfo: () -> Unit,
     onSelectPlanForPayment: (MembershipPlan) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    runtimeHealth: com.example.service.RuntimeHealth = com.example.service.RuntimeHealth.STOPPED,
+    requestedRunning: Boolean = isRideBossRunning
 ) {
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
     var missingPermissionDialog by remember { mutableStateOf<MissingPermissionType?>(null) }
@@ -177,6 +179,9 @@ fun HomeScreen(
             ActiveHomeDashboard(
                 user = user,
                 isRideBossRunning = isRideBossRunning,
+                runtimeHealth = runtimeHealth,
+                requestedRunning = requestedRunning,
+                onReconnectAccessibility = { onOpenPermissionSettings(MissingPermissionType.ACCESSIBILITY) },
                 isEngineEnabled = isEngineEnabled,
                 dashboardStats = dashboardStats,
                 onToggleRideBoss = {
@@ -264,6 +269,9 @@ fun HomeScreen(
 private fun ActiveHomeDashboard(
     user: UserProfile,
     isRideBossRunning: Boolean,
+    runtimeHealth: com.example.service.RuntimeHealth,
+    requestedRunning: Boolean,
+    onReconnectAccessibility: () -> Unit,
     isEngineEnabled: Boolean = true,
     dashboardStats: RideDashboardStats,
     onToggleRideBoss: () -> Unit,
@@ -424,7 +432,7 @@ private fun ActiveHomeDashboard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (isRideBossRunning) "RUNNING" else "OFF",
+                        text = runtimeHealth.label,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Black,
                         color = if (isRideBossRunning) PrimaryForest else Slate700
@@ -477,6 +485,11 @@ private fun ActiveHomeDashboard(
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
+                if (runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED) {
+                    Button(onClick = onReconnectAccessibility) {
+                        Text("Open Accessibility Settings")
+                    }
+                }
 
                 Button(
                     onClick = onToggleRideBoss,
@@ -497,7 +510,7 @@ private fun ActiveHomeDashboard(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = if (isRideBossRunning) "PAUSE RIDE BOSS" else "START RIDE BOSS",
+                        text = if (requestedRunning) "PAUSE RIDE BOSS" else "START RIDE BOSS",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
