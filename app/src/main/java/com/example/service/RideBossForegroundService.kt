@@ -14,12 +14,15 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.example.MainActivity
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
 
 /**
  * Native Android Foreground Service for continuous, battery-optimized ride rule processing.
  * Keeps Ride Boss alive in the background with an ongoing status notification.
  */
 class RideBossForegroundService : Service() {
+    private val runtimeScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
 
     companion object {
         private const val TAG = "RideBossForeground"
@@ -47,17 +50,18 @@ class RideBossForegroundService : Service() {
                 } else {
                     context.startService(intent)
                 }
-                isRunning = true
                 true
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start monitoring service", e)
                 isRunning = false
+                RideRuntime.health.foreground(false)
                 false
             }
         }
 
         fun stopMonitoring(context: Context) {
             isRunning = false
+            RideRuntime.health.foreground(false)
             val intent = Intent(context, RideBossForegroundService::class.java).apply {
                 action = ACTION_STOP
             }
@@ -94,12 +98,22 @@ class RideBossForegroundService : Service() {
         super.onCreate()
         RideOverlayManager.getInstance().attachContext(applicationContext)
         createNotificationChannel(this)
+        runtimeScope.launch {
+            com.example.repository.RidePreferencesRepository(applicationContext).isRideBossRunning
+                .recoverRuntimeFlow { RideRuntime.health.recovering() }
+                .collect { enabled ->
+                    RideRuntime.health.request(enabled)
+                    com.example.repository.RidePreferencesRepository.isRideBossRunningFast = enabled
+                    if (!enabled) stopSelf()
+                }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
                 isRunning = false
+                RideRuntime.health.foreground(false)
                 try {
                     val manager = getSystemService(NotificationManager::class.java)
                     manager?.cancel(NOTIFICATION_ID)
@@ -127,9 +141,11 @@ class RideBossForegroundService : Service() {
                     val manager = getSystemService(NotificationManager::class.java)
                     manager?.notify(NOTIFICATION_ID, notification)
                     isRunning = true
+                    RideRuntime.health.foreground(true)
                 } catch (e: Exception) {
                     Log.e(TAG, "Error promoting to foreground service", e)
                     isRunning = false
+                    RideRuntime.health.foreground(false)
                     try {
                         stopSelf()
                     } catch (_: Exception) {}
@@ -145,6 +161,8 @@ class RideBossForegroundService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
+        RideRuntime.health.foreground(false)
+        runtimeScope.cancel()
     }
 
     private fun createNotificationChannel() {

@@ -72,6 +72,7 @@ fun MainScreen(
     val user by appViewModel.currentUser.collectAsState()
     val plans by appViewModel.membershipPlans.collectAsState()
     val isRunning by appViewModel.isRideBossRunning.collectAsState()
+    val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val appConfig by appViewModel.appConfig.collectAsState()
 
     val filterConfig by filtersViewModel.filterConfig.collectAsState()
@@ -181,7 +182,9 @@ fun MainScreen(
                     HomeScreen(
                         user = user,
                         plans = plans,
-                        isRideBossRunning = isRunning,
+                        isRideBossRunning = runtimeHealth == com.example.service.RuntimeHealth.HEALTHY,
+                        runtimeHealth = runtimeHealth,
+                        requestedRunning = isRunning,
                         isEngineEnabled = appConfig.engineEnabled,
                         dashboardStats = dashboardStats,
                         onToggleRideBoss = { onMissingPermission ->
