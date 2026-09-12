@@ -29,11 +29,9 @@ jobs:
           cache-read-only: true
       - name: Generate missing wrapper in runner only
         run: |
-          # This checkpoint tracks wrapper properties but not gradlew or its JAR.
-          bootstrap_dir=$(mktemp -d)
-          gradle -p "$bootstrap_dir" wrapper --gradle-version "$GRADLE_VERSION"
-          cp "$bootstrap_dir/gradlew" ./gradlew
-          cp "$bootstrap_dir/gradle/wrapper/gradle-wrapper.jar" gradle/wrapper/
+          # The repository tracks wrapper properties but not gradlew or the wrapper JAR.
+          # Generate them from the actual project so Gradle can resolve the wrapper task.
+          gradle wrapper --gradle-version "$GRADLE_VERSION" --distribution-type bin
           chmod +x ./gradlew
       - name: Create disposable validation signing key
         run: |
