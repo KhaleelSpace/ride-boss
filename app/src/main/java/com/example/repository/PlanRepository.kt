@@ -14,50 +14,68 @@ class PlanRepository(
     private val _plans = MutableStateFlow<List<MembershipPlan>>(DEFAULT_MEMBERSHIP_PLANS)
     val plans: Flow<List<MembershipPlan>> = _plans.asStateFlow()
 
-    fun getPlanById(planId: String): MembershipPlan? {
-        return _plans.value.find { it.id == planId }
+    private val authoritativePlanIds = mutableSetOf<String>()
+
+    fun getPlanById(planId: String): MembershipPlan? = _plans.value.find { it.id == planId }
+
+    fun isAuthoritativePlan(plan: MembershipPlan): Boolean = plan.id in authoritativePlanIds
+
+    fun resolveAuthoritativePlan(plan: MembershipPlan): MembershipPlan? {
+        if (authoritativePlanIds.isEmpty()) return null
+        return _plans.value.firstOrNull { it.id == plan.id && it.id in authoritativePlanIds }
+            ?: _plans.value.firstOrNull {
+                it.id in authoritativePlanIds && it.durationDays == plan.durationDays && it.priceInRupees == plan.priceInRupees
+            }
     }
 
     suspend fun fetchPlansFromBackend(): Result<List<MembershipPlan>> {
-        if (apiService == null) return Result.success(_plans.value)
+        if (apiService == null) {
+            return Result.failure(IllegalStateException("Membership plans are temporarily unavailable. Please retry."))
+        }
         return try {
             val response = apiService.getMembershipPlans()
             if (response.isSuccessful && response.body()?.success == true) {
                 val planDtos = response.body()!!.data ?: emptyList()
-                if (planDtos.isNotEmpty()) {
-                    val mapped = planDtos.map { dto ->
-                        MembershipPlan(
-                            id = dto.id,
-                            name = dto.name,
-                            durationDays = dto.durationDays,
-                            priceInRupees = dto.priceRupees.toInt(),
-                            isPopular = dto.durationDays == 15,
-                            description = when (dto.durationDays) {
-                                3 -> "Quick access pass for short-term ride preference management"
-                                15 -> "Most popular bi-weekly plan for regular drivers"
-                                30 -> "Best value monthly pass for full-time drivers"
-                                else -> "${dto.durationDays} days access to all automated ride filters"
-                            },
-                            displayOrder = dto.displayOrder
-                        )
-                    }.sortedBy { it.displayOrder }
-                    _plans.value = mapped
-                    Result.success(mapped)
-                } else {
-                    Result.success(_plans.value)
+                if (planDtos.isEmpty()) {
+                    authoritativePlanIds.clear()
+                    return Result.failure(IllegalStateException("Membership plans are temporarily unavailable. Please retry."))
                 }
+                val mapped = planDtos.map { dto ->
+                    MembershipPlan(
+                        id = dto.id,
+                        name = dto.name,
+                        durationDays = dto.durationDays,
+                        priceInRupees = dto.priceRupees.toInt(),
+                        isPopular = dto.durationDays == 15,
+                        description = when (dto.durationDays) {
+                            3 -> "Quick access pass for short-term ride preference management"
+                            15 -> "Most popular bi-weekly plan for regular drivers"
+                            30 -> "Best value monthly pass for full-time drivers"
+                            else -> "${dto.durationDays} days access to all automated ride filters"
+                        },
+                        displayOrder = dto.displayOrder
+                    )
+                }.sortedBy { it.displayOrder }
+                authoritativePlanIds.clear()
+                authoritativePlanIds.addAll(mapped.map { it.id })
+                _plans.value = mapped
+                Result.success(mapped)
             } else {
-                Result.failure(Exception(response.body()?.error?.message ?: "Failed to fetch plans"))
+                authoritativePlanIds.clear()
+                Result.failure(IllegalStateException(response.body()?.error?.message ?: "Membership plans are temporarily unavailable. Please retry."))
             }
         } catch (e: Exception) {
-            // Keep default plans on network failure
+            authoritativePlanIds.clear()
             Result.failure(e)
         }
     }
 
     fun updatePlansFromBackend(newPlans: List<MembershipPlan>) {
         if (newPlans.isNotEmpty()) {
-            _plans.value = newPlans.sortedBy { it.displayOrder }
+            val sorted = newPlans.sortedBy { it.displayOrder }
+            authoritativePlanIds.clear()
+            authoritativePlanIds.addAll(sorted.map { it.id })
+            _plans.value = sorted
         }
     }
 }
