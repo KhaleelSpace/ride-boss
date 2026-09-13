@@ -44,6 +44,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+internal fun paymentOrderIdForVerification(transaction: PaymentTransaction?): String? = transaction?.orderId
+
+internal fun safePaymentFailureMessage(result: Result<*>, fallback: String): String =
+    result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: fallback
+
 class RideBossViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = RideBossDatabase.getInstance(application.applicationContext)
@@ -242,17 +247,23 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             _selectedPlanForPayment.value = plan
             val orderResult = paymentRepository.createPaymentOrder(plan)
-            if (orderResult.isSuccess) {
-                val transaction = orderResult.getOrNull()!!
-                paymentRepository.initiatePhonePeUpiPayment(transaction, context)
-            } else {
-                _uiToastEvent.emit("Could not create payment order. Please try again.")
+            if (orderResult.isFailure) {
+                _uiToastEvent.emit(
+                    safePaymentFailureMessage(orderResult, "Could not create payment order. Please try again.")
+                )
             }
         }
     }
 
     fun verifyCurrentPayment() {
-        val orderId = currentTransaction.value?.orderId ?: "RB_ORD_${System.currentTimeMillis()}"
+        val orderId = paymentOrderIdForVerification(currentTransaction.value)
+        if (orderId == null) {
+            viewModelScope.launch {
+                _uiToastEvent.emit("No payment order is available to verify. Please create a payment order first.")
+            }
+            return
+        }
+
         viewModelScope.launch {
             val res = paymentRepository.verifyPaymentStatus(orderId)
             if (res.isSuccess) {
@@ -261,12 +272,14 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                     authRepository.refreshProfile()
                     _uiToastEvent.emit("Payment Verified! Membership Activated.")
                 } else if (txn?.status == com.example.model.TransactionStatus.FAILED) {
-                    _uiToastEvent.emit("Payment was not successful.")
+                    _uiToastEvent.emit(txn.failureReason ?: "Payment was not successful.")
                 } else {
                     _uiToastEvent.emit("Payment submitted. Waiting for Admin verification.")
                 }
             } else {
-                _uiToastEvent.emit("Payment verification check failed.")
+                _uiToastEvent.emit(
+                    safePaymentFailureMessage(res, "Payment verification check failed.")
+                )
             }
         }
     }
@@ -302,7 +315,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             if (orderResult.isSuccess) {
                 _uiToastEvent.emit("New 5:00 min UPI QR generated.")
             } else {
-                _uiToastEvent.emit("Failed to generate new payment QR.")
+                _uiToastEvent.emit(
+                    safePaymentFailureMessage(orderResult, "Failed to generate new payment QR.")
+                )
             }
         }
     }
