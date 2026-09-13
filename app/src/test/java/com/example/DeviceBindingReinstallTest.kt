@@ -14,6 +14,7 @@ import com.example.network.model.DeviceDto
 import com.example.network.model.GoogleLoginRequest
 import com.example.network.model.LiveMembershipDto
 import com.example.network.model.MembershipDto
+import com.example.network.model.PaymentHistoryDto
 import com.example.network.model.PaymentStatusDto
 import com.example.network.model.PlanDto
 import com.example.network.model.RefreshResponseDto
@@ -206,5 +207,10 @@ class DeviceBindingReinstallTest {
             request: SubmitUtrRequestDto
         ): Response<ApiResponse<PaymentStatusDto>> =
             Response.success(ApiResponse(success = true, data = PaymentStatusDto(orderId = orderId, status = "PENDING", amountRupees = 79.0, isMembershipApplied = false)))
+
+        override suspend fun getPaymentHistory(
+            bearerToken: String
+        ): Response<ApiResponse<List<PaymentHistoryDto>>> =
+            Response.success(ApiResponse(success = true, data = emptyList()))
     }
 }
