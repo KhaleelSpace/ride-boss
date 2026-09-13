@@ -1,11 +1,80 @@
 import { prisma } from '../../db/prisma.js';
 
+const DEFAULT_PLANS = [
+  { name: '3 Days Access', pricePaise: 7900, durationDays: 3, displayOrder: 1 },
+  { name: '15 Days Access', pricePaise: 19900, durationDays: 15, displayOrder: 2 },
+  { name: '30 Days Access', pricePaise: 34900, durationDays: 30, displayOrder: 3 },
+] as const;
+
 export class PlansService {
+  private static seedPromise: Promise<void> | null = null;
+
   /**
-   * Retrieves enabled public membership plans sorted by display order
+   * Ensures the production database has the default enabled membership plans
+   * when there are currently no active/non-archived plans. The in-process
+   * single-flight guard prevents simultaneous startup/request callers from
+   * running duplicate seed work on the same server instance.
+   */
+  static async seedDefaultPlansIfEmpty(): Promise<void> {
+    if (this.seedPromise) return this.seedPromise;
+
+    this.seedPromise = this.seedDefaultPlansIfEmptyInternal().finally(() => {
+      this.seedPromise = null;
+    });
+
+    return this.seedPromise;
+  }
+
+  private static async seedDefaultPlansIfEmptyInternal(): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      const activePlanCount = await tx.plan.count({
+        where: {
+          isEnabled: true,
+          isArchived: false,
+        },
+      });
+
+      if (activePlanCount > 0) return;
+
+      for (const plan of DEFAULT_PLANS) {
+        const existing = await tx.plan.findFirst({
+          where: { name: plan.name },
+        });
+
+        if (existing) {
+          await tx.plan.update({
+            where: { id: existing.id },
+            data: {
+              pricePaise: plan.pricePaise,
+              durationDays: plan.durationDays,
+              displayOrder: plan.displayOrder,
+              isEnabled: true,
+              isArchived: false,
+            },
+          });
+        } else {
+          await tx.plan.create({
+            data: {
+              name: plan.name,
+              pricePaise: plan.pricePaise,
+              durationDays: plan.durationDays,
+              displayOrder: plan.displayOrder,
+              isEnabled: true,
+              isArchived: false,
+            },
+          });
+        }
+      }
+    });
+  }
+
+  /**
+   * Retrieves enabled public membership plans sorted by display order.
+   * If production has no active plans, self-heal once and re-query so the
+   * client receives real server-generated plan IDs.
    */
   static async getPublicPlans() {
-    const plans = await prisma.plan.findMany({
+    let plans = await prisma.plan.findMany({
       where: {
         isEnabled: true,
         isArchived: false,
@@ -14,6 +83,19 @@ export class PlansService {
         displayOrder: 'asc',
       },
     });
+
+    if (plans.length === 0) {
+      await this.seedDefaultPlansIfEmpty();
+      plans = await prisma.plan.findMany({
+        where: {
+          isEnabled: true,
+          isArchived: false,
+        },
+        orderBy: {
+          displayOrder: 'asc',
+        },
+      });
+    }
 
     return plans.map((plan) => ({
       id: plan.id,
