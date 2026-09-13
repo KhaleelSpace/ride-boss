@@ -18,4 +18,5 @@ interface RideBossApi {
     @POST("payments/create-order") suspend fun createPaymentOrder(@Header("Authorization") bearerToken: String, @Body request: CreateOrderRequest): Response<ApiResponse<CreateOrderResponseDto>>
     @POST("payments/{orderId}/submit-utr") suspend fun submitUtr(@Header("Authorization") bearerToken: String, @Path("orderId") orderId: String, @Body request: SubmitUtrRequestDto): Response<ApiResponse<PaymentStatusDto>>
     @GET("payments/{orderId}/status") suspend fun getPaymentStatus(@Header("Authorization") bearerToken: String, @Path("orderId") orderId: String): Response<ApiResponse<PaymentStatusDto>>
+    @GET("payments/history") suspend fun getPaymentHistory(@Header("Authorization") bearerToken: String): Response<ApiResponse<List<PaymentHistoryDto>>>
 }
