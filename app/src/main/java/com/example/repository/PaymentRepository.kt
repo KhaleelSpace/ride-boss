@@ -40,21 +40,12 @@ interface PaymentService {
         transaction: PaymentTransaction,
         context: Context? = null
     )
-
-    suspend fun submitUtr(
-        orderId: String,
-        utr: String
-    ): Result<PaymentTransaction>
-
-    suspend fun verifyPaymentStatus(
-        orderId: String
-    ): Result<PaymentTransaction>
-
+    suspend fun submitUtr(orderId: String, utr: String): Result<PaymentTransaction>
+    suspend fun verifyPaymentStatus(orderId: String): Result<PaymentTransaction>
     suspend fun pollPaymentStatusUntilResolved(
         orderId: String,
         maxAttempts: Int = 10
     ): Result<PaymentTransaction>
-
     fun markPaymentExpired(orderId: String)
     fun resetPaymentState()
 }
@@ -66,24 +57,15 @@ class PhonePePaymentRepository(
     private val apiService: RideBossApi
 ) : PaymentService {
 
-    private val _paymentState =
-        MutableStateFlow(PaymentState.SELECT_PLAN)
+    private val _paymentState = MutableStateFlow(PaymentState.SELECT_PLAN)
+    override val currentPaymentState: Flow<PaymentState> = _paymentState.asStateFlow()
 
-    override val currentPaymentState: Flow<PaymentState> =
-        _paymentState.asStateFlow()
-
-    private val _currentTransaction =
-        MutableStateFlow<PaymentTransaction?>(null)
-
-    override val currentTransaction: Flow<PaymentTransaction?> =
-        _currentTransaction.asStateFlow()
+    private val _currentTransaction = MutableStateFlow<PaymentTransaction?>(null)
+    override val currentTransaction: Flow<PaymentTransaction?> = _currentTransaction.asStateFlow()
 
     override val paymentHistory: Flow<List<PaymentTransaction>> =
-        paymentHistoryDao
-            .getAllPayments()
-            .onStart {
-                syncPaymentHistoryFromServer()
-            }
+        paymentHistoryDao.getAllPayments()
+            .onStart { syncPaymentHistoryFromServer() }
             .map { entities ->
                 entities.map { entity ->
                     val status = try {
@@ -91,7 +73,6 @@ class PhonePePaymentRepository(
                     } catch (_: Exception) {
                         TransactionStatus.PENDING
                     }
-
                     PaymentTransaction(
                         id = entity.id,
                         orderId = entity.orderId,
@@ -109,32 +90,21 @@ class PhonePePaymentRepository(
                 }
             }
 
-    override suspend fun createPaymentOrder(
-        plan: MembershipPlan
-    ): Result<PaymentTransaction> {
+    override suspend fun createPaymentOrder(plan: MembershipPlan): Result<PaymentTransaction> {
         _paymentState.value = PaymentState.STARTING_PAYMENT
         _currentTransaction.value = null
 
         return withContext(Dispatchers.IO) {
             try {
-                val token = sessionManager
-                    .getAccessToken()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: throw IllegalStateException(
-                        "Please sign in before creating a payment order."
-                    )
+                val token = sessionManager.getAccessToken()?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("Please sign in before creating a payment order.")
 
                 val response = apiService.createPaymentOrder(
                     "Bearer $token",
                     CreateOrderRequest(planId = plan.id)
                 )
-
                 val body = response.body()
-
-                if (!response.isSuccessful ||
-                    body?.success != true ||
-                    body.data == null
-                ) {
+                if (!response.isSuccessful || body?.success != true || body.data == null) {
                     throw IllegalStateException(
                         serverErrorMessage(
                             response,
@@ -144,39 +114,22 @@ class PhonePePaymentRepository(
                 }
 
                 val data = body.data
-
                 if (data.orderId.isBlank()) {
-                    throw IllegalStateException(
-                        "Server returned an invalid payment order."
-                    )
+                    throw IllegalStateException("Server returned an invalid payment order.")
                 }
-
-                if (data.planName.isBlank() ||
-                    data.durationDays <= 0 ||
-                    data.amountRupees <= 0
-                ) {
-                    throw IllegalStateException(
-                        "Server returned invalid membership details."
-                    )
+                if (data.planName.isBlank() || data.durationDays <= 0 || data.amountRupees <= 0) {
+                    throw IllegalStateException("Server returned invalid membership details.")
                 }
-
                 if (data.provider.isBlank()) {
-                    throw IllegalStateException(
-                        "Server returned an invalid payment provider."
-                    )
+                    throw IllegalStateException("Server returned an invalid payment provider.")
                 }
 
-                val serverQr = data.upiQrString
-                    ?.takeIf { it.isNotBlank() }
+                val serverQr = data.upiQrString?.takeIf { it.isNotBlank() }
                     ?: throw IllegalStateException(
                         "Server payment order did not include a valid UPI payment request."
                     )
-
                 val serverUpiId = try {
-                    Uri.parse(serverQr)
-                        .getQueryParameter("pa")
-                        ?.trim()
-                        ?.takeIf { it.isNotBlank() }
+                    Uri.parse(serverQr).getQueryParameter("pa")?.trim()?.takeIf { it.isNotBlank() }
                 } catch (_: Exception) {
                     null
                 } ?: throw IllegalStateException(
@@ -184,7 +137,6 @@ class PhonePePaymentRepository(
                 )
 
                 val now = System.currentTimeMillis()
-
                 val transaction = PaymentTransaction(
                     id = UUID.randomUUID().toString(),
                     orderId = data.orderId,
@@ -203,7 +155,6 @@ class PhonePePaymentRepository(
 
                 _currentTransaction.value = transaction
                 saveTransaction(transaction)
-
                 Result.success(transaction)
             } catch (e: Exception) {
                 _paymentState.value = PaymentState.PAYMENT_FAILED
@@ -216,25 +167,18 @@ class PhonePePaymentRepository(
         transaction: PaymentTransaction,
         context: Context?
     ) {
-        val serverUpiUri = transaction.upiQrString
-            ?.takeIf { it.isNotBlank() }
-
+        val serverUpiUri = transaction.upiQrString?.takeIf { it.isNotBlank() }
         if (serverUpiUri == null) {
             _paymentState.value = PaymentState.PAYMENT_FAILED
             return
         }
 
         _paymentState.value = PaymentState.OPENING_PHONEPE_UPI
-
         if (context != null) {
             try {
-                val intent = Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse(serverUpiUri)
-                ).apply {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(serverUpiUri)).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 }
-
                 if (intent.resolveActivity(context.packageManager) != null) {
                     context.startActivity(intent)
                 }
@@ -242,24 +186,13 @@ class PhonePePaymentRepository(
                 // User can still pay by scanning the server-created QR.
             }
         }
-
         _paymentState.value = PaymentState.PAYMENT_PENDING
     }
 
-    override suspend fun submitUtr(
-        orderId: String,
-        utr: String
-    ): Result<PaymentTransaction> {
-        val current = _currentTransaction.value
-            ?.takeIf { it.orderId == orderId }
-            ?: return Result.failure(
-                IllegalStateException(
-                    "No active server payment order."
-                )
-            )
-
+    override suspend fun submitUtr(orderId: String, utr: String): Result<PaymentTransaction> {
+        val current = _currentTransaction.value?.takeIf { it.orderId == orderId }
+            ?: return Result.failure(IllegalStateException("No active server payment order."))
         val cleanUtr = utr.trim()
-
         if (cleanUtr.length !in 4..40) {
             return Result.failure(
                 IllegalArgumentException(
@@ -270,84 +203,48 @@ class PhonePePaymentRepository(
 
         return withContext(Dispatchers.IO) {
             try {
-                val token = sessionManager
-                    .getAccessToken()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: throw IllegalStateException(
-                        "Please sign in before submitting a UTR."
-                    )
-
+                val token = sessionManager.getAccessToken()?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("Please sign in before submitting a UTR.")
                 val response = apiService.submitUtr(
                     "Bearer $token",
                     orderId,
                     SubmitUtrRequestDto(cleanUtr)
                 )
-
                 val body = response.body()
-
-                if (!response.isSuccessful ||
-                    body?.success != true ||
-                    body.data == null
-                ) {
+                if (!response.isSuccessful || body?.success != true || body.data == null) {
                     throw IllegalStateException(
-                        serverErrorMessage(
-                            response,
-                            "UTR submission was rejected by the server."
-                        )
+                        serverErrorMessage(response, "UTR submission was rejected by the server.")
                     )
                 }
 
                 val statusDto = body.data
-
-                var updated = applyServerStatus(
-                    current,
-                    statusDto
-                ).copy(
-                    transactionId =
-                        statusDto.utr?.takeIf { it.isNotBlank() }
-                            ?: cleanUtr
+                val updated = applyServerStatus(current, statusDto).copy(
+                    transactionId = statusDto.utr?.takeIf { it.isNotBlank() } ?: cleanUtr
                 )
-
                 _currentTransaction.value = updated
                 saveTransaction(updated)
 
                 when (updated.status) {
                     TransactionStatus.SUCCESSFUL -> {
-                        val membershipSync =
-                            authRepository.syncLiveMembership()
-
+                        val membershipSync = authRepository.syncLiveMembership()
                         if (membershipSync.isFailure) {
-                            _paymentState.value =
-                                PaymentState.PAYMENT_PROCESSING
-
+                            _paymentState.value = PaymentState.PAYMENT_PROCESSING
                             return@withContext Result.failure(
                                 IllegalStateException(
                                     "Payment was approved, but membership sync failed. Please check again."
                                 )
                             )
                         }
-
-                        _paymentState.value =
-                            PaymentState.PAYMENT_SUCCESSFUL
+                        _paymentState.value = PaymentState.PAYMENT_SUCCESSFUL
                     }
-
                     TransactionStatus.FAILED,
                     TransactionStatus.REJECTED -> {
-                        _paymentState.value =
-                            PaymentState.PAYMENT_FAILED
-
+                        _paymentState.value = PaymentState.PAYMENT_FAILED
                         return@withContext Result.failure(
-                            IllegalStateException(
-                                updated.failureReason
-                                    ?: "Payment was rejected."
-                            )
+                            IllegalStateException(updated.failureReason ?: "Payment was rejected.")
                         )
                     }
-
-                    else -> {
-                        _paymentState.value =
-                            PaymentState.PAYMENT_PENDING
-                    }
+                    else -> _paymentState.value = PaymentState.PAYMENT_PENDING
                 }
 
                 Result.success(updated)
@@ -357,87 +254,47 @@ class PhonePePaymentRepository(
         }
     }
 
-    override suspend fun verifyPaymentStatus(
-        orderId: String
-    ): Result<PaymentTransaction> {
+    override suspend fun verifyPaymentStatus(orderId: String): Result<PaymentTransaction> {
         _paymentState.value = PaymentState.PAYMENT_PROCESSING
-
         val current = _currentTransaction.value
-
         if (current == null || current.orderId != orderId) {
             return Result.failure(
-                IllegalStateException(
-                    "No matching server payment order found."
-                )
+                IllegalStateException("No matching server payment order found.")
             )
         }
 
         return withContext(Dispatchers.IO) {
             try {
-                val token = sessionManager
-                    .getAccessToken()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: throw IllegalStateException(
-                        "Please sign in to check payment status."
-                    )
-
-                val response = apiService.getPaymentStatus(
-                    "Bearer $token",
-                    orderId
-                )
-
+                val token = sessionManager.getAccessToken()?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("Please sign in to check payment status.")
+                val response = apiService.getPaymentStatus("Bearer $token", orderId)
                 val body = response.body()
-
-                if (!response.isSuccessful ||
-                    body?.success != true ||
-                    body.data == null
-                ) {
+                if (!response.isSuccessful || body?.success != true || body.data == null) {
                     throw IllegalStateException(
-                        serverErrorMessage(
-                            response,
-                            "Payment status check failed."
-                        )
+                        serverErrorMessage(response, "Payment status check failed.")
                     )
                 }
 
-                val updated = applyServerStatus(
-                    current,
-                    body.data
-                )
-
+                val updated = applyServerStatus(current, body.data)
                 _currentTransaction.value = updated
                 saveTransaction(updated)
 
                 when (updated.status) {
                     TransactionStatus.SUCCESSFUL -> {
-                        val membershipSync =
-                            authRepository.syncLiveMembership()
-
+                        val membershipSync = authRepository.syncLiveMembership()
                         if (membershipSync.isFailure) {
-                            _paymentState.value =
-                                PaymentState.PAYMENT_PROCESSING
-
+                            _paymentState.value = PaymentState.PAYMENT_PROCESSING
                             return@withContext Result.failure(
                                 IllegalStateException(
                                     "Payment was approved, but membership sync failed. Please check again."
                                 )
                             )
                         }
-
-                        _paymentState.value =
-                            PaymentState.PAYMENT_SUCCESSFUL
+                        _paymentState.value = PaymentState.PAYMENT_SUCCESSFUL
                     }
-
                     TransactionStatus.FAILED,
-                    TransactionStatus.REJECTED -> {
-                        _paymentState.value =
-                            PaymentState.PAYMENT_FAILED
-                    }
-
-                    else -> {
-                        _paymentState.value =
-                            PaymentState.PAYMENT_PENDING
-                    }
+                    TransactionStatus.REJECTED -> _paymentState.value = PaymentState.PAYMENT_FAILED
+                    else -> _paymentState.value = PaymentState.PAYMENT_PENDING
                 }
 
                 Result.success(updated)
@@ -452,33 +309,23 @@ class PhonePePaymentRepository(
         maxAttempts: Int
     ): Result<PaymentTransaction> {
         var lastResult: Result<PaymentTransaction>? = null
-
         repeat(maxAttempts) {
             val result = verifyPaymentStatus(orderId)
             lastResult = result
-
-            if (result.isFailure) {
-                return result
-            }
+            if (result.isFailure) return result
 
             val transaction = result.getOrNull()
-
             if (transaction?.status == TransactionStatus.SUCCESSFUL ||
                 transaction?.status == TransactionStatus.FAILED ||
                 transaction?.status == TransactionStatus.REJECTED
             ) {
                 return result
             }
-
             delay(2500L)
         }
-
-        return lastResult
-            ?: Result.failure(
-                IllegalStateException(
-                    "Payment status unavailable."
-                )
-            )
+        return lastResult ?: Result.failure(
+            IllegalStateException("Payment status unavailable.")
+        )
     }
 
     fun markPaymentPending() {
@@ -486,36 +333,25 @@ class PhonePePaymentRepository(
     }
 
     fun markPaymentFailed(
-        reason: String =
-            "Payment transaction was declined or timed out."
+        reason: String = "Payment transaction was declined or timed out."
     ) {
         val current = _currentTransaction.value
-
         if (current != null) {
-            val failed = current.copy(
+            _currentTransaction.value = current.copy(
                 status = TransactionStatus.FAILED,
                 failureReason = reason
             )
-
-            _currentTransaction.value = failed
         }
-
         _paymentState.value = PaymentState.PAYMENT_FAILED
     }
 
     override fun markPaymentExpired(orderId: String) {
         val current = _currentTransaction.value
-
-        if (current != null &&
-            current.orderId == orderId
-        ) {
-            val expired = current.copy(
+        if (current != null && current.orderId == orderId) {
+            _currentTransaction.value = current.copy(
                 status = TransactionStatus.EXPIRED,
-                failureReason =
-                    "Payment QR code expired after 5:00 minutes"
+                failureReason = "Payment QR code expired after 5:00 minutes"
             )
-
-            _currentTransaction.value = expired
         }
     }
 
@@ -527,37 +363,17 @@ class PhonePePaymentRepository(
     private suspend fun syncPaymentHistoryFromServer() {
         withContext(Dispatchers.IO) {
             try {
-                val token = sessionManager
-                    .getAccessToken()
-                    ?.takeIf { it.isNotBlank() }
+                val token = sessionManager.getAccessToken()?.takeIf { it.isNotBlank() }
                     ?: return@withContext
-
-                val response = apiService.getPaymentHistory(
-                    "Bearer $token"
-                )
-
+                val response = apiService.getPaymentHistory("Bearer $token")
                 val body = response.body()
-
-                if (!response.isSuccessful ||
-                    body?.success != true ||
-                    body.data == null
-                ) {
+                if (!response.isSuccessful || body?.success != true || body.data == null) {
                     return@withContext
                 }
 
                 body.data.forEach { serverPayment ->
-                    val existing =
-                        paymentHistoryDao.getPaymentByOrderId(
-                            serverPayment.orderId
-                        )
-
-                    val transaction =
-                        historyToTransaction(
-                            serverPayment,
-                            existing
-                        )
-
-                    saveTransaction(transaction)
+                    val existing = paymentHistoryDao.getPaymentByOrderId(serverPayment.orderId)
+                    saveTransaction(historyToTransaction(serverPayment, existing))
                 }
             } catch (_: Exception) {
                 // Keep existing local history if remote sync is unavailable.
@@ -569,41 +385,121 @@ class PhonePePaymentRepository(
         payment: PaymentHistoryDto,
         existing: PaymentRecordEntity?
     ): PaymentTransaction {
-        val normalizedStatus =
-            payment.status.uppercase(Locale.US)
-
+        val normalizedStatus = payment.status.uppercase(Locale.US)
         val transactionStatus = when {
-            normalizedStatus in setOf(
-                "SUCCESS",
-                "COMPLETED",
-                "APPROVED"
-            ) && payment.isMembershipApplied ->
-                TransactionStatus.SUCCESSFUL
-
-            normalizedStatus == "REJECTED" ->
-                TransactionStatus.REJECTED
-
-            normalizedStatus == "FAILED" ->
-                TransactionStatus.FAILED
-
-            normalizedStatus == "CANCELLED" ->
-                TransactionStatus.CANCELLED
-
-            else ->
-                TransactionStatus.PENDING
+            normalizedStatus in setOf("SUCCESS", "COMPLETED", "APPROVED") &&
+                payment.isMembershipApplied -> TransactionStatus.SUCCESSFUL
+            normalizedStatus == "REJECTED" -> TransactionStatus.REJECTED
+            normalizedStatus == "FAILED" -> TransactionStatus.FAILED
+            normalizedStatus == "CANCELLED" -> TransactionStatus.CANCELLED
+            else -> TransactionStatus.PENDING
         }
 
         return PaymentTransaction(
-            id = existing?.id
-                ?: UUID.randomUUID().toString(),
+            id = existing?.id ?: UUID.randomUUID().toString(),
             orderId = payment.orderId,
-            planId = payment.planId
-                ?: existing?.planId
-                ?: "",
+            planId = payment.planId ?: existing?.planId ?: "",
             planName = payment.planName,
-            amountInRupees =
-                payment.amountRupees.toInt(),
+            amountInRupees = payment.amountRupees.toInt(),
             durationDays = payment.durationDays,
-            paymentMethod = payment.provider
-                ?: existing?.paymentMethod
- 
+            paymentMethod = payment.provider ?: existing?.paymentMethod ?: "UPI_MANUAL",
+            providerReference = payment.upiIdUsed ?: existing?.providerReference ?: "",
+            transactionId = payment.utr ?: payment.providerTransactionId ?: existing?.transactionId,
+            timestamp = parseServerTimestamp(payment.createdAt)
+                ?: existing?.timestamp
+                ?: System.currentTimeMillis(),
+            status = transactionStatus,
+            failureReason = if (
+                transactionStatus == TransactionStatus.FAILED ||
+                transactionStatus == TransactionStatus.REJECTED
+            ) {
+                payment.rejectionReason
+            } else {
+                null
+            }
+        )
+    }
+
+    private fun applyServerStatus(
+        base: PaymentTransaction,
+        statusDto: PaymentStatusDto
+    ): PaymentTransaction {
+        val normalized = statusDto.status.uppercase(Locale.US)
+        val successful = normalized in setOf("SUCCESS", "COMPLETED", "APPROVED") &&
+            statusDto.isMembershipApplied
+        val rejected = normalized == "REJECTED"
+        val failed = normalized == "FAILED"
+
+        val status = when {
+            successful -> TransactionStatus.SUCCESSFUL
+            rejected -> TransactionStatus.REJECTED
+            failed -> TransactionStatus.FAILED
+            else -> TransactionStatus.PENDING
+        }
+
+        return base.copy(
+            transactionId = statusDto.utr?.takeIf { it.isNotBlank() } ?: base.transactionId,
+            status = status,
+            failureReason = if (failed || rejected) {
+                statusDto.rejectionReason ?: "Payment was rejected."
+            } else {
+                null
+            }
+        )
+    }
+
+    private suspend fun saveTransaction(transaction: PaymentTransaction) {
+        val existing = paymentHistoryDao.getPaymentByOrderId(transaction.orderId)
+        val record = PaymentRecordEntity(
+            id = existing?.id ?: transaction.id,
+            orderId = transaction.orderId,
+            planId = transaction.planId,
+            planName = transaction.planName,
+            amountInRupees = transaction.amountInRupees,
+            durationDays = transaction.durationDays,
+            paymentMethod = transaction.paymentMethod,
+            providerReference = transaction.providerReference,
+            transactionId = transaction.transactionId,
+            timestamp = transaction.timestamp,
+            status = transaction.status.name,
+            failureReason = transaction.failureReason
+        )
+        paymentHistoryDao.upsertPayment(record)
+    }
+
+    private fun serverErrorMessage(response: Response<*>, fallback: String): String {
+        val rawBody = try {
+            response.errorBody()?.string()
+        } catch (_: Exception) {
+            null
+        }
+        if (rawBody.isNullOrBlank()) return fallback
+
+        return try {
+            val root = JSONObject(rawBody)
+            val message = root.optJSONObject("error")?.optString("message")?.trim()
+            if (!message.isNullOrBlank()) message else fallback
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+
+    private fun parseServerTimestamp(value: String?): Long? {
+        if (value.isNullOrBlank()) return null
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+            "yyyy-MM-dd'T'HH:mm:ssX"
+        )
+        for (pattern in patterns) {
+            try {
+                val formatter = SimpleDateFormat(pattern, Locale.US)
+                formatter.timeZone = TimeZone.getTimeZone("UTC")
+                val parsed = formatter.parse(value)
+                if (parsed != null) return parsed.time
+            } catch (_: Exception) {
+                // Try the next ISO timestamp pattern.
+            }
+        }
+        return null
+    }
+}
