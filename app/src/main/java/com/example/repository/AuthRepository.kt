@@ -25,7 +25,6 @@ import com.example.network.model.UserProfileDto
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.squareup.moshi.Types
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -276,22 +275,34 @@ class AuthRepository(
         val customCredential = credential as? CustomCredential
             ?: throw IllegalStateException("Google Sign-In returned an unsupported credential")
 
-        if (customCredential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-            throw IllegalStateException("Google Sign-In returned an unexpected credential type")
+        try {
+            val token = GoogleIdTokenCredential.createFrom(customCredential.data).idToken
+            if (token.isNotBlank()) {
+                Log.d(TAG, "AUTH_2 Google ID token credential parsed successfully")
+                return token
+            }
+        } catch (_: Exception) {
+            // Some Credential Manager / Google Identity versions can return a compatible bundle
+            // under a different CustomCredential type. Fall through to a shape-checked bundle read.
         }
 
-        return try {
-            val googleCredential = GoogleIdTokenCredential.createFrom(customCredential.data)
-            val token = googleCredential.idToken
-            if (token.isBlank()) {
-                throw IllegalStateException("Google Sign-In returned an empty ID token")
-            }
-            Log.d(TAG, "AUTH_2 Google ID token credential parsed successfully")
-            token
-        } catch (e: GoogleIdTokenParsingException) {
-            Log.e(TAG, "AUTH_2 Failed to parse Google ID token credential")
-            throw IllegalStateException("Google Sign-In credential could not be parsed", e)
+        val fallbackToken = customCredential.data.keySet()
+            .asSequence()
+            .mapNotNull { key -> customCredential.data.getString(key) }
+            .firstOrNull(::isJwtShaped)
+
+        if (fallbackToken != null) {
+            Log.d(TAG, "AUTH_2 Google ID token recovered from credential bundle fallback")
+            return fallbackToken
         }
+
+        Log.e(TAG, "AUTH_2 Failed to parse Google ID token credential")
+        throw IllegalStateException("Google Sign-In credential could not be parsed")
+    }
+
+    private fun isJwtShaped(value: String): Boolean {
+        val segments = value.split('.', limit = 4)
+        return segments.size == 3 && segments.all { it.isNotEmpty() }
     }
 
     private fun isLocalDevelopmentBackend(): Boolean {
