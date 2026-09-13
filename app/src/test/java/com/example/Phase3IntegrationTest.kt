@@ -20,6 +20,7 @@ import com.example.network.model.AuthResponseDto
 import com.example.network.model.DeviceDto
 import com.example.network.model.GoogleLoginRequest
 import com.example.network.model.MembershipDto
+import com.example.network.model.PaymentHistoryDto
 import com.example.network.model.PaymentStatusDto
 import com.example.network.model.PlanDto
 import com.example.network.model.UserDto
@@ -230,7 +231,9 @@ class Phase3IntegrationTest {
                     amountRupees = 199.0,
                     planName = "15 Days Access",
                     durationDays = 15,
-                    phonePeConfigured = true
+                    phonePeConfigured = true,
+                    provider = "UPI_MANUAL",
+                    upiQrString = "upi://pay?pa=testmerchant&pn=RideBoss&am=199.00&cu=INR&tn=RB_ORD_1001"
                 )
                 return Response.success(ApiResponse(success = true, data = orderDto))
             }
@@ -357,6 +360,11 @@ open class MockRideBossApi : RideBossApi {
         orderId: String
     ): Response<ApiResponse<PaymentStatusDto>> =
         Response.success(ApiResponse(success = false))
+
+    override suspend fun getPaymentHistory(
+        bearerToken: String
+    ): Response<ApiResponse<List<PaymentHistoryDto>>> =
+        Response.success(ApiResponse(success = true, data = emptyList()))
 
     override suspend fun submitUtr(
         bearerToken: String,
