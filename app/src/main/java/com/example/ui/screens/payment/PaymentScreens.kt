@@ -104,6 +104,7 @@ fun PaymentScreen(
     val clipboardManager = LocalClipboardManager.current
     val scrollState = rememberScrollState()
 
+    // Automatically trigger initial order generation if none exists for the selected plan.
     LaunchedEffect(plan?.id, transaction?.planId) {
         if (plan != null && (transaction == null || transaction.planId != plan.id)) {
             onEnsureOrderCreated(plan)
@@ -212,6 +213,7 @@ fun PaymentScreen(
                             color = Color.White
                         )
                     }
+
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "Access Duration: $durationDays Days",
@@ -301,6 +303,7 @@ fun PaymentScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
+
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (isExpired) CrimsonRedLight else NaturalSageContainer,
@@ -343,8 +346,12 @@ fun PaymentScreen(
                                     .testTag("upi_qr_code_box"),
                                 contentAlignment = Alignment.Center
                             ) {
-                                QrCodeImage(content = upiQrContent, size = 200.dp)
+                                QrCodeImage(
+                                    content = upiQrContent,
+                                    size = 200.dp
+                                )
                             }
+
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = "Scan with GPay, PhonePe, Paytm, BHIM, or any UPI App",
@@ -371,7 +378,12 @@ fun PaymentScreen(
                                         modifier = Modifier.size(48.dp)
                                     )
                                     Spacer(modifier = Modifier.height(10.dp))
-                                    Text("QR Code Expired", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = CrimsonRed)
+                                    Text(
+                                        text = "QR Code Expired",
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = CrimsonRed
+                                    )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = "This payment request expired after 5 minutes. Generate a new QR code to proceed safely.",
@@ -381,12 +393,21 @@ fun PaymentScreen(
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Button(
-                                        onClick = { if (plan != null) onGenerateNewQr(plan) },
+                                        onClick = {
+                                            if (plan != null) {
+                                                onGenerateNewQr(plan)
+                                            }
+                                        },
                                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.testTag("generate_new_qr_btn")
                                     ) {
-                                        Icon(Icons.Default.Refresh, "New QR", tint = Color.White, modifier = Modifier.size(18.dp))
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "New QR",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("Generate New 5:00 Min QR", fontWeight = FontWeight.Bold)
                                     }
@@ -398,22 +419,41 @@ fun PaymentScreen(
                         HorizontalDivider(color = NaturalSageBorder.copy(alpha = 0.6f))
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        PaymentFieldRow("UPI ID", upiId) {
-                            clipboardManager.setText(AnnotatedString(upiId))
-                            Toast.makeText(context, "UPI ID copied", Toast.LENGTH_SHORT).show()
-                        }
-                        PaymentFieldRow("Exact Amount", "₹${checkoutTransaction.amountInRupees}.00") {
-                            clipboardManager.setText(AnnotatedString("${checkoutTransaction.amountInRupees}"))
-                            Toast.makeText(context, "Amount copied: ₹${checkoutTransaction.amountInRupees}", Toast.LENGTH_SHORT).show()
-                        }
-                        PaymentFieldRow("Order ID", currentOrderId) {
-                            clipboardManager.setText(AnnotatedString(currentOrderId))
-                            Toast.makeText(context, "Order ID copied", Toast.LENGTH_SHORT).show()
-                        }
-                        PaymentFieldRow("Payment Note", paymentNote) {
-                            clipboardManager.setText(AnnotatedString(paymentNote))
-                            Toast.makeText(context, "Payment note copied", Toast.LENGTH_SHORT).show()
-                        }
+                        PaymentFieldRow(
+                            label = "UPI ID",
+                            value = upiId,
+                            onCopy = {
+                                clipboardManager.setText(AnnotatedString(upiId))
+                                Toast.makeText(context, "UPI ID copied", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+
+                        PaymentFieldRow(
+                            label = "Exact Amount",
+                            value = "₹${checkoutTransaction.amountInRupees}.00",
+                            onCopy = {
+                                clipboardManager.setText(AnnotatedString("${checkoutTransaction.amountInRupees}"))
+                                Toast.makeText(context, "Amount copied: ₹${checkoutTransaction.amountInRupees}", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+
+                        PaymentFieldRow(
+                            label = "Order ID",
+                            value = currentOrderId,
+                            onCopy = {
+                                clipboardManager.setText(AnnotatedString(currentOrderId))
+                                Toast.makeText(context, "Order ID copied", Toast.LENGTH_SHORT).show()
+                            }
+                        )
+
+                        PaymentFieldRow(
+                            label = "Payment Note",
+                            value = paymentNote,
+                            onCopy = {
+                                clipboardManager.setText(AnnotatedString(paymentNote))
+                                Toast.makeText(context, "Payment note copied", Toast.LENGTH_SHORT).show()
+                            }
+                        )
 
                         if (!isExpired) {
                             Spacer(modifier = Modifier.height(12.dp))
@@ -428,10 +468,18 @@ fun PaymentScreen(
                                         Toast.makeText(context, "No UPI app found. Please scan the QR code above.", Toast.LENGTH_SHORT).show()
                                     }
                                 },
-                                modifier = Modifier.fillMaxWidth().height(46.dp).testTag("open_upi_intent_btn"),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(46.dp)
+                                    .testTag("open_upi_intent_btn"),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(Icons.Default.OpenInNew, "Open UPI", tint = PrimaryForest, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    imageVector = Icons.Default.OpenInNew,
+                                    contentDescription = "Open UPI",
+                                    tint = PrimaryForest,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Pay via Installed UPI App", color = PrimaryForest, fontWeight = FontWeight.Bold)
                             }
@@ -449,7 +497,12 @@ fun PaymentScreen(
                     )
                 ) {
                     Column(modifier = Modifier.padding(18.dp)) {
-                        Text("STEP 2: SUBMIT UPI REFERENCE (UTR)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PrimaryForest)
+                        Text(
+                            text = "STEP 2: SUBMIT UPI REFERENCE (UTR)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryForest
+                        )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "After transferring ₹${checkoutTransaction.amountInRupees} to $upiId, enter your UPI Reference / UTR / Transaction ID below for manual verification.",
@@ -457,25 +510,37 @@ fun PaymentScreen(
                             color = Slate600,
                             lineHeight = 18.sp
                         )
+
                         Spacer(modifier = Modifier.height(14.dp))
+
                         OutlinedTextField(
                             value = utrInput,
                             onValueChange = { utrInput = it.filter { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '_' || ch == '/' }.take(35) },
                             label = { Text("UPI Reference / UTR / Txn ID") },
                             placeholder = { Text("e.g. 423589123456 or T2408...") },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Ascii,
+                                imeAction = ImeAction.Done
+                            ),
                             keyboardActions = KeyboardActions(onDone = {
                                 if (utrInput.trim().length >= 4) {
                                     isSubmittingUtr = true
                                     onSubmitUtr(utrInput.trim())
                                 }
                             }),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PrimaryForest, unfocusedBorderColor = NaturalSageBorder),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryForest,
+                                unfocusedBorderColor = NaturalSageBorder
+                            ),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().testTag("utr_input_field")
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("utr_input_field")
                         )
+
                         Spacer(modifier = Modifier.height(12.dp))
+
                         Button(
                             onClick = {
                                 if (utrInput.trim().length >= 4) {
@@ -486,14 +551,26 @@ fun PaymentScreen(
                                 }
                             },
                             enabled = utrInput.trim().length >= 4,
-                            modifier = Modifier.fillMaxWidth().height(50.dp).testTag("submit_utr_btn"),
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest, disabledContainerColor = Slate400),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("submit_utr_btn"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PrimaryForest,
+                                disabledContainerColor = Slate400
+                            ),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(Icons.Default.Send, "Submit", tint = Color.White)
+                            Icon(imageVector = Icons.Default.Send, contentDescription = "Submit", tint = Color.White)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Submit UTR for Verification", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
+                            Text(
+                                text = "Submit UTR for Verification",
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                fontSize = 15.sp
+                            )
                         }
+
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = "• Verification Mode: UPI_MANUAL (Admin will verify and unlock membership access).\n• No payment gateway or automated card deduction.",
@@ -509,39 +586,100 @@ fun PaymentScreen(
 }
 
 @Composable
-private fun PaymentFieldRow(label: String, value: String, onCopy: () -> Unit) {
+private fun PaymentFieldRow(
+    label: String,
+    value: String,
+    onCopy: () -> Unit
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, fontSize = 11.sp, color = Slate500)
-            Text(value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = NaturalTextPrimary)
+            Text(text = label, fontSize = 11.sp, color = Slate500)
+            Text(
+                text = value,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = NaturalTextPrimary
+            )
         }
-        IconButton(onClick = onCopy, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Default.ContentCopy, "Copy $label", tint = PrimaryForest, modifier = Modifier.size(16.dp))
+        IconButton(
+            onClick = onCopy,
+            modifier = Modifier.size(32.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.ContentCopy,
+                contentDescription = "Copy $label",
+                tint = PrimaryForest,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }
 
 @Composable
-fun PaymentProcessingScreen(onVerifyPayment: () -> Unit, modifier: Modifier = Modifier) {
+fun PaymentProcessingScreen(
+    onVerifyPayment: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp).testTag("payment_processing_screen"),
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(24.dp)
+            .testTag("payment_processing_screen"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(modifier = Modifier.size(80.dp).clip(CircleShape).background(ForestSubtle), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = PrimaryForest, strokeWidth = 3.5.dp, modifier = Modifier.size(44.dp))
+        Box(
+            modifier = Modifier
+                .size(80.dp)
+                .clip(CircleShape)
+                .background(ForestSubtle),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(
+                color = PrimaryForest,
+                strokeWidth = 3.5.dp,
+                modifier = Modifier.size(44.dp)
+            )
         }
+
         Spacer(modifier = Modifier.height(24.dp))
-        Text("Checking Payment Status", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+
+        Text(
+            text = "Checking Payment Status",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+
         Spacer(modifier = Modifier.height(8.dp))
-        Text("Please wait while we check your membership status with the Ride Boss system.", fontSize = 14.sp, color = Slate600, textAlign = TextAlign.Center, lineHeight = 20.sp)
+
+        Text(
+            text = "Please wait while we check your membership status with the Ride Boss system.",
+            fontSize = 14.sp,
+            color = Slate600,
+            textAlign = TextAlign.Center,
+            lineHeight = 20.sp
+        )
+
         Spacer(modifier = Modifier.height(32.dp))
-        Button(onClick = onVerifyPayment, modifier = Modifier.fillMaxWidth().height(50.dp).testTag("confirm_payment_btn"), colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest), shape = RoundedCornerShape(12.dp)) {
-            Icon(Icons.Default.Refresh, "Check", tint = Color.White)
+
+        Button(
+            onClick = onVerifyPayment,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .testTag("confirm_payment_btn"),
+            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Icon(imageVector = Icons.Default.Refresh, contentDescription = "Check", tint = Color.White)
             Spacer(modifier = Modifier.width(8.dp))
             Text("Refresh Payment Status", fontWeight = FontWeight.Bold, color = Color.White)
         }
@@ -549,122 +687,371 @@ fun PaymentProcessingScreen(onVerifyPayment: () -> Unit, modifier: Modifier = Mo
 }
 
 @Composable
-fun PaymentSuccessScreen(user: UserProfile?, transaction: PaymentTransaction?, onContinue: () -> Unit, modifier: Modifier = Modifier) {
+fun PaymentSuccessScreen(
+    user: UserProfile?,
+    transaction: PaymentTransaction?,
+    onContinue: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp).testTag("payment_success_screen"),
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(24.dp)
+            .testTag("payment_success_screen"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(modifier = Modifier.size(88.dp).clip(CircleShape).background(ForestSubtle), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.CheckCircle, "Success", tint = PrimaryForest, modifier = Modifier.size(52.dp))
+        Box(
+            modifier = Modifier
+                .size(88.dp)
+                .clip(CircleShape)
+                .background(ForestSubtle),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = "Success",
+                tint = PrimaryForest,
+                modifier = Modifier.size(52.dp)
+            )
         }
+
         Spacer(modifier = Modifier.height(20.dp))
-        Text("Membership Approved!", fontSize = 24.sp, fontWeight = FontWeight.Black, color = PrimaryForest)
+
+        Text(
+            text = "Membership Approved!",
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Black,
+            color = PrimaryForest
+        )
+
         Spacer(modifier = Modifier.height(4.dp))
-        Text("Your Ride Boss Membership is now Active.", fontSize = 14.sp, color = Slate600, textAlign = TextAlign.Center)
+
+        Text(
+            text = "Your Ride Boss Membership is now Active.",
+            fontSize = 14.sp,
+            color = Slate600,
+            textAlign = TextAlign.Center
+        )
+
         Spacer(modifier = Modifier.height(24.dp))
+
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder), width = 1.dp)
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                width = 1.dp
+            )
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
-                ReceiptRow("Plan", transaction?.planName ?: user?.currentPlanName ?: "Membership")
-                ReceiptRow("Amount Paid", "₹${transaction?.amountInRupees ?: 79}")
-                ReceiptRow("Order ID", transaction?.orderId ?: "RB_PAY_${System.currentTimeMillis()}")
-                ReceiptRow("Remaining Days", "${user?.remainingDays ?: 3} Days")
-                val dateStr = user?.expiryDate?.let { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(it)) } ?: "N/A"
-                ReceiptRow("Expires On", dateStr)
+                ReceiptRow(label = "Plan", value = transaction?.planName ?: user?.currentPlanName ?: "Membership")
+                ReceiptRow(label = "Amount Paid", value = "₹${transaction?.amountInRupees ?: 79}")
+                ReceiptRow(label = "Order ID", value = transaction?.orderId ?: "RB_PAY_${System.currentTimeMillis()}")
+                ReceiptRow(label = "Remaining Days", value = "${user?.remainingDays ?: 3} Days")
+                val dateStr = user?.expiryDate?.let {
+                    SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(it))
+                } ?: "N/A"
+                ReceiptRow(label = "Expires On", value = dateStr)
             }
         }
+
         Spacer(modifier = Modifier.height(28.dp))
-        Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().height(52.dp).testTag("continue_to_rideboss_btn"), colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest), shape = RoundedCornerShape(14.dp)) {
-            Text("Continue to Ride Boss", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+
+        Button(
+            onClick = onContinue,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .testTag("continue_to_rideboss_btn"),
+            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text(
+                text = "Continue to Ride Boss",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = Color.White
+            )
         }
     }
 }
 
 @Composable
-fun PaymentPendingScreen(onCheckStatus: () -> Unit, onContactSupport: () -> Unit, modifier: Modifier = Modifier) {
+fun PaymentPendingScreen(
+    onCheckStatus: () -> Unit,
+    onContactSupport: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp).testTag("payment_pending_screen"),
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(24.dp)
+            .testTag("payment_pending_screen"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(modifier = Modifier.size(80.dp).clip(CircleShape).background(NaturalSageContainer), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.HourglassTop, "Pending", tint = Slate700, modifier = Modifier.size(44.dp))
+        Box(
+            modifier = Modifier
+                .size(80.dp)
+                .clip(CircleShape)
+                .background(NaturalSageContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.HourglassTop,
+                contentDescription = "Pending",
+                tint = Slate700,
+                modifier = Modifier.size(44.dp)
+            )
         }
+
         Spacer(modifier = Modifier.height(20.dp))
-        Text("Pending Admin Verification", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+
+        Text(
+            text = "Pending Admin Verification",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+
         Spacer(modifier = Modifier.height(8.dp))
-        Text("Your UTR reference has been submitted. An admin will review and verify your payment to unlock full membership access.", fontSize = 14.sp, color = Slate600, textAlign = TextAlign.Center, lineHeight = 20.sp)
+
+        Text(
+            text = "Your UTR reference has been submitted. An admin will review and verify your payment to unlock full membership access.",
+            fontSize = 14.sp,
+            color = Slate600,
+            textAlign = TextAlign.Center,
+            lineHeight = 20.sp
+        )
+
         Spacer(modifier = Modifier.height(28.dp))
-        Button(onClick = onCheckStatus, modifier = Modifier.fillMaxWidth().height(50.dp).testTag("check_payment_status_btn"), colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest), shape = RoundedCornerShape(12.dp)) {
-            Icon(Icons.Default.Refresh, "Check", tint = Color.White)
+
+        Button(
+            onClick = onCheckStatus,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .testTag("check_payment_status_btn"),
+            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Icon(imageVector = Icons.Default.Refresh, contentDescription = "Check", tint = Color.White)
             Spacer(modifier = Modifier.width(8.dp))
             Text("Check Approval Status", fontWeight = FontWeight.Bold, color = Color.White)
         }
+
         Spacer(modifier = Modifier.height(12.dp))
-        OutlinedButton(onClick = onContactSupport, modifier = Modifier.fillMaxWidth().height(50.dp).testTag("contact_support_btn"), shape = RoundedCornerShape(12.dp)) {
+
+        OutlinedButton(
+            onClick = onContactSupport,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .testTag("contact_support_btn"),
+            shape = RoundedCornerShape(12.dp)
+        ) {
             Text("Contact Support (Telegram)", color = PrimaryForest)
         }
     }
 }
 
 @Composable
-fun PaymentFailedScreen(onTryAgain: () -> Unit, onViewPlans: () -> Unit, onContactSupport: () -> Unit, modifier: Modifier = Modifier) {
+fun PaymentFailedScreen(
+    onTryAgain: () -> Unit,
+    onViewPlans: () -> Unit,
+    onContactSupport: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(24.dp).testTag("payment_failed_screen"),
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(24.dp)
+            .testTag("payment_failed_screen"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(modifier = Modifier.size(80.dp).clip(CircleShape).background(CrimsonRedLight), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Cancel, "Failed", tint = CrimsonRed, modifier = Modifier.size(48.dp))
+        Box(
+            modifier = Modifier
+                .size(80.dp)
+                .clip(CircleShape)
+                .background(CrimsonRedLight),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Cancel,
+                contentDescription = "Failed",
+                tint = CrimsonRed,
+                modifier = Modifier.size(48.dp)
+            )
         }
+
         Spacer(modifier = Modifier.height(20.dp))
-        Text("Payment Request Failed", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = CrimsonRed)
+
+        Text(
+            text = "Payment Request Failed",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = CrimsonRed
+        )
+
         Spacer(modifier = Modifier.height(8.dp))
-        Text("Your payment could not be completed or verified. Your membership was not activated.", fontSize = 14.sp, color = Slate600, textAlign = TextAlign.Center, lineHeight = 20.sp)
+
+        Text(
+            text = "Your payment could not be completed or verified. Your membership was not activated.",
+            fontSize = 14.sp,
+            color = Slate600,
+            textAlign = TextAlign.Center,
+            lineHeight = 20.sp
+        )
+
         Spacer(modifier = Modifier.height(28.dp))
-        Button(onClick = onTryAgain, modifier = Modifier.fillMaxWidth().height(50.dp), colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed), shape = RoundedCornerShape(12.dp)) {
+
+        Button(
+            onClick = onTryAgain,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
+            shape = RoundedCornerShape(12.dp)
+        ) {
             Text("Try Again / Generate New QR", fontWeight = FontWeight.Bold, color = Color.White)
         }
+
         Spacer(modifier = Modifier.height(12.dp))
-        OutlinedButton(onClick = onViewPlans, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) { Text("View Membership Plans", color = PrimaryForest) }
+
+        OutlinedButton(
+            onClick = onViewPlans,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text("View Membership Plans", color = PrimaryForest)
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
-        OutlinedButton(onClick = onContactSupport, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) { Text("Contact Support", color = Slate600) }
+
+        OutlinedButton(
+            onClick = onContactSupport,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text("Contact Support", color = Slate600)
+        }
     }
 }
 
 @Composable
-fun PaymentHistoryScreen(payments: List<PaymentTransaction>, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(16.dp).testTag("payment_history_screen"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Back", tint = NaturalTextPrimary) }
+fun PaymentHistoryScreen(
+    payments: List<PaymentTransaction>,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(16.dp)
+            .testTag("payment_history_screen"),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back", tint = NaturalTextPrimary)
+            }
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Payment History", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+            Text(
+                text = "Payment History",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
         }
+
         if (payments.isEmpty()) {
-            EmptyStateView("No payment records", "Your membership payment receipts and transaction records will appear here.", Icons.Default.Payment, Modifier.fillMaxWidth().weight(1f))
+            EmptyStateView(
+                title = "No payment records",
+                subtitle = "Your membership payment receipts and transaction records will appear here.",
+                icon = Icons.Default.Payment,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
         } else {
-            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 items(payments, key = { it.orderId }) { item ->
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder), width = 1.dp)) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = CardDefaults.outlinedCardBorder().copy(
+                            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                            width = 1.dp
+                        )
+                    ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(item.planName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = PrimaryForest)
-                                Text("₹${item.amountInRupees}", fontSize = 16.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = item.planName,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = PrimaryForest
+                                )
+                                Text(
+                                    text = "₹${item.amountInRupees}",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Black,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
                             Spacer(modifier = Modifier.height(4.dp))
-                            Text("Order ID: ${item.orderId}", fontSize = 12.sp, color = Slate600)
-                            if (!item.transactionId.isNullOrBlank()) Text("UTR / Ref: ${item.transactionId}", fontSize = 12.sp, color = Slate600)
-                            Text("Status: ${item.status.displayName}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = when (item.status) {
-                                TransactionStatus.SUCCESSFUL, TransactionStatus.SUCCESS, TransactionStatus.APPROVED -> PrimaryForest
-                                TransactionStatus.FAILED, TransactionStatus.REJECTED, TransactionStatus.EXPIRED -> CrimsonRed
-                                else -> Slate600
-                            })
-                            Text(SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(item.timestamp)), fontSize = 11.sp, color = Slate500)
+                            Text(
+                                text = "Order ID: ${item.orderId}",
+                                fontSize = 12.sp,
+                                color = Slate600
+                            )
+                            if (!item.transactionId.isNullOrBlank()) {
+                                Text(
+                                    text = "UTR / Ref: ${item.transactionId}",
+                                    fontSize = 12.sp,
+                                    color = Slate600
+                                )
+                            }
+                            Text(
+                                text = "Status: ${item.status.displayName}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = when (item.status) {
+                                    TransactionStatus.SUCCESSFUL, TransactionStatus.SUCCESS, TransactionStatus.APPROVED -> PrimaryForest
+                                    TransactionStatus.FAILED, TransactionStatus.REJECTED -> CrimsonRed
+                                    TransactionStatus.EXPIRED -> CrimsonRed
+                                    else -> Slate600
+                                }
+                            )
+                            val dateStr = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(item.timestamp))
+                            Text(
+                                text = dateStr,
+                                fontSize = 11.sp,
+                                color = Slate500
+                            )
                         }
                     }
                 }
@@ -675,8 +1062,13 @@ fun PaymentHistoryScreen(payments: List<PaymentTransaction>, onBack: () -> Unit,
 
 @Composable
 private fun ReceiptRow(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, fontSize = 13.sp, color = Slate600)
-        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryForest)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(text = label, fontSize = 13.sp, color = Slate600)
+        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryForest)
     }
 }
