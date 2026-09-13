@@ -14,20 +14,40 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface GoToDao {
-    @Query("SELECT * FROM goto_groups ORDER BY createdAt DESC") fun getAllGroups(): Flow<List<GoToGroupEntity>>
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertGroup(group: GoToGroupEntity)
-    @Update suspend fun updateGroup(group: GoToGroupEntity)
-    @Query("DELETE FROM goto_groups WHERE id = :groupId") suspend fun deleteGroupById(groupId: String)
-    @Query("UPDATE goto_groups SET isEnabled = :isEnabled WHERE id = :groupId") suspend fun toggleGroup(groupId: String, isEnabled: Boolean)
+    @Query("SELECT * FROM goto_groups ORDER BY createdAt DESC")
+    fun getAllGroups(): Flow<List<GoToGroupEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGroup(group: GoToGroupEntity)
+
+    @Update
+    suspend fun updateGroup(group: GoToGroupEntity)
+
+    @Query("DELETE FROM goto_groups WHERE id = :groupId")
+    suspend fun deleteGroupById(groupId: String)
+
+    @Query("UPDATE goto_groups SET isEnabled = :isEnabled WHERE id = :groupId")
+    suspend fun toggleGroup(groupId: String, isEnabled: Boolean)
 }
 
 @Dao
 interface NoGoDao {
-    @Query("SELECT * FROM nogo_groups ORDER BY createdAt DESC") fun getAllNoGoGroups(): Flow<List<NoGoGroupEntity>>
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertNoGoGroup(group: NoGoGroupEntity)
-    @Update suspend fun updateNoGoGroup(group: NoGoGroupEntity)
-    @Query("DELETE FROM nogo_groups WHERE id = :groupId") suspend fun deleteNoGoGroupById(groupId: String)
-    @Query("UPDATE nogo_groups SET isEnabled = :isEnabled WHERE id = :groupId") suspend fun toggleNoGoGroup(groupId: String, isEnabled: Boolean)
+    @Query("SELECT * FROM nogo_groups ORDER BY createdAt DESC")
+    fun getAllNoGoGroups(): Flow<List<NoGoGroupEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNoGoGroup(group: NoGoGroupEntity)
+
+    @Update
+    suspend fun updateNoGoGroup(group: NoGoGroupEntity)
+
+    @Query("DELETE FROM nogo_groups WHERE id = :groupId")
+    suspend fun deleteNoGoGroupById(groupId: String)
+
+    @Query("UPDATE nogo_groups SET isEnabled = :isEnabled WHERE id = :groupId")
+    suspend fun toggleNoGoGroup(groupId: String, isEnabled: Boolean)
+
+    // Backward compatibility aliases
     fun getAllNoGoAreas(): Flow<List<NoGoGroupEntity>> = getAllNoGoGroups()
     suspend fun insertNoGoArea(area: NoGoGroupEntity) = insertNoGoGroup(area)
     suspend fun updateNoGoArea(area: NoGoGroupEntity) = updateNoGoGroup(area)
@@ -37,22 +57,44 @@ interface NoGoDao {
 
 @Dao
 interface RideHistoryDao {
-    @Query("SELECT * FROM ride_history ORDER BY timestamp DESC") fun getAllHistory(): Flow<List<RideHistoryEntity>>
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertRide(ride: RideHistoryEntity)
-    @Query("DELETE FROM ride_history WHERE timestamp < :cutoffTimestamp") suspend fun deleteOlderThan(cutoffTimestamp: Long): Int
-    @Query("SELECT * FROM ride_history WHERE timestamp < :cutoffTimestamp") suspend fun getRecordsOlderThan(cutoffTimestamp: Long): List<RideHistoryEntity>
-    @Query("DELETE FROM ride_history") suspend fun clearAllHistory()
+    @Query("SELECT * FROM ride_history ORDER BY timestamp DESC")
+    fun getAllHistory(): Flow<List<RideHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRide(ride: RideHistoryEntity)
+
+    @Query("DELETE FROM ride_history WHERE timestamp < :cutoffTimestamp")
+    suspend fun deleteOlderThan(cutoffTimestamp: Long): Int
+
+    @Query("SELECT * FROM ride_history WHERE timestamp < :cutoffTimestamp")
+    suspend fun getRecordsOlderThan(cutoffTimestamp: Long): List<RideHistoryEntity>
+
+    @Query("DELETE FROM ride_history")
+    suspend fun clearAllHistory()
 }
 
 @Dao
 interface PaymentHistoryDao {
-    @Query("SELECT * FROM payment_records ORDER BY timestamp DESC") fun getAllPayments(): Flow<List<PaymentRecordEntity>>
-    @Query("SELECT * FROM payment_records WHERE orderId = :orderId LIMIT 1") suspend fun getPaymentByOrderId(orderId: String): PaymentRecordEntity?
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertPayment(record: PaymentRecordEntity)
-    @Update suspend fun updatePayment(record: PaymentRecordEntity)
+    @Query("SELECT * FROM payment_records ORDER BY timestamp DESC")
+    fun getAllPayments(): Flow<List<PaymentRecordEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPayment(record: PaymentRecordEntity)
+
+    @Update
+    suspend fun updatePayment(record: PaymentRecordEntity)
 }
 
-@Database(entities = [GoToGroupEntity::class, NoGoGroupEntity::class, RideHistoryEntity::class, PaymentRecordEntity::class], version = 2, exportSchema = false)
+@Database(
+    entities = [
+        GoToGroupEntity::class,
+        NoGoGroupEntity::class,
+        RideHistoryEntity::class,
+        PaymentRecordEntity::class
+    ],
+    version = 2,
+    exportSchema = false
+)
 abstract class RideBossDatabase : RoomDatabase() {
     abstract fun goToDao(): GoToDao
     abstract fun noGoDao(): NoGoDao
@@ -60,30 +102,104 @@ abstract class RideBossDatabase : RoomDatabase() {
     abstract fun paymentHistoryDao(): PaymentHistoryDao
 
     companion object {
-        @Volatile private var INSTANCE: RideBossDatabase? = null
+        @Volatile
+        private var INSTANCE: RideBossDatabase? = null
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("""CREATE TABLE IF NOT EXISTS `goto_groups_new` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `isEnabled` INTEGER NOT NULL, `areasCsv` TEXT NOT NULL, `minPickupDistanceKm` REAL NOT NULL, `maxPickupDistanceKm` REAL, `minDropDistanceKm` REAL NOT NULL, `maxDropDistanceKm` REAL, `minFareRupees` REAL, `maxFareRupees` REAL, `overrideMaxPickupDistance` INTEGER NOT NULL, `overrideMaxDropDistance` INTEGER NOT NULL, `overrideMinFare` INTEGER NOT NULL, `overrideMaxFare` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))""")
+                // 1. Recreate goto_groups table with version 2 schema
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `goto_groups_new` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `isEnabled` INTEGER NOT NULL,
+                        `areasCsv` TEXT NOT NULL,
+                        `minPickupDistanceKm` REAL NOT NULL,
+                        `maxPickupDistanceKm` REAL,
+                        `minDropDistanceKm` REAL NOT NULL,
+                        `maxDropDistanceKm` REAL,
+                        `minFareRupees` REAL,
+                        `maxFareRupees` REAL,
+                        `overrideMaxPickupDistance` INTEGER NOT NULL,
+                        `overrideMaxDropDistance` INTEGER NOT NULL,
+                        `overrideMinFare` INTEGER NOT NULL,
+                        `overrideMaxFare` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                """.trimIndent())
+
                 val cursorGoTo = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='goto_groups'")
                 val goToExists = cursorGoTo.count > 0
                 cursorGoTo.close()
+
                 if (goToExists) {
-                    db.execSQL("""INSERT INTO `goto_groups_new` (`id`,`name`,`isEnabled`,`areasCsv`,`minPickupDistanceKm`,`maxPickupDistanceKm`,`minDropDistanceKm`,`maxDropDistanceKm`,`minFareRupees`,`maxFareRupees`,`overrideMaxPickupDistance`,`overrideMaxDropDistance`,`overrideMinFare`,`overrideMaxFare`,`createdAt`) SELECT `id`,`name`,`isEnabled`,`areasCsv`,`minPickupDistanceKm`,`maxPickupDistanceKm`,`minDropDistanceKm`,`maxDropDistanceKm`,NULL,NULL,0,0,0,0,`createdAt` FROM `goto_groups`""")
+                    db.execSQL("""
+                        INSERT INTO `goto_groups_new` (
+                            `id`, `name`, `isEnabled`, `areasCsv`,
+                            `minPickupDistanceKm`, `maxPickupDistanceKm`,
+                            `minDropDistanceKm`, `maxDropDistanceKm`,
+                            `minFareRupees`, `maxFareRupees`,
+                            `overrideMaxPickupDistance`, `overrideMaxDropDistance`,
+                            `overrideMinFare`, `overrideMaxFare`,
+                            `createdAt`
+                        )
+                        SELECT
+                            `id`, `name`, `isEnabled`, `areasCsv`,
+                            `minPickupDistanceKm`, `maxPickupDistanceKm`,
+                            `minDropDistanceKm`, `maxDropDistanceKm`,
+                            NULL, NULL,
+                            0, 0,
+                            0, 0,
+                            `createdAt`
+                        FROM `goto_groups`
+                    """.trimIndent())
+
                     db.execSQL("DROP TABLE `goto_groups`")
                 }
                 db.execSQL("ALTER TABLE `goto_groups_new` RENAME TO `goto_groups`")
-                db.execSQL("""CREATE TABLE IF NOT EXISTS `nogo_groups` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `isEnabled` INTEGER NOT NULL, `areasCsv` TEXT NOT NULL, `actionName` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))""")
+
+                // 2. Create nogo_groups table with version 2 schema
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `nogo_groups` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `isEnabled` INTEGER NOT NULL,
+                        `areasCsv` TEXT NOT NULL,
+                        `actionName` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                """.trimIndent())
+
+                // 3. Migrate legacy nogo_areas rows into nogo_groups if nogo_areas table exists
                 val cursorNoGo = db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='nogo_areas'")
-                val noGoExists = cursorNoGo.count > 0
+                val nogoAreasExists = cursorNoGo.count > 0
                 cursorNoGo.close()
-                if (noGoExists) {
-                    db.execSQL("""INSERT INTO `nogo_groups` (`id`,`name`,`isEnabled`,`areasCsv`,`actionName`,`createdAt`) SELECT `id`,`name`,`isEnabled`,`name`,`actionName`,`createdAt` FROM `nogo_areas`""")
+
+                if (nogoAreasExists) {
+                    db.execSQL("""
+                        INSERT INTO `nogo_groups` (`id`, `name`, `isEnabled`, `areasCsv`, `actionName`, `createdAt`)
+                        SELECT `id`, `name`, `isEnabled`, `name`, `actionName`, `createdAt`
+                        FROM `nogo_areas`
+                    """.trimIndent())
                     db.execSQL("DROP TABLE `nogo_areas`")
                 }
             }
         }
-        fun getInstance(context: android.content.Context): RideBossDatabase = INSTANCE ?: synchronized(this) {
-            INSTANCE ?: androidx.room.Room.databaseBuilder(context.applicationContext, RideBossDatabase::class.java, "ride_boss_db").addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+
+        fun getInstance(context: android.content.Context): RideBossDatabase {
+            return INSTANCE ?: synchronized(this) {
+                val instance = androidx.room.Room.databaseBuilder(
+                    context.applicationContext,
+                    RideBossDatabase::class.java,
+                    "ride_boss_db"
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                INSTANCE = instance
+                instance
+            }
         }
     }
 }
