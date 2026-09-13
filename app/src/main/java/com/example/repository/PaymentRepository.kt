@@ -99,9 +99,30 @@ class PhonePePaymentRepository(
                 val token = sessionManager.getAccessToken()?.takeIf { it.isNotBlank() }
                     ?: throw IllegalStateException("Please sign in before creating a payment order.")
 
+                val plansResponse = apiService.getMembershipPlans()
+                val plansBody = plansResponse.body()
+                val serverPlans = plansBody?.data
+                if (!plansResponse.isSuccessful || plansBody?.success != true || serverPlans.isNullOrEmpty()) {
+                    throw IllegalStateException(
+                        serverErrorMessage(
+                            plansResponse,
+                            "Membership plans are temporarily unavailable. Please retry."
+                        )
+                    )
+                }
+
+                val serverPlan = serverPlans.firstOrNull { it.id == plan.id }
+                    ?: serverPlans.singleOrNull {
+                        it.durationDays == plan.durationDays &&
+                            it.priceRupees.toInt() == plan.priceInRupees
+                    }
+                    ?: throw IllegalStateException(
+                        "Membership plans are temporarily unavailable. Please retry."
+                    )
+
                 val response = apiService.createPaymentOrder(
                     "Bearer $token",
-                    CreateOrderRequest(planId = plan.id)
+                    CreateOrderRequest(planId = serverPlan.id)
                 )
                 val body = response.body()
                 if (!response.isSuccessful || body?.success != true || body.data == null) {
@@ -140,7 +161,7 @@ class PhonePePaymentRepository(
                 val transaction = PaymentTransaction(
                     id = UUID.randomUUID().toString(),
                     orderId = data.orderId,
-                    planId = plan.id,
+                    planId = serverPlan.id,
                     planName = data.planName,
                     amountInRupees = data.amountRupees.toInt(),
                     durationDays = data.durationDays,
