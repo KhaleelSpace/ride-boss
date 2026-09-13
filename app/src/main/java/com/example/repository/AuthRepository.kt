@@ -2,9 +2,13 @@ package com.example.repository
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
+import androidx.credentials.Credential
 import androidx.credentials.CredentialManager
-import androidx.credentials.GetCredentialRequest
 import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.model.AccountStatus
 import com.example.model.MembershipStatus
 import com.example.model.RidePlatform
@@ -19,14 +23,16 @@ import com.example.network.model.GoogleLoginRequest
 import com.example.network.model.MembershipDto
 import com.example.network.model.UserProfileDto
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import com.squareup.moshi.Types
-import okhttp3.ResponseBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import okhttp3.ResponseBody
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -71,6 +77,8 @@ class AuthRepository(
     override val authState: Flow<AuthState> = _authState.asStateFlow()
 
     companion object {
+        private const val TAG = "RideBossAuth"
+
         @Volatile
         private var INSTANCE: AuthRepository? = null
 
@@ -94,45 +102,47 @@ class AuthRepository(
 
     override suspend fun signInWithGoogle(context: Context?, devMockToken: String?): Result<UserProfile> {
         _authState.value = AuthState.SigningIn
+
+        // Credential Manager can launch UI. Keep this work on the caller/Main dispatcher rather
+        // than wrapping the whole sign-in flow in Dispatchers.IO.
+        val credentialToken = try {
+            when {
+                !devMockToken.isNullOrBlank() -> {
+                    Log.d(TAG, "AUTH_1 Development credential supplied; skipping Credential Manager UI")
+                    devMockToken
+                }
+                context != null -> {
+                    Log.d(TAG, "AUTH_1 Starting Google Credential Manager UI flow")
+                    requestGoogleIdToken(context)
+                }
+                else -> null
+            }
+        } catch (e: GetCredentialCancellationException) {
+            Log.i(TAG, "AUTH_1 Google sign-in cancelled by user")
+            _authState.value = AuthState.LoggedOut
+            return Result.failure(Exception("Google Sign-In was cancelled.", e))
+        } catch (e: NoCredentialException) {
+            Log.w(TAG, "AUTH_1 No Google credential is available on this device")
+            val isLocalDev = isLocalDevelopmentBackend()
+            if (!isLocalDev) {
+                _authState.value = AuthState.LoggedOut
+                return Result.failure(
+                    Exception("No Google account is available. Add a Google account to this device and try again.", e)
+                )
+            }
+            null
+        } catch (e: Exception) {
+            Log.e(TAG, "AUTH_1 Credential Manager failed: ${e::class.java.simpleName}")
+            _authState.value = AuthState.LoggedOut
+            return Result.failure(e)
+        }
+
+        // Backend/network work remains on IO. Token contents are deliberately never logged.
         return withContext(Dispatchers.IO) {
             try {
-                var idTokenToUse = devMockToken
-
-                // 1. If real context is provided and no mock token passed, attempt Credential Manager
-                if (idTokenToUse.isNullOrBlank() && context != null) {
-                    try {
-                        val credentialManager = CredentialManager.create(context)
-                        val googleIdOption = GetGoogleIdOption.Builder()
-                            .setFilterByAuthorizedAccounts(false)
-                            .setServerClientId(googleWebClientId)
-                            .setAutoSelectEnabled(false)
-                            .build()
-
-                        val request = GetCredentialRequest.Builder()
-                            .addCredentialOption(googleIdOption)
-                            .build()
-
-                        val result = credentialManager.getCredential(context, request)
-                        val credential = result.credential
-
-                        if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                            val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
-                            idTokenToUse = googleIdTokenCredential.idToken
-                        }
-                    } catch (e: Exception) {
-                        val isLocalDev = NetworkClient.getBaseUrl().contains("10.0.2.2") || NetworkClient.getBaseUrl().contains("localhost")
-                        if (isLocalDev) {
-                            idTokenToUse = "dev_mock_token_driver1@gmail.com"
-                        } else {
-                            _authState.value = AuthState.LoggedOut
-                            return@withContext Result.failure(e)
-                        }
-                    }
-                }
-
+                var idTokenToUse = credentialToken
                 if (idTokenToUse.isNullOrBlank()) {
-                    val isLocalDev = NetworkClient.getBaseUrl().contains("10.0.2.2") || NetworkClient.getBaseUrl().contains("localhost")
-                    if (isLocalDev) {
+                    if (isLocalDevelopmentBackend()) {
                         idTokenToUse = "dev_mock_token_driver1@gmail.com"
                     } else {
                         _authState.value = AuthState.LoggedOut
@@ -140,7 +150,8 @@ class AuthRepository(
                     }
                 }
 
-                // 2. Gather device metadata (Installation UUID + Fingerprint + Model + OS)
+                // Gather device metadata (Installation UUID + Fingerprint + Model + OS).
+                // Existing device-binding behavior is intentionally unchanged.
                 val installationUuid = sessionManager.getInstallationUuid()
                 val deviceFingerprint = sessionManager.getDeviceFingerprint()
                 val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
@@ -154,13 +165,12 @@ class AuthRepository(
                     androidVersion = androidVersion
                 )
 
-                // 3. Call Phase 2 Backend /api/v1/auth/google
+                Log.d(TAG, "AUTH_3 Sending Google credential to Ride Boss backend")
                 val response = apiService.authenticateWithGoogle(loginRequest)
 
                 if (response.isSuccessful && response.body()?.success == true) {
                     val authData = response.body()!!.data!!
 
-                    // Store session tokens securely
                     sessionManager.saveTokens(
                         accessToken = authData.accessToken,
                         refreshToken = authData.refreshToken,
@@ -174,7 +184,7 @@ class AuthRepository(
                         membershipDto = authData.membership
                     )
 
-                    // Authoritatively sync live membership from /api/v1/membership/me
+                    // Authoritatively sync live membership from /api/v1/membership/me.
                     val finalProfile = try {
                         val memResponse = apiService.getLiveMembership("Bearer ${authData.accessToken}")
                         if (memResponse.isSuccessful && memResponse.body()?.success == true) {
@@ -186,14 +196,17 @@ class AuthRepository(
                         userProfile
                     }
 
+                    // Persist both the session and cached profile before observers can see LoggedIn.
+                    sessionManager.saveCachedUserProfile(finalProfile)
                     _currentUser.value = finalProfile
                     _authState.value = AuthState.LoggedIn(finalProfile)
-                    sessionManager.saveCachedUserProfile(finalProfile)
+                    Log.d(TAG, "AUTH_3 Backend sign-in succeeded; session persisted before LoggedIn")
                     Result.success(finalProfile)
                 } else {
                     val errorDto = response.body()?.error ?: parseErrorDto(response.errorBody())
                     val errorCode = errorDto?.code ?: if (response.code() == 403) "DEVICE_MISMATCH" else "AUTH_FAILED"
                     val supportHandle = (errorDto?.details?.get("supportHandle") as? String) ?: "@RideBossSupport"
+                    Log.w(TAG, "AUTH_3 Backend sign-in rejected with code=$errorCode http=${response.code()}")
 
                     when {
                         errorCode == "DEVICE_NOT_AUTHORIZED" || errorCode == "DEVICE_MISMATCH" || errorCode == "DEVICE_REVOKED" || (response.code() == 403 && errorCode != "ACCOUNT_LOCKED" && errorCode != "ACCOUNT_DISABLED") -> {
@@ -214,11 +227,76 @@ class AuthRepository(
                     }
                 }
             } catch (e: Exception) {
+                Log.e(TAG, "AUTH_3 Backend sign-in failed: ${e::class.java.simpleName}")
                 val errorMsg = e.localizedMessage ?: "Failed to connect to Ride Boss authentication server"
                 _authState.value = AuthState.AuthError(errorMsg)
                 Result.failure(e)
             }
         }
+    }
+
+    private suspend fun requestGoogleIdToken(context: Context): String {
+        val credentialManager = CredentialManager.create(context)
+
+        val primaryRequest = GetCredentialRequest.Builder()
+            .addCredentialOption(
+                GetSignInWithGoogleOption.Builder(
+                    serverClientId = googleWebClientId
+                ).build()
+            )
+            .build()
+
+        val credential = try {
+            credentialManager.getCredential(
+                context = context,
+                request = primaryRequest
+            ).credential
+        } catch (e: NoCredentialException) {
+            Log.i(TAG, "AUTH_1 Primary Google button flow returned no credential; trying full account chooser")
+            val fallbackRequest = GetCredentialRequest.Builder()
+                .addCredentialOption(
+                    GetGoogleIdOption.Builder()
+                        .setFilterByAuthorizedAccounts(false)
+                        .setServerClientId(googleWebClientId)
+                        .setAutoSelectEnabled(false)
+                        .build()
+                )
+                .build()
+
+            credentialManager.getCredential(
+                context = context,
+                request = fallbackRequest
+            ).credential
+        }
+
+        return parseGoogleIdTokenCredential(credential)
+    }
+
+    private fun parseGoogleIdTokenCredential(credential: Credential): String {
+        val customCredential = credential as? CustomCredential
+            ?: throw IllegalStateException("Google Sign-In returned an unsupported credential")
+
+        if (customCredential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            throw IllegalStateException("Google Sign-In returned an unexpected credential type")
+        }
+
+        return try {
+            val googleCredential = GoogleIdTokenCredential.createFrom(customCredential.data)
+            val token = googleCredential.idToken
+            if (token.isBlank()) {
+                throw IllegalStateException("Google Sign-In returned an empty ID token")
+            }
+            Log.d(TAG, "AUTH_2 Google ID token credential parsed successfully")
+            token
+        } catch (e: GoogleIdTokenParsingException) {
+            Log.e(TAG, "AUTH_2 Failed to parse Google ID token credential")
+            throw IllegalStateException("Google Sign-In credential could not be parsed", e)
+        }
+    }
+
+    private fun isLocalDevelopmentBackend(): Boolean {
+        val baseUrl = NetworkClient.getBaseUrl()
+        return baseUrl.contains("10.0.2.2") || baseUrl.contains("localhost")
     }
 
     override suspend fun refreshProfile(): Result<UserProfile> {
