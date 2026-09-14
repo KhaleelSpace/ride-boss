@@ -1,0 +1,301 @@
+-      console.warn('Super Admin startup sync warning:', e.message);
+-    });
++    // Preserve the existing production bootstrap. Staging deliberately does not
++    // auto-create a password admin; Owner/Admin provisioning is a separate step.
++    if (!config.STAGING_MODE) {
++      AdminService.syncSuperAdminFromEnv().catch((e) => {
++        console.warn('Super Admin startup sync warning:', e.message);
++      });
++    }
+   } catch (err) {
+     console.error('Fatal Server Startup Error:', err);
+     process.exit(1);
+--- a/backend/src/modules/auth/auth.service.ts
++++ b/backend/src/modules/auth/auth.service.ts
+@@ -171,7 +171,7 @@
+       }
+     } catch (googleErr: any) {
+       // 2. Non-production / Dev Sandbox token fallback
+-      if (config.NODE_ENV !== 'production' || cleanToken.startsWith('dev_mock_token_')) {
++      if (config.NODE_ENV !== 'production') {
+         try {
+           const parts = cleanToken.split('.');
+           if (parts.length === 3) {
+--- a/backend/src/modules/payment/payment.service.ts
++++ b/backend/src/modules/payment/payment.service.ts
+@@ -112,13 +112,17 @@
+ 
+         const orderId = CryptoUtils.generateOrderId();
+         const appConfig = await tx.appConfig.findUnique({ where: { id: 'singleton_config' } });
+-        const upiId =
+-          (appConfig as any)?.upiId ||
+-          appConfig?.merchantDisplayRef ||
+-          config.PAYMENT_UPI_ID ||
+-          'BHARATPE2U0J0T1J8G45363@unitype';
++        const externalPaymentHandoffEnabled = config.PAYMENT_EXTERNAL_HANDOFF_ENABLED;
++        const upiId = externalPaymentHandoffEnabled
++          ? (
++              (appConfig as any)?.upiId ||
++              appConfig?.merchantDisplayRef ||
++              config.PAYMENT_UPI_ID ||
++              'BHARATPE2U0J0T1J8G45363@unitype'
++            )
++          : '';
+         const configuredMode = (appConfig as any)?.paymentMode || config.PAYMENT_MODE || 'UPI_MANUAL';
+-        const usePhonePeGateway = configuredMode === 'PHONEPE' && phonePeProvider.isConfigured();
++        const usePhonePeGateway = externalPaymentHandoffEnabled && configuredMode === 'PHONEPE' && phonePeProvider.isConfigured();
+         const initialProvider = usePhonePeGateway ? 'PHONEPE' : 'UPI_MANUAL';
+ 
+         let payment = await tx.payment.create({
+@@ -133,7 +137,7 @@
+             durationDaysSnapshot: plan.durationDays,
+             status: PaymentStatus.PENDING,
+             provider: initialProvider,
+-            upiIdUsed: upiId,
++            upiIdUsed: externalPaymentHandoffEnabled ? upiId : null,
+             isMembershipApplied: false,
+             createIdempotencyKey: idempotencyKey,
+             createIntentFingerprint: intentFingerprint,
+@@ -141,7 +145,9 @@
+         });
+ 
+         const amountRupees = plan.pricePaise / 100;
+-        const upiQrString = `upi://pay?pa=${upiId}&pn=${encodeURIComponent('Ride Boss Membership')}&am=${amountRupees}&cu=INR&tn=${encodeURIComponent('RideBoss-' + orderId)}`;
++        const upiQrString = externalPaymentHandoffEnabled
++          ? `upi://pay?pa=${upiId}&pn=${encodeURIComponent('Ride Boss Membership')}&am=${amountRupees}&cu=INR&tn=${encodeURIComponent('RideBoss-' + orderId)}`
++          : null;
+         let response: any = null;
+ 
+         if (usePhonePeGateway) {
+@@ -190,13 +196,16 @@
+             planName: payment.planNameSnapshot,
+             durationDays: payment.durationDaysSnapshot,
+             provider: 'UPI_MANUAL',
+-            merchantDisplayRef: upiId,
+-            upiId,
++            merchantDisplayRef: externalPaymentHandoffEnabled ? upiId : 'STAGING_PAYMENT_DISABLED',
++            upiId: externalPaymentHandoffEnabled ? upiId : '',
+             upiQrString,
+             phonePeConfigured: false,
+-            instructions:
+-              (appConfig as any)?.paymentInstructions ||
+-              `Pay ₹${amountRupees} to ${upiId} using any UPI app and submit the reference for independent admin verification.`,
++            instructions: externalPaymentHandoffEnabled
++              ? (
++                  (appConfig as any)?.paymentInstructions ||
++                  `Pay ₹${amountRupees} to ${upiId} using any UPI app and submit the reference for independent admin verification.`
++                )
++              : 'External payment handoff is disabled in this environment. Use isolated synthetic payment records for admin-flow testing.',
+           };
+         }
+ 
+--- a/backend/src/tests/payment-migration-rehearsal-db.test.ts
++++ b/backend/src/tests/payment-migration-rehearsal-db.test.ts
+@@ -0,0 +1,142 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { prisma } from '../db/prisma.js';
++
++async function expectUniqueViolation(work: () => Promise<unknown>) {
++  await assert.rejects(work, (error: any) => {
++    assert.equal(error?.code, 'P2002');
++    return true;
++  });
++}
++
++test('PR #5 additive migration preserves representative legacy data', async () => {
++  const users = await prisma.user.count({ where: { id: { startsWith: 'rehearsal-' } } });
++  const payments = await prisma.payment.findMany({
++    where: { id: { in: ['rehearsal-payment-a', 'rehearsal-payment-b'] } },
++    orderBy: { id: 'asc' },
++  });
++  const grants = await prisma.membershipGrant.count({
++    where: { id: { in: ['rehearsal-grant-a', 'rehearsal-grant-b'] } },
++  });
++
++  assert.equal(users, 4);
++  assert.equal(payments.length, 2);
++  assert.equal(grants, 2);
++  assert.equal(payments[0].amountPaise, 7900);
++  assert.equal(payments[1].amountPaise, 7900);
++  assert.equal(payments[0].upiIdUsed, 'SYNTHETIC_REHEARSAL_MARKER');
++  assert.equal(payments[1].upiIdUsed, 'SYNTHETIC_REHEARSAL_MARKER');
++  assert.equal(payments[0].verifiedPaymentIdentity, null);
++  assert.equal(payments[1].verifiedPaymentIdentity, null);
++  assert.equal(payments[0].createIdempotencyKey, null);
++  assert.equal(payments[1].createIdempotencyKey, null);
++});
++
++test('canonical verified-payment identity uniqueness is database enforced', async () => {
++  await prisma.payment.update({
++    where: { id: 'rehearsal-payment-a' },
++    data: { verifiedPaymentIdentity: 'MANUAL_UPI:REHEARSAL-UNIQUE-CHECK' },
++  });
++  try {
++    await expectUniqueViolation(() =>
++      prisma.payment.update({
++        where: { id: 'rehearsal-payment-b' },
++        data: { verifiedPaymentIdentity: 'MANUAL_UPI:REHEARSAL-UNIQUE-CHECK' },
++      })
++    );
++  } finally {
++    await prisma.payment.update({
++      where: { id: 'rehearsal-payment-a' },
++      data: { verifiedPaymentIdentity: null },
++    });
++  }
++});
++
++test('checkout idempotency uniqueness is user-scoped', async () => {
++  const key = 'rehearsal-idempotency-key-0001';
++  await prisma.payment.update({
++    where: { id: 'rehearsal-payment-a' },
++    data: { createIdempotencyKey: key, createIntentFingerprint: 'fixture-fingerprint-a' },
++  });
++  try {
++    await expectUniqueViolation(() =>
++      prisma.payment.create({
++        data: {
++          id: 'rehearsal-payment-same-user-duplicate',
++          orderId: 'REHEARSAL_ORDER_SAME_USER_DUPLICATE',
++          userId: 'rehearsal-payer-a',
++          planId: 'rehearsal-plan-3',
++          amountPaise: 7900,
++          currency: 'INR',
++          planNameSnapshot: 'Synthetic 3 Days',
++          pricePaiseSnapshot: 7900,
++          durationDaysSnapshot: 3,
++          status: 'PENDING',
++          provider: 'UPI_MANUAL',
++          upiIdUsed: null,
++          isMembershipApplied: false,
++          createIdempotencyKey: key,
++          createIntentFingerprint: 'fixture-fingerprint-duplicate',
++        },
++      })
++    );
++
++    const otherUser = await prisma.payment.create({
++      data: {
++        id: 'rehearsal-payment-other-user-same-key',
++        orderId: 'REHEARSAL_ORDER_OTHER_USER_SAME_KEY',
++        userId: 'rehearsal-payer-b',
++        planId: 'rehearsal-plan-3',
++        amountPaise: 7900,
++        currency: 'INR',
++        planNameSnapshot: 'Synthetic 3 Days',
++        pricePaiseSnapshot: 7900,
++        durationDaysSnapshot: 3,
++        status: 'PENDING',
++        provider: 'UPI_MANUAL',
++        upiIdUsed: null,
++        isMembershipApplied: false,
++        createIdempotencyKey: key,
++        createIntentFingerprint: 'fixture-fingerprint-b',
++      },
++    });
++    assert.equal(otherUser.userId, 'rehearsal-payer-b');
++    await prisma.payment.delete({ where: { id: otherUser.id } });
++  } finally {
++    await prisma.payment.update({
++      where: { id: 'rehearsal-payment-a' },
++      data: { createIdempotencyKey: null, createIntentFingerprint: null },
++    });
++  }
++});
++
++test('linked Owner/Admin user uniqueness is database enforced', async () => {
++  const first = await prisma.admin.create({
++    data: {
++      id: 'rehearsal-temp-admin-a',
++      email: 'rehearsal-admin-a@example.invalid',
++      passwordHash: 'synthetic-not-a-credential',
++      name: 'Synthetic Admin A',
++      role: 'ADMIN',
++      linkedUserId: 'rehearsal-owner-user',
++      mustChangePassword: false,
++    },
++  });
++  try {
++    await expectUniqueViolation(() =>
++      prisma.admin.create({
++        data: {
++          id: 'rehearsal-temp-admin-b',
++          email: 'rehearsal-admin-b@example.invalid',
++          passwordHash: 'synthetic-not-a-credential',
++          name: 'Synthetic Admin B',
++          role: 'ADMIN',
++          linkedUserId: 'rehearsal-owner-user',
++          mustChangePassword: false,
++        },
++      })
++    );
++  } finally {
++    await prisma.admin.delete({ where: { id: first.id } });
++  }
++});
+--- a/backend/src/tests/payment-staging-safety-db.test.ts
++++ b/backend/src/tests/payment-staging-safety-db.test.ts
+@@ -0,0 +1,93 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { prisma } from '../db/prisma.js';
++import { PaymentService } from '../modules/payment/payment.service.js';
++
++const prefix = 'staging-safety-';
++
++async function cleanup() {
++  await prisma.paymentWebhookEvent.deleteMany({ where: { orderId: { startsWith: prefix } } });
++  await prisma.membershipGrant.deleteMany({ where: { userId: { startsWith: prefix } } });
++  await prisma.payment.deleteMany({ where: { userId: { startsWith: prefix } } });
++  await prisma.membership.deleteMany({ where: { userId: { startsWith: prefix } } });
++  await prisma.plan.deleteMany({ where: { id: { startsWith: prefix } } });
++  await prisma.user.deleteMany({ where: { id: { startsWith: prefix } } });
++}
++
++test('staging payment safety disables external UPI/PhonePe handoff while preserving server order creation', async () => {
++  assert.equal(process.env.PAYMENT_EXTERNAL_HANDOFF_ENABLED, 'false');
++  await cleanup();
++  const previousConfig = await prisma.appConfig.findUnique({ where: { id: 'singleton_config' } });
++  try {
++    await prisma.user.create({
++      data: {
++        id: `${prefix}user`,
++        googleSub: `${prefix}google`,
++        email: `${prefix}user@example.invalid`,
++        emailVerified: true,
++        name: 'Synthetic staging safety user',
++        accountStatus: 'PENDING_PAYMENT',
++      },
++    });
++    await prisma.plan.create({
++      data: {
++        id: `${prefix}plan`,
++        name: 'Synthetic staging plan',
++        pricePaise: 7900,
++        durationDays: 3,
++        isEnabled: true,
++        displayOrder: 99,
++        isArchived: false,
++      },
++    });
++    await prisma.appConfig.upsert({
++      where: { id: 'singleton_config' },
++      update: {
++        upiId: 'PRODUCTION_LIKE_VALUE_MUST_BE_IGNORED',
++        merchantDisplayRef: 'PRODUCTION_LIKE_VALUE_MUST_BE_IGNORED',
++        paymentMode: 'PHONEPE',
++      },
++      create: {
++        id: 'singleton_config',
++        upiId: 'PRODUCTION_LIKE_VALUE_MUST_BE_IGNORED',
++        merchantDisplayRef: 'PRODUCTION_LIKE_VALUE_MUST_BE_IGNORED',
++        paymentMode: 'PHONEPE',
++      },
++    });
++
++    const response: any = await PaymentService.createOrder({
++      userId: `${prefix}user`,
++      deviceId: `${prefix}device`,
++      planId: `${prefix}plan`,
++      idempotencyKey: `${prefix}idempotency-0001`,
