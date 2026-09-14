@@ -1,0 +1,31 @@
++    });
++
++    assert.equal(response.provider, 'UPI_MANUAL');
++    assert.equal(response.upiId, '');
++    assert.equal(response.merchantDisplayRef, 'STAGING_PAYMENT_DISABLED');
++    assert.equal(response.upiQrString, null);
++    assert.equal(response.phonePeConfigured, false);
++    assert.match(response.instructions, /External payment handoff is disabled/i);
++
++    const payment = await prisma.payment.findUniqueOrThrow({ where: { orderId: response.orderId } });
++    assert.equal(payment.upiIdUsed, null);
++    assert.equal(payment.isMembershipApplied, false);
++  } finally {
++    await cleanup();
++    if (previousConfig) {
++      await prisma.appConfig.update({
++        where: { id: 'singleton_config' },
++        data: {
++          upiId: previousConfig.upiId,
++          merchantDisplayRef: previousConfig.merchantDisplayRef,
++          paymentMode: previousConfig.paymentMode,
++          paymentInstructions: previousConfig.paymentInstructions,
++          upiEnabled: previousConfig.upiEnabled,
++        },
++      });
++    } else {
++      await prisma.appConfig.deleteMany({ where: { id: 'singleton_config' } });
++    }
++  }
++});
++
