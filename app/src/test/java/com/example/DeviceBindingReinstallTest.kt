@@ -212,5 +212,37 @@ class DeviceBindingReinstallTest {
             bearerToken: String
         ): Response<ApiResponse<List<PaymentHistoryDto>>> =
             Response.success(ApiResponse(success = true, data = emptyList()))
+
+        override suspend fun getPaymentAdminAccess(
+            bearerToken: String
+        ): Response<ApiResponse<com.example.network.model.PaymentAdminAccessDto>> =
+            throw AssertionError("Unexpected getPaymentAdminAccess invocation in DeviceBindingReinstallTest")
+
+        override suspend fun getAdminPayments(
+            bearerToken: String,
+            status: String,
+            limit: Int
+        ): Response<ApiResponse<com.example.network.model.AdminPaymentPageDto>> =
+            throw AssertionError("Unexpected getAdminPayments invocation in DeviceBindingReinstallTest")
+
+        override suspend fun getAdminPaymentReconciliation(
+            bearerToken: String,
+            orderId: String
+        ): Response<ApiResponse<com.example.network.model.PaymentReconciliationDto>> =
+            throw AssertionError("Unexpected getAdminPaymentReconciliation invocation in DeviceBindingReinstallTest")
+
+        override suspend fun approveAdminPayment(
+            bearerToken: String,
+            orderId: String,
+            request: com.example.network.model.ManualPaymentApprovalRequestDto
+        ): Response<ApiResponse<Map<String, Any>>> =
+            throw AssertionError("Unexpected approveAdminPayment invocation in DeviceBindingReinstallTest")
+
+        override suspend fun rejectAdminPayment(
+            bearerToken: String,
+            orderId: String,
+            request: com.example.network.model.ManualPaymentRejectRequestDto
+        ): Response<ApiResponse<Map<String, Any>>> =
+            throw AssertionError("Unexpected rejectAdminPayment invocation in DeviceBindingReinstallTest")
     }
 }

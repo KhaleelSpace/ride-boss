@@ -372,4 +372,36 @@ open class MockRideBossApi : RideBossApi {
         request: com.example.network.model.SubmitUtrRequestDto
     ): Response<ApiResponse<PaymentStatusDto>> =
         Response.success(ApiResponse(success = true, data = PaymentStatusDto(orderId = orderId, status = "PENDING", amountRupees = 79.0, isMembershipApplied = false)))
+
+    override suspend fun getPaymentAdminAccess(
+        bearerToken: String
+    ): Response<ApiResponse<com.example.network.model.PaymentAdminAccessDto>> =
+        throw AssertionError("Unexpected getPaymentAdminAccess invocation in MockRideBossApi")
+
+    override suspend fun getAdminPayments(
+        bearerToken: String,
+        status: String,
+        limit: Int
+    ): Response<ApiResponse<com.example.network.model.AdminPaymentPageDto>> =
+        throw AssertionError("Unexpected getAdminPayments invocation in MockRideBossApi")
+
+    override suspend fun getAdminPaymentReconciliation(
+        bearerToken: String,
+        orderId: String
+    ): Response<ApiResponse<com.example.network.model.PaymentReconciliationDto>> =
+        throw AssertionError("Unexpected getAdminPaymentReconciliation invocation in MockRideBossApi")
+
+    override suspend fun approveAdminPayment(
+        bearerToken: String,
+        orderId: String,
+        request: com.example.network.model.ManualPaymentApprovalRequestDto
+    ): Response<ApiResponse<Map<String, Any>>> =
+        throw AssertionError("Unexpected approveAdminPayment invocation in MockRideBossApi")
+
+    override suspend fun rejectAdminPayment(
+        bearerToken: String,
+        orderId: String,
+        request: com.example.network.model.ManualPaymentRejectRequestDto
+    ): Response<ApiResponse<Map<String, Any>>> =
+        throw AssertionError("Unexpected rejectAdminPayment invocation in MockRideBossApi")
 }
