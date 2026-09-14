@@ -2,6 +2,12 @@
 
 This document prepares an isolated staging deployment. It does **not** authorize or perform a production deployment, Neon migration, role assignment, payment, or merge.
 
+## Review boundary
+
+- `8ad6ad8c4d6b4d534763a5b415fe8045edcd6e28` is the previously reviewed payment/admin implementation snapshot with successful CI.
+- The staging/migration preparation added after `8ad6ad8...` is newer implementation and requires its own review. It must not be described as part of the earlier reviewed snapshot merely because the underlying payment implementation was already reviewed.
+- Final staging-validation artifacts must identify their exact newer HEAD SHA and comparison merge-base.
+
 ## Verified environment boundary
 
 - Production source/deployed revision supplied for this review: `15ca93d75d1951d4b0ca2197bd78e3782666d092` on `main`.
@@ -26,7 +32,7 @@ Deploy only an exact reviewed PR #5 commit SHA. Do not deploy a moving branch wi
 - Normal staging start command *after baseline adoption is reviewed and completed*: `npx prisma migrate deploy && npm start`
 - Health check: `/api/v1/health`
 
-Do not use `prisma db push` on the staging branch during the migration rehearsal. CI may continue using `db push` for its separate disposable target-schema checks.
+Do not use `prisma db push` on the staging branch during the migration rehearsal. The PR #5 staging-validation workflow exercises database suites on the schema produced by baseline adoption plus `prisma migrate deploy`; it must not reset that rehearsal database with `db push` before those suites.
 
 ### First-time staging database adoption
 
