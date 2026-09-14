@@ -36,8 +36,8 @@
 +          {
 +            echo "Node: $(node --version)"
 +            echo "npm: $(npm --version)"
-+            echo "Prisma CLI: $(node -p "require('./node_modules/prisma/package.json').version")"
-+            echo "Prisma Client: $(node -p "require('./node_modules/@prisma/client/package.json').version")"
++            echo "Prisma CLI: $(node -p 'require(\"./node_modules/prisma/package.json\").version')"
++            echo "Prisma Client: $(node -p 'require(\"./node_modules/@prisma/client/package.json\").version')"
 +          } | tee ../validation/backend-toolchain.txt
 +          cat ../validation/backend-toolchain.txt >> "$GITHUB_STEP_SUMMARY"
 +
