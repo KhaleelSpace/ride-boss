@@ -89,7 +89,11 @@ kaleem_count=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM \"Admin\" WHERE l
 [[ "$kaleem_count" == "0" ]] || { echo "Cancelled Kaleem Co-Admin was provisioned unexpectedly." >&2; exit 1; }
 [[ "$(psql "$DATABASE_URL" -Atc 'SELECT count(*) FROM "AdminAuditLog" WHERE "action" = '\''PAYMENT_ADMIN_ROLE_LINKED'\'';')" == "1" ]] || { echo "Owner/Admin audit count mismatch." >&2; exit 1; }
 
-printf '%s\n' '== Run Owner/Admin and payment concurrency suites against migrated schema ==' | tee -a ../validation/migration-rehearsal.txt
+printf '%s\n' '== Run security, staging isolation, Owner/Admin and payment concurrency suites against migrated schema ==' | tee -a ../validation/migration-rehearsal.txt
+npx tsx --test src/tests/payment-verification.test.ts \
+  | tee ../validation/payment-security-migrated.tap
+npx tsx --test src/tests/payment-staging-safety-db.test.ts \
+  | tee ../validation/payment-staging-safety-migrated.tap
 npx tsx --test src/tests/payment-admin-provisioning-db.test.ts \
   | tee ../validation/payment-admin-provisioning-migrated.tap
 npx tsx --test src/tests/payment-concurrency-db.test.ts \
