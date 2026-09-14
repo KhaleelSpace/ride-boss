@@ -28,7 +28,7 @@ function expectedPayment(overrides: Record<string, any> = {}) {
 
 function attestation(overrides: Record<string, any> = {}) {
   return {
-    verifiedReference: 'Transaction ID: REF12345',
+    verifiedReference: 'Transaction ID: REF-12345',
     merchantRecordConfirmed: true,
     verificationSource: 'MERCHANT_TRANSACTION_HISTORY',
     ...overrides,
@@ -159,19 +159,53 @@ describe('Ride Boss payment verification safeguards', () => {
     assert.equal(manualPaymentIdentity('Ref # 1234-56ab'), 'MANUAL_UPI:123456AB');
   });
 
-  it('customer claim must correspond to independently verified receiving reference', () => {
-    assert.throws(
-      () => validateManualVerificationAttestation(expectedPayment(), attestation({ verifiedReference: 'OTHER123' })),
-      /does not match/i
+  it('customer claim must correspond to independently verified receiving reference without approving payment', async () => {
+    const fake = createFakeVerificationDb();
+    fake.addPayment('ORDER_MISMATCH', 'USER_MISMATCH', 'UTR: 9999-0000');
+
+    await assert.rejects(
+      () => ManualPaymentVerificationService.approvePayment(
+        {
+          adminId: 'ADMIN_1',
+          orderId: 'ORDER_MISMATCH',
+          ...attestation({ verifiedReference: 'Transaction ID: 1111-2222' }),
+        },
+        fake.deps
+      ),
+      (error: any) => {
+        assert.equal(error?.code, 'VALIDATION_ERROR');
+        assert.match(error?.message || '', /does not match/i);
+        return true;
+      }
     );
+
+    const payment = fake.payments.get('ORDER_MISMATCH');
+    assert.equal(payment.status, 'PENDING');
+    assert.equal(payment.isMembershipApplied, false);
+    assert.equal(payment.verifiedPaymentIdentity, null);
+    assert.equal(payment.providerTransactionId, null);
+    assert.equal(fake.memberships.size, 0, 'mismatched reference must not activate membership');
+    assert.equal(fake.grants.length, 0, 'mismatched reference must not create a membership grant');
+    assert.equal(fake.audits.length, 0, 'mismatched reference must not record an approval audit');
   });
 
   it('verification source is a preset rather than a mandatory typed comment', () => {
+    const matchingExpected = expectedPayment();
+    const matchingAttestation = attestation();
+
     assert.throws(
-      () => validateManualVerificationAttestation(expectedPayment(), attestation({ verificationSource: 'I checked it manually' })),
+      () => validateManualVerificationAttestation(
+        matchingExpected,
+        { ...matchingAttestation, verificationSource: 'I checked it manually' }
+      ),
       /supported receiving-side verification source/i
     );
-    assert.doesNotThrow(() => validateManualVerificationAttestation(expectedPayment(), attestation({ verificationSource: 'BANK_TRANSACTION_RECORD' })));
+
+    const accepted = validateManualVerificationAttestation(
+      matchingExpected,
+      { ...matchingAttestation, verificationSource: 'BANK_TRANSACTION_RECORD' }
+    );
+    assert.equal(accepted.verificationSource, 'BANK_TRANSACTION_RECORD');
   });
 
   it('provider completion requires a real transaction reference and exact amount', () => {
