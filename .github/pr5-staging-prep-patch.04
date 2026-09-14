@@ -1,0 +1,203 @@
++    "updatedAt" TIMESTAMP(3) NOT NULL,
++    CONSTRAINT "Announcement_pkey" PRIMARY KEY ("id")
++);
++
++CREATE TABLE "Admin" (
++    "id" TEXT NOT NULL,
++    "email" TEXT NOT NULL,
++    "passwordHash" TEXT NOT NULL,
++    "name" TEXT NOT NULL DEFAULT 'Super Admin',
++    "role" TEXT NOT NULL DEFAULT 'SUPER_ADMIN',
++    "mustChangePassword" BOOLEAN NOT NULL DEFAULT true,
++    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
++    "updatedAt" TIMESTAMP(3) NOT NULL,
++    CONSTRAINT "Admin_pkey" PRIMARY KEY ("id")
++);
++
++CREATE TABLE "AdminAuditLog" (
++    "id" TEXT NOT NULL,
++    "adminId" TEXT NOT NULL,
++    "action" TEXT NOT NULL,
++    "targetType" TEXT NOT NULL,
++    "targetId" TEXT NOT NULL,
++    "previousValue" TEXT,
++    "newValue" TEXT,
++    "reason" TEXT,
++    "ipHash" TEXT,
++    "timestamp" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
++    CONSTRAINT "AdminAuditLog_pkey" PRIMARY KEY ("id")
++);
++
++CREATE TABLE "AppVersion" (
++    "id" TEXT NOT NULL,
++    "versionCode" INTEGER NOT NULL,
++    "versionName" TEXT NOT NULL,
++    "isSupported" BOOLEAN NOT NULL DEFAULT true,
++    "isCurrent" BOOLEAN NOT NULL DEFAULT false,
++    "releaseNotes" TEXT,
++    "releaseDate" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
++    CONSTRAINT "AppVersion_pkey" PRIMARY KEY ("id")
++);
++
++CREATE UNIQUE INDEX "User_googleSub_key" ON "User"("googleSub");
++CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
++CREATE INDEX "User_email_idx" ON "User"("email");
++CREATE UNIQUE INDEX "Device_userId_installationUuid_key" ON "Device"("userId", "installationUuid");
++CREATE INDEX "Device_userId_idx" ON "Device"("userId");
++CREATE INDEX "Device_installationUuid_idx" ON "Device"("installationUuid");
++CREATE INDEX "Device_deviceFingerprint_idx" ON "Device"("deviceFingerprint");
++CREATE INDEX "Session_userId_idx" ON "Session"("userId");
++CREATE INDEX "Session_deviceId_idx" ON "Session"("deviceId");
++CREATE INDEX "Session_refreshTokenFamilyId_idx" ON "Session"("refreshTokenFamilyId");
++CREATE INDEX "Plan_isEnabled_displayOrder_idx" ON "Plan"("isEnabled", "displayOrder");
++CREATE UNIQUE INDEX "Membership_userId_key" ON "Membership"("userId");
++CREATE UNIQUE INDEX "MembershipGrant_paymentId_key" ON "MembershipGrant"("paymentId");
++CREATE INDEX "MembershipGrant_userId_idx" ON "MembershipGrant"("userId");
++CREATE INDEX "MembershipGrant_membershipId_idx" ON "MembershipGrant"("membershipId");
++CREATE UNIQUE INDEX "Payment_orderId_key" ON "Payment"("orderId");
++CREATE UNIQUE INDEX "Payment_providerTransactionId_key" ON "Payment"("providerTransactionId");
++CREATE INDEX "Payment_userId_idx" ON "Payment"("userId");
++CREATE INDEX "Payment_orderId_idx" ON "Payment"("orderId");
++CREATE INDEX "Payment_status_idx" ON "Payment"("status");
++CREATE INDEX "Payment_utr_idx" ON "Payment"("utr");
++CREATE INDEX "PaymentWebhookEvent_orderId_idx" ON "PaymentWebhookEvent"("orderId");
++CREATE UNIQUE INDEX "FeatureFlag_key_key" ON "FeatureFlag"("key");
++CREATE INDEX "Announcement_isEnabled_startDate_endDate_idx" ON "Announcement"("isEnabled", "startDate", "endDate");
++CREATE UNIQUE INDEX "Admin_email_key" ON "Admin"("email");
++CREATE INDEX "AdminAuditLog_adminId_idx" ON "AdminAuditLog"("adminId");
++CREATE INDEX "AdminAuditLog_targetType_targetId_idx" ON "AdminAuditLog"("targetType", "targetId");
++CREATE INDEX "AdminAuditLog_timestamp_idx" ON "AdminAuditLog"("timestamp");
++CREATE UNIQUE INDEX "AppVersion_versionCode_key" ON "AppVersion"("versionCode");
++
++ALTER TABLE "Device" ADD CONSTRAINT "Device_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
++ALTER TABLE "Session" ADD CONSTRAINT "Session_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
++ALTER TABLE "Session" ADD CONSTRAINT "Session_deviceId_fkey" FOREIGN KEY ("deviceId") REFERENCES "Device"("id") ON DELETE CASCADE ON UPDATE CASCADE;
++ALTER TABLE "Membership" ADD CONSTRAINT "Membership_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
++ALTER TABLE "Payment" ADD CONSTRAINT "Payment_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
++ALTER TABLE "Payment" ADD CONSTRAINT "Payment_planId_fkey" FOREIGN KEY ("planId") REFERENCES "Plan"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
++ALTER TABLE "MembershipGrant" ADD CONSTRAINT "MembershipGrant_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
++ALTER TABLE "MembershipGrant" ADD CONSTRAINT "MembershipGrant_membershipId_fkey" FOREIGN KEY ("membershipId") REFERENCES "Membership"("id") ON DELETE CASCADE ON UPDATE CASCADE;
++ALTER TABLE "MembershipGrant" ADD CONSTRAINT "MembershipGrant_paymentId_fkey" FOREIGN KEY ("paymentId") REFERENCES "Payment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
++ALTER TABLE "MembershipGrant" ADD CONSTRAINT "MembershipGrant_planId_fkey" FOREIGN KEY ("planId") REFERENCES "Plan"("id") ON DELETE SET NULL ON UPDATE CASCADE;
++ALTER TABLE "PaymentWebhookEvent" ADD CONSTRAINT "PaymentWebhookEvent_paymentId_fkey" FOREIGN KEY ("paymentId") REFERENCES "Payment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
++ALTER TABLE "AdminAuditLog" ADD CONSTRAINT "AdminAuditLog_adminId_fkey" FOREIGN KEY ("adminId") REFERENCES "Admin"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+--- a/backend/prisma/migrations/20260915000200_pr5_payment_admin/migration.sql
++++ b/backend/prisma/migrations/20260915000200_pr5_payment_admin/migration.sql
+@@ -0,0 +1,22 @@
++-- PR #5 additive payment/admin schema changes.
++-- All columns are nullable for historical-row compatibility. Uniqueness is
++-- database-enforced for linked admin identities, canonical verified payments,
++-- and user-scoped checkout idempotency keys.
++
++ALTER TABLE "Admin"
++ADD COLUMN "linkedUserId" TEXT;
++
++ALTER TABLE "Payment"
++ADD COLUMN "verifiedPaymentIdentity" TEXT,
++ADD COLUMN "createIdempotencyKey" TEXT,
++ADD COLUMN "createIntentFingerprint" TEXT,
++ADD COLUMN "createResponseJson" TEXT;
++
++CREATE UNIQUE INDEX "Admin_linkedUserId_key" ON "Admin"("linkedUserId");
++CREATE UNIQUE INDEX "Payment_verifiedPaymentIdentity_key" ON "Payment"("verifiedPaymentIdentity");
++CREATE UNIQUE INDEX "Payment_userId_createIdempotencyKey_key" ON "Payment"("userId", "createIdempotencyKey");
++
++ALTER TABLE "Admin"
++ADD CONSTRAINT "Admin_linkedUserId_fkey"
++FOREIGN KEY ("linkedUserId") REFERENCES "User"("id")
++ON DELETE SET NULL ON UPDATE CASCADE;
+--- a/backend/prisma/rehearsal/legacy-synthetic.sql
++++ b/backend/prisma/rehearsal/legacy-synthetic.sql
+@@ -0,0 +1,58 @@
++-- Synthetic legacy data for disposable PostgreSQL 16 migration rehearsal only.
++-- These rows are not copied from production. emailVerified=true below is a
++-- fixture state needed to exercise provisioning; it is NOT evidence of a real
++-- Google sign-in or verification event.
++
++INSERT INTO "User" (
++  "id", "googleSub", "email", "emailVerified", "name", "accountStatus", "createdAt", "updatedAt", "lastLoginAt"
++) VALUES
++  ('rehearsal-owner-user', 'synthetic-owner-google-sub', 'khaleelspace@gmail.com', true, 'Synthetic Owner', 'PENDING_PAYMENT', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
++  ('rehearsal-kaleem-user', 'synthetic-kaleem-google-sub', 'webkaleem@gmail.com', true, 'Synthetic Cancelled Co-Admin', 'PENDING_PAYMENT', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
++  ('rehearsal-payer-a', 'synthetic-payer-a', 'payer-a@example.invalid', true, 'Synthetic Payer A', 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
++  ('rehearsal-payer-b', 'synthetic-payer-b', 'payer-b@example.invalid', true, 'Synthetic Payer B', 'ACTIVE', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
++
++INSERT INTO "Plan" (
++  "id", "name", "pricePaise", "durationDays", "isEnabled", "displayOrder", "isArchived", "createdAt", "updatedAt"
++) VALUES (
++  'rehearsal-plan-3', 'Synthetic 3 Days', 7900, 3, true, 1, false, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
++);
++
++INSERT INTO "Membership" (
++  "id", "userId", "status", "startDate", "expiryDate", "createdAt", "updatedAt"
++) VALUES
++  ('rehearsal-membership-a', 'rehearsal-payer-a', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '1 day', CURRENT_TIMESTAMP + INTERVAL '2 days', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
++  ('rehearsal-membership-b', 'rehearsal-payer-b', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '1 day', CURRENT_TIMESTAMP + INTERVAL '2 days', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
++
++INSERT INTO "Payment" (
++  "id", "orderId", "userId", "planId", "amountPaise", "currency",
++  "planNameSnapshot", "pricePaiseSnapshot", "durationDaysSnapshot", "status",
++  "provider", "utr", "upiIdUsed", "isMembershipApplied", "membershipAppliedAt",
++  "createdAt", "updatedAt", "verifiedAt"
++) VALUES
++  (
++    'rehearsal-payment-a', 'REHEARSAL_ORDER_A', 'rehearsal-payer-a', 'rehearsal-plan-3', 7900, 'INR',
++    'Synthetic 3 Days', 7900, 3, 'SUCCESS', 'UPI_MANUAL', 'SYNTH-REF-001',
++    'SYNTHETIC_REHEARSAL_MARKER', true, CURRENT_TIMESTAMP - INTERVAL '1 hour',
++    CURRENT_TIMESTAMP - INTERVAL '1 day', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP - INTERVAL '1 hour'
++  ),
++  (
++    'rehearsal-payment-b', 'REHEARSAL_ORDER_B', 'rehearsal-payer-b', 'rehearsal-plan-3', 7900, 'INR',
++    'Synthetic 3 Days', 7900, 3, 'SUCCESS', 'UPI_MANUAL', 'Transaction ID: SYNTHREF001',
++    'SYNTHETIC_REHEARSAL_MARKER', true, CURRENT_TIMESTAMP - INTERVAL '1 hour',
++    CURRENT_TIMESTAMP - INTERVAL '1 day', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP - INTERVAL '1 hour'
++  );
++
++INSERT INTO "MembershipGrant" (
++  "id", "userId", "membershipId", "paymentId", "source", "planId",
++  "planNameSnapshot", "pricePaiseSnapshot", "durationDaysSnapshot", "newExpiry", "createdAt"
++) VALUES
++  ('rehearsal-grant-a', 'rehearsal-payer-a', 'rehearsal-membership-a', 'rehearsal-payment-a', 'PAYMENT', 'rehearsal-plan-3', 'Synthetic 3 Days', 7900, 3, CURRENT_TIMESTAMP + INTERVAL '2 days', CURRENT_TIMESTAMP),
++  ('rehearsal-grant-b', 'rehearsal-payer-b', 'rehearsal-membership-b', 'rehearsal-payment-b', 'PAYMENT', 'rehearsal-plan-3', 'Synthetic 3 Days', 7900, 3, CURRENT_TIMESTAMP + INTERVAL '2 days', CURRENT_TIMESTAMP);
++
++INSERT INTO "AppConfig" (
++  "id", "merchantDisplayRef", "upiId", "paymentMode", "paymentDisplayName",
++  "paymentInstructions", "upiEnabled", "updatedAt"
++) VALUES (
++  'singleton_config', 'STAGING_PAYMENT_DISABLED', 'STAGING_PAYMENT_DISABLED', 'UPI_MANUAL',
++  'Ride Boss Staging', 'Synthetic rehearsal only. External payment handoff is disabled.', false, CURRENT_TIMESTAMP
++);
+--- a/backend/prisma/rehearsal/run-migration-rehearsal.sh
++++ b/backend/prisma/rehearsal/run-migration-rehearsal.sh
+@@ -0,0 +1,100 @@
++#!/usr/bin/env bash
++set -euo pipefail
++
++: "${DATABASE_URL:?DATABASE_URL is required}"
++case "$DATABASE_URL" in
++  *localhost:5432/rideboss_migration_rehearsal*) ;;
++  *)
++    echo "Refusing migration rehearsal: DATABASE_URL is not the dedicated local disposable database." >&2
++    exit 2
++    ;;
++esac
++
++mkdir -p ../validation
++BASELINE="20260915000100_baseline_deployed_15ca93d"
++BASELINE_SQL="prisma/migrations/${BASELINE}/migration.sql"
++FIXTURE_SQL="prisma/rehearsal/legacy-synthetic.sql"
++
++export NODE_ENV=test
++export PAYMENT_EXTERNAL_HANDOFF_ENABLED=false
++unset CO_ADMIN_EMAIL || true
++
++printf '%s\n' '== Apply repository-derived deployed-schema baseline to empty disposable DB ==' | tee ../validation/migration-rehearsal.txt
++psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$BASELINE_SQL" >> ../validation/migration-rehearsal.txt
++
++printf '%s\n' '== Verify baseline DDL matches repository-derived deployed datamodel ==' | tee -a ../validation/migration-rehearsal.txt
++npx prisma migrate diff \
++  --from-url "$DATABASE_URL" \
++  --to-schema-datamodel prisma/baseline/deployed-15ca93d.schema.prisma \
++  --exit-code | tee -a ../validation/migration-rehearsal.txt
++
++printf '%s\n' '== Insert synthetic legacy rows before additive migration ==' | tee -a ../validation/migration-rehearsal.txt
