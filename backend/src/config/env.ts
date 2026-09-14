@@ -18,11 +18,24 @@ if (!envInput.HOST) {
   envInput.HOST = defaultHost;
 }
 
+const strictEnvBoolean = (defaultValue: boolean) => z.preprocess((value) => {
+  if (value === undefined || value === null || value === '') return defaultValue;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1') return true;
+    if (normalized === 'false' || normalized === '0') return false;
+  }
+  return value;
+}, z.boolean());
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(defaultPort),
   HOST: z.string().default(defaultHost),
   APP_BASE_URL: z.string().default(`http://localhost:${defaultPort}`),
+  STAGING_MODE: strictEnvBoolean(false),
+  STAGING_DATABASE_ENDPOINT_ID: z.string().default(''),
 
   // Database
   DATABASE_URL: z.string().default('postgresql://postgres:postgres@localhost:5432/rideboss?schema=public'),
@@ -44,6 +57,7 @@ const envSchema = z.object({
   PHONEPE_MERCHANT_DISPLAY_REF: z.string().default('BHARATPE2U0J0T1J8G45363@unitype'),
   PAYMENT_UPI_ID: z.string().default('BHARATPE2U0J0T1J8G45363@unitype'),
   PAYMENT_MODE: z.string().default('UPI_MANUAL'),
+  PAYMENT_EXTERNAL_HANDOFF_ENABLED: strictEnvBoolean(true),
   PHONEPE_CLIENT_ID: z.string().default(''),
   PHONEPE_CLIENT_SECRET: z.string().default(''),
   PHONEPE_CLIENT_VERSION: z.string().default('1'),

@@ -1,6 +1,7 @@
 package com.example.network
 
 import android.content.Context
+import com.example.BuildConfig
 import com.example.network.model.RefreshTokenRequest
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -18,22 +19,43 @@ import java.util.concurrent.TimeUnit
 
 object NetworkClient {
 
-    // Default base URL for Android Emulator -> localhost:3000
+    // Local emulator support remains available only when explicitly selected.
     const val DEV_BASE_URL = "http://10.0.2.2:3000/api/v1/"
     const val PROD_BASE_URL = "https://ride-boss-backend.onrender.com/api/v1/"
+    private const val PROD_HOST = "ride-boss-backend.onrender.com"
+    private const val UNCONFIGURED_STAGING_HOST = "staging-not-configured.invalid"
 
     private var customBaseUrl: String? = null
 
     fun getBaseUrl(): String {
-        return customBaseUrl ?: PROD_BASE_URL
+        val selected = customBaseUrl ?: BuildConfig.API_BASE_URL
+        return validateSelectedBaseUrl(selected)
     }
 
     fun setBaseUrl(url: String) {
         val sanitized = if (url.endsWith("/")) url else "$url/"
+        validateSelectedBaseUrl(sanitized)
         customBaseUrl = sanitized
         // Reset retrofit instance on URL change
         retrofitInstance = null
         apiServiceInstance = null
+    }
+
+    private fun validateSelectedBaseUrl(url: String): String {
+        if (BuildConfig.IS_STAGING) {
+            require(url.startsWith("https://")) {
+                "Ride Boss Staging requires an explicit HTTPS backend URL."
+            }
+            require(!url.contains(PROD_HOST, ignoreCase = true)) {
+                "Ride Boss Staging must never target the production backend."
+            }
+            // This sentinel is deliberately non-routable. It lets staging source
+            // compile before a backend exists while preventing production fallback.
+            if (url.contains(UNCONFIGURED_STAGING_HOST, ignoreCase = true)) {
+                return url
+            }
+        }
+        return url
     }
 
     val moshi: Moshi by lazy {

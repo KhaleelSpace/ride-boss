@@ -9,6 +9,14 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val productionApiBaseUrl = "https://ride-boss-backend.onrender.com/api/v1/"
+val unconfiguredStagingApiBaseUrl = "https://staging-not-configured.invalid/api/v1/"
+val stagingApiBaseUrl = providers.gradleProperty("RIDE_BOSS_STAGING_API_BASE_URL")
+  .orElse(providers.environmentVariable("RIDE_BOSS_STAGING_API_BASE_URL"))
+  .getOrElse(unconfiguredStagingApiBaseUrl)
+
+fun String.asBuildConfigString(): String = "\"${replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -45,8 +53,24 @@ android {
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
+      buildConfigField("String", "API_BASE_URL", productionApiBaseUrl.asBuildConfigString())
+      buildConfigField("boolean", "IS_STAGING", "false")
     }
-    debug { signingConfig = signingConfigs.getByName("debugConfig") }
+    debug {
+      signingConfig = signingConfigs.getByName("debugConfig")
+      buildConfigField("String", "API_BASE_URL", productionApiBaseUrl.asBuildConfigString())
+      buildConfigField("boolean", "IS_STAGING", "false")
+    }
+    create("staging") {
+      initWith(getByName("debug"))
+      applicationIdSuffix = ".staging"
+      versionNameSuffix = "-staging"
+      signingConfig = signingConfigs.getByName("debugConfig")
+      matchingFallbacks += listOf("debug")
+      resValue("string", "app_name", "Ride Boss Staging")
+      buildConfigField("String", "API_BASE_URL", stagingApiBaseUrl.asBuildConfigString())
+      buildConfigField("boolean", "IS_STAGING", "true")
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

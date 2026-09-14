@@ -171,7 +171,7 @@ export class AuthService {
       }
     } catch (googleErr: any) {
       // 2. Non-production / Dev Sandbox token fallback
-      if (config.NODE_ENV !== 'production' || cleanToken.startsWith('dev_mock_token_')) {
+      if (config.NODE_ENV !== 'production') {
         try {
           const parts = cleanToken.split('.');
           if (parts.length === 3) {

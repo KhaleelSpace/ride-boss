@@ -3,8 +3,29 @@ import { config } from './config/env.js';
 import { AdminService } from './modules/admin/admin.service.js';
 import { PlansService } from './modules/plans/plans.service.js';
 
+function assertDeploymentSafety() {
+  if (!config.STAGING_MODE) return;
+
+  if (config.NODE_ENV !== 'production') {
+    throw new Error('Staging must use NODE_ENV=production so Google tokens are genuinely verified.');
+  }
+
+  const expectedEndpoint = config.STAGING_DATABASE_ENDPOINT_ID.trim();
+  if (!expectedEndpoint || !config.DATABASE_URL.includes(expectedEndpoint)) {
+    throw new Error('Staging DATABASE_URL does not match the configured staging database endpoint identifier.');
+  }
+
+  if (config.PAYMENT_EXTERNAL_HANDOFF_ENABLED) {
+    throw new Error(
+      'Staging external payment handoff must remain disabled until an isolated provider sandbox/test merchant is explicitly reviewed.'
+    );
+  }
+
+}
+
 async function start() {
   try {
+    assertDeploymentSafety();
     const app = await buildApp();
     const port = Number(process.env.PORT || 10000);
     const host = '0.0.0.0';
@@ -26,10 +47,13 @@ async function start() {
       console.error('Membership plan startup bootstrap failed:', safeError);
     }
 
-    // Safely sync Super Admin credentials from Render environment variables
-    AdminService.syncSuperAdminFromEnv().catch((e) => {
-      console.warn('Super Admin startup sync warning:', e.message);
-    });
+    // Preserve the existing production bootstrap. Staging deliberately does not
+    // auto-create a password admin; Owner/Admin provisioning is a separate step.
+    if (!config.STAGING_MODE) {
+      AdminService.syncSuperAdminFromEnv().catch((e) => {
+        console.warn('Super Admin startup sync warning:', e.message);
+      });
+    }
   } catch (err) {
     console.error('Fatal Server Startup Error:', err);
     process.exit(1);

@@ -1,0 +1,263 @@
+// Ride Boss Phase 2 — Prisma Schema
+// PostgreSQL datasource configured for Google Cloud SQL / Cloud Run production deployment
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String            @id @default(uuid())
+  googleSub     String            @unique
+  email         String            @unique
+  emailVerified Boolean           @default(true)
+  name          String
+  avatarUrl     String?
+  mobileNumber  String?
+  vehicleType   String?           @default("AUTO")
+  state         String?
+  accountStatus String            @default("PENDING_PAYMENT")
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  lastLoginAt   DateTime          @default(now())
+
+  devices          Device[]
+  sessions         Session[]
+  membership       Membership?
+  membershipGrants MembershipGrant[]
+  payments         Payment[]
+
+  @@index([email])
+}
+
+model Device {
+  id                String   @id @default(uuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  installationUuid  String
+  deviceFingerprint String?
+  model             String?
+  androidVersion    String?
+  status            String   @default("AUTHORIZED")
+  registeredAt      DateTime @default(now())
+  lastSeenAt        DateTime @default(now())
+
+  sessions Session[]
+
+  @@unique([userId, installationUuid])
+  @@index([userId])
+  @@index([installationUuid])
+  @@index([deviceFingerprint])
+}
+
+model Session {
+  id                   String    @id @default(uuid())
+  userId               String
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId             String
+  device               Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  refreshTokenHash     String
+  refreshTokenFamilyId String
+  expiresAt            DateTime
+  revokedAt            DateTime?
+  createdAt            DateTime  @default(now())
+  lastUsedAt           DateTime  @default(now())
+  userAgent             String?
+  ipHash                String?
+
+  @@index([userId])
+  @@index([deviceId])
+  @@index([refreshTokenFamilyId])
+}
+
+model Plan {
+  id           String   @id @default(uuid())
+  name         String
+  pricePaise   Int
+  durationDays Int
+  isEnabled    Boolean  @default(true)
+  displayOrder Int      @default(0)
+  isArchived   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  payments         Payment[]
+  membershipGrants MembershipGrant[]
+
+  @@index([isEnabled, displayOrder])
+}
+
+model Membership {
+  id         String   @id @default(uuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status     String   @default("EXPIRED")
+  startDate  DateTime
+  expiryDate DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  grants MembershipGrant[]
+}
+
+model MembershipGrant {
+  id                   String     @id @default(uuid())
+  userId               String
+  user                 User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  membershipId         String
+  membership           Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  paymentId            String?     @unique
+  payment              Payment?    @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  source               String      @default("PAYMENT")
+  planId               String?
+  plan                 Plan?       @relation(fields: [planId], references: [id], onDelete: SetNull)
+  planNameSnapshot     String
+  pricePaiseSnapshot   Int
+  durationDaysSnapshot Int
+  previousExpiry       DateTime?
+  newExpiry            DateTime
+  adminId              String?
+  reason               String?
+  createdAt            DateTime    @default(now())
+
+  @@index([userId])
+  @@index([membershipId])
+}
+
+model Payment {
+  id                    String    @id @default(uuid())
+  orderId               String    @unique
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId                String
+  plan                  Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  amountPaise           Int
+  currency              String    @default("INR")
+  planNameSnapshot      String
+  pricePaiseSnapshot    Int
+  durationDaysSnapshot  Int
+  status                String    @default("CREATED")
+  provider              String    @default("UPI_MANUAL")
+  providerTransactionId String?   @unique
+  utr                    String?
+  upiIdUsed              String?   @default("BHARATPE2U0J0T1J8G45363@unitype")
+  rejectionReason       String?
+  verifiedByAdminId     String?
+  isMembershipApplied   Boolean   @default(false)
+  membershipAppliedAt   DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  verifiedAt             DateTime?
+
+  membershipGrant MembershipGrant?
+  webhookEvents   PaymentWebhookEvent[]
+
+  @@index([userId])
+  @@index([orderId])
+  @@index([status])
+  @@index([utr])
+}
+
+model PaymentWebhookEvent {
+  id               String   @id @default(uuid())
+  provider         String   @default("PHONEPE")
+  orderId          String?
+  paymentId        String?
+  payment          Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  eventType        String
+  processingResult String
+  payloadSummary   String?
+  receivedAt       DateTime @default(now())
+
+  @@index([orderId])
+}
+
+model AppConfig {
+  id                  String   @id @default("singleton_config")
+  telegramHandle      String   @default("@RideBossSupport")
+  instagramHandle     String?
+  supportEmail        String   @default("support@rideboss.app")
+  supportMessage      String?
+  merchantDisplayRef  String   @default("BHARATPE2U0J0T1J8G45363@unitype")
+  upiId               String   @default("BHARATPE2U0J0T1J8G45363@unitype")
+  paymentMode         String   @default("UPI_MANUAL")
+  paymentDisplayName  String   @default("Ride Boss Membership")
+  paymentInstructions String   @default("Pay using any UPI app (GPay, PhonePe, Paytm, BHIM) to BHARATPE2U0J0T1J8G45363@unitype and enter your UTR / Transaction ID for admin activation.")
+  upiEnabled          Boolean  @default(true)
+  engineEnabled       Boolean  @default(true)
+  maintenanceMode     Boolean  @default(false)
+  maintenanceMessage  String   @default("Ride Boss is temporarily under maintenance. Please try again later.")
+  minAppVersion       Int      @default(1)
+  forceUpdate         Boolean  @default(false)
+  updateMessage       String?  @default("A new version of Ride Boss is required to continue.")
+  updatedAt           DateTime @updatedAt
+}
+
+model FeatureFlag {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  isEnabled   Boolean  @default(true)
+  description String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Announcement {
+  id         String   @id @default(uuid())
+  title      String
+  message    String
+  startDate  DateTime
+  endDate    DateTime
+  isEnabled  Boolean  @default(true)
+  actionText String?
+  actionUrl  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([isEnabled, startDate, endDate])
+}
+
+model Admin {
+  id                 String   @id @default(uuid())
+  email              String   @unique
+  passwordHash       String
+  name               String   @default("Super Admin")
+  role               String   @default("SUPER_ADMIN")
+  mustChangePassword Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  auditLogs AdminAuditLog[]
+}
+
+model AdminAuditLog {
+  id            String   @id @default(uuid())
+  adminId       String
+  admin         Admin    @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  action        String
+  targetType    String
+  targetId      String
+  previousValue String?
+  newValue      String?
+  reason        String?
+  ipHash        String?
+  timestamp     DateTime @default(now())
+
+  @@index([adminId])
+  @@index([targetType, targetId])
+  @@index([timestamp])
+}
+
+model AppVersion {
+  id           String   @id @default(uuid())
+  versionCode  Int      @unique
+  versionName  String
+  isSupported  Boolean  @default(true)
+  isCurrent    Boolean  @default(false)
+  releaseNotes String?
+  releaseDate  DateTime @default(now())
+}

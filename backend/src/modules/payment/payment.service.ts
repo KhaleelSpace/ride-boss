@@ -112,13 +112,17 @@ export class PaymentService {
 
         const orderId = CryptoUtils.generateOrderId();
         const appConfig = await tx.appConfig.findUnique({ where: { id: 'singleton_config' } });
-        const upiId =
-          (appConfig as any)?.upiId ||
-          appConfig?.merchantDisplayRef ||
-          config.PAYMENT_UPI_ID ||
-          'BHARATPE2U0J0T1J8G45363@unitype';
+        const externalPaymentHandoffEnabled = config.PAYMENT_EXTERNAL_HANDOFF_ENABLED;
+        const upiId = externalPaymentHandoffEnabled
+          ? (
+              (appConfig as any)?.upiId ||
+              appConfig?.merchantDisplayRef ||
+              config.PAYMENT_UPI_ID ||
+              'BHARATPE2U0J0T1J8G45363@unitype'
+            )
+          : '';
         const configuredMode = (appConfig as any)?.paymentMode || config.PAYMENT_MODE || 'UPI_MANUAL';
-        const usePhonePeGateway = configuredMode === 'PHONEPE' && phonePeProvider.isConfigured();
+        const usePhonePeGateway = externalPaymentHandoffEnabled && configuredMode === 'PHONEPE' && phonePeProvider.isConfigured();
         const initialProvider = usePhonePeGateway ? 'PHONEPE' : 'UPI_MANUAL';
 
         let payment = await tx.payment.create({
@@ -133,7 +137,7 @@ export class PaymentService {
             durationDaysSnapshot: plan.durationDays,
             status: PaymentStatus.PENDING,
             provider: initialProvider,
-            upiIdUsed: upiId,
+            upiIdUsed: externalPaymentHandoffEnabled ? upiId : null,
             isMembershipApplied: false,
             createIdempotencyKey: idempotencyKey,
             createIntentFingerprint: intentFingerprint,
@@ -141,7 +145,9 @@ export class PaymentService {
         });
 
         const amountRupees = plan.pricePaise / 100;
-        const upiQrString = `upi://pay?pa=${upiId}&pn=${encodeURIComponent('Ride Boss Membership')}&am=${amountRupees}&cu=INR&tn=${encodeURIComponent('RideBoss-' + orderId)}`;
+        const upiQrString = externalPaymentHandoffEnabled
+          ? `upi://pay?pa=${upiId}&pn=${encodeURIComponent('Ride Boss Membership')}&am=${amountRupees}&cu=INR&tn=${encodeURIComponent('RideBoss-' + orderId)}`
+          : null;
         let response: any = null;
 
         if (usePhonePeGateway) {
@@ -190,13 +196,16 @@ export class PaymentService {
             planName: payment.planNameSnapshot,
             durationDays: payment.durationDaysSnapshot,
             provider: 'UPI_MANUAL',
-            merchantDisplayRef: upiId,
-            upiId,
+            merchantDisplayRef: externalPaymentHandoffEnabled ? upiId : 'STAGING_PAYMENT_DISABLED',
+            upiId: externalPaymentHandoffEnabled ? upiId : '',
             upiQrString,
             phonePeConfigured: false,
-            instructions:
-              (appConfig as any)?.paymentInstructions ||
-              `Pay ₹${amountRupees} to ${upiId} using any UPI app and submit the reference for independent admin verification.`,
+            instructions: externalPaymentHandoffEnabled
+              ? (
+                  (appConfig as any)?.paymentInstructions ||
+                  `Pay ₹${amountRupees} to ${upiId} using any UPI app and submit the reference for independent admin verification.`
+                )
+              : 'External payment handoff is disabled in this environment. Use isolated synthetic payment records for admin-flow testing.',
           };
         }
 

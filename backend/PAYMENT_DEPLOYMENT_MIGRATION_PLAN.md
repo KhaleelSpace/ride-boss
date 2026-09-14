@@ -59,3 +59,17 @@ No production role provisioning is performed by CI or by this plan.
 ## Production go/no-go checks before any future deployment
 
 Before a production change is authorized, confirm all of the following on the final commit: migration SQL reviewed on a production-like copy; verified-payment backfill dry run clean; owner provisioning dry run resolves exactly one verified Khaleel user with no link conflict; security tests pass; existing payment approval concurrency tests pass; create-order idempotency tests pass; Android unit/build validation passes; browser Owner/Admin review flow is exercised against staging; and the Samsung checkout verifies retry/new-QR behavior against staging.
+
+## PR #5 staging-preparation migration candidates
+
+The branch now carries **review candidates**, not a production-approved migration history:
+
+- `prisma/baseline/deployed-15ca93d.schema.prisma` — repository-derived snapshot of the Prisma schema at deployed source revision `15ca93d75d1951d4b0ca2197bd78e3782666d092`.
+- `prisma/migrations/20260915000100_baseline_deployed_15ca93d/migration.sql` — baseline DDL candidate for disposable rehearsal and eventual `migrate resolve --applied` only after complete schema-only comparison.
+- `prisma/migrations/20260915000200_pr5_payment_admin/migration.sql` — additive PR #5 columns, unique indexes and Owner/Admin user foreign key.
+- `prisma/rehearsal/legacy-synthetic.sql` — synthetic legacy fixture for the disposable PostgreSQL 16 rehearsal.
+- `prisma/rehearsal/staging-schema-metadata-readonly.sql` — consolidated read-only metadata export request for Neon `pr5-staging`.
+
+CI rehearses the baseline and additive migration with the lockfile-resolved Prisma 5.22.0 on disposable PostgreSQL 16 and verifies the resulting schema against the Prisma datamodel. This demonstrates migration mechanics and constraints for synthetic legacy data. It does **not** prove that historical production payment references are collision-free and it does not establish that the Neon staging-copy schema exactly matches the repository-derived baseline.
+
+Before any Neon staging migration, the complete read-only `pr5-staging` schema metadata must be compared with the baseline candidate. A partial list of known columns/indexes is not enough to mark a baseline as applied.

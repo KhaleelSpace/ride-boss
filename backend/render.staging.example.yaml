@@ -1,0 +1,36 @@
+# Review-only template. Do not deploy automatically.
+services:
+  - type: web
+    name: ride-boss-backend-staging
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    healthCheckPath: /api/v1/health
+    buildCommand: npm ci && npx prisma generate && npm run build
+    startCommand: npx prisma migrate deploy && npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: STAGING_MODE
+        value: "true"
+      - key: STAGING_DATABASE_ENDPOINT_ID
+        value: ep-little-butterfly-azhrve4a
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: ADMIN_SESSION_SECRET
+        sync: false
+      - key: GOOGLE_WEB_CLIENT_ID
+        sync: false
+      - key: GOOGLE_ANDROID_CLIENT_ID
+        sync: false
+      - key: PAYMENT_MODE
+        value: UPI_MANUAL
+      - key: PAYMENT_EXTERNAL_HANDOFF_ENABLED
+        value: "false"
+      - key: OWNER_ADMIN_EMAIL
+        value: khaleelspace@gmail.com
