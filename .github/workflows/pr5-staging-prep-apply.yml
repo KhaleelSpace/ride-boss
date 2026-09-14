@@ -19,16 +19,21 @@ jobs:
           ref: membership-payment-flow
           fetch-depth: 0
 
-      - name: Apply reviewed staging preparation patch
+      - name: Apply reviewed non-workflow staging preparation changes
         run: |
           set -euo pipefail
           cat .github/pr5-staging-prep-patch.* > /tmp/pr5-staging-prep.patch
           git apply --check /tmp/pr5-staging-prep.patch
           git apply /tmp/pr5-staging-prep.patch
+
+          # The workflow token cannot create/update workflow files. Keep the
+          # validated target workflow out of this temporary bot commit; the
+          # connector will update it separately before the final clean commit.
+          git restore .github/workflows/membership-payment-validation.yml
+
           rm .github/pr5-staging-prep-patch.*
-          rm .github/workflows/pr5-staging-prep-apply.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Prepare PR5 isolated staging validation"
+          git commit -m "Prepare PR5 staging files before workflow update"
           git push origin HEAD:membership-payment-flow
