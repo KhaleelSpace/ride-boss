@@ -112,6 +112,20 @@ test('real PostgreSQL payment approval concurrency matrix', async (t) => {
       const payment = await prisma.payment.findUniqueOrThrow({ where: { orderId: 'ORDER-SAME' } });
       assert.equal(payment.isMembershipApplied, true);
       assert.equal(payment.status, 'SUCCESS');
+
+      const [androidView, webView] = await Promise.all([
+        app.inject({ method: 'GET', url: '/api/v1/admin/payments?status=SUCCESS&limit=50', headers: bearer(ownerAndroidToken) }),
+        app.inject({ method: 'GET', url: '/api/v1/admin/payments?status=SUCCESS&limit=50', headers: bearer(coAdminWebToken) }),
+      ]);
+      assert.equal(androidView.statusCode, 200);
+      assert.equal(webView.statusCode, 200);
+      for (const view of [androidView, webView]) {
+        const authoritative = view.json().data.payments.find((entry: any) => entry.orderId === 'ORDER-SAME');
+        assert.ok(authoritative, 'both interfaces must receive the authoritative approved order');
+        assert.equal(authoritative.status, 'SUCCESS');
+        assert.equal(authoritative.isMembershipApplied, true);
+        assert.ok(authoritative.verifiedBy, 'authoritative result must expose the recorded admin decision');
+      }
     });
 
     await t.test('same received transaction cannot be applied to different orders/accounts despite labels or formatting', async () => {
@@ -132,6 +146,10 @@ test('real PostgreSQL payment approval concurrency matrix', async (t) => {
       assert.deepEqual(statuses, [200, 409]);
       assert.equal(await prisma.membershipGrant.count(), 1);
       assert.equal(await prisma.payment.count({ where: { isMembershipApplied: true } }), 1);
+      const losingOrder = await prisma.payment.findFirstOrThrow({ where: { isMembershipApplied: false } });
+      assert.equal(losingOrder.status, 'PENDING');
+      assert.equal(losingOrder.verifiedPaymentIdentity, null);
+      assert.equal(losingOrder.providerTransactionId, null);
     });
 
     await t.test('timeout-style retry after committed approval is idempotent', async () => {
