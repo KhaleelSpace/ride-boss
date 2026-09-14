@@ -143,6 +143,15 @@ jobs:
         working-directory: backend
         run: npx prisma db push --skip-generate
 
+      - name: Owner-only payment admin provisioning tests
+        working-directory: backend
+        run: |
+          set -o pipefail
+          mkdir -p ../validation
+          npx tsx --test src/tests/payment-admin-provisioning-db.test.ts | tee ../validation/payment-admin-provisioning.tap
+          COUNT=$(grep -E '^# tests ' ../validation/payment-admin-provisioning.tap | tail -1 | awk '{print $3}')
+          echo "Owner-only admin provisioning tests: ${COUNT:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Payment real-database concurrency tests
         working-directory: backend
         run: |
@@ -151,6 +160,15 @@ jobs:
           npx tsx --test src/tests/payment-concurrency-db.test.ts | tee ../validation/payment-concurrency.tap
           COUNT=$(grep -E '^# tests ' ../validation/payment-concurrency.tap | tail -1 | awk '{print $3}')
           echo "Payment PostgreSQL concurrency tests: ${COUNT:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create-order real-database idempotency tests
+        working-directory: backend
+        run: |
+          set -o pipefail
+          mkdir -p ../validation
+          npx tsx --test src/tests/payment-create-order-idempotency-db.test.ts | tee ../validation/payment-create-idempotency.tap
+          COUNT=$(grep -E '^# tests ' ../validation/payment-create-idempotency.tap | tail -1 | awk '{print $3}')
+          echo "Payment create-order idempotency tests: ${COUNT:-unknown}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare Gemini review package
         env:
@@ -187,8 +205,11 @@ jobs:
             "backend/prisma/schema.prisma"
             "backend/prisma/prepare-payment-admin-roles.ts"
             "backend/prisma/backfill-verified-payment-identities.ts"
+            "backend/PAYMENT_DEPLOYMENT_MIGRATION_PLAN.md"
             "backend/package.json"
             "backend/render.yaml"
+            "backend/docker-entrypoint.sh"
+            "backend/cloudbuild.yaml"
             "backend/public/payment-review.html"
             "backend/public/index.html"
             "app/src/main/java/com/example/network/RideBossApi.kt"
@@ -209,7 +230,9 @@ jobs:
             "app/src/test/java/com/example/PaymentCheckoutConcurrencyTest.kt"
             "app/src/test/java/com/example/PaymentPlanAuthorityTest.kt"
             "backend/src/tests/payment-verification.test.ts"
+            "backend/src/tests/payment-admin-provisioning-db.test.ts"
             "backend/src/tests/payment-concurrency-db.test.ts"
+            "backend/src/tests/payment-create-order-idempotency-db.test.ts"
             ".github/workflows/membership-payment-validation.yml"
           )
 
@@ -229,11 +252,15 @@ jobs:
           cp validation/android-tests.txt "$VALIDATION_ROOT/android-tests.txt"
           cp validation/backend-build.txt "$VALIDATION_ROOT/backend-build.txt"
           cp validation/payment-security.tap "$VALIDATION_ROOT/payment-security.tap"
+          cp validation/payment-admin-provisioning.tap "$VALIDATION_ROOT/payment-admin-provisioning.tap"
           cp validation/payment-concurrency.tap "$VALIDATION_ROOT/payment-concurrency.tap"
+          cp validation/payment-create-idempotency.tap "$VALIDATION_ROOT/payment-create-idempotency.tap"
 
           ANDROID_COUNT=$(sed -n 's/Android tests: \([0-9]*\).*/\1/p' validation/android-tests.txt | head -1)
           SECURITY_COUNT=$(grep -E '^# tests ' validation/payment-security.tap | tail -1 | awk '{print $3}')
+          PROVISIONING_COUNT=$(grep -E '^# tests ' validation/payment-admin-provisioning.tap | tail -1 | awk '{print $3}')
           CONCURRENCY_COUNT=$(grep -E '^# tests ' validation/payment-concurrency.tap | tail -1 | awk '{print $3}')
+          IDEMPOTENCY_COUNT=$(grep -E '^# tests ' validation/payment-create-idempotency.tap | tail -1 | awk '{print $3}')
 
           cat > "$PACKAGE_ROOT/MANIFEST.md" <<EOF
           # Ride Boss PR #5 Gemini Review Package
@@ -247,12 +274,15 @@ jobs:
           - Validation status at package creation: SUCCESS — all required validation commands preceding this packaging step completed successfully.
           - Android unit tests: ${ANDROID_COUNT:-unknown} total
           - Backend payment-security tests: ${SECURITY_COUNT:-unknown} total
-          - Real PostgreSQL concurrency tests: ${CONCURRENCY_COUNT:-unknown} total
+          - Owner-only admin provisioning tests: ${PROVISIONING_COUNT:-unknown} total
+          - Existing real PostgreSQL payment concurrency tests: ${CONCURRENCY_COUNT:-unknown} total
+          - Real PostgreSQL create-order idempotency tests: ${IDEMPOTENCY_COUNT:-unknown} total
           - APK is intentionally excluded from this review ZIP; the CI run uploads it separately.
           - Production deployment/account provisioning/payment actions: NOT PERFORMED.
           - PhonePe live gateway configuration: NOT VERIFIED; manual verification remains the selected mode.
-          - Server create-order idempotency: OUTSTANDING PRE-MERGE REVIEW ITEM. Client single-flight exists, but the backend create-order route still has no request idempotency key.
-          - Production Owner/Admin and Co-Admin assignments: PREPARED ONLY, NOT APPLIED.
+          - Server create-order idempotency: IMPLEMENTED with a user-scoped database unique key, request-intent fingerprint and stored committed response; Android keeps the same key for retries and rotates it for an intentional new QR checkout.
+          - Production Owner/Admin assignment: PREPARED ONLY for khaleelspace@gmail.com. Co-Admin activation is cancelled; CO_ADMIN_EMAIL is ignored and any existing webkaleem@gmail.com role is a separate setup-verification issue that this rollout does not change.
+          - Production migration/backfill: REQUIRED BEFORE DEPLOYMENT. CI db push is disposable-schema validation only; see backend/PAYMENT_DEPLOYMENT_MIGRATION_PLAN.md.
           EOF
 
           cat > "$PACKAGE_ROOT/SENSITIVE-DATA-INSPECTION.md" <<'EOF'
