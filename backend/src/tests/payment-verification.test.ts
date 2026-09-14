@@ -221,10 +221,17 @@ describe('Ride Boss payment verification safeguards', () => {
         { adminId: 'ADMIN_2', orderId: 'ORDER_B', ...attestation({ verifiedReference: 'Ref #1234-5678' }) },
         fake.deps
       ),
-      (error: any) => error?.code === 'IDEMPOTENCY_CONFLICT' && /already been used|concurrent payment decision/i.test(error?.message || '')
+      (error: any) => {
+        assert.equal(error?.code, 'IDEMPOTENCY_CONFLICT');
+        assert.match(error?.message || '', /already been used|concurrent payment decision/i);
+        return true;
+      }
     );
-    assert.equal(fake.grants.length, 1);
+    assert.equal(fake.grants.length, 1, 'duplicate verified payment must not create a second membership grant');
     assert.equal(fake.payments.get('ORDER_B').isMembershipApplied, false);
+    assert.equal(fake.payments.get('ORDER_B').status, 'PENDING', 'rejected duplicate attempt must not mutate order status');
+    assert.equal(fake.payments.get('ORDER_B').verifiedPaymentIdentity, null, 'rejected duplicate attempt must not claim verified identity');
+    assert.equal(fake.payments.get('ORDER_B').providerTransactionId, null, 'rejected duplicate attempt must not store receiving reference');
   });
 
   it('database schema contains canonical identity and exactly-once grant constraints', () => {
