@@ -64,7 +64,7 @@ model Session {
   refreshTokenHash     String
   refreshTokenFamilyId String
   expiresAt            DateTime
-  revokedAt            DateTime?
+  revokedAt             DateTime?
   createdAt             DateTime  @default(now())
   lastUsedAt            DateTime  @default(now())
   userAgent             String?
@@ -151,6 +151,9 @@ model Payment {
   verifiedByAdminId       String?
   isMembershipApplied     Boolean   @default(false)
   membershipAppliedAt     DateTime?
+  createIdempotencyKey    String?
+  createIntentFingerprint String?
+  createResponseJson      String?
   createdAt               DateTime  @default(now())
   updatedAt               DateTime  @updatedAt
   verifiedAt              DateTime?
@@ -158,6 +161,7 @@ model Payment {
   membershipGrant MembershipGrant?
   webhookEvents   PaymentWebhookEvent[]
 
+  @@unique([userId, createIdempotencyKey])
   @@index([userId])
   @@index([orderId])
   @@index([status])
@@ -195,7 +199,7 @@ model AppConfig {
   maintenanceMessage String   @default("Ride Boss is temporarily under maintenance. Please try again later.")
   minAppVersion       Int      @default(1)
   forceUpdate         Boolean  @default(false)
-  updateMessage       String?  @default("A new version of Ride Boss is required to continue.")
+  updateMessage      String?  @default("A new version of Ride Boss is required to continue.")
   updatedAt           DateTime @updatedAt
 }
 

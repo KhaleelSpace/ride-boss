@@ -20,113 +20,204 @@ export interface CreateOrderInput {
   userId: string;
   deviceId: string;
   planId: string;
+  idempotencyKey: string;
   userPhone?: string;
   redirectUrl?: string;
+}
+
+const CREATE_ORDER_KEY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
+
+function normalizeCreateOrderKey(value: string): string {
+  const normalized = String(value || '').trim();
+  if (!CREATE_ORDER_KEY_PATTERN.test(normalized)) {
+    throw {
+      code: ErrorCodes.VALIDATION_ERROR,
+      message: 'A valid checkout idempotency key is required',
+    };
+  }
+  return normalized;
+}
+
+function createIntentFingerprint(input: CreateOrderInput, normalizedPlanId: string): string {
+  return CryptoUtils.hashToken(JSON.stringify({
+    planId: normalizedPlanId,
+    deviceId: String(input.deviceId || '').trim(),
+    userPhone: String(input.userPhone || '').trim(),
+    redirectUrl: String(input.redirectUrl || '').trim(),
+  }));
+}
+
+function restoreCreateOrderResponse(payment: any, intentFingerprint: string) {
+  if (payment.createIntentFingerprint !== intentFingerprint) {
+    throw {
+      code: ErrorCodes.IDEMPOTENCY_CONFLICT,
+      message: 'This checkout idempotency key was already used for different request details.',
+    };
+  }
+  if (!payment.createResponseJson) {
+    throw {
+      code: ErrorCodes.INTERNAL_ERROR,
+      message: 'The existing checkout order is incomplete. Please retry shortly.',
+    };
+  }
+
+  try {
+    const response = JSON.parse(payment.createResponseJson);
+    if (!response || response.orderId !== payment.orderId) throw new Error('order mismatch');
+    return response;
+  } catch {
+    throw {
+      code: ErrorCodes.INTERNAL_ERROR,
+      message: 'The existing checkout response could not be restored safely.',
+    };
+  }
 }
 
 export class PaymentService {
   /**
    * Creates a new Payment Order. Price and membership duration always come
-   * from the server-side Plan row, never from Android input.
+   * from the server-side Plan row, never from Android input. A user-scoped DB
+   * uniqueness constraint makes the request idempotency key safe across
+   * retries, concurrency and multiple backend instances.
    */
   static async createOrder(input: CreateOrderInput) {
-    const { userId, planId, userPhone, redirectUrl } = input;
+    const userId = input.userId;
+    const planId = String(input.planId || '').trim();
+    const userPhone = input.userPhone?.trim();
+    const redirectUrl = input.redirectUrl?.trim();
+    const idempotencyKey = normalizeCreateOrderKey(input.idempotencyKey);
+    const intentFingerprint = createIntentFingerprint(input, planId);
 
-    const plan = await prisma.plan.findUnique({
-      where: { id: planId },
+    const existing = await prisma.payment.findFirst({
+      where: { userId, createIdempotencyKey: idempotencyKey },
     });
+    if (existing) return restoreCreateOrderResponse(existing, intentFingerprint);
 
-    if (!plan || !plan.isEnabled || plan.isArchived) {
-      throw {
-        code: ErrorCodes.INVALID_PLAN,
-        message: 'Selected membership plan is invalid or no longer active',
-      };
-    }
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const transactionExisting = await tx.payment.findFirst({
+          where: { userId, createIdempotencyKey: idempotencyKey },
+        });
+        if (transactionExisting) {
+          return restoreCreateOrderResponse(transactionExisting, intentFingerprint);
+        }
 
-    const orderId = CryptoUtils.generateOrderId();
-    const appConfig = await prisma.appConfig.findUnique({ where: { id: 'singleton_config' } });
-    const upiId =
-      (appConfig as any)?.upiId ||
-      appConfig?.merchantDisplayRef ||
-      config.PAYMENT_UPI_ID ||
-      'BHARATPE2U0J0T1J8G45363@unitype';
-    const configuredMode = (appConfig as any)?.paymentMode || config.PAYMENT_MODE || 'UPI_MANUAL';
-    const usePhonePeGateway = configuredMode === 'PHONEPE' && phonePeProvider.isConfigured();
-    const initialProvider = usePhonePeGateway ? 'PHONEPE' : 'UPI_MANUAL';
+        const plan = await tx.plan.findUnique({ where: { id: planId } });
+        if (!plan || !plan.isEnabled || plan.isArchived) {
+          throw {
+            code: ErrorCodes.INVALID_PLAN,
+            message: 'Selected membership plan is invalid or no longer active',
+          };
+        }
 
-    let payment = await prisma.payment.create({
-      data: {
-        orderId,
-        userId,
-        planId: plan.id,
-        amountPaise: plan.pricePaise,
-        currency: 'INR',
-        planNameSnapshot: plan.name,
-        pricePaiseSnapshot: plan.pricePaise,
-        durationDaysSnapshot: plan.durationDays,
-        status: PaymentStatus.PENDING,
-        provider: initialProvider,
-        upiIdUsed: upiId,
-        isMembershipApplied: false,
-      },
-    });
+        const orderId = CryptoUtils.generateOrderId();
+        const appConfig = await tx.appConfig.findUnique({ where: { id: 'singleton_config' } });
+        const upiId =
+          (appConfig as any)?.upiId ||
+          appConfig?.merchantDisplayRef ||
+          config.PAYMENT_UPI_ID ||
+          'BHARATPE2U0J0T1J8G45363@unitype';
+        const configuredMode = (appConfig as any)?.paymentMode || config.PAYMENT_MODE || 'UPI_MANUAL';
+        const usePhonePeGateway = configuredMode === 'PHONEPE' && phonePeProvider.isConfigured();
+        const initialProvider = usePhonePeGateway ? 'PHONEPE' : 'UPI_MANUAL';
 
-    const amountRupees = plan.pricePaise / 100;
-    const upiQrString = `upi://pay?pa=${upiId}&pn=${encodeURIComponent('Ride Boss Membership')}&am=${amountRupees}&cu=INR&tn=${encodeURIComponent('RideBoss-' + orderId)}`;
-
-    if (usePhonePeGateway) {
-      try {
-        const ppeResult = await phonePeProvider.createOrder({
-          orderId,
-          amountPaise: plan.pricePaise,
-          userId,
-          userPhone,
-          callbackUrl: config.PHONEPE_CALLBACK_URL,
-          redirectUrl,
+        let payment = await tx.payment.create({
+          data: {
+            orderId,
+            userId,
+            planId: plan.id,
+            amountPaise: plan.pricePaise,
+            currency: 'INR',
+            planNameSnapshot: plan.name,
+            pricePaiseSnapshot: plan.pricePaise,
+            durationDaysSnapshot: plan.durationDays,
+            status: PaymentStatus.PENDING,
+            provider: initialProvider,
+            upiIdUsed: upiId,
+            isMembershipApplied: false,
+            createIdempotencyKey: idempotencyKey,
+            createIntentFingerprint: intentFingerprint,
+          },
         });
 
-        return {
-          orderId: payment.orderId,
-          amountPaise: payment.amountPaise,
-          amountRupees: payment.amountPaise / 100,
-          currency: payment.currency,
-          planName: payment.planNameSnapshot,
-          durationDays: payment.durationDaysSnapshot,
-          provider: 'PHONEPE',
-          providerOrderId: ppeResult.providerOrderId,
-          redirectUrl: ppeResult.redirectUrl,
-          instrumentResponse: ppeResult.instrumentResponse,
-          merchantDisplayRef: upiId,
-          upiId,
-          upiQrString,
-          phonePeConfigured: true,
-        };
-      } catch {
-        // Gateway initiation failed. Fall back to a manual UPI order, but keep
-        // the DB provider truthful so it can never be auto-verified as PhonePe.
-        payment = await prisma.payment.update({
+        const amountRupees = plan.pricePaise / 100;
+        const upiQrString = `upi://pay?pa=${upiId}&pn=${encodeURIComponent('Ride Boss Membership')}&am=${amountRupees}&cu=INR&tn=${encodeURIComponent('RideBoss-' + orderId)}`;
+        let response: any = null;
+
+        if (usePhonePeGateway) {
+          try {
+            const ppeResult = await phonePeProvider.createOrder({
+              orderId,
+              amountPaise: plan.pricePaise,
+              userId,
+              userPhone,
+              callbackUrl: config.PHONEPE_CALLBACK_URL,
+              redirectUrl,
+            });
+
+            response = {
+              orderId: payment.orderId,
+              amountPaise: payment.amountPaise,
+              amountRupees: payment.amountPaise / 100,
+              currency: payment.currency,
+              planName: payment.planNameSnapshot,
+              durationDays: payment.durationDaysSnapshot,
+              provider: 'PHONEPE',
+              providerOrderId: ppeResult.providerOrderId,
+              redirectUrl: ppeResult.redirectUrl,
+              instrumentResponse: ppeResult.instrumentResponse,
+              merchantDisplayRef: upiId,
+              upiId,
+              upiQrString,
+              phonePeConfigured: true,
+            };
+          } catch {
+            // Gateway initiation failed. Fall back to a manual UPI order, but keep
+            // the DB provider truthful so it can never be auto-verified as PhonePe.
+            payment = await tx.payment.update({
+              where: { id: payment.id },
+              data: { provider: 'UPI_MANUAL' },
+            });
+          }
+        }
+
+        if (!response) {
+          response = {
+            orderId: payment.orderId,
+            amountPaise: payment.amountPaise,
+            amountRupees,
+            currency: payment.currency,
+            planName: payment.planNameSnapshot,
+            durationDays: payment.durationDaysSnapshot,
+            provider: 'UPI_MANUAL',
+            merchantDisplayRef: upiId,
+            upiId,
+            upiQrString,
+            phonePeConfigured: false,
+            instructions:
+              (appConfig as any)?.paymentInstructions ||
+              `Pay ₹${amountRupees} to ${upiId} using any UPI app and submit the reference for independent admin verification.`,
+          };
+        }
+
+        await tx.payment.update({
           where: { id: payment.id },
-          data: { provider: 'UPI_MANUAL' },
+          data: { createResponseJson: JSON.stringify(response) },
         });
+        return response;
+      });
+    } catch (error: any) {
+      // Concurrent requests can both observe no row before one wins the unique
+      // (userId, createIdempotencyKey) insert. The loser returns that committed
+      // winner instead of creating another order.
+      if (error?.code === 'P2002') {
+        const winner = await prisma.payment.findFirst({
+          where: { userId, createIdempotencyKey: idempotencyKey },
+        });
+        if (winner) return restoreCreateOrderResponse(winner, intentFingerprint);
       }
+      throw error;
     }
-
-    return {
-      orderId: payment.orderId,
-      amountPaise: payment.amountPaise,
-      amountRupees,
-      currency: payment.currency,
-      planName: payment.planNameSnapshot,
-      durationDays: payment.durationDaysSnapshot,
-      provider: 'UPI_MANUAL',
-      merchantDisplayRef: upiId,
-      upiId,
-      upiQrString,
-      phonePeConfigured: false,
-      instructions:
-        (appConfig as any)?.paymentInstructions ||
-        `Pay ₹${amountRupees} to ${upiId} using any UPI app and submit the reference for independent admin verification.`,
-    };
   }
 
   /**

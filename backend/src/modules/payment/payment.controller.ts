@@ -7,12 +7,12 @@ export class PaymentController {
     const session = (req as any).userSession;
     const body = req.body as any;
 
-    if (!body || !body.planId) {
+    if (!body || !body.planId || !body.idempotencyKey) {
       return reply.status(400).send({
         success: false,
         error: {
           code: ErrorCodes.VALIDATION_ERROR,
-          message: 'planId is required',
+          message: 'planId and idempotencyKey are required',
         },
       });
     }
@@ -22,6 +22,7 @@ export class PaymentController {
         userId: session.sub,
         deviceId: session.deviceId,
         planId: body.planId,
+        idempotencyKey: body.idempotencyKey,
         userPhone: body.userPhone,
         redirectUrl: body.redirectUrl,
       });
@@ -31,7 +32,12 @@ export class PaymentController {
         data: order,
       });
     } catch (err: any) {
-      return reply.status(err.code === ErrorCodes.INVALID_PLAN ? 400 : 500).send({
+      const statusCode = err.code === ErrorCodes.IDEMPOTENCY_CONFLICT
+        ? 409
+        : err.code === ErrorCodes.INVALID_PLAN || err.code === ErrorCodes.VALIDATION_ERROR
+          ? 400
+          : 500;
+      return reply.status(statusCode).send({
         success: false,
         error: {
           code: err.code || ErrorCodes.INTERNAL_ERROR,

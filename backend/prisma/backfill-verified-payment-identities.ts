@@ -17,7 +17,24 @@ async function main() {
     },
   });
 
+  // Include already-populated identities so a partial/previous backfill cannot
+  // hide a historical collision from this dry run.
+  const existingIdentities = await prisma.payment.findMany({
+    where: { verifiedPaymentIdentity: { not: null } },
+    select: { id: true, verifiedPaymentIdentity: true },
+  });
+
   const identities = new Map<string, string>();
+  for (const payment of existingIdentities) {
+    const identity = payment.verifiedPaymentIdentity;
+    if (!identity) continue;
+    const existingId = identities.get(identity);
+    if (existingId && existingId !== payment.id) {
+      throw new Error('Historical verified-payment identity collision detected. Resolve it manually before enabling approvals.');
+    }
+    identities.set(identity, payment.id);
+  }
+
   const updates: Array<{ id: string; identity: string }> = [];
   for (const payment of payments) {
     const sourceReference = payment.providerTransactionId || payment.utr || '';
