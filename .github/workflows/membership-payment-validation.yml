@@ -35,6 +35,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -72,6 +75,7 @@ jobs:
 
       - name: Report Android test count
         run: |
+          mkdir -p validation
           python3 - <<'PY'
           import glob
           import os
@@ -83,7 +87,10 @@ jobs:
               failures += int(root.attrib.get('failures', 0))
               errors += int(root.attrib.get('errors', 0))
               skipped += int(root.attrib.get('skipped', 0))
-          print(f'Android tests: {tests}, failures: {failures}, errors: {errors}, skipped: {skipped}')
+          line = f'Android tests: {tests}, failures: {failures}, errors: {errors}, skipped: {skipped}'
+          print(line)
+          with open('validation/android-tests.txt', 'w') as output:
+              output.write(line + '\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
               summary.write(f'Android unit tests: **{tests}** total, **{failures}** failures, **{errors}** errors, **{skipped}** skipped.\n')
           if failures or errors:
@@ -118,13 +125,18 @@ jobs:
 
       - name: Backend TypeScript build
         working-directory: backend
-        run: npm run build
+        run: |
+          set -o pipefail
+          mkdir -p ../validation
+          npm run build 2>&1 | tee ../validation/backend-build.txt
 
       - name: Payment verification security tests
         working-directory: backend
         run: |
-          npx tsx --test src/tests/payment-verification.test.ts | tee /tmp/payment-security.tap
-          COUNT=$(grep -E '^# tests ' /tmp/payment-security.tap | tail -1 | awk '{print $3}')
+          set -o pipefail
+          mkdir -p ../validation
+          npx tsx --test src/tests/payment-verification.test.ts | tee ../validation/payment-security.tap
+          COUNT=$(grep -E '^# tests ' ../validation/payment-security.tap | tail -1 | awk '{print $3}')
           echo "Payment security tests: ${COUNT:-unknown}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare isolated PostgreSQL schema
@@ -134,6 +146,143 @@ jobs:
       - name: Payment real-database concurrency tests
         working-directory: backend
         run: |
-          npx tsx --test src/tests/payment-concurrency-db.test.ts | tee /tmp/payment-concurrency.tap
-          COUNT=$(grep -E '^# tests ' /tmp/payment-concurrency.tap | tail -1 | awk '{print $3}')
+          set -o pipefail
+          mkdir -p ../validation
+          npx tsx --test src/tests/payment-concurrency-db.test.ts | tee ../validation/payment-concurrency.tap
+          COUNT=$(grep -E '^# tests ' ../validation/payment-concurrency.tap | tail -1 | awk '{print $3}')
           echo "Payment PostgreSQL concurrency tests: ${COUNT:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prepare Gemini review package
+        env:
+          REVIEW_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          REVIEW_BRANCH: ${{ github.head_ref || github.ref_name }}
+          REVIEW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          MERGE_BASE=$(git merge-base "$REVIEW_HEAD" refs/remotes/origin/main)
+          PACKAGE_ROOT="review-package"
+          SOURCE_ROOT="$PACKAGE_ROOT/source"
+          VALIDATION_ROOT="$PACKAGE_ROOT/validation"
+          rm -rf "$PACKAGE_ROOT"
+          mkdir -p "$SOURCE_ROOT" "$VALIDATION_ROOT"
+
+          FILES=(
+            "backend/src/modules/payment/payment.service.ts"
+            "backend/src/modules/payment/payment.controller.ts"
+            "backend/src/modules/payment/payment-verification.policy.ts"
+            "backend/src/modules/payment/manual-payment-verification.service.ts"
+            "backend/src/modules/payment/manual-payment-verification.controller.ts"
+            "backend/src/modules/payment/phonepe.provider.ts"
+            "backend/src/middleware/payment-admin.middleware.ts"
+            "backend/src/middleware/payment-recovery.middleware.ts"
+            "backend/src/modules/admin/payment-admin-auth.controller.ts"
+            "backend/src/modules/admin/admin.controller.ts"
+            "backend/src/modules/admin/admin.service.ts"
+            "backend/src/modules/auth/auth.service.ts"
+            "backend/src/modules/auth/auth.controller.ts"
+            "backend/src/routes.ts"
+            "backend/src/config/env.ts"
+            "backend/src/types/index.ts"
+            "backend/prisma/schema.prisma"
+            "backend/prisma/prepare-payment-admin-roles.ts"
+            "backend/prisma/backfill-verified-payment-identities.ts"
+            "backend/package.json"
+            "backend/render.yaml"
+            "backend/public/payment-review.html"
+            "backend/public/index.html"
+            "app/src/main/java/com/example/network/RideBossApi.kt"
+            "app/src/main/java/com/example/network/model/NetworkModels.kt"
+            "app/src/main/java/com/example/network/model/AdminPaymentModels.kt"
+            "app/src/main/java/com/example/repository/PlanRepository.kt"
+            "app/src/main/java/com/example/repository/PaymentRepository.kt"
+            "app/src/main/java/com/example/repository/AdminPaymentRepository.kt"
+            "app/src/main/java/com/example/viewmodel/RideBossViewModel.kt"
+            "app/src/main/java/com/example/payment/PaymentOrderRequestGate.kt"
+            "app/src/main/java/com/example/ui/screens/payment/PaymentScreens.kt"
+            "app/src/main/java/com/example/ui/screens/payment/AdminPaymentReviewScreen.kt"
+            "app/src/main/java/com/example/ui/navigation/RideBossNavGraph.kt"
+            "app/src/main/java/com/example/ui/navigation/Screen.kt"
+            "app/src/main/java/com/example/ui/screens/more/MoreScreen.kt"
+            "app/src/main/java/com/example/ui/screens/main/MainScreen.kt"
+            "app/src/test/java/com/example/PaymentCheckoutStateTest.kt"
+            "app/src/test/java/com/example/PaymentCheckoutConcurrencyTest.kt"
+            "app/src/test/java/com/example/PaymentPlanAuthorityTest.kt"
+            "backend/src/tests/payment-verification.test.ts"
+            "backend/src/tests/payment-concurrency-db.test.ts"
+            ".github/workflows/membership-payment-validation.yml"
+          )
+
+          : > "$PACKAGE_ROOT/included-files.txt"
+          : > "$PACKAGE_ROOT/missing-files.txt"
+          for file in "${FILES[@]}"; do
+            if git cat-file -e "$REVIEW_HEAD:$file" 2>/dev/null; then
+              mkdir -p "$SOURCE_ROOT/$(dirname "$file")"
+              git show "$REVIEW_HEAD:$file" > "$SOURCE_ROOT/$file"
+              echo "$file" >> "$PACKAGE_ROOT/included-files.txt"
+            else
+              echo "$file" >> "$PACKAGE_ROOT/missing-files.txt"
+            fi
+          done
+
+          git diff --no-ext-diff --no-color "$MERGE_BASE" "$REVIEW_HEAD" > "$PACKAGE_ROOT/pr5-merge-base.diff"
+          cp validation/android-tests.txt "$VALIDATION_ROOT/android-tests.txt"
+          cp validation/backend-build.txt "$VALIDATION_ROOT/backend-build.txt"
+          cp validation/payment-security.tap "$VALIDATION_ROOT/payment-security.tap"
+          cp validation/payment-concurrency.tap "$VALIDATION_ROOT/payment-concurrency.tap"
+
+          ANDROID_COUNT=$(sed -n 's/Android tests: \([0-9]*\).*/\1/p' validation/android-tests.txt | head -1)
+          SECURITY_COUNT=$(grep -E '^# tests ' validation/payment-security.tap | tail -1 | awk '{print $3}')
+          CONCURRENCY_COUNT=$(grep -E '^# tests ' validation/payment-concurrency.tap | tail -1 | awk '{print $3}')
+
+          cat > "$PACKAGE_ROOT/MANIFEST.md" <<EOF
+          # Ride Boss PR #5 Gemini Review Package
+
+          - Repository: KhaleelSpace/ride-boss
+          - PR: #5
+          - Branch: $REVIEW_BRANCH
+          - Head SHA: $REVIEW_HEAD
+          - Comparison merge-base SHA: $MERGE_BASE
+          - CI run: $REVIEW_RUN_URL
+          - Validation status at package creation: SUCCESS — all required validation commands preceding this packaging step completed successfully.
+          - Android unit tests: ${ANDROID_COUNT:-unknown} total
+          - Backend payment-security tests: ${SECURITY_COUNT:-unknown} total
+          - Real PostgreSQL concurrency tests: ${CONCURRENCY_COUNT:-unknown} total
+          - APK is intentionally excluded from this review ZIP; the CI run uploads it separately.
+          - Production deployment/account provisioning/payment actions: NOT PERFORMED.
+          - PhonePe live gateway configuration: NOT VERIFIED; manual verification remains the selected mode.
+          - Server create-order idempotency: OUTSTANDING PRE-MERGE REVIEW ITEM. Client single-flight exists, but the backend create-order route still has no request idempotency key.
+          - Production Owner/Admin and Co-Admin assignments: PREPARED ONLY, NOT APPLIED.
+          EOF
+
+          cat > "$PACKAGE_ROOT/SENSITIVE-DATA-INSPECTION.md" <<'EOF'
+          # Sensitive-data inspection
+
+          This package intentionally excludes .env files, dependency directories, build outputs/APKs, database dumps, production/customer exports and CI environment dumps.
+          It contains repository source code required for review. Test identities and test transaction references are synthetic.
+          The scan below checks for private keys and common access-token/secret literal patterns. Environment-variable names and non-secret source configuration may appear because the package contains complete relevant source files.
+          EOF
+
+          if grep -RIlE --exclude='SENSITIVE-DATA-INSPECTION.md' \
+            '(-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{20,}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|sk-[A-Za-z0-9]{24,})' \
+            "$PACKAGE_ROOT" > /tmp/review-sensitive-hits.txt; then
+            echo "Potential credential material detected; review package creation aborted." >&2
+            cat /tmp/review-sensitive-hits.txt >&2
+            exit 1
+          fi
+          echo "Automated high-risk credential scan: no matches." >> "$PACKAGE_ROOT/SENSITIVE-DATA-INSPECTION.md"
+
+          ZIP_NAME="RideBoss-PR5-review-${REVIEW_HEAD}.zip"
+          zip -q -r "$ZIP_NAME" "$PACKAGE_ROOT"
+          echo "REVIEW_ZIP=$ZIP_NAME" >> "$GITHUB_ENV"
+          echo "REVIEW_MERGE_BASE=$MERGE_BASE" >> "$GITHUB_ENV"
+          echo "Review package merge-base: $MERGE_BASE" >> "$GITHUB_STEP_SUMMARY"
+          echo "Review package: $ZIP_NAME" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Gemini review ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: RideBoss-PR5-Gemini-review-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ env.REVIEW_ZIP }}
+          if-no-files-found: error
+          retention-days: 14
