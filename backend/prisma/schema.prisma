@@ -30,6 +30,7 @@ model User {
   membership       Membership?
   membershipGrants MembershipGrant[]
   payments         Payment[]
+  adminAccess      Admin?         @relation("LinkedAdminUser")
 
   @@index([email])
 }
@@ -64,10 +65,10 @@ model Session {
   refreshTokenFamilyId String
   expiresAt            DateTime
   revokedAt            DateTime?
-  createdAt            DateTime  @default(now())
-  lastUsedAt           DateTime  @default(now())
-  userAgent            String?
-  ipHash               String?
+  createdAt             DateTime  @default(now())
+  lastUsedAt            DateTime  @default(now())
+  userAgent             String?
+  ipHash                String?
 
   @@index([userId])
   @@index([deviceId])
@@ -92,29 +93,29 @@ model Plan {
 }
 
 model Membership {
-  id        String   @id @default(uuid())
-  userId    String   @unique
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  status    String   @default("EXPIRED")
-  startDate DateTime
+  id         String   @id @default(uuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status     String   @default("EXPIRED")
+  startDate  DateTime
   expiryDate DateTime
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   grants MembershipGrant[]
 }
 
 model MembershipGrant {
-  id                   String   @id @default(uuid())
+  id                   String     @id @default(uuid())
   userId               String
-  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                 User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   membershipId         String
   membership           Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
-  paymentId            String?    @unique
-  payment              Payment?   @relation(fields: [paymentId], references: [id], onDelete: SetNull)
-  source               String     @default("PAYMENT")
+  paymentId            String?     @unique
+  payment              Payment?    @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  source               String      @default("PAYMENT")
   planId               String?
-  plan                 Plan?      @relation(fields: [planId], references: [id], onDelete: SetNull)
+  plan                 Plan?       @relation(fields: [planId], references: [id], onDelete: SetNull)
   planNameSnapshot     String
   pricePaiseSnapshot   Int
   durationDaysSnapshot Int
@@ -122,36 +123,37 @@ model MembershipGrant {
   newExpiry            DateTime
   adminId              String?
   reason               String?
-  createdAt            DateTime   @default(now())
+  createdAt            DateTime    @default(now())
 
   @@index([userId])
   @@index([membershipId])
 }
 
 model Payment {
-  id                   String    @id @default(uuid())
-  orderId              String    @unique
-  userId               String
-  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  planId               String
-  plan                 Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
-  amountPaise          Int
-  currency             String    @default("INR")
-  planNameSnapshot     String
-  pricePaiseSnapshot   Int
-  durationDaysSnapshot Int
-  status               String    @default("CREATED")
-  provider             String    @default("UPI_MANUAL")
-  providerTransactionId String?  @unique
-  utr                  String?
-  upiIdUsed            String?   @default("BHARATPE2U0J0T1J8G45363@unitype")
-  rejectionReason      String?
-  verifiedByAdminId    String?
-  isMembershipApplied  Boolean   @default(false)
-  membershipAppliedAt  DateTime?
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
-  verifiedAt           DateTime?
+  id                      String    @id @default(uuid())
+  orderId                 String    @unique
+  userId                  String
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId                  String
+  plan                    Plan      @relation(fields: [planId], references: [id], onDelete: Restrict)
+  amountPaise             Int
+  currency                String    @default("INR")
+  planNameSnapshot        String
+  pricePaiseSnapshot      Int
+  durationDaysSnapshot    Int
+  status                  String    @default("CREATED")
+  provider                String    @default("UPI_MANUAL")
+  providerTransactionId   String?   @unique
+  verifiedPaymentIdentity String?   @unique
+  utr                     String?
+  upiIdUsed               String?   @default("BHARATPE2U0J0T1J8G45363@unitype")
+  rejectionReason         String?
+  verifiedByAdminId       String?
+  isMembershipApplied     Boolean   @default(false)
+  membershipAppliedAt     DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+  verifiedAt              DateTime?
 
   membershipGrant MembershipGrant?
   webhookEvents   PaymentWebhookEvent[]
@@ -190,7 +192,7 @@ model AppConfig {
   upiEnabled          Boolean  @default(true)
   engineEnabled       Boolean  @default(true)
   maintenanceMode     Boolean  @default(false)
-  maintenanceMessage  String   @default("Ride Boss is temporarily under maintenance. Please try again later.")
+  maintenanceMessage String   @default("Ride Boss is temporarily under maintenance. Please try again later.")
   minAppVersion       Int      @default(1)
   forceUpdate         Boolean  @default(false)
   updateMessage       String?  @default("A new version of Ride Boss is required to continue.")
@@ -228,6 +230,8 @@ model Admin {
   name               String   @default("Super Admin")
   role               String   @default("SUPER_ADMIN")
   mustChangePassword Boolean  @default(true)
+  linkedUserId       String?  @unique
+  linkedUser         User?    @relation("LinkedAdminUser", fields: [linkedUserId], references: [id], onDelete: SetNull)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -253,11 +257,11 @@ model AdminAuditLog {
 }
 
 model AppVersion {
-  id          String   @id @default(uuid())
-  versionCode Int      @unique
-  versionName String
-  isSupported Boolean  @default(true)
-  isCurrent   Boolean  @default(false)
+  id           String   @id @default(uuid())
+  versionCode  Int      @unique
+  versionName  String
+  isSupported  Boolean  @default(true)
+  isCurrent    Boolean  @default(false)
   releaseNotes String?
-  releaseDate DateTime @default(now())
+  releaseDate  DateTime @default(now())
 }

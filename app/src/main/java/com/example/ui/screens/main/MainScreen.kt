@@ -30,13 +30,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.MembershipPlan
+import com.example.network.model.PaymentAdminAccessDto
 import com.example.rules.AccessManager
 import com.example.ui.navigation.BottomTab
 import com.example.ui.screens.areas.AreasScreen
@@ -44,7 +44,13 @@ import com.example.ui.screens.filters.RideFiltersScreen
 import com.example.ui.screens.history.RideHistoryScreen
 import com.example.ui.screens.home.HomeScreen
 import com.example.ui.screens.more.MoreScreen
-import com.example.ui.theme.*
+import com.example.ui.theme.CrimsonRed
+import com.example.ui.theme.ForestSubtle
+import com.example.ui.theme.PrimaryForest
+import com.example.ui.theme.Slate100
+import com.example.ui.theme.Slate400
+import com.example.ui.theme.Slate500
+import com.example.ui.theme.Slate600
 import com.example.viewmodel.AreasViewModel
 import com.example.viewmodel.FiltersViewModel
 import com.example.viewmodel.HistoryViewModel
@@ -64,6 +70,8 @@ fun MainScreen(
     onNavigateToContact: () -> Unit,
     onNavigateToTutorial: () -> Unit,
     onNavigateToNativeInfo: () -> Unit,
+    paymentAdminAccess: PaymentAdminAccessDto? = null,
+    onNavigateToAdminPayments: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -74,21 +82,16 @@ fun MainScreen(
     val isRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val appConfig by appViewModel.appConfig.collectAsState()
-
     val filterConfig by filtersViewModel.filterConfig.collectAsState()
     val dashboardStats by appViewModel.dashboardStats.collectAsState()
-
     val goToGroups by areasViewModel.goToGroups.collectAsState()
     val noGoAreas by areasViewModel.noGoAreas.collectAsState()
-
     val weeklySummary by historyViewModel.weeklySummary.collectAsState()
     val historyList by historyViewModel.filteredHistory.collectAsState()
     val selectedChip by historyViewModel.selectedChip.collectAsState()
 
-    val currentUser = user
-    val isPremiumAllowed = currentUser?.let { AccessManager.isPremiumAccessAllowed(it) } == true
+    val isPremiumAllowed = user?.let { AccessManager.isPremiumAccessAllowed(it) } == true
 
-    // Reset to Home if current screen is locked due to membership expiry or revocation
     LaunchedEffect(isPremiumAllowed) {
         if (!isPremiumAllowed && (selectedTab == BottomTab.FILTERS || selectedTab == BottomTab.AREAS || selectedTab == BottomTab.HISTORY)) {
             selectedTab = BottomTab.HOME
@@ -96,18 +99,12 @@ fun MainScreen(
     }
 
     Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("main_screen"),
+        modifier = modifier.fillMaxSize().testTag("main_screen"),
         bottomBar = {
-            NavigationBar(
-                containerColor = Slate100,
-                tonalElevation = 0.dp
-            ) {
+            NavigationBar(containerColor = Slate100, tonalElevation = 0.dp) {
                 BottomTab.entries.forEach { tab ->
                     val isSelected = selectedTab == tab
                     val isLocked = !isPremiumAllowed && (tab == BottomTab.FILTERS || tab == BottomTab.AREAS || tab == BottomTab.HISTORY)
-
                     val (icon, label) = when (tab) {
                         BottomTab.HOME -> Pair(Icons.Default.Home, "Home")
                         BottomTab.FILTERS -> Pair(Icons.Default.Tune, "Filters")
@@ -115,50 +112,26 @@ fun MainScreen(
                         BottomTab.HISTORY -> Pair(Icons.Default.History, "History")
                         BottomTab.MORE -> Pair(Icons.Default.Menu, "More")
                     }
-
                     NavigationBarItem(
                         selected = isSelected,
                         onClick = {
-                            if (isLocked) {
-                                Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
-                            } else {
-                                selectedTab = tab
-                            }
+                            if (isLocked) Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
+                            else selectedTab = tab
                         },
                         icon = {
-                            Box(
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = label,
-                                    modifier = Modifier.size(24.dp)
-                                )
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp))
                                 if (isLocked) {
                                     Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .size(11.dp)
-                                            .background(CrimsonRed, CircleShape),
+                                        modifier = Modifier.align(Alignment.TopEnd).size(11.dp).background(CrimsonRed, CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Lock,
-                                            contentDescription = "Locked",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(7.dp)
-                                        )
+                                        Icon(Icons.Default.Lock, contentDescription = "Locked", tint = Color.White, modifier = Modifier.size(7.dp))
                                     }
                                 }
                             }
                         },
-                        label = {
-                            Text(
-                                text = label,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        },
+                        label = { Text(label, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = Color(0xFF00210A),
                             selectedTextColor = PrimaryForest,
@@ -172,11 +145,7 @@ fun MainScreen(
             }
         }
     ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             when (selectedTab) {
                 BottomTab.HOME -> {
                     HomeScreen(
@@ -187,26 +156,16 @@ fun MainScreen(
                         requestedRunning = isRunning,
                         isEngineEnabled = appConfig.engineEnabled,
                         dashboardStats = dashboardStats,
-                        onToggleRideBoss = { onMissingPermission ->
-                            appViewModel.toggleRideBoss(context, onMissingPermission)
-                        },
-                        onOpenPermissionSettings = { type ->
-                            appViewModel.openPermissionSettings(context, type)
-                        },
+                        onToggleRideBoss = { onMissingPermission -> appViewModel.toggleRideBoss(context, onMissingPermission) },
+                        onOpenPermissionSettings = { type -> appViewModel.openPermissionSettings(context, type) },
                         onNavigateToPlans = onNavigateToMembership,
                         onNavigateToFilters = {
-                            if (isPremiumAllowed) {
-                                selectedTab = BottomTab.FILTERS
-                            } else {
-                                Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
-                            }
+                            if (isPremiumAllowed) selectedTab = BottomTab.FILTERS
+                            else Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
                         },
                         onNavigateToAreas = {
-                            if (isPremiumAllowed) {
-                                selectedTab = BottomTab.AREAS
-                            } else {
-                                Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
-                            }
+                            if (isPremiumAllowed) selectedTab = BottomTab.AREAS
+                            else Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
                         },
                         onNavigateToContact = onNavigateToContact,
                         onNavigateToSettings = onNavigateToSettings,
@@ -221,9 +180,7 @@ fun MainScreen(
                 BottomTab.FILTERS -> {
                     RideFiltersScreen(
                         config = filterConfig,
-                        onApplyChanges = { updatedConfig ->
-                            filtersViewModel.applyChanges(updatedConfig)
-                        },
+                        onApplyChanges = { updatedConfig -> filtersViewModel.applyChanges(updatedConfig) },
                         goToGroups = goToGroups,
                         noGoAreas = noGoAreas
                     )
@@ -275,11 +232,12 @@ fun MainScreen(
                         onNavigateToSettings = onNavigateToSettings,
                         onNavigateToContact = onNavigateToContact,
                         onNavigateToTutorial = onNavigateToTutorial,
-                        onNavigateToNativeInfo = onNavigateToNativeInfo
+                        onNavigateToNativeInfo = onNavigateToNativeInfo,
+                        paymentAdminAccess = paymentAdminAccess,
+                        onNavigateToAdminPayments = onNavigateToAdminPayments
                     )
                 }
             }
         }
     }
 }
-

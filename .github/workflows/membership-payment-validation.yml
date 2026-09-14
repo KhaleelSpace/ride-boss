@@ -15,6 +15,22 @@ jobs:
     runs-on: ubuntu-latest
     env:
       JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=35
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rideboss_test?schema=public
+      NODE_ENV: test
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rideboss_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d rideboss_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     steps:
       - name: Checkout repository
@@ -60,7 +76,6 @@ jobs:
           import glob
           import os
           import xml.etree.ElementTree as ET
-
           tests = failures = errors = skipped = 0
           for path in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
               root = ET.parse(path).getroot()
@@ -69,8 +84,6 @@ jobs:
               errors += int(root.attrib.get('errors', 0))
               skipped += int(root.attrib.get('skipped', 0))
           print(f'Android tests: {tests}, failures: {failures}, errors: {errors}, skipped: {skipped}')
-          with open(os.environ['GITHUB_ENV'], 'a') as env:
-              env.write(f'ANDROID_TEST_COUNT={tests}\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
               summary.write(f'Android unit tests: **{tests}** total, **{failures}** failures, **{errors}** errors, **{skipped}** skipped.\n')
           if failures or errors:
@@ -83,7 +96,7 @@ jobs:
       - name: Upload Samsung test APK
         uses: actions/upload-artifact@v4
         with:
-          name: RideBoss-membership-payment-${{ github.sha }}
+          name: RideBoss-membership-payment-${{ github.event.pull_request.head.sha || github.sha }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -109,4 +122,18 @@ jobs:
 
       - name: Payment verification security tests
         working-directory: backend
-        run: npx tsx --test src/tests/payment-verification.test.ts
+        run: |
+          npx tsx --test src/tests/payment-verification.test.ts | tee /tmp/payment-security.tap
+          COUNT=$(grep -E '^# tests ' /tmp/payment-security.tap | tail -1 | awk '{print $3}')
+          echo "Payment security tests: ${COUNT:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prepare isolated PostgreSQL schema
+        working-directory: backend
+        run: npx prisma db push --skip-generate
+
+      - name: Payment real-database concurrency tests
+        working-directory: backend
+        run: |
+          npx tsx --test src/tests/payment-concurrency-db.test.ts | tee /tmp/payment-concurrency.tap
+          COUNT=$(grep -E '^# tests ' /tmp/payment-concurrency.tap | tail -1 | awk '{print $3}')
+          echo "Payment PostgreSQL concurrency tests: ${COUNT:-unknown}" >> "$GITHUB_STEP_SUMMARY"

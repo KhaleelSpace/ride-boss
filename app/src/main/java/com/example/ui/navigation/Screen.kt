@@ -13,6 +13,7 @@ sealed class Screen(val route: String) {
     data object Account : Screen("account")
     data object Settings : Screen("settings")
     data object PaymentHistory : Screen("payment_history")
+    data object AdminPayments : Screen("admin_payments")
     data object Contact : Screen("contact")
     data object NativeInfo : Screen("native_info")
     data object Tutorial : Screen("tutorial")

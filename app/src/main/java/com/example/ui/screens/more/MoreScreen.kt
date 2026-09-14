@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,7 +40,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.*
+import com.example.network.model.PaymentAdminAccessDto
+import com.example.ui.theme.ForestAccent
+import com.example.ui.theme.NaturalSageBorder
+import com.example.ui.theme.PrimaryForest
+import com.example.ui.theme.PrimaryForestDark
+import com.example.ui.theme.Slate200
+import com.example.ui.theme.Slate400
+import com.example.ui.theme.Slate500
+import com.example.ui.theme.Slate600
+import com.example.ui.theme.Slate700
 
 @Composable
 fun MoreScreen(
@@ -52,6 +60,8 @@ fun MoreScreen(
     onNavigateToContact: () -> Unit,
     onNavigateToTutorial: () -> Unit,
     onNavigateToNativeInfo: () -> Unit,
+    paymentAdminAccess: PaymentAdminAccessDto? = null,
+    onNavigateToAdminPayments: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -63,135 +73,100 @@ fun MoreScreen(
             .testTag("more_screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Screen Header
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Default.Menu,
-                contentDescription = "More Menu",
-                tint = PrimaryForest,
-                modifier = Modifier.size(28.dp)
-            )
+            Icon(Icons.Default.Menu, contentDescription = "More Menu", tint = PrimaryForest, modifier = Modifier.size(28.dp))
             Spacer(modifier = Modifier.width(10.dp))
             Column {
-                Text(
-                    text = "More Options",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "Account, plans, support & settings",
-                    fontSize = 13.sp,
-                    color = Slate600
-                )
+                Text("More Options", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                Text("Account, plans, support & settings", fontSize = 13.sp, color = Slate600)
             }
         }
 
-        // Section 1: Membership & Payments
+        paymentAdminAccess?.let { access ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = CardDefaults.outlinedCardBorder().copy(
+                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder), width = 1.dp
+                )
+            ) {
+                Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Security, contentDescription = null, tint = PrimaryForest)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("${access.displayRole} access", fontWeight = FontWeight.Bold, color = PrimaryForestDark, modifier = Modifier.weight(1f))
+                        Text("Admin", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PrimaryForest)
+                    }
+                    HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                    MoreMenuItem(
+                        title = "Payment Review",
+                        subtitle = "Pending / Approved / Rejected • verify receiving records",
+                        icon = Icons.Default.Security,
+                        iconColor = PrimaryForest,
+                        onClick = onNavigateToAdminPayments
+                    )
+                    Text(
+                        "Admin access is separate from paid membership.",
+                        fontSize = 11.sp,
+                        color = Slate500,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                width = 1.dp
+                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder), width = 1.dp
             )
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                MoreMenuItem(
-                    title = "My Membership",
-                    subtitle = "View current plan, remaining days & renewals",
-                    icon = Icons.Default.CardMembership,
-                    iconColor = PrimaryForest,
-                    onClick = onNavigateToMembership
-                )
+                MoreMenuItem("My Membership", "View current plan, remaining days & renewals", Icons.Default.CardMembership, PrimaryForest, onNavigateToMembership)
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
-                MoreMenuItem(
-                    title = "Payment History",
-                    subtitle = "Past UPI transactions & order receipts",
-                    icon = Icons.Default.Payment,
-                    iconColor = PrimaryForestDark,
-                    onClick = onNavigateToPaymentHistory
-                )
+                MoreMenuItem("Payment History", "Past UPI transactions & order receipts", Icons.Default.Payment, PrimaryForestDark, onNavigateToPaymentHistory)
             }
         }
 
-        // Section 2: Account & Preferences
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                width = 1.dp
+                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder), width = 1.dp
             )
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                MoreMenuItem(
-                    title = "My Account",
-                    subtitle = "Google profile, device binding & sign out",
-                    icon = Icons.Default.AccountCircle,
-                    iconColor = PrimaryForest,
-                    onClick = onNavigateToAccount
-                )
+                MoreMenuItem("My Account", "Google profile, device binding & sign out", Icons.Default.AccountCircle, PrimaryForest, onNavigateToAccount)
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
-                MoreMenuItem(
-                    title = "Settings",
-                    subtitle = "App preferences, platforms & permissions",
-                    icon = Icons.Default.Settings,
-                    iconColor = Slate700,
-                    onClick = onNavigateToSettings
-                )
+                MoreMenuItem("Settings", "App preferences, platforms & permissions", Icons.Default.Settings, Slate700, onNavigateToSettings)
             }
         }
 
-        // Section 3: Support, Help & Specifications
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                width = 1.dp
+                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder), width = 1.dp
             )
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                MoreMenuItem(
-                    title = "Contact Ride Boss",
-                    subtitle = "Telegram community (@RideBossSupport) & support",
-                    icon = Icons.Default.ContactSupport,
-                    iconColor = PrimaryForest,
-                    onClick = onNavigateToContact
-                )
+                MoreMenuItem("Contact Ride Boss", "Telegram community (@RideBossSupport) & support", Icons.Default.ContactSupport, PrimaryForest, onNavigateToContact)
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
-                MoreMenuItem(
-                    title = "Driver Tutorial",
-                    subtitle = "3-step guide to filters & areas",
-                    icon = Icons.Default.School,
-                    iconColor = ForestAccent,
-                    onClick = onNavigateToTutorial
-                )
+                MoreMenuItem("Driver Tutorial", "3-step guide to filters & areas", Icons.Default.School, ForestAccent, onNavigateToTutorial)
             }
         }
 
-        // App Footer Info
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "Ride Boss",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = Slate600
-            )
-            Text(
-                text = "Version 1.0 • Native Android Foundation",
-                fontSize = 12.sp,
-                color = Slate500
-            )
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Ride Boss", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Slate600)
+            Text("Version 1.0 • Native Android Foundation", fontSize = 12.sp, color = Slate500)
         }
     }
 }
@@ -210,50 +185,19 @@ private fun MoreMenuItem(
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         onClick = onClick
     ) {
-        Row(
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(iconColor.copy(alpha = 0.12f)),
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(iconColor.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = iconColor,
-                    modifier = Modifier.size(22.dp)
-                )
+                Icon(icon, contentDescription = title, tint = iconColor, modifier = Modifier.size(22.dp))
             }
-
             Spacer(modifier = Modifier.width(14.dp))
-
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    fontSize = 12.sp,
-                    color = Slate600,
-                    lineHeight = 16.sp
-                )
+                Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, fontSize = 12.sp, color = Slate600, lineHeight = 16.sp)
             }
-
-            Icon(
-                imageVector = Icons.Default.ChevronRight,
-                contentDescription = "Open",
-                tint = Slate400,
-                modifier = Modifier.size(20.dp)
-            )
+            Icon(Icons.Default.ChevronRight, contentDescription = "Open", tint = Slate400, modifier = Modifier.size(20.dp))
         }
     }
 }

@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildApp } from '../app.js';
 import {
+  canonicalizePaymentReference,
   isAuthoritativeProviderCompletion,
   looksLikePaidRecoveryGrant,
+  manualPaymentIdentity,
+  resolveManualRejectionReason,
   validateManualVerificationAttestation,
 } from '../modules/payment/payment-verification.policy.js';
 import {
@@ -18,20 +21,16 @@ function expectedPayment(overrides: Record<string, any> = {}) {
     amountPaise: 7900,
     currency: 'INR',
     recipient: 'merchant@upi',
-    claimedReference: 'REF12345',
+    claimedReference: 'UTR: REF-12345',
     ...overrides,
   };
 }
 
 function attestation(overrides: Record<string, any> = {}) {
   return {
-    verifiedReference: 'REF12345',
-    verifiedAmountPaise: 7900,
-    verifiedCurrency: 'INR',
-    verifiedRecipient: 'merchant@upi',
-    verifiedOrderId: 'ORDER_A',
+    verifiedReference: 'Transaction ID: REF12345',
     merchantRecordConfirmed: true,
-    verificationSource: 'Merchant bank statement',
+    verificationSource: 'MERCHANT_TRANSACTION_HISTORY',
     ...overrides,
   };
 }
@@ -58,6 +57,7 @@ function createFakeVerificationDb() {
       upiIdUsed: 'merchant@upi',
       utr,
       providerTransactionId: null,
+      verifiedPaymentIdentity: null,
       status: 'PENDING',
       isMembershipApplied: false,
       user: { id: userId, accountStatus: 'PENDING_PAYMENT' },
@@ -74,20 +74,18 @@ function createFakeVerificationDb() {
         for (const payment of payments.values()) {
           if (
             payment.id !== where.id?.not &&
-            payment.providerTransactionId === where.providerTransactionId &&
+            payment.verifiedPaymentIdentity === where.verifiedPaymentIdentity &&
             (!where.isMembershipApplied || payment.isMembershipApplied)
-          ) {
-            return payment;
-          }
+          ) return payment;
         }
         return null;
       },
       update: async ({ where, data }: any) => {
         const payment = Array.from(payments.values()).find((p) => p.id === where.id);
         if (!payment) throw new Error('payment missing');
-        if (data.providerTransactionId) {
+        if (data.verifiedPaymentIdentity) {
           const duplicate = Array.from(payments.values()).find(
-            (p) => p.id !== payment.id && p.providerTransactionId === data.providerTransactionId
+            (p) => p.id !== payment.id && p.verifiedPaymentIdentity === data.verifiedPaymentIdentity
           );
           if (duplicate) throw { code: 'P2002' };
         }
@@ -111,9 +109,7 @@ function createFakeVerificationDb() {
     },
     membershipGrant: {
       create: async ({ data }: any) => {
-        if (grants.some((grant) => grant.paymentId === data.paymentId)) {
-          throw { code: 'P2002' };
-        }
+        if (grants.some((grant) => grant.paymentId === data.paymentId)) throw { code: 'P2002' };
         const grant = { id: `grant-${grants.length + 1}`, ...data };
         grants.push(grant);
         return grant;
@@ -141,72 +137,47 @@ function createFakeVerificationDb() {
       const previous = queue;
       queue = new Promise<void>((resolve) => { release = resolve; });
       await previous;
-      try {
-        return await work(tx);
-      } finally {
-        release();
-      }
+      try { return await work(tx); } finally { release(); }
     },
-    async getPaymentByOrderId(orderId: string) {
-      return payments.get(orderId) || null;
-    },
+    async getPaymentByOrderId(orderId: string) { return payments.get(orderId) || null; },
   };
 
   return { payments, memberships, grants, audits, addPayment, deps };
 }
 
 describe('Ride Boss payment verification safeguards', () => {
-  it('well-formed user reference is still unverified without merchant record confirmation', () => {
+  it('well-formed user reference is still unverified without receiving-record confirmation', () => {
     assert.throws(
-      () => validateManualVerificationAttestation(
-        expectedPayment(),
-        attestation({ merchantRecordConfirmed: false })
-      ),
-      /merchant or bank transaction record/i
+      () => validateManualVerificationAttestation(expectedPayment(), attestation({ merchantRecordConfirmed: false })),
+      /receiving merchant or bank transaction record/i
     );
   });
 
-  it('manual verification rejects mismatched amount, order, recipient and reference', () => {
-    assert.throws(
-      () => validateManualVerificationAttestation(expectedPayment(), attestation({ verifiedAmountPaise: 19900 })),
-      /amount/i
-    );
-    assert.throws(
-      () => validateManualVerificationAttestation(expectedPayment(), attestation({ verifiedOrderId: 'ORDER_B' })),
-      /order/i
-    );
-    assert.throws(
-      () => validateManualVerificationAttestation(expectedPayment(), attestation({ verifiedRecipient: 'other@upi' })),
-      /recipient/i
-    );
+  it('canonical receiving-side identity ignores labels, separators and case', () => {
+    assert.equal(canonicalizePaymentReference('UTR: 1234-56 ab'), '123456AB');
+    assert.equal(canonicalizePaymentReference('Transaction ID 123456AB'), '123456AB');
+    assert.equal(manualPaymentIdentity('Ref # 1234-56ab'), 'MANUAL_UPI:123456AB');
+  });
+
+  it('customer claim must correspond to independently verified receiving reference', () => {
     assert.throws(
       () => validateManualVerificationAttestation(expectedPayment(), attestation({ verifiedReference: 'OTHER123' })),
-      /reference/i
+      /does not match/i
     );
+  });
+
+  it('verification source is a preset rather than a mandatory typed comment', () => {
+    assert.throws(
+      () => validateManualVerificationAttestation(expectedPayment(), attestation({ verificationSource: 'I checked it manually' })),
+      /supported receiving-side verification source/i
+    );
+    assert.doesNotThrow(() => validateManualVerificationAttestation(expectedPayment(), attestation({ verificationSource: 'BANK_TRANSACTION_RECORD' })));
   });
 
   it('provider completion requires a real transaction reference and exact amount', () => {
-    assert.equal(
-      isAuthoritativeProviderCompletion(
-        { paymentState: 'COMPLETED', providerTransactionId: '', amountPaise: 7900 },
-        7900
-      ),
-      false
-    );
-    assert.equal(
-      isAuthoritativeProviderCompletion(
-        { paymentState: 'COMPLETED', providerTransactionId: 'PROVIDER123', amountPaise: 19900 },
-        7900
-      ),
-      false
-    );
-    assert.equal(
-      isAuthoritativeProviderCompletion(
-        { paymentState: 'COMPLETED', providerTransactionId: 'PROVIDER123', amountPaise: 7900 },
-        7900
-      ),
-      true
-    );
+    assert.equal(isAuthoritativeProviderCompletion({ paymentState: 'COMPLETED', providerTransactionId: '', amountPaise: 7900 }, 7900), false);
+    assert.equal(isAuthoritativeProviderCompletion({ paymentState: 'COMPLETED', providerTransactionId: 'PROVIDER123', amountPaise: 19900 }, 7900), false);
+    assert.equal(isAuthoritativeProviderCompletion({ paymentState: 'COMPLETED', providerTransactionId: 'PROVIDER123', amountPaise: 7900 }, 7900), true);
   });
 
   it('generic admin grants cannot masquerade as paid-plan recovery', () => {
@@ -215,58 +186,52 @@ describe('Ride Boss payment verification safeguards', () => {
     assert.equal(looksLikePaidRecoveryGrant('PAYMENT', 'anything'), true);
   });
 
-  it('one independently verified incoming payment activates exactly once under concurrent approvals', async () => {
+  it('rejection requires a supported preset reason', () => {
+    assert.equal(resolveManualRejectionReason('AMOUNT_MISMATCH'), 'Amount does not match the order');
+    assert.throws(() => resolveManualRejectionReason('free typed comment'), /supported rejection reason/i);
+  });
+
+  it('one independently verified incoming payment activates exactly once under repeated approvals', async () => {
     const fake = createFakeVerificationDb();
-    fake.addPayment('ORDER_A', 'USER_A');
-
-    const request = {
-      adminId: 'ADMIN_1',
-      orderId: 'ORDER_A',
-      ...attestation(),
-    };
-
+    fake.addPayment('ORDER_A', 'USER_A', 'REF12345');
+    const request = { adminId: 'ADMIN_1', orderId: 'ORDER_A', ...attestation({ verifiedReference: 'REF12345' }) };
     const [first, second] = await Promise.all([
       ManualPaymentVerificationService.approvePayment(request, fake.deps),
       ManualPaymentVerificationService.approvePayment(request, fake.deps),
     ]);
-
     assert.equal(fake.grants.length, 1);
     assert.equal(fake.payments.get('ORDER_A').isMembershipApplied, true);
     assert.equal([first.alreadyApplied, second.alreadyApplied].filter(Boolean).length, 1);
     assert.equal(fake.audits.length, 1);
-    assert.equal(fake.audits[0].verifiedReference, undefined, 'audit must not store raw payment reference');
+    assert.equal(fake.audits[0].newValue.includes('REF12345'), false, 'audit must not store raw payment reference');
   });
 
-  it('same claimed reference on different orders is allowed until verification but cannot grant twice', async () => {
+  it('same receiving transaction on different orders cannot grant twice even when formatted differently', async () => {
     const fake = createFakeVerificationDb();
-    fake.addPayment('ORDER_A', 'USER_A', 'REF12345');
-    fake.addPayment('ORDER_B', 'USER_B', 'REF12345');
+    fake.addPayment('ORDER_A', 'USER_A', 'UTR: 1234-5678');
+    fake.addPayment('ORDER_B', 'USER_B', 'Transaction ID 12345678');
 
     await ManualPaymentVerificationService.approvePayment(
-      { adminId: 'ADMIN_1', orderId: 'ORDER_A', ...attestation() },
+      { adminId: 'ADMIN_1', orderId: 'ORDER_A', ...attestation({ verifiedReference: '12345678' }) },
       fake.deps
     );
 
     await assert.rejects(
       () => ManualPaymentVerificationService.approvePayment(
-        {
-          adminId: 'ADMIN_2',
-          orderId: 'ORDER_B',
-          ...attestation({ verifiedOrderId: 'ORDER_B' }),
-        },
+        { adminId: 'ADMIN_2', orderId: 'ORDER_B', ...attestation({ verifiedReference: 'Ref #1234-5678' }) },
         fake.deps
       ),
-      /already been used/i
+      (error: any) => error?.code === 'IDEMPOTENCY_CONFLICT' && /already been used|concurrent payment decision/i.test(error?.message || '')
     );
-
     assert.equal(fake.grants.length, 1);
     assert.equal(fake.payments.get('ORDER_B').isMembershipApplied, false);
   });
 
-  it('database schema contains exactly-once constraints for verified reference and grant', () => {
+  it('database schema contains canonical identity and exactly-once grant constraints', () => {
     const schema = readFileSync(new URL('../../prisma/schema.prisma', import.meta.url), 'utf8');
-    assert.match(schema, /providerTransactionId\s+String\?\s+@unique/);
+    assert.match(schema, /verifiedPaymentIdentity\s+String\?\s+@unique/);
     assert.match(schema, /paymentId\s+String\?\s+@unique/);
+    assert.match(schema, /linkedUserId\s+String\?\s+@unique/);
     assert.match(schema, /utr\s+String\?/);
     assert.doesNotMatch(schema, /utr\s+String\?\s+@unique/);
   });
@@ -274,11 +239,7 @@ describe('Ride Boss payment verification safeguards', () => {
   it('manual approval endpoint is admin-authenticated', async () => {
     const app = await buildApp();
     try {
-      const response = await app.inject({
-        method: 'POST',
-        url: '/api/v1/admin/payments/ORDER_A/approve',
-        payload: attestation(),
-      });
+      const response = await app.inject({ method: 'POST', url: '/api/v1/admin/payments/ORDER_A/approve', payload: attestation() });
       assert.equal(response.statusCode, 401);
     } finally {
       await app.close();

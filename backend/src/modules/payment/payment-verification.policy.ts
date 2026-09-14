@@ -1,6 +1,24 @@
 import crypto from 'crypto';
 import { config } from '../../config/env.js';
 
+export const MANUAL_VERIFICATION_SOURCES = [
+  'MERCHANT_TRANSACTION_HISTORY',
+  'BANK_TRANSACTION_RECORD',
+] as const;
+
+export type ManualVerificationSource = (typeof MANUAL_VERIFICATION_SOURCES)[number];
+
+export const MANUAL_REJECTION_REASONS = {
+  PAYMENT_NOT_FOUND: 'Payment not found in receiving record',
+  REFERENCE_MISMATCH: 'Reference does not match receiving record',
+  AMOUNT_MISMATCH: 'Amount does not match the order',
+  RECIPIENT_MISMATCH: 'Payment was sent to a different recipient',
+  DUPLICATE_PAYMENT: 'Incoming payment was already used',
+  VERIFICATION_FAILED: 'Receiving record could not be verified',
+} as const;
+
+export type ManualRejectionReasonCode = keyof typeof MANUAL_REJECTION_REASONS;
+
 export interface ProviderCompletionEvidence {
   paymentState: 'COMPLETED' | 'FAILED' | 'PENDING';
   providerTransactionId?: string;
@@ -17,10 +35,6 @@ export interface ExpectedPaymentFacts {
 
 export interface ManualVerificationAttestation {
   verifiedReference: string;
-  verifiedAmountPaise: number;
-  verifiedCurrency: string;
-  verifiedRecipient: string;
-  verifiedOrderId: string;
   merchantRecordConfirmed: boolean;
   verificationSource: string;
 }
@@ -29,10 +43,41 @@ export function normalizePaymentReference(value: string | null | undefined): str
   return (value || '').trim();
 }
 
+/**
+ * Canonical identity for a receiving-side UPI transaction reference.
+ * Customer-entered labels/punctuation are not trusted. Known display labels are
+ * removed only when separated from the identifier, then formatting separators
+ * are removed and the remaining identifier is upper-cased.
+ */
+export function canonicalizePaymentReference(value: string | null | undefined): string {
+  let reference = normalizePaymentReference(value).normalize('NFKC').toUpperCase();
+  if (!reference) return '';
+
+  const labelPrefix = /^(?:(?:UPI\s+)?(?:UTR|RRN|REFERENCE|REF|TRANSACTION\s+ID|TRANSACTION|TXN\s+ID|TXN|PAYMENT\s+ID|PAYMENT))\s*(?:[:#-]\s*|\s+)/i;
+  for (let i = 0; i < 2; i += 1) {
+    const next = reference.replace(labelPrefix, '').trim();
+    if (next === reference) break;
+    reference = next;
+  }
+
+  return reference.replace(/[^A-Z0-9]/g, '');
+}
+
+export function manualPaymentIdentity(value: string): string {
+  const canonical = canonicalizePaymentReference(value);
+  return canonical ? `MANUAL_UPI:${canonical}` : '';
+}
+
+export function phonePePaymentIdentity(value: string): string {
+  const canonical = canonicalizePaymentReference(value);
+  return canonical ? `PHONEPE:${canonical}` : '';
+}
+
 export function paymentReferenceFingerprint(value: string): string {
+  const canonical = canonicalizePaymentReference(value) || normalizePaymentReference(value);
   return crypto
     .createHmac('sha256', config.JWT_ACCESS_SECRET)
-    .update(normalizePaymentReference(value))
+    .update(canonical)
     .digest('hex')
     .slice(0, 16);
 }
@@ -57,43 +102,49 @@ export function isAuthoritativeProviderCompletion(
 export function validateManualVerificationAttestation(
   expected: ExpectedPaymentFacts,
   attestation: ManualVerificationAttestation
-): { reference: string; verificationSource: string } {
-  const reference = normalizePaymentReference(attestation.verifiedReference);
-  const claimedReference = normalizePaymentReference(expected.claimedReference);
-  const source = (attestation.verificationSource || '').trim();
-
+): {
+  canonicalReference: string;
+  verifiedPaymentIdentity: string;
+  verificationSource: ManualVerificationSource;
+} {
   if (!attestation.merchantRecordConfirmed) {
-    throw new Error('Merchant or bank transaction record must be independently confirmed before approval.');
+    throw new Error('The receiving merchant or bank transaction record must be independently confirmed before approval.');
   }
-  if (reference.length < 4 || reference.length > 40) {
-    throw new Error('A verified UPI reference / transaction ID is required.');
+
+  const canonicalReference = canonicalizePaymentReference(attestation.verifiedReference);
+  const canonicalClaim = canonicalizePaymentReference(expected.claimedReference);
+  if (canonicalReference.length < 4 || canonicalReference.length > 40) {
+    throw new Error('A receiving-side UPI reference / transaction ID is required.');
   }
-  if (!claimedReference) {
+  if (!canonicalClaim) {
     throw new Error('No user-submitted payment reference claim exists for this order.');
   }
-  if (reference !== claimedReference) {
-    throw new Error('Verified merchant reference does not match the reference submitted for this order.');
-  }
-  if (attestation.verifiedOrderId !== expected.orderId) {
-    throw new Error('Verified merchant record does not match this payment order.');
-  }
-  if (attestation.verifiedAmountPaise !== expected.amountPaise) {
-    throw new Error('Verified merchant amount does not match the expected order amount.');
-  }
-  if ((attestation.verifiedCurrency || '').trim().toUpperCase() !== expected.currency.trim().toUpperCase()) {
-    throw new Error('Verified merchant currency does not match the expected order currency.');
-  }
-  if ((attestation.verifiedRecipient || '').trim().toLowerCase() !== expected.recipient.trim().toLowerCase()) {
-    throw new Error('Verified merchant recipient does not match the recipient captured for this order.');
+  if (canonicalReference !== canonicalClaim) {
+    throw new Error('The independently verified receiving-side reference does not match the reference claimed for this order.');
   }
   if (!expected.recipient.trim()) {
     throw new Error('Payment recipient is unavailable; manual verification cannot safely approve this order.');
   }
-  if (source.length < 3) {
-    throw new Error('Verification source is required, for example merchant app or bank statement.');
+
+  const source = String(attestation.verificationSource || '').trim().toUpperCase() as ManualVerificationSource;
+  if (!MANUAL_VERIFICATION_SOURCES.includes(source)) {
+    throw new Error('Choose a supported receiving-side verification source.');
   }
 
-  return { reference, verificationSource: source };
+  return {
+    canonicalReference,
+    verifiedPaymentIdentity: manualPaymentIdentity(canonicalReference),
+    verificationSource: source,
+  };
+}
+
+export function resolveManualRejectionReason(code: string): string {
+  const key = String(code || '').trim().toUpperCase() as ManualRejectionReasonCode;
+  const reason = MANUAL_REJECTION_REASONS[key];
+  if (!reason) {
+    throw new Error('Choose a supported rejection reason. If verification is uncertain, leave the payment Pending.');
+  }
+  return reason;
 }
 
 export function looksLikePaidRecoveryGrant(source: string | undefined, reason: string | undefined): boolean {

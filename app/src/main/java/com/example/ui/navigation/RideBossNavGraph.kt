@@ -6,7 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
@@ -14,12 +17,15 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.model.PaymentState
+import com.example.network.model.PaymentAdminAccessDto
+import com.example.repository.AdminPaymentRepository
 import com.example.repository.AuthState
 import com.example.ui.screens.account.AccountScreen
 import com.example.ui.screens.contact.ContactScreen
 import com.example.ui.screens.main.MainScreen
 import com.example.ui.screens.membership.MembershipScreen
 import com.example.ui.screens.nativeinfo.NativeArchitectureScreen
+import com.example.ui.screens.payment.AdminPaymentReviewScreen
 import com.example.ui.screens.payment.PaymentFailedScreen
 import com.example.ui.screens.payment.PaymentHistoryScreen
 import com.example.ui.screens.payment.PaymentPendingScreen
@@ -57,6 +63,19 @@ fun RideBossNavGraph(
     val paymentHistory by appViewModel.paymentHistory.collectAsState()
     val isPaymentOrderCreating by appViewModel.isPaymentOrderCreating.collectAsState()
 
+    val adminPaymentRepository = remember(appViewModel.apiService, appViewModel.sessionManager) {
+        AdminPaymentRepository(appViewModel.sessionManager, appViewModel.apiService)
+    }
+    var paymentAdminAccess by remember { mutableStateOf<PaymentAdminAccessDto?>(null) }
+
+    LaunchedEffect(user?.userId, authState) {
+        paymentAdminAccess = if (appViewModel.sessionManager.isLoggedIn()) {
+            adminPaymentRepository.getAccess().getOrNull()
+        } else {
+            null
+        }
+    }
+
     fun openPaymentWithAuthoritativePlan(plan: com.example.model.MembershipPlan) {
         scope.launch {
             val refresh = appViewModel.planRepository.fetchPlansFromBackend()
@@ -65,11 +84,7 @@ fun RideBossNavGraph(
                 appViewModel.selectPlanForPayment(authoritativePlan)
                 navController.navigate(Screen.Payment.route)
             } else {
-                Toast.makeText(
-                    context,
-                    "Membership plans are temporarily unavailable. Please retry.",
-                    Toast.LENGTH_SHORT
-                ).show()
+                Toast.makeText(context, "Membership plans are temporarily unavailable. Please retry.", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -149,7 +164,9 @@ fun RideBossNavGraph(
                     onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
                     onNavigateToContact = { navController.navigate(Screen.Contact.route) },
                     onNavigateToTutorial = { navController.navigate(Screen.Tutorial.route) },
-                    onNavigateToNativeInfo = { navController.navigate(Screen.NativeInfo.route) }
+                    onNavigateToNativeInfo = { navController.navigate(Screen.NativeInfo.route) },
+                    paymentAdminAccess = paymentAdminAccess,
+                    onNavigateToAdminPayments = { navController.navigate(Screen.AdminPayments.route) }
                 )
             }
         }
@@ -168,9 +185,7 @@ fun RideBossNavGraph(
                 plan = selectedPlan,
                 transaction = currentTransaction,
                 onEnsureOrderCreated = { plan ->
-                    if (!isPaymentOrderCreating) {
-                        appViewModel.ensurePaymentOrderCreated(plan)
-                    }
+                    if (!isPaymentOrderCreating) appViewModel.ensurePaymentOrderCreated(plan)
                 },
                 onSubmitUtr = { utr -> appViewModel.submitUtr(utr) },
                 onGenerateNewQr = { plan -> appViewModel.generateNewPaymentQr(plan) },
@@ -225,10 +240,16 @@ fun RideBossNavGraph(
         }
 
         composable(Screen.PaymentHistory.route) {
-            LaunchedEffect(Unit) {
-                appViewModel.refreshPaymentHistory()
-            }
+            LaunchedEffect(Unit) { appViewModel.refreshPaymentHistory() }
             PaymentHistoryScreen(payments = paymentHistory, onBack = { navController.popBackStack() })
+        }
+
+        composable(Screen.AdminPayments.route) {
+            AdminPaymentReviewScreen(
+                repository = adminPaymentRepository,
+                initialAccess = paymentAdminAccess,
+                onBack = { navController.popBackStack() }
+            )
         }
 
         composable(Screen.Account.route) {
@@ -245,9 +266,7 @@ fun RideBossNavGraph(
                         mobileNumber = mobile,
                         vehicleType = vehicleType,
                         state = state,
-                        onSuccess = {
-                            navController.navigate(Screen.Main.route) { popUpTo(Screen.Account.route) { inclusive = true } }
-                        }
+                        onSuccess = { navController.navigate(Screen.Main.route) { popUpTo(Screen.Account.route) { inclusive = true } } }
                     )
                 },
                 onSetAccountStateForTesting = { status -> appViewModel.setAccountStateForTesting(status) },
@@ -286,9 +305,7 @@ fun RideBossNavGraph(
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.PrimaryForest)
                 ) { androidx.compose.material3.Text("Contact Support") }
             },
-            dismissButton = {
-                androidx.compose.material3.OutlinedButton(onClick = { appViewModel.signOut() }) { androidx.compose.material3.Text("Sign Out") }
-            }
+            dismissButton = { androidx.compose.material3.OutlinedButton(onClick = { appViewModel.signOut() }) { androidx.compose.material3.Text("Sign Out") } }
         )
     }
 
@@ -304,9 +321,7 @@ fun RideBossNavGraph(
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.PrimaryForest)
                 ) { androidx.compose.material3.Text("Contact Support") }
             },
-            dismissButton = {
-                androidx.compose.material3.OutlinedButton(onClick = { appViewModel.signOut() }) { androidx.compose.material3.Text("Sign Out") }
-            }
+            dismissButton = { androidx.compose.material3.OutlinedButton(onClick = { appViewModel.signOut() }) { androidx.compose.material3.Text("Sign Out") } }
         )
     }
 }

@@ -4,8 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Ride Boss — Web Admin</title>
-
-  <!-- PWA & Mobile Web App Meta -->
   <meta name="theme-color" content="#1E3A24">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -13,76 +11,45 @@
   <meta name="application-name" content="Ride Boss Admin">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="description" content="Authoritative Management & Operations Console for Ride Boss">
-
-  <!-- Manifest & Icons -->
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
   <link rel="apple-touch-icon" sizes="512x512" href="/icon-512.png">
-
-  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- React & ReactDOM -->
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <!-- Babel -->
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
   <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            warmIvory: '#FDFCF5',
-            darkForest: '#1E3A24',
-            forest: '#386B40',
-            lightSage: '#F3F4E9',
-            sageBorder: '#E2E5D5',
-            primaryText: '#191C19',
-            mutedText: '#52564C',
-          }
-        }
-      }
-    }
+    tailwind.config = { theme: { extend: { colors: { warmIvory:'#FDFCF5',darkForest:'#1E3A24',forest:'#386B40',lightSage:'#F3F4E9',sageBorder:'#E2E5D5',primaryText:'#191C19',mutedText:'#52564C' } } } }
   </script>
   <style>
-    body {
-      background-color: #FDFCF5;
-      color: #191C19;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      -webkit-tap-highlight-color: transparent;
-      padding-top: env(safe-area-inset-top);
-      padding-bottom: env(safe-area-inset-bottom);
-      padding-left: env(safe-area-inset-left);
-      padding-right: env(safe-area-inset-right);
-    }
-    .custom-scroll::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    .custom-scroll::-webkit-scrollbar-thumb {
-      background-color: #D1D5DB;
-      border-radius: 3px;
-    }
+    body { background-color:#FDFCF5; color:#191C19; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; -webkit-tap-highlight-color:transparent; padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-right); }
+    .custom-scroll::-webkit-scrollbar { width:6px; height:6px; } .custom-scroll::-webkit-scrollbar-thumb { background-color:#D1D5DB; border-radius:3px; }
+    #secure-payment-review-link { position:fixed; right:14px; bottom:14px; z-index:100; background:#1E3A24; color:#FDFCF5; text-decoration:none; font:700 12px system-ui; padding:10px 13px; border-radius:999px; box-shadow:0 6px 20px rgba(0,0,0,.2); }
   </style>
 </head>
 <body class="bg-warmIvory text-primaryText min-h-screen">
   <div id="root"></div>
-
-  <!-- Service Worker Registration -->
+  <a id="secure-payment-review-link" href="/admin/payment-review">✓ Secure Payment Review</a>
   <script>
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js')
-          .then((reg) => console.log('✓ Ride Boss PWA Service Worker Registered', reg.scope))
-          .catch((err) => console.warn('SW registration notice:', err));
-      });
+      window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
     }
+    // Legacy quick payment buttons must never bypass receiving-record verification.
+    // Route them into the shared secure review interface instead of submitting old shortcut payloads.
+    document.addEventListener('click', (event) => {
+      const button = event.target.closest && event.target.closest('button');
+      if (!button) return;
+      const text = (button.textContent || '').trim();
+      if (text === 'Approve UPI' || text === 'Approve Membership' || text === 'Activate Paid Plan' || text === 'Reject') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        window.location.href = '/admin/payment-review';
+      }
+    }, true);
   </script>
-
-  <!-- Main React Admin App Script -->
   <script type="text/babel" src="/admin.js"></script>
 </body>
 </html>

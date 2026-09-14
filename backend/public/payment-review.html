@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Ride Boss — Secure Payment Review</title>
+  <meta name="theme-color" content="#1E3A24">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root { --ivory:#FDFCF5; --forest:#386B40; --dark:#1E3A24; --text:#191C19; --muted:#52564C; --border:#E1E3D3; --sage:#F3F4E9; --red:#9F2525; --amber:#8A5A00; }
+    * { box-sizing:border-box; } body { margin:0; font-family:system-ui,-apple-system,Segoe UI,sans-serif; background:var(--ivory); color:var(--text); }
+    header { background:var(--dark); color:white; padding:16px; position:sticky; top:0; z-index:10; }
+    .head { max-width:1100px; margin:auto; display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+    .head h1 { font-size:20px; margin:0; } .head p { margin:3px 0 0; font-size:12px; opacity:.8; }
+    .badge { display:inline-block; padding:5px 10px; border-radius:999px; font-size:12px; font-weight:800; background:#D1E8D5; color:#00210A; }
+    main { max-width:1100px; margin:auto; padding:16px; }
+    .login,.panel,.card,.modal-card { background:white; border:1px solid var(--border); border-radius:16px; box-shadow:0 4px 16px rgba(0,0,0,.05); }
+    .login { max-width:460px; margin:60px auto; padding:24px; text-align:center; }
+    .tabs { display:flex; gap:8px; margin:12px 0 16px; flex-wrap:wrap; }
+    button,.btn { border:0; border-radius:10px; padding:10px 14px; font-weight:750; cursor:pointer; font-size:13px; }
+    button:disabled { opacity:.5; cursor:not-allowed; } .primary { background:var(--forest); color:white; } .secondary { background:var(--sage); color:var(--dark); border:1px solid var(--border); }
+    .danger { background:#FDECEC; color:var(--red); border:1px solid #F3C5C5; } .tab.active { background:var(--dark); color:white; }
+    .toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:10px; }
+    .grid { display:grid; gap:12px; } .card { padding:16px; }
+    .row { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; padding:5px 0; } .label { color:var(--muted); font-size:12px; } .value { font-size:13px; font-weight:650; text-align:right; word-break:break-word; }
+    .ref { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+    .actions { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:12px; padding-top:12px; border-top:1px solid var(--border); }
+    .status { font-weight:800; font-size:12px; } .pending { color:var(--amber); } .approved { color:var(--forest); } .rejected { color:var(--red); }
+    .message { padding:10px 12px; border-radius:10px; margin-bottom:12px; font-size:13px; } .error { background:#FDECEC; color:var(--red); } .success { background:#E8F5EA; color:#145A23; }
+    .modal { position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; padding:16px; z-index:50; }
+    .modal-card { width:min(620px,100%); max-height:90vh; overflow:auto; padding:20px; } .modal h2 { margin-top:0; }
+    input,select { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:white; font-size:14px; }
+    .field { margin:12px 0; } .field label { display:block; font-size:12px; font-weight:750; margin-bottom:5px; color:var(--muted); }
+    .check { display:flex; gap:10px; align-items:flex-start; padding:12px; background:var(--sage); border-radius:10px; } .check input { width:auto; margin-top:3px; }
+    .copy { padding:5px 8px; font-size:11px; background:var(--sage); color:var(--dark); border:1px solid var(--border); }
+    .note { font-size:12px; color:var(--muted); line-height:1.5; } a { color:var(--forest); font-weight:700; }
+    @media (min-width:760px) { .grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  </style>
+</head>
+<body>
+<header><div class="head"><div><h1>Ride Boss Secure Payment Review</h1><p>Manual receiving-record verification • server-authoritative membership activation</p></div><div id="roleBadge"></div></div></header>
+<main>
+  <div id="message"></div>
+  <section id="login" class="login" hidden>
+    <h2>Admin sign in</h2>
+    <p class="note">Use the verified Google account that is linked server-side to an Owner/Admin or Co-Admin role. Membership purchase is not required for admin access.</p>
+    <div id="googleButton" style="display:flex;justify-content:center;margin:18px 0"></div>
+    <p id="googleNotice" class="note"></p>
+    <a href="/admin">Open full admin login</a>
+  </section>
+  <section id="review" hidden>
+    <div class="toolbar"><div><strong>Payment requests</strong><div class="note">Uncertain requests can remain Pending. Returning from a UPI app is never treated as payment success.</div></div><button class="secondary" onclick="loadPayments()">↻ Refresh</button></div>
+    <div class="tabs">
+      <button id="tab-PENDING" class="tab secondary" onclick="setTab('PENDING')">Pending</button>
+      <button id="tab-SUCCESS" class="tab secondary" onclick="setTab('SUCCESS')">Approved</button>
+      <button id="tab-FAILED" class="tab secondary" onclick="setTab('FAILED')">Rejected</button>
+    </div>
+    <div id="payments" class="grid"></div>
+  </section>
+</main>
+<div id="modalRoot"></div>
+<script>
+const API='/api/v1';
+let token=localStorage.getItem('rb_admin_token')||'';
+let access=null; let activeStatus='PENDING'; let payments=[];
+const sourceOptions=[['MERCHANT_TRANSACTION_HISTORY','Merchant transaction history'],['BANK_TRANSACTION_RECORD','Bank transaction record']];
+const rejectOptions=[['PAYMENT_NOT_FOUND','Payment not found in receiving record'],['REFERENCE_MISMATCH','Reference does not match receiving record'],['AMOUNT_MISMATCH','Amount does not match the order'],['RECIPIENT_MISMATCH','Payment was sent to a different recipient'],['DUPLICATE_PAYMENT','Incoming payment was already used'],['VERIFICATION_FAILED','Receiving record could not be verified']];
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function msg(text,type='error'){document.getElementById('message').innerHTML=text?`<div class="message ${type}">${esc(text)}</div>`:'';}
+async function api(path,opts={}){const headers={'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})}; const r=await fetch(API+path,{...opts,headers:{...headers,...opts.headers}}); const b=await r.json().catch(()=>({})); if(!r.ok||!b.success) throw new Error(b.error?.message||`Request failed (${r.status})`); return b.data;}
+function copyText(v){navigator.clipboard?.writeText(v).then(()=>msg('Copied','success')).catch(()=>{});}
+function roleLabel(){return access?.displayRole||'';}
+async function loadAccess(){try{access=await api('/admin/payment-access'); document.getElementById('roleBadge').innerHTML=`<span class="badge">${esc(access.displayRole)}</span>`; document.getElementById('login').hidden=true; document.getElementById('review').hidden=false; await loadPayments();}catch(e){access=null; document.getElementById('review').hidden=true; document.getElementById('login').hidden=false; await initGoogle();}}
+function setTab(status){activeStatus=status; document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active')); document.getElementById('tab-'+status).classList.add('active'); loadPayments();}
+async function loadPayments(){if(!access)return; msg(''); try{const data=await api(`/admin/payments?status=${encodeURIComponent(activeStatus)}&limit=50`); payments=data.payments||[]; renderPayments();}catch(e){msg(e.message);}}
+function displayStatus(p){return p.status==='SUCCESS'?'Approved':p.status==='FAILED'?'Rejected':'Pending';}
+function referenceFor(p){return p.verifiedReference||p.utr||'—';}
+function renderPayments(){document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active')); document.getElementById('tab-'+activeStatus).classList.add('active'); const root=document.getElementById('payments'); if(!payments.length){root.innerHTML='<div class="card note">No payment requests in this tab.</div>';return;} root.innerHTML=payments.map(p=>`<article class="card">
+<div class="row"><span class="label">Customer</span><span class="value">${esc(p.user?.name||'—')}<br><span class="note">${esc(p.user?.email||'')}</span></span></div>
+<div class="row"><span class="label">Plan</span><span class="value">${esc(p.planName)}</span></div>
+<div class="row"><span class="label">Amount</span><span class="value">₹${esc(p.amountRupees)} ${esc(p.currency||'INR')}</span></div>
+<div class="row"><span class="label">Reference</span><span class="value ref">${esc(referenceFor(p))} <button class="copy" onclick='copyText(${JSON.stringify(referenceFor(p))})'>Copy</button></span></div>
+<div class="row"><span class="label">Order ID</span><span class="value ref">${esc(p.orderId)} <button class="copy" onclick='copyText(${JSON.stringify(p.orderId)})'>Copy</button></span></div>
+<div class="row"><span class="label">Date / time</span><span class="value">${esc(new Date(p.createdAt).toLocaleString())}</span></div>
+<div class="row"><span class="label">Status</span><span class="value status ${p.status==='SUCCESS'?'approved':p.status==='FAILED'?'rejected':'pending'}">${displayStatus(p)}</span></div>
+${p.verifiedBy?`<div class="row"><span class="label">Decision</span><span class="value">${esc(p.verifiedBy.displayRole)} • ${esc(p.verifiedBy.name)}<br><span class="note">${esc(new Date(p.verifiedBy.verifiedAt).toLocaleString())}</span></span></div>`:''}
+${p.rejectionReason?`<div class="row"><span class="label">Reason</span><span class="value">${esc(p.rejectionReason)}</span></div>`:''}
+${activeStatus==='PENDING'?`<div class="actions"><button class="primary" onclick='openApprove(${JSON.stringify(p.orderId)})'>Approve</button><button class="danger" onclick='openReject(${JSON.stringify(p.orderId)})'>Reject</button></div>`:''}
+</article>`).join('');}
+async function openApprove(orderId){try{const r=await api(`/admin/payments/${encodeURIComponent(orderId)}/reconciliation`); const root=document.getElementById('modalRoot'); root.innerHTML=`<div class="modal"><div class="modal-card"><h2>Verify incoming payment</h2><p class="note">Customer-entered reference is only a claim. Independently find the receiving-side transaction before approval.</p>
+<div class="row"><span class="label">Customer</span><span class="value">${esc(r.user?.name)}<br>${esc(r.user?.email)}</span></div><div class="row"><span class="label">Plan</span><span class="value">${esc(r.planName)}</span></div><div class="row"><span class="label">Expected amount</span><span class="value">₹${esc(r.amountRupees)} ${esc(r.currency)}</span></div><div class="row"><span class="label">Recipient</span><span class="value ref">${esc(r.recipient)}</span></div><div class="row"><span class="label">Customer claim</span><span class="value ref">${esc(r.claimedReference||'—')} <button class="copy" onclick='copyText(${JSON.stringify(r.claimedReference||'')})'>Copy</button></span></div><div class="row"><span class="label">Order ID</span><span class="value ref">${esc(r.orderId)} <button class="copy" onclick='copyText(${JSON.stringify(r.orderId)})'>Copy</button></span></div><div class="row"><span class="label">Payment note</span><span class="value ref">${esc(r.expectedPaymentNote)}</span></div><div class="row"><span class="label">Created</span><span class="value">${esc(new Date(r.createdAt).toLocaleString())}</span></div>
+<div class="field"><label>Receiving-side verification source</label><select id="verificationSource">${sourceOptions.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></div>
+<div class="field"><label>Reference / transaction ID read from the receiving record</label><input id="verifiedReference" autocomplete="off" placeholder="Enter from merchant/bank receiving record"></div>
+<label class="check"><input id="merchantConfirmed" type="checkbox"><span>I independently checked the receiving merchant/bank record and matched this order's amount, currency, recipient/payment note and transaction reference.</span></label>
+<div class="actions"><button class="secondary" onclick="closeModal()">Keep Pending</button><button id="approveButton" class="primary" onclick='submitApprove(${JSON.stringify(r.orderId)})'>Approve & activate membership</button></div></div></div>`;}catch(e){msg(e.message);}}
+async function submitApprove(orderId){const verifiedReference=document.getElementById('verifiedReference').value.trim(); const merchantRecordConfirmed=document.getElementById('merchantConfirmed').checked; const verificationSource=document.getElementById('verificationSource').value; if(!verifiedReference){msg('Enter the reference from the receiving record.');return;} if(!merchantRecordConfirmed){msg('Independent receiving-record confirmation is required.');return;} try{document.getElementById('approveButton').disabled=true; await api(`/admin/payments/${encodeURIComponent(orderId)}/approve`,{method:'POST',body:JSON.stringify({verifiedReference,merchantRecordConfirmed,verificationSource})}); closeModal(); msg('Authoritative payment approval saved. Membership activation was performed by the backend.','success'); await loadPayments();}catch(e){msg(e.message); const b=document.getElementById('approveButton'); if(b)b.disabled=false;}}
+function openReject(orderId){document.getElementById('modalRoot').innerHTML=`<div class="modal"><div class="modal-card"><h2>Reject payment claim</h2><p class="note">If you are not sure, choose Keep Pending instead. No typed explanation is required.</p><div class="field"><label>Preset reason</label><select id="rejectReason">${rejectOptions.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></div><div class="actions"><button class="secondary" onclick="closeModal()">Keep Pending</button><button class="danger" onclick='submitReject(${JSON.stringify(orderId)})'>Reject</button></div></div></div>`;}
+async function submitReject(orderId){try{const reasonCode=document.getElementById('rejectReason').value; await api(`/admin/payments/${encodeURIComponent(orderId)}/reject`,{method:'POST',body:JSON.stringify({reasonCode})}); closeModal(); msg('Payment claim rejected using the authoritative backend record.','success'); await loadPayments();}catch(e){msg(e.message);}}
+function closeModal(){document.getElementById('modalRoot').innerHTML='';}
+async function initGoogle(){try{const cfg=await api('/admin/auth/google-config'); if(!cfg.clientId){document.getElementById('googleNotice').textContent='Google admin sign-in is not configured on this environment.';return;} let tries=0; const timer=setInterval(()=>{tries++; if(window.google?.accounts?.id){clearInterval(timer); google.accounts.id.initialize({client_id:cfg.clientId,callback:async r=>{try{const data=await api('/admin/auth/google',{method:'POST',body:JSON.stringify({idToken:r.credential})}); token=data.token; localStorage.setItem('rb_admin_token',token); access=null; await loadAccess();}catch(e){msg(e.message);}}}); google.accounts.id.renderButton(document.getElementById('googleButton'),{theme:'outline',size:'large',text:'signin_with'});} else if(tries>30){clearInterval(timer);document.getElementById('googleNotice').textContent='Google sign-in could not load. Use the full admin login or retry.';}},200);}catch(e){document.getElementById('googleNotice').textContent=e.message;}}
+loadAccess();
+</script>
+</body>
+</html>
