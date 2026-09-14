@@ -248,15 +248,22 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     private fun launchPaymentOrderRequest(
         plan: MembershipPlan,
         successMessage: String?,
-        failureMessage: String
+        failureMessage: String,
+        forceNewCheckout: Boolean = false
     ): Boolean {
         paymentOrderRequestGate.selectPlan(plan.id)
-        val requestToken = paymentOrderRequestGate.tryAcquire(plan.id) ?: return false
+        val requestToken = paymentOrderRequestGate.tryAcquire(
+            planId = plan.id,
+            forceNewCheckout = forceNewCheckout
+        ) ?: return false
         _isPaymentOrderCreating.value = true
 
         val job = viewModelScope.launch {
             try {
-                val orderResult = paymentRepository.createPaymentOrder(plan) {
+                val orderResult = paymentRepository.createPaymentOrder(
+                    plan = plan,
+                    idempotencyKey = requestToken.idempotencyKey
+                ) {
                     paymentOrderRequestGate.isCurrent(requestToken) &&
                         _selectedPlanForPayment.value?.id == plan.id
                 }
@@ -380,7 +387,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         launchPaymentOrderRequest(
             plan = targetPlan,
             successMessage = "New 5:00 min UPI QR generated.",
-            failureMessage = "Failed to generate new payment QR."
+            failureMessage = "Failed to generate new payment QR.",
+            forceNewCheckout = true
         )
     }
 

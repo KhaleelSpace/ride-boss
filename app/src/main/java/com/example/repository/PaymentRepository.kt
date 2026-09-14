@@ -52,6 +52,7 @@ interface PaymentService {
 
     suspend fun createPaymentOrder(
         plan: MembershipPlan,
+        idempotencyKey: String = UUID.randomUUID().toString(),
         shouldPublish: () -> Boolean = { true }
     ): Result<PaymentTransaction>
 
@@ -116,6 +117,7 @@ class PhonePePaymentRepository(
 
     override suspend fun createPaymentOrder(
         plan: MembershipPlan,
+        idempotencyKey: String,
         shouldPublish: () -> Boolean
     ): Result<PaymentTransaction> {
         if (shouldPublish()) {
@@ -151,7 +153,10 @@ class PhonePePaymentRepository(
 
                 val response = apiService.createPaymentOrder(
                     "Bearer $token",
-                    CreateOrderRequest(planId = serverPlan.id)
+                    CreateOrderRequest(
+                        planId = serverPlan.id,
+                        idempotencyKey = idempotencyKey
+                    )
                 )
                 val body = response.body()
                 if (!response.isSuccessful || body?.success != true || body.data == null) {

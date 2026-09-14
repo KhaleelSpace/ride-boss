@@ -160,7 +160,8 @@ data class UpdateProfileRequest(
 // --- Payments (UPI / PhonePe) ---
 @JsonClass(generateAdapter = true)
 data class CreateOrderRequest(
-    @Json(name = "planId") val planId: String
+    @Json(name = "planId") val planId: String,
+    @Json(name = "idempotencyKey") val idempotencyKey: String = ""
 )
 
 @JsonClass(generateAdapter = true)

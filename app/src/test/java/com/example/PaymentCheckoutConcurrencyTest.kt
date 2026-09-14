@@ -25,6 +25,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -68,7 +69,7 @@ class PaymentCheckoutConcurrencyTest {
 
         val regenerate = gate.tryAcquire("plan-a")
         assertNotNull(regenerate)
-        assertNull(gate.tryAcquire("plan-a"))
+        assertNull(gate.tryAcquire("plan-a", forceNewCheckout = true))
 
         assertTrue(gate.release(regenerate!!))
         assertNotNull(gate.tryAcquire("plan-a"))
@@ -89,17 +90,32 @@ class PaymentCheckoutConcurrencyTest {
     }
 
     @Test
-    fun `failure or cancellation release permits an explicit retry`() {
+    fun `failure or cancellation release permits retry with the same idempotency key`() {
         val gate = PaymentOrderRequestGate()
         gate.selectPlan("plan-a")
         val failedAttempt = gate.tryAcquire("plan-a")!!
         assertTrue(gate.release(failedAttempt))
         assertFalse(gate.isInFlight())
-        assertNotNull(gate.tryAcquire("plan-a"))
+
+        val retry = gate.tryAcquire("plan-a")
+        assertNotNull(retry)
+        assertEquals(failedAttempt.idempotencyKey, retry!!.idempotencyKey)
     }
 
     @Test
-    fun `plan change makes old response stale and latest plan can acquire after release`() {
+    fun `intentional new checkout rotates the idempotency key`() {
+        val gate = PaymentOrderRequestGate()
+        gate.selectPlan("plan-a")
+        val first = gate.tryAcquire("plan-a")!!
+        assertTrue(gate.release(first))
+
+        val newCheckout = gate.tryAcquire("plan-a", forceNewCheckout = true)
+        assertNotNull(newCheckout)
+        assertNotEquals(first.idempotencyKey, newCheckout!!.idempotencyKey)
+    }
+
+    @Test
+    fun `plan change makes old response stale and latest plan gets a new idempotency key`() {
         val gate = PaymentOrderRequestGate()
         gate.selectPlan("plan-a")
         val old = gate.tryAcquire("plan-a")!!
@@ -112,10 +128,12 @@ class PaymentCheckoutConcurrencyTest {
         val latest = gate.tryAcquire("plan-b")
         assertNotNull(latest)
         assertTrue(gate.isCurrent(latest!!))
+        assertNotEquals(old.idempotencyKey, latest.idempotencyKey)
     }
 
     @Test
     fun `stale successful server order is saved but cannot overwrite checkout`() = runBlocking {
+        var submittedIdempotencyKey: String? = null
         val api = object : MockRideBossApi() {
             override suspend fun getMembershipPlans(): Response<ApiResponse<List<PlanDto>>> =
                 Response.success(
@@ -137,8 +155,9 @@ class PaymentCheckoutConcurrencyTest {
             override suspend fun createPaymentOrder(
                 bearerToken: String,
                 request: CreateOrderRequest
-            ): Response<ApiResponse<CreateOrderResponseDto>> =
-                Response.success(
+            ): Response<ApiResponse<CreateOrderResponseDto>> {
+                submittedIdempotencyKey = request.idempotencyKey
+                return Response.success(
                     ApiResponse(
                         success = true,
                         data = CreateOrderResponseDto(
@@ -152,6 +171,7 @@ class PaymentCheckoutConcurrencyTest {
                         )
                     )
                 )
+            }
         }
 
         val repo = PhonePePaymentRepository(
@@ -166,9 +186,11 @@ class PaymentCheckoutConcurrencyTest {
             durationDays = 15,
             priceInRupees = 199
         )
+        val key = "checkout-attempt-stale-0001"
 
-        val result = repo.createPaymentOrder(selected) { false }
+        val result = repo.createPaymentOrder(selected, idempotencyKey = key) { false }
         assertTrue(result.isSuccess)
+        assertEquals(key, submittedIdempotencyKey)
         assertNull(repo.currentTransaction.first())
 
         val records = db.paymentHistoryDao().getAllPayments().first()
