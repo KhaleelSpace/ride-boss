@@ -13,6 +13,11 @@ import com.example.network.model.VerificationSourcePreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+class AdminPaymentHttpException(
+    val statusCode: Int,
+    message: String
+) : IllegalStateException(message)
+
 class AdminPaymentRepository(
     private val sessionManager: SessionManager,
     private val api: RideBossApi
@@ -27,7 +32,10 @@ class AdminPaymentRepository(
             val response = api.getPaymentAdminAccess(bearerToken())
             val body = response.body()
             if (!response.isSuccessful || body?.success != true || body.data == null) {
-                throw IllegalStateException(body?.error?.message ?: "Admin payment access is not available for this account.")
+                throw AdminPaymentHttpException(
+                    response.code(),
+                    body?.error?.message ?: "Admin payment access is not available for this account."
+                )
             }
             body.data
         }
@@ -38,7 +46,10 @@ class AdminPaymentRepository(
             val response = api.getAdminPayments(bearerToken(), tab.apiStatus, 50)
             val body = response.body()
             if (!response.isSuccessful || body?.success != true || body.data == null) {
-                throw IllegalStateException(body?.error?.message ?: "Unable to load payment requests.")
+                throw AdminPaymentHttpException(
+                    response.code(),
+                    body?.error?.message ?: "Unable to load payment requests."
+                )
             }
             body.data
         }
@@ -49,7 +60,10 @@ class AdminPaymentRepository(
             val response = api.getAdminPaymentReconciliation(bearerToken(), orderId)
             val body = response.body()
             if (!response.isSuccessful || body?.success != true || body.data == null) {
-                throw IllegalStateException(body?.error?.message ?: "Unable to load reconciliation details.")
+                throw AdminPaymentHttpException(
+                    response.code(),
+                    body?.error?.message ?: "Unable to load reconciliation details."
+                )
             }
             body.data
         }
@@ -73,7 +87,10 @@ class AdminPaymentRepository(
             )
             val body = response.body()
             if (!response.isSuccessful || body?.success != true) {
-                throw IllegalStateException(body?.error?.message ?: "Payment approval was not saved.")
+                throw AdminPaymentHttpException(
+                    response.code(),
+                    body?.error?.message ?: "Payment approval was not saved."
+                )
             }
         }
     }
@@ -87,7 +104,10 @@ class AdminPaymentRepository(
             )
             val body = response.body()
             if (!response.isSuccessful || body?.success != true) {
-                throw IllegalStateException(body?.error?.message ?: "Payment rejection was not saved.")
+                throw AdminPaymentHttpException(
+                    response.code(),
+                    body?.error?.message ?: "Payment rejection was not saved."
+                )
             }
         }
     }
