@@ -197,6 +197,7 @@ jobs:
             "backend/src/modules/admin/payment-admin-auth.controller.ts"
             "backend/src/modules/admin/admin.controller.ts"
             "backend/src/modules/admin/admin.service.ts"
+            "backend/src/modules/admin/payment-admin-provisioning.service.ts"
             "backend/src/modules/auth/auth.service.ts"
             "backend/src/modules/auth/auth.controller.ts"
             "backend/src/routes.ts"
