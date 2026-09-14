@@ -15,7 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=35
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rideboss_test?schema=public
       NODE_ENV: test
     services:
       postgres:
@@ -100,7 +99,24 @@ jobs:
       - name: Android debug build
         run: ./gradlew assembleDebug
 
-      - name: Upload Samsung test APK
+      - name: Android staging isolation compilation
+        env:
+          RIDE_BOSS_STAGING_API_BASE_URL: https://staging-validation.invalid/api/v1/
+        run: |
+          set -euo pipefail
+          ./gradlew assembleStaging
+          test -f app/build/outputs/apk/staging/app-staging.apk
+          grep -R --fixed-strings 'https://staging-validation.invalid/api/v1/' app/build/generated/source/buildConfig/staging >/dev/null
+          grep -R --fixed-strings 'IS_STAGING = true' app/build/generated/source/buildConfig/staging >/dev/null
+          if grep -R --fixed-strings 'ride-boss-backend.onrender.com' app/build/generated/source/buildConfig/staging >/dev/null; then
+            echo 'Staging BuildConfig unexpectedly points to production.' >&2
+            exit 1
+          fi
+          mkdir -p validation
+          printf '%s\n' 'Staging variant compiled: com.aistudio.rideboss.rkpvw.staging; backend=https://staging-validation.invalid/api/v1/; placeholder artifact intentionally NOT uploaded because no real staging backend exists.' > validation/staging-android.txt
+          cat validation/staging-android.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload existing debug APK
         uses: actions/upload-artifact@v4
         with:
           name: RideBoss-membership-payment-${{ github.event.pull_request.head.sha || github.sha }}
@@ -123,6 +139,19 @@ jobs:
         working-directory: backend
         run: npx prisma generate
 
+      - name: Record backend toolchain versions
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p ../validation
+          {
+            echo "Node: $(node --version)"
+            echo "npm: $(npm --version)"
+            echo "Prisma CLI: $(node -p \"require('./node_modules/prisma/package.json').version\")"
+            echo "Prisma Client: $(node -p \"require('./node_modules/@prisma/client/package.json').version\")"
+          } | tee ../validation/backend-toolchain.txt
+          cat ../validation/backend-toolchain.txt >> "$GITHUB_STEP_SUMMARY"
+
       - name: Backend TypeScript build
         working-directory: backend
         run: |
@@ -130,45 +159,40 @@ jobs:
           mkdir -p ../validation
           npm run build 2>&1 | tee ../validation/backend-build.txt
 
-      - name: Payment verification security tests
-        working-directory: backend
+      - name: Create disposable PostgreSQL 16 migration rehearsal database
+        env:
+          PGPASSWORD: postgres
         run: |
-          set -o pipefail
-          mkdir -p ../validation
-          npx tsx --test src/tests/payment-verification.test.ts | tee ../validation/payment-security.tap
-          COUNT=$(grep -E '^# tests ' ../validation/payment-security.tap | tail -1 | awk '{print $3}')
-          echo "Payment security tests: ${COUNT:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          command -v psql >/dev/null
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE IF EXISTS rideboss_migration_rehearsal WITH (FORCE);'
+          psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE rideboss_migration_rehearsal;'
 
-      - name: Prepare isolated PostgreSQL schema
+      - name: Rehearse baseline, migrate deploy, backfill, provisioning and payment suites
         working-directory: backend
-        run: npx prisma db push --skip-generate
-
-      - name: Owner-only payment admin provisioning tests
-        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rideboss_migration_rehearsal
+          PAYMENT_EXTERNAL_HANDOFF_ENABLED: "false"
         run: |
-          set -o pipefail
-          mkdir -p ../validation
-          npx tsx --test src/tests/payment-admin-provisioning-db.test.ts | tee ../validation/payment-admin-provisioning.tap
-          COUNT=$(grep -E '^# tests ' ../validation/payment-admin-provisioning.tap | tail -1 | awk '{print $3}')
-          echo "Owner-only admin provisioning tests: ${COUNT:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          chmod +x prisma/rehearsal/run-migration-rehearsal.sh
+          ./prisma/rehearsal/run-migration-rehearsal.sh
 
-      - name: Payment real-database concurrency tests
-        working-directory: backend
-        run: |
-          set -o pipefail
-          mkdir -p ../validation
-          npx tsx --test src/tests/payment-concurrency-db.test.ts | tee ../validation/payment-concurrency.tap
-          COUNT=$(grep -E '^# tests ' ../validation/payment-concurrency.tap | tail -1 | awk '{print $3}')
-          echo "Payment PostgreSQL concurrency tests: ${COUNT:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+          MIGRATION_COUNT=$(grep -E '^# tests ' ../validation/payment-migration-rehearsal.tap | tail -1 | awk '{print $3}')
+          SECURITY_COUNT=$(grep -E '^# tests ' ../validation/payment-security-migrated.tap | tail -1 | awk '{print $3}')
+          STAGING_COUNT=$(grep -E '^# tests ' ../validation/payment-staging-safety-migrated.tap | tail -1 | awk '{print $3}')
+          PROVISIONING_COUNT=$(grep -E '^# tests ' ../validation/payment-admin-provisioning-migrated.tap | tail -1 | awk '{print $3}')
+          CONCURRENCY_COUNT=$(grep -E '^# tests ' ../validation/payment-concurrency-migrated.tap | tail -1 | awk '{print $3}')
+          IDEMPOTENCY_COUNT=$(grep -E '^# tests ' ../validation/payment-create-idempotency-migrated.tap | tail -1 | awk '{print $3}')
 
-      - name: Create-order real-database idempotency tests
-        working-directory: backend
-        run: |
-          set -o pipefail
-          mkdir -p ../validation
-          npx tsx --test src/tests/payment-create-order-idempotency-db.test.ts | tee ../validation/payment-create-idempotency.tap
-          COUNT=$(grep -E '^# tests ' ../validation/payment-create-idempotency.tap | tail -1 | awk '{print $3}')
-          echo "Payment create-order idempotency tests: ${COUNT:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "Migration rehearsal data/constraint tests: ${MIGRATION_COUNT:-unknown}"
+            echo "Migrated-schema payment security tests: ${SECURITY_COUNT:-unknown}"
+            echo "Migrated-schema staging isolation tests: ${STAGING_COUNT:-unknown}"
+            echo "Migrated-schema Owner/Admin provisioning tests: ${PROVISIONING_COUNT:-unknown}"
+            echo "Migrated-schema payment concurrency tests: ${CONCURRENCY_COUNT:-unknown}"
+            echo "Migrated-schema create-order idempotency tests: ${IDEMPOTENCY_COUNT:-unknown}"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare Gemini review package
         env:
@@ -203,16 +227,31 @@ jobs:
             "backend/src/routes.ts"
             "backend/src/config/env.ts"
             "backend/src/types/index.ts"
+            "backend/src/index.ts"
+            "backend/.env.staging.example"
+            "backend/STAGING_PREPARATION.md"
+            "backend/render.staging.example.yaml"
+            "backend/prisma/baseline/deployed-15ca93d.schema.prisma"
+            "backend/prisma/migrations/migration_lock.toml"
+            "backend/prisma/migrations/20260915000100_baseline_deployed_15ca93d/migration.sql"
+            "backend/prisma/migrations/20260915000200_pr5_payment_admin/migration.sql"
+            "backend/prisma/rehearsal/legacy-synthetic.sql"
+            "backend/prisma/rehearsal/staging-schema-metadata-readonly.sql"
+            "backend/prisma/rehearsal/run-migration-rehearsal.sh"
             "backend/prisma/schema.prisma"
             "backend/prisma/prepare-payment-admin-roles.ts"
             "backend/prisma/backfill-verified-payment-identities.ts"
             "backend/PAYMENT_DEPLOYMENT_MIGRATION_PLAN.md"
             "backend/package.json"
+            "backend/package-lock.json"
+            "backend/Dockerfile"
             "backend/render.yaml"
             "backend/docker-entrypoint.sh"
             "backend/cloudbuild.yaml"
             "backend/public/payment-review.html"
             "backend/public/index.html"
+            "app/build.gradle.kts"
+            "app/src/main/java/com/example/network/NetworkClient.kt"
             "app/src/main/java/com/example/network/RideBossApi.kt"
             "app/src/main/java/com/example/network/model/NetworkModels.kt"
             "app/src/main/java/com/example/network/model/AdminPaymentModels.kt"
@@ -234,6 +273,8 @@ jobs:
             "backend/src/tests/payment-admin-provisioning-db.test.ts"
             "backend/src/tests/payment-concurrency-db.test.ts"
             "backend/src/tests/payment-create-order-idempotency-db.test.ts"
+            "backend/src/tests/payment-migration-rehearsal-db.test.ts"
+            "backend/src/tests/payment-staging-safety-db.test.ts"
             ".github/workflows/membership-payment-validation.yml"
           )
 
@@ -251,17 +292,29 @@ jobs:
 
           git diff --no-ext-diff --no-color "$MERGE_BASE" "$REVIEW_HEAD" > "$PACKAGE_ROOT/pr5-merge-base.diff"
           cp validation/android-tests.txt "$VALIDATION_ROOT/android-tests.txt"
+          cp validation/staging-android.txt "$VALIDATION_ROOT/staging-android.txt"
+          cp validation/backend-toolchain.txt "$VALIDATION_ROOT/backend-toolchain.txt"
           cp validation/backend-build.txt "$VALIDATION_ROOT/backend-build.txt"
-          cp validation/payment-security.tap "$VALIDATION_ROOT/payment-security.tap"
-          cp validation/payment-admin-provisioning.tap "$VALIDATION_ROOT/payment-admin-provisioning.tap"
-          cp validation/payment-concurrency.tap "$VALIDATION_ROOT/payment-concurrency.tap"
-          cp validation/payment-create-idempotency.tap "$VALIDATION_ROOT/payment-create-idempotency.tap"
+          cp validation/migration-rehearsal.txt "$VALIDATION_ROOT/migration-rehearsal.txt"
+          cp validation/payment-migration-rehearsal.tap "$VALIDATION_ROOT/payment-migration-rehearsal.tap"
+          cp validation/backfill-collision.txt "$VALIDATION_ROOT/backfill-collision.txt"
+          cp validation/backfill-dry-run.txt "$VALIDATION_ROOT/backfill-dry-run.txt"
+          cp validation/backfill-apply.txt "$VALIDATION_ROOT/backfill-apply.txt"
+          cp validation/owner-provisioning-dry-run.txt "$VALIDATION_ROOT/owner-provisioning-dry-run.txt"
+          cp validation/owner-provisioning-synthetic-apply.txt "$VALIDATION_ROOT/owner-provisioning-synthetic-apply.txt"
+          cp validation/payment-security-migrated.tap "$VALIDATION_ROOT/payment-security-migrated.tap"
+          cp validation/payment-staging-safety-migrated.tap "$VALIDATION_ROOT/payment-staging-safety-migrated.tap"
+          cp validation/payment-admin-provisioning-migrated.tap "$VALIDATION_ROOT/payment-admin-provisioning-migrated.tap"
+          cp validation/payment-concurrency-migrated.tap "$VALIDATION_ROOT/payment-concurrency-migrated.tap"
+          cp validation/payment-create-idempotency-migrated.tap "$VALIDATION_ROOT/payment-create-idempotency-migrated.tap"
 
           ANDROID_COUNT=$(sed -n 's/Android tests: \([0-9]*\).*/\1/p' validation/android-tests.txt | head -1)
-          SECURITY_COUNT=$(grep -E '^# tests ' validation/payment-security.tap | tail -1 | awk '{print $3}')
-          PROVISIONING_COUNT=$(grep -E '^# tests ' validation/payment-admin-provisioning.tap | tail -1 | awk '{print $3}')
-          CONCURRENCY_COUNT=$(grep -E '^# tests ' validation/payment-concurrency.tap | tail -1 | awk '{print $3}')
-          IDEMPOTENCY_COUNT=$(grep -E '^# tests ' validation/payment-create-idempotency.tap | tail -1 | awk '{print $3}')
+          MIGRATION_COUNT=$(grep -E '^# tests ' validation/payment-migration-rehearsal.tap | tail -1 | awk '{print $3}')
+          SECURITY_COUNT=$(grep -E '^# tests ' validation/payment-security-migrated.tap | tail -1 | awk '{print $3}')
+          STAGING_COUNT=$(grep -E '^# tests ' validation/payment-staging-safety-migrated.tap | tail -1 | awk '{print $3}')
+          PROVISIONING_COUNT=$(grep -E '^# tests ' validation/payment-admin-provisioning-migrated.tap | tail -1 | awk '{print $3}')
+          CONCURRENCY_COUNT=$(grep -E '^# tests ' validation/payment-concurrency-migrated.tap | tail -1 | awk '{print $3}')
+          IDEMPOTENCY_COUNT=$(grep -E '^# tests ' validation/payment-create-idempotency-migrated.tap | tail -1 | awk '{print $3}')
 
           cat > "$PACKAGE_ROOT/MANIFEST.md" <<EOF
           # Ride Boss PR #5 Gemini Review Package
@@ -273,24 +326,28 @@ jobs:
           - Comparison merge-base SHA: $MERGE_BASE
           - CI run: $REVIEW_RUN_URL
           - Validation status at package creation: SUCCESS — all required validation commands preceding this packaging step completed successfully.
+          - Previously reviewed payment snapshot: 8ad6ad8c4d6b4d534763a5b415fe8045edcd6e28 (payment/admin implementation reviewed separately).
+          - Current staging-preparation implementation: $REVIEW_HEAD — newer than 8ad6ad8 and included for a new review; do not treat it as part of the earlier reviewed snapshot.
+          - Toolchain: Node 20 runtime. Exact Node/npm/Prisma versions are recorded in validation/backend-toolchain.txt; the checked-in lockfile resolves Prisma CLI and @prisma/client to 5.22.0.
           - Android unit tests: ${ANDROID_COUNT:-unknown} total
-          - Backend payment-security tests: ${SECURITY_COUNT:-unknown} total
-          - Owner-only admin provisioning tests: ${PROVISIONING_COUNT:-unknown} total
-          - Existing real PostgreSQL payment concurrency tests: ${CONCURRENCY_COUNT:-unknown} total
-          - Real PostgreSQL create-order idempotency tests: ${IDEMPOTENCY_COUNT:-unknown} total
-          - APK is intentionally excluded from this review ZIP; the CI run uploads it separately.
+          - Migration rehearsal data/constraint tests: ${MIGRATION_COUNT:-unknown} total
+          - Migrated-schema payment-security tests: ${SECURITY_COUNT:-unknown} total
+          - Migrated-schema staging-isolation tests: ${STAGING_COUNT:-unknown} total
+          - Migrated-schema Owner/Admin provisioning tests: ${PROVISIONING_COUNT:-unknown} total
+          - Migrated-schema payment-concurrency tests: ${CONCURRENCY_COUNT:-unknown} total
+          - Migrated-schema create-order idempotency tests: ${IDEMPOTENCY_COUNT:-unknown} total
+          - Android staging compilation: PASS using a deliberately non-routable validation URL; the placeholder staging APK is NOT uploaded and is NOT a usable device-testing APK.
+          - Repository-derived baseline: PREPARED and rehearsed only against disposable PostgreSQL 16; it is NOT approved for Neon until the read-only pr5-staging metadata is compared.
+          - Neon pr5-staging migration/backfill: NOT PERFORMED.
           - Production deployment/account provisioning/payment actions: NOT PERFORMED.
-          - PhonePe live gateway configuration: NOT VERIFIED; manual verification remains the selected mode.
-          - Server create-order idempotency: IMPLEMENTED with a user-scoped database unique key, request-intent fingerprint and stored committed response; Android keeps the same key for retries and rotates it for an intentional new QR checkout.
-          - Production Owner/Admin assignment: PREPARED ONLY for khaleelspace@gmail.com. Co-Admin activation is cancelled; CO_ADMIN_EMAIL is ignored and any existing webkaleem@gmail.com role is a separate setup-verification issue that this rollout does not change.
-          - Production migration/backfill: REQUIRED BEFORE DEPLOYMENT. CI db push is disposable-schema validation only; see backend/PAYMENT_DEPLOYMENT_MIGRATION_PLAN.md.
+          - External payment handoff in staging design: DISABLED. Genuine UPI-app handoff/return testing remains pending.
           EOF
 
           cat > "$PACKAGE_ROOT/SENSITIVE-DATA-INSPECTION.md" <<'EOF'
           # Sensitive-data inspection
 
-          This package intentionally excludes .env files, dependency directories, build outputs/APKs, database dumps, production/customer exports and CI environment dumps.
-          It contains repository source code required for review. Test identities and test transaction references are synthetic.
+          This package intentionally excludes user .env files, dependency directories, build outputs/APKs, database dumps, production/customer exports and CI environment dumps.
+          It contains repository source/configuration required for review, including names-only staging environment documentation. Test identities and transaction references are synthetic fixtures.
           The scan below checks for private keys and common access-token/secret literal patterns. Environment-variable names and non-secret source configuration may appear because the package contains complete relevant source files.
           EOF
 
@@ -303,7 +360,7 @@ jobs:
           fi
           echo "Automated high-risk credential scan: no matches." >> "$PACKAGE_ROOT/SENSITIVE-DATA-INSPECTION.md"
 
-          ZIP_NAME="RideBoss-PR5-review-${REVIEW_HEAD}.zip"
+          ZIP_NAME="RideBoss-PR5-staging-review-${REVIEW_HEAD}.zip"
           zip -q -r "$ZIP_NAME" "$PACKAGE_ROOT"
           echo "REVIEW_ZIP=$ZIP_NAME" >> "$GITHUB_ENV"
           echo "REVIEW_MERGE_BASE=$MERGE_BASE" >> "$GITHUB_ENV"
@@ -313,7 +370,7 @@ jobs:
       - name: Upload Gemini review ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: RideBoss-PR5-Gemini-review-${{ github.event.pull_request.head.sha || github.sha }}
+          name: RideBoss-PR5-Gemini-staging-review-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ env.REVIEW_ZIP }}
           if-no-files-found: error
           retention-days: 14
