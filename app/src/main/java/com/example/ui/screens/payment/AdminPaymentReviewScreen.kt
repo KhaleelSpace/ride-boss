@@ -4,12 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,12 +50,13 @@ import com.example.network.model.PaymentAdminAccessDto
 import com.example.network.model.PaymentReconciliationDto
 import com.example.network.model.RejectReasonPreset
 import com.example.network.model.VerificationSourcePreset
+import com.example.repository.AdminPaymentHttpException
 import com.example.repository.AdminPaymentRepository
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.NaturalSageBorder
+import com.example.ui.theme.NaturalSageMuted
 import com.example.ui.theme.PrimaryForest
 import com.example.ui.theme.PrimaryForestDark
-import com.example.ui.theme.SageMuted
 import com.example.ui.theme.Slate500
 import com.example.ui.theme.Slate600
 import kotlinx.coroutines.launch
@@ -122,7 +120,7 @@ fun AdminPaymentReviewScreen(
             }
             access?.let {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = SageMuted),
+                    colors = CardDefaults.cardColors(containerColor = NaturalSageMuted),
                     shape = RoundedCornerShape(20.dp),
                     border = CardDefaults.outlinedCardBorder()
                 ) {
@@ -209,7 +207,12 @@ fun AdminPaymentReviewScreen(
                         approval = null
                         refreshVersion++
                     } else {
-                        error = result.exceptionOrNull()?.message ?: "Payment approval was not saved."
+                        val failure = result.exceptionOrNull()
+                        error = failure?.message ?: "Payment approval was not saved."
+                        if (failure is AdminPaymentHttpException && failure.statusCode == 409) {
+                            approval = null
+                            refreshVersion++
+                        }
                     }
                 }
             }
@@ -226,7 +229,12 @@ fun AdminPaymentReviewScreen(
                         rejectOrderId = null
                         refreshVersion++
                     } else {
-                        error = result.exceptionOrNull()?.message ?: "Payment rejection was not saved."
+                        val failure = result.exceptionOrNull()
+                        error = failure?.message ?: "Payment rejection was not saved."
+                        if (failure is AdminPaymentHttpException && failure.statusCode == 409) {
+                            rejectOrderId = null
+                            refreshVersion++
+                        }
                     }
                 }
             }
