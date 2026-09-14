@@ -1,0 +1,210 @@
++          - Migrated-schema Owner/Admin tests: ${MIGRATED_PROVISIONING_COUNT:-unknown} total
++          - Migrated-schema payment concurrency tests: ${MIGRATED_CONCURRENCY_COUNT:-unknown} total
++          - Migrated-schema create-order idempotency tests: ${MIGRATED_IDEMPOTENCY_COUNT:-unknown} total
++          - Staging Android variant: COMPILED against a non-routable validation endpoint; no staging APK artifact is published because no real staging backend URL exists yet.
++          - APK is intentionally excluded from this review ZIP; the CI run uploads the normal debug APK separately.
+           - Production deployment/account provisioning/payment actions: NOT PERFORMED.
+           - PhonePe live gateway configuration: NOT VERIFIED; manual verification remains the selected mode.
+           - Server create-order idempotency: IMPLEMENTED with a user-scoped database unique key, request-intent fingerprint and stored committed response; Android keeps the same key for retries and rotates it for an intentional new QR checkout.
+           - Production Owner/Admin assignment: PREPARED ONLY for khaleelspace@gmail.com. Co-Admin activation is cancelled; CO_ADMIN_EMAIL is ignored and any existing webkaleem@gmail.com role is a separate setup-verification issue that this rollout does not change.
+-          - Production migration/backfill: REQUIRED BEFORE DEPLOYMENT. CI db push is disposable-schema validation only; see backend/PAYMENT_DEPLOYMENT_MIGRATION_PLAN.md.
++          - Migration rehearsal: COMPLETED only on disposable PostgreSQL 16 with synthetic legacy rows. This does not prove historical production payment identities are collision-free.
++          - Neon pr5-staging migration: NOT PERFORMED. Complete read-only schema metadata must match the baseline candidate before baseline adoption.
++          - Production migration/backfill: NOT PERFORMED and still requires separate authorization. See backend/PAYMENT_DEPLOYMENT_MIGRATION_PLAN.md.
+           EOF
+ 
+           cat > "$PACKAGE_ROOT/SENSITIVE-DATA-INSPECTION.md" <<'EOF'
+           # Sensitive-data inspection
+ 
+-          This package intentionally excludes .env files, dependency directories, build outputs/APKs, database dumps, production/customer exports and CI environment dumps.
++          This package intentionally excludes real .env files, dependency directories, build outputs/APKs, database dumps, production/customer exports and CI environment dumps. Non-secret `.env*.example` templates may be included for staging configuration review.
+           It contains repository source code required for review. Test identities and test transaction references are synthetic.
+           The scan below checks for private keys and common access-token/secret literal patterns. Environment-variable names and non-secret source configuration may appear because the package contains complete relevant source files.
+           EOF
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -9,6 +9,14 @@
+   alias(libs.plugins.google.services)
+ }
+ 
++val productionApiBaseUrl = "https://ride-boss-backend.onrender.com/api/v1/"
++val unconfiguredStagingApiBaseUrl = "https://staging-not-configured.invalid/api/v1/"
++val stagingApiBaseUrl = providers.gradleProperty("RIDE_BOSS_STAGING_API_BASE_URL")
++  .orElse(providers.environmentVariable("RIDE_BOSS_STAGING_API_BASE_URL"))
++  .getOrElse(unconfiguredStagingApiBaseUrl)
++
++fun String.asBuildConfigString(): String = "\"${replace("\\", "\\\\").replace("\"", "\\\"")}\""
++
+ android {
+   namespace = "com.example"
+   compileSdk { version = release(36) { minorApiLevel = 1 } }
+@@ -45,8 +53,24 @@
+       isMinifyEnabled = false
+       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+       signingConfig = signingConfigs.getByName("release")
++      buildConfigField("String", "API_BASE_URL", productionApiBaseUrl.asBuildConfigString())
++      buildConfigField("boolean", "IS_STAGING", "false")
++    }
++    debug {
++      signingConfig = signingConfigs.getByName("debugConfig")
++      buildConfigField("String", "API_BASE_URL", productionApiBaseUrl.asBuildConfigString())
++      buildConfigField("boolean", "IS_STAGING", "false")
++    }
++    create("staging") {
++      initWith(getByName("debug"))
++      applicationIdSuffix = ".staging"
++      versionNameSuffix = "-staging"
++      signingConfig = signingConfigs.getByName("debugConfig")
++      matchingFallbacks += listOf("debug")
++      resValue("string", "app_name", "Ride Boss Staging")
++      buildConfigField("String", "API_BASE_URL", stagingApiBaseUrl.asBuildConfigString())
++      buildConfigField("boolean", "IS_STAGING", "true")
+     }
+-    debug { signingConfig = signingConfigs.getByName("debugConfig") }
+   }
+   compileOptions {
+     sourceCompatibility = JavaVersion.VERSION_11
+--- a/app/src/main/java/com/example/network/NetworkClient.kt
++++ b/app/src/main/java/com/example/network/NetworkClient.kt
+@@ -1,6 +1,7 @@
+ package com.example.network
+ 
+ import android.content.Context
++import com.example.BuildConfig
+ import com.example.network.model.RefreshTokenRequest
+ import com.squareup.moshi.Moshi
+ import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+@@ -18,24 +19,45 @@
+ 
+ object NetworkClient {
+ 
+-    // Default base URL for Android Emulator -> localhost:3000
++    // Local emulator support remains available only when explicitly selected.
+     const val DEV_BASE_URL = "http://10.0.2.2:3000/api/v1/"
+     const val PROD_BASE_URL = "https://ride-boss-backend.onrender.com/api/v1/"
++    private const val PROD_HOST = "ride-boss-backend.onrender.com"
++    private const val UNCONFIGURED_STAGING_HOST = "staging-not-configured.invalid"
+ 
+     private var customBaseUrl: String? = null
+ 
+     fun getBaseUrl(): String {
+-        return customBaseUrl ?: PROD_BASE_URL
++        val selected = customBaseUrl ?: BuildConfig.API_BASE_URL
++        return validateSelectedBaseUrl(selected)
+     }
+ 
+     fun setBaseUrl(url: String) {
+         val sanitized = if (url.endsWith("/")) url else "$url/"
++        validateSelectedBaseUrl(sanitized)
+         customBaseUrl = sanitized
+         // Reset retrofit instance on URL change
+         retrofitInstance = null
+         apiServiceInstance = null
+     }
+ 
++    private fun validateSelectedBaseUrl(url: String): String {
++        if (BuildConfig.IS_STAGING) {
++            require(url.startsWith("https://")) {
++                "Ride Boss Staging requires an explicit HTTPS backend URL."
++            }
++            require(!url.contains(PROD_HOST, ignoreCase = true)) {
++                "Ride Boss Staging must never target the production backend."
++            }
++            // This sentinel is deliberately non-routable. It lets staging source
++            // compile before a backend exists while preventing production fallback.
++            if (url.contains(UNCONFIGURED_STAGING_HOST, ignoreCase = true)) {
++                return url
++            }
++        }
++        return url
++    }
++
+     val moshi: Moshi by lazy {
+         Moshi.Builder()
+             .addLast(KotlinJsonAdapterFactory())
+--- a/backend/.env.example
++++ b/backend/.env.example
+@@ -5,6 +5,8 @@
+ PORT=8080
+ HOST=0.0.0.0
+ APP_BASE_URL=http://localhost:8080
++STAGING_MODE="false"
++STAGING_DATABASE_ENDPOINT_ID=""
+ 
+ # PostgreSQL Database Connection
+ # Example: postgresql://username:password@localhost:5432/rideboss?schema=public
+@@ -26,6 +28,8 @@
+ # Payment Configuration (UPI / PhonePe)
+ PAYMENT_MODE="UPI_MANUAL"
+ PAYMENT_UPI_ID="BHARATPE2U0J0T1J8G45363@unitype"
++# Set false in staging unless a real isolated PSP sandbox/test merchant has been configured.
++PAYMENT_EXTERNAL_HANDOFF_ENABLED="true"
+ PHONEPE_MERCHANT_DISPLAY_REF="BHARATPE2U0J0T1J8G45363@unitype"
+ 
+ # Option A: Current PhonePe Standard Checkout (Client ID / Secret credentials)
+--- a/backend/.env.staging.example
++++ b/backend/.env.staging.example
+@@ -0,0 +1,44 @@
++# Ride Boss PR #5 staging backend template.
++# Do not commit real credentials. Populate values only in the staging service secret store.
++
++NODE_ENV=production
++PORT=10000
++HOST=0.0.0.0
++APP_BASE_URL=https://<ride-boss-staging-service-host>
++STAGING_MODE=true
++# Endpoint identifier only; never paste a connection string into documentation/chat.
++STAGING_DATABASE_ENDPOINT_ID=ep-little-butterfly-azhrve4a
++
++# Neon pr5-staging branch only. Never use the production endpoint/database URL here.
++DATABASE_URL=<NEON_PR5_STAGING_DATABASE_URL_SECRET>
++
++JWT_ACCESS_SECRET=<STAGING_ONLY_RANDOM_SECRET>
++JWT_REFRESH_SECRET=<STAGING_ONLY_RANDOM_SECRET>
++ADMIN_SESSION_SECRET=<STAGING_ONLY_RANDOM_SECRET>
++
++# Password-admin bootstrap is intentionally not configured for staging; startup skips it when STAGING_MODE=true.
++
++# Genuine Google verification only. Values come from the Google Cloud OAuth config.
++GOOGLE_WEB_CLIENT_ID=<GOOGLE_WEB_CLIENT_ID>
++# Include the OAuth Android client registered for com.aistudio.rideboss.rkpvw.staging
++# and the staging/debug signing certificate used for the staging APK.
++GOOGLE_ANDROID_CLIENT_ID=<GOOGLE_STAGING_ANDROID_CLIENT_ID>
++
++# Keep manual verification mode. External handoff is disabled until a real isolated
++# payment-provider sandbox/test merchant is configured and reviewed.
++PAYMENT_MODE=UPI_MANUAL
++PAYMENT_EXTERNAL_HANDOFF_ENABLED=false
++# These variables are intentionally blank and not relied on while handoff is disabled. Do not invent a supposedly non-payable UPI address.
++PAYMENT_UPI_ID=
++PHONEPE_MERCHANT_DISPLAY_REF=
++PHONEPE_CLIENT_ID=
++PHONEPE_CLIENT_SECRET=
++PHONEPE_CLIENT_VERSION=1
++PHONEPE_MERCHANT_ID=
++PHONEPE_SALT_KEY=
++PHONEPE_SALT_INDEX=1
++PHONEPE_ENV=SANDBOX
++PHONEPE_CALLBACK_URL=https://<ride-boss-staging-service-host>/api/v1/webhooks/phonepe
++
++# Owner-only role preparation ignores CO_ADMIN_EMAIL. Do not set it.
++OWNER_ADMIN_EMAIL=khaleelspace@gmail.com
+--- a/backend/PAYMENT_DEPLOYMENT_MIGRATION_PLAN.md
++++ b/backend/PAYMENT_DEPLOYMENT_MIGRATION_PLAN.md
+@@ -59,3 +59,17 @@
+ ## Production go/no-go checks before any future deployment
+ 
+ Before a production change is authorized, confirm all of the following on the final commit: migration SQL reviewed on a production-like copy; verified-payment backfill dry run clean; owner provisioning dry run resolves exactly one verified Khaleel user with no link conflict; security tests pass; existing payment approval concurrency tests pass; create-order idempotency tests pass; Android unit/build validation passes; browser Owner/Admin review flow is exercised against staging; and the Samsung checkout verifies retry/new-QR behavior against staging.
++
++## PR #5 staging-preparation migration candidates
++
++The branch now carries **review candidates**, not a production-approved migration history:
++
++- `prisma/baseline/deployed-15ca93d.schema.prisma` — repository-derived snapshot of the Prisma schema at deployed source revision `15ca93d75d1951d4b0ca2197bd78e3782666d092`.
++- `prisma/migrations/20260915000100_baseline_deployed_15ca93d/migration.sql` — baseline DDL candidate for disposable rehearsal and eventual `migrate resolve --applied` only after complete schema-only comparison.
++- `prisma/migrations/20260915000200_pr5_payment_admin/migration.sql` — additive PR #5 columns, unique indexes and Owner/Admin user foreign key.
++- `prisma/rehearsal/legacy-synthetic.sql` — synthetic legacy fixture for the disposable PostgreSQL 16 rehearsal.
++- `prisma/rehearsal/staging-schema-metadata-readonly.sql` — consolidated read-only metadata export request for Neon `pr5-staging`.
++
++CI rehearses the baseline and additive migration with the lockfile-resolved Prisma 5.22.0 on disposable PostgreSQL 16 and verifies the resulting schema against the Prisma datamodel. This demonstrates migration mechanics and constraints for synthetic legacy data. It does **not** prove that historical production payment references are collision-free and it does not establish that the Neon staging-copy schema exactly matches the repository-derived baseline.
++
