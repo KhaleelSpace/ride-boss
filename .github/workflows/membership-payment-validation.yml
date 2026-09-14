@@ -54,8 +54,39 @@ jobs:
       - name: Android unit tests
         run: ./gradlew testDebugUnitTest
 
+      - name: Report Android test count
+        run: |
+          python3 - <<'PY'
+          import glob
+          import os
+          import xml.etree.ElementTree as ET
+
+          tests = failures = errors = skipped = 0
+          for path in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
+              root = ET.parse(path).getroot()
+              tests += int(root.attrib.get('tests', 0))
+              failures += int(root.attrib.get('failures', 0))
+              errors += int(root.attrib.get('errors', 0))
+              skipped += int(root.attrib.get('skipped', 0))
+          print(f'Android tests: {tests}, failures: {failures}, errors: {errors}, skipped: {skipped}')
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write(f'ANDROID_TEST_COUNT={tests}\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write(f'Android unit tests: **{tests}** total, **{failures}** failures, **{errors}** errors, **{skipped}** skipped.\n')
+          if failures or errors:
+              raise SystemExit(1)
+          PY
+
       - name: Android debug build
         run: ./gradlew assembleDebug
+
+      - name: Upload Samsung test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RideBoss-membership-payment-${{ github.sha }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -75,3 +106,7 @@ jobs:
       - name: Backend TypeScript build
         working-directory: backend
         run: npm run build
+
+      - name: Payment verification security tests
+        working-directory: backend
+        run: npx tsx --test src/tests/payment-verification.test.ts

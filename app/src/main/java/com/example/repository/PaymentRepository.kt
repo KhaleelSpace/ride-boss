@@ -15,6 +15,7 @@ import com.example.network.model.CreateOrderRequest
 import com.example.network.model.PaymentHistoryDto
 import com.example.network.model.PaymentStatusDto
 import com.example.network.model.SubmitUtrRequestDto
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import retrofit2.Response
@@ -30,22 +32,42 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 
+internal fun authoritativePaymentStatus(status: String, isMembershipApplied: Boolean): TransactionStatus {
+    val normalized = status.uppercase(Locale.US)
+    return when {
+        normalized in setOf("SUCCESS", "COMPLETED", "APPROVED") && isMembershipApplied ->
+            TransactionStatus.SUCCESSFUL
+        normalized == "REJECTED" -> TransactionStatus.REJECTED
+        normalized == "FAILED" -> TransactionStatus.FAILED
+        normalized == "CANCELLED" -> TransactionStatus.CANCELLED
+        normalized == "EXPIRED" -> TransactionStatus.EXPIRED
+        else -> TransactionStatus.PENDING
+    }
+}
+
 interface PaymentService {
     val currentPaymentState: Flow<PaymentState>
     val currentTransaction: Flow<PaymentTransaction?>
     val paymentHistory: Flow<List<PaymentTransaction>>
 
-    suspend fun createPaymentOrder(plan: MembershipPlan): Result<PaymentTransaction>
+    suspend fun createPaymentOrder(
+        plan: MembershipPlan,
+        shouldPublish: () -> Boolean = { true }
+    ): Result<PaymentTransaction>
+
     suspend fun initiatePhonePeUpiPayment(
         transaction: PaymentTransaction,
         context: Context? = null
     )
+
     suspend fun submitUtr(orderId: String, utr: String): Result<PaymentTransaction>
     suspend fun verifyPaymentStatus(orderId: String): Result<PaymentTransaction>
     suspend fun pollPaymentStatusUntilResolved(
         orderId: String,
         maxAttempts: Int = 10
     ): Result<PaymentTransaction>
+
+    suspend fun refreshPaymentHistory(): Result<Unit>
     fun markPaymentExpired(orderId: String)
     fun resetPaymentState()
 }
@@ -63,9 +85,11 @@ class PhonePePaymentRepository(
     private val _currentTransaction = MutableStateFlow<PaymentTransaction?>(null)
     override val currentTransaction: Flow<PaymentTransaction?> = _currentTransaction.asStateFlow()
 
+    private val historyRefreshMutex = Mutex()
+
     override val paymentHistory: Flow<List<PaymentTransaction>> =
         paymentHistoryDao.getAllPayments()
-            .onStart { syncPaymentHistoryFromServer() }
+            .onStart { refreshPaymentHistory() }
             .map { entities ->
                 entities.map { entity ->
                     val status = try {
@@ -90,9 +114,14 @@ class PhonePePaymentRepository(
                 }
             }
 
-    override suspend fun createPaymentOrder(plan: MembershipPlan): Result<PaymentTransaction> {
-        _paymentState.value = PaymentState.STARTING_PAYMENT
-        _currentTransaction.value = null
+    override suspend fun createPaymentOrder(
+        plan: MembershipPlan,
+        shouldPublish: () -> Boolean
+    ): Result<PaymentTransaction> {
+        if (shouldPublish()) {
+            _paymentState.value = PaymentState.STARTING_PAYMENT
+            _currentTransaction.value = null
+        }
 
         return withContext(Dispatchers.IO) {
             try {
@@ -174,11 +203,19 @@ class PhonePePaymentRepository(
                     status = TransactionStatus.PENDING
                 )
 
-                _currentTransaction.value = transaction
+                // A stale request may still have created a real server order. Keep it in history,
+                // but never let that stale response replace the currently selected checkout.
                 saveTransaction(transaction)
+                if (shouldPublish()) {
+                    _currentTransaction.value = transaction
+                }
                 Result.success(transaction)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
-                _paymentState.value = PaymentState.PAYMENT_FAILED
+                if (shouldPublish()) {
+                    _paymentState.value = PaymentState.PAYMENT_FAILED
+                }
                 Result.failure(e)
             }
         }
@@ -204,7 +241,7 @@ class PhonePePaymentRepository(
                     context.startActivity(intent)
                 }
             } catch (_: Exception) {
-                // User can still pay by scanning the server-created QR.
+                // Returning from or failing to open a UPI app never means payment success.
             }
         }
         _paymentState.value = PaymentState.PAYMENT_PENDING
@@ -269,6 +306,8 @@ class PhonePePaymentRepository(
                 }
 
                 Result.success(updated)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 Result.failure(e)
             }
@@ -319,6 +358,8 @@ class PhonePePaymentRepository(
                 }
 
                 Result.success(updated)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 Result.failure(e)
             }
@@ -371,7 +412,7 @@ class PhonePePaymentRepository(
         if (current != null && current.orderId == orderId) {
             _currentTransaction.value = current.copy(
                 status = TransactionStatus.EXPIRED,
-                failureReason = "Payment QR code expired after 5:00 minutes"
+                failureReason = "QR session ended after 5:00 minutes"
             )
         }
     }
@@ -381,23 +422,36 @@ class PhonePePaymentRepository(
         _currentTransaction.value = null
     }
 
+    override suspend fun refreshPaymentHistory(): Result<Unit> {
+        if (!historyRefreshMutex.tryLock()) {
+            return Result.success(Unit)
+        }
+        return try {
+            syncPaymentHistoryFromServer()
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            // Existing Room data is deliberately preserved when the server is unavailable.
+            Result.failure(e)
+        } finally {
+            historyRefreshMutex.unlock()
+        }
+    }
+
     private suspend fun syncPaymentHistoryFromServer() {
         withContext(Dispatchers.IO) {
-            try {
-                val token = sessionManager.getAccessToken()?.takeIf { it.isNotBlank() }
-                    ?: return@withContext
-                val response = apiService.getPaymentHistory("Bearer $token")
-                val body = response.body()
-                if (!response.isSuccessful || body?.success != true || body.data == null) {
-                    return@withContext
-                }
+            val token = sessionManager.getAccessToken()?.takeIf { it.isNotBlank() }
+                ?: return@withContext
+            val response = apiService.getPaymentHistory("Bearer $token")
+            val body = response.body()
+            if (!response.isSuccessful || body?.success != true || body.data == null) {
+                throw IllegalStateException("Payment history refresh failed.")
+            }
 
-                body.data.forEach { serverPayment ->
-                    val existing = paymentHistoryDao.getPaymentByOrderId(serverPayment.orderId)
-                    saveTransaction(historyToTransaction(serverPayment, existing))
-                }
-            } catch (_: Exception) {
-                // Keep existing local history if remote sync is unavailable.
+            body.data.forEach { serverPayment ->
+                val existing = paymentHistoryDao.getPaymentByOrderId(serverPayment.orderId)
+                saveTransaction(historyToTransaction(serverPayment, existing))
             }
         }
     }
@@ -406,15 +460,10 @@ class PhonePePaymentRepository(
         payment: PaymentHistoryDto,
         existing: PaymentRecordEntity?
     ): PaymentTransaction {
-        val normalizedStatus = payment.status.uppercase(Locale.US)
-        val transactionStatus = when {
-            normalizedStatus in setOf("SUCCESS", "COMPLETED", "APPROVED") &&
-                payment.isMembershipApplied -> TransactionStatus.SUCCESSFUL
-            normalizedStatus == "REJECTED" -> TransactionStatus.REJECTED
-            normalizedStatus == "FAILED" -> TransactionStatus.FAILED
-            normalizedStatus == "CANCELLED" -> TransactionStatus.CANCELLED
-            else -> TransactionStatus.PENDING
-        }
+        val transactionStatus = authoritativePaymentStatus(
+            payment.status,
+            payment.isMembershipApplied
+        )
 
         return PaymentTransaction(
             id = existing?.id ?: UUID.randomUUID().toString(),
@@ -445,23 +494,17 @@ class PhonePePaymentRepository(
         base: PaymentTransaction,
         statusDto: PaymentStatusDto
     ): PaymentTransaction {
-        val normalized = statusDto.status.uppercase(Locale.US)
-        val successful = normalized in setOf("SUCCESS", "COMPLETED", "APPROVED") &&
+        val status = authoritativePaymentStatus(
+            statusDto.status,
             statusDto.isMembershipApplied
-        val rejected = normalized == "REJECTED"
-        val failed = normalized == "FAILED"
-
-        val status = when {
-            successful -> TransactionStatus.SUCCESSFUL
-            rejected -> TransactionStatus.REJECTED
-            failed -> TransactionStatus.FAILED
-            else -> TransactionStatus.PENDING
-        }
+        )
 
         return base.copy(
             transactionId = statusDto.utr?.takeIf { it.isNotBlank() } ?: base.transactionId,
             status = status,
-            failureReason = if (failed || rejected) {
+            failureReason = if (
+                status == TransactionStatus.FAILED || status == TransactionStatus.REJECTED
+            ) {
                 statusDto.rejectionReason ?: "Payment was rejected."
             } else {
                 null

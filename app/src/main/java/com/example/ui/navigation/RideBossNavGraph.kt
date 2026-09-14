@@ -24,8 +24,8 @@ import com.example.ui.screens.payment.PaymentFailedScreen
 import com.example.ui.screens.payment.PaymentHistoryScreen
 import com.example.ui.screens.payment.PaymentPendingScreen
 import com.example.ui.screens.payment.PaymentProcessingScreen
-import com.example.ui.screens.payment.PaymentScreen
 import com.example.ui.screens.payment.PaymentSuccessScreen
+import com.example.ui.screens.payment.SecurePaymentScreen
 import com.example.ui.screens.settings.SettingsScreen
 import com.example.ui.screens.splash.SplashScreen
 import com.example.ui.screens.tutorial.TutorialScreen
@@ -55,6 +55,7 @@ fun RideBossNavGraph(
     val paymentState by appViewModel.paymentState.collectAsState()
     val currentTransaction by appViewModel.currentTransaction.collectAsState()
     val paymentHistory by appViewModel.paymentHistory.collectAsState()
+    val isPaymentOrderCreating by appViewModel.isPaymentOrderCreating.collectAsState()
 
     fun openPaymentWithAuthoritativePlan(plan: com.example.model.MembershipPlan) {
         scope.launch {
@@ -163,10 +164,14 @@ fun RideBossNavGraph(
         }
 
         composable(Screen.Payment.route) {
-            PaymentScreen(
+            SecurePaymentScreen(
                 plan = selectedPlan,
                 transaction = currentTransaction,
-                onEnsureOrderCreated = { plan -> appViewModel.generateNewPaymentQr(plan) },
+                onEnsureOrderCreated = { plan ->
+                    if (!isPaymentOrderCreating) {
+                        appViewModel.ensurePaymentOrderCreated(plan)
+                    }
+                },
                 onSubmitUtr = { utr -> appViewModel.submitUtr(utr) },
                 onGenerateNewQr = { plan -> appViewModel.generateNewPaymentQr(plan) },
                 onMarkExpired = { orderId -> appViewModel.markPaymentExpired(orderId) },
@@ -220,6 +225,9 @@ fun RideBossNavGraph(
         }
 
         composable(Screen.PaymentHistory.route) {
+            LaunchedEffect(Unit) {
+                appViewModel.refreshPaymentHistory()
+            }
             PaymentHistoryScreen(payments = paymentHistory, onBack = { navController.popBackStack() })
         }
 

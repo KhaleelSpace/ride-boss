@@ -4,10 +4,12 @@ import { DeviceController } from './modules/device/device.controller.js';
 import { PlansController } from './modules/plans/plans.controller.js';
 import { MembershipController } from './modules/membership/membership.controller.js';
 import { PaymentController } from './modules/payment/payment.controller.js';
+import { ManualPaymentVerificationController } from './modules/payment/manual-payment-verification.controller.js';
 import { ConfigController } from './modules/config/config.controller.js';
 import { AdminController } from './modules/admin/admin.controller.js';
 import { verifyUserAuth } from './middleware/auth.middleware.js';
 import { verifyAdminAuth } from './middleware/admin.middleware.js';
+import { preventPaymentRecoveryGrant } from './middleware/payment-recovery.middleware.js';
 import { AdminRole } from './types/index.js';
 
 export async function registerRoutes(app: FastifyInstance) {
@@ -76,8 +78,22 @@ export async function registerRoutes(app: FastifyInstance) {
     // -------------------------------------------------------------
     api.post('/payments/create-order', { preHandler: [verifyUserAuth] }, PaymentController.createOrder);
     api.get('/payments/:orderId/status', { preHandler: [verifyUserAuth] }, PaymentController.getPaymentStatus);
-    api.post('/payments/:orderId/submit-utr', { preHandler: [verifyUserAuth] }, PaymentController.submitUtr);
-    api.post('/payments/:orderId/utr', { preHandler: [verifyUserAuth] }, PaymentController.submitUtr);
+    api.post(
+      '/payments/:orderId/submit-utr',
+      {
+        preHandler: [verifyUserAuth],
+        config: { rateLimit: { max: 6, timeWindow: '10 minutes' } },
+      },
+      PaymentController.submitUtr
+    );
+    api.post(
+      '/payments/:orderId/utr',
+      {
+        preHandler: [verifyUserAuth],
+        config: { rateLimit: { max: 6, timeWindow: '10 minutes' } },
+      },
+      PaymentController.submitUtr
+    );
     api.get('/payments/history', { preHandler: [verifyUserAuth] }, PaymentController.getPaymentHistory);
 
     // PhonePe Webhook Endpoint
@@ -96,7 +112,11 @@ export async function registerRoutes(app: FastifyInstance) {
     api.get('/admin/users/:userId', { preHandler: [verifyAdminAuth()] }, AdminController.getUserDetails);
     api.patch('/admin/users/:userId/status', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN])] }, AdminController.updateUserStatus);
     api.post('/admin/users/:userId/reset-device', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN])] }, AdminController.resetUserDevice);
-    api.post('/admin/users/:userId/grant-membership', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN])] }, AdminController.grantMembershipOverride);
+    api.post(
+      '/admin/users/:userId/grant-membership',
+      { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN]), preventPaymentRecoveryGrant] },
+      AdminController.grantMembershipOverride
+    );
     api.post('/admin/users/:userId/grant-lifetime-free', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN])] }, AdminController.grantLifetimeFree);
     api.post('/admin/users/:userId/revoke-lifetime-free', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN])] }, AdminController.revokeLifetimeFree);
 
@@ -106,8 +126,13 @@ export async function registerRoutes(app: FastifyInstance) {
     api.put('/admin/plans/:planId', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN])] }, AdminController.updatePlan);
 
     // Payments Admin
-    api.get('/admin/payments', { preHandler: [verifyAdminAuth()] }, AdminController.getPayments);
-    api.post('/admin/payments/:orderId/approve', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN])] }, AdminController.approvePayment);
+    api.get('/admin/payments', { preHandler: [verifyAdminAuth()] }, ManualPaymentVerificationController.getPayments);
+    api.get('/admin/payments/:orderId/reconciliation', { preHandler: [verifyAdminAuth()] }, ManualPaymentVerificationController.getReconciliation);
+    api.post(
+      '/admin/payments/:orderId/approve',
+      { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN])] },
+      ManualPaymentVerificationController.approvePayment
+    );
     api.post('/admin/payments/:orderId/reject', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN])] }, AdminController.rejectPayment);
     api.post('/admin/payments/:orderId/recheck', { preHandler: [verifyAdminAuth()] }, AdminController.recheckPayment);
 

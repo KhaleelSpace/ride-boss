@@ -1,7 +1,13 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../db/prisma.js';
 import { config } from '../../config/env.js';
 import { CryptoUtils } from '../../utils/crypto.js';
 import { phonePeProvider } from './phonepe.provider.js';
+import {
+  isAuthoritativeProviderCompletion,
+  normalizePaymentReference,
+  paymentReferenceFingerprint,
+} from './payment-verification.policy.js';
 import {
   PaymentStatus,
   MembershipStatus,
@@ -20,12 +26,12 @@ export interface CreateOrderInput {
 
 export class PaymentService {
   /**
-   * Creates a new Payment Order and initiates PhonePe checkout
+   * Creates a new Payment Order. Price and membership duration always come
+   * from the server-side Plan row, never from Android input.
    */
   static async createOrder(input: CreateOrderInput) {
     const { userId, planId, userPhone, redirectUrl } = input;
 
-    // 1. Fetch Plan from Database (Price & Duration are authoritative from DB only)
     const plan = await prisma.plan.findUnique({
       where: { id: planId },
     });
@@ -37,16 +43,18 @@ export class PaymentService {
       };
     }
 
-    // 2. Generate Unique Ride Boss Order ID
     const orderId = CryptoUtils.generateOrderId();
-
-    // 3. Fetch AppConfig for active UPI ID & Payment Mode
     const appConfig = await prisma.appConfig.findUnique({ where: { id: 'singleton_config' } });
-    const upiId = (appConfig as any)?.upiId || appConfig?.merchantDisplayRef || config.PAYMENT_UPI_ID || 'BHARATPE2U0J0T1J8G45363@unitype';
-    const paymentMode = (appConfig as any)?.paymentMode || config.PAYMENT_MODE || 'UPI_MANUAL';
+    const upiId =
+      (appConfig as any)?.upiId ||
+      appConfig?.merchantDisplayRef ||
+      config.PAYMENT_UPI_ID ||
+      'BHARATPE2U0J0T1J8G45363@unitype';
+    const configuredMode = (appConfig as any)?.paymentMode || config.PAYMENT_MODE || 'UPI_MANUAL';
+    const usePhonePeGateway = configuredMode === 'PHONEPE' && phonePeProvider.isConfigured();
+    const initialProvider = usePhonePeGateway ? 'PHONEPE' : 'UPI_MANUAL';
 
-    // 4. Save initial Payment in Database with immutable price & duration snapshots
-    const payment = await prisma.payment.create({
+    let payment = await prisma.payment.create({
       data: {
         orderId,
         userId,
@@ -57,7 +65,7 @@ export class PaymentService {
         pricePaiseSnapshot: plan.pricePaise,
         durationDaysSnapshot: plan.durationDays,
         status: PaymentStatus.PENDING,
-        provider: paymentMode,
+        provider: initialProvider,
         upiIdUsed: upiId,
         isMembershipApplied: false,
       },
@@ -66,8 +74,7 @@ export class PaymentService {
     const amountRupees = plan.pricePaise / 100;
     const upiQrString = `upi://pay?pa=${upiId}&pn=${encodeURIComponent('Ride Boss Membership')}&am=${amountRupees}&cu=INR&tn=${encodeURIComponent('RideBoss-' + orderId)}`;
 
-    // If PhonePe credentials are fully provided and paymentMode is PHONEPE, attempt PhonePe Gateway checkout
-    if (paymentMode === 'PHONEPE' && config.PHONEPE_MERCHANT_ID && config.PHONEPE_SALT_KEY) {
+    if (usePhonePeGateway) {
       try {
         const ppeResult = await phonePeProvider.createOrder({
           orderId,
@@ -94,12 +101,16 @@ export class PaymentService {
           upiQrString,
           phonePeConfigured: true,
         };
-      } catch (err: any) {
-        // Fallback to UPI manual response gracefully
+      } catch {
+        // Gateway initiation failed. Fall back to a manual UPI order, but keep
+        // the DB provider truthful so it can never be auto-verified as PhonePe.
+        payment = await prisma.payment.update({
+          where: { id: payment.id },
+          data: { provider: 'UPI_MANUAL' },
+        });
       }
     }
 
-    // Default UPI Manual Checkout Response
     return {
       orderId: payment.orderId,
       amountPaise: payment.amountPaise,
@@ -112,19 +123,21 @@ export class PaymentService {
       upiId,
       upiQrString,
       phonePeConfigured: false,
-      instructions: (appConfig as any)?.paymentInstructions || `Pay ₹${amountRupees} to ${upiId} using any UPI app (GPay, PhonePe, Paytm) and submit the UTR / Ref Number for activation.`,
+      instructions:
+        (appConfig as any)?.paymentInstructions ||
+        `Pay ₹${amountRupees} to ${upiId} using any UPI app and submit the reference for independent admin verification.`,
     };
   }
 
   /**
-   * Driver submits UPI UTR / Transaction Reference for Admin Verification
+   * A submitted UTR/reference is only a claim. It never grants membership.
+   * Multiple unverified orders may claim the same reference so a malicious
+   * early claim cannot permanently reserve a legitimate payer's reference.
    */
   static async submitUtr(params: { userId: string; orderId: string; utr: string }) {
     const { userId, orderId, utr } = params;
-    // Trim spaces
-    const cleanUtr = (utr || '').trim();
+    const cleanUtr = normalizePaymentReference(utr);
 
-    // Accept reasonable UPI transaction/reference ID (alphanumeric, between 4 and 40 characters)
     if (!cleanUtr || cleanUtr.length < 4 || cleanUtr.length > 40) {
       throw {
         code: ErrorCodes.VALIDATION_ERROR,
@@ -140,36 +153,26 @@ export class PaymentService {
     if (!payment) {
       throw { code: ErrorCodes.NOT_FOUND, message: 'Payment order not found' };
     }
-
     if (payment.userId !== userId) {
       throw { code: ErrorCodes.FORBIDDEN, message: 'Access denied to this payment order' };
     }
-
     if (payment.isMembershipApplied) {
       return this.formatPaymentResponse(payment);
     }
 
-    // Duplicate UTR protection during submission across other orders
-    const duplicatePayment = await prisma.payment.findFirst({
+    const alreadyVerifiedElsewhere = await prisma.payment.findFirst({
       where: {
-        utr: cleanUtr,
+        providerTransactionId: cleanUtr,
+        isMembershipApplied: true,
         id: { not: payment.id },
-        status: { in: [PaymentStatus.SUCCESS, PaymentStatus.PENDING] },
       },
+      select: { id: true },
     });
-
-    if (duplicatePayment) {
-      if (duplicatePayment.isMembershipApplied || duplicatePayment.status === PaymentStatus.SUCCESS) {
-        throw {
-          code: ErrorCodes.VALIDATION_ERROR,
-          message: `Duplicate UTR detected: Transaction ID "${cleanUtr}" has already been approved for another payment.`,
-        };
-      } else {
-        throw {
-          code: ErrorCodes.VALIDATION_ERROR,
-          message: `Duplicate UTR detected: Transaction ID "${cleanUtr}" is already submitted for another pending order.`,
-        };
-      }
+    if (alreadyVerifiedElsewhere) {
+      throw {
+        code: ErrorCodes.VALIDATION_ERROR,
+        message: 'That payment reference is already attached to a verified payment.',
+      };
     }
 
     const updated = await prisma.payment.update({
@@ -180,248 +183,341 @@ export class PaymentService {
       },
     });
 
-    return this.formatPaymentResponse(updated);
-  }
-
-  /**
-   * Webhook Handler: Authenticates webhook and triggers atomic activation
-   */
-  static async handlePhonePeWebhook(rawBody: string, xVerifyHeader: string) {
-    // 1. Verify webhook signature
-    const isValid = phonePeProvider.verifyWebhook(rawBody, xVerifyHeader);
-    if (!isValid) {
-      throw { code: ErrorCodes.FORBIDDEN, message: 'Invalid PhonePe webhook signature' };
-    }
-
-    // 2. Parse payload safely
-    const parsed = phonePeProvider.parseWebhookPayload(rawBody);
-
-    // 3. Log webhook event for audit (without storing sensitive secrets)
     await prisma.paymentWebhookEvent.create({
       data: {
-        provider: 'PHONEPE',
-        orderId: parsed.orderId,
-        eventType: `PAYMENT_${parsed.paymentState}`,
-        processingResult: 'PROCESSING',
+        provider: 'UPI_MANUAL',
+        orderId: payment.orderId,
+        paymentId: payment.id,
+        eventType: 'UTR_CLAIM_SUBMITTED',
+        processingResult: 'AWAITING_VERIFICATION',
         payloadSummary: JSON.stringify({
-          orderId: parsed.orderId,
-          providerTxnId: parsed.providerTransactionId,
-          amountPaise: parsed.amountPaise,
-          state: parsed.paymentState,
+          orderId: payment.orderId,
+          referenceFingerprint: paymentReferenceFingerprint(cleanUtr),
         }),
       },
     });
 
-    if (!parsed.orderId) {
-      return { success: false, message: 'No order ID in webhook' };
-    }
-
-    // 4. Process payment status
-    if (parsed.paymentState === 'COMPLETED') {
-      const result = await this.applyVerifiedPaymentMembership({
-        orderId: parsed.orderId,
-        providerTransactionId: parsed.providerTransactionId,
-        amountPaise: parsed.amountPaise,
-      });
-      return { success: true, message: 'Payment verified and membership applied', data: result };
-    } else if (parsed.paymentState === 'FAILED') {
-      await prisma.payment.updateMany({
-        where: { orderId: parsed.orderId, isMembershipApplied: false },
-        data: { status: PaymentStatus.FAILED },
-      });
-      return { success: true, message: 'Payment marked failed' };
-    }
-
-    return { success: true, message: 'Payment state recorded' };
+    return this.formatPaymentResponse(updated);
   }
 
   /**
-   * ATOMIC IDEMPOTENT MEMBERSHIP ACTIVATION TRANSACTION
-   * Ensures that even if duplicate webhooks or concurrent requests arrive,
-   * a single verified payment will add membership days EXACTLY ONCE.
+   * Signed PhonePe gateway callback. A valid signature alone is not enough:
+   * order, provider, exact amount and a real provider transaction ID must all
+   * match before membership can be granted.
+   */
+  static async handlePhonePeWebhook(rawBody: string, xVerifyHeader: string) {
+    if (!phonePeProvider.verifyWebhook(rawBody, xVerifyHeader)) {
+      throw { code: ErrorCodes.FORBIDDEN, message: 'Invalid PhonePe webhook signature' };
+    }
+
+    const parsed = phonePeProvider.parseWebhookPayload(rawBody);
+    const reference = normalizePaymentReference(parsed.providerTransactionId);
+    const payment = parsed.orderId
+      ? await prisma.payment.findUnique({ where: { orderId: parsed.orderId } })
+      : null;
+
+    const event = await prisma.paymentWebhookEvent.create({
+      data: {
+        provider: 'PHONEPE',
+        orderId: parsed.orderId || null,
+        paymentId: payment?.id || null,
+        eventType: `PAYMENT_${parsed.paymentState}`,
+        processingResult: 'RECEIVED',
+        payloadSummary: JSON.stringify({
+          orderId: parsed.orderId || null,
+          amountPaise: parsed.amountPaise || null,
+          state: parsed.paymentState,
+          referenceFingerprint: reference ? paymentReferenceFingerprint(reference) : null,
+        }),
+      },
+    });
+
+    if (!payment || payment.provider !== 'PHONEPE') {
+      await prisma.paymentWebhookEvent.update({
+        where: { id: event.id },
+        data: { processingResult: 'UNVERIFIED_ORDER' },
+      });
+      return {
+        success: true,
+        message: 'Webhook recorded; no eligible PhonePe order was verified.',
+      };
+    }
+
+    if (parsed.paymentState === 'COMPLETED') {
+      if (!isAuthoritativeProviderCompletion(parsed, payment.amountPaise)) {
+        await prisma.paymentWebhookEvent.update({
+          where: { id: event.id },
+          data: { processingResult: 'UNVERIFIED_DETAILS' },
+        });
+        return {
+          success: true,
+          message: 'Webhook recorded but payment details were insufficient or mismatched; membership was not granted.',
+        };
+      }
+
+      const result = await this.applyVerifiedPaymentMembership({
+        orderId: payment.orderId,
+        providerTransactionId: reference,
+        amountPaise: parsed.amountPaise,
+      });
+      await prisma.paymentWebhookEvent.update({
+        where: { id: event.id },
+        data: { processingResult: result.alreadyApplied ? 'IDEMPOTENT_REPLAY' : 'MEMBERSHIP_APPLIED' },
+      });
+      return { success: true, message: 'Payment verified and membership applied', data: result };
+    }
+
+    if (parsed.paymentState === 'FAILED') {
+      if (!payment.isMembershipApplied) {
+        await prisma.payment.update({
+          where: { id: payment.id },
+          data: { status: PaymentStatus.FAILED },
+        });
+      }
+      await prisma.paymentWebhookEvent.update({
+        where: { id: event.id },
+        data: { processingResult: 'FAILED_RECORDED' },
+      });
+      return { success: true, message: 'Provider failure recorded' };
+    }
+
+    await prisma.paymentWebhookEvent.update({
+      where: { id: event.id },
+      data: { processingResult: 'PENDING' },
+    });
+    return { success: true, message: 'Payment remains pending' };
+  }
+
+  /**
+   * Gateway-only, atomic and idempotent activation. A client-submitted UTR can
+   * never call this path. The provider reference and exact amount must come
+   * from authoritative PhonePe evidence.
    */
   static async applyVerifiedPaymentMembership(params: {
     orderId: string;
     providerTransactionId: string;
-    amountPaise?: number;
+    amountPaise: number;
   }) {
-    const { orderId, providerTransactionId, amountPaise } = params;
+    const providerTransactionId = normalizePaymentReference(params.providerTransactionId);
+    if (!providerTransactionId || !Number.isInteger(params.amountPaise)) {
+      throw {
+        code: ErrorCodes.VALIDATION_ERROR,
+        message: 'Provider verification is incomplete; membership remains unverified.',
+      };
+    }
 
-    return await prisma.$transaction(async (tx) => {
-      // 1. Lock/Fetch Payment
-      const payment = await tx.payment.findUnique({
-        where: { orderId },
-        include: { user: true, plan: true },
-      });
+    try {
+      return await prisma.$transaction(
+        async (tx) => {
+          const payment = await tx.payment.findUnique({
+            where: { orderId: params.orderId },
+            include: { user: true, plan: true },
+          });
 
-      if (!payment) {
-        throw new Error(`Payment order not found: ${orderId}`);
-      }
+          if (!payment) {
+            throw { code: ErrorCodes.NOT_FOUND, message: 'Payment order not found' };
+          }
+          if (payment.isMembershipApplied) {
+            return {
+              alreadyApplied: true,
+              paymentId: payment.id,
+              orderId: payment.orderId,
+              status: payment.status,
+            };
+          }
+          if (payment.provider !== 'PHONEPE') {
+            throw {
+              code: ErrorCodes.VALIDATION_ERROR,
+              message: 'Manual UPI orders cannot be auto-approved by the PhonePe provider path.',
+            };
+          }
+          if (payment.amountPaise !== params.amountPaise) {
+            throw {
+              code: ErrorCodes.VALIDATION_ERROR,
+              message: 'Provider amount does not match the expected order amount; membership remains unverified.',
+            };
+          }
 
-      // 2. IDEMPOTENCY CHECK: If already applied, return immediately without duplicate grant
-      if (payment.isMembershipApplied) {
-        return {
-          alreadyApplied: true,
-          paymentId: payment.id,
-          orderId: payment.orderId,
-          status: payment.status,
+          const usedElsewhere = await tx.payment.findFirst({
+            where: {
+              providerTransactionId,
+              id: { not: payment.id },
+              isMembershipApplied: true,
+            },
+            select: { id: true },
+          });
+          if (usedElsewhere) {
+            throw {
+              code: ErrorCodes.IDEMPOTENCY_CONFLICT,
+              message: 'This provider transaction has already been used for another membership payment.',
+            };
+          }
+
+          const now = new Date();
+
+          // Claim the provider transaction ID before changing membership. The
+          // UNIQUE constraint on Payment.providerTransactionId protects across
+          // accounts/orders even if approvals race concurrently.
+          await tx.payment.update({
+            where: { id: payment.id },
+            data: {
+              status: PaymentStatus.PROCESSING,
+              providerTransactionId,
+              verifiedAt: now,
+            },
+          });
+
+          const durationDays = payment.durationDaysSnapshot;
+          let membership = await tx.membership.findUnique({
+            where: { userId: payment.userId },
+          });
+          let previousExpiry: Date | null = null;
+          let newExpiry: Date;
+
+          if (!membership) {
+            newExpiry = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+            membership = await tx.membership.create({
+              data: {
+                userId: payment.userId,
+                status: MembershipStatus.ACTIVE,
+                startDate: now,
+                expiryDate: newExpiry,
+              },
+            });
+          } else {
+            previousExpiry = membership.expiryDate ? new Date(membership.expiryDate) : null;
+            if (membership.status === MembershipStatus.ACTIVE && previousExpiry && previousExpiry > now) {
+              newExpiry = new Date(previousExpiry.getTime() + durationDays * 24 * 60 * 60 * 1000);
+            } else {
+              newExpiry = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+            }
+            membership = await tx.membership.update({
+              where: { id: membership.id },
+              data: {
+                status: MembershipStatus.ACTIVE,
+                expiryDate: newExpiry,
+              },
+            });
+          }
+
+          const grant = await tx.membershipGrant.create({
+            data: {
+              userId: payment.userId,
+              membershipId: membership.id,
+              paymentId: payment.id,
+              source: GrantSource.PAYMENT,
+              planId: payment.planId,
+              planNameSnapshot: payment.planNameSnapshot,
+              pricePaiseSnapshot: payment.pricePaiseSnapshot,
+              durationDaysSnapshot: payment.durationDaysSnapshot,
+              previousExpiry,
+              newExpiry,
+              reason: `Automatic activation for verified PhonePe order ${payment.orderId}`,
+            },
+          });
+
+          const updatedPayment = await tx.payment.update({
+            where: { id: payment.id },
+            data: {
+              status: PaymentStatus.SUCCESS,
+              isMembershipApplied: true,
+              membershipAppliedAt: now,
+              verifiedAt: now,
+            },
+          });
+
+          if (
+            payment.user.accountStatus === AccountStatus.PENDING_PAYMENT ||
+            payment.user.accountStatus === AccountStatus.EXPIRED
+          ) {
+            await tx.user.update({
+              where: { id: payment.userId },
+              data: { accountStatus: AccountStatus.ACTIVE },
+            });
+          }
+
+          return {
+            alreadyApplied: false,
+            payment: updatedPayment,
+            membership,
+            grant,
+          };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+      );
+    } catch (error: any) {
+      if (error?.code === 'P2002' || error?.code === 'P2034') {
+        const latest = await prisma.payment.findUnique({ where: { orderId: params.orderId } });
+        if (latest?.isMembershipApplied) {
+          return {
+            alreadyApplied: true,
+            paymentId: latest.id,
+            orderId: latest.orderId,
+            status: latest.status,
+          };
+        }
+        throw {
+          code: ErrorCodes.IDEMPOTENCY_CONFLICT,
+          message: 'A concurrent verification already consumed this provider transaction. Refresh payment status.',
         };
       }
-
-      // 3. Validate Amount
-      if (amountPaise && payment.amountPaise !== amountPaise) {
-        await tx.payment.update({
-          where: { id: payment.id },
-          data: { status: PaymentStatus.FAILED },
-        });
-        throw new Error(`Payment amount mismatch: expected ${payment.amountPaise}, got ${amountPaise}`);
-      }
-
-      const now = new Date();
-      const durationDays = payment.durationDaysSnapshot;
-
-      // 4. Find or Create User's Membership Record
-      let membership = await tx.membership.findUnique({
-        where: { userId: payment.userId },
-      });
-
-      let previousExpiry: Date | null = null;
-      let newExpiry: Date;
-
-      if (!membership) {
-        // Brand new membership
-        previousExpiry = null;
-        newExpiry = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
-
-        membership = await tx.membership.create({
-          data: {
-            userId: payment.userId,
-            status: MembershipStatus.ACTIVE,
-            startDate: now,
-            expiryDate: newExpiry,
-          },
-        });
-      } else {
-        // Renewal / Extension rule
-        previousExpiry = membership.expiryDate ? new Date(membership.expiryDate) : null;
-
-        if (membership.status === MembershipStatus.ACTIVE && previousExpiry && previousExpiry > now) {
-          // User is currently ACTIVE: Extend existing expiration date
-          newExpiry = new Date(previousExpiry.getTime() + durationDays * 24 * 60 * 60 * 1000);
-        } else {
-          // User is EXPIRED or INACTIVE: Start duration from right now
-          newExpiry = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
-        }
-
-        membership = await tx.membership.update({
-          where: { id: membership.id },
-          data: {
-            status: MembershipStatus.ACTIVE,
-            expiryDate: newExpiry,
-          },
-        });
-      }
-
-      // 5. Create Exactly ONE Immutable MembershipGrant
-      const grant = await tx.membershipGrant.create({
-        data: {
-          userId: payment.userId,
-          membershipId: membership.id,
-          paymentId: payment.id,
-          source: GrantSource.PAYMENT,
-          planId: payment.planId,
-          planNameSnapshot: payment.planNameSnapshot,
-          pricePaiseSnapshot: payment.pricePaiseSnapshot,
-          durationDaysSnapshot: payment.durationDaysSnapshot,
-          previousExpiry,
-          newExpiry,
-          reason: `Automatic activation for verified PhonePe payment ${orderId}`,
-        },
-      });
-
-      // 6. Update Payment to SUCCESS and mark Membership Applied
-      const updatedPayment = await tx.payment.update({
-        where: { id: payment.id },
-        data: {
-          status: PaymentStatus.SUCCESS,
-          providerTransactionId,
-          isMembershipApplied: true,
-          membershipAppliedAt: now,
-          verifiedAt: now,
-        },
-      });
-
-      // 7. Update User Account Status to ACTIVE if it was PENDING_PAYMENT or EXPIRED
-      if (payment.user.accountStatus === AccountStatus.PENDING_PAYMENT || payment.user.accountStatus === AccountStatus.EXPIRED) {
-        await tx.user.update({
-          where: { id: payment.userId },
-          data: { accountStatus: AccountStatus.ACTIVE },
-        });
-      }
-
-      return {
-        alreadyApplied: false,
-        payment: updatedPayment,
-        membership,
-        grant,
-      };
-    });
+      throw error;
+    }
   }
 
   /**
-   * Retrieves Payment Status for an order (with server-to-server fallback check)
+   * Retrieves payment status. Manual UPI orders remain pending until an
+   * authorised admin independently reconciles them. Only a configured PhonePe
+   * gateway order can be automatically verified through S2S status evidence.
    */
   static async getPaymentStatus(orderId: string, userId?: string) {
-    const payment = await prisma.payment.findUnique({
+    let payment = await prisma.payment.findUnique({
       where: { orderId },
-      include: {
-        membershipGrant: true,
-      },
+      include: { membershipGrant: true },
     });
 
     if (!payment) {
       throw { code: ErrorCodes.NOT_FOUND, message: 'Payment order not found' };
     }
-
     if (userId && payment.userId !== userId) {
       throw { code: ErrorCodes.FORBIDDEN, message: 'Access denied to this payment record' };
     }
 
-    // If payment is pending and not yet verified, attempt S2S status check with PhonePe
-    if (payment.status === PaymentStatus.PENDING && !payment.isMembershipApplied) {
+    if (
+      payment.provider === 'PHONEPE' &&
+      payment.status === PaymentStatus.PENDING &&
+      !payment.isMembershipApplied
+    ) {
       try {
         const s2sResult = await phonePeProvider.checkOrderStatus(payment.orderId);
-        if (s2sResult.paymentState === 'COMPLETED') {
+        if (
+          s2sResult.paymentState === 'COMPLETED' &&
+          isAuthoritativeProviderCompletion(s2sResult, payment.amountPaise)
+        ) {
           await this.applyVerifiedPaymentMembership({
             orderId: payment.orderId,
-            providerTransactionId: s2sResult.providerTransactionId || `PPE_S2S_${Date.now()}`,
-            amountPaise: s2sResult.amountPaise || payment.amountPaise,
+            providerTransactionId: normalizePaymentReference(s2sResult.providerTransactionId),
+            amountPaise: Number(s2sResult.amountPaise),
           });
-
-          // Reload updated payment
-          const refreshed = await prisma.payment.findUnique({
+          payment = await prisma.payment.findUnique({
             where: { orderId },
             include: { membershipGrant: true },
-          });
-          return this.formatPaymentResponse(refreshed!);
+          }) as any;
         } else if (s2sResult.paymentState === 'FAILED') {
-          await prisma.payment.update({
+          payment = await prisma.payment.update({
             where: { id: payment.id },
             data: { status: PaymentStatus.FAILED },
-          });
-          payment.status = PaymentStatus.FAILED;
+            include: { membershipGrant: true },
+          }) as any;
         }
       } catch {
-        // S2S check error (transient network or sandbox state)
+        // Provider unavailable/mismatched: leave the payment unverified/pending.
       }
     }
 
     return this.formatPaymentResponse(payment);
   }
 
-  /**
-   * Retrieves user payment history
-   */
   static async getUserPaymentHistory(userId: string) {
     const payments = await prisma.payment.findMany({
       where: { userId },
@@ -435,6 +531,7 @@ export class PaymentService {
   private static formatPaymentResponse(p: any) {
     return {
       orderId: p.orderId,
+      planId: p.planId,
       amountPaise: p.amountPaise,
       amountRupees: p.amountPaise / 100,
       currency: p.currency,

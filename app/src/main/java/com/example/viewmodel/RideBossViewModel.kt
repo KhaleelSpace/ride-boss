@@ -6,7 +6,6 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.room.Room
 import com.example.database.RideBossDatabase
 import com.example.model.AccountStatus
 import com.example.model.MembershipPlan
@@ -19,6 +18,7 @@ import com.example.network.NetworkClient
 import com.example.network.SessionManager
 import com.example.network.model.AnnouncementDto
 import com.example.network.model.AppConfigDto
+import com.example.payment.PaymentOrderRequestGate
 import com.example.repository.AppConfigRepository
 import com.example.repository.AreaRepository
 import com.example.repository.AuthState
@@ -101,6 +101,10 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     private val _selectedPlanForPayment = MutableStateFlow<MembershipPlan?>(null)
     val selectedPlanForPayment: StateFlow<MembershipPlan?> = _selectedPlanForPayment.asStateFlow()
 
+    private val paymentOrderRequestGate = PaymentOrderRequestGate()
+    private val _isPaymentOrderCreating = MutableStateFlow(false)
+    val isPaymentOrderCreating: StateFlow<Boolean> = _isPaymentOrderCreating.asStateFlow()
+
     private val _uiToastEvent = MutableSharedFlow<String>()
     val uiToastEvent: SharedFlow<String> = _uiToastEvent.asSharedFlow()
 
@@ -118,12 +122,10 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 delay(10_000L)
             }
         }
-        // Purge expired history older than today immediately on launch (along with older screenshots)
         viewModelScope.launch {
             historyRepository.purgeRecordsOlderThanToday(getApplication())
         }
 
-        // Synchronize remote config, plans, and session on launch
         viewModelScope.launch {
             appConfigRepository.fetchAppConfig()
             appConfigRepository.fetchAnnouncements()
@@ -138,7 +140,6 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // Live synchronization: Stop running engine immediately if Admin disables it and notify on remote state changes
         viewModelScope.launch {
             appConfig.collect { config ->
                 val prev = lastObservedEngineEnabled
@@ -159,7 +160,6 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // Automatically clear stale payment failure/pending state when user has authoritative premium access
         viewModelScope.launch {
             currentUser.collect { user ->
                 if (user != null && AccessManager.isPremiumAccessAllowed(user)) {
@@ -182,6 +182,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             appConfigRepository.fetchAppConfig()
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()
+                paymentRepository.refreshPaymentHistory()
             }
         }
     }
@@ -240,19 +241,82 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun selectPlanForPayment(plan: MembershipPlan) {
+        paymentOrderRequestGate.selectPlan(plan.id)
         _selectedPlanForPayment.value = plan
     }
 
-    fun initiatePayment(plan: MembershipPlan, context: Context? = null) {
-        viewModelScope.launch {
-            _selectedPlanForPayment.value = plan
-            val orderResult = paymentRepository.createPaymentOrder(plan)
-            if (orderResult.isFailure) {
-                _uiToastEvent.emit(
-                    safePaymentFailureMessage(orderResult, "Could not create payment order. Please try again.")
-                )
+    private fun launchPaymentOrderRequest(
+        plan: MembershipPlan,
+        successMessage: String?,
+        failureMessage: String
+    ): Boolean {
+        paymentOrderRequestGate.selectPlan(plan.id)
+        val requestToken = paymentOrderRequestGate.tryAcquire(plan.id) ?: return false
+        _isPaymentOrderCreating.value = true
+
+        val job = viewModelScope.launch {
+            try {
+                val orderResult = paymentRepository.createPaymentOrder(plan) {
+                    paymentOrderRequestGate.isCurrent(requestToken) &&
+                        _selectedPlanForPayment.value?.id == plan.id
+                }
+                val stillCurrent = paymentOrderRequestGate.isCurrent(requestToken) &&
+                    _selectedPlanForPayment.value?.id == plan.id
+
+                if (stillCurrent) {
+                    if (orderResult.isSuccess) {
+                        if (!successMessage.isNullOrBlank()) {
+                            _uiToastEvent.emit(successMessage)
+                        }
+                    } else {
+                        _uiToastEvent.emit(
+                            safePaymentFailureMessage(orderResult, failureMessage)
+                        )
+                    }
+                }
+            } finally {
+                if (paymentOrderRequestGate.release(requestToken)) {
+                    _isPaymentOrderCreating.value = false
+                    val desiredPlan = _selectedPlanForPayment.value
+                    if (
+                        desiredPlan != null &&
+                        desiredPlan.id != requestToken.planId &&
+                        currentTransaction.value?.planId != desiredPlan.id
+                    ) {
+                        // Latest-plan handoff only. This is not an automatic retry
+                        // of a failed request for the same plan.
+                        ensurePaymentOrderCreated(desiredPlan)
+                    }
+                }
             }
         }
+
+        job.invokeOnCompletion {
+            if (paymentOrderRequestGate.release(requestToken)) {
+                _isPaymentOrderCreating.value = false
+            }
+        }
+        return true
+    }
+
+    fun ensurePaymentOrderCreated(plan: MembershipPlan) {
+        if (_selectedPlanForPayment.value?.id != plan.id) {
+            selectPlanForPayment(plan)
+        }
+        launchPaymentOrderRequest(
+            plan = plan,
+            successMessage = null,
+            failureMessage = "Could not create payment order. Please try again."
+        )
+    }
+
+    fun initiatePayment(plan: MembershipPlan, context: Context? = null) {
+        selectPlanForPayment(plan)
+        launchPaymentOrderRequest(
+            plan = plan,
+            successMessage = null,
+            failureMessage = "Could not create payment order. Please try again."
+        )
     }
 
     fun verifyCurrentPayment() {
@@ -310,19 +374,24 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     fun generateNewPaymentQr(plan: MembershipPlan? = null) {
         val targetPlan = plan ?: _selectedPlanForPayment.value ?: return
+        if (_selectedPlanForPayment.value?.id != targetPlan.id) {
+            selectPlanForPayment(targetPlan)
+        }
+        launchPaymentOrderRequest(
+            plan = targetPlan,
+            successMessage = "New 5:00 min UPI QR generated.",
+            failureMessage = "Failed to generate new payment QR."
+        )
+    }
+
+    fun refreshPaymentHistory() {
         viewModelScope.launch {
-            val orderResult = paymentRepository.createPaymentOrder(targetPlan)
-            if (orderResult.isSuccess) {
-                _uiToastEvent.emit("New 5:00 min UPI QR generated.")
-            } else {
-                _uiToastEvent.emit(
-                    safePaymentFailureMessage(orderResult, "Failed to generate new payment QR.")
-                )
-            }
+            paymentRepository.refreshPaymentHistory()
         }
     }
 
     fun resetPayment() {
+        paymentOrderRequestGate.clearSelection()
         paymentRepository.resetPaymentState()
         _selectedPlanForPayment.value = null
     }
@@ -333,7 +402,6 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         context: Context,
         onMissingPermission: (MissingPermissionType) -> Unit
     ): Boolean {
-        // 1. Authenticated user & membership check
         val user = getCurrentUser()
         if (user == null || !AccessManager.isPremiumAccessAllowed(user)) {
             val reason = if (user == null) "Sign in with Google to continue." else AccessManager.getAccessDenialReason(user)
@@ -341,7 +409,6 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             return false
         }
 
-        // 2. Admin Engine Enabled check
         if (!appConfig.value.engineEnabled) {
             viewModelScope.launch {
                 _uiToastEvent.emit("Ride Boss Engine is temporarily disabled by Admin.")
@@ -349,14 +416,12 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             return false
         }
 
-        // 3. Permission checks (Accessibility, Overlay, Notification)
         val missingPermission = PermissionUtils.getFirstMissingPermission(context)
         if (missingPermission != null) {
             onMissingPermission(missingPermission)
             return false
         }
 
-        // 4. Safe service launch
         return try {
             viewModelScope.launch {
                 try {
@@ -406,7 +471,6 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         if (isRideBossRunning.value || RideBossForegroundService.isRunning) {
             stopRideBossService(context)
         } else {
-            // Trigger remote config sync asynchronously without blocking UI
             viewModelScope.launch {
                 appConfigRepository.fetchAppConfig()
             }
@@ -418,7 +482,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         engineMonitoringJob?.cancel()
         engineMonitoringJob = viewModelScope.launch {
             while (isActive && (isRideBossRunning.value || RideBossForegroundService.isRunning)) {
-                delay(30_000L) // 30 seconds low-frequency check
+                delay(30_000L)
                 try {
                     val result = appConfigRepository.fetchAppConfig()
                     if (result.isSuccess) {
@@ -441,7 +505,6 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun toggleRideBossService(onNativeRequiredPrompt: (String) -> Unit) {
-        // Fallback backward-compatible method
         val context = getApplication<Application>().applicationContext
         toggleRideBoss(context) { type ->
             onNativeRequiredPrompt("${type.title}: ${type.description}")
