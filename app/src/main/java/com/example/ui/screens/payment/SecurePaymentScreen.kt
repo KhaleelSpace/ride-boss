@@ -66,6 +66,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.model.MembershipPlan
 import com.example.model.PaymentTransaction
 import com.example.model.TransactionStatus
@@ -102,15 +103,20 @@ fun SecurePaymentScreen(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val scrollState = rememberScrollState()
+    val stagingPaymentHandoffDisabled = BuildConfig.IS_STAGING
 
     // The ViewModel single-flight gate makes this initial ensure idempotent.
-    LaunchedEffect(plan?.id, transaction?.planId) {
-        if (plan != null && (transaction == null || transaction.planId != plan.id)) {
+    // The PR #5 staging build intentionally does not create a payable order.
+    LaunchedEffect(plan?.id, transaction?.planId, stagingPaymentHandoffDisabled) {
+        if (!stagingPaymentHandoffDisabled &&
+            plan != null &&
+            (transaction == null || transaction.planId != plan.id)
+        ) {
             onEnsureOrderCreated(plan)
         }
     }
 
-    val checkoutTransaction = transaction?.takeIf { plan == null || it.planId == plan.id }
+    val checkoutTransaction = selectedPaymentCheckout(plan, transaction)
     val planPrice = checkoutTransaction?.amountInRupees ?: plan?.priceInRupees ?: 0
     val planName = checkoutTransaction?.planName ?: plan?.name ?: "Membership Plan"
     val durationDays = checkoutTransaction?.durationDays ?: plan?.durationDays ?: 0
@@ -121,7 +127,7 @@ fun SecurePaymentScreen(
         )
     }
 
-    var utrInput by remember { mutableStateOf("") }
+    var utrInput by remember(checkoutTransaction?.orderId) { mutableStateOf("") }
 
     LaunchedEffect(checkoutTransaction?.orderId, checkoutTransaction?.expiresAt) {
         val activeTransaction = checkoutTransaction ?: return@LaunchedEffect
@@ -136,6 +142,11 @@ fun SecurePaymentScreen(
 
     val isExpired = checkoutTransaction != null &&
         (millisRemaining <= 0L || checkoutTransaction.status == TransactionStatus.EXPIRED)
+    val handoffDecision = paymentHandoffDecision(
+        checkout = checkoutTransaction,
+        isStaging = stagingPaymentHandoffDisabled,
+        sessionExpired = isExpired
+    )
     val secondsLeft = (millisRemaining / 1000).toInt()
     val minutes = secondsLeft / 60
     val seconds = secondsLeft % 60
@@ -222,49 +233,57 @@ fun SecurePaymentScreen(
             }
 
             if (checkoutTransaction == null) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("creating_payment_order"),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = CardDefaults.outlinedCardBorder().copy(
-                        brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                        width = 1.5.dp
+                if (stagingPaymentHandoffDisabled) {
+                    PaymentHandoffNotice(
+                        message = STAGING_PAYMENT_DISABLED_MESSAGE,
+                        testTag = "staging_payment_disabled"
                     )
-                ) {
-                    Column(
+                } else {
+                    Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .testTag("creating_payment_order"),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = CardDefaults.outlinedCardBorder().copy(
+                            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                            width = 1.5.dp
+                        )
                     ) {
-                        CircularProgressIndicator(
-                            color = PrimaryForest,
-                            strokeWidth = 3.dp,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = "Creating secure payment order…",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Payment details will appear after Ride Boss confirms the server order.",
-                            fontSize = 12.sp,
-                            color = Slate600,
-                            textAlign = TextAlign.Center
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            CircularProgressIndicator(
+                                color = PrimaryForest,
+                                strokeWidth = 3.dp,
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Text(
+                                text = "Creating secure payment order…",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Payment details will appear after Ride Boss confirms the server order.",
+                                fontSize = 12.sp,
+                                color = Slate600,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             } else {
                 val currentOrderId = checkoutTransaction.orderId
-                val upiId = checkoutTransaction.providerReference
-                val upiQrContent = checkoutTransaction.upiQrString.orEmpty()
+                val upiId = handoffDecision.payeeUpiId.orEmpty()
+                val upiQrContent = handoffDecision.paymentUri.orEmpty()
                 val paymentNote = "Ride Boss ${checkoutTransaction.planName} - $currentOrderId"
+                val hasPaymentDetails = handoffDecision.hasPaymentDetailsForManualVerification
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -272,7 +291,11 @@ fun SecurePaymentScreen(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = CardDefaults.outlinedCardBorder().copy(
                         brush = androidx.compose.ui.graphics.SolidColor(
-                            if (isExpired) CrimsonRed.copy(alpha = 0.5f) else NaturalSageBorder
+                            if (handoffDecision.state == PaymentHandoffState.EXPIRED) {
+                                CrimsonRed.copy(alpha = 0.5f)
+                            } else {
+                                NaturalSageBorder
+                            }
                         ),
                         width = 1.5.dp
                     )
@@ -288,298 +311,409 @@ fun SecurePaymentScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Default.QrCode2,
-                                    contentDescription = "QR",
-                                    tint = if (isExpired) CrimsonRed else PrimaryForest,
+                                    imageVector = if (hasPaymentDetails) Icons.Default.QrCode2 else Icons.Default.Warning,
+                                    contentDescription = if (hasPaymentDetails) "QR" else "Payment unavailable",
+                                    tint = if (handoffDecision.state == PaymentHandoffState.EXPIRED) CrimsonRed else PrimaryForest,
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Scan & Pay via UPI",
+                                    text = if (hasPaymentDetails) "Scan & Pay via UPI" else "Payment Details",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
 
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isExpired) CrimsonRedLight else NaturalSageContainer,
-                                border = androidx.compose.foundation.BorderStroke(
-                                    1.dp,
-                                    if (isExpired) CrimsonRed.copy(alpha = 0.4f) else PrimaryForest.copy(alpha = 0.3f)
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                            if (hasPaymentDetails) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (handoffDecision.state == PaymentHandoffState.EXPIRED) CrimsonRedLight else NaturalSageContainer,
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        if (handoffDecision.state == PaymentHandoffState.EXPIRED) {
+                                            CrimsonRed.copy(alpha = 0.4f)
+                                        } else {
+                                            PrimaryForest.copy(alpha = 0.3f)
+                                        }
+                                    )
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Timer,
-                                        contentDescription = "Timer",
-                                        tint = if (isExpired) CrimsonRed else PrimaryForest,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = if (isExpired) "ENDED" else formattedTime,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = if (isExpired) CrimsonRed else PrimaryForest
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Timer,
+                                            contentDescription = "Timer",
+                                            tint = if (handoffDecision.state == PaymentHandoffState.EXPIRED) CrimsonRed else PrimaryForest,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = if (handoffDecision.state == PaymentHandoffState.EXPIRED) "ENDED" else formattedTime,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = if (handoffDecision.state == PaymentHandoffState.EXPIRED) CrimsonRed else PrimaryForest
+                                        )
+                                    }
                                 }
                             }
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        if (!isExpired) {
-                            Box(
+                        when (handoffDecision.state) {
+                            PaymentHandoffState.PAYABLE -> {
+                                if (handoffDecision.canRenderQr) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(Color.White)
+                                            .border(1.5.dp, NaturalSageBorder, RoundedCornerShape(16.dp))
+                                            .padding(12.dp)
+                                            .testTag("upi_qr_code_box"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        QrCodeImage(
+                                            content = upiQrContent,
+                                            size = 200.dp
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = "Scan with GPay, PhonePe, Paytm, BHIM, or any UPI App",
+                                        fontSize = 12.sp,
+                                        color = Slate600,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+
+                            PaymentHandoffState.EXPIRED -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(CrimsonRedLight.copy(alpha = 0.6f))
+                                        .border(1.5.dp, CrimsonRed.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                                        .padding(24.dp)
+                                        .testTag("expired_qr_box"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(
+                                            imageVector = Icons.Default.Warning,
+                                            contentDescription = "QR session ended",
+                                            tint = CrimsonRed,
+                                            modifier = Modifier.size(48.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Text(
+                                            text = "QR Session Ended",
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = CrimsonRed
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = "This 5-minute checkout session ended. The server order may still be pending; this timer does not confirm payment status. Generate a new QR session if you still want to pay.",
+                                            fontSize = 12.sp,
+                                            color = Slate600,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(modifier = Modifier.height(16.dp))
+                                        Button(
+                                            onClick = {
+                                                if (plan != null) {
+                                                    onGenerateNewQr(plan)
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.testTag("generate_new_qr_btn")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Refresh,
+                                                contentDescription = "New QR session",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Generate New 5:00 QR Session", fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+
+                            PaymentHandoffState.STAGING_DISABLED -> {
+                                PaymentHandoffNoticeContent(
+                                    message = STAGING_PAYMENT_DISABLED_MESSAGE,
+                                    testTag = "staging_payment_disabled"
+                                )
+                            }
+
+                            PaymentHandoffState.UNAVAILABLE -> {
+                                PaymentHandoffNoticeContent(
+                                    message = PAYMENT_DETAILS_UNAVAILABLE_MESSAGE,
+                                    testTag = "payment_details_unavailable"
+                                )
+                            }
+
+                            PaymentHandoffState.NO_CHECKOUT -> Unit
+                        }
+
+                        if (hasPaymentDetails) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            HorizontalDivider(color = NaturalSageBorder.copy(alpha = 0.6f))
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            SecurePaymentFieldRow(
+                                label = "UPI ID",
+                                value = upiId,
+                                onCopy = {
+                                    clipboardManager.setText(AnnotatedString(upiId))
+                                    Toast.makeText(context, "UPI ID copied", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+
+                            SecurePaymentFieldRow(
+                                label = "Exact Amount",
+                                value = "₹${checkoutTransaction.amountInRupees}.00",
+                                onCopy = {
+                                    clipboardManager.setText(AnnotatedString("${checkoutTransaction.amountInRupees}"))
+                                    Toast.makeText(context, "Amount copied: ₹${checkoutTransaction.amountInRupees}", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+
+                            SecurePaymentFieldRow(
+                                label = "Order ID",
+                                value = currentOrderId,
+                                onCopy = {
+                                    clipboardManager.setText(AnnotatedString(currentOrderId))
+                                    Toast.makeText(context, "Order ID copied", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+
+                            SecurePaymentFieldRow(
+                                label = "Payment Note",
+                                value = paymentNote,
+                                onCopy = {
+                                    clipboardManager.setText(AnnotatedString(paymentNote))
+                                    Toast.makeText(context, "Payment note copied", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+
+                            if (handoffDecision.state == PaymentHandoffState.PAYABLE) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        val launchUri = paymentIntentUriForLaunch(
+                                            checkout = selectedPaymentCheckout(plan, transaction),
+                                            isStaging = BuildConfig.IS_STAGING,
+                                            nowMillis = System.currentTimeMillis()
+                                        )
+                                        if (launchUri == null) {
+                                            Toast.makeText(
+                                                context,
+                                                PAYMENT_DETAILS_UNAVAILABLE_MESSAGE,
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else {
+                                            try {
+                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(launchUri)).apply {
+                                                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                                }
+                                                context.startActivity(intent)
+                                            } catch (_: Exception) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "No UPI app found. Please scan the QR code above.",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(46.dp)
+                                        .testTag("open_upi_intent_btn"),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.OpenInNew,
+                                        contentDescription = "Open UPI",
+                                        tint = PrimaryForest,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        "Pay via Installed UPI App",
+                                        color = PrimaryForest,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (hasPaymentDetails) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = CardDefaults.outlinedCardBorder().copy(
+                            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                            width = 1.dp
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp)) {
+                            Text(
+                                text = "STEP 2: SUBMIT UPI REFERENCE (UTR)",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryForest
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "After transferring ₹${checkoutTransaction.amountInRupees} to $upiId, enter your UPI Reference / UTR / Transaction ID below for manual verification.",
+                                fontSize = 13.sp,
+                                color = Slate600,
+                                lineHeight = 18.sp
+                            )
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            OutlinedTextField(
+                                value = utrInput,
+                                onValueChange = {
+                                    utrInput = it.filter { ch ->
+                                        ch.isLetterOrDigit() || ch == '-' || ch == '_' || ch == '/'
+                                    }.take(35)
+                                },
+                                label = { Text("UPI Reference / UTR / Txn ID") },
+                                placeholder = { Text("e.g. 423589123456 or T2408...") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Ascii,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(onDone = {
+                                    if (utrInput.trim().length >= 4) {
+                                        onSubmitUtr(utrInput.trim())
+                                    }
+                                }),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = PrimaryForest,
+                                    unfocusedBorderColor = NaturalSageBorder
+                                ),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(Color.White)
-                                    .border(1.5.dp, NaturalSageBorder, RoundedCornerShape(16.dp))
-                                    .padding(12.dp)
-                                    .testTag("upi_qr_code_box"),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .testTag("utr_input_field")
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            Button(
+                                onClick = {
+                                    if (utrInput.trim().length >= 4) {
+                                        onSubmitUtr(utrInput.trim())
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            "Please enter a valid UPI Reference / UTR number",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                },
+                                enabled = utrInput.trim().length >= 4,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("submit_utr_btn"),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = PrimaryForest,
+                                    disabledContainerColor = Slate400
+                                ),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                QrCodeImage(
-                                    content = upiQrContent,
-                                    size = 200.dp
+                                Icon(
+                                    imageVector = Icons.Default.Send,
+                                    contentDescription = "Submit",
+                                    tint = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Submit UTR for Verification",
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    fontSize = 15.sp
                                 )
                             }
 
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Scan with GPay, PhonePe, Paytm, BHIM, or any UPI App",
-                                fontSize = 12.sp,
-                                color = Slate600,
-                                textAlign = TextAlign.Center
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(CrimsonRedLight.copy(alpha = 0.6f))
-                                    .border(1.5.dp, CrimsonRed.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                                    .padding(24.dp)
-                                    .testTag("expired_qr_box"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(
-                                        imageVector = Icons.Default.Warning,
-                                        contentDescription = "QR session ended",
-                                        tint = CrimsonRed,
-                                        modifier = Modifier.size(48.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Text(
-                                        text = "QR Session Ended",
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = CrimsonRed
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = "This 5-minute checkout session ended. The server order may still be pending; this timer does not confirm payment status. Generate a new QR session if you still want to pay.",
-                                        fontSize = 12.sp,
-                                        color = Slate600,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    Button(
-                                        onClick = {
-                                            if (plan != null) {
-                                                onGenerateNewQr(plan)
-                                            }
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.testTag("generate_new_qr_btn")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Refresh,
-                                            contentDescription = "New QR session",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Generate New 5:00 QR Session", fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(color = NaturalSageBorder.copy(alpha = 0.6f))
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        SecurePaymentFieldRow(
-                            label = "UPI ID",
-                            value = upiId,
-                            onCopy = {
-                                clipboardManager.setText(AnnotatedString(upiId))
-                                Toast.makeText(context, "UPI ID copied", Toast.LENGTH_SHORT).show()
-                            }
-                        )
-
-                        SecurePaymentFieldRow(
-                            label = "Exact Amount",
-                            value = "₹${checkoutTransaction.amountInRupees}.00",
-                            onCopy = {
-                                clipboardManager.setText(AnnotatedString("${checkoutTransaction.amountInRupees}"))
-                                Toast.makeText(context, "Amount copied: ₹${checkoutTransaction.amountInRupees}", Toast.LENGTH_SHORT).show()
-                            }
-                        )
-
-                        SecurePaymentFieldRow(
-                            label = "Order ID",
-                            value = currentOrderId,
-                            onCopy = {
-                                clipboardManager.setText(AnnotatedString(currentOrderId))
-                                Toast.makeText(context, "Order ID copied", Toast.LENGTH_SHORT).show()
-                            }
-                        )
-
-                        SecurePaymentFieldRow(
-                            label = "Payment Note",
-                            value = paymentNote,
-                            onCopy = {
-                                clipboardManager.setText(AnnotatedString(paymentNote))
-                                Toast.makeText(context, "Payment note copied", Toast.LENGTH_SHORT).show()
-                            }
-                        )
-
-                        if (!isExpired) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    try {
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(upiQrContent)).apply {
-                                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                        }
-                                        context.startActivity(intent)
-                                    } catch (_: Exception) {
-                                        Toast.makeText(context, "No UPI app found. Please scan the QR code above.", Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(46.dp)
-                                    .testTag("open_upi_intent_btn"),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.OpenInNew,
-                                    contentDescription = "Open UPI",
-                                    tint = PrimaryForest,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Pay via Installed UPI App", color = PrimaryForest, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = CardDefaults.outlinedCardBorder().copy(
-                        brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                        width = 1.dp
-                    )
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        Text(
-                            text = "STEP 2: SUBMIT UPI REFERENCE (UTR)",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PrimaryForest
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "After transferring ₹${checkoutTransaction.amountInRupees} to $upiId, enter your UPI Reference / UTR / Transaction ID below for manual verification.",
-                            fontSize = 13.sp,
-                            color = Slate600,
-                            lineHeight = 18.sp
-                        )
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        OutlinedTextField(
-                            value = utrInput,
-                            onValueChange = {
-                                utrInput = it.filter { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '_' || ch == '/' }.take(35)
-                            },
-                            label = { Text("UPI Reference / UTR / Txn ID") },
-                            placeholder = { Text("e.g. 423589123456 or T2408...") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Ascii,
-                                imeAction = ImeAction.Done
-                            ),
-                            keyboardActions = KeyboardActions(onDone = {
-                                if (utrInput.trim().length >= 4) {
-                                    onSubmitUtr(utrInput.trim())
-                                }
-                            }),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryForest,
-                                unfocusedBorderColor = NaturalSageBorder
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("utr_input_field")
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Button(
-                            onClick = {
-                                if (utrInput.trim().length >= 4) {
-                                    onSubmitUtr(utrInput.trim())
-                                } else {
-                                    Toast.makeText(context, "Please enter a valid UPI Reference / UTR number", Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            enabled = utrInput.trim().length >= 4,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("submit_utr_btn"),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = PrimaryForest,
-                                disabledContainerColor = Slate400
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(imageVector = Icons.Default.Send, contentDescription = "Submit", tint = Color.White)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Submit UTR for Verification",
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                fontSize = 15.sp
+                                text = "• Your submitted reference is an unverified claim until an authorised admin independently matches the merchant/bank record.\n• Verification Mode: UPI_MANUAL. Submission alone never activates membership.",
+                                fontSize = 11.sp,
+                                color = Slate500,
+                                lineHeight = 16.sp
                             )
                         }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "• Your submitted reference is an unverified claim until an authorised admin independently matches the merchant/bank record.\n• Verification Mode: UPI_MANUAL. Submission alone never activates membership.",
-                            fontSize = 11.sp,
-                            color = Slate500,
-                            lineHeight = 16.sp
-                        )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PaymentHandoffNotice(
+    message: String,
+    testTag: String
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = CardDefaults.outlinedCardBorder().copy(
+            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+            width = 1.5.dp
+        )
+    ) {
+        PaymentHandoffNoticeContent(message = message, testTag = testTag)
+    }
+}
+
+@Composable
+private fun PaymentHandoffNoticeContent(
+    message: String,
+    testTag: String
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(24.dp)
+            .testTag(testTag),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = Icons.Default.Warning,
+            contentDescription = "Payment information",
+            tint = PrimaryForest,
+            modifier = Modifier.size(36.dp)
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = message,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            lineHeight = 20.sp
+        )
     }
 }
 
