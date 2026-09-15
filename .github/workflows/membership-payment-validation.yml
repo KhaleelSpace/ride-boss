@@ -149,11 +149,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ../validation
+          PRISMA_CLI_VERSION=$(node -p "require('./node_modules/prisma/package.json').version")
+          PRISMA_CLIENT_VERSION=$(node -p "require('./node_modules/@prisma/client/package.json').version")
           {
             echo "Node: $(node --version)"
             echo "npm: $(npm --version)"
-            echo "Prisma CLI: $(node -p \"require('./node_modules/prisma/package.json').version\")"
-            echo "Prisma Client: $(node -p \"require('./node_modules/@prisma/client/package.json').version\")"
+            echo "Prisma CLI: $PRISMA_CLI_VERSION"
+            echo "Prisma Client: $PRISMA_CLIENT_VERSION"
           } | tee ../validation/backend-toolchain.txt
           cat ../validation/backend-toolchain.txt >> "$GITHUB_STEP_SUMMARY"
 
