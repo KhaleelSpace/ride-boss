@@ -1007,18 +1007,18 @@ function App() {
                   <p className="text-sm text-mutedText">Account status, device authorizations & memberships</p>
                 </div>
 
-                <div className="flex items-center space-x-3">
+                <div className="flex flex-col sm:flex-row gap-2 sm:items-center w-full md:w-auto">
                   <input
                     type="text"
                     placeholder="Search name, email, google sub..."
                     value={userSearch}
                     onChange={(e) => setUserSearch(e.target.value)}
-                    className="px-4 py-2 bg-white border border-sageBorder rounded-xl text-sm w-64 focus:ring-2 focus:ring-forest"
+                    className="px-4 py-2 bg-white border border-sageBorder rounded-xl text-sm w-full sm:w-64 focus:ring-2 focus:ring-forest"
                   />
                   <select
                     value={userStatusFilter}
                     onChange={(e) => setUserStatusFilter(e.target.value)}
-                    className="px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold text-primaryText"
+                    className="px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold text-primaryText w-full sm:w-auto"
                   >
                     <option value="">All Statuses</option>
                     <option value="ACTIVE">ACTIVE</option>
@@ -1031,8 +1031,119 @@ function App() {
               </div>
 
               {/* Users Table */}
-              <div className="bg-white rounded-2xl border border-sageBorder overflow-hidden shadow-sm">
-                <table className="w-full text-left text-sm">
+
+              {/* Mobile Users Cards */}
+              <div className="md:hidden space-y-3">
+                {usersData.users.map((u) => (
+                  <div key={u.id} className="bg-white rounded-2xl border border-sageBorder shadow-sm p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-black text-darkForest text-base truncate">{u.name}</div>
+                        <div className="text-xs text-mutedText break-all">{u.email}</div>
+                      </div>
+                      <StatusBadge status={u.accountStatus} />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div className="bg-lightSage rounded-xl p-2.5">
+                        <div className="text-[10px] uppercase font-bold text-mutedText">Mobile</div>
+                        <div className="font-bold text-darkForest break-words">{u.mobileNumber || '—'}</div>
+                        <div className="text-[11px] text-mutedText">{u.state || '—'}</div>
+                      </div>
+                      <div className="bg-lightSage rounded-xl p-2.5">
+                        <div className="text-[10px] uppercase font-bold text-mutedText">Vehicle</div>
+                        <div className="font-bold text-emerald-900">
+                          {u.vehicleType === 'AUTO' || u.vehicleType === 'AUTO_RICKSHAW' ? '🛺 Auto' : (u.vehicleType === 'BIKE' ? '🏍️ Bike' : '🚗 Car')}
+                        </div>
+                      </div>
+                      <div className="bg-lightSage rounded-xl p-2.5 col-span-2">
+                        <div className="text-[10px] uppercase font-bold text-mutedText">Device Binding</div>
+                        {u.authorizedDevice ? (
+                          <div className="font-semibold text-emerald-800 break-words">
+                            📱 {u.authorizedDevice.model || 'Android'} ({u.authorizedDevice.installationUuid.substring(0, 8)}...)
+                          </div>
+                        ) : (
+                          <div className="text-stone-500 italic">No Device Bound</div>
+                        )}
+                      </div>
+                      <div className="bg-lightSage rounded-xl p-2.5">
+                        <div className="text-[10px] uppercase font-bold text-mutedText">Membership</div>
+                        {u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
+                          <StatusBadge status="LIFETIME_FREE" />
+                        ) : u.membership ? (
+                          <StatusBadge status={u.membership.isActive ? 'ACTIVE' : 'EXPIRED'} />
+                        ) : (
+                          <StatusBadge status="EXPIRED" />
+                        )}
+                      </div>
+                      <div className="bg-lightSage rounded-xl p-2.5">
+                        <div className="text-[10px] uppercase font-bold text-mutedText">Expiry</div>
+                        <div className="font-semibold text-darkForest">
+                          {u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE'
+                            ? 'No Expiry'
+                            : u.membership?.expiryDate
+                            ? new Date(u.membership.expiryDate).toLocaleDateString()
+                            : '—'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {u.pendingPayment?.utr && (
+                      <div className="text-[11px] text-emerald-800 font-mono font-bold bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-2 break-all">
+                        Pending UTR: {u.pendingPayment.utr}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      {((u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && u.pendingPayment && u.pendingPayment.utr) && (
+                        <button
+                          onClick={() => handleOpenApproveModal(u)}
+                          className="col-span-2 px-3 py-2.5 bg-emerald-600 text-white text-xs font-bold rounded-xl"
+                        >
+                          Approve Membership
+                        </button>
+                      )}
+                      {((u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && (!u.pendingPayment || !u.pendingPayment.utr)) && (
+                        <button
+                          onClick={() => handleOpenActivatePaidPlanModal(u)}
+                          className="col-span-2 px-3 py-2.5 bg-forest text-warmIvory text-xs font-bold rounded-xl"
+                        >
+                          Activate Paid Plan
+                        </button>
+                      )}
+                      {!(u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE') ? (
+                        <button
+                          onClick={() => setActionModal({ type: 'grant_lifetime_free', data: u })}
+                          className="px-3 py-2 bg-amber-100 text-amber-950 border border-amber-300 text-xs font-bold rounded-xl"
+                        >
+                          ⭐ Free User
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => setActionModal({ type: 'revoke_lifetime_free', data: u })}
+                          className="px-3 py-2 bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold rounded-xl"
+                        >
+                          Revoke
+                        </button>
+                      )}
+                      <button
+                        onClick={async () => {
+                          const details = await apiCall(`/admin/users/${u.id}`);
+                          setSelectedUser(details);
+                        }}
+                        className="px-3 py-2 bg-darkForest text-warmIvory text-xs font-bold rounded-xl"
+                      >
+                        View Details
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Users Table */}
+              <div className="hidden md:block overflow-x-auto custom-scroll rounded-2xl border border-sageBorder shadow-sm bg-white">
+                
+                <table className="min-w-[1180px] w-full text-left text-sm">
                   <thead className="bg-lightSage text-darkForest text-xs font-bold uppercase tracking-wider border-b border-sageBorder">
                     <tr>
                       <th className="px-5 py-3.5">Driver</th>
@@ -1146,8 +1257,8 @@ function App() {
                     ))}
                   </tbody>
                 </table>
-              </div>
-            </div>
+              
+              </div>            </div>
           )}
 
           {/* TAB: MEMBERSHIP PLANS */}
@@ -1586,7 +1697,7 @@ function App() {
       {/* USER DETAILS SLIDEOVER MODAL */}
       {selectedUser && (
         <div className="fixed inset-0 bg-black/50 z-50 flex justify-end animate-fadeIn">
-          <div className="bg-white w-full max-w-2xl h-full shadow-2xl p-6 overflow-y-auto custom-scroll flex flex-col justify-between">
+          <div className="bg-white w-full sm:max-w-2xl h-full shadow-2xl p-4 sm:p-6 overflow-y-auto custom-scroll flex flex-col justify-between">
             <div className="space-y-6">
               <div className="flex justify-between items-start pb-4 border-b border-sageBorder">
                 <div>
@@ -1602,7 +1713,7 @@ function App() {
               </div>
 
               {/* Status and Action Buttons */}
-              <div className="bg-lightSage p-4 rounded-xl flex items-center justify-between">
+              <div className="bg-lightSage p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <span className="text-xs font-bold uppercase text-mutedText">Account Status: </span>
                   <StatusBadge status={selectedUser.accountStatus} />
@@ -1694,7 +1805,7 @@ function App() {
                       {selectedUser.vehicleType === 'AUTO' || selectedUser.vehicleType === 'AUTO_RICKSHAW' ? '🛺 Auto Rickshaw' : (selectedUser.vehicleType === 'BIKE' ? '🏍️ Bike' : '🚗 Car')}
                     </span>
                   </div>
-                  <div className="col-span-2">
+                  <div className="sm:col-span-2">
                     <span className="text-mutedText block">State / Region:</span>
                     <span className="font-semibold text-primaryText">{selectedUser.state || '—'}</span>
                   </div>
@@ -1759,7 +1870,7 @@ function App() {
       {/* ACTION MODAL (Lock, Grant, Device Reset) */}
       {actionModal && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-sageBorder">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[92vh] overflow-y-auto custom-scroll p-4 sm:p-6 space-y-4 shadow-2xl border border-sageBorder">
             <h3 className="text-lg font-black text-darkForest">
               {actionModal.type === 'approve_membership' && 'Approve Membership Payment'}
               {actionModal.type === 'activate_paid_plan' && 'Activate Paid Plan (Payment Recovery)'}
