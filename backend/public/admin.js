@@ -1056,7 +1056,7 @@ function App() {
                           {u.vehicleType === 'AUTO' || u.vehicleType === 'AUTO_RICKSHAW' ? '🛺 Auto' : (u.vehicleType === 'BIKE' ? '🏍️ Bike' : '🚗 Car')}
                         </div>
                       </div>
-                      <div className="bg-lightSage rounded-xl p-2.5 col-span-2">
+                      <div className="bg-lightSage rounded-xl p-2.5 sm:col-span-2">
                         <div className="text-[10px] uppercase font-bold text-mutedText">Device Binding</div>
                         {u.authorizedDevice ? (
                           <div className="font-semibold text-emerald-800 break-words">
@@ -1786,7 +1786,7 @@ function App() {
               {/* Driver Profile Information */}
               <div className="bg-white p-4 rounded-xl border border-sageBorder space-y-3">
                 <h3 className="text-sm font-bold text-darkForest uppercase tracking-wider">Driver Profile Information</h3>
-                <div className="grid grid-cols-2 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
                     <span className="text-mutedText block">Driver Name:</span>
                     <span className="font-bold text-darkForest text-sm">{selectedUser.name || '—'}</span>
