@@ -34,7 +34,13 @@ export async function registerRoutes(app: FastifyInstance) {
     if (!apkUrl) {
       return reply.status(503).send({ success: false, message: 'Ride Boss APK download is not configured yet.' });
     }
-    return reply.redirect(apkUrl);
+
+    const driveMatch = apkUrl.match(/^https:\/\/drive\.google\.com\/file\/d\/([^/]+)\//);
+    const downloadUrl = driveMatch
+      ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(driveMatch[1])}`
+      : apkUrl;
+
+    return reply.redirect(downloadUrl);
   });
 
   // Web Admin Panel & PWA Routes
