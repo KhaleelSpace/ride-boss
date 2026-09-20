@@ -61,6 +61,7 @@ function App() {
   const [metrics, setMetrics] = useState(null);
   const [usersData, setUsersData] = useState({ users: [], total: 0, totalPages: 1 });
   const [userSearch, setUserSearch] = useState('');
+  const [userSearchInput, setUserSearchInput] = useState('');
   const [userStatusFilter, setUserStatusFilter] = useState('');
   const [userPage, setUserPage] = useState(1);
   const [selectedUser, setSelectedUser] = useState(null);
@@ -174,6 +175,19 @@ function App() {
         handleLogout();
       }
     }
+  };
+
+  // Users search: backend supports name, email, mobile number, state, and Google subject.
+  const handleUserSearch = (e) => {
+    if (e) e.preventDefault();
+    setUserPage(1);
+    setUserSearch(userSearchInput.trim());
+  };
+
+  const clearUserSearch = () => {
+    setUserSearchInput('');
+    setUserSearch('');
+    setUserPage(1);
   };
 
   // Load Users
@@ -1007,28 +1021,80 @@ function App() {
                   <p className="text-sm text-mutedText">Account status, device authorizations & memberships</p>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-2 sm:items-center w-full md:w-auto">
-                  <input
-                    type="text"
-                    placeholder="Search name, email, google sub..."
-                    value={userSearch}
-                    onChange={(e) => setUserSearch(e.target.value)}
-                    className="px-4 py-2 bg-white border border-sageBorder rounded-xl text-sm w-full sm:w-64 focus:ring-2 focus:ring-forest"
-                  />
-                  <select
-                    value={userStatusFilter}
-                    onChange={(e) => setUserStatusFilter(e.target.value)}
-                    className="px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold text-primaryText w-full sm:w-auto"
-                  >
-                    <option value="">All Statuses</option>
-                    <option value="ACTIVE">ACTIVE</option>
-                    <option value="PENDING_PAYMENT">PENDING_PAYMENT</option>
-                    <option value="EXPIRED">EXPIRED</option>
-                    <option value="LOCKED">LOCKED</option>
-                    <option value="DISABLED">DISABLED</option>
-                  </select>
+                <div className="w-full md:w-auto space-y-2">
+                  <form onSubmit={handleUserSearch} className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                    <div className="flex items-stretch gap-2 flex-1">
+                      <div className="relative flex-1 sm:w-72">
+                        <input
+                          type="search"
+                          inputMode="search"
+                          autoComplete="off"
+                          placeholder="Mobile number, email or name..."
+                          value={userSearchInput}
+                          onChange={(e) => setUserSearchInput(e.target.value)}
+                          className="px-4 py-3 pr-10 bg-white border border-sageBorder rounded-xl text-sm w-full focus:outline-none focus:ring-2 focus:ring-forest"
+                          aria-label="Search users by name, mobile number, email, state or Google ID"
+                        />
+                        {userSearchInput && (
+                          <button
+                            type="button"
+                            onClick={clearUserSearch}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-mutedText hover:text-darkForest font-bold px-1"
+                            aria-label="Clear user search"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="submit"
+                        className="shrink-0 px-4 py-3 bg-darkForest text-warmIvory font-bold text-sm rounded-xl shadow-sm active:scale-95 transition"
+                        aria-label="Search users"
+                      >
+                        🔎 <span className="hidden xs:inline">Search</span>
+                      </button>
+                    </div>
+                    <select
+                      value={userStatusFilter}
+                      onChange={(e) => {
+                        setUserStatusFilter(e.target.value);
+                        setUserPage(1);
+                      }}
+                      className="px-3 py-3 bg-white border border-sageBorder rounded-xl text-sm font-semibold text-primaryText w-full sm:w-auto"
+                    >
+                      <option value="">All Statuses</option>
+                      <option value="ACTIVE">ACTIVE</option>
+                      <option value="PENDING_PAYMENT">PENDING_PAYMENT</option>
+                      <option value="EXPIRED">EXPIRED</option>
+                      <option value="LOCKED">LOCKED</option>
+                      <option value="DISABLED">DISABLED</option>
+                    </select>
+                  </form>
+                  <div className="text-[11px] text-mutedText">
+                    Search works with driver name, mobile number, email ID, state, or Google account ID.
+                    {userSearch && (
+                      <button onClick={clearUserSearch} className="ml-2 font-bold text-forest underline">
+                        Clear current search
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
+
+              <div className="flex items-center justify-between text-xs text-mutedText">
+                <span>
+                  {userSearch ? `${usersData.total} matching user${usersData.total === 1 ? '' : 's'}` : `${usersData.total} registered user${usersData.total === 1 ? '' : 's'}`}
+                </span>
+                {userSearch && <span className="font-semibold text-darkForest">Search: “{userSearch}”</span>}
+              </div>
+
+              {usersData.users.length === 0 && (
+                <div className="bg-white border border-sageBorder rounded-2xl p-6 text-center shadow-sm">
+                  <div className="text-2xl mb-2">🔎</div>
+                  <div className="font-bold text-darkForest">No users found</div>
+                  <div className="text-xs text-mutedText mt-1">Try another mobile number, email ID, name, or clear the status filter.</div>
+                </div>
+              )}
 
               {/* Users Table */}
 
@@ -1044,7 +1110,7 @@ function App() {
                       <StatusBadge status={u.accountStatus} />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="grid grid-cols-2 gap-3 text-xs">
                       <div className="bg-lightSage rounded-xl p-2.5">
                         <div className="text-[10px] uppercase font-bold text-mutedText">Mobile</div>
                         <div className="font-bold text-darkForest break-words">{u.mobileNumber || '—'}</div>
@@ -1056,7 +1122,7 @@ function App() {
                           {u.vehicleType === 'AUTO' || u.vehicleType === 'AUTO_RICKSHAW' ? '🛺 Auto' : (u.vehicleType === 'BIKE' ? '🏍️ Bike' : '🚗 Car')}
                         </div>
                       </div>
-                      <div className="bg-lightSage rounded-xl p-2.5 sm:col-span-2">
+                      <div className="bg-lightSage rounded-xl p-2.5 col-span-2">
                         <div className="text-[10px] uppercase font-bold text-mutedText">Device Binding</div>
                         {u.authorizedDevice ? (
                           <div className="font-semibold text-emerald-800 break-words">
