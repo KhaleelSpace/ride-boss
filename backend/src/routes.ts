@@ -9,10 +9,39 @@ import { AdminController } from './modules/admin/admin.controller.js';
 import { verifyUserAuth } from './middleware/auth.middleware.js';
 import { verifyAdminAuth } from './middleware/admin.middleware.js';
 import { AdminRole } from './types/index.js';
+import { config } from './config/env.js';
+import { config } from './config/env.js';
 
 export async function registerRoutes(app: FastifyInstance) {
   // Health & Info Check
   app.get('/health', async () => ({ status: 'ok' }));
+
+  // Stable customer APK download link. The destination can be changed in Render
+  // without changing the URL customers receive.
+  app.get('/download', async (_req, reply) => {
+    const apkUrl = config.APK_DOWNLOAD_URL.trim();
+    if (!apkUrl) {
+      return reply
+        .status(503)
+        .type('text/html; charset=utf-8')
+        .send('<h2>Ride Boss download is temporarily unavailable.</h2><p>Please contact Ride Boss support for the latest APK.</p>');
+    }
+    return reply.redirect(apkUrl);
+  });
+
+  app.get('/download', async (_req, reply) => {
+    const apkUrl = config.APK_DOWNLOAD_URL.trim();
+    if (!apkUrl) {
+      return reply.status(503).send({ success: false, message: 'Ride Boss APK download is not configured yet.' });
+    }
+
+    const driveMatch = apkUrl.match(/^https:\/\/drive\.google\.com\/file\/d\/([^/]+)\//);
+    const downloadUrl = driveMatch
+      ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(driveMatch[1])}`
+      : apkUrl;
+
+    return reply.redirect(downloadUrl);
+  });
 
   // Web Admin Panel & PWA Routes
   app.get('/admin', async (_req, reply) => {
