@@ -396,16 +396,87 @@ export class AuthService {
         console.warn('Audit log write error for reinstall rebind:', auditErr);
       }
     } else {
-      // Different physical device or missing fingerprint while an active authorized device exists!
-      // Enforce strict rejection with DEVICE_MISMATCH
-      throw {
-        code: ErrorCodes.DEVICE_MISMATCH,
-        message: 'This Ride Boss account is already bound to another device. Please contact support (@RideBossSupport) to perform a device reset.',
-        details: {
-          currentAuthorizedModel: authorizedDevice.model,
-          registeredAt: authorizedDevice.registeredAt,
+      // Authenticated device transfer: keep the One Account = One Device rule, but
+      // remove the need for an admin reset. A successful Google sign-in on a new
+      // installation becomes the single authorized device and all previous sessions
+      // are revoked immediately.
+      const previousDevice = authorizedDevice;
+      const previousUuid = previousDevice.installationUuid;
+      const previousFingerprint = previousDevice.deviceFingerprint;
+
+      await prisma.session.updateMany({
+        where: {
+          userId: user.id,
+          revokedAt: null,
         },
-      };
+        data: {
+          revokedAt: new Date(),
+        },
+      });
+
+      if (currentDevice && currentDevice.id !== previousDevice.id) {
+        await prisma.device.updateMany({
+          where: {
+            userId: user.id,
+            status: DeviceStatus.AUTHORIZED,
+          },
+          data: {
+            status: DeviceStatus.REVOKED,
+          },
+        });
+
+        currentDevice = await prisma.device.update({
+          where: { id: currentDevice.id },
+          data: {
+            status: DeviceStatus.AUTHORIZED,
+            deviceFingerprint: deviceFingerprint || currentDevice.deviceFingerprint,
+            model: deviceModel || currentDevice.model,
+            androidVersion: androidVersion || currentDevice.androidVersion,
+            lastSeenAt: new Date(),
+          },
+        });
+      } else {
+        currentDevice = await prisma.device.update({
+          where: { id: previousDevice.id },
+          data: {
+            installationUuid,
+            deviceFingerprint: deviceFingerprint || null,
+            model: deviceModel || previousDevice.model,
+            androidVersion: androidVersion || previousDevice.androidVersion,
+            status: DeviceStatus.AUTHORIZED,
+            lastSeenAt: new Date(),
+          },
+        });
+      }
+
+      try {
+        const superAdmin = await prisma.admin.findFirst({
+          where: { role: 'SUPER_ADMIN' },
+          select: { id: true },
+        });
+        if (superAdmin) {
+          await AdminService.writeAuditLog({
+            adminId: superAdmin.id,
+            action: 'DEVICE_AUTO_TRANSFERRED',
+            targetType: 'User',
+            targetId: user.id,
+            previousValue: {
+              installationUuid: previousUuid,
+              deviceFingerprint: previousFingerprint,
+              model: previousDevice.model,
+            },
+            newValue: {
+              installationUuid,
+              deviceFingerprint: deviceFingerprint || null,
+              model: deviceModel || previousDevice.model,
+            },
+            reason: 'Automatic single-device transfer after successful Google sign-in; previous sessions revoked',
+            ipAddress,
+          });
+        }
+      } catch (auditErr) {
+        console.warn('Audit log write error for automatic device transfer:', auditErr);
+      }
     }
 
     // 4. Create secure Session with Refresh Token Rotation
