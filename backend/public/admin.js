@@ -1023,41 +1023,44 @@ function App() {
 
                 <div className="w-full md:w-auto space-y-2">
                   <form onSubmit={handleUserSearch} className="flex flex-col sm:flex-row gap-2 sm:items-center">
-                    <div className="relative flex-1 sm:w-72">
-                      <input
-                        type="search"
-                        inputMode="search"
-                        autoComplete="off"
-                        placeholder="Search name, mobile number or email..."
-                        value={userSearchInput}
-                        onChange={(e) => setUserSearchInput(e.target.value)}
-                        className="px-4 py-2.5 pr-10 bg-white border border-sageBorder rounded-xl text-sm w-full focus:outline-none focus:ring-2 focus:ring-forest"
-                        aria-label="Search users by name, mobile number, email, state or Google ID"
-                      />
-                      {userSearchInput && (
-                        <button
-                          type="button"
-                          onClick={clearUserSearch}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-mutedText hover:text-darkForest font-bold px-1"
-                          aria-label="Clear user search"
-                        >
-                          ✕
-                        </button>
-                      )}
+                    <div className="flex items-stretch gap-2 flex-1">
+                      <div className="relative flex-1 sm:w-72">
+                        <input
+                          type="search"
+                          inputMode="search"
+                          autoComplete="off"
+                          placeholder="Mobile number, email or name..."
+                          value={userSearchInput}
+                          onChange={(e) => setUserSearchInput(e.target.value)}
+                          className="px-4 py-3 pr-10 bg-white border border-sageBorder rounded-xl text-sm w-full focus:outline-none focus:ring-2 focus:ring-forest"
+                          aria-label="Search users by name, mobile number, email, state or Google ID"
+                        />
+                        {userSearchInput && (
+                          <button
+                            type="button"
+                            onClick={clearUserSearch}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-mutedText hover:text-darkForest font-bold px-1"
+                            aria-label="Clear user search"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="submit"
+                        className="shrink-0 px-4 py-3 bg-darkForest text-warmIvory font-bold text-sm rounded-xl shadow-sm active:scale-95 transition"
+                        aria-label="Search users"
+                      >
+                        🔎 <span className="hidden xs:inline">Search</span>
+                      </button>
                     </div>
-                    <button
-                      type="submit"
-                      className="px-4 py-2.5 bg-darkForest text-warmIvory font-bold text-sm rounded-xl shadow-sm active:scale-95 transition"
-                    >
-                      🔎 Search
-                    </button>
                     <select
                       value={userStatusFilter}
                       onChange={(e) => {
                         setUserStatusFilter(e.target.value);
                         setUserPage(1);
                       }}
-                      className="px-3 py-2.5 bg-white border border-sageBorder rounded-xl text-sm font-semibold text-primaryText w-full sm:w-auto"
+                      className="px-3 py-3 bg-white border border-sageBorder rounded-xl text-sm font-semibold text-primaryText w-full sm:w-auto"
                     >
                       <option value="">All Statuses</option>
                       <option value="ACTIVE">ACTIVE</option>
