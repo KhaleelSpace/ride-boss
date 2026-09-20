@@ -23,6 +23,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().default(defaultPort),
   HOST: z.string().default(defaultHost),
   APP_BASE_URL: z.string().default(`http://localhost:${defaultPort}`),
+  APK_DOWNLOAD_URL: z.string().default(''),
 
   // Database
   DATABASE_URL: z.string().default('postgresql://postgres:postgres@localhost:5432/rideboss?schema=public'),
