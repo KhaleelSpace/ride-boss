@@ -29,7 +29,7 @@ function StatusBadge({ status }) {
   const displayLabel = status === 'LIFETIME_FREE' || status === 'ADMIN_LIFETIME_FREE' ? '⭐ Free User' : status;
 
   return (
-    <span className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${styles[status] || 'bg-gray-100 text-gray-700 border-gray-200'}`}>
+    <span className={`inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-xs font-semibold border ${styles[status] || 'bg-gray-100 text-gray-700 border-gray-200'}`}>
       {displayLabel}
     </span>
   );
@@ -1255,7 +1255,7 @@ function App() {
                             <span className="text-xs text-stone-500 font-medium italic">No Device Bound</span>
                           )}
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td className="px-5 py-3.5 whitespace-nowrap">
                           {u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
                             <StatusBadge status="LIFETIME_FREE" />
                           ) : u.membership ? (
@@ -1264,7 +1264,7 @@ function App() {
                             <StatusBadge status="EXPIRED" />
                           )}
                         </td>
-                        <td className="px-5 py-3.5 text-xs text-mutedText">
+                        <td className="px-5 py-3.5 text-xs text-mutedText whitespace-nowrap">
                           {u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
                             <span className="font-bold text-emerald-800">No Expiry</span>
                           ) : u.membership?.expiryDate ? (
