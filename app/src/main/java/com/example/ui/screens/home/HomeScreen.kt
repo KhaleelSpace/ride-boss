@@ -151,7 +151,8 @@ fun HomeScreen(
                 StatusBadge(
                     accountStatus = user.accountStatus,
                     membershipStatus = user.membershipStatus,
-                    isLifetimeFree = user.isLifetimeFree
+                    isLifetimeFree = user.isLifetimeFree,
+                    adminRole = user.adminRole
                 )
             }
         }
@@ -315,7 +316,7 @@ private fun ActiveHomeDashboard(
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            text = if (user.isLifetimeFree) "FREE USER" else "ACTIVE",
+                            text = if (!user.adminRole.isNullOrBlank()) "ADMIN" else if (user.isLifetimeFree) "FREE USER" else "ACTIVE",
                             color = ForestSubtle,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -340,7 +341,9 @@ private fun ActiveHomeDashboard(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (user.isLifetimeFree) {
+                            text = if (!user.adminRole.isNullOrBlank()) {
+                                "Admin"
+                            } else if (user.isLifetimeFree) {
                                 user.currentPlanName ?: "Free User"
                             } else {
                                 user.currentPlanName ?: "Membership Plan"
