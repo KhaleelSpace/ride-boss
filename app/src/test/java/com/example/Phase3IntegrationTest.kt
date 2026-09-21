@@ -31,6 +31,9 @@ import com.example.repository.PhonePePaymentRepository
 import com.example.repository.PlanRepository
 import com.example.rules.AccessManager
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -119,6 +122,41 @@ class Phase3IntegrationTest {
         assertEquals(79, plans[0].priceInRupees)
         assertEquals(15, plans[1].durationDays)
         assertTrue(plans[1].isPopular)
+    }
+
+    @Test
+    fun `checkout resolves fallback plan id to authoritative server plan id`() = runBlocking {
+        val serverPlanId = "7b9d8b52-1234-4e8c-9abc-1234567890ab"
+        val mockApi = object : MockRideBossApi() {
+            override suspend fun getMembershipPlans(): Response<ApiResponse<List<PlanDto>>> {
+                return Response.success(
+                    ApiResponse(
+                        success = true,
+                        data = listOf(
+                            PlanDto(
+                                id = serverPlanId,
+                                name = "15 Days Access",
+                                priceRupees = 199.0,
+                                pricePaise = 19900,
+                                durationDays = 15,
+                                displayOrder = 2
+                            )
+                        )
+                    )
+                )
+            }
+        }
+
+        val planRepo = PlanRepository(mockApi)
+        val fallbackPlan = DEFAULT_MEMBERSHIP_PLANS[1]
+        assertEquals("plan_15_days", fallbackPlan.id)
+
+        val resolved = planRepo.resolvePlanForCheckout(fallbackPlan)
+
+        assertTrue(resolved.isSuccess)
+        assertEquals(serverPlanId, resolved.getOrNull()?.id)
+        assertEquals(15, resolved.getOrNull()?.durationDays)
+        assertEquals(199, resolved.getOrNull()?.priceInRupees)
     }
 
     @Test
@@ -230,6 +268,7 @@ class Phase3IntegrationTest {
                     amountRupees = 199.0,
                     planName = "15 Days Access",
                     durationDays = 15,
+                    upiQrString = "upi://pay?pa=rideboss-test@upi&pn=Ride%20Boss%20Test&am=199.0&cu=INR&tn=RideBoss-Test-RB_ORD_1001",
                     phonePeConfigured = true
                 )
                 return Response.success(ApiResponse(success = true, data = orderDto))
@@ -279,6 +318,52 @@ class Phase3IntegrationTest {
         assertEquals(1, allPayments.size)
         assertEquals("RB_ORD_1001", allPayments[0].orderId)
         assertEquals(TransactionStatus.SUCCESSFUL, allPayments[0].status)
+    }
+
+    @Test
+    fun `duplicate payment order requests reuse one server order`() = runBlocking {
+        var createCalls = 0
+        val mockApi = object : MockRideBossApi() {
+            override suspend fun createPaymentOrder(
+                bearerToken: String,
+                request: com.example.network.model.CreateOrderRequest
+            ): Response<ApiResponse<com.example.network.model.CreateOrderResponseDto>> {
+                createCalls += 1
+                kotlinx.coroutines.delay(50)
+                return Response.success(
+                    ApiResponse(
+                        success = true,
+                        data = com.example.network.model.CreateOrderResponseDto(
+                            orderId = "RB_ORD_SINGLE",
+                            amountPaise = 19900,
+                            amountRupees = 199.0,
+                            planName = "15 Days Access",
+                            durationDays = 15,
+                            upiQrString = "upi://pay?pa=rideboss-test@upi&pn=Ride%20Boss%20Test&am=199.0&cu=INR&tn=RideBoss-Test-RB_ORD_SINGLE",
+                            phonePeConfigured = false
+                        )
+                    )
+                )
+            }
+        }
+
+        sessionManager.saveTokens("valid_token", "valid_refresh")
+        val authRepo = AuthRepository(sessionManager, mockApi)
+        val paymentRepo = PhonePePaymentRepository(paymentHistoryDao, authRepo, sessionManager, mockApi)
+        val plan = DEFAULT_MEMBERSHIP_PLANS[1]
+
+        val results = coroutineScope {
+            listOf(
+                async { paymentRepo.createPaymentOrder(plan) },
+                async { paymentRepo.createPaymentOrder(plan) }
+            ).awaitAll()
+        }
+
+        assertEquals(1, createCalls)
+        assertTrue(results.all { it.isSuccess })
+        assertEquals("RB_ORD_SINGLE", results[0].getOrNull()?.orderId)
+        assertEquals("RB_ORD_SINGLE", results[1].getOrNull()?.orderId)
+        assertEquals(1, paymentRepo.paymentHistory.first().size)
     }
 
     @Test

@@ -187,7 +187,7 @@ fun RideBossNavGraph(
                 plan = selectedPlan,
                 transaction = currentTransaction,
                 onEnsureOrderCreated = { plan ->
-                    appViewModel.generateNewPaymentQr(plan)
+                    appViewModel.ensurePaymentOrderCreated(plan)
                 },
                 onSubmitUtr = { utr ->
                     appViewModel.submitUtr(utr)

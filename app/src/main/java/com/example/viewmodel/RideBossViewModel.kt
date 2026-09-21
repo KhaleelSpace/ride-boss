@@ -238,14 +238,27 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         _selectedPlanForPayment.value = plan
     }
 
+    private suspend fun createAuthoritativePaymentOrder(
+        plan: MembershipPlan
+    ): Result<com.example.model.PaymentTransaction> {
+        val resolvedPlan = planRepository.resolvePlanForCheckout(plan)
+            .getOrElse { return Result.failure(it) }
+
+        _selectedPlanForPayment.value = resolvedPlan
+        return paymentRepository.createPaymentOrder(resolvedPlan)
+    }
+
     fun initiatePayment(plan: MembershipPlan, context: Context? = null) {
         viewModelScope.launch {
-            _selectedPlanForPayment.value = plan
-            val orderResult = paymentRepository.createPaymentOrder(plan)
+            val orderResult = createAuthoritativePaymentOrder(plan)
             if (orderResult.isSuccess) {
                 val transaction = orderResult.getOrNull()!!
                 paymentRepository.initiatePhonePeUpiPayment(transaction, context)
             } else {
+                paymentRepository.markPaymentFailed(
+                    orderResult.exceptionOrNull()?.message
+                        ?: "Could not create payment order."
+                )
                 _uiToastEvent.emit("Could not create payment order. Please try again.")
             }
         }
@@ -295,13 +308,44 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         paymentRepository.markPaymentExpired(orderId)
     }
 
+    fun ensurePaymentOrderCreated(plan: MembershipPlan) {
+        if (_selectedPlanForPayment.value?.id != plan.id) {
+            _selectedPlanForPayment.value = plan
+        }
+
+        val existing = currentTransaction.value
+        if (
+            existing != null &&
+            existing.planId == plan.id &&
+            existing.status == com.example.model.TransactionStatus.PENDING &&
+            existing.expiresAt > System.currentTimeMillis()
+        ) {
+            return
+        }
+
+        viewModelScope.launch {
+            val orderResult = createAuthoritativePaymentOrder(plan)
+            if (orderResult.isFailure) {
+                paymentRepository.markPaymentFailed(
+                    orderResult.exceptionOrNull()?.message
+                        ?: "Could not create payment order."
+                )
+                _uiToastEvent.emit("Could not create payment order. Please try again.")
+            }
+        }
+    }
+
     fun generateNewPaymentQr(plan: MembershipPlan? = null) {
         val targetPlan = plan ?: _selectedPlanForPayment.value ?: return
         viewModelScope.launch {
-            val orderResult = paymentRepository.createPaymentOrder(targetPlan)
+            val orderResult = createAuthoritativePaymentOrder(targetPlan)
             if (orderResult.isSuccess) {
                 _uiToastEvent.emit("New 5:00 min UPI QR generated.")
             } else {
+                paymentRepository.markPaymentFailed(
+                    orderResult.exceptionOrNull()?.message
+                        ?: "Failed to generate new payment QR."
+                )
                 _uiToastEvent.emit("Failed to generate new payment QR.")
             }
         }

@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -52,6 +54,8 @@ class PhonePePaymentRepository(
     private val _currentTransaction = MutableStateFlow<PaymentTransaction?>(null)
     override val currentTransaction: Flow<PaymentTransaction?> = _currentTransaction.asStateFlow()
 
+    private val paymentOrderCreationMutex = Mutex()
+
     override val paymentHistory: Flow<List<PaymentTransaction>> = paymentHistoryDao.getAllPayments().map { entities ->
         entities.map { entity ->
             val status = try {
@@ -76,69 +80,106 @@ class PhonePePaymentRepository(
         }
     }
 
-    override suspend fun createPaymentOrder(plan: MembershipPlan): Result<PaymentTransaction> {
-        _paymentState.value = PaymentState.STARTING_PAYMENT
-        return withContext(Dispatchers.IO) {
-            try {
-                val token = sessionManager.getAccessToken()
-                val orderRequest = CreateOrderRequest(planId = plan.id)
-
-                val response = if (!token.isNullOrBlank()) {
-                    apiService.createPaymentOrder("Bearer $token", orderRequest)
-                } else {
-                    null
-                }
-
-                val orderId = if (response != null && response.isSuccessful && response.body()?.success == true) {
-                    response.body()!!.data!!.orderId
-                } else {
-                    "RB_ORD_${System.currentTimeMillis()}"
-                }
-
-                val serverQr = response?.body()?.data?.upiQrString
-                val upiQr = serverQr ?: "upi://pay?pa=BHARATPE2U0J0T1J8G45363@unitype&pn=Ride%20Boss&am=${plan.priceInRupees}.00&cu=INR&tr=${orderId}&tn=Ride%20Boss%20${plan.name.replace(" ", "%20")}%20-%20${orderId}"
-
+    override suspend fun createPaymentOrder(plan: MembershipPlan): Result<PaymentTransaction> =
+        withContext(Dispatchers.IO) {
+            paymentOrderCreationMutex.withLock {
                 val now = System.currentTimeMillis()
-                val transaction = PaymentTransaction(
-                    id = UUID.randomUUID().toString(),
-                    orderId = orderId,
-                    planId = plan.id,
-                    planName = plan.name,
-                    amountInRupees = plan.priceInRupees,
-                    durationDays = plan.durationDays,
-                    paymentMethod = "UPI QR / Intent",
-                    providerReference = PHONEPE_MERCHANT_REF,
-                    transactionId = "TXN_${now.toString().takeLast(6)}",
-                    timestamp = now,
-                    expiresAt = now + 300000L, // 5:00 minutes
-                    upiQrString = upiQr,
-                    status = TransactionStatus.PENDING
-                )
+                val existing = _currentTransaction.value
 
-                _currentTransaction.value = transaction
-                paymentHistoryDao.insertPayment(
-                    PaymentRecordEntity(
-                        id = transaction.id,
-                        orderId = transaction.orderId,
-                        planId = transaction.planId,
-                        planName = transaction.planName,
-                        amountInRupees = transaction.amountInRupees,
-                        durationDays = transaction.durationDays,
-                        paymentMethod = transaction.paymentMethod,
-                        providerReference = transaction.providerReference,
-                        transactionId = transaction.transactionId,
-                        timestamp = transaction.timestamp,
-                        status = transaction.status.name
+                // If the same plan already has a live server-created order, reuse it.
+                // This also collapses overlapping UI requests into one backend order.
+                if (
+                    existing != null &&
+                    existing.planId == plan.id &&
+                    existing.status == TransactionStatus.PENDING &&
+                    existing.expiresAt > now
+                ) {
+                    return@withLock Result.success(existing)
+                }
+
+                _paymentState.value = PaymentState.STARTING_PAYMENT
+                _currentTransaction.value = null
+
+                try {
+                    val token = sessionManager.getAccessToken()?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalStateException("Please sign in before creating a payment order.")
+
+                    val response = apiService.createPaymentOrder(
+                        "Bearer $token",
+                        CreateOrderRequest(planId = plan.id)
                     )
-                )
+                    val body = response.body()
+                    val data = body?.data
 
-                Result.success(transaction)
-            } catch (e: Exception) {
-                _paymentState.value = PaymentState.PAYMENT_FAILED
-                Result.failure(e)
+                    if (!response.isSuccessful || body?.success != true || data == null) {
+                        throw IllegalStateException(
+                            "Could not create a secure payment order. Please try again."
+                        )
+                    }
+
+                    if (data.orderId.isBlank()) {
+                        throw IllegalStateException("Server returned an invalid payment order.")
+                    }
+                    if (data.planName.isBlank() || data.durationDays <= 0 || data.amountRupees <= 0) {
+                        throw IllegalStateException("Server returned invalid membership details.")
+                    }
+                    if (data.provider.isBlank()) {
+                        throw IllegalStateException("Server returned an invalid payment provider.")
+                    }
+
+                    val serverQr = data.upiQrString?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalStateException(
+                            "Server payment order did not include a valid UPI payment request."
+                        )
+                    val serverUpiId = try {
+                        Uri.parse(serverQr).getQueryParameter("pa")?.trim()?.takeIf { it.isNotBlank() }
+                    } catch (_: Exception) {
+                        null
+                    } ?: throw IllegalStateException(
+                        "Server payment order did not include a valid UPI merchant."
+                    )
+
+                    val createdAt = System.currentTimeMillis()
+                    val transaction = PaymentTransaction(
+                        id = UUID.randomUUID().toString(),
+                        orderId = data.orderId,
+                        planId = plan.id,
+                        planName = data.planName,
+                        amountInRupees = data.amountRupees.toInt(),
+                        durationDays = data.durationDays,
+                        paymentMethod = data.provider,
+                        providerReference = serverUpiId,
+                        transactionId = null,
+                        timestamp = createdAt,
+                        expiresAt = createdAt + 300_000L,
+                        upiQrString = serverQr,
+                        status = TransactionStatus.PENDING
+                    )
+
+                    _currentTransaction.value = transaction
+                    paymentHistoryDao.insertPayment(
+                        PaymentRecordEntity(
+                            id = transaction.id,
+                            orderId = transaction.orderId,
+                            planId = transaction.planId,
+                            planName = transaction.planName,
+                            amountInRupees = transaction.amountInRupees,
+                            durationDays = transaction.durationDays,
+                            paymentMethod = transaction.paymentMethod,
+                            providerReference = transaction.providerReference,
+                            transactionId = transaction.transactionId,
+                            timestamp = transaction.timestamp,
+                            status = transaction.status.name
+                        )
+                    )
+
+                    Result.success(transaction)
+                } catch (e: Exception) {
+                    _paymentState.value = PaymentState.PAYMENT_FAILED
+                    Result.failure(e)
+                }
             }
         }
-    }
 
     override suspend fun initiatePhonePeUpiPayment(transaction: PaymentTransaction, context: Context?) {
         _paymentState.value = PaymentState.OPENING_PHONEPE_UPI

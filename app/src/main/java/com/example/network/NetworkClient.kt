@@ -92,8 +92,8 @@ object NetworkClient {
                         // Call refresh synchronously
                         return try {
                             val refreshClient = OkHttpClient.Builder()
-                                .connectTimeout(10, TimeUnit.SECONDS)
-                                .readTimeout(10, TimeUnit.SECONDS)
+                                .connectTimeout(20, TimeUnit.SECONDS)
+                                .readTimeout(60, TimeUnit.SECONDS)
                                 .build()
 
                             val refreshRetrofit = Retrofit.Builder()
@@ -136,9 +136,9 @@ object NetworkClient {
             }
 
             val okHttpClient = OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(20, TimeUnit.SECONDS)
-                .writeTimeout(20, TimeUnit.SECONDS)
+                .connectTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
                 .addInterceptor(authInterceptor)
                 .addInterceptor(loggingInterceptor)
                 .authenticator(tokenAuthenticator)
