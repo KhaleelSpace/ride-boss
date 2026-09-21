@@ -132,7 +132,8 @@ fun ContactScreen(
                         openExternalLink(
                             context = context,
                             primaryUri = "tg://resolve?domain=RideBossOfficial",
-                            fallbackUri = "https://t.me/RideBossOfficial"
+                            fallbackUri = "https://t.me/RideBossOfficial",
+                            preferredPackages = listOf("org.telegram.messenger")
                         )
                     }
                 )
@@ -148,7 +149,8 @@ fun ContactScreen(
                         openExternalLink(
                             context = context,
                             primaryUri = "instagram://user?username=RideBossOfficial",
-                            fallbackUri = "https://www.instagram.com/RideBossOfficial/"
+                            fallbackUri = "https://www.instagram.com/RideBossOfficial/",
+                            preferredPackages = listOf("com.instagram.android")
                         )
                     }
                 )
@@ -164,7 +166,8 @@ fun ContactScreen(
                         openExternalLink(
                             context = context,
                             primaryUri = "https://whatsapp.com/channel/0029VbDqEzP6WaKvHqLKRo2M",
-                            fallbackUri = "https://whatsapp.com/channel/0029VbDqEzP6WaKvHqLKRo2M"
+                            fallbackUri = "https://whatsapp.com/channel/0029VbDqEzP6WaKvHqLKRo2M",
+                            preferredPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
                         )
                     }
                 )
@@ -278,8 +281,22 @@ private fun FaqItem(question: String, answer: String) {
 private fun openExternalLink(
     context: Context,
     primaryUri: String,
-    fallbackUri: String
+    fallbackUri: String,
+    preferredPackages: List<String> = emptyList()
 ) {
+    preferredPackages.forEach { packageName ->
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(primaryUri))
+                    .setPackage(packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Try the next installed app, then fall back to a normal link.
+        }
+    }
+
     try {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(primaryUri))
