@@ -372,7 +372,24 @@ private fun RideHistoryItemCard(
                     )
                 }
 
-                StatusBadge(decision = item.decision)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (item.decisionReason.startsWith("[MOCK SIMULATION]", ignoreCase = true)) {
+                        Surface(
+                            color = Color(0xFFFFF3E0),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = "MOCK",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFE65100),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    StatusBadge(decision = item.decision)
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
