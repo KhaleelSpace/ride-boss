@@ -66,6 +66,13 @@ function App() {
   const [userPage, setUserPage] = useState(1);
   const [selectedUser, setSelectedUser] = useState(null);
 
+  // Admin role is separate from membership entitlement. A driver account whose
+  // login email matches the signed-in Admin should be presented as ADMIN,
+  // while its underlying lifetime membership can remain intact for app access.
+  const isAdminDriver = (user) =>
+    !!user?.email && !!admin?.email &&
+    user.email.trim().toLowerCase() === admin.email.trim().toLowerCase();
+
   const [plans, setPlans] = useState([]);
   const [paymentsData, setPaymentsData] = useState({ payments: [], total: 0 });
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('');
@@ -1134,7 +1141,9 @@ function App() {
                       </div>
                       <div className="bg-lightSage rounded-xl p-2.5">
                         <div className="text-[10px] uppercase font-bold text-mutedText">Membership</div>
-                        {u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
+                        {isAdminDriver(u) ? (
+                          <StatusBadge status="ADMIN" />
+                        ) : u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
                           <StatusBadge status="LIFETIME_FREE" />
                         ) : u.membership ? (
                           <StatusBadge status={u.membership.isActive ? 'ACTIVE' : 'EXPIRED'} />
@@ -1256,7 +1265,9 @@ function App() {
                           )}
                         </td>
                         <td className="px-5 py-3.5 whitespace-nowrap">
-                          {u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
+                          {isAdminDriver(u) ? (
+                            <StatusBadge status="ADMIN" />
+                          ) : u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
                             <StatusBadge status="LIFETIME_FREE" />
                           ) : u.membership ? (
                             <StatusBadge status={u.membership.isActive ? 'ACTIVE' : 'EXPIRED'} />
@@ -1292,22 +1303,24 @@ function App() {
                               <span>Activate Paid Plan</span>
                             </button>
                           )}
-                          {!(u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE') ? (
-                            <button
-                              onClick={() => setActionModal({ type: 'grant_lifetime_free', data: u })}
-                              className="px-2.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold rounded-lg transition"
-                              title="Grant Free User Status"
-                            >
-                              ⭐ Free User
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => setActionModal({ type: 'revoke_lifetime_free', data: u })}
-                              className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-lg transition"
-                              title="Revoke Free User Status"
-                            >
-                              Revoke
-                            </button>
+                          {!isAdminDriver(u) && (
+                            !(u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE') ? (
+                              <button
+                                onClick={() => setActionModal({ type: 'grant_lifetime_free', data: u })}
+                                className="px-2.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold rounded-lg transition"
+                                title="Grant Free User Status"
+                              >
+                                ⭐ Free User
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => setActionModal({ type: 'revoke_lifetime_free', data: u })}
+                                className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-lg transition"
+                                title="Revoke Free User Status"
+                              >
+                                Revoke
+                              </button>
+                            )
                           )}
                           <button
                             onClick={async () => {
@@ -1783,7 +1796,11 @@ function App() {
                 <div>
                   <span className="text-xs font-bold uppercase text-mutedText">Account Status: </span>
                   <StatusBadge status={selectedUser.accountStatus} />
-                  {(selectedUser.isLifetimeFree || selectedUser.membership?.isLifetime || selectedUser.membership?.status === 'LIFETIME_FREE') && (
+                  {isAdminDriver(selectedUser) ? (
+                    <span className="ml-2">
+                      <StatusBadge status="ADMIN" />
+                    </span>
+                  ) : (selectedUser.isLifetimeFree || selectedUser.membership?.isLifetime || selectedUser.membership?.status === 'LIFETIME_FREE') && (
                     <span className="ml-2">
                       <StatusBadge status="LIFETIME_FREE" />
                     </span>
@@ -1825,20 +1842,22 @@ function App() {
                       Reactivate Account
                     </button>
                   )}
-                  {!(selectedUser.isLifetimeFree || selectedUser.membership?.isLifetime || selectedUser.membership?.status === 'LIFETIME_FREE') ? (
-                    <button
-                      onClick={() => setActionModal({ type: 'grant_lifetime_free', data: selectedUser })}
-                      className="px-3 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-400 text-xs font-bold rounded-lg"
-                    >
-                      ⭐ Free User
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => setActionModal({ type: 'revoke_lifetime_free', data: selectedUser })}
-                      className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 text-xs font-bold rounded-lg"
-                    >
-                      Revoke Free User
-                    </button>
+                  {!isAdminDriver(selectedUser) && (
+                    !(selectedUser.isLifetimeFree || selectedUser.membership?.isLifetime || selectedUser.membership?.status === 'LIFETIME_FREE') ? (
+                      <button
+                        onClick={() => setActionModal({ type: 'grant_lifetime_free', data: selectedUser })}
+                        className="px-3 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-400 text-xs font-bold rounded-lg"
+                      >
+                        ⭐ Free User
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => setActionModal({ type: 'revoke_lifetime_free', data: selectedUser })}
+                        className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 text-xs font-bold rounded-lg"
+                      >
+                        Revoke Free User
+                      </button>
+                    )
                   )}
                   <button
                     onClick={() => setActionModal({ type: 'grant_membership', data: selectedUser })}
