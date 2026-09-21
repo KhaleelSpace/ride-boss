@@ -34,6 +34,7 @@ import com.example.rules.AccessManager
 import com.example.rules.RideRuleEngine
 import com.example.service.MissingPermissionType
 import com.example.service.PermissionUtils
+import com.example.service.RideOverlayManager
 import com.example.service.RideBossForegroundService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -287,6 +288,29 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 noGoAreas = areaRepository.noGoAreas.first(),
                 goToGroups = areaRepository.goToGroups.first()
             )
+
+            historyRepository.recordMockSimulation(input, result)
+
+            val overlayManager = RideOverlayManager.getInstance().also {
+                it.attachContext(getApplication<Application>().applicationContext)
+            }
+
+            if (result.decision == com.example.model.RuleDecision.ACCEPT) {
+                overlayManager.showOfferPopup(
+                    ride = input,
+                    result = result,
+                    autoDismissSeconds = 300,
+                    isMockSimulation = true
+                )
+                _uiToastEvent.emit("Mock accepted ride added to History and popup.")
+            } else {
+                overlayManager.showBadRideAlert(
+                    orderId = input.bookingId,
+                    title = "MOCK • Ride Ignored",
+                    reason = result.reason
+                )
+                _uiToastEvent.emit("Mock ignored ride added to History.")
+            }
 
             _mockOrderSimulation.value = MockOrderSimulationResult(input, result)
         }
