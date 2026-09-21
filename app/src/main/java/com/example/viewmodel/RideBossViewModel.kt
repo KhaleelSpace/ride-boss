@@ -295,6 +295,29 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         paymentRepository.markPaymentExpired(orderId)
     }
 
+    fun ensurePaymentOrderCreated(plan: MembershipPlan) {
+        if (_selectedPlanForPayment.value?.id != plan.id) {
+            _selectedPlanForPayment.value = plan
+        }
+
+        val existing = currentTransaction.value
+        if (
+            existing != null &&
+            existing.planId == plan.id &&
+            existing.status == com.example.model.TransactionStatus.PENDING &&
+            existing.expiresAt > System.currentTimeMillis()
+        ) {
+            return
+        }
+
+        viewModelScope.launch {
+            val orderResult = paymentRepository.createPaymentOrder(plan)
+            if (orderResult.isFailure) {
+                _uiToastEvent.emit("Could not create payment order. Please try again.")
+            }
+        }
+    }
+
     fun generateNewPaymentQr(plan: MembershipPlan? = null) {
         val targetPlan = plan ?: _selectedPlanForPayment.value ?: return
         viewModelScope.launch {
