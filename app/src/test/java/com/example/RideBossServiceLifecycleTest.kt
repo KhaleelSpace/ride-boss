@@ -1,5 +1,6 @@
 package com.example
 
+import android.Manifest
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -24,6 +25,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSettings
 
@@ -39,6 +41,7 @@ class RideBossServiceLifecycleTest {
     fun setup() {
         app = ApplicationProvider.getApplicationContext()
         context = app
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
         // Ensure clean test state
         RideAccessibilityService.setServiceConnectedForTesting(false)
@@ -136,6 +139,7 @@ class RideBossServiceLifecycleTest {
         val started = viewModel.startRideBossService(context) { type ->
             missingReported = type
         }
+        testScheduler.runCurrent()
 
         assertTrue("Service should start successfully", started)
         assertNull(missingReported)
@@ -174,10 +178,12 @@ class RideBossServiceLifecycleTest {
 
         // First toggle: OFF -> ON
         viewModel.toggleRideBoss(context) {}
+        testScheduler.runCurrent()
         assertTrue(RideBossForegroundService.isRunning)
 
         // Second toggle: ON -> OFF
         viewModel.toggleRideBoss(context) {}
+        testScheduler.runCurrent()
         assertFalse(RideBossForegroundService.isRunning)
     }
 
