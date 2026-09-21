@@ -139,6 +139,8 @@ export class AuthController {
       });
     }
 
+    const adminRole = await AuthService.getAdminRoleForEmail(user.email);
+
     return reply.send({
       success: true,
       data: {
@@ -150,6 +152,7 @@ export class AuthController {
         vehicleType: (user as any).vehicleType || 'AUTO',
         state: (user as any).state || null,
         accountStatus: user.accountStatus,
+        adminRole,
         createdAt: user.createdAt,
         device: user.devices[0] || null,
         membership: AuthService.formatMembershipResponse(
@@ -172,6 +175,8 @@ export class AuthController {
         state: body.state,
       });
 
+      const adminRole = await AuthService.getAdminRoleForEmail(updatedUser.email);
+
       return reply.send({
         success: true,
         data: {
@@ -183,6 +188,7 @@ export class AuthController {
           vehicleType: updatedUser.vehicleType || 'AUTO',
           state: updatedUser.state || null,
           accountStatus: updatedUser.accountStatus,
+          adminRole,
           createdAt: updatedUser.createdAt,
           device: updatedUser.devices[0] || null,
           membership: AuthService.formatMembershipResponse(

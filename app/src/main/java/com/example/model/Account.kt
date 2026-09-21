@@ -31,6 +31,7 @@ data class UserProfile(
     val mobileNumber: String? = null,
     val vehicleType: VehicleType = VehicleType.AUTO_RICKSHAW,
     val state: String? = null,
+    val adminRole: String? = null,
     val preferredPlatforms: Set<RidePlatform> = setOf(RidePlatform.RAPIDO, RidePlatform.UBER, RidePlatform.OLA),
     val accountStatus: AccountStatus = AccountStatus.NO_MEMBERSHIP,
     val membershipStatus: MembershipStatus = MembershipStatus.NONE,

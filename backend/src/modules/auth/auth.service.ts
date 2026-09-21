@@ -30,6 +30,7 @@ export interface AuthSessionResult {
     vehicleType: string | null;
     state: string | null;
     accountStatus: AccountStatus;
+    adminRole: string | null;
   };
   device: {
     id: string;
@@ -48,6 +49,23 @@ export interface AuthSessionResult {
 
 export class AuthService {
   private static googleClient = new OAuth2Client();
+
+  static async getAdminRoleForEmail(email: string): Promise<string | null> {
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail) return null;
+
+    const admin = await prisma.admin.findFirst({
+      where: {
+        email: {
+          equals: normalizedEmail,
+          mode: 'insensitive',
+        },
+      },
+      select: { role: true },
+    });
+
+    return admin?.role ?? null;
+  }
 
   /**
    * Formats membership data for client response with robust fallback handling.
@@ -408,6 +426,8 @@ export class AuthService {
       };
     }
 
+    const adminRole = await this.getAdminRoleForEmail(user.email);
+
     // 4. Create secure Session with Refresh Token Rotation
     const rawRefreshToken = CryptoUtils.generateRandomToken(48);
     const refreshTokenHash = CryptoUtils.hashToken(rawRefreshToken);
@@ -451,6 +471,7 @@ export class AuthService {
         vehicleType: (user as any).vehicleType || 'AUTO',
         state: (user as any).state || null,
         accountStatus: user.accountStatus as AccountStatus,
+        adminRole,
       },
       device: {
         id: currentDevice.id,

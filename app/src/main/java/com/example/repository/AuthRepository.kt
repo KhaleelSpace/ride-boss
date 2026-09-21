@@ -430,6 +430,7 @@ class AuthRepository(
 
         return base.copy(
             accountStatus = effectiveAccountStatus,
+            adminRole = liveMem.adminRole ?: base.adminRole,
             membershipStatus = updatedMembershipStatus,
             isLifetimeFree = isLifetime,
             activationDate = activationMillis ?: base.activationDate,
@@ -613,6 +614,7 @@ class AuthRepository(
             mobileNumber = userDto.mobileNumber,
             vehicleType = vType,
             state = userDto.state,
+            adminRole = userDto.adminRole,
             accountStatus = if (isLifetime && accStatus != AccountStatus.LOCKED && accStatus != AccountStatus.DISABLED) AccountStatus.ACTIVE else accStatus,
             membershipStatus = if (isLifetime) MembershipStatus.ACTIVE else memStatus,
             isLifetimeFree = isLifetime,
@@ -661,6 +663,7 @@ class AuthRepository(
             mobileNumber = dto.mobileNumber,
             vehicleType = vType,
             state = dto.state,
+            adminRole = dto.adminRole,
             accountStatus = if (isLifetime && accStatus != AccountStatus.LOCKED && accStatus != AccountStatus.DISABLED) AccountStatus.ACTIVE else accStatus,
             membershipStatus = if (isLifetime) MembershipStatus.ACTIVE else memStatus,
             isLifetimeFree = isLifetime,

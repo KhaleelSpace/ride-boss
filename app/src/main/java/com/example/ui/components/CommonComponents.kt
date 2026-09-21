@@ -238,11 +238,14 @@ fun StatusBadge(
     accountStatus: AccountStatus,
     membershipStatus: MembershipStatus,
     isLifetimeFree: Boolean = false,
+    adminRole: String? = null,
     modifier: Modifier = Modifier
 ) {
+    val isAdmin = !adminRole.isNullOrBlank()
     val (bgColor, textColor, label) = when {
         accountStatus == AccountStatus.LOCKED -> Triple(StatusLockedBg, StatusLockedText, "LOCKED")
         accountStatus == AccountStatus.DISABLED -> Triple(StatusLockedBg, StatusLockedText, "DISABLED")
+        isAdmin -> Triple(StatusActiveBg, StatusActiveText, "ADMIN")
         isLifetimeFree -> Triple(StatusActiveBg, StatusActiveText, "FREE USER")
         accountStatus == AccountStatus.PAYMENT_PENDING || membershipStatus == MembershipStatus.PENDING_VERIFICATION ->
             Triple(StatusPendingBg, StatusPendingText, "PENDING")

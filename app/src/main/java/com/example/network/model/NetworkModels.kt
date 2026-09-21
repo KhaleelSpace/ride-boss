@@ -101,7 +101,8 @@ data class UserDto(
     @Json(name = "mobileNumber") val mobileNumber: String? = null,
     @Json(name = "vehicleType") val vehicleType: String? = null,
     @Json(name = "state") val state: String? = null,
-    @Json(name = "accountStatus") val accountStatus: String
+    @Json(name = "accountStatus") val accountStatus: String,
+    @Json(name = "adminRole") val adminRole: String? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -132,6 +133,7 @@ data class LiveMembershipDto(
     @Json(name = "remainingDays") val remainingDays: Int = 0,
     @Json(name = "remainingHours") val remainingHours: Int = 0,
     @Json(name = "accountStatus") val accountStatus: String? = null,
+    @Json(name = "adminRole") val adminRole: String? = null,
     @Json(name = "isDeviceAuthorized") val isDeviceAuthorized: Boolean = false
 )
 
@@ -145,6 +147,7 @@ data class UserProfileDto(
     @Json(name = "vehicleType") val vehicleType: String? = null,
     @Json(name = "state") val state: String? = null,
     @Json(name = "accountStatus") val accountStatus: String,
+    @Json(name = "adminRole") val adminRole: String? = null,
     @Json(name = "authorizedDevice") val authorizedDevice: DeviceDto? = null,
     @Json(name = "membership") val membership: MembershipDto? = null
 )
