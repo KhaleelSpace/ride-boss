@@ -35,9 +35,36 @@ function StatusBadge({ status }) {
   );
 }
 
+function decodeAdminSession(token) {
+  if (!token) return null;
+
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+
+    // JWT uses base64url. Decode only for restoring non-sensitive UI identity
+    // after refresh; all authorization continues to be enforced server-side.
+    const normalized = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
+    const payload = JSON.parse(atob(padded));
+
+    if (payload.type !== 'admin_session' || !payload.email) return null;
+
+    return {
+      id: payload.sub || null,
+      email: payload.email,
+      role: payload.role || null,
+      mustChangePassword: !!payload.mustChangePassword,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function App() {
-  const [admin, setAdmin] = useState(null);
-  const [token, setToken] = useState(localStorage.getItem('rb_admin_token') || '');
+  const storedAdminToken = localStorage.getItem('rb_admin_token') || '';
+  const [admin, setAdmin] = useState(() => decodeAdminSession(storedAdminToken));
+  const [token, setToken] = useState(storedAdminToken);
   const [activeTab, setActiveTab] = useState('dashboard');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
