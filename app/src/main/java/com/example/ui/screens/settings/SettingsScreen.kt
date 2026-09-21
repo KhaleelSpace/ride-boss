@@ -51,6 +51,8 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(
     onRelaunchTutorial: () -> Unit,
     onBack: () -> Unit,
+    isAdmin: Boolean = false,
+    onOpenMockOrderSimulator: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -134,6 +136,44 @@ fun SettingsScreen(
                     isChecked = autoRejectNoGoEnabled,
                     onCheckedChange = { autoRejectNoGoEnabled = it }
                 )
+            }
+        }
+
+        if (isAdmin) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = CardDefaults.outlinedCardBorder().copy(
+                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                    width = 1.dp
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Admin Testing",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Run synthetic ride offers through the same filters and GO TO / NO GO rules without tapping any real driver app.",
+                        fontSize = 13.sp,
+                        color = Slate600
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = onOpenMockOrderSimulator,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("open_mock_order_simulator_btn"),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest)
+                    ) {
+                        Text("Open Mock Order Simulator", color = PrimaryForest, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
 
