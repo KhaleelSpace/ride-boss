@@ -174,8 +174,8 @@ fun MockOrderSimulatorScreen(
                 onSimulate(
                     platform,
                     parsedFare,
-                    pickupDistance.ifBlank { null }?.toFloatOrNull(),
-                    dropDistance.ifBlank { null }?.toFloatOrNull(),
+                    pickupDistance.trim().takeIf { it.isNotEmpty() }?.toFloatOrNull(),
+                    dropDistance.trim().takeIf { it.isNotEmpty() }?.toFloatOrNull(),
                     pickupArea,
                     dropArea,
                     bundleOrder
