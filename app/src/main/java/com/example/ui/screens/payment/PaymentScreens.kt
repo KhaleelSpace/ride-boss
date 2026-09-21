@@ -1,5 +1,7 @@
 package com.example.ui.screens.payment
 
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -88,6 +90,72 @@ import java.util.Locale
 
 internal fun paymentMillisRemaining(expiresAt: Long, now: Long): Long =
     (expiresAt - now).coerceAtLeast(0L)
+
+internal fun buildUpiPaymentUri(transaction: PaymentTransaction): Uri {
+    val serverUri = transaction.upiQrString
+        ?.takeIf { it.isNotBlank() }
+        ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+
+    if (
+        serverUri?.scheme.equals("upi", ignoreCase = true) &&
+        serverUri?.host.equals("pay", ignoreCase = true) &&
+        !serverUri?.getQueryParameter("pa").isNullOrBlank()
+    ) {
+        return serverUri!!
+    }
+
+    return Uri.Builder()
+        .scheme("upi")
+        .authority("pay")
+        .appendQueryParameter("pa", transaction.providerReference)
+        .appendQueryParameter("pn", "Ride Boss Membership")
+        .appendQueryParameter("am", transaction.amountInRupees.toString())
+        .appendQueryParameter("cu", "INR")
+        .appendQueryParameter("tr", transaction.orderId)
+        .appendQueryParameter("tn", "RideBoss-${transaction.orderId}")
+        .build()
+}
+
+internal fun launchInstalledUpiApp(context: Context, upiUri: Uri): Boolean {
+    val baseIntent = Intent(Intent.ACTION_VIEW, upiUri).apply {
+        addCategory(Intent.CATEGORY_BROWSABLE)
+    }
+
+    fun launch(intent: Intent): Boolean = try {
+        if (context !is Activity) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    val handlers = runCatching {
+        context.packageManager.queryIntentActivities(baseIntent, 0)
+    }.getOrDefault(emptyList())
+
+    if (handlers.size > 1) {
+        val chooser = Intent.createChooser(baseIntent, "Pay with UPI")
+        if (launch(chooser)) return true
+    } else if (handlers.size == 1 && launch(baseIntent)) {
+        return true
+    }
+
+    val knownUpiPackages = listOf(
+        "com.google.android.apps.nbu.paisa.user",
+        "com.phonepe.app",
+        "net.one97.paytm",
+        "in.org.npci.upiapp"
+    )
+    for (packageName in knownUpiPackages) {
+        if (launch(Intent(baseIntent).setPackage(packageName))) {
+            return true
+        }
+    }
+
+    return launch(baseIntent)
+}
 
 @Composable
 fun PaymentScreen(
@@ -459,13 +527,16 @@ fun PaymentScreen(
                             Spacer(modifier = Modifier.height(12.dp))
                             OutlinedButton(
                                 onClick = {
-                                    try {
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(upiQrContent)).apply {
-                                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                        }
-                                        context.startActivity(intent)
-                                    } catch (_: Exception) {
-                                        Toast.makeText(context, "No UPI app found. Please scan the QR code above.", Toast.LENGTH_SHORT).show()
+                                    val launched = launchInstalledUpiApp(
+                                        context = context,
+                                        upiUri = buildUpiPaymentUri(checkoutTransaction)
+                                    )
+                                    if (!launched) {
+                                        Toast.makeText(
+                                            context,
+                                            "Could not open an installed UPI app. Please use the QR code above.",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
                                 },
                                 modifier = Modifier
