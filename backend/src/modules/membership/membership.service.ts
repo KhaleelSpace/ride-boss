@@ -68,6 +68,16 @@ export class MembershipService {
       }
     }
 
+    const adminRole = await prisma.admin.findFirst({
+      where: {
+        email: {
+          equals: user.email.trim(),
+          mode: 'insensitive',
+        },
+      },
+      select: { role: true },
+    });
+
     return {
       status,
       isActive: isCurrentlyActive,
@@ -77,6 +87,7 @@ export class MembershipService {
       remainingDays: isCurrentlyActive ? remainingDays : 0,
       remainingHours: isCurrentlyActive ? remainingHours : 0,
       accountStatus: user.accountStatus,
+      adminRole: adminRole?.role ?? null,
       isDeviceAuthorized: user.devices.length > 0,
       recentGrants: user.membershipGrants.map((grant) => ({
         id: grant.id,
