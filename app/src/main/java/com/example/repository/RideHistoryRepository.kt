@@ -67,7 +67,8 @@ class RideHistoryRepository(
     }
 
     val weeklySummary: Flow<WeeklySummaryData> = historyList.map { records ->
-        if (records.isEmpty()) {
+        val realRecords = records.filterNot { it.isMockSimulation() }
+        if (realRecords.isEmpty()) {
             WeeklySummaryData()
         } else {
             val cal = Calendar.getInstance()
@@ -77,7 +78,7 @@ class RideHistoryRepository(
             cal.set(Calendar.MILLISECOND, 0)
             val startOfToday = cal.timeInMillis
 
-            val todayRecords = records.filter { it.timestamp >= startOfToday }
+            val todayRecords = realRecords.filter { it.timestamp >= startOfToday }
             val stats = computeStats(todayRecords)
             WeeklySummaryData(
                 ridesDetected = stats.ridesDetected,
