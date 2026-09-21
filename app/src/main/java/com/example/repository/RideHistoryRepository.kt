@@ -4,14 +4,24 @@ import com.example.database.RideHistoryDao
 import com.example.database.RideHistoryEntity
 import com.example.model.RideDashboardStats
 import com.example.model.RidePeriodStats
+import com.example.model.RideRuleInput
+import com.example.model.RideRuleResult
+import com.example.model.RuleDecision
 import com.example.model.WeeklySummaryData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.Calendar
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class RideHistoryRepository(
     private val rideHistoryDao: RideHistoryDao
 ) {
+    private fun RideHistoryEntity.isMockSimulation(): Boolean =
+        id.startsWith("RH_MOCK-", ignoreCase = true) ||
+            decisionReason.startsWith("[MOCK SIMULATION]", ignoreCase = true)
+
     val historyList: Flow<List<RideHistoryEntity>> = rideHistoryDao.getAllHistory()
 
     val dashboardStats: Flow<RideDashboardStats> = historyList.map { records ->
@@ -22,6 +32,15 @@ class RideHistoryRepository(
                 totalHistoryCount = 0
             )
         } else {
+            val realRecords = records.filterNot { it.isMockSimulation() }
+            if (realRecords.isEmpty()) {
+                return@map RideDashboardStats(
+                    todayStats = RidePeriodStats(),
+                    weekStats = RidePeriodStats(),
+                    totalHistoryCount = 0
+                )
+            }
+
             val now = System.currentTimeMillis()
             val cal = Calendar.getInstance()
 
@@ -36,19 +55,20 @@ class RideHistoryRepository(
             cal.set(Calendar.DAY_OF_WEEK, cal.firstDayOfWeek)
             val startOfWeek = cal.timeInMillis
 
-            val todayRecords = records.filter { it.timestamp >= startOfToday }
-            val weekRecords = records.filter { it.timestamp >= startOfWeek || (now - it.timestamp) <= 7L * 24 * 60 * 60 * 1000 }
+            val todayRecords = realRecords.filter { it.timestamp >= startOfToday }
+            val weekRecords = realRecords.filter { it.timestamp >= startOfWeek || (now - it.timestamp) <= 7L * 24 * 60 * 60 * 1000 }
 
             RideDashboardStats(
                 todayStats = computeStats(todayRecords),
                 weekStats = computeStats(weekRecords),
-                totalHistoryCount = records.size
+                totalHistoryCount = realRecords.size
             )
         }
     }
 
     val weeklySummary: Flow<WeeklySummaryData> = historyList.map { records ->
-        if (records.isEmpty()) {
+        val realRecords = records.filterNot { it.isMockSimulation() }
+        if (realRecords.isEmpty()) {
             WeeklySummaryData()
         } else {
             val cal = Calendar.getInstance()
@@ -58,7 +78,7 @@ class RideHistoryRepository(
             cal.set(Calendar.MILLISECOND, 0)
             val startOfToday = cal.timeInMillis
 
-            val todayRecords = records.filter { it.timestamp >= startOfToday }
+            val todayRecords = realRecords.filter { it.timestamp >= startOfToday }
             val stats = computeStats(todayRecords)
             WeeklySummaryData(
                 ridesDetected = stats.ridesDetected,
@@ -118,6 +138,41 @@ class RideHistoryRepository(
 
     suspend fun recordRideHistory(ride: RideHistoryEntity) {
         rideHistoryDao.insertRide(ride)
+    }
+
+    suspend fun recordMockSimulation(
+        input: RideRuleInput,
+        result: RideRuleResult
+    ): RideHistoryEntity {
+        val now = Date(input.detectedTimestamp)
+        val dateFormat = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+        val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
+        val bookingId = input.bookingId?.takeIf { it.startsWith("MOCK-", ignoreCase = true) }
+            ?: "MOCK-${System.currentTimeMillis()}"
+
+        val decisionLabel = when (result.decision) {
+            RuleDecision.ACCEPT -> "SUCCESS-ACCEPTED"
+            else -> "IGNORED"
+        }
+
+        val entity = RideHistoryEntity(
+            id = "RH_$bookingId",
+            platform = input.platform.displayName,
+            dateString = dateFormat.format(now),
+            timeString = timeFormat.format(now),
+            fare = input.fareInRupees,
+            pickupDistance = input.pickupDistanceKm ?: 0f,
+            pickupArea = input.pickupArea,
+            dropDistance = input.dropDistanceKm ?: 0f,
+            dropArea = input.dropArea,
+            decision = decisionLabel,
+            decisionReason = "[MOCK SIMULATION] ${result.reason}",
+            processingTimeMs = result.processingTimeMs,
+            screenshotRef = null,
+            timestamp = input.detectedTimestamp
+        )
+        rideHistoryDao.insertRide(entity)
+        return entity
     }
 
     suspend fun purgeRecordsOlderThanToday(context: android.content.Context? = null) {

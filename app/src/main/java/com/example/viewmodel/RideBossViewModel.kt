@@ -13,6 +13,9 @@ import com.example.model.MembershipPlan
 import com.example.model.PaymentState
 import com.example.model.PaymentTransaction
 import com.example.model.RideDashboardStats
+import com.example.model.RidePlatform
+import com.example.model.RideRuleInput
+import com.example.model.RideRuleResult
 import com.example.model.UserProfile
 import com.example.model.VehicleType
 import com.example.network.NetworkClient
@@ -28,14 +31,18 @@ import com.example.repository.PlanRepository
 import com.example.repository.RideHistoryRepository
 import com.example.repository.RidePreferencesRepository
 import com.example.rules.AccessManager
+import com.example.rules.RideRuleEngine
 import com.example.service.MissingPermissionType
 import com.example.service.PermissionUtils
+import com.example.service.RideOverlayManager
+import com.example.service.RuntimeHealth
 import com.example.service.RideBossForegroundService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +50,11 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+data class MockOrderSimulationResult(
+    val input: RideRuleInput,
+    val result: RideRuleResult
+)
 
 class RideBossViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -95,6 +107,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     private val _selectedPlanForPayment = MutableStateFlow<MembershipPlan?>(null)
     val selectedPlanForPayment: StateFlow<MembershipPlan?> = _selectedPlanForPayment.asStateFlow()
+
+    private val _mockOrderSimulation = MutableStateFlow<MockOrderSimulationResult?>(null)
+    val mockOrderSimulation: StateFlow<MockOrderSimulationResult?> = _mockOrderSimulation.asStateFlow()
 
     private val _uiToastEvent = MutableSharedFlow<String>()
     val uiToastEvent: SharedFlow<String> = _uiToastEvent.asSharedFlow()
@@ -236,6 +251,83 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     fun selectPlanForPayment(plan: MembershipPlan) {
         _selectedPlanForPayment.value = plan
+    }
+
+
+    fun simulateMockOrder(
+        platform: RidePlatform,
+        fareInRupees: Float,
+        pickupDistanceKm: Float?,
+        dropDistanceKm: Float?,
+        pickupArea: String,
+        dropArea: String,
+        isBundleOrder: Boolean = false
+    ) {
+        val user = getCurrentUser()
+        if (user?.adminRole.isNullOrBlank()) {
+            viewModelScope.launch {
+                _uiToastEvent.emit("Mock Order Simulator is available to Admin only.")
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            val requestedRunning = isRideBossRunning.value
+            val health = runtimeHealth.value
+            if (!requestedRunning || health != RuntimeHealth.HEALTHY) {
+                val stateLabel = when {
+                    !requestedRunning -> "Ride Boss is OFF"
+                    else -> "Ride Boss runtime is ${health.label}"
+                }
+                _uiToastEvent.emit("Mock order not run: $stateLabel. Turn Ride Boss ON and wait for RUNNING.")
+                return@launch
+            }
+
+            val input = RideRuleInput(
+                platform = platform,
+                fareInRupees = fareInRupees.coerceAtLeast(0f),
+                pickupDistanceKm = pickupDistanceKm?.coerceAtLeast(0f),
+                pickupArea = pickupArea.trim(),
+                dropDistanceKm = dropDistanceKm?.coerceAtLeast(0f),
+                dropArea = dropArea.trim(),
+                bookingId = "MOCK-${System.currentTimeMillis()}",
+                isBundleOrder = isBundleOrder
+            )
+
+            val result = RideRuleEngine().evaluateRide(
+                input = input,
+                filterConfig = preferencesRepository.filterConfig.first(),
+                noGoAreas = areaRepository.noGoAreas.first(),
+                goToGroups = areaRepository.goToGroups.first()
+            )
+
+            historyRepository.recordMockSimulation(input, result)
+
+            val overlayManager = RideOverlayManager.getInstance().also {
+                it.attachContext(getApplication<Application>().applicationContext)
+            }
+
+            if (result.decision == com.example.model.RuleDecision.ACCEPT) {
+                overlayManager.showOfferPopup(
+                    ride = input,
+                    result = result,
+                    autoDismissSeconds = 300,
+                    isMockSimulation = true
+                )
+            } else {
+                overlayManager.showBadRideAlert(
+                    orderId = input.bookingId,
+                    title = "MOCK • Ride Ignored",
+                    reason = result.reason
+                )
+            }
+
+            _mockOrderSimulation.value = MockOrderSimulationResult(input, result)
+        }
+    }
+
+    fun clearMockOrderSimulation() {
+        _mockOrderSimulation.value = null
     }
 
     private suspend fun createAuthoritativePaymentOrder(

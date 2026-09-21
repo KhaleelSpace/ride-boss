@@ -24,7 +24,8 @@ data class RidePopupData(
     val createdTimestamp: Long = System.currentTimeMillis(),
     val autoDismissSeconds: Int = 300,
     val baseFareInRupees: Float? = null,
-    val tipFareInRupees: Float? = null
+    val tipFareInRupees: Float? = null,
+    val isMockSimulation: Boolean = false
 ) {
     val totalDistanceKm: Float
         get() = (pickupDistanceKm + dropDistanceKm).coerceAtLeast(0.1f)

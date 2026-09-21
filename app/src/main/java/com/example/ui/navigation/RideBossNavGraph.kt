@@ -25,6 +25,7 @@ import com.example.ui.screens.payment.PaymentProcessingScreen
 import com.example.ui.screens.payment.PaymentScreen
 import com.example.ui.screens.payment.PaymentSuccessScreen
 import com.example.ui.screens.settings.SettingsScreen
+import com.example.ui.screens.simulator.MockOrderSimulatorScreen
 import com.example.ui.screens.splash.SplashScreen
 import com.example.ui.screens.tutorial.TutorialScreen
 import com.example.ui.screens.welcome.WelcomeScreen
@@ -51,6 +52,9 @@ fun RideBossNavGraph(
     val paymentState by appViewModel.paymentState.collectAsState()
     val currentTransaction by appViewModel.currentTransaction.collectAsState()
     val paymentHistory by appViewModel.paymentHistory.collectAsState()
+    val mockOrderSimulation by appViewModel.mockOrderSimulation.collectAsState()
+    val isRideBossRunning by appViewModel.isRideBossRunning.collectAsState()
+    val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
 
     // Global Toast listener
     LaunchedEffect(Unit) {
@@ -308,7 +312,35 @@ fun RideBossNavGraph(
                 onRelaunchTutorial = {
                     navController.navigate(Screen.Tutorial.route)
                 },
-                onBack = { navController.popBackStack() }
+                onBack = { navController.popBackStack() },
+                isAdmin = !user?.adminRole.isNullOrBlank(),
+                onOpenMockOrderSimulator = {
+                    navController.navigate(Screen.MockOrderSimulator.route)
+                }
+            )
+        }
+
+        composable(Screen.MockOrderSimulator.route) {
+            MockOrderSimulatorScreen(
+                simulationResult = mockOrderSimulation,
+                isRideBossRunning = isRideBossRunning,
+                runtimeHealth = runtimeHealth,
+                onSimulate = { platform, fare, pickupDistance, dropDistance, pickupArea, dropArea, isBundle ->
+                    appViewModel.simulateMockOrder(
+                        platform = platform,
+                        fareInRupees = fare,
+                        pickupDistanceKm = pickupDistance,
+                        dropDistanceKm = dropDistance,
+                        pickupArea = pickupArea,
+                        dropArea = dropArea,
+                        isBundleOrder = isBundle
+                    )
+                },
+                onClear = { appViewModel.clearMockOrderSimulation() },
+                onBack = {
+                    appViewModel.clearMockOrderSimulation()
+                    navController.popBackStack()
+                }
             )
         }
 
