@@ -302,14 +302,12 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                     autoDismissSeconds = 300,
                     isMockSimulation = true
                 )
-                _uiToastEvent.emit("Mock accepted ride added to History and popup.")
             } else {
                 overlayManager.showBadRideAlert(
                     orderId = input.bookingId,
                     title = "MOCK • Ride Ignored",
                     reason = result.reason
                 )
-                _uiToastEvent.emit("Mock ignored ride added to History.")
             }
 
             _mockOrderSimulation.value = MockOrderSimulationResult(input, result)
