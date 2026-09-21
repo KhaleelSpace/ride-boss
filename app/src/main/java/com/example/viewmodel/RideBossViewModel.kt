@@ -35,6 +35,7 @@ import com.example.rules.RideRuleEngine
 import com.example.service.MissingPermissionType
 import com.example.service.PermissionUtils
 import com.example.service.RideOverlayManager
+import com.example.service.RuntimeHealth
 import com.example.service.RideBossForegroundService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -271,6 +272,17 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
 
         viewModelScope.launch {
+            val requestedRunning = isRideBossRunning.value
+            val health = runtimeHealth.value
+            if (!requestedRunning || health != RuntimeHealth.HEALTHY) {
+                val stateLabel = when {
+                    !requestedRunning -> "Ride Boss is OFF"
+                    else -> "Ride Boss runtime is ${health.label}"
+                }
+                _uiToastEvent.emit("Mock order not run: $stateLabel. Turn Ride Boss ON and wait for RUNNING.")
+                return@launch
+            }
+
             val input = RideRuleInput(
                 platform = platform,
                 fareInRupees = fareInRupees.coerceAtLeast(0f),
