@@ -297,7 +297,11 @@ class RideAccessibilityService : AccessibilityService() {
                 .collect {
                     RideRuntime.health.request(it)
                     RidePreferencesRepository.isRideBossRunningFast = it
-                    if (!it) {
+                    if (it) {
+                        // Do not wait for the 10-second watchdog tick to prove readiness.
+                        // The watchdog remains as a recovery fallback; startup gets an immediate real probe.
+                        RideRuntime.health.probe(getCoordinator().isRuntimeReady())
+                    } else {
                         workerJob?.cancel()
                         currentCoordinatorCleanup()
                     }
