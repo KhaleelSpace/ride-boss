@@ -18,6 +18,33 @@ class PlanRepository(
         return _plans.value.find { it.id == planId }
     }
 
+    suspend fun resolvePlanForCheckout(selectedPlan: MembershipPlan): Result<MembershipPlan> {
+        val refreshed = fetchPlansFromBackend()
+        if (refreshed.isFailure) {
+            return Result.failure(
+                refreshed.exceptionOrNull()
+                    ?: IllegalStateException("Could not load current membership plans.")
+            )
+        }
+
+        val authoritativePlans = refreshed.getOrNull().orEmpty()
+            .filterNot { it.id.startsWith("plan_") }
+
+        val resolved = authoritativePlans.firstOrNull { it.id == selectedPlan.id }
+            ?: authoritativePlans.firstOrNull {
+                it.durationDays == selectedPlan.durationDays &&
+                    it.priceInRupees == selectedPlan.priceInRupees
+            }
+            ?: authoritativePlans.firstOrNull {
+                it.name.equals(selectedPlan.name, ignoreCase = true)
+            }
+
+        return resolved?.let { Result.success(it) }
+            ?: Result.failure(
+                IllegalStateException("Could not confirm this membership plan with the server.")
+            )
+    }
+
     suspend fun fetchPlansFromBackend(): Result<List<MembershipPlan>> {
         if (apiService == null) return Result.success(_plans.value)
         return try {
