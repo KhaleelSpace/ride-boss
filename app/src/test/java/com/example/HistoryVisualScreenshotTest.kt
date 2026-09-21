@@ -1,0 +1,73 @@
+package com.example
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import com.example.database.RideHistoryEntity
+import com.example.model.WeeklySummaryData
+import com.example.ui.screens.history.RideHistoryScreen
+import com.example.ui.theme.RideBossTheme
+import com.example.viewmodel.HistoryFilterChip
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [34])
+class HistoryVisualScreenshotTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    @Test
+    fun mockAcceptedHistory_rendersVisualHighlights() {
+        val mockAccepted = RideHistoryEntity(
+            id = "RH_MOCK-VISUAL",
+            platform = "Rapido",
+            dateString = "21 Sep 2026",
+            timeString = "11:24 pm",
+            fare = 199f,
+            pickupDistance = 0.8f,
+            pickupArea = "Test Pickup",
+            dropDistance = 5.0f,
+            dropArea = "Charminar",
+            decision = "SUCCESS-ACCEPTED",
+            decisionReason = "[MOCK SIMULATION] Matched preferred GO TO Group: 'My Favourites' • Base ₹180 + Tip ₹19",
+            processingTimeMs = 4L,
+            screenshotRef = null,
+            timestamp = 0L
+        )
+
+        composeTestRule.setContent {
+            RideBossTheme {
+                RideHistoryScreen(
+                    weeklySummary = WeeklySummaryData(),
+                    historyList = listOf(mockAccepted),
+                    selectedChip = HistoryFilterChip.ALL,
+                    onSelectChip = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("RAPIDO").fetchSemanticsNode()
+        composeTestRule.onNodeWithText("MOCK").fetchSemanticsNode()
+        composeTestRule.onNodeWithText("SUCCESS — ACCEPTED").fetchSemanticsNode()
+        composeTestRule.onNodeWithText("₹199").fetchSemanticsNode()
+        composeTestRule.onNodeWithText("Base ₹180 + Tip ₹19").fetchSemanticsNode()
+        composeTestRule.onNodeWithText("Charminar").fetchSemanticsNode()
+
+        val screenshotFile = java.io.File(
+            System.getProperty("user.dir"),
+            "build/outputs/roborazzi/history_visual.png"
+        )
+        screenshotFile.parentFile.mkdirs()
+        composeTestRule.onRoot().captureRoboImage(filePath = screenshotFile.absolutePath)
+        check(screenshotFile.exists()) { "Rendered History screenshot was not created" }
+    }
+}

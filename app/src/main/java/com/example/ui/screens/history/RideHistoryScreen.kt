@@ -352,8 +352,13 @@ private fun RideHistoryItemCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    val platformBadgeColor = if (item.platform.equals("Rapido", ignoreCase = true)) {
+                        Color(0xFFFFF8D6)
+                    } else {
+                        NaturalSageContainer
+                    }
                     Surface(
-                        color = NaturalSageContainer,
+                        color = platformBadgeColor,
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
@@ -462,14 +467,14 @@ private fun RideHistoryItemCard(
                 }
                 if (baseTipBreakdown != null) {
                     Surface(
-                        color = Slate100,
+                        color = Color(0xFFE8F5E9),
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
                             text = baseTipBreakdown,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
-                            color = Slate700,
+                            color = PrimaryForestDark,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -546,7 +551,8 @@ private fun RideHistoryItemCard(
                     Text(
                         text = cleanReason,
                         fontSize = 11.sp,
-                        color = Slate500,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF1565C0),
                         lineHeight = 15.sp
                     )
                 }
@@ -559,7 +565,7 @@ private fun RideHistoryItemCard(
 private fun StatusBadge(decision: String) {
     val upper = decision.uppercase().trim()
     val (label, containerColor, textColor) = when {
-        upper.contains("SUCCESS") || upper == "ACCEPTED" -> Triple("SUCCESS — ACCEPTED", NaturalSageContainer, NaturalTextPrimary)
+        upper.contains("SUCCESS") || upper == "ACCEPTED" -> Triple("SUCCESS — ACCEPTED", Color(0xFFE8F5E9), PrimaryForestDark)
         upper == "FILTERED" || upper.contains("FILTER") || upper.contains("FAIL") || upper.startsWith("IGNORE") -> Triple("IGNORED", Slate100, Slate700)
         upper == "REJECTED" || upper == "RAPIDO REJECTED" || upper == "MANUAL REJECTED" -> Triple("REJECTED", Color(0xFFFFEBEE), CrimsonRed)
         upper.contains("SKIP") -> Triple("SKIPPED", Color(0xFFFFF3E0), Color(0xFFE65100))
