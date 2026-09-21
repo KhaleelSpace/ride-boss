@@ -1,6 +1,11 @@
 package com.example.ui.screens.contact
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Card
@@ -33,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -44,6 +49,8 @@ fun ContactScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -117,28 +124,52 @@ fun ContactScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 ContactChannelRow(
-                    title = "Telegram Driver Support",
-                    handle = "@RideBossSupport",
+                    title = "Telegram Community",
+                    handle = "@RideBossOfficial",
                     icon = Icons.Default.Send,
-                    iconColor = PrimaryForest
+                    iconColor = PrimaryForest,
+                    onClick = {
+                        openExternalLink(
+                            context = context,
+                            primaryUri = "tg://resolve?domain=RideBossOfficial",
+                            fallbackUri = "https://t.me/RideBossOfficial",
+                            preferredPackages = listOf("org.telegram.messenger")
+                        )
+                    }
                 )
 
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
 
                 ContactChannelRow(
                     title = "Instagram Community",
-                    handle = "@RideBossApp",
+                    handle = "@RideBossOfficial",
                     icon = Icons.Default.Forum,
-                    iconColor = ForestAccent
+                    iconColor = ForestAccent,
+                    onClick = {
+                        openExternalLink(
+                            context = context,
+                            primaryUri = "instagram://user?username=RideBossOfficial",
+                            fallbackUri = "https://www.instagram.com/RideBossOfficial/",
+                            preferredPackages = listOf("com.instagram.android")
+                        )
+                    }
                 )
 
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
 
                 ContactChannelRow(
-                    title = "Developer Email",
-                    handle = "khaleelspace@gmail.com",
-                    icon = Icons.Default.Email,
-                    iconColor = PrimaryForestDark
+                    title = "WhatsApp Channel",
+                    handle = "Ride Boss",
+                    icon = Icons.Default.Forum,
+                    iconColor = PrimaryForestDark,
+                    onClick = {
+                        openExternalLink(
+                            context = context,
+                            primaryUri = "https://whatsapp.com/channel/0029VbDqEzP6WaKvHqLKRo2M",
+                            fallbackUri = "https://whatsapp.com/channel/0029VbDqEzP6WaKvHqLKRo2M",
+                            preferredPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
+                        )
+                    }
                 )
             }
         }
@@ -186,10 +217,13 @@ private fun ContactChannelRow(
     title: String,
     handle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconColor: Color
+    iconColor: Color,
+    onClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -239,6 +273,39 @@ private fun FaqItem(question: String, answer: String) {
             fontSize = 12.sp,
             color = Slate600,
             lineHeight = 16.sp
+        )
+    }
+}
+
+
+private fun openExternalLink(
+    context: Context,
+    primaryUri: String,
+    fallbackUri: String,
+    preferredPackages: List<String> = emptyList()
+) {
+    preferredPackages.forEach { packageName ->
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(primaryUri))
+                    .setPackage(packageName)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Try the next installed app, then fall back to a normal link.
+        }
+    }
+
+    try {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(primaryUri))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (_: ActivityNotFoundException) {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUri))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }
 }
