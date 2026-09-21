@@ -39,6 +39,10 @@ jobs:
           gradle wrapper --gradle-version "$GRADLE_VERSION" --distribution-type bin
           chmod +x ./gradlew
 
+      - name: Create disposable debug keystore
+        run: |
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Validation" -keyalg RSA -keysize 2048 -validity 2
+
       - name: Run UPI handoff regression tests
         run: ./gradlew :app:testDebugUnitTest --tests com.example.UpiPaymentIntentTest
 
