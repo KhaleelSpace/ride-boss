@@ -141,6 +141,23 @@ fun ContactScreen(
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
 
                 ContactChannelRow(
+                    title = "Telegram Direct Support",
+                    handle = "Private chat with Ride Boss",
+                    icon = Icons.Default.Forum,
+                    iconColor = PrimaryForestDark,
+                    onClick = {
+                        openExternalLink(
+                            context = context,
+                            primaryUri = "https://t.me/RideBossOfficial?direct",
+                            fallbackUri = "https://t.me/RideBossOfficial?direct",
+                            preferredPackages = listOf("org.telegram.messenger")
+                        )
+                    }
+                )
+
+                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+
+                ContactChannelRow(
                     title = "Instagram Community",
                     handle = "@RideBossOfficial",
                     icon = Icons.Default.Forum,
