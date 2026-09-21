@@ -78,40 +78,62 @@ class PhonePePaymentRepository(
 
     override suspend fun createPaymentOrder(plan: MembershipPlan): Result<PaymentTransaction> {
         _paymentState.value = PaymentState.STARTING_PAYMENT
+        _currentTransaction.value = null
+
         return withContext(Dispatchers.IO) {
             try {
-                val token = sessionManager.getAccessToken()
-                val orderRequest = CreateOrderRequest(planId = plan.id)
+                val token = sessionManager.getAccessToken()?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("Please sign in before creating a payment order.")
 
-                val response = if (!token.isNullOrBlank()) {
-                    apiService.createPaymentOrder("Bearer $token", orderRequest)
-                } else {
+                val response = apiService.createPaymentOrder(
+                    "Bearer $token",
+                    CreateOrderRequest(planId = plan.id)
+                )
+                val body = response.body()
+                val data = body?.data
+
+                if (!response.isSuccessful || body?.success != true || data == null) {
+                    throw IllegalStateException(
+                        "Could not create a secure payment order. Please try again."
+                    )
+                }
+
+                if (data.orderId.isBlank()) {
+                    throw IllegalStateException("Server returned an invalid payment order.")
+                }
+                if (data.planName.isBlank() || data.durationDays <= 0 || data.amountRupees <= 0) {
+                    throw IllegalStateException("Server returned invalid membership details.")
+                }
+                if (data.provider.isBlank()) {
+                    throw IllegalStateException("Server returned an invalid payment provider.")
+                }
+
+                val serverQr = data.upiQrString?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException(
+                        "Server payment order did not include a valid UPI payment request."
+                    )
+                val serverUpiId = try {
+                    Uri.parse(serverQr).getQueryParameter("pa")?.trim()?.takeIf { it.isNotBlank() }
+                } catch (_: Exception) {
                     null
-                }
-
-                val orderId = if (response != null && response.isSuccessful && response.body()?.success == true) {
-                    response.body()!!.data!!.orderId
-                } else {
-                    "RB_ORD_${System.currentTimeMillis()}"
-                }
-
-                val serverQr = response?.body()?.data?.upiQrString
-                val upiQr = serverQr ?: "upi://pay?pa=BHARATPE2U0J0T1J8G45363@unitype&pn=Ride%20Boss&am=${plan.priceInRupees}.00&cu=INR&tr=${orderId}&tn=Ride%20Boss%20${plan.name.replace(" ", "%20")}%20-%20${orderId}"
+                } ?: throw IllegalStateException(
+                    "Server payment order did not include a valid UPI merchant."
+                )
 
                 val now = System.currentTimeMillis()
                 val transaction = PaymentTransaction(
                     id = UUID.randomUUID().toString(),
-                    orderId = orderId,
+                    orderId = data.orderId,
                     planId = plan.id,
-                    planName = plan.name,
-                    amountInRupees = plan.priceInRupees,
-                    durationDays = plan.durationDays,
-                    paymentMethod = "UPI QR / Intent",
-                    providerReference = PHONEPE_MERCHANT_REF,
-                    transactionId = "TXN_${now.toString().takeLast(6)}",
+                    planName = data.planName,
+                    amountInRupees = data.amountRupees.toInt(),
+                    durationDays = data.durationDays,
+                    paymentMethod = data.provider,
+                    providerReference = serverUpiId,
+                    transactionId = null,
                     timestamp = now,
-                    expiresAt = now + 300000L, // 5:00 minutes
-                    upiQrString = upiQr,
+                    expiresAt = now + 300_000L,
+                    upiQrString = serverQr,
                     status = TransactionStatus.PENDING
                 )
 
