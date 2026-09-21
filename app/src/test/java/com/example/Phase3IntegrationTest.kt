@@ -47,10 +47,12 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.SQLiteMode
 import org.robolectric.annotation.Config
 import retrofit2.Response
 
 @RunWith(RobolectricTestRunner::class)
+@SQLiteMode(SQLiteMode.Mode.LEGACY)
 @Config(sdk = [36])
 class Phase3IntegrationTest {
 

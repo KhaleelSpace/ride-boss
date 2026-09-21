@@ -26,9 +26,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.SQLiteMode
 import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
+@SQLiteMode(SQLiteMode.Mode.LEGACY)
 class GoToAreaGroupFilterTest {
 
     private val engine = RideRuleEngine()

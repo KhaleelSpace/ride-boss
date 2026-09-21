@@ -1,5 +1,6 @@
 package com.example
 
+import android.Manifest
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -25,6 +26,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSettings
 
@@ -40,6 +42,7 @@ class LifetimeMembershipAccessGatingTest {
     fun setup() {
         app = ApplicationProvider.getApplicationContext()
         context = app
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         RideAccessibilityService.setServiceConnectedForTesting(true)
         RideBossForegroundService.setRunningForTesting(false)
         ShadowSettings.setCanDrawOverlays(true)
@@ -81,6 +84,7 @@ class LifetimeMembershipAccessGatingTest {
         val startResult = viewModel.startRideBossService(context) {
             missingPermissionReported = true
         }
+        testScheduler.runCurrent()
 
         assertTrue("START Ride Boss must succeed for Lifetime Free user", startResult)
         assertFalse(missingPermissionReported)
@@ -110,6 +114,7 @@ class LifetimeMembershipAccessGatingTest {
 
         viewModel.setUserForTesting(user)
         val startResult = viewModel.startRideBossService(context) {}
+        testScheduler.runCurrent()
         assertTrue("START Ride Boss must be enabled and runnable", startResult)
         assertTrue(RideBossForegroundService.isRunning)
     }
@@ -190,6 +195,7 @@ class LifetimeMembershipAccessGatingTest {
         val startResult = viewModel.startRideBossService(context) {
             missingPermissionReported = true
         }
+        testScheduler.runCurrent()
         assertTrue("START Ride Boss must be enabled and successfully start for Lifetime Free user", startResult)
         assertFalse(missingPermissionReported)
         assertTrue("Ride Boss service is running", RideBossForegroundService.isRunning)
@@ -253,6 +259,7 @@ class LifetimeMembershipAccessGatingTest {
 
         viewModel.setUserForTesting(activePaidUser)
         val startResult = viewModel.startRideBossService(context) {}
+        testScheduler.runCurrent()
         assertTrue("Active paid user should be able to start Ride Boss", startResult)
         assertTrue(RideBossForegroundService.isRunning)
     }
