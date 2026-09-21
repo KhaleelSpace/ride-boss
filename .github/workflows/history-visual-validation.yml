@@ -1,0 +1,61 @@
+name: History visual validation
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.head_ref == 'history-visual-improvements-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=34
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Read project Gradle version
+        run: |
+          GRADLE_VERSION=$(sed -n 's#.*gradle-\([0-9.]*\)-\(bin\|all\)\.zip.*#\1#p' gradle/wrapper/gradle-wrapper.properties)
+          echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          cache-read-only: true
+
+      - name: Generate wrapper in runner
+        run: |
+          gradle wrapper --gradle-version "$GRADLE_VERSION" --distribution-type bin
+          chmod +x ./gradlew
+
+      - name: Create disposable debug keystore
+        run: |
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Validation" -keyalg RSA -keysize 2048 -validity 2
+
+      - name: Run History visual mock test
+        run: ./gradlew :app:testDebugUnitTest --tests com.example.HistoryVisualScreenshotTest -Proborazzi.test.record=true
+
+      - name: Emit rendered History screenshot for automated review
+        shell: bash
+        run: |
+          SHOT="$(find . -type f -name 'history_visual.png' -print -quit)"
+          test -n "$SHOT"
+          echo "HISTORY_SCREENSHOT_PATH=$SHOT"
+          echo "HISTORY_SCREENSHOT_B64_BEGIN"
+          base64 -w 0 "$SHOT"
+          echo
+          echo "HISTORY_SCREENSHOT_B64_END"
+
+      - name: Assemble debug APK
+        run: ./gradlew :app:assembleDebug
