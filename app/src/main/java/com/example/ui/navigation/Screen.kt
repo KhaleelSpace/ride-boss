@@ -16,6 +16,7 @@ sealed class Screen(val route: String) {
     data object Contact : Screen("contact")
     data object NativeInfo : Screen("native_info")
     data object Tutorial : Screen("tutorial")
+    data object MockOrderSimulator : Screen("mock_order_simulator")
 }
 
 enum class BottomTab(val route: String, val title: String) {
