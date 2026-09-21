@@ -130,7 +130,8 @@ class RideOverlayManager(
     fun showOfferPopup(
         ride: RideRuleInput,
         result: RideRuleResult,
-        autoDismissSeconds: Int = 300
+        autoDismissSeconds: Int = 300,
+        isMockSimulation: Boolean = false
     ) {
         val bId = ride.bookingId ?: "BK_${System.currentTimeMillis() % 100000}"
         Log.i("RideBossAcceptedPopup", "[POPUP_REQUESTED] bookingId=$bId timerSec=$autoDismissSeconds")
@@ -185,7 +186,8 @@ class RideOverlayManager(
             createdTimestamp = System.currentTimeMillis(),
             autoDismissSeconds = autoDismissSeconds, // Configured auto-dismiss duration
             baseFareInRupees = ride.baseFareInRupees,
-            tipFareInRupees = ride.tipFareInRupees
+            tipFareInRupees = ride.tipFareInRupees,
+            isMockSimulation = isMockSimulation
         )
 
         val ctx = appContext
@@ -289,7 +291,8 @@ class RideOverlayManager(
                         RuleDecision.SKIP -> "${popupData.platform.displayName.uppercase()} SKIPPED"
                         RuleDecision.IGNORE -> "${popupData.platform.displayName.uppercase()} IGNORED"
                     }
-                    text = "$icon $label"
+                    val prefix = if (popupData.isMockSimulation) "MOCK • " else ""
+                    text = "$icon $prefix$label"
                     setTextColor(color)
                     textSize = 14f
                     typeface = Typeface.DEFAULT_BOLD
@@ -382,7 +385,7 @@ class RideOverlayManager(
                 }
 
                 val compactStatusText = TextView(ctx).apply {
-                    text = "✅ Ride Accepted"
+                    text = if (popupData.isMockSimulation) "🧪 MOCK • Ride Accepted" else "✅ Ride Accepted"
                     setTextColor(0xFF2D5A27.toInt())
                     textSize = 13f
                     typeface = Typeface.DEFAULT_BOLD
