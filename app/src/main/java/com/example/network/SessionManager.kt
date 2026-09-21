@@ -36,6 +36,7 @@ class SessionManager(context: Context) {
         private const val KEY_CACHED_MOBILE = "cached_mobile"
         private const val KEY_CACHED_VEHICLE_TYPE = "cached_vehicle_type"
         private const val KEY_CACHED_STATE = "cached_state"
+        private const val KEY_CACHED_ADMIN_ROLE = "cached_admin_role"
         private const val KEY_CACHED_ACCOUNT_STATUS = "cached_account_status"
         private const val KEY_CACHED_MEMBERSHIP_STATUS = "cached_membership_status"
         private const val KEY_CACHED_IS_LIFETIME = "cached_is_lifetime"
@@ -126,6 +127,7 @@ class SessionManager(context: Context) {
             .putString(KEY_CACHED_MOBILE, user.mobileNumber)
             .putString(KEY_CACHED_VEHICLE_TYPE, user.vehicleType.name)
             .putString(KEY_CACHED_STATE, user.state)
+            .putString(KEY_CACHED_ADMIN_ROLE, user.adminRole)
             .putString(KEY_CACHED_ACCOUNT_STATUS, user.accountStatus.name)
             .putString(KEY_CACHED_MEMBERSHIP_STATUS, user.membershipStatus.name)
             .putBoolean(KEY_CACHED_IS_LIFETIME, user.isLifetimeFree)
@@ -151,6 +153,7 @@ class SessionManager(context: Context) {
             com.example.model.VehicleType.AUTO_RICKSHAW
         }
         val state = prefs.getString(KEY_CACHED_STATE, null)
+        val adminRole = prefs.getString(KEY_CACHED_ADMIN_ROLE, null)
         val accStatusName = prefs.getString(KEY_CACHED_ACCOUNT_STATUS, com.example.model.AccountStatus.ACTIVE.name)
         val accStatus = try {
             com.example.model.AccountStatus.valueOf(accStatusName ?: "ACTIVE")
@@ -179,6 +182,7 @@ class SessionManager(context: Context) {
             mobileNumber = mobile,
             vehicleType = vehicleType,
             state = state,
+            adminRole = adminRole,
             accountStatus = accStatus,
             membershipStatus = memStatus,
             isLifetimeFree = isLifetime,
@@ -205,6 +209,7 @@ class SessionManager(context: Context) {
             .remove(KEY_CACHED_MOBILE)
             .remove(KEY_CACHED_VEHICLE_TYPE)
             .remove(KEY_CACHED_STATE)
+            .remove(KEY_CACHED_ADMIN_ROLE)
             .remove(KEY_CACHED_ACCOUNT_STATUS)
             .remove(KEY_CACHED_MEMBERSHIP_STATUS)
             .remove(KEY_CACHED_IS_LIFETIME)
