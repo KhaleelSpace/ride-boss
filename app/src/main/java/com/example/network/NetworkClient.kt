@@ -1,6 +1,7 @@
 package com.example.network
 
 import android.content.Context
+import com.example.BuildConfig
 import com.example.network.model.RefreshTokenRequest
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -56,7 +57,17 @@ object NetworkClient {
     private fun getRetrofit(sessionManager: SessionManager): Retrofit {
         if (retrofitInstance == null) {
             val loggingInterceptor = HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BODY
+                // Never log request/response bodies or auth/session headers.
+                // Debug builds keep only basic method/URL/status diagnostics;
+                // Release builds emit no OkHttp traffic logs.
+                redactHeader("Authorization")
+                redactHeader("Cookie")
+                redactHeader("Set-Cookie")
+                level = if (BuildConfig.DEBUG) {
+                    HttpLoggingInterceptor.Level.BASIC
+                } else {
+                    HttpLoggingInterceptor.Level.NONE
+                }
             }
 
             val authInterceptor = Interceptor { chain ->
