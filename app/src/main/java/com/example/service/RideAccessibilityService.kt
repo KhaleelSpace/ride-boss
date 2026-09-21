@@ -358,15 +358,17 @@ class RideAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val pkg = event.packageName?.toString() ?: return
-        RideRuntime.health.event()
 
-        // 0. Gating: Local Ride Boss must be running. STOP clears popup/pause and duplicate cache.
-        val isBossRunning = RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast
-        if (!isBossRunning) {
+        // 0. Strict OFF gate: saved intent AND the foreground runtime must both be active.
+        // Never parse, queue, record runtime activity, write History, or click while Ride Boss is OFF.
+        val requestedRunning = RideRuntime.health.requested && RidePreferencesRepository.isRideBossRunningFast
+        val foregroundRunning = RideBossForegroundService.isRunning
+        if (!requestedRunning || !foregroundRunning) {
             getCoordinator().clearPopupPause()
             clearDuplicateCache()
             return
         }
+        RideRuntime.health.event()
 
         // 1. Gating: 5-minute popup pause check
         val currentCoordinator = getCoordinator()
@@ -445,6 +447,7 @@ class RideAccessibilityService : AccessibilityService() {
      */
     private suspend fun processPlatformHierarchy(targetPackage: String, coordinator: RideProcessingCoordinator) {
         currentCoroutineContext().ensureActive()
+        if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
         if (!coordinator.isRuntimeReady()) return
         if (isRideBossPackage(targetPackage)) return
         val matchingAdapter = offerDetector.getAdapterForPackage(targetPackage) ?: return
@@ -503,6 +506,8 @@ class RideAccessibilityService : AccessibilityService() {
         }
 
         if (detectedOffer != null) {
+            // Re-check after parsing: an OFF action can happen while the hierarchy is being inspected.
+            if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
             if (!isDuplicateOffer(detectedOffer)) {
                 Log.i("RideAccessibilityService", "Forwarding verified offer to RuleEngine: $detectedOffer")
                 val bookingId = detectedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
