@@ -158,7 +158,7 @@ fun MoreScreen(
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
                 MoreMenuItem(
                     title = "Contact Ride Boss",
-                    subtitle = "Telegram community (@RideBossSupport) & support",
+                    subtitle = "Instagram, Telegram & WhatsApp support",
                     icon = Icons.Default.ContactSupport,
                     iconColor = PrimaryForest,
                     onClick = onNavigateToContact
