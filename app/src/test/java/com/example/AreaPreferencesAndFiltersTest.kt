@@ -15,8 +15,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
 /**
  * Full test suite covering Tests A through R:
@@ -39,7 +37,6 @@ import org.robolectric.RobolectricTestRunner
  * - Test Q: Sub-area reordering / persistence logic
  * - Test R: Dialog title updates ("Edit GO TO Areas", "Edit NO GO Area / Restricted Area")
  */
-@RunWith(RobolectricTestRunner::class)
 class AreaPreferencesAndFiltersTest {
 
     // Test A: Rename Filter Mode to Global Filter Mode
