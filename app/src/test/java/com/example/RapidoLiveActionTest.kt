@@ -664,6 +664,82 @@ class RapidoLiveActionTest {
     }
 
     @Test
+    fun testRapidoBikeOfferUsesSameParsingAndRulePipeline() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.BOTH,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 70f, maxFareRupees = 999f),
+                distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 3.0f, maxDropDistanceKm = 15.0f),
+                autoAcceptEnabled = true
+            )
+        )
+
+        val rawTexts = listOf(
+            "Bike",
+            "₹120",
+            "Pickup 0.6 km",
+            "Madhapur",
+            "Drop 4.2 km",
+            "Ameerpet",
+            "Accept"
+        )
+
+        val parsedOffer = rapidoAdapter.parseNodeTexts(rawTexts)
+        assertNotNull(parsedOffer)
+        assertEquals(120f, parsedOffer!!.fareInRupees, 0.01f)
+        assertEquals(0.6f, parsedOffer.pickupDistanceKm ?: 0f, 0.01f)
+        assertEquals(4.2f, parsedOffer.dropDistanceKm ?: 0f, 0.01f)
+
+        val result = coordinator.processOffer(
+            offer = parsedOffer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertEquals(1, mockExecutor.acceptCallCount)
+    }
+
+    @Test
+    fun testRapidoCarOfferUsesSameParsingAndRulePipeline() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.BOTH,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 70f, maxFareRupees = 999f),
+                distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 3.0f, maxDropDistanceKm = 15.0f),
+                autoAcceptEnabled = true
+            )
+        )
+
+        val rawTexts = listOf(
+            "Cab",
+            "₹220",
+            "1.2 km away",
+            "Banjara Hills",
+            "8.5 km trip",
+            "Secunderabad",
+            "Accept Order"
+        )
+
+        val parsedOffer = rapidoAdapter.parseNodeTexts(rawTexts)
+        assertNotNull(parsedOffer)
+        assertEquals(220f, parsedOffer!!.fareInRupees, 0.01f)
+        assertEquals(1.2f, parsedOffer.pickupDistanceKm ?: 0f, 0.01f)
+        assertEquals(8.5f, parsedOffer.dropDistanceKm ?: 0f, 0.01f)
+
+        val result = coordinator.processOffer(
+            offer = parsedOffer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertEquals(1, mockExecutor.acceptCallCount)
+    }
+
+    @Test
     fun testAccessibilityServiceExcludesRideBossPackage() {
         val service = com.example.service.RideAccessibilityService()
         assertTrue(service.isRideBossPackage("com.example"))
