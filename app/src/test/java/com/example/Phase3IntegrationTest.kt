@@ -125,6 +125,41 @@ class Phase3IntegrationTest {
     }
 
     @Test
+    fun `checkout resolves fallback plan id to authoritative server plan id`() = runBlocking {
+        val serverPlanId = "7b9d8b52-1234-4e8c-9abc-1234567890ab"
+        val mockApi = object : MockRideBossApi() {
+            override suspend fun getMembershipPlans(): Response<ApiResponse<List<PlanDto>>> {
+                return Response.success(
+                    ApiResponse(
+                        success = true,
+                        data = listOf(
+                            PlanDto(
+                                id = serverPlanId,
+                                name = "15 Days Access",
+                                priceRupees = 199.0,
+                                pricePaise = 19900,
+                                durationDays = 15,
+                                displayOrder = 2
+                            )
+                        )
+                    )
+                )
+            }
+        }
+
+        val planRepo = PlanRepository(mockApi)
+        val fallbackPlan = DEFAULT_MEMBERSHIP_PLANS[1]
+        assertEquals("plan_15_days", fallbackPlan.id)
+
+        val resolved = planRepo.resolvePlanForCheckout(fallbackPlan)
+
+        assertTrue(resolved.isSuccess)
+        assertEquals(serverPlanId, resolved.getOrNull()?.id)
+        assertEquals(15, resolved.getOrNull()?.durationDays)
+        assertEquals(199, resolved.getOrNull()?.priceInRupees)
+    }
+
+    @Test
     fun `auth repository handles successful login and server device binding`() = runBlocking {
         val mockApi = object : MockRideBossApi() {
             override suspend fun authenticateWithGoogle(request: GoogleLoginRequest): Response<ApiResponse<AuthResponseDto>> {
