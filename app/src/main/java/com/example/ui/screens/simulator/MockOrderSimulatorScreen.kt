@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.RidePlatform
 import com.example.model.RuleDecision
+import com.example.service.RuntimeHealth
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.NaturalSageBorder
 import com.example.ui.theme.PrimaryForest
@@ -47,6 +48,8 @@ import com.example.viewmodel.MockOrderSimulationResult
 @Composable
 fun MockOrderSimulatorScreen(
     simulationResult: MockOrderSimulationResult?,
+    isRideBossRunning: Boolean,
+    runtimeHealth: RuntimeHealth,
     onSimulate: (
         platform: RidePlatform,
         fareInRupees: Float,
@@ -67,6 +70,8 @@ fun MockOrderSimulatorScreen(
     var pickupArea by remember { mutableStateOf("Test Pickup") }
     var dropArea by remember { mutableStateOf("Test Drop") }
     var bundleOrder by remember { mutableStateOf(false) }
+
+    val canRunMockOrder = isRideBossRunning && runtimeHealth == RuntimeHealth.HEALTHY
 
     Column(
         modifier = modifier
@@ -106,6 +111,30 @@ fun MockOrderSimulatorScreen(
                 fontSize = 13.sp,
                 color = Slate600,
                 lineHeight = 18.sp
+            )
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(
+                    if (canRunMockOrder) PrimaryForest else CrimsonRed
+                ),
+                width = 1.dp
+            )
+        ) {
+            Text(
+                text = if (canRunMockOrder) {
+                    "Ride Boss is ON and RUNNING — mock orders are enabled."
+                } else {
+                    "Ride Boss must be ON and RUNNING before any mock order can run."
+                },
+                modifier = Modifier.padding(12.dp),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (canRunMockOrder) PrimaryForest else CrimsonRed
             )
         }
 
@@ -169,6 +198,7 @@ fun MockOrderSimulatorScreen(
         }
 
         Button(
+            enabled = canRunMockOrder,
             onClick = {
                 val parsedFare = fare.toFloatOrNull() ?: return@Button
                 onSimulate(
