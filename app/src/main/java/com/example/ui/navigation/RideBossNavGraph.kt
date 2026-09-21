@@ -53,6 +53,8 @@ fun RideBossNavGraph(
     val currentTransaction by appViewModel.currentTransaction.collectAsState()
     val paymentHistory by appViewModel.paymentHistory.collectAsState()
     val mockOrderSimulation by appViewModel.mockOrderSimulation.collectAsState()
+    val isRideBossRunning by appViewModel.isRideBossRunning.collectAsState()
+    val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
 
     // Global Toast listener
     LaunchedEffect(Unit) {
@@ -321,6 +323,8 @@ fun RideBossNavGraph(
         composable(Screen.MockOrderSimulator.route) {
             MockOrderSimulatorScreen(
                 simulationResult = mockOrderSimulation,
+                isRideBossRunning = isRideBossRunning,
+                runtimeHealth = runtimeHealth,
                 onSimulate = { platform, fare, pickupDistance, dropDistance, pickupArea, dropArea, isBundle ->
                     appViewModel.simulateMockOrder(
                         platform = platform,
