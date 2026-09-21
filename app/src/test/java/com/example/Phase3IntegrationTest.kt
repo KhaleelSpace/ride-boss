@@ -230,6 +230,7 @@ class Phase3IntegrationTest {
                     amountRupees = 199.0,
                     planName = "15 Days Access",
                     durationDays = 15,
+                    upiQrString = "upi://pay?pa=BHARATPE2U0J0T1J8G45363@unitype&pn=Ride%20Boss%20Membership&am=199.0&cu=INR&tn=RideBoss-RB_ORD_1001",
                     phonePeConfigured = true
                 )
                 return Response.success(ApiResponse(success = true, data = orderDto))
