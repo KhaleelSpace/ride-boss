@@ -1,4 +1,14 @@
+import java.util.Properties
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+
+val releaseVersionProperties = Properties().apply {
+  val versionFile = rootProject.file("release-version.properties")
+  if (versionFile.exists()) {
+    versionFile.inputStream().use(::load)
+  }
+}
+val rideBossVersionCode = releaseVersionProperties.getProperty("VERSION_CODE", "1").toInt()
+val rideBossVersionName = releaseVersionProperties.getProperty("VERSION_NAME", "1.0")
 
 plugins {
   alias(libs.plugins.android.application)
@@ -17,8 +27,8 @@ android {
     applicationId = "com.aistudio.rideboss.rkpvw"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = rideBossVersionCode
+    versionName = rideBossVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
