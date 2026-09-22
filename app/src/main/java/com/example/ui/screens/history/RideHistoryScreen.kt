@@ -48,7 +48,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -216,9 +215,9 @@ fun RideHistoryScreen(
                 val detected = weeklySummary.ridesDetected
                 val accepted = weeklySummary.accepted
                 val ignored = weeklySummary.ignored
-                val acceptRate = if (detected > 0) ((accepted.toFloat() / detected) * 100f).roundToInt() else 0
+                val missed = weeklySummary.missed
 
-                // Exactly 4 metrics: Detected, Accepted, Ignored, Accept Rate
+                // Exactly 4 metrics: Detected, Accepted, Ignored, Missed
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -226,7 +225,7 @@ fun RideHistoryScreen(
                     StatItem(label = "Detected", value = "$detected", color = NaturalTextPrimary)
                     StatItem(label = "Accepted", value = "$accepted", color = PrimaryForest)
                     StatItem(label = "Ignored", value = "$ignored", color = Slate700)
-                    StatItem(label = "Accept Rate", value = "$acceptRate%", color = PrimaryForestDark)
+                    StatItem(label = "Missed", value = "$missed", color = PrimaryForestDark)
                 }
             }
         }
