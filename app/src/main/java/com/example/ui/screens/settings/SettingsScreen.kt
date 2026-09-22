@@ -159,7 +159,7 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Version 1.0",
+                    text = "Ride Boss v1.0",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Slate600
