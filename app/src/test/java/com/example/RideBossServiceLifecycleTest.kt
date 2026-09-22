@@ -37,6 +37,15 @@ class RideBossServiceLifecycleTest {
     private lateinit var context: Context
     private lateinit var viewModel: RideBossViewModel
 
+    private fun awaitForegroundServiceState(expected: Boolean, timeoutMs: Long = 2_000L) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        do {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (RideBossForegroundService.isRunning == expected) return
+            Thread.sleep(10L)
+        } while (System.currentTimeMillis() < deadline)
+    }
+
     @Before
     fun setup() {
         app = ApplicationProvider.getApplicationContext()
@@ -140,6 +149,7 @@ class RideBossServiceLifecycleTest {
             missingReported = type
         }
         testScheduler.runCurrent()
+        awaitForegroundServiceState(true)
 
         assertTrue("Service should start successfully", started)
         assertNull(missingReported)
@@ -179,11 +189,13 @@ class RideBossServiceLifecycleTest {
         // First toggle: OFF -> ON
         viewModel.toggleRideBoss(context) {}
         testScheduler.runCurrent()
+        awaitForegroundServiceState(true)
         assertTrue(RideBossForegroundService.isRunning)
 
         // Second toggle: ON -> OFF
         viewModel.toggleRideBoss(context) {}
         testScheduler.runCurrent()
+        awaitForegroundServiceState(false)
         assertFalse(RideBossForegroundService.isRunning)
     }
 
@@ -248,12 +260,14 @@ class RideBossServiceLifecycleTest {
         // Start service
         val started = viewModel.startRideBossService(context) {}
         testScheduler.runCurrent()
+        awaitForegroundServiceState(true)
         assertTrue("Service should start when engine is enabled", started)
         assertTrue(RideBossForegroundService.isRunning)
 
         // Admin disables engine dynamically
         viewModel.setAppConfigForTesting(com.example.network.model.AppConfigDto(engineEnabled = false))
         testScheduler.runCurrent()
+        awaitForegroundServiceState(false)
 
         // Verify service was stopped
         assertFalse("Running service should be stopped when Admin disables engine", RideBossForegroundService.isRunning)
