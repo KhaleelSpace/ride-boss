@@ -40,7 +40,9 @@ import org.robolectric.annotation.Config
 import retrofit2.Response
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+// Device-binding behavior here is API-independent. SDK 34 avoids a Robolectric SDK 36
+// native-runtime filesystem collision that can make the full suite fail before assertions run.
+@Config(sdk = [34])
 class DeviceBindingReinstallTest {
 
     private lateinit var context: Context
