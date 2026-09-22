@@ -78,39 +78,25 @@ fun checkDuplicateSubAreaConflict(
         }
     }
 
-    // 2. Check across all GO TO groups
-    for (group in allGoToGroups) {
-        for (area in group.areas) {
-            if (candidateIsGoTo) {
-                // Same category check (GO TO candidate vs GO TO group): preserve genuine single spaces
-                val norm = normalizeAreaName(area)
-                if (norm == normCandidateSame && norm != normExcludeSame) {
-                    return DuplicateConflictLocation.GO_TO
-                }
-            } else {
-                // Cross category check (NO GO candidate vs GO TO group): ignore all whitespace
+    // 2. Same-side duplicates in OTHER groups are allowed.
+    // Only the currentList check above prevents duplicates inside the exact same group.
+
+    // 3. Opposite-category duplicates remain blocked across every group.
+    if (candidateIsGoTo) {
+        for (group in allNoGoGroups) {
+            for (area in group.areas) {
                 val normCross = normalizeAreaNameCrossCategory(area)
                 if (normCross == normCandidateCross && normCross != normExcludeCross) {
-                    return DuplicateConflictLocation.GO_TO
+                    return DuplicateConflictLocation.NO_GO
                 }
             }
         }
-    }
-
-    // 3. Check across all NO GO groups
-    for (group in allNoGoGroups) {
-        for (area in group.areas) {
-            if (!candidateIsGoTo) {
-                // Same category check (NO GO candidate vs NO GO group): preserve genuine single spaces
-                val norm = normalizeAreaName(area)
-                if (norm == normCandidateSame && norm != normExcludeSame) {
-                    return DuplicateConflictLocation.NO_GO
-                }
-            } else {
-                // Cross category check (GO TO candidate vs NO GO group): ignore all whitespace
+    } else {
+        for (group in allGoToGroups) {
+            for (area in group.areas) {
                 val normCross = normalizeAreaNameCrossCategory(area)
                 if (normCross == normCandidateCross && normCross != normExcludeCross) {
-                    return DuplicateConflictLocation.NO_GO
+                    return DuplicateConflictLocation.GO_TO
                 }
             }
         }
