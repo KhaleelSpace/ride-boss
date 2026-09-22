@@ -27,8 +27,8 @@ import org.junit.Test
  * - Test G: New GO TO group criteria fields start blank
  * - Test H: Duplicate sub-area check - case-insensitive ("Nampally" vs "nampally")
  * - Test I: Duplicate sub-area check - whitespace-agnostic ("Nam pally", "N A M P A L L Y")
- * - Test J: Duplicate sub-area check across GO TO groups
- * - Test K: Duplicate sub-area check across NO GO groups
+ * - Test J: Same sub-area may be reused across different GO TO groups
+ * - Test K: Same sub-area may be reused across different NO GO groups
  * - Test L: Duplicate sub-area check cross-group (GO TO vs NO GO)
  * - Test M: Sub-area editing in GO TO group
  * - Test N: Sub-area editing in NO GO group
@@ -174,31 +174,30 @@ class AreaPreferencesAndFiltersTest {
         assertTrue(isDuplicateSubArea("  n a m   p a l l y  ", listOf("n a m p a l l y")))
     }
 
-    // Test J: Duplicate sub-area check across GO TO groups
+    // Test J: Same sub-area is allowed in a different GO TO group
     @Test
-    fun testJ_duplicateCheck_acrossGoToGroups() {
+    fun testJ_sameArea_allowedAcrossDifferentGoToGroups() {
         val group1 = GoToGroup(id = "1", name = "Central", areas = listOf("Banjara Hills", "Jubilee Hills"))
         val group2 = GoToGroup(id = "2", name = "West", areas = listOf("Hitec City", "Madhapur"))
         val allGroups = listOf(group1, group2)
 
-        assertTrue(isDuplicateSubArea("Banjara Hills", emptyList(), allGoToGroups = allGroups))
-        assertTrue(isDuplicateSubArea("banjara hills", emptyList(), allGoToGroups = allGroups))
-        assertTrue(isDuplicateSubArea("madhapur", emptyList(), allGoToGroups = allGroups))
-        assertFalse(isDuplicateSubArea("Gachibowli", emptyList(), allGoToGroups = allGroups))
+        assertFalse(isDuplicateSubArea("Banjara Hills", emptyList(), allGoToGroups = allGroups, isCandidateGoTo = true))
+        assertFalse(isDuplicateSubArea("banjara hills", emptyList(), allGoToGroups = allGroups, isCandidateGoTo = true))
+        assertFalse(isDuplicateSubArea("madhapur", emptyList(), allGoToGroups = allGroups, isCandidateGoTo = true))
+        assertFalse(isDuplicateSubArea("Gachibowli", emptyList(), allGoToGroups = allGroups, isCandidateGoTo = true))
     }
 
-    // Test K: Duplicate sub-area check across NO GO groups
+    // Test K: Same sub-area is allowed in a different NO GO group
     @Test
-    fun testK_duplicateCheck_acrossNoGoGroups() {
+    fun testK_sameArea_allowedAcrossDifferentNoGoGroups() {
         val nogo1 = NoGoGroup(id = "ng1", name = "Zone A", areas = listOf("Old City", "Charminar"))
         val allNoGo = listOf(nogo1)
 
-        assertTrue(isDuplicateSubArea("Old City", emptyList(), allNoGoGroups = allNoGo))
-        assertTrue(isDuplicateSubArea("charminar", emptyList(), allNoGoGroups = allNoGo))
-        assertTrue(isDuplicateSubArea("CHARMINAR", emptyList(), allNoGoGroups = allNoGo))
-        // "Char Minar" has genuine internal space, distinct from "Charminar"
-        assertFalse(isDuplicateSubArea("Char Minar", emptyList(), allNoGoGroups = allNoGo))
-        assertFalse(isDuplicateSubArea("Abids", emptyList(), allNoGoGroups = allNoGo))
+        assertFalse(isDuplicateSubArea("Old City", emptyList(), allNoGoGroups = allNoGo, isCandidateGoTo = false))
+        assertFalse(isDuplicateSubArea("charminar", emptyList(), allNoGoGroups = allNoGo, isCandidateGoTo = false))
+        assertFalse(isDuplicateSubArea("CHARMINAR", emptyList(), allNoGoGroups = allNoGo, isCandidateGoTo = false))
+        assertFalse(isDuplicateSubArea("Char Minar", emptyList(), allNoGoGroups = allNoGo, isCandidateGoTo = false))
+        assertFalse(isDuplicateSubArea("Abids", emptyList(), allNoGoGroups = allNoGo, isCandidateGoTo = false))
     }
 
     // Test L: Duplicate sub-area check cross-group (GO TO vs NO GO)
@@ -208,16 +207,16 @@ class AreaPreferencesAndFiltersTest {
         val noGoGroup = NoGoGroup(id = "ng1", name = "Blocked", areas = listOf("Falaknuma"))
 
         // Candidate matching existing NO GO sub-area should be rejected in GO TO
-        assertTrue(isDuplicateSubArea("Falaknuma", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup)))
-        assertTrue(isDuplicateSubArea("falaknuma", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup)))
+        assertTrue(isDuplicateSubArea("Falaknuma", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = true))
+        assertTrue(isDuplicateSubArea("falaknuma", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = true))
         // Candidate matching existing GO TO sub-area should be rejected in NO GO
-        assertTrue(isDuplicateSubArea("charminar", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup)))
-        assertTrue(isDuplicateSubArea("kondapur", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup)))
+        assertTrue(isDuplicateSubArea("charminar", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = false))
+        assertTrue(isDuplicateSubArea("kondapur", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = false))
 
         // "Char Minar" with genuine internal space is allowed
-        assertFalse(isDuplicateSubArea("Char Minar", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup)))
+        assertFalse(isDuplicateSubArea("Char Minar", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = true))
         // Fresh area allowed
-        assertFalse(isDuplicateSubArea("Kukatpally", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup)))
+        assertFalse(isDuplicateSubArea("Kukatpally", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = true))
     }
 
     // Test M: Sub-area editing in GO TO group
@@ -643,16 +642,15 @@ class AreaPreferencesAndFiltersTest {
         val goToGroup = GoToGroup(id = "g1", name = "Central", areas = listOf("Banjara Hills", "Hitec City"))
         val noGoGroup = NoGoGroup(id = "ng1", name = "Zone A", areas = listOf("Old City", "Charminar"))
 
-        // 1. Conflict with existing GO TO area when adding to GO TO
-        val conflictGoTo = checkDuplicateSubAreaConflict(
+        // 1. Same GO TO area in another GO TO group is allowed
+        val sameSideGoTo = checkDuplicateSubAreaConflict(
             candidate = "banjara hills",
             currentList = emptyList(),
             allGoToGroups = listOf(goToGroup),
             allNoGoGroups = listOf(noGoGroup),
             isCandidateGoTo = true
         )
-        assertEquals(DuplicateConflictLocation.GO_TO, conflictGoTo)
-        assertEquals("This area already exists in GO TO", conflictGoTo?.userMessage)
+        assertNull(sameSideGoTo)
 
         // 2. Conflict with existing NO GO area when adding to GO TO (cross-category)
         val conflictNoGoInGoTo = checkDuplicateSubAreaConflict(
@@ -676,16 +674,15 @@ class AreaPreferencesAndFiltersTest {
         assertEquals(DuplicateConflictLocation.GO_TO, conflictGoToInNoGo)
         assertEquals("This area already exists in GO TO", conflictGoToInNoGo?.userMessage)
 
-        // 4. Conflict with existing NO GO area when adding to NO GO
-        val conflictNoGo = checkDuplicateSubAreaConflict(
+        // 4. Same NO GO area in another NO GO group is allowed
+        val sameSideNoGo = checkDuplicateSubAreaConflict(
             candidate = "OLD CITY",
             currentList = emptyList(),
             allGoToGroups = listOf(goToGroup),
             allNoGoGroups = listOf(noGoGroup),
             isCandidateGoTo = false
         )
-        assertEquals(DuplicateConflictLocation.NO_GO, conflictNoGo)
-        assertEquals("This area already exists in NO GO", conflictNoGo?.userMessage)
+        assertNull(sameSideNoGo)
 
         // 5. Conflict within local current list in GO TO
         val localConflictGoTo = checkDuplicateSubAreaConflict(
@@ -709,7 +706,27 @@ class AreaPreferencesAndFiltersTest {
         assertEquals(DuplicateConflictLocation.NO_GO, localConflictNoGo)
         assertEquals("This area already exists in NO GO", localConflictNoGo?.userMessage)
 
-        // 7. Non-duplicate area
+        // 7. User-facing behavior: same-side reuse is allowed across groups.
+        assertNull(
+            checkDuplicateSubAreaConflict(
+                candidate = "Charminar",
+                currentList = listOf("Abids"),
+                allGoToGroups = listOf(GoToGroup(id = "g2", name = "My Favourites", areas = listOf("Charminar"))),
+                allNoGoGroups = emptyList(),
+                isCandidateGoTo = true
+            )
+        )
+        assertNull(
+            checkDuplicateSubAreaConflict(
+                candidate = "Golconda",
+                currentList = listOf("Tolichowki"),
+                allGoToGroups = emptyList(),
+                allNoGoGroups = listOf(NoGoGroup(id = "ng2", name = "Danger Areas", areas = listOf("Golconda"))),
+                isCandidateGoTo = false
+            )
+        )
+
+        // 8. Non-duplicate area
         val noConflict = checkDuplicateSubAreaConflict(
             candidate = "Kondapur",
             currentList = listOf("Banjara Hills"),
