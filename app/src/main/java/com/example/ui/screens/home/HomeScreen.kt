@@ -596,7 +596,7 @@ private fun RideStatsDashboardCard(
             val detected = currentStats.ridesDetected
             val accepted = currentStats.accepted
             val ignored = currentStats.ignored
-            val missed = currentStats.missed
+            val areaFiltered = currentStats.areaFiltered
 
             // Balanced 2 x 2 grid layout
             Row(
@@ -630,8 +630,8 @@ private fun RideStatsDashboardCard(
                     modifier = Modifier.weight(1f)
                 )
                 StatMetricTile(
-                    label = "Missed",
-                    value = "$missed",
+                    label = "Area Filtered",
+                    value = "$areaFiltered",
                     color = PrimaryForestDark,
                     modifier = Modifier.weight(1f)
                 )
