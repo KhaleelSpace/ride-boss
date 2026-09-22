@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { FastifyInstance } from 'fastify';
 import { AuthController } from './modules/auth/auth.controller.js';
 import { DeviceController } from './modules/device/device.controller.js';
@@ -10,6 +12,43 @@ import { verifyUserAuth } from './middleware/auth.middleware.js';
 import { verifyAdminAuth } from './middleware/admin.middleware.js';
 import { AdminRole } from './types/index.js';
 import { config } from './config/env.js';
+
+
+function getRideBossReleaseInfo() {
+  const candidates = [
+    path.resolve(process.cwd(), 'release-version.properties'),
+    path.resolve(process.cwd(), '../release-version.properties'),
+    path.resolve(process.cwd(), '../../release-version.properties'),
+  ];
+
+  let raw = '';
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      raw = fs.readFileSync(candidate, 'utf8');
+      break;
+    }
+  }
+
+  const values = new Map<string, string>();
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#') || !trimmed.includes('=')) continue;
+    const [key, ...rest] = trimmed.split('=');
+    values.set(key.trim(), rest.join('=').trim());
+  }
+
+  const versionCode = Number(values.get('VERSION_CODE') || '1');
+  const versionName = values.get('VERSION_NAME') || '1.0';
+  const releaseDate = values.get('RELEASE_DATE') || '';
+
+  return {
+    appName: 'Ride Boss',
+    versionCode,
+    versionName,
+    releaseDate,
+    fileName: 'RideBoss.apk',
+  };
+}
 
 export async function registerRoutes(app: FastifyInstance) {
   // Health & Info Check
@@ -27,6 +66,63 @@ export async function registerRoutes(app: FastifyInstance) {
       : apkUrl;
 
     return reply.redirect(downloadUrl);
+  });
+
+
+  app.get('/release-info', async () => {
+    const release = getRideBossReleaseInfo();
+    return {
+      ...release,
+      downloadUrl: '/download',
+      releasePageUrl: '/release',
+    };
+  });
+
+  app.get('/release', async (_req, reply) => {
+    const release = getRideBossReleaseInfo();
+    const formattedDate = release.releaseDate
+      ? new Date(`${release.releaseDate}T00:00:00Z`).toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          timeZone: 'UTC',
+        })
+      : 'Latest release';
+
+    return reply
+      .type('text/html; charset=utf-8')
+      .send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ride Boss — Latest App</title>
+  <meta name="theme-color" content="#1E3A24">
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#FDFCF5;color:#191C19;font-family:Arial,sans-serif}
+    .wrap{max-width:560px;margin:0 auto;padding:28px 18px 48px}
+    .card{background:#fff;border:1px solid #E1E3D3;border-radius:18px;padding:22px;box-shadow:0 6px 22px rgba(0,0,0,.05)}
+    .brand{font-size:28px;font-weight:800;color:#1E3A24;margin:0 0 4px}
+    .sub{color:#52564C;margin:0 0 22px}
+    .version{display:inline-block;background:#E8EADA;color:#1E3A24;border-radius:999px;padding:8px 12px;font-weight:700}
+    .meta{margin:12px 0 22px;color:#52564C;font-size:14px}
+    .btn{display:block;text-align:center;text-decoration:none;background:#386B40;color:white;padding:14px 18px;border-radius:12px;font-weight:800}
+    .note{font-size:13px;color:#52564C;margin-top:16px;line-height:1.5}
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card">
+      <h1 class="brand">Ride Boss</h1>
+      <p class="sub">Latest official Android release</p>
+      <div class="version">Ride Boss v${release.versionName}</div>
+      <div class="meta">Updated: ${formattedDate}<br>File: ${release.fileName}</div>
+      <a class="btn" href="/download">DOWNLOAD LATEST APP</a>
+      <p class="note">This page always shows the current customer release. The download button keeps the same permanent link while the app version changes with each approved release.</p>
+    </section>
+  </main>
+</body>
+</html>`);
   });
 
   // Web Admin Panel & PWA Routes
