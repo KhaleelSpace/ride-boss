@@ -1041,6 +1041,8 @@ class RapidoLiveActionTest {
         assertFalse("Never SUCCESS-ACCEPTED", history[0].decision == "SUCCESS-ACCEPTED")
         val stats = historyRepository.computeStats(history)
         assertEquals(0, stats.accepted)
+        assertEquals(1, stats.missed)
+        assertEquals(0, stats.ignored)
     }
 
     @Test
@@ -1195,9 +1197,11 @@ class RapidoLiveActionTest {
         assertEquals(1, history.size)
         assertFalse("Must NOT be SUCCESS-ACCEPTED", history[0].decision == "SUCCESS-ACCEPTED")
 
-        // Stats accepted == 0
+        // Stats: unconfirmed accept is Missed, not Ignored
         val stats = historyRepository.computeStats(history)
         assertEquals(0, stats.accepted)
+        assertEquals(1, stats.missed)
+        assertEquals(0, stats.ignored)
 
         // Popup NOT shown
         org.junit.Assert.assertNull("Popup must NOT be shown when taken by another", overlayManager.activePopup.value)
