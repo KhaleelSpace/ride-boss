@@ -1107,7 +1107,12 @@ private fun GoToGroupDialog(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = PrimaryForest,
                                 focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest
+                                cursorColor = PrimaryForest,
+                                disabledTextColor = Slate700,
+                                disabledLabelColor = Slate700,
+                                disabledPlaceholderColor = Slate600,
+                                disabledBorderColor = Slate500,
+                                disabledContainerColor = Slate200
                             ),
                             modifier = Modifier.weight(1f).testTag("input_area_min_fare")
                         )
@@ -1126,7 +1131,12 @@ private fun GoToGroupDialog(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = PrimaryForest,
                                 focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest
+                                cursorColor = PrimaryForest,
+                                disabledTextColor = Slate700,
+                                disabledLabelColor = Slate700,
+                                disabledPlaceholderColor = Slate600,
+                                disabledBorderColor = Slate500,
+                                disabledContainerColor = Slate200
                             ),
                             modifier = Modifier.weight(1f).testTag("input_area_max_fare")
                         )
@@ -1150,7 +1160,12 @@ private fun GoToGroupDialog(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = PrimaryForest,
                                 focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest
+                                cursorColor = PrimaryForest,
+                                disabledTextColor = Slate700,
+                                disabledLabelColor = Slate700,
+                                disabledPlaceholderColor = Slate600,
+                                disabledBorderColor = Slate500,
+                                disabledContainerColor = Slate200
                             ),
                             modifier = Modifier.weight(1f).testTag("input_area_max_pickup")
                         )
@@ -1169,7 +1184,12 @@ private fun GoToGroupDialog(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = PrimaryForest,
                                 focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest
+                                cursorColor = PrimaryForest,
+                                disabledTextColor = Slate700,
+                                disabledLabelColor = Slate700,
+                                disabledPlaceholderColor = Slate600,
+                                disabledBorderColor = Slate500,
+                                disabledContainerColor = Slate200
                             ),
                             modifier = Modifier.weight(1f).testTag("input_area_max_drop")
                         )
