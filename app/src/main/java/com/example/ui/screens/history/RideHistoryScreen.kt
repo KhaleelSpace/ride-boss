@@ -215,9 +215,9 @@ fun RideHistoryScreen(
                 val detected = weeklySummary.ridesDetected
                 val accepted = weeklySummary.accepted
                 val ignored = weeklySummary.ignored
-                val missed = weeklySummary.missed
+                val areaFiltered = weeklySummary.areaFiltered
 
-                // Exactly 4 metrics: Detected, Accepted, Ignored, Missed
+                // Exactly 4 customer metrics: Detected, Accepted, Ignored, Area Filtered
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -225,7 +225,7 @@ fun RideHistoryScreen(
                     StatItem(label = "Detected", value = "$detected", color = NaturalTextPrimary)
                     StatItem(label = "Accepted", value = "$accepted", color = PrimaryForest)
                     StatItem(label = "Ignored", value = "$ignored", color = Slate700)
-                    StatItem(label = "Missed", value = "$missed", color = PrimaryForestDark)
+                    StatItem(label = "Area Filtered", value = "$areaFiltered", color = PrimaryForestDark)
                 }
             }
         }
@@ -392,7 +392,7 @@ private fun RideHistoryItemCard(
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    StatusBadge(decision = item.decision)
+                    StatusBadge(decision = item.decision, reason = item.decisionReason)
                 }
             }
 
@@ -561,10 +561,20 @@ private fun RideHistoryItemCard(
 }
 
 @Composable
-private fun StatusBadge(decision: String) {
+private fun StatusBadge(decision: String, reason: String = "") {
     val upper = decision.uppercase().trim()
+    val isNoGoFiltered = reason.contains("NO GO", ignoreCase = true)
+    val isGoToFiltered = reason.contains("does not match any enabled GO TO area", ignoreCase = true)
+    val isAreaFiltered = upper == "AREA_FILTERED" || upper == "AREA FILTERED" || isNoGoFiltered || isGoToFiltered
+    val areaFilteredLabel = when {
+        isNoGoFiltered -> "FILTERED — NO GO"
+        isGoToFiltered -> "FILTERED — GO TO"
+        else -> "AREA FILTERED"
+    }
+
     val (label, containerColor, textColor) = when {
         upper.contains("SUCCESS") || upper == "ACCEPTED" -> Triple("SUCCESS — ACCEPTED", Color(0xFFE8F5E9), PrimaryForestDark)
+        isAreaFiltered -> Triple(areaFilteredLabel, NaturalSageContainer, PrimaryForestDark)
         upper == "FILTERED" || upper.contains("FILTER") || upper.contains("FAIL") || upper.startsWith("IGNORE") -> Triple("IGNORED", Slate100, Slate700)
         upper == "REJECTED" || upper == "RAPIDO REJECTED" || upper == "MANUAL REJECTED" -> Triple("REJECTED", Color(0xFFFFEBEE), CrimsonRed)
         upper.contains("SKIP") -> Triple("SKIPPED", Color(0xFFFFF3E0), Color(0xFFE65100))
