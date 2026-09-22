@@ -30,10 +30,8 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,9 +57,6 @@ fun SettingsScreen(
     val preferencesRepository = remember { RidePreferencesRepository(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val soundAlertsEnabled by preferencesRepository.soundAlertsEnabled.collectAsStateWithLifecycle(initialValue = true)
-
-    var notificationOverlayEnabled by remember { mutableStateOf(true) }
-    var autoRejectNoGoEnabled by remember { mutableStateOf(true) }
 
     Column(
         modifier = modifier
@@ -121,20 +116,6 @@ fun SettingsScreen(
                             preferencesRepository.setSoundAlertsEnabled(isChecked)
                         }
                     }
-                )
-                HorizontalDivider(color = Slate200, thickness = 1.dp)
-                SettingSwitchRow(
-                    title = "Floating Action Overlay",
-                    subtitle = "Show compact decision indicator above ride apps",
-                    isChecked = notificationOverlayEnabled,
-                    onCheckedChange = { notificationOverlayEnabled = it }
-                )
-                HorizontalDivider(color = Slate200, thickness = 1.dp)
-                SettingSwitchRow(
-                    title = "Auto-Filter Strict NO GO",
-                    subtitle = "Always reject matching NO GO danger zones immediately",
-                    isChecked = autoRejectNoGoEnabled,
-                    onCheckedChange = { autoRejectNoGoEnabled = it }
                 )
             }
         }
