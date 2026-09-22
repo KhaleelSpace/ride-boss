@@ -100,7 +100,7 @@ fun SettingsScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Alerts & Notifications",
+                    text = "Sound Alerts",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -108,8 +108,8 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 SettingSwitchRow(
-                    title = "Sound Alerts on Offer Evaluation",
-                    subtitle = "Plays quick audio chime when ride decision is made",
+                    title = "Accepted Ride Sound",
+                    subtitle = "Play a chime or vibration for an accepted ride decision",
                     isChecked = soundAlertsEnabled,
                     onCheckedChange = { isChecked ->
                         scope.launch {
