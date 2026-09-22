@@ -141,15 +141,15 @@ fun ContactScreen(
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
 
                 ContactChannelRow(
-                    title = "Telegram Direct Support",
-                    handle = "Private chat with Ride Boss",
+                    title = "Telegram Support",
+                    handle = "@RideBossHelp",
                     icon = Icons.Default.Forum,
                     iconColor = PrimaryForestDark,
                     onClick = {
                         openExternalLink(
                             context = context,
-                            primaryUri = "https://t.me/RideBossOfficial?direct",
-                            fallbackUri = "https://t.me/RideBossOfficial?direct",
+                            primaryUri = "tg://resolve?domain=RideBossHelp",
+                            fallbackUri = "https://t.me/RideBossHelp",
                             preferredPackages = listOf("org.telegram.messenger")
                         )
                     }
