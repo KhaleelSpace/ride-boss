@@ -44,6 +44,7 @@ data class RidePeriodStats(
     val rejected: Int = 0,
     val skipped: Int = 0,
     val ignored: Int = 0,
+    val areaFiltered: Int = 0,
     val missed: Int = 0,
     val allOrders: Int = 0,
     val acceptanceRatePercent: Float = 0f,
@@ -59,6 +60,7 @@ data class WeeklySummaryData(
     val rejected: Int = 0,
     val skipped: Int = 0,
     val ignored: Int = 0,
+    val areaFiltered: Int = 0,
     val missed: Int = 0,
     val acceptanceRatePercent: Float = 0f,
     val totalAcceptedFareRupees: Float = 0f
