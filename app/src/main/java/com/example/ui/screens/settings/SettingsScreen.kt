@@ -63,7 +63,7 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)
             .testTag("settings_screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -116,6 +116,53 @@ fun SettingsScreen(
                             preferencesRepository.setSoundAlertsEnabled(isChecked)
                         }
                     }
+                )
+            }
+        }
+
+        // Customer-facing app information: compact, professional, and easy to find.
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("about_ride_boss_card"),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "About Ride Boss",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Ride Boss",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryForestDark
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Smart ride preference assistant for drivers.",
+                    fontSize = 13.sp,
+                    color = Slate600
+                )
+                Text(
+                    text = "Helps apply your saved fare, distance, and area settings while you work.",
+                    fontSize = 13.sp,
+                    color = Slate600
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Version 1.0",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Slate600
                 )
             }
         }
@@ -195,30 +242,6 @@ fun SettingsScreen(
             }
         }
 
-        // App Information
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                width = 1.dp
-            )
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = "About Ride Boss",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(text = "App Name: Ride Boss", fontSize = 13.sp, color = Slate600)
-                Text(text = "Target Platforms: Rapido, Uber, Ola", fontSize = 13.sp, color = Slate600)
-                Text(text = "Version: 1.0 (Phase 1 Native Foundation)", fontSize = 13.sp, color = Slate600)
-                Text(text = "Rules Engine: Local High-Speed Kotlin Evaluation", fontSize = 13.sp, color = Slate600)
-            }
-        }
     }
 }
 
