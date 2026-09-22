@@ -122,6 +122,42 @@ fun RideFiltersScreen(
     var uberEnabled by remember(config) { mutableStateOf(config.uberEnabled) }
     var olaEnabled by remember(config) { mutableStateOf(config.olaEnabled) }
 
+    fun saveSettings() {
+        val parsedMinFare = minFareText.trim().toFloatOrNull()
+        val parsedMaxFare = maxFareText.trim().toFloatOrNull()
+        val parsedMaxPickup = maxPickupKmText.trim().toFloatOrNull()
+        val parsedMaxDrop = maxDropKmText.trim().toFloatOrNull()
+
+        val updatedConfig = RideFilterConfig(
+            filterMode = filterMode,
+            fareFilterConfig = FareFilterConfig(
+                minFareRupees = parsedMinFare,
+                maxFareRupees = parsedMaxFare
+            ),
+            distanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = parsedMaxPickup,
+                maxDropDistanceKm = parsedMaxDrop
+            ),
+            isFastestModeEnabled = isFastestMode,
+            isAutoRejectBadOrdersEnabled = isAutoRejectBadOrders,
+            rapidoEnabled = rapidoEnabled,
+            uberEnabled = false,
+            olaEnabled = false
+        )
+        onApplyChanges(updatedConfig)
+
+        val activeGoToNames = goToGroups.filter { it.isEnabled }.map { it.name.trim() }.filter { it.isNotEmpty() }
+        val activeNoGoNames = noGoAreas.filter { it.isEnabled }.map { it.name.trim() }.filter { it.isNotEmpty() }
+        val goToText = if (activeGoToNames.isNotEmpty()) activeGoToNames.joinToString(", ") else "None"
+        val noGoText = if (activeNoGoNames.isNotEmpty()) activeNoGoNames.joinToString(", ") else "None"
+
+        Toast.makeText(
+            context,
+            "Settings saved\nGO TO: $goToText\nNO GO: $noGoText",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -348,6 +384,30 @@ fun RideFiltersScreen(
                             modifier = Modifier.weight(1f).testTag("chip_mode_both")
                         )
                     }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = { saveSettings() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("btn_apply_filters"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Save",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "SAVE SETTINGS",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
                 }
             }
 
@@ -495,64 +555,34 @@ fun RideFiltersScreen(
             }
         }
 
-        // 6. APPLY CHANGES BUTTON (Moved above Supported Platforms)
-        Button(
-            onClick = {
-                val parsedMinFare = minFareText.trim().toFloatOrNull()
-                val parsedMaxFare = maxFareText.trim().toFloatOrNull()
-                val parsedMaxPickup = maxPickupKmText.trim().toFloatOrNull()
-                val parsedMaxDrop = maxDropKmText.trim().toFloatOrNull()
-
-                val updatedConfig = RideFilterConfig(
-                    filterMode = filterMode,
-                    fareFilterConfig = FareFilterConfig(
-                        minFareRupees = parsedMinFare,
-                        maxFareRupees = parsedMaxFare
-                    ),
-                    distanceFilterConfig = DistanceFilterConfig(
-                        maxPickupDistanceKm = parsedMaxPickup,
-                        maxDropDistanceKm = parsedMaxDrop
-                    ),
-                    isFastestModeEnabled = isFastestMode,
-                    isAutoRejectBadOrdersEnabled = isAutoRejectBadOrders,
-                    rapidoEnabled = rapidoEnabled,
-                    uberEnabled = false, // Always disabled for MVP production use
-                    olaEnabled = false // Always disabled for MVP production use
+        // Fastest Mode does not show Global Filter Mode, so keep SAVE SETTINGS available here.
+        if (isFastestMode) {
+            Button(
+                onClick = { saveSettings() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("btn_apply_filters"),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Save",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
                 )
-                onApplyChanges(updatedConfig)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "SAVE SETTINGS",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
 
-                val activeGoToNames = goToGroups.filter { it.isEnabled }.map { it.name.trim() }.filter { it.isNotEmpty() }
-                val activeNoGoNames = noGoAreas.filter { it.isEnabled }.map { it.name.trim() }.filter { it.isNotEmpty() }
-
-                val goToText = if (activeGoToNames.isNotEmpty()) activeGoToNames.joinToString(", ") else "None"
-                val noGoText = if (activeNoGoNames.isNotEmpty()) activeNoGoNames.joinToString(", ") else "None"
-
-                val feedbackMessage = "Global Filter Mode applied\nGO TO: $goToText\nNO GO: $noGoText"
-                Toast.makeText(context, feedbackMessage, Toast.LENGTH_LONG).show()
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .testTag("btn_apply_filters"),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = "Apply",
-                tint = Color.White,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "Apply Global Filter Mode Changes",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
+            Spacer(modifier = Modifier.height(4.dp))
         }
-
-        Spacer(modifier = Modifier.height(4.dp))
 
         // 7. PLATFORM SETTINGS CARD (Compact 1-row, equal card sizes)
         Card(
