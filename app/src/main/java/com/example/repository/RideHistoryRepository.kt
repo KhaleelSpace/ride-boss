@@ -86,6 +86,7 @@ class RideHistoryRepository(
                 rejected = stats.rejected,
                 skipped = stats.skipped,
                 ignored = stats.ignored,
+                missed = stats.missed,
                 acceptanceRatePercent = stats.acceptanceRatePercent,
                 totalAcceptedFareRupees = stats.totalAcceptedFareRupees
             )
@@ -111,15 +112,27 @@ class RideHistoryRepository(
             !d.contains("FILTER", ignoreCase = true)
         }
         val skipped = records.count { it.decision.startsWith("SKIP", ignoreCase = true) }
+
+        fun isMissedDecision(decision: String): Boolean {
+            val d = decision.trim()
+            return d.equals("ACCEPT DECISION", ignoreCase = true) ||
+                d.equals("ACCEPT_FAILED", ignoreCase = true) ||
+                d.equals("TAKEN_BY_ANOTHER", ignoreCase = true) ||
+                d.contains("TAKEN BY ANOTHER", ignoreCase = true)
+        }
+
+        // Missed = Ride Boss attempted/intended to accept, but the acceptance was not confirmed.
+        val missed = records.count { isMissedDecision(it.decision) }
+
+        // Ignored remains a deliberate non-accept outcome caused by filters/rules or an explicit ignore.
         val ignored = records.count {
             val d = it.decision.trim()
-            d.startsWith("IGNORE", ignoreCase = true) ||
-            d.equals("FILTERED", ignoreCase = true) ||
-            d.contains("FILTER", ignoreCase = true) ||
-            d.contains("FAIL", ignoreCase = true) ||
-            d.contains("TAKEN", ignoreCase = true) ||
-            d.equals("ACCEPT DECISION", ignoreCase = true) ||
-            d.equals("ACCEPT_FAILED", ignoreCase = true)
+            !isMissedDecision(d) && (
+                d.startsWith("IGNORE", ignoreCase = true) ||
+                d.equals("FILTERED", ignoreCase = true) ||
+                d.contains("FILTER", ignoreCase = true) ||
+                d.contains("FAIL", ignoreCase = true)
+            )
         }
         val rate = if (total > 0) (accepted.toFloat() / total) * 100f else 0f
         val totalFare = acceptedList.map { it.fare }.sum()
@@ -130,6 +143,7 @@ class RideHistoryRepository(
             rejected = rejected,
             skipped = skipped,
             ignored = ignored,
+            missed = missed,
             allOrders = total,
             acceptanceRatePercent = rate,
             totalAcceptedFareRupees = totalFare
