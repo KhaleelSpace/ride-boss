@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CardMembership
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContactSupport
@@ -80,7 +79,7 @@ fun MoreScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Account, plans, support & settings",
+                    text = "Plans, support & settings",
                     fontSize = 13.sp,
                     color = Slate600
                 )
@@ -127,14 +126,6 @@ fun MoreScreen(
             )
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                MoreMenuItem(
-                    title = "My Account",
-                    subtitle = "Google profile, device binding & sign out",
-                    icon = Icons.Default.AccountCircle,
-                    iconColor = PrimaryForest,
-                    onClick = onNavigateToAccount
-                )
-                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
                 MoreMenuItem(
                     title = "Settings",
                     subtitle = "App preferences, platforms & permissions",
