@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.PhonelinkLock
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.Button
@@ -78,11 +77,7 @@ import com.example.model.UserProfile
 import com.example.model.VehicleType
 import com.example.model.isValidIndianMobile
 import com.example.model.normalizeIndianMobile
-import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -232,12 +227,6 @@ fun AccountScreen(
                         color = ForestSubtle
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    StatusBadge(
-                        accountStatus = user.accountStatus,
-                        membershipStatus = user.membershipStatus
-                    )
                 }
             }
 
@@ -617,47 +606,6 @@ fun AccountScreen(
                 }
             }
 
-            // Membership & Device Details Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                    width = 1.dp
-                )
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.PhonelinkLock,
-                            contentDescription = "Device Binding",
-                            tint = PrimaryForest,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Membership & Device Status",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    val planDisplay = user.currentPlanName ?: "No Active Plan"
-                    val expiryDisplay = if (user.expiryDate != null) {
-                        SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(user.expiryDate))
-                    } else "N/A"
-
-                    InfoRow(label = "Current Plan", value = planDisplay)
-                    InfoRow(label = "Plan Expiry", value = expiryDisplay)
-                    InfoRow(label = "Installation ID", value = user.deviceId.take(16) + "...")
-                    InfoRow(label = "Device Binding", value = if (user.isDeviceAuthorized) "Server-side Bound & Authorized" else "Unauthorized")
-                    InfoRow(label = "Auth Provider", value = "Google Sign-In")
-                }
-            }
 
         }
     }
