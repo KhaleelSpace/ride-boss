@@ -149,6 +149,9 @@ data class UserProfileDto(
     @Json(name = "accountStatus") val accountStatus: String,
     @Json(name = "adminRole") val adminRole: String? = null,
     @Json(name = "authorizedDevice") val authorizedDevice: DeviceDto? = null,
+    // Backward-compatible alias used by older/current backend /auth/me responses.
+    // Prefer authorizedDevice when present, otherwise AuthRepository falls back to device.
+    @Json(name = "device") val device: DeviceDto? = null,
     @Json(name = "membership") val membership: MembershipDto? = null
 )
 
