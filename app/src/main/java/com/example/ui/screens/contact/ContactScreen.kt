@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,6 +56,7 @@ fun ContactScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
             .testTag("contact_screen"),
@@ -124,15 +126,16 @@ fun ContactScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 ContactChannelRow(
-                    title = "Telegram Community",
-                    handle = "@RideBossOfficial",
-                    icon = Icons.Default.Send,
+                    title = "TELEGRAM SUPPORT",
+                    handle = "@RideBossHelp",
+                    icon = Icons.Default.Forum,
                     iconColor = PrimaryForest,
+                    featured = true,
                     onClick = {
                         openExternalLink(
                             context = context,
-                            primaryUri = "tg://resolve?domain=RideBossOfficial",
-                            fallbackUri = "https://t.me/RideBossOfficial",
+                            primaryUri = "tg://resolve?domain=RideBossHelp",
+                            fallbackUri = "https://t.me/RideBossHelp",
                             preferredPackages = listOf("org.telegram.messenger")
                         )
                     }
@@ -141,15 +144,15 @@ fun ContactScreen(
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
 
                 ContactChannelRow(
-                    title = "Telegram Support",
-                    handle = "@RideBossHelp",
-                    icon = Icons.Default.Forum,
+                    title = "Telegram Community",
+                    handle = "@RideBossOfficial",
+                    icon = Icons.Default.Send,
                     iconColor = PrimaryForestDark,
                     onClick = {
                         openExternalLink(
                             context = context,
-                            primaryUri = "tg://resolve?domain=RideBossHelp",
-                            fallbackUri = "https://t.me/RideBossHelp",
+                            primaryUri = "tg://resolve?domain=RideBossOfficial",
+                            fallbackUri = "https://t.me/RideBossOfficial",
                             preferredPackages = listOf("org.telegram.messenger")
                         )
                     }
@@ -226,6 +229,8 @@ fun ContactScreen(
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
@@ -235,26 +240,30 @@ private fun ContactChannelRow(
     handle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     iconColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    featured: Boolean = false
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (featured) ForestSubtle.copy(alpha = 0.55f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(if (featured) 10.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(if (featured) 44.dp else 40.dp)
                 .clip(CircleShape)
-                .background(iconColor.copy(alpha = 0.12f)),
+                .background(if (featured) iconColor else iconColor.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = iconColor,
-                modifier = Modifier.size(20.dp)
+                tint = if (featured) Color.White else iconColor,
+                modifier = Modifier.size(if (featured) 22.dp else 20.dp)
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
@@ -263,7 +272,7 @@ private fun ContactChannelRow(
                 text = title,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = if (featured) PrimaryForestDark else MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = handle,
