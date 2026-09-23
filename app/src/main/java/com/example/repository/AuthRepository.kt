@@ -317,16 +317,19 @@ class AuthRepository(
                 val response = apiService.getUserProfile("Bearer $token")
                 if (response.isSuccessful && response.body()?.success == true) {
                     val profileDto = response.body()!!.data!!
-                    var userProfile = mapProfileDtoToUserProfile(profileDto)
+                    val previousProfile = _currentUser.value ?: sessionManager.getCachedUserProfile()
+                    var userProfile = mapProfileDtoToUserProfile(profileDto, previousProfile)
 
-                    // Fetch authoritative live membership from /api/v1/membership/me
+                    // /membership/me is authoritative for membership/device access. If it is
+                    // temporarily unavailable, keep the last verified access state rather than
+                    // downgrading an active Admin/Lifetime Free/Paid user to "Membership Required".
                     try {
                         val memResponse = apiService.getLiveMembership("Bearer $token")
                         if (memResponse.isSuccessful && memResponse.body()?.success == true) {
                             userProfile = applyLiveMembership(userProfile, memResponse.body()!!.data!!)
                         }
                     } catch (_: Exception) {
-                        // Fallback to profile membership
+                        // Keep the profile/last-known-good membership state on transient failure.
                     }
 
                     _currentUser.value = userProfile
@@ -338,14 +341,14 @@ class AuthRepository(
                     val errorCode = errorDto?.code ?: if (response.code() == 403) "DEVICE_MISMATCH" else "PROFILE_ERROR"
                     val supportHandle = (errorDto?.details?.get("supportHandle") as? String) ?: "@RideBossSupport"
 
-                    if (errorCode == "DEVICE_NOT_AUTHORIZED" || errorCode == "DEVICE_MISMATCH" || errorCode == "DEVICE_REVOKED" || response.code() == 403) {
-                        val deviceMsg = "This account is already linked to another Ride Boss installation. Ask Admin to reset the device binding."
-                        _authState.value = AuthState.DeviceUnauthorized(deviceMsg, supportHandle)
-                        Result.failure(Exception(deviceMsg))
-                    } else if (errorCode == "ACCOUNT_LOCKED" || errorCode == "ACCOUNT_DISABLED") {
+                    if (errorCode == "ACCOUNT_LOCKED" || errorCode == "ACCOUNT_DISABLED") {
                         val lockMsg = errorDto?.message ?: "Account locked"
                         _authState.value = AuthState.AccountLocked(lockMsg)
                         Result.failure(Exception(lockMsg))
+                    } else if (errorCode == "DEVICE_NOT_AUTHORIZED" || errorCode == "DEVICE_MISMATCH" || errorCode == "DEVICE_REVOKED" || response.code() == 403) {
+                        val deviceMsg = "This account is already linked to another Ride Boss installation. Ask Admin to reset the device binding."
+                        _authState.value = AuthState.DeviceUnauthorized(deviceMsg, supportHandle)
+                        Result.failure(Exception(deviceMsg))
                     } else {
                         Result.failure(Exception(errorDto?.message ?: "Failed to refresh profile"))
                     }
@@ -401,13 +404,15 @@ class AuthRepository(
         val isExplicitExpired = liveMem.status.equals("EXPIRED", ignoreCase = true)
 
         val updatedAccountStatus = when {
-            base.accountStatus == AccountStatus.LOCKED -> AccountStatus.LOCKED
-            base.accountStatus == AccountStatus.DISABLED -> AccountStatus.DISABLED
+            // Live backend account status is authoritative. This also allows recovery from
+            // a stale locally-cached LOCKED/DISABLED value when the backend says ACTIVE.
             liveMem.accountStatus != null -> {
                 val mapped = mapAccountStatus(liveMem.accountStatus, MembershipDto(status = liveMem.status, isActive = liveMem.isActive, isLifetime = isLifetime))
                 if (isExplicitActive && mapped != AccountStatus.LOCKED && mapped != AccountStatus.DISABLED) AccountStatus.ACTIVE
                 else mapped
             }
+            base.accountStatus == AccountStatus.LOCKED -> AccountStatus.LOCKED
+            base.accountStatus == AccountStatus.DISABLED -> AccountStatus.DISABLED
             isLifetime || isExplicitActive -> AccountStatus.ACTIVE
             isExplicitExpired -> AccountStatus.EXPIRED
             else -> base.accountStatus
@@ -629,8 +634,11 @@ class AuthRepository(
         )
     }
 
-    private fun mapProfileDtoToUserProfile(dto: UserProfileDto): UserProfile {
-        val isLifetime = dto.membership?.isLifetime == true ||
+    private fun mapProfileDtoToUserProfile(
+        dto: UserProfileDto,
+        previous: UserProfile? = null
+    ): UserProfile {
+        val isLifetimeFromResponse = dto.membership?.isLifetime == true ||
                 dto.membership?.status.equals("LIFETIME_FREE", ignoreCase = true) ||
                 dto.membership?.status.equals("ADMIN_LIFETIME_FREE", ignoreCase = true) ||
                 dto.membership?.status.equals("LIFETIME", ignoreCase = true) ||
@@ -643,17 +651,50 @@ class AuthRepository(
         val activationMillis = parseIsoDate(dto.membership?.startDate)
         val vType = mapVehicleType(dto.vehicleType)
 
-        val isDeviceAuthorized = dto.authorizedDevice != null && (
-                dto.authorizedDevice.status.equals("AUTHORIZED", ignoreCase = true) ||
-                dto.authorizedDevice.status.equals("ACTIVE", ignoreCase = true)
+        // Backend compatibility: older/current /auth/me payloads use "device" while the
+        // newer Android contract uses "authorizedDevice". Accept either field.
+        val resolvedDevice = dto.authorizedDevice ?: dto.device
+        val responseDeviceAuthorized = resolvedDevice != null && (
+                resolvedDevice.status.equals("AUTHORIZED", ignoreCase = true) ||
+                resolvedDevice.status.equals("ACTIVE", ignoreCase = true)
         )
+        val isDeviceAuthorized = when {
+            resolvedDevice != null -> responseDeviceAuthorized
+            previous?.isDeviceAuthorized == true -> true
+            else -> false
+        }
 
         val isExplicitActive = dto.membership?.isActive == true ||
                 dto.membership?.status.equals("ACTIVE", ignoreCase = true)
-        val planName = if (isLifetime) "Free User" else if (isExplicitActive) {
-            val days = dto.membership?.daysRemaining ?: 0
-            if (days > 0) "$days Days Membership" else "Active Membership"
-        } else null
+
+        // A successful profile response can occasionally omit nested membership/device data
+        // while the separate authoritative membership request is waking up or retrying.
+        // Preserve the last verified entitlement in that narrow case. Real expiry still
+        // remains enforced locally by AccessManager using the preserved expiry timestamp.
+        val preserveVerifiedMembership =
+            dto.membership == null &&
+            previous != null &&
+            previous.isAuthenticated &&
+            (previous.isLifetimeFree || previous.membershipStatus == MembershipStatus.ACTIVE) &&
+            accStatus != AccountStatus.LOCKED &&
+            accStatus != AccountStatus.DISABLED
+
+        val effectiveLifetime = if (preserveVerifiedMembership) previous!!.isLifetimeFree else isLifetimeFromResponse
+        val effectiveMembershipStatus = if (preserveVerifiedMembership) previous!!.membershipStatus
+        else if (isLifetimeFromResponse) MembershipStatus.ACTIVE else memStatus
+        val effectiveAccountStatus = if (preserveVerifiedMembership) previous!!.accountStatus
+        else if (isLifetimeFromResponse && accStatus != AccountStatus.LOCKED && accStatus != AccountStatus.DISABLED) AccountStatus.ACTIVE
+        else accStatus
+
+        val planName = when {
+            preserveVerifiedMembership -> previous!!.currentPlanName
+            isLifetimeFromResponse -> "Free User"
+            isExplicitActive -> {
+                val days = dto.membership?.daysRemaining ?: 0
+                if (days > 0) "$days Days Membership" else "Active Membership"
+            }
+            else -> null
+        }
 
         return UserProfile(
             userId = dto.id,
@@ -663,15 +704,24 @@ class AuthRepository(
             mobileNumber = dto.mobileNumber,
             vehicleType = vType,
             state = dto.state,
-            adminRole = dto.adminRole,
-            accountStatus = if (isLifetime && accStatus != AccountStatus.LOCKED && accStatus != AccountStatus.DISABLED) AccountStatus.ACTIVE else accStatus,
-            membershipStatus = if (isLifetime) MembershipStatus.ACTIVE else memStatus,
-            isLifetimeFree = isLifetime,
-            currentPlanId = if (isLifetime) "plan_lifetime_free" else if (isExplicitActive) "plan_active" else null,
+            adminRole = dto.adminRole ?: previous?.adminRole,
+            accountStatus = effectiveAccountStatus,
+            membershipStatus = effectiveMembershipStatus,
+            isLifetimeFree = effectiveLifetime,
+            currentPlanId = when {
+                preserveVerifiedMembership -> previous!!.currentPlanId
+                isLifetimeFromResponse -> "plan_lifetime_free"
+                isExplicitActive -> "plan_active"
+                else -> null
+            },
             currentPlanName = planName,
-            activationDate = activationMillis,
-            expiryDate = expiryMillis,
-            deviceId = dto.authorizedDevice?.installationUuid ?: sessionManager.getInstallationUuid(),
+            activationDate = if (preserveVerifiedMembership) previous!!.activationDate else activationMillis,
+            expiryDate = when {
+                preserveVerifiedMembership -> previous!!.expiryDate
+                isLifetimeFromResponse -> null
+                else -> expiryMillis
+            },
+            deviceId = resolvedDevice?.installationUuid ?: previous?.deviceId ?: sessionManager.getInstallationUuid(),
             isDeviceAuthorized = isDeviceAuthorized,
             isAuthenticated = true
         )
