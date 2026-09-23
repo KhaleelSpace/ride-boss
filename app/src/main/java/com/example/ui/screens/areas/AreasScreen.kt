@@ -1108,11 +1108,11 @@ private fun GoToGroupDialog(
                                 focusedBorderColor = PrimaryForest,
                                 focusedLabelColor = PrimaryForest,
                                 cursorColor = PrimaryForest,
-                                disabledTextColor = Slate700,
-                                disabledLabelColor = Slate700,
-                                disabledPlaceholderColor = Slate600,
-                                disabledBorderColor = Slate500,
-                                disabledContainerColor = Slate200
+                                disabledTextColor = Color(0xFFB5B5B5),
+                                disabledLabelColor = Color(0xFFA8A8A8),
+                                disabledPlaceholderColor = Color(0xFFB8B8B8),
+                                disabledBorderColor = Color(0xFFD0D0D0),
+                                disabledContainerColor = Color(0xFFF2F2F2)
                             ),
                             modifier = Modifier.weight(1f).testTag("input_area_min_fare")
                         )
@@ -1132,11 +1132,11 @@ private fun GoToGroupDialog(
                                 focusedBorderColor = PrimaryForest,
                                 focusedLabelColor = PrimaryForest,
                                 cursorColor = PrimaryForest,
-                                disabledTextColor = Slate700,
-                                disabledLabelColor = Slate700,
-                                disabledPlaceholderColor = Slate600,
-                                disabledBorderColor = Slate500,
-                                disabledContainerColor = Slate200
+                                disabledTextColor = Color(0xFFB5B5B5),
+                                disabledLabelColor = Color(0xFFA8A8A8),
+                                disabledPlaceholderColor = Color(0xFFB8B8B8),
+                                disabledBorderColor = Color(0xFFD0D0D0),
+                                disabledContainerColor = Color(0xFFF2F2F2)
                             ),
                             modifier = Modifier.weight(1f).testTag("input_area_max_fare")
                         )
@@ -1161,11 +1161,11 @@ private fun GoToGroupDialog(
                                 focusedBorderColor = PrimaryForest,
                                 focusedLabelColor = PrimaryForest,
                                 cursorColor = PrimaryForest,
-                                disabledTextColor = Slate700,
-                                disabledLabelColor = Slate700,
-                                disabledPlaceholderColor = Slate600,
-                                disabledBorderColor = Slate500,
-                                disabledContainerColor = Slate200
+                                disabledTextColor = Color(0xFFB5B5B5),
+                                disabledLabelColor = Color(0xFFA8A8A8),
+                                disabledPlaceholderColor = Color(0xFFB8B8B8),
+                                disabledBorderColor = Color(0xFFD0D0D0),
+                                disabledContainerColor = Color(0xFFF2F2F2)
                             ),
                             modifier = Modifier.weight(1f).testTag("input_area_max_pickup")
                         )
@@ -1185,11 +1185,11 @@ private fun GoToGroupDialog(
                                 focusedBorderColor = PrimaryForest,
                                 focusedLabelColor = PrimaryForest,
                                 cursorColor = PrimaryForest,
-                                disabledTextColor = Slate700,
-                                disabledLabelColor = Slate700,
-                                disabledPlaceholderColor = Slate600,
-                                disabledBorderColor = Slate500,
-                                disabledContainerColor = Slate200
+                                disabledTextColor = Color(0xFFB5B5B5),
+                                disabledLabelColor = Color(0xFFA8A8A8),
+                                disabledPlaceholderColor = Color(0xFFB8B8B8),
+                                disabledBorderColor = Color(0xFFD0D0D0),
+                                disabledContainerColor = Color(0xFFF2F2F2)
                             ),
                             modifier = Modifier.weight(1f).testTag("input_area_max_drop")
                         )
