@@ -106,13 +106,17 @@ class SessionManager(context: Context) {
         return prefs.getString(KEY_USER_EMAIL, null)
     }
 
+    @Synchronized
     fun saveTokens(accessToken: String, refreshToken: String, userId: String? = null, email: String? = null) {
         val editor = prefs.edit()
             .putString(KEY_ACCESS_TOKEN, accessToken)
             .putString(KEY_REFRESH_TOKEN, refreshToken)
         if (userId != null) editor.putString(KEY_USER_ID, userId)
         if (email != null) editor.putString(KEY_USER_EMAIL, email)
-        editor.apply()
+
+        // Refresh tokens rotate. Persist synchronously before another request can read the
+        // previous token and accidentally trigger refresh-token reuse protection.
+        editor.commit()
 
         _accessTokenFlow.value = accessToken
         _refreshTokenFlow.value = refreshToken
