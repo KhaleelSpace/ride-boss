@@ -2,6 +2,9 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.model.AccountStatus
+import com.example.model.MembershipStatus
+import com.example.model.UserProfile
 import com.example.network.RideBossApi
 import com.example.network.SessionManager
 import com.example.network.model.AnnouncementDto
@@ -24,6 +27,7 @@ import com.example.network.model.UserDto
 import com.example.network.model.UserProfileDto
 import com.example.repository.AuthRepository
 import com.example.repository.AuthState
+import com.example.rules.AccessManager
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -154,6 +158,151 @@ class DeviceBindingReinstallTest {
 
         val state = authRepo.authState.first()
         assertTrue(state is AuthState.DeviceUnauthorized)
+    }
+
+    @Test
+    fun `legacy device field keeps lifetime free admin authorized when live membership sync is transiently unavailable`() = runBlocking {
+        sessionManager.saveTokens(
+            accessToken = "access_token",
+            refreshToken = "refresh_token",
+            userId = "usr_admin_lifetime",
+            email = "admin@example.com"
+        )
+
+        val mockApi = object : MockDeviceBindingApi() {
+            override suspend fun getUserProfile(bearerToken: String): Response<ApiResponse<UserProfileDto>> =
+                Response.success(
+                    ApiResponse(
+                        success = true,
+                        data = UserProfileDto(
+                            id = "usr_admin_lifetime",
+                            name = "Admin Driver",
+                            email = "admin@example.com",
+                            accountStatus = "ACTIVE",
+                            adminRole = "SUPER_ADMIN",
+                            device = DeviceDto(
+                                installationUuid = sessionManager.getInstallationUuid(),
+                                status = "AUTHORIZED"
+                            ),
+                            membership = MembershipDto(
+                                status = "ACTIVE",
+                                startDate = "2026-09-01T00:00:00.000Z",
+                                expiryDate = null,
+                                isActive = true,
+                                daysRemaining = 99999,
+                                isLifetime = true
+                            )
+                        )
+                    )
+                )
+
+            override suspend fun getLiveMembership(bearerToken: String): Response<ApiResponse<LiveMembershipDto>> {
+                throw java.io.IOException("temporary backend wake-up failure")
+            }
+        }
+
+        val authRepo = AuthRepository(sessionManager, mockApi)
+        val result = authRepo.refreshProfile()
+
+        assertTrue(result.isSuccess)
+        val user = result.getOrThrow()
+        assertTrue("Legacy device payload must still authorize this installation", user.isDeviceAuthorized)
+        assertTrue("Lifetime Free/Admin entitlement must remain active", user.isLifetimeFree)
+        assertEquals(MembershipStatus.ACTIVE, user.membershipStatus)
+        assertTrue("Premium access must not flash to Membership Required", AccessManager.isPremiumAccessAllowed(user))
+    }
+
+    @Test
+    fun `transient profile omissions preserve last verified active paid entitlement`() = runBlocking {
+        val futureExpiry = System.currentTimeMillis() + 7L * 24 * 60 * 60 * 1000
+        val verifiedPaidUser = UserProfile(
+            userId = "usr_paid_verified",
+            displayName = "Paid Driver",
+            email = "paid@example.com",
+            accountStatus = AccountStatus.ACTIVE,
+            membershipStatus = MembershipStatus.ACTIVE,
+            isLifetimeFree = false,
+            currentPlanId = "plan_active",
+            currentPlanName = "7 Days Membership",
+            expiryDate = futureExpiry,
+            deviceId = sessionManager.getInstallationUuid(),
+            isDeviceAuthorized = true,
+            isAuthenticated = true
+        )
+        sessionManager.saveTokens(
+            accessToken = "paid_access",
+            refreshToken = "paid_refresh",
+            userId = verifiedPaidUser.userId,
+            email = verifiedPaidUser.email
+        )
+        sessionManager.saveCachedUserProfile(verifiedPaidUser)
+
+        val mockApi = object : MockDeviceBindingApi() {
+            override suspend fun getUserProfile(bearerToken: String): Response<ApiResponse<UserProfileDto>> =
+                Response.success(
+                    ApiResponse(
+                        success = true,
+                        data = UserProfileDto(
+                            id = verifiedPaidUser.userId,
+                            name = verifiedPaidUser.displayName,
+                            email = verifiedPaidUser.email,
+                            accountStatus = "ACTIVE",
+                            membership = null,
+                            authorizedDevice = null,
+                            device = null
+                        )
+                    )
+                )
+
+            override suspend fun getLiveMembership(bearerToken: String): Response<ApiResponse<LiveMembershipDto>> {
+                throw java.io.IOException("temporary membership endpoint failure")
+            }
+        }
+
+        val authRepo = AuthRepository(sessionManager, mockApi)
+        val result = authRepo.refreshProfile()
+
+        assertTrue(result.isSuccess)
+        val user = result.getOrThrow()
+        assertEquals(MembershipStatus.ACTIVE, user.membershipStatus)
+        assertEquals(futureExpiry, user.expiryDate)
+        assertTrue(user.isDeviceAuthorized)
+        assertTrue("Active paid access must survive a transient sync omission", AccessManager.isPremiumAccessAllowed(user))
+    }
+
+    @Test
+    fun `authoritative active live membership clears stale locally cached lock`() {
+        val mockApi = MockDeviceBindingApi()
+        val authRepo = AuthRepository(sessionManager, mockApi)
+        val staleLocked = UserProfile(
+            userId = "usr_recovered",
+            displayName = "Recovered Driver",
+            email = "recovered@example.com",
+            accountStatus = AccountStatus.LOCKED,
+            membershipStatus = MembershipStatus.ACTIVE,
+            isLifetimeFree = true,
+            isDeviceAuthorized = true,
+            isAuthenticated = true
+        )
+
+        val recovered = authRepo.applyLiveMembership(
+            staleLocked,
+            LiveMembershipDto(
+                status = "ACTIVE",
+                isActive = true,
+                isLifetime = true,
+                accountStatus = "ACTIVE",
+                adminRole = "SUPER_ADMIN",
+                isDeviceAuthorized = true,
+                remainingDays = 99999,
+                remainingHours = 999999
+            )
+        )
+
+        assertEquals(AccountStatus.ACTIVE, recovered.accountStatus)
+        assertEquals(MembershipStatus.ACTIVE, recovered.membershipStatus)
+        assertTrue(recovered.isDeviceAuthorized)
+        assertTrue(AccessManager.isPremiumAccessAllowed(recovered))
     }
 
     open class MockDeviceBindingApi : RideBossApi {
