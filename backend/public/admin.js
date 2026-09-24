@@ -100,6 +100,17 @@ function App() {
     !!user?.email && !!admin?.email &&
     user.email.trim().toLowerCase() === admin.email.trim().toLowerCase();
 
+  const membershipDisplayStatus = (user) => {
+    if (isAdminDriver(user)) return 'ADMIN';
+    if (user?.isLifetimeFree || user?.membership?.isLifetime || user?.membership?.status === 'LIFETIME_FREE') {
+      return 'LIFETIME_FREE';
+    }
+    if (user?.accountStatus === 'PENDING_PAYMENT' || user?.accountStatus === 'PAYMENT_PENDING') {
+      return 'PENDING_PAYMENT';
+    }
+    return user?.membership?.isActive ? 'ACTIVE' : 'EXPIRED';
+  };
+
   const [plans, setPlans] = useState([]);
   const [paymentsData, setPaymentsData] = useState({ payments: [], total: 0 });
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('');
@@ -932,9 +943,9 @@ function App() {
         )}
 
         {/* Content Pane */}
-        <main className="flex-1 p-3 sm:p-5 md:p-6 overflow-y-auto custom-scroll">
-          {/* Mobile Horizontal Quick-Access Tab Scroll */}
-          <div className="md:hidden flex space-x-2 overflow-x-auto custom-scroll pb-2 mb-3 -mx-1 px-1">
+        <main className="flex-1 min-w-0 p-3 sm:p-5 md:p-6 overflow-y-auto overflow-x-hidden custom-scroll">
+          {/* Mobile Quick-Access Tabs: show every admin section without horizontal clipping */}
+          <div className="md:hidden grid grid-cols-4 gap-2 pb-2 mb-3 w-full">
             {[
               { id: 'dashboard', label: 'Dashboard', icon: '📊' },
               { id: 'users', label: 'Drivers', icon: '👥' },
@@ -948,14 +959,14 @@ function App() {
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id)}
-                className={`whitespace-nowrap px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shrink-0 ${
+                className={`min-w-0 px-1 py-2 rounded-xl font-bold transition flex flex-col items-center justify-center gap-0.5 ${
                   activeTab === t.id
                     ? 'bg-darkForest text-warmIvory shadow-sm'
                     : 'bg-white text-primaryText border border-sageBorder'
                 }`}
               >
-                <span>{t.icon}</span>
-                <span>{t.label}</span>
+                <span className="text-base leading-none">{t.icon}</span>
+                <span className="text-[10px] leading-tight text-center truncate w-full">{t.label}</span>
               </button>
             ))}
           </div>
@@ -1168,15 +1179,7 @@ function App() {
                       </div>
                       <div className="bg-lightSage rounded-xl p-2.5">
                         <div className="text-[10px] uppercase font-bold text-mutedText">Membership</div>
-                        {isAdminDriver(u) ? (
-                          <StatusBadge status="ADMIN" />
-                        ) : u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
-                          <StatusBadge status="LIFETIME_FREE" />
-                        ) : u.membership ? (
-                          <StatusBadge status={u.membership.isActive ? 'ACTIVE' : 'EXPIRED'} />
-                        ) : (
-                          <StatusBadge status="EXPIRED" />
-                        )}
+                        {<StatusBadge status={membershipDisplayStatus(u)} />}
                       </div>
                       <div className="bg-lightSage rounded-xl p-2.5">
                         <div className="text-[10px] uppercase font-bold text-mutedText">Expiry</div>
@@ -1292,15 +1295,7 @@ function App() {
                           )}
                         </td>
                         <td className="px-5 py-3.5 whitespace-nowrap">
-                          {isAdminDriver(u) ? (
-                            <StatusBadge status="ADMIN" />
-                          ) : u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
-                            <StatusBadge status="LIFETIME_FREE" />
-                          ) : u.membership ? (
-                            <StatusBadge status={u.membership.isActive ? 'ACTIVE' : 'EXPIRED'} />
-                          ) : (
-                            <StatusBadge status="EXPIRED" />
-                          )}
+                          {<StatusBadge status={membershipDisplayStatus(u)} />}
                         </td>
                         <td className="px-5 py-3.5 text-xs text-mutedText whitespace-nowrap">
                           {u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
