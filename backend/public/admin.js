@@ -1425,16 +1425,16 @@ function App() {
           {/* TAB: PAYMENT LEDGER */}
           {activeTab === 'payments' && (
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-2xl font-black text-darkForest">Payment Transactions Ledger</h2>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="text-2xl font-black text-darkForest leading-tight">Payment Transactions Ledger</h2>
                   <p className="text-sm text-mutedText">Server-authoritative financial records & PhonePe verification</p>
                 </div>
 
                 <select
                   value={paymentStatusFilter}
                   onChange={(e) => setPaymentStatusFilter(e.target.value)}
-                  className="px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold"
+                  className="w-full sm:w-auto px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold"
                 >
                   <option value="">All Statuses</option>
                   <option value="SUCCESS">SUCCESS</option>
@@ -1443,8 +1443,87 @@ function App() {
                 </select>
               </div>
 
-              <div className="bg-white rounded-2xl border border-sageBorder overflow-hidden shadow-sm">
-                <table className="w-full text-left text-sm">
+              {/* Mobile payment cards keep every ledger field and action visible without horizontal clipping. */}
+              <div className="md:hidden space-y-3">
+                {paymentsData.payments.map((pm) => (
+                  <div key={pm.id} className="bg-white rounded-2xl border border-sageBorder shadow-sm p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[10px] uppercase font-bold text-mutedText">Order ID</div>
+                        <div className="font-mono text-xs font-bold text-darkForest break-all">{pm.orderId}</div>
+                        <div className="text-[10px] text-mutedText mt-0.5">{new Date(pm.createdAt).toLocaleString()}</div>
+                      </div>
+                      <StatusBadge status={pm.status} />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="bg-lightSage rounded-xl p-2.5 col-span-2">
+                        <div className="text-[10px] uppercase font-bold text-mutedText">User</div>
+                        <div className="font-bold text-darkForest">{pm.user?.name || '—'}</div>
+                        <div className="text-[11px] text-mutedText break-all">{pm.user?.email || '—'}</div>
+                      </div>
+
+                      <div className="bg-lightSage rounded-xl p-2.5">
+                        <div className="text-[10px] uppercase font-bold text-mutedText">Plan / Duration</div>
+                        <div className="font-semibold text-darkForest break-words">{pm.planName || '—'}</div>
+                      </div>
+
+                      <div className="bg-lightSage rounded-xl p-2.5">
+                        <div className="text-[10px] uppercase font-bold text-mutedText">Amount</div>
+                        <div className="font-black text-emerald-800">₹{pm.amountRupees}</div>
+                      </div>
+
+                      <div className="bg-lightSage rounded-xl p-2.5 col-span-2">
+                        <div className="text-[10px] uppercase font-bold text-mutedText">UTR / Ref</div>
+                        <div className="font-mono text-xs font-semibold text-indigo-900 break-all">
+                          {pm.utr || 'None'}
+                        </div>
+                      </div>
+
+                      <div className="bg-lightSage rounded-xl p-2.5 col-span-2">
+                        <div className="text-[10px] uppercase font-bold text-mutedText">Membership</div>
+                        {pm.isMembershipApplied ? (
+                          <span className="text-emerald-700 font-bold">✓ Applied</span>
+                        ) : (
+                          <span className="text-stone-500 font-medium">Not Applied</span>
+                        )}
+                        {pm.rejectionReason && (
+                          <div className="text-[11px] text-red-600 mt-1 break-words">{pm.rejectionReason}</div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {!pm.isMembershipApplied && pm.status !== 'SUCCESS' && (
+                        <>
+                          <button
+                            onClick={() => handleApprovePayment(pm.orderId, pm.utr)}
+                            className="flex-1 min-w-[120px] px-3 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl"
+                          >
+                            Approve UPI
+                          </button>
+                          <button
+                            onClick={() => handleRejectPayment(pm.orderId)}
+                            className="flex-1 min-w-[100px] px-3 py-2 bg-red-100 text-red-700 text-xs font-bold rounded-xl"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
+                      <button
+                        onClick={() => handleRecheckPayment(pm.orderId)}
+                        className="flex-1 min-w-[100px] px-3 py-2 bg-lightSage text-darkForest text-xs font-bold rounded-xl border border-sageBorder"
+                      >
+                        Re-check
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop ledger keeps the full table layout. */}
+              <div className="hidden md:block bg-white rounded-2xl border border-sageBorder overflow-x-auto shadow-sm">
+                <table className="min-w-[1180px] w-full text-left text-sm">
                   <thead className="bg-lightSage text-darkForest text-xs font-bold uppercase tracking-wider border-b border-sageBorder">
                     <tr>
                       <th className="px-5 py-3.5">Order ID</th>
