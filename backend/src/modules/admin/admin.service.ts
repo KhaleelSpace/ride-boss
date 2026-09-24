@@ -226,12 +226,52 @@ export class AdminService {
       appConfig,
     ] = await Promise.all([
       prisma.user.count(),
-      prisma.user.count({ where: { accountStatus: AccountStatus.ACTIVE } }),
-      prisma.user.count({ where: { accountStatus: AccountStatus.PENDING_PAYMENT } }),
-      prisma.user.count({ where: { accountStatus: AccountStatus.EXPIRED } }),
+      prisma.user.count({
+        where: {
+          accountStatus: {
+            notIn: [
+              AccountStatus.LOCKED,
+              AccountStatus.DISABLED,
+              AccountStatus.PENDING_PAYMENT,
+              AccountStatus.PAYMENT_PENDING,
+            ],
+          },
+          membership: {
+            is: {
+              status: { in: [MembershipStatus.ACTIVE, MembershipStatus.LIFETIME_FREE] },
+              expiryDate: { gt: now },
+            },
+          },
+        },
+      }),
+      prisma.user.count({
+        where: {
+          accountStatus: { in: [AccountStatus.PENDING_PAYMENT, AccountStatus.PAYMENT_PENDING] },
+        },
+      }),
+      prisma.user.count({
+        where: {
+          accountStatus: {
+            notIn: [
+              AccountStatus.LOCKED,
+              AccountStatus.DISABLED,
+              AccountStatus.PENDING_PAYMENT,
+              AccountStatus.PAYMENT_PENDING,
+            ],
+          },
+          OR: [
+            { membership: { is: null } },
+            { membership: { is: { status: { notIn: [MembershipStatus.ACTIVE, MembershipStatus.LIFETIME_FREE] } } } },
+            { membership: { is: { expiryDate: { lte: now } } } },
+          ],
+        },
+      }),
       prisma.user.count({ where: { accountStatus: AccountStatus.LOCKED } }),
       prisma.membership.count({
-        where: { status: MembershipStatus.ACTIVE, expiryDate: { gt: now } },
+        where: {
+          status: { in: [MembershipStatus.ACTIVE, MembershipStatus.LIFETIME_FREE] },
+          expiryDate: { gt: now },
+        },
       }),
       prisma.device.count({ where: { status: DeviceStatus.AUTHORIZED } }),
       prisma.payment.count(),
