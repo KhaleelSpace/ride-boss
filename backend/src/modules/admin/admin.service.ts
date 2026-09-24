@@ -21,7 +21,8 @@ export class AdminService {
    */
   static async syncSuperAdminFromEnv() {
     try {
-      const adminEmail = (config.ADMIN_INITIAL_EMAIL || 'admin@rideboss.app').toLowerCase().trim();
+      const adminEmail = (config.ADMIN_INITIAL_EMAIL || 'ridebossofficial@gmail.com').toLowerCase().trim();
+      const adminName = (config.ADMIN_INITIAL_NAME || 'Ride Boss Admin').trim();
       const adminPass = config.ADMIN_INITIAL_PASSWORD || 'ChangeMeImmediately123!';
       const passwordHash = await CryptoUtils.hashPassword(adminPass);
 
@@ -31,15 +32,16 @@ export class AdminService {
       });
 
       if (existingByEmail) {
-        await prisma.admin.update({
+        const updated = await prisma.admin.update({
           where: { id: existingByEmail.id },
           data: {
+            name: adminName,
             passwordHash,
             role: AdminRole.SUPER_ADMIN,
           },
         });
-        console.log(`✓ Synchronized Super Admin in DB: ${adminEmail}`);
-        return existingByEmail;
+        console.log(`✓ Synchronized Super Admin in DB: ${adminName} <${adminEmail}>`);
+        return updated;
       }
 
       // 2. Check if another SUPER_ADMIN exists in DB (e.g. from previous default seed)
@@ -52,7 +54,7 @@ export class AdminService {
           where: { id: existingSuperAdmin.id },
           data: {
             email: adminEmail,
-            name: 'Super Admin',
+            name: adminName,
             passwordHash,
             role: AdminRole.SUPER_ADMIN,
           },
@@ -65,7 +67,7 @@ export class AdminService {
       const created = await prisma.admin.create({
         data: {
           email: adminEmail,
-          name: 'Super Admin',
+          name: adminName,
           passwordHash,
           role: AdminRole.SUPER_ADMIN,
           mustChangePassword: false,
@@ -126,7 +128,7 @@ export class AdminService {
       where: { email: cleanEmail },
     });
 
-    const envAdminEmail = (config.ADMIN_INITIAL_EMAIL || 'admin@rideboss.app').toLowerCase().trim();
+    const envAdminEmail = (config.ADMIN_INITIAL_EMAIL || 'ridebossofficial@gmail.com').toLowerCase().trim();
     if (!admin && cleanEmail === envAdminEmail && passwordPlain === config.ADMIN_INITIAL_PASSWORD) {
       const synced = await this.syncSuperAdminFromEnv();
       if (synced) {
