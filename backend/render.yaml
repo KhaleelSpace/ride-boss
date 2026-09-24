@@ -25,6 +25,8 @@ services:
         generateValue: true
       - key: ADMIN_INITIAL_EMAIL
         sync: false
+      - key: ADMIN_INITIAL_NAME
+        value: Ride Boss Admin
       - key: ADMIN_INITIAL_PASSWORD
         sync: false
       - key: GOOGLE_WEB_CLIENT_ID
