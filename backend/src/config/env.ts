@@ -36,6 +36,7 @@ const envSchema = z.object({
   // Initial Admin
   ADMIN_INITIAL_EMAIL: z.string().email().default('ridebossofficial@gmail.com'),
   ADMIN_INITIAL_NAME: z.string().min(2).default('Ride Boss Admin'),
+  ADMIN_DRIVER_EMAIL: z.string().email().or(z.literal('')).default(''),
   ADMIN_INITIAL_PASSWORD: z.string().min(8).default('ChangeMeImmediately123!'),
 
   // Google OAuth Credentials
