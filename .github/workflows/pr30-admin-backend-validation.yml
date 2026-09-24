@@ -1,4 +1,4 @@
-name: PR30 admin backend validation
+name: Admin backend validation
 
 on:
   pull_request:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'remove-profile-testing-signout-controls'
+    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -44,3 +44,6 @@ jobs:
           grep -q "grid grid-cols-4" backend/public/admin.js
           grep -q "effectiveAccountStatus" backend/src/modules/admin/admin.service.ts
           grep -q "expiryDate: { lte: now }" backend/src/modules/admin/admin.service.ts
+          grep -q "ridebossofficial@gmail.com" backend/src/modules/admin/admin.service.ts
+          grep -q "ADMIN_INITIAL_NAME" backend/src/config/env.ts
+          grep -q "Ride Boss Admin" backend/render.yaml
