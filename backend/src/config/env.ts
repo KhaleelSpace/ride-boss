@@ -34,7 +34,8 @@ const envSchema = z.object({
   ADMIN_SESSION_SECRET: z.string().min(16).default('rideboss-admin-session-cookie-secret-min'),
 
   // Initial Admin
-  ADMIN_INITIAL_EMAIL: z.string().email().default('admin@rideboss.app'),
+  ADMIN_INITIAL_EMAIL: z.string().email().default('ridebossofficial@gmail.com'),
+  ADMIN_INITIAL_NAME: z.string().min(2).default('Ride Boss Admin'),
   ADMIN_INITIAL_PASSWORD: z.string().min(8).default('ChangeMeImmediately123!'),
 
   // Google OAuth Credentials
