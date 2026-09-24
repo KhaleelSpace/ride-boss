@@ -126,7 +126,12 @@ object NetworkClient {
                                     .header("Authorization", "Bearer ${newTokens.accessToken}")
                                     .build()
                             } else {
-                                sessionManager.clearSession()
+                                // Never destroy a valid customer session because Render/backend is
+                                // temporarily unavailable. Only an authoritative authentication
+                                // rejection means the refresh token/session is no longer valid.
+                                if (refreshResponse.code() == 401 || refreshResponse.code() == 403) {
+                                    sessionManager.clearSession()
+                                }
                                 null
                             }
                         } catch (e: Exception) {

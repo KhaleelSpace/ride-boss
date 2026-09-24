@@ -31,12 +31,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.ElectricRickshaw
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.PhonelinkLock
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.Button
@@ -53,7 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -80,11 +77,7 @@ import com.example.model.UserProfile
 import com.example.model.VehicleType
 import com.example.model.isValidIndianMobile
 import com.example.model.normalizeIndianMobile
-import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -104,8 +97,6 @@ fun AccountScreen(
     BackHandler(enabled = isProfileIncomplete) {
         Toast.makeText(context, "Please complete your driver profile to continue", Toast.LENGTH_SHORT).show()
     }
-
-    var expandedDropdown by remember { mutableStateOf(false) }
 
     // Driver Profile Editable State
     var driverName by remember(user?.displayName) { mutableStateOf(user?.displayName ?: "") }
@@ -236,12 +227,6 @@ fun AccountScreen(
                         color = ForestSubtle
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    StatusBadge(
-                        accountStatus = user.accountStatus,
-                        membershipStatus = user.membershipStatus
-                    )
                 }
             }
 
@@ -621,128 +606,7 @@ fun AccountScreen(
                 }
             }
 
-            // Membership & Device Details Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                    width = 1.dp
-                )
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.PhonelinkLock,
-                            contentDescription = "Device Binding",
-                            tint = PrimaryForest,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Membership & Device Status",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    val planDisplay = user.currentPlanName ?: "No Active Plan"
-                    val expiryDisplay = if (user.expiryDate != null) {
-                        SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(user.expiryDate))
-                    } else "N/A"
-
-                    InfoRow(label = "Current Plan", value = planDisplay)
-                    InfoRow(label = "Plan Expiry", value = expiryDisplay)
-                    InfoRow(label = "Installation ID", value = user.deviceId.take(16) + "...")
-                    InfoRow(label = "Device Binding", value = if (user.isDeviceAuthorized) "Server-side Bound & Authorized" else "Unauthorized")
-                    InfoRow(label = "Auth Provider", value = "Google Sign-In")
-                }
-            }
-
-            // Administrative Account Status Switcher (Testing & Review Feature)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = NaturalSageMuted),
-                border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                    width = 1.dp
-                )
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Account Status Switcher (Review / Testing)",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = NaturalTextPrimary
-                    )
-                    Text(
-                        text = "Simulate lifecycle states for validation and testing:",
-                        fontSize = 12.sp,
-                        color = Slate600
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    ExposedDropdownMenuBox(
-                        expanded = expandedDropdown,
-                        onExpandedChange = { expandedDropdown = !expandedDropdown }
-                    ) {
-                        OutlinedTextField(
-                            value = user.accountStatus.displayName,
-                            onValueChange = {},
-                            readOnly = true,
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedDropdown) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = expandedDropdown,
-                            onDismissRequest = { expandedDropdown = false }
-                        ) {
-                            AccountStatus.entries.forEach { status ->
-                                DropdownMenuItem(
-                                    text = { Text(status.displayName) },
-                                    onClick = {
-                                        onSetAccountStateForTesting(status)
-                                        expandedDropdown = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Sign Out Button
-            OutlinedButton(
-                onClick = onSignOut,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("account_signout_btn"),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonRed),
-                shape = RoundedCornerShape(12.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, CrimsonRed.copy(alpha = 0.5f))
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ExitToApp,
-                    contentDescription = "Sign Out",
-                    tint = CrimsonRed
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Sign Out from Ride Boss",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
-                )
-            }
         }
     }
 }

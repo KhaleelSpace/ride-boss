@@ -22,6 +22,14 @@ class RideHistoryRepository(
         id.startsWith("RH_MOCK-", ignoreCase = true) ||
             decisionReason.startsWith("[MOCK SIMULATION]", ignoreCase = true)
 
+    private fun RideHistoryEntity.isAreaFiltered(): Boolean {
+        val d = decision.trim()
+        val reason = decisionReason.trim()
+        return d.equals("AREA_FILTERED", ignoreCase = true) ||
+            reason.contains("NO GO", ignoreCase = true) ||
+            reason.contains("does not match any enabled GO TO area", ignoreCase = true)
+    }
+
     val historyList: Flow<List<RideHistoryEntity>> = rideHistoryDao.getAllHistory()
 
     val dashboardStats: Flow<RideDashboardStats> = historyList.map { records ->
@@ -86,6 +94,8 @@ class RideHistoryRepository(
                 rejected = stats.rejected,
                 skipped = stats.skipped,
                 ignored = stats.ignored,
+                areaFiltered = stats.areaFiltered,
+                missed = stats.missed,
                 acceptanceRatePercent = stats.acceptanceRatePercent,
                 totalAcceptedFareRupees = stats.totalAcceptedFareRupees
             )
@@ -111,15 +121,31 @@ class RideHistoryRepository(
             !d.contains("FILTER", ignoreCase = true)
         }
         val skipped = records.count { it.decision.startsWith("SKIP", ignoreCase = true) }
+
+        fun isMissedDecision(decision: String): Boolean {
+            val d = decision.trim()
+            return d.equals("ACCEPT DECISION", ignoreCase = true) ||
+                d.equals("ACCEPT_FAILED", ignoreCase = true) ||
+                d.equals("TAKEN_BY_ANOTHER", ignoreCase = true) ||
+                d.contains("TAKEN BY ANOTHER", ignoreCase = true)
+        }
+
+        // Missed stays internal for diagnostics: Ride Boss intended to accept, but confirmation failed.
+        val missed = records.count { isMissedDecision(it.decision) }
+
+        // Customer-facing Area Filtered = destination-area rules only:
+        // enabled NO GO destination matches + rides outside enabled GO TO destinations.
+        val areaFiltered = records.count { it.isAreaFiltered() }
+
+        // Ignored remains other deliberate non-accept outcomes and excludes Area Filtered + Missed.
         val ignored = records.count {
             val d = it.decision.trim()
-            d.startsWith("IGNORE", ignoreCase = true) ||
-            d.equals("FILTERED", ignoreCase = true) ||
-            d.contains("FILTER", ignoreCase = true) ||
-            d.contains("FAIL", ignoreCase = true) ||
-            d.contains("TAKEN", ignoreCase = true) ||
-            d.equals("ACCEPT DECISION", ignoreCase = true) ||
-            d.equals("ACCEPT_FAILED", ignoreCase = true)
+            !it.isAreaFiltered() && !isMissedDecision(d) && (
+                d.startsWith("IGNORE", ignoreCase = true) ||
+                d.equals("FILTERED", ignoreCase = true) ||
+                d.contains("FILTER", ignoreCase = true) ||
+                d.contains("FAIL", ignoreCase = true)
+            )
         }
         val rate = if (total > 0) (accepted.toFloat() / total) * 100f else 0f
         val totalFare = acceptedList.map { it.fare }.sum()
@@ -130,6 +156,8 @@ class RideHistoryRepository(
             rejected = rejected,
             skipped = skipped,
             ignored = ignored,
+            areaFiltered = areaFiltered,
+            missed = missed,
             allOrders = total,
             acceptanceRatePercent = rate,
             totalAcceptedFareRupees = totalFare
@@ -150,8 +178,11 @@ class RideHistoryRepository(
         val bookingId = input.bookingId?.takeIf { it.startsWith("MOCK-", ignoreCase = true) }
             ?: "MOCK-${System.currentTimeMillis()}"
 
-        val decisionLabel = when (result.decision) {
-            RuleDecision.ACCEPT -> "SUCCESS-ACCEPTED"
+        val isAreaFiltered = result.appliedRule == "NO_GO_AREA_RULE" ||
+            result.appliedRule == "GO_TO_AREA_MISMATCH_RULE"
+        val decisionLabel = when {
+            isAreaFiltered -> "AREA_FILTERED"
+            result.decision == RuleDecision.ACCEPT -> "SUCCESS-ACCEPTED"
             else -> "IGNORED"
         }
 

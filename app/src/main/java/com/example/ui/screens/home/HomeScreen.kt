@@ -58,7 +58,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import kotlin.math.roundToInt
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,7 +76,6 @@ import com.example.ui.components.DriverSafetyBanner
 import com.example.ui.components.PlanCard
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
-import kotlin.math.roundToInt
 
 @Composable
 fun HomeScreen(
@@ -598,7 +596,7 @@ private fun RideStatsDashboardCard(
             val detected = currentStats.ridesDetected
             val accepted = currentStats.accepted
             val ignored = currentStats.ignored
-            val acceptPercent = if (detected > 0) ((accepted.toFloat() / detected) * 100f).roundToInt() else 0
+            val areaFiltered = currentStats.areaFiltered
 
             // Balanced 2 x 2 grid layout
             Row(
@@ -632,8 +630,8 @@ private fun RideStatsDashboardCard(
                     modifier = Modifier.weight(1f)
                 )
                 StatMetricTile(
-                    label = "Accept %",
-                    value = "$acceptPercent%",
+                    label = "Area Filtered",
+                    value = "$areaFiltered",
                     color = PrimaryForestDark,
                     modifier = Modifier.weight(1f)
                 )

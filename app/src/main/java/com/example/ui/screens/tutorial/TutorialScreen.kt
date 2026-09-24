@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
@@ -52,9 +55,9 @@ fun TutorialScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(20.dp)
+            .padding(horizontal = 20.dp, vertical = 12.dp)
             .testTag("tutorial_screen"),
-        verticalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Top,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Top Nav with Skip
@@ -79,34 +82,48 @@ fun TutorialScreen(
             }
         }
 
-        // Center Step Content
-        when (currentStep) {
-            1 -> TutorialStepView(
-                stepNumber = "Step 1",
-                title = "Set Your Ride Filters",
-                description = "Choose your minimum and maximum pickup distance (e.g. 0.5 to 5 km) and drop distance. Select whether out-of-range rides should be rejected, skipped, or ignored.",
-                icon = Icons.Default.Tune,
-                iconColor = PrimaryForest
-            )
-            2 -> TutorialStepView(
-                stepNumber = "Step 2",
-                title = "Configure Preferred & Restricted Areas",
-                description = "Add destination groups in 'GO TO' (like Airport or Home) with custom distance limits. Add danger areas in 'NO GO' to ensure you never receive offers in unwanted locations.",
-                icon = Icons.Default.LocationOn,
-                iconColor = PrimaryForestDark
-            )
-            3 -> TutorialStepView(
-                stepNumber = "Step 3",
-                title = "Start Ride Boss",
-                description = "With an active membership, hit 'START RIDE BOSS' on your Home dashboard. Ride Boss evaluates each offer using your custom rules immediately.",
-                icon = Icons.Default.PlayArrow,
-                iconColor = ForestAccent
-            )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Scrollable step content keeps navigation controls visible on short/small devices.
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.Center
+        ) {
+            when (currentStep) {
+                1 -> TutorialStepView(
+                    stepNumber = "Step 1",
+                    title = "Set Ride Filters",
+                    description = "Choose your fare, pickup distance, and drop distance limits. Ride Boss checks each detected offer against these saved rules.",
+                    icon = Icons.Default.Tune,
+                    iconColor = PrimaryForest
+                )
+                2 -> TutorialStepView(
+                    stepNumber = "Step 2",
+                    title = "Set Your Areas",
+                    description = "Add preferred places to GO TO and places you want to avoid to NO GO. Use area groups to keep your ride choices simple.",
+                    icon = Icons.Default.LocationOn,
+                    iconColor = PrimaryForestDark
+                )
+                3 -> TutorialStepView(
+                    stepNumber = "Step 3",
+                    title = "Start Ride Boss",
+                    description = "Tap START RIDE BOSS before taking rides. Keep the required permissions enabled so Ride Boss can apply your filters and areas.",
+                    icon = Icons.Default.PlayArrow,
+                    iconColor = ForestAccent
+                )
+            }
         }
 
-        // Bottom Controls
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Fixed bottom controls stay above the system navigation bar.
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Step Dots Indicator
@@ -124,7 +141,7 @@ fun TutorialScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -183,7 +200,7 @@ private fun TutorialStepView(
     ) {
         Box(
             modifier = Modifier
-                .size(100.dp)
+                .size(78.dp)
                 .clip(CircleShape)
                 .background(iconColor.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
@@ -192,7 +209,7 @@ private fun TutorialStepView(
                 imageVector = icon,
                 contentDescription = title,
                 tint = iconColor,
-                modifier = Modifier.size(52.dp)
+                modifier = Modifier.size(40.dp)
             )
         }
 
@@ -215,7 +232,7 @@ private fun TutorialStepView(
 
         Text(
             text = title,
-            fontSize = 22.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
@@ -225,10 +242,10 @@ private fun TutorialStepView(
 
         Text(
             text = description,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             color = Slate600,
             textAlign = TextAlign.Center,
-            lineHeight = 21.sp
+            lineHeight = 19.sp
         )
     }
 }

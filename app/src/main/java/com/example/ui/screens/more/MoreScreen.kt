@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CardMembership
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContactSupport
@@ -80,14 +79,34 @@ fun MoreScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Account, plans, support & settings",
+                    text = "Plans, support & settings",
                     fontSize = 13.sp,
                     color = Slate600
                 )
             }
         }
 
-        // Section 1: Membership & Payments
+        // Priority support: always first for customers
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = ForestSubtle.copy(alpha = 0.55f)),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest.copy(alpha = 0.35f)),
+                width = 1.dp
+            )
+        ) {
+            MoreMenuItem(
+                title = "CONTACT RIDE BOSS",
+                subtitle = "Priority support • Telegram, Instagram & WhatsApp",
+                icon = Icons.Default.ContactSupport,
+                iconColor = PrimaryForest,
+                onClick = onNavigateToContact,
+                featured = true
+            )
+        }
+
+        // Membership & Payments
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -116,7 +135,7 @@ fun MoreScreen(
             }
         }
 
-        // Section 2: Account & Preferences
+        // App preferences & help
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -127,41 +146,12 @@ fun MoreScreen(
             )
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                MoreMenuItem(
-                    title = "My Account",
-                    subtitle = "Google profile, device binding & sign out",
-                    icon = Icons.Default.AccountCircle,
-                    iconColor = PrimaryForest,
-                    onClick = onNavigateToAccount
-                )
-                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
                 MoreMenuItem(
                     title = "Settings",
                     subtitle = "App preferences, platforms & permissions",
                     icon = Icons.Default.Settings,
                     iconColor = Slate700,
                     onClick = onNavigateToSettings
-                )
-            }
-        }
-
-        // Section 3: Support, Help & Specifications
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                width = 1.dp
-            )
-        ) {
-            Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                MoreMenuItem(
-                    title = "Contact Ride Boss",
-                    subtitle = "Instagram, Telegram & WhatsApp support",
-                    icon = Icons.Default.ContactSupport,
-                    iconColor = PrimaryForest,
-                    onClick = onNavigateToContact
                 )
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
                 MoreMenuItem(
@@ -202,7 +192,8 @@ private fun MoreMenuItem(
     subtitle: String,
     icon: ImageVector,
     iconColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    featured: Boolean = false
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -218,16 +209,16 @@ private fun MoreMenuItem(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(if (featured) 44.dp else 40.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(iconColor.copy(alpha = 0.12f)),
+                    .background(if (featured) iconColor else iconColor.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = iconColor,
-                    modifier = Modifier.size(22.dp)
+                    tint = if (featured) Color.White else iconColor,
+                    modifier = Modifier.size(if (featured) 24.dp else 22.dp)
                 )
             }
 
@@ -237,8 +228,8 @@ private fun MoreMenuItem(
                 Text(
                     text = title,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    fontWeight = if (featured) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (featured) PrimaryForestDark else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = subtitle,

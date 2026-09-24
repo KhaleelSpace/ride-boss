@@ -154,6 +154,9 @@ export class AuthController {
         accountStatus: user.accountStatus,
         adminRole,
         createdAt: user.createdAt,
+        // Keep "device" for backward compatibility and expose the canonical
+        // "authorizedDevice" field expected by current Android clients.
+        authorizedDevice: user.devices[0] || null,
         device: user.devices[0] || null,
         membership: AuthService.formatMembershipResponse(
           user.membership,
@@ -190,6 +193,7 @@ export class AuthController {
           accountStatus: updatedUser.accountStatus,
           adminRole,
           createdAt: updatedUser.createdAt,
+          authorizedDevice: updatedUser.devices[0] || null,
           device: updatedUser.devices[0] || null,
           membership: AuthService.formatMembershipResponse(
             updatedUser.membership,

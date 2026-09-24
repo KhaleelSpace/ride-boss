@@ -38,6 +38,15 @@ class LifetimeMembershipAccessGatingTest {
     private lateinit var context: Context
     private lateinit var viewModel: RideBossViewModel
 
+    private fun awaitForegroundServiceState(expected: Boolean, timeoutMs: Long = 2_000L) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        do {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (RideBossForegroundService.isRunning == expected) return
+            Thread.sleep(10L)
+        } while (System.currentTimeMillis() < deadline)
+    }
+
     @Before
     fun setup() {
         app = ApplicationProvider.getApplicationContext()
@@ -85,6 +94,7 @@ class LifetimeMembershipAccessGatingTest {
             missingPermissionReported = true
         }
         testScheduler.runCurrent()
+        awaitForegroundServiceState(true)
 
         assertTrue("START Ride Boss must succeed for Lifetime Free user", startResult)
         assertFalse(missingPermissionReported)
@@ -115,6 +125,7 @@ class LifetimeMembershipAccessGatingTest {
         viewModel.setUserForTesting(user)
         val startResult = viewModel.startRideBossService(context) {}
         testScheduler.runCurrent()
+        awaitForegroundServiceState(true)
         assertTrue("START Ride Boss must be enabled and runnable", startResult)
         assertTrue(RideBossForegroundService.isRunning)
     }
@@ -196,6 +207,7 @@ class LifetimeMembershipAccessGatingTest {
             missingPermissionReported = true
         }
         testScheduler.runCurrent()
+        awaitForegroundServiceState(true)
         assertTrue("START Ride Boss must be enabled and successfully start for Lifetime Free user", startResult)
         assertFalse(missingPermissionReported)
         assertTrue("Ride Boss service is running", RideBossForegroundService.isRunning)
@@ -260,6 +272,7 @@ class LifetimeMembershipAccessGatingTest {
         viewModel.setUserForTesting(activePaidUser)
         val startResult = viewModel.startRideBossService(context) {}
         testScheduler.runCurrent()
+        awaitForegroundServiceState(true)
         assertTrue("Active paid user should be able to start Ride Boss", startResult)
         assertTrue(RideBossForegroundService.isRunning)
     }

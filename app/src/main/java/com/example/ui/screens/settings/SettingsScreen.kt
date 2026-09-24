@@ -30,10 +30,8 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.repository.RidePreferencesRepository
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
@@ -60,15 +59,12 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val soundAlertsEnabled by preferencesRepository.soundAlertsEnabled.collectAsStateWithLifecycle(initialValue = true)
 
-    var notificationOverlayEnabled by remember { mutableStateOf(true) }
-    var autoRejectNoGoEnabled by remember { mutableStateOf(true) }
-
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)
             .testTag("settings_screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -105,7 +101,7 @@ fun SettingsScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Alerts & Notifications",
+                    text = "Sound Alerts",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -113,8 +109,8 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 SettingSwitchRow(
-                    title = "Sound Alerts on Offer Evaluation",
-                    subtitle = "Plays quick audio chime when ride decision is made",
+                    title = "Accepted Ride Sound",
+                    subtitle = "Play a chime or vibration for an accepted ride decision",
                     isChecked = soundAlertsEnabled,
                     onCheckedChange = { isChecked ->
                         scope.launch {
@@ -122,19 +118,52 @@ fun SettingsScreen(
                         }
                     }
                 )
-                HorizontalDivider(color = Slate200, thickness = 1.dp)
-                SettingSwitchRow(
-                    title = "Floating Action Overlay",
-                    subtitle = "Show compact decision indicator above ride apps",
-                    isChecked = notificationOverlayEnabled,
-                    onCheckedChange = { notificationOverlayEnabled = it }
+            }
+        }
+
+        // Customer-facing app information: compact, professional, and easy to find.
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("about_ride_boss_card"),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "About Ride Boss",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-                HorizontalDivider(color = Slate200, thickness = 1.dp)
-                SettingSwitchRow(
-                    title = "Auto-Filter Strict NO GO",
-                    subtitle = "Always reject matching NO GO danger zones immediately",
-                    isChecked = autoRejectNoGoEnabled,
-                    onCheckedChange = { autoRejectNoGoEnabled = it }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Ride Boss",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PrimaryForestDark
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Smart ride preference assistant for drivers.",
+                    fontSize = 13.sp,
+                    color = Slate600
+                )
+                Text(
+                    text = "Helps apply your saved fare, distance, and area settings while you work.",
+                    fontSize = 13.sp,
+                    color = Slate600
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Ride Boss v${BuildConfig.VERSION_NAME}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Slate600
                 )
             }
         }
@@ -214,30 +243,6 @@ fun SettingsScreen(
             }
         }
 
-        // App Information
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                width = 1.dp
-            )
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = "About Ride Boss",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(text = "App Name: Ride Boss", fontSize = 13.sp, color = Slate600)
-                Text(text = "Target Platforms: Rapido, Uber, Ola", fontSize = 13.sp, color = Slate600)
-                Text(text = "Version: 1.0 (Phase 1 Native Foundation)", fontSize = 13.sp, color = Slate600)
-                Text(text = "Rules Engine: Local High-Speed Kotlin Evaluation", fontSize = 13.sp, color = Slate600)
-            }
-        }
     }
 }
 

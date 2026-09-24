@@ -407,6 +407,11 @@ class RapidoLiveActionTest {
         assertFalse(noGoResult.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
 
+        val noGoHistory = historyRepository.historyList.first()
+        assertEquals("AREA_FILTERED", noGoHistory.first().decision)
+        assertEquals(1, historyRepository.computeStats(noGoHistory).areaFiltered)
+        assertEquals(0, historyRepository.computeStats(noGoHistory).ignored)
+
         // Add GO TO Area
         areaRepository.addGoToGroup(
             GoToGroup(
@@ -416,6 +421,29 @@ class RapidoLiveActionTest {
                 isEnabled = true
             )
         )
+
+        val goToMismatchOffer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 220f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "Malleshwaram",
+            dropDistanceKm = 3.5f,
+            dropArea = "Electronic City",
+            bookingId = "RP_GOTO_MISMATCH_LIVE"
+        )
+
+        val goToMismatchResult = coordinator.processOffer(
+            offer = goToMismatchOffer,
+            rootNode = fakeNode,
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.REJECT, goToMismatchResult.ruleResult.decision)
+        assertEquals("GO_TO_AREA_MISMATCH_RULE", goToMismatchResult.ruleResult.appliedRule)
+        val filteredHistory = historyRepository.historyList.first()
+        assertEquals(2, historyRepository.computeStats(filteredHistory).areaFiltered)
+        assertEquals(0, historyRepository.computeStats(filteredHistory).ignored)
 
         val goToOffer = RideRuleInput(
             platform = RidePlatform.RAPIDO,
@@ -1041,6 +1069,8 @@ class RapidoLiveActionTest {
         assertFalse("Never SUCCESS-ACCEPTED", history[0].decision == "SUCCESS-ACCEPTED")
         val stats = historyRepository.computeStats(history)
         assertEquals(0, stats.accepted)
+        assertEquals(1, stats.missed)
+        assertEquals(0, stats.ignored)
     }
 
     @Test
@@ -1195,9 +1225,11 @@ class RapidoLiveActionTest {
         assertEquals(1, history.size)
         assertFalse("Must NOT be SUCCESS-ACCEPTED", history[0].decision == "SUCCESS-ACCEPTED")
 
-        // Stats accepted == 0
+        // Stats: unconfirmed accept is Missed, not Ignored
         val stats = historyRepository.computeStats(history)
         assertEquals(0, stats.accepted)
+        assertEquals(1, stats.missed)
+        assertEquals(0, stats.ignored)
 
         // Popup NOT shown
         org.junit.Assert.assertNull("Popup must NOT be shown when taken by another", overlayManager.activePopup.value)

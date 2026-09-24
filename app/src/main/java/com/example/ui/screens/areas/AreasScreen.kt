@@ -6,13 +6,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -84,6 +84,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AreaAction
@@ -1030,224 +1031,169 @@ private fun GoToGroupDialog(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Use Global filters or set custom limits for this area",
+                        text = "Use main settings or set different settings for this area",
                         fontSize = 12.sp,
                         color = Slate500
                     )
                 }
 
-                // 4. ONE Use Global / Override toggle
+                // 4. Simple main/area setting choice for drivers
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Use Global",
-                        fontSize = 13.sp,
-                        fontWeight = if (!isOverride) FontWeight.Bold else FontWeight.Medium,
-                        color = if (!isOverride) PrimaryForest else Slate500
-                    )
-                    Switch(
-                        checked = isOverride,
-                        onCheckedChange = { isOverride = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = PrimaryForest,
-                            uncheckedThumbColor = Slate400,
-                            uncheckedTrackColor = Slate200
-                        ),
-                        modifier = Modifier.testTag("switch_goto_filter_override")
-                    )
-                    Text(
-                        text = "Override",
-                        fontSize = 13.sp,
-                        fontWeight = if (isOverride) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isOverride) PrimaryForest else Slate500
-                    )
+                    Button(
+                        onClick = { isOverride = false },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .testTag("btn_use_main_settings"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (!isOverride) PrimaryForest else Slate200,
+                            contentColor = if (!isOverride) Color.White else PrimaryForestDark
+                        )
+                    ) {
+                        Text(
+                            text = "USE MAIN SETTINGS",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2
+                        )
+                    }
+
+                    Button(
+                        onClick = { isOverride = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .testTag("btn_set_area_settings"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isOverride) PrimaryForest else Slate200,
+                            contentColor = if (isOverride) Color.White else PrimaryForestDark
+                        )
+                    ) {
+                        Text(
+                            text = "SET AREA SETTINGS",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2
+                        )
+                    }
                 }
 
-                // 5. Four GO TO filter inputs
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 360.dp) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = minFareText,
-                                    onValueChange = { input ->
-                                        val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                                        if (sanitized.count { it == '.' } <= 1) {
-                                            minFareText = sanitized
-                                        }
-                                    },
-                                    enabled = isOverride,
-                                    label = { Text("Min Fare") },
-                                    placeholder = { Text("e.g. 70 (Blank = disabled)") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = PrimaryForest,
-                                        focusedLabelColor = PrimaryForest,
-                                        cursorColor = PrimaryForest
-                                    ),
-                                    modifier = Modifier.weight(1f).testTag("input_area_min_fare")
-                                )
-                                OutlinedTextField(
-                                    value = maxPickupText,
-                                    onValueChange = { input ->
-                                        val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                                        if (sanitized.count { it == '.' } <= 1) {
-                                            maxPickupText = sanitized
-                                        }
-                                    },
-                                    enabled = isOverride,
-                                    label = { Text("Max Pickup (km)") },
-                                    placeholder = { Text("e.g. 0.8, 1.5 (Blank = disabled)") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = PrimaryForest,
-                                        focusedLabelColor = PrimaryForest,
-                                        cursorColor = PrimaryForest
-                                    ),
-                                    modifier = Modifier.weight(1f).testTag("input_area_max_pickup")
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = maxDropText,
-                                    onValueChange = { input ->
-                                        val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                                        if (sanitized.count { it == '.' } <= 1) {
-                                            maxDropText = sanitized
-                                        }
-                                    },
-                                    enabled = isOverride,
-                                    label = { Text("Max Drop (km)") },
-                                    placeholder = { Text("e.g. 15.0 (Blank = disabled)") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = PrimaryForest,
-                                        focusedLabelColor = PrimaryForest,
-                                        cursorColor = PrimaryForest
-                                    ),
-                                    modifier = Modifier.weight(1f).testTag("input_area_max_drop")
-                                )
-                                OutlinedTextField(
-                                    value = maxFareText,
-                                    onValueChange = { input ->
-                                        val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                                        if (sanitized.count { it == '.' } <= 1) {
-                                            maxFareText = sanitized
-                                        }
-                                    },
-                                    enabled = isOverride,
-                                    label = { Text("Max Fare") },
-                                    placeholder = { Text("e.g. 500 (Blank = no max limit)") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = PrimaryForest,
-                                        focusedLabelColor = PrimaryForest,
-                                        cursorColor = PrimaryForest
-                                    ),
-                                    modifier = Modifier.weight(1f).testTag("input_area_max_fare")
-                                )
-                            }
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = minFareText,
-                                onValueChange = { input ->
-                                    val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                                    if (sanitized.count { it == '.' } <= 1) {
-                                        minFareText = sanitized
-                                    }
-                                },
-                                enabled = isOverride,
-                                label = { Text("Min Fare") },
-                                placeholder = { Text("e.g. 70 (Blank = disabled)") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = PrimaryForest,
-                                    focusedLabelColor = PrimaryForest,
-                                    cursorColor = PrimaryForest
-                                ),
-                                modifier = Modifier.fillMaxWidth().testTag("input_area_min_fare")
-                            )
-                            OutlinedTextField(
-                                value = maxPickupText,
-                                onValueChange = { input ->
-                                    val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                                    if (sanitized.count { it == '.' } <= 1) {
-                                        maxPickupText = sanitized
-                                    }
-                                },
-                                enabled = isOverride,
-                                label = { Text("Max Pickup (km)") },
-                                placeholder = { Text("e.g. 0.8, 1.5 (Blank = disabled)") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = PrimaryForest,
-                                    focusedLabelColor = PrimaryForest,
-                                    cursorColor = PrimaryForest
-                                ),
-                                modifier = Modifier.fillMaxWidth().testTag("input_area_max_pickup")
-                            )
-                            OutlinedTextField(
-                                value = maxDropText,
-                                onValueChange = { input ->
-                                    val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                                    if (sanitized.count { it == '.' } <= 1) {
-                                        maxDropText = sanitized
-                                    }
-                                },
-                                enabled = isOverride,
-                                label = { Text("Max Drop (km)") },
-                                placeholder = { Text("e.g. 15.0 (Blank = disabled)") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = PrimaryForest,
-                                    focusedLabelColor = PrimaryForest,
-                                    cursorColor = PrimaryForest
-                                ),
-                                modifier = Modifier.fillMaxWidth().testTag("input_area_max_drop")
-                            )
-                            OutlinedTextField(
-                                value = maxFareText,
-                                onValueChange = { input ->
-                                    val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                                    if (sanitized.count { it == '.' } <= 1) {
-                                        maxFareText = sanitized
-                                    }
-                                },
-                                enabled = isOverride,
-                                label = { Text("Max Fare") },
-                                placeholder = { Text("e.g. 500 (Blank = no max limit)") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = PrimaryForest,
-                                    focusedLabelColor = PrimaryForest,
-                                    cursorColor = PrimaryForest
-                                ),
-                                modifier = Modifier.fillMaxWidth().testTag("input_area_max_fare")
-                            )
-                        }
+                // 5. Compact 2 x 2 GO TO filter grid
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = minFareText,
+                            onValueChange = { input ->
+                                val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                if (sanitized.count { it == '.' } <= 1) minFareText = sanitized
+                            },
+                            enabled = isOverride,
+                            label = { Text("Min Fare", fontSize = 11.sp) },
+                            placeholder = { Text("70", fontSize = 12.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryForest,
+                                focusedLabelColor = PrimaryForest,
+                                cursorColor = PrimaryForest,
+                                disabledTextColor = Color(0xFFB5B5B5),
+                                disabledLabelColor = Color(0xFFA8A8A8),
+                                disabledPlaceholderColor = Color(0xFFB8B8B8),
+                                disabledBorderColor = Color(0xFFD0D0D0),
+                                disabledContainerColor = Color(0xFFF2F2F2)
+                            ),
+                            modifier = Modifier.weight(1f).testTag("input_area_min_fare")
+                        )
+
+                        OutlinedTextField(
+                            value = maxFareText,
+                            onValueChange = { input ->
+                                val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                if (sanitized.count { it == '.' } <= 1) maxFareText = sanitized
+                            },
+                            enabled = isOverride,
+                            label = { Text("Max Fare", fontSize = 11.sp) },
+                            placeholder = { Text("500", fontSize = 12.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryForest,
+                                focusedLabelColor = PrimaryForest,
+                                cursorColor = PrimaryForest,
+                                disabledTextColor = Color(0xFFB5B5B5),
+                                disabledLabelColor = Color(0xFFA8A8A8),
+                                disabledPlaceholderColor = Color(0xFFB8B8B8),
+                                disabledBorderColor = Color(0xFFD0D0D0),
+                                disabledContainerColor = Color(0xFFF2F2F2)
+                            ),
+                            modifier = Modifier.weight(1f).testTag("input_area_max_fare")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = maxPickupText,
+                            onValueChange = { input ->
+                                val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                if (sanitized.count { it == '.' } <= 1) maxPickupText = sanitized
+                            },
+                            enabled = isOverride,
+                            label = { Text("Max Pickup", fontSize = 11.sp) },
+                            placeholder = { Text("0.8 km", fontSize = 12.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryForest,
+                                focusedLabelColor = PrimaryForest,
+                                cursorColor = PrimaryForest,
+                                disabledTextColor = Color(0xFFB5B5B5),
+                                disabledLabelColor = Color(0xFFA8A8A8),
+                                disabledPlaceholderColor = Color(0xFFB8B8B8),
+                                disabledBorderColor = Color(0xFFD0D0D0),
+                                disabledContainerColor = Color(0xFFF2F2F2)
+                            ),
+                            modifier = Modifier.weight(1f).testTag("input_area_max_pickup")
+                        )
+
+                        OutlinedTextField(
+                            value = maxDropText,
+                            onValueChange = { input ->
+                                val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                if (sanitized.count { it == '.' } <= 1) maxDropText = sanitized
+                            },
+                            enabled = isOverride,
+                            label = { Text("Max Drop", fontSize = 11.sp) },
+                            placeholder = { Text("5 km", fontSize = 12.sp) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PrimaryForest,
+                                focusedLabelColor = PrimaryForest,
+                                cursorColor = PrimaryForest,
+                                disabledTextColor = Color(0xFFB5B5B5),
+                                disabledLabelColor = Color(0xFFA8A8A8),
+                                disabledPlaceholderColor = Color(0xFFB8B8B8),
+                                disabledBorderColor = Color(0xFFD0D0D0),
+                                disabledContainerColor = Color(0xFFF2F2F2)
+                            ),
+                            modifier = Modifier.weight(1f).testTag("input_area_max_drop")
+                        )
                     }
                 }
 

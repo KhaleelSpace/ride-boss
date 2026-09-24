@@ -122,6 +122,42 @@ fun RideFiltersScreen(
     var uberEnabled by remember(config) { mutableStateOf(config.uberEnabled) }
     var olaEnabled by remember(config) { mutableStateOf(config.olaEnabled) }
 
+    fun saveSettings() {
+        val parsedMinFare = minFareText.trim().toFloatOrNull()
+        val parsedMaxFare = maxFareText.trim().toFloatOrNull()
+        val parsedMaxPickup = maxPickupKmText.trim().toFloatOrNull()
+        val parsedMaxDrop = maxDropKmText.trim().toFloatOrNull()
+
+        val updatedConfig = RideFilterConfig(
+            filterMode = filterMode,
+            fareFilterConfig = FareFilterConfig(
+                minFareRupees = parsedMinFare,
+                maxFareRupees = parsedMaxFare
+            ),
+            distanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = parsedMaxPickup,
+                maxDropDistanceKm = parsedMaxDrop
+            ),
+            isFastestModeEnabled = isFastestMode,
+            isAutoRejectBadOrdersEnabled = isAutoRejectBadOrders,
+            rapidoEnabled = rapidoEnabled,
+            uberEnabled = false,
+            olaEnabled = false
+        )
+        onApplyChanges(updatedConfig)
+
+        val activeGoToNames = goToGroups.filter { it.isEnabled }.map { it.name.trim() }.filter { it.isNotEmpty() }
+        val activeNoGoNames = noGoAreas.filter { it.isEnabled }.map { it.name.trim() }.filter { it.isNotEmpty() }
+        val goToText = if (activeGoToNames.isNotEmpty()) activeGoToNames.joinToString(", ") else "None"
+        val noGoText = if (activeNoGoNames.isNotEmpty()) activeNoGoNames.joinToString(", ") else "None"
+
+        Toast.makeText(
+            context,
+            "Settings saved\nGO TO: $goToText\nNO GO: $noGoText",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -379,47 +415,49 @@ fun RideFiltersScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                        // Minimum Fare Field
-                        OutlinedTextField(
-                            value = minFareText,
-                            onValueChange = { minFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Minimum Fare (₹)") },
-                            placeholder = { Text("e.g. 70 (Blank = disabled)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryForest,
-                                focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest
-                            ),
-                            modifier = Modifier.fillMaxWidth().testTag("input_min_fare")
-                        )
+                        // Compact 2-column fare controls.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = minFareText,
+                                onValueChange = { minFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                label = { Text("Min Fare (₹)", fontSize = 11.sp) },
+                                placeholder = { Text("70", fontSize = 12.sp) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = PrimaryForest,
+                                    focusedLabelColor = PrimaryForest,
+                                    cursorColor = PrimaryForest
+                                ),
+                                modifier = Modifier.weight(1f).testTag("input_min_fare")
+                            )
 
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Maximum Fare Field
-                        OutlinedTextField(
-                            value = maxFareText,
-                            onValueChange = { maxFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Maximum Fare (₹)") },
-                            placeholder = { Text("e.g. 500 (Blank = no max limit)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryForest,
-                                focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest
-                            ),
-                            modifier = Modifier.fillMaxWidth().testTag("input_max_fare")
-                        )
+                            OutlinedTextField(
+                                value = maxFareText,
+                                onValueChange = { maxFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                label = { Text("Max Fare (₹)", fontSize = 11.sp) },
+                                placeholder = { Text("999", fontSize = 12.sp) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = PrimaryForest,
+                                    focusedLabelColor = PrimaryForest,
+                                    cursorColor = PrimaryForest
+                                ),
+                                modifier = Modifier.weight(1f).testTag("input_max_fare")
+                            )
+                        }
 
                         Text(
-                            text = if (maxFareText.isBlank()) "No maximum fare limit configured" else "Max limit set to ₹$maxFareText",
-                            fontSize = 11.sp,
+                            text = if (maxFareText.isBlank()) "Max Fare: no limit" else "Max Fare: ₹$maxFareText",
+                            fontSize = 10.sp,
                             color = Slate500,
-                            modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+                            modifier = Modifier.padding(top = 3.dp, start = 4.dp)
                         )
                     }
                 }
@@ -454,33 +492,14 @@ fun RideFiltersScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Maximum Pickup Distance Field (Manual decimal box)
-                    OutlinedTextField(
-                        value = maxPickupKmText,
-                        onValueChange = { maxPickupKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Maximum Pickup Distance (km)") },
-                        placeholder = { Text("e.g. 0.8, 1.5 (Blank = disabled)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PrimaryForest,
-                            focusedLabelColor = PrimaryForest,
-                            cursorColor = PrimaryForest
-                        ),
-                        modifier = Modifier.fillMaxWidth().testTag("input_max_pickup")
-                    )
-
-                    if (!isFastestMode) {
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Maximum Drop Distance Field (Hidden in Fastest Mode)
+                    if (isFastestMode) {
                         OutlinedTextField(
-                            value = maxDropKmText,
-                            onValueChange = { maxDropKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Maximum Drop Distance (km)") },
-                            placeholder = { Text("e.g. 15.0 (Blank = disabled)") },
+                            value = maxPickupKmText,
+                            onValueChange = { maxPickupKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Max Pickup (km)", fontSize = 11.sp) },
+                            placeholder = { Text("0.8", fontSize = 12.sp) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -488,71 +507,104 @@ fun RideFiltersScreen(
                                 focusedLabelColor = PrimaryForest,
                                 cursorColor = PrimaryForest
                             ),
-                            modifier = Modifier.fillMaxWidth().testTag("input_max_drop")
+                            modifier = Modifier.fillMaxWidth().testTag("input_max_pickup")
                         )
+                    } else {
+                        // Compact 2-column distance controls.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = maxPickupKmText,
+                                onValueChange = { maxPickupKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                label = { Text("Max Pickup (km)", fontSize = 11.sp) },
+                                placeholder = { Text("0.8", fontSize = 12.sp) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = PrimaryForest,
+                                    focusedLabelColor = PrimaryForest,
+                                    cursorColor = PrimaryForest
+                                ),
+                                modifier = Modifier.weight(1f).testTag("input_max_pickup")
+                            )
+
+                            OutlinedTextField(
+                                value = maxDropKmText,
+                                onValueChange = { maxDropKmText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                label = { Text("Max Drop (km)", fontSize = 11.sp) },
+                                placeholder = { Text("5", fontSize = 12.sp) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = PrimaryForest,
+                                    focusedLabelColor = PrimaryForest,
+                                    cursorColor = PrimaryForest
+                                ),
+                                modifier = Modifier.weight(1f).testTag("input_max_drop")
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // 6. APPLY CHANGES BUTTON (Moved above Supported Platforms)
-        Button(
-            onClick = {
-                val parsedMinFare = minFareText.trim().toFloatOrNull()
-                val parsedMaxFare = maxFareText.trim().toFloatOrNull()
-                val parsedMaxPickup = maxPickupKmText.trim().toFloatOrNull()
-                val parsedMaxDrop = maxDropKmText.trim().toFloatOrNull()
-
-                val updatedConfig = RideFilterConfig(
-                    filterMode = filterMode,
-                    fareFilterConfig = FareFilterConfig(
-                        minFareRupees = parsedMinFare,
-                        maxFareRupees = parsedMaxFare
-                    ),
-                    distanceFilterConfig = DistanceFilterConfig(
-                        maxPickupDistanceKm = parsedMaxPickup,
-                        maxDropDistanceKm = parsedMaxDrop
-                    ),
-                    isFastestModeEnabled = isFastestMode,
-                    isAutoRejectBadOrdersEnabled = isAutoRejectBadOrders,
-                    rapidoEnabled = rapidoEnabled,
-                    uberEnabled = false, // Always disabled for MVP production use
-                    olaEnabled = false // Always disabled for MVP production use
+        // Normal modes save after Fare/Distance criteria and before Supported Platforms.
+        if (!isFastestMode) {
+            Button(
+                onClick = { saveSettings() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("btn_apply_filters"),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Save",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
                 )
-                onApplyChanges(updatedConfig)
-
-                val activeGoToNames = goToGroups.filter { it.isEnabled }.map { it.name.trim() }.filter { it.isNotEmpty() }
-                val activeNoGoNames = noGoAreas.filter { it.isEnabled }.map { it.name.trim() }.filter { it.isNotEmpty() }
-
-                val goToText = if (activeGoToNames.isNotEmpty()) activeGoToNames.joinToString(", ") else "None"
-                val noGoText = if (activeNoGoNames.isNotEmpty()) activeNoGoNames.joinToString(", ") else "None"
-
-                val feedbackMessage = "Global Filter Mode applied\nGO TO: $goToText\nNO GO: $noGoText"
-                Toast.makeText(context, feedbackMessage, Toast.LENGTH_LONG).show()
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .testTag("btn_apply_filters"),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = "Apply",
-                tint = Color.White,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "Apply Global Filter Mode Changes",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "SAVE SETTINGS",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
+        // Fastest Mode does not show Global Filter Mode, so keep SAVE SETTINGS available here.
+        if (isFastestMode) {
+            Button(
+                onClick = { saveSettings() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("btn_apply_filters"),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Save",
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "SAVE SETTINGS",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+        }
 
         // 7. PLATFORM SETTINGS CARD (Compact 1-row, equal card sizes)
         Card(

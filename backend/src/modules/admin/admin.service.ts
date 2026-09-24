@@ -226,12 +226,52 @@ export class AdminService {
       appConfig,
     ] = await Promise.all([
       prisma.user.count(),
-      prisma.user.count({ where: { accountStatus: AccountStatus.ACTIVE } }),
-      prisma.user.count({ where: { accountStatus: AccountStatus.PENDING_PAYMENT } }),
-      prisma.user.count({ where: { accountStatus: AccountStatus.EXPIRED } }),
+      prisma.user.count({
+        where: {
+          accountStatus: {
+            notIn: [
+              AccountStatus.LOCKED,
+              AccountStatus.DISABLED,
+              AccountStatus.PENDING_PAYMENT,
+              AccountStatus.PAYMENT_PENDING,
+            ],
+          },
+          membership: {
+            is: {
+              status: { in: [MembershipStatus.ACTIVE, MembershipStatus.LIFETIME_FREE] },
+              expiryDate: { gt: now },
+            },
+          },
+        },
+      }),
+      prisma.user.count({
+        where: {
+          accountStatus: { in: [AccountStatus.PENDING_PAYMENT, AccountStatus.PAYMENT_PENDING] },
+        },
+      }),
+      prisma.user.count({
+        where: {
+          accountStatus: {
+            notIn: [
+              AccountStatus.LOCKED,
+              AccountStatus.DISABLED,
+              AccountStatus.PENDING_PAYMENT,
+              AccountStatus.PAYMENT_PENDING,
+            ],
+          },
+          OR: [
+            { membership: { is: null } },
+            { membership: { is: { status: { notIn: [MembershipStatus.ACTIVE, MembershipStatus.LIFETIME_FREE] } } } },
+            { membership: { is: { expiryDate: { lte: now } } } },
+          ],
+        },
+      }),
       prisma.user.count({ where: { accountStatus: AccountStatus.LOCKED } }),
       prisma.membership.count({
-        where: { status: MembershipStatus.ACTIVE, expiryDate: { gt: now } },
+        where: {
+          status: { in: [MembershipStatus.ACTIVE, MembershipStatus.LIFETIME_FREE] },
+          expiryDate: { gt: now },
+        },
       }),
       prisma.device.count({ where: { status: DeviceStatus.AUTHORIZED } }),
       prisma.payment.count(),
@@ -285,10 +325,48 @@ export class AdminService {
   static async getUsers(params: { search?: string; status?: string; page?: number; limit?: number }) {
     const { search, status, page = 1, limit = 20 } = params;
     const skip = (page - 1) * limit;
+    const now = new Date();
 
+    // Admin status filters use the driver's effective access state. A persisted
+    // accountStatus can remain ACTIVE after a paid membership expires, so ACTIVE
+    // and EXPIRED must also consider the authoritative membership expiry date.
     const where: any = {};
     if (status && Object.values(AccountStatus).includes(status as any)) {
-      where.accountStatus = status;
+      const protectedStatuses = [
+        AccountStatus.LOCKED,
+        AccountStatus.DISABLED,
+        AccountStatus.PENDING_PAYMENT,
+        AccountStatus.PAYMENT_PENDING,
+      ];
+
+      if (status === AccountStatus.LOCKED || status === AccountStatus.DISABLED) {
+        where.accountStatus = status;
+      } else if (status === AccountStatus.PENDING_PAYMENT || status === AccountStatus.PAYMENT_PENDING) {
+        where.accountStatus = { in: [AccountStatus.PENDING_PAYMENT, AccountStatus.PAYMENT_PENDING] };
+      } else if (status === AccountStatus.ACTIVE) {
+        where.AND = [
+          { accountStatus: { notIn: protectedStatuses } },
+          {
+            membership: {
+              is: {
+                status: { in: [MembershipStatus.ACTIVE, MembershipStatus.LIFETIME_FREE] },
+                expiryDate: { gt: now },
+              },
+            },
+          },
+        ];
+      } else if (status === AccountStatus.EXPIRED) {
+        where.AND = [
+          { accountStatus: { notIn: protectedStatuses } },
+          {
+            OR: [
+              { membership: { is: null } },
+              { membership: { is: { status: { notIn: [MembershipStatus.ACTIVE, MembershipStatus.LIFETIME_FREE] } } } },
+              { membership: { is: { expiryDate: { lte: now } } } },
+            ],
+          },
+        ];
+      }
     }
     if (search) {
       where.OR = [
@@ -336,8 +414,24 @@ export class AdminService {
       totalPages: Math.ceil(total / limit),
       users: users.map((u: any) => {
         const latestGrant = u.membershipGrants?.[0] || null;
+        const membershipExpiry = u.membership?.expiryDate ? new Date(u.membership.expiryDate) : null;
         const isLifetime = (u.membership?.status === MembershipStatus.ACTIVE || (u.membership?.status as any) === 'LIFETIME_FREE') &&
-          (latestGrant?.source === 'ADMIN_LIFETIME_FREE' || (u.membership?.expiryDate != null && new Date(u.membership.expiryDate).getFullYear() >= 2099));
+          (latestGrant?.source === 'ADMIN_LIFETIME_FREE' || (membershipExpiry !== null && membershipExpiry.getFullYear() >= 2099));
+        const isMembershipActive = !!u.membership &&
+          (u.membership.status === MembershipStatus.ACTIVE || (u.membership.status as any) === 'LIFETIME_FREE') &&
+          membershipExpiry !== null &&
+          membershipExpiry > now;
+        const isPendingPayment =
+          u.accountStatus === AccountStatus.PENDING_PAYMENT ||
+          u.accountStatus === AccountStatus.PAYMENT_PENDING;
+        const effectiveAccountStatus =
+          u.accountStatus === AccountStatus.LOCKED || u.accountStatus === AccountStatus.DISABLED
+            ? u.accountStatus
+            : isPendingPayment
+              ? AccountStatus.PENDING_PAYMENT
+              : isMembershipActive
+                ? AccountStatus.ACTIVE
+                : AccountStatus.EXPIRED;
 
         const pendingPayment = u.payments?.find((p: any) =>
           !p.isMembershipApplied &&
@@ -355,7 +449,8 @@ export class AdminService {
           vehicleType: u.vehicleType || 'AUTO',
           state: u.state || null,
           googleSub: u.googleSub,
-          accountStatus: u.accountStatus,
+          accountStatus: effectiveAccountStatus,
+          persistedAccountStatus: u.accountStatus,
           avatarUrl: u.avatarUrl,
           createdAt: u.createdAt,
           lastLoginAt: u.lastLoginAt,
@@ -378,11 +473,11 @@ export class AdminService {
             : null,
           membership: u.membership
             ? {
-                status: isLifetime ? 'LIFETIME_FREE' : u.membership.status,
+                status: isLifetime ? 'LIFETIME_FREE' : (isMembershipActive ? MembershipStatus.ACTIVE : MembershipStatus.EXPIRED),
                 startDate: u.membership.startDate,
                 expiryDate: isLifetime ? null : u.membership.expiryDate,
                 isLifetime: isLifetime,
-                isActive: u.membership.status === MembershipStatus.ACTIVE && (isLifetime || (u.membership.expiryDate != null && new Date(u.membership.expiryDate) > new Date())),
+                isActive: isMembershipActive,
               }
             : null,
           paymentsCount: u._count.payments,
@@ -408,9 +503,26 @@ export class AdminService {
 
     if (!user) throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
 
+    const now = new Date();
     const latestGrant = user.membershipGrants?.[0] || null;
+    const membershipExpiry = user.membership?.expiryDate ? new Date(user.membership.expiryDate) : null;
     const isLifetime = (user.membership?.status === MembershipStatus.ACTIVE || (user.membership?.status as any) === 'LIFETIME_FREE') &&
-      (latestGrant?.source === 'ADMIN_LIFETIME_FREE' || (user.membership?.expiryDate != null && new Date(user.membership.expiryDate).getFullYear() >= 2099));
+      (latestGrant?.source === 'ADMIN_LIFETIME_FREE' || (membershipExpiry !== null && membershipExpiry.getFullYear() >= 2099));
+    const isMembershipActive = !!user.membership &&
+      (user.membership.status === MembershipStatus.ACTIVE || (user.membership.status as any) === 'LIFETIME_FREE') &&
+      membershipExpiry !== null &&
+      membershipExpiry > now;
+    const isPendingPayment =
+      user.accountStatus === AccountStatus.PENDING_PAYMENT ||
+      user.accountStatus === AccountStatus.PAYMENT_PENDING;
+    const effectiveAccountStatus =
+      user.accountStatus === AccountStatus.LOCKED || user.accountStatus === AccountStatus.DISABLED
+        ? user.accountStatus
+        : isPendingPayment
+          ? AccountStatus.PENDING_PAYMENT
+          : isMembershipActive
+            ? AccountStatus.ACTIVE
+            : AccountStatus.EXPIRED;
 
     const pendingPayment = user.payments?.find((p: any) =>
       !p.isMembershipApplied &&
@@ -422,6 +534,8 @@ export class AdminService {
 
     return {
       ...user,
+      accountStatus: effectiveAccountStatus,
+      persistedAccountStatus: user.accountStatus,
       isLifetimeFree: isLifetime,
       pendingPayment: pendingPayment
         ? {
@@ -440,10 +554,10 @@ export class AdminService {
       membership: user.membership
         ? {
             ...user.membership,
-            status: isLifetime ? 'LIFETIME_FREE' : user.membership.status,
+            status: isLifetime ? 'LIFETIME_FREE' : (isMembershipActive ? MembershipStatus.ACTIVE : MembershipStatus.EXPIRED),
             expiryDate: isLifetime ? null : user.membership.expiryDate,
             isLifetime: isLifetime,
-            isActive: user.membership.status === MembershipStatus.ACTIVE && (isLifetime || (user.membership.expiryDate != null && new Date(user.membership.expiryDate) > new Date())),
+            isActive: isMembershipActive,
           }
         : null,
     };
