@@ -1,0 +1,46 @@
+name: PR30 admin backend validation
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.head_ref == 'remove-profile-testing-signout-controls'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Build backend TypeScript
+        working-directory: backend
+        run: npm run build
+
+      - name: Parse admin UI JSX
+        run: npx --yes esbuild@0.25.0 backend/public/admin.js --loader:.js=jsx --format=esm --outfile=/tmp/rideboss-admin.js
+
+      - name: Verify requested admin fixes are present
+        shell: bash
+        run: |
+          grep -q "const membershipDisplayStatus" backend/public/admin.js
+          grep -q "grid grid-cols-4" backend/public/admin.js
+          grep -q "effectiveAccountStatus" backend/src/modules/admin/admin.service.ts
+          grep -q "expiryDate: { lte: now }" backend/src/modules/admin/admin.service.ts
