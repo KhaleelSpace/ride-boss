@@ -714,6 +714,100 @@ function App() {
     navigateAdminTab('payments');
   };
 
+  const renderPaymentActions = (pm, mobile = false) => {
+    const primaryClass = mobile
+      ? 'flex-1 min-w-[120px] px-3 py-2 text-xs font-bold rounded-xl'
+      : 'px-2.5 py-1 text-xs font-bold rounded-lg transition';
+    const secondaryClass = mobile
+      ? 'w-full px-3 py-2 text-xs font-bold rounded-lg'
+      : 'w-full px-2.5 py-1.5 text-xs font-bold rounded-lg text-left';
+
+    if (pm.isArchived) {
+      return (
+        <button
+          onClick={() => handleRestoreArchivedPayment(pm.orderId)}
+          className={`${primaryClass} bg-blue-100 text-blue-800 border border-blue-200`}
+        >
+          Restore
+        </button>
+      );
+    }
+
+    if (pm.isMembershipApplied || pm.status === 'SUCCESS') {
+      return <span className="text-xs font-semibold text-emerald-700">Complete</span>;
+    }
+
+    if (pm.status === 'FAILED') {
+      return (
+        <button
+          onClick={() => handleArchivePayment(pm.orderId)}
+          className={`${primaryClass} bg-stone-100 text-stone-700 border border-stone-200`}
+        >
+          Archive
+        </button>
+      );
+    }
+
+    if (pm.status === 'PENDING') {
+      return (
+        <div className={mobile ? 'flex flex-1 items-start gap-2' : 'inline-flex items-start gap-1.5'}>
+          {pm.utr ? (
+            <button
+              onClick={() => handleApprovePayment(pm.orderId, pm.utr)}
+              className={`${primaryClass} bg-emerald-600 hover:bg-emerald-700 text-white`}
+            >
+              Approve
+            </button>
+          ) : (
+            <button
+              onClick={() => handleRecheckPayment(pm.orderId)}
+              className={`${primaryClass} bg-lightSage text-darkForest border border-sageBorder`}
+            >
+              Re-check
+            </button>
+          )}
+
+          <details className="relative">
+            <summary className={`${primaryClass} list-none cursor-pointer bg-white text-darkForest border border-sageBorder select-none`}>
+              More
+            </summary>
+            <div className="mt-1 min-w-[130px] p-1.5 bg-white border border-sageBorder rounded-xl shadow-lg space-y-1 text-left">
+              {pm.utr && (
+                <button
+                  onClick={() => handleRecheckPayment(pm.orderId)}
+                  className={`${secondaryClass} bg-lightSage text-darkForest`}
+                >
+                  Re-check
+                </button>
+              )}
+              <button
+                onClick={() => handleRejectPayment(pm.orderId)}
+                className={`${secondaryClass} bg-red-50 text-red-700`}
+              >
+                Reject
+              </button>
+              <button
+                onClick={() => handleArchivePayment(pm.orderId)}
+                className={`${secondaryClass} bg-stone-100 text-stone-700`}
+              >
+                Archive
+              </button>
+            </div>
+          </details>
+        </div>
+      );
+    }
+
+    return (
+      <button
+        onClick={() => handleRecheckPayment(pm.orderId)}
+        className={`${primaryClass} bg-lightSage text-darkForest border border-sageBorder`}
+      >
+        Re-check
+      </button>
+    );
+  };
+
   // Handle Ride Boss Engine Toggle
   const handleToggleEngine = async (nextState) => {
     setSuccessMsg('');
@@ -1313,35 +1407,12 @@ function App() {
                     )}
 
                     <div className="grid grid-cols-2 gap-2 pt-1">
-                      {((u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && u.pendingPayment && u.pendingPayment.utr) && (
+                      {(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && (
                         <button
-                          onClick={() => handleOpenApproveModal(u)}
-                          className="col-span-2 px-3 py-2.5 bg-emerald-600 text-white text-xs font-bold rounded-xl"
+                          onClick={() => reviewUserPayment(u)}
+                          className="px-3 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl"
                         >
-                          Approve Membership
-                        </button>
-                      )}
-                      {((u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && (!u.pendingPayment || !u.pendingPayment.utr)) && (
-                        <button
-                          onClick={() => handleOpenActivatePaidPlanModal(u)}
-                          className="col-span-2 px-3 py-2.5 bg-forest text-warmIvory text-xs font-bold rounded-xl"
-                        >
-                          Activate Paid Plan
-                        </button>
-                      )}
-                      {!(u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE') ? (
-                        <button
-                          onClick={() => setActionModal({ type: 'grant_lifetime_free', data: u })}
-                          className="px-3 py-2 bg-amber-100 text-amber-950 border border-amber-300 text-xs font-bold rounded-xl"
-                        >
-                          ⭐ Free User
-                        </button>
-                      ) : (
-                        <button
-                          onClick={() => setActionModal({ type: 'revoke_lifetime_free', data: u })}
-                          className="px-3 py-2 bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold rounded-xl"
-                        >
-                          Revoke
+                          Review Payment
                         </button>
                       )}
                       <button
@@ -1349,7 +1420,7 @@ function App() {
                           const details = await apiCall(`/admin/users/${u.id}`);
                           setSelectedUser(details);
                         }}
-                        className="px-3 py-2 bg-darkForest text-warmIvory text-xs font-bold rounded-xl"
+                        className={`${(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') ? '' : 'col-span-2'} px-3 py-2 bg-darkForest text-warmIvory text-xs font-bold rounded-xl`}
                       >
                         View Details
                       </button>
@@ -1420,42 +1491,13 @@ function App() {
                           )}
                         </td>
                         <td className="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
-                          {((u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && u.pendingPayment && u.pendingPayment.utr) && (
+                          {(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && (
                             <button
-                              onClick={() => handleOpenApproveModal(u)}
-                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition inline-flex items-center space-x-1"
-                              title={`Approve Membership for ${u.pendingPayment.planName} (₹${u.pendingPayment.amountRupees})`}
+                              onClick={() => reviewUserPayment(u)}
+                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition"
                             >
-                              <span>Approve Membership</span>
+                              Review Payment
                             </button>
-                          )}
-                          {((u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && (!u.pendingPayment || !u.pendingPayment.utr)) && (
-                            <button
-                              onClick={() => handleOpenActivatePaidPlanModal(u)}
-                              className="px-3 py-1.5 bg-forest hover:bg-darkForest text-warmIvory text-xs font-bold rounded-lg shadow-sm transition inline-flex items-center space-x-1 border border-sageBorder"
-                              title="Activate paid plan for driver who paid via UPI without an existing backend payment record"
-                            >
-                              <span>Activate Paid Plan</span>
-                            </button>
-                          )}
-                          {!isAdminDriver(u) && (
-                            !(u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE') ? (
-                              <button
-                                onClick={() => setActionModal({ type: 'grant_lifetime_free', data: u })}
-                                className="px-2.5 py-1.5 bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold rounded-lg transition"
-                                title="Grant Free User Status"
-                              >
-                                ⭐ Free User
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => setActionModal({ type: 'revoke_lifetime_free', data: u })}
-                                className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold rounded-lg transition"
-                                title="Revoke Free User Status"
-                              >
-                                Revoke
-                              </button>
-                            )
                           )}
                           <button
                             onClick={async () => {
@@ -1693,47 +1735,7 @@ function App() {
                     </div>
 
                     <div className="flex flex-wrap gap-2 pt-1">
-                      {pm.isArchived ? (
-                        <button
-                          onClick={() => handleRestoreArchivedPayment(pm.orderId)}
-                          className="flex-1 min-w-[120px] px-3 py-2 bg-blue-100 text-blue-800 text-xs font-bold rounded-xl border border-blue-200"
-                        >
-                          Restore
-                        </button>
-                      ) : (
-                        <>
-                          {!pm.isMembershipApplied && pm.status !== 'SUCCESS' && (
-                            <>
-                              <button
-                                onClick={() => handleApprovePayment(pm.orderId, pm.utr)}
-                                className="flex-1 min-w-[120px] px-3 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl"
-                              >
-                                Approve UPI
-                              </button>
-                              <button
-                                onClick={() => handleRejectPayment(pm.orderId)}
-                                className="flex-1 min-w-[100px] px-3 py-2 bg-red-100 text-red-700 text-xs font-bold rounded-xl"
-                              >
-                                Reject
-                              </button>
-                            </>
-                          )}
-                          <button
-                            onClick={() => handleRecheckPayment(pm.orderId)}
-                            className="flex-1 min-w-[100px] px-3 py-2 bg-lightSage text-darkForest text-xs font-bold rounded-xl border border-sageBorder"
-                          >
-                            Re-check
-                          </button>
-                          {!pm.isMembershipApplied && (pm.status === 'PENDING' || pm.status === 'FAILED') && (
-                            <button
-                              onClick={() => handleArchivePayment(pm.orderId)}
-                              className="flex-1 min-w-[120px] px-3 py-2 bg-stone-100 text-stone-700 text-xs font-bold rounded-xl border border-stone-200"
-                            >
-                              Archive
-                            </button>
-                          )}
-                        </>
-                      )}
+                      {renderPaymentActions(pm, true)}
                     </div>
                   </div>
                 ))}
@@ -1798,53 +1800,8 @@ function App() {
                             <span className="text-stone-400 font-medium">Not Applied</span>
                           )}
                         </td>
-                        <td className="px-5 py-3.5 text-right space-x-1.5">
-                          {pm.isArchived ? (
-                            <button
-                              onClick={() => handleRestoreArchivedPayment(pm.orderId)}
-                              className="px-2.5 py-1 bg-blue-100 hover:bg-blue-200 text-blue-800 text-xs font-bold rounded-lg transition"
-                              title="Restore transaction to current ledger"
-                            >
-                              Restore
-                            </button>
-                          ) : (
-                            <>
-                              {!pm.isMembershipApplied && pm.status !== 'SUCCESS' && (
-                                <>
-                                  <button
-                                    onClick={() => handleApprovePayment(pm.orderId, pm.utr)}
-                                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition"
-                                    title="Verify UTR and Activate Membership"
-                                  >
-                                    Approve UPI
-                                  </button>
-                                  <button
-                                    onClick={() => handleRejectPayment(pm.orderId)}
-                                    className="px-2.5 py-1 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold rounded-lg transition"
-                                    title="Reject Payment"
-                                  >
-                                    Reject
-                                  </button>
-                                </>
-                              )}
-                              <button
-                                onClick={() => handleRecheckPayment(pm.orderId)}
-                                className="px-2 py-1 bg-lightSage hover:bg-sageBorder text-darkForest text-xs font-bold rounded-lg transition"
-                                title="Re-check S2S Status"
-                              >
-                                Re-check
-                              </button>
-                              {!pm.isMembershipApplied && (pm.status === 'PENDING' || pm.status === 'FAILED') && (
-                                <button
-                                  onClick={() => handleArchivePayment(pm.orderId)}
-                                  className="px-2.5 py-1 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold rounded-lg transition"
-                                  title="Archive Pending/Failed transaction without deleting it"
-                                >
-                                  Archive
-                                </button>
-                              )}
-                            </>
-                          )}
+                        <td className="px-5 py-3.5 text-right">
+                          {renderPaymentActions(pm, false)}
                         </td>
                       </tr>
                     ))}
@@ -2247,10 +2204,7 @@ function App() {
                     </button>
                   ) : (
                     <button
-                      onClick={() => {
-                        setActionReason('Admin reactivation');
-                        handleUserStatusUpdate(selectedUser.id, 'ACTIVE');
-                      }}
+                      onClick={() => handleUserStatusUpdate(selectedUser.id, 'ACTIVE', 'Admin reactivated account')}
                       className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg"
                     >
                       Reactivate Account
@@ -2580,24 +2534,8 @@ function App() {
             )}
 
             {(actionModal.type === 'lock_user' || actionModal.type === 'grant_membership' || actionModal.type === 'grant_lifetime_free' || actionModal.type === 'revoke_lifetime_free' || actionModal.type === 'reset_device') && (
-              <div>
-                <label className="block text-xs font-bold uppercase text-mutedText mb-1">
-                  Mandatory Audit Reason / Notes <span className="text-red-600">*</span>
-                </label>
-                <textarea
-                  rows="3"
-                  required
-                  placeholder={
-                    actionModal.type === 'grant_lifetime_free'
-                      ? 'e.g. VIP driver / Promotional lifetime free access / Community leader'
-                      : actionModal.type === 'revoke_lifetime_free'
-                      ? 'e.g. Requested by user / Policy violation / Account terminated'
-                      : 'State the justification for this action...'
-                  }
-                  value={actionReason}
-                  onChange={(e) => setActionReason(e.target.value)}
-                  className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
-                />
+              <div className="bg-lightSage border border-sageBorder rounded-xl p-3 text-xs text-mutedText">
+                Audit reason is recorded automatically. No notes are required.
               </div>
             )}
 
@@ -2677,7 +2615,7 @@ function App() {
                   }}
                   className="px-5 py-2 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl text-xs shadow"
                 >
-                  Confirm & Audit
+                  Confirm
                 </button>
               )}
             </div>
