@@ -352,6 +352,14 @@ function App() {
     } catch (e) {}
   };
 
+  // Load the current payment mode used by Payment Ledger actions.
+  const loadPaymentMode = async () => {
+    try {
+      const cfg = await apiCall('/app-config');
+      setAppConfig((prev) => prev ? { ...prev, ...cfg } : cfg);
+    } catch (e) {}
+  };
+
   // Load Config
   const loadConfig = async () => {
     try {
@@ -388,7 +396,10 @@ function App() {
     if (activeTab === 'dashboard') loadDashboard();
     if (activeTab === 'users') loadUsers();
     if (activeTab === 'plans') loadPlans();
-    if (activeTab === 'payments') loadPayments();
+    if (activeTab === 'payments') {
+      loadPayments();
+      loadPaymentMode();
+    }
     if (activeTab === 'config') loadConfig();
     if (activeTab === 'announcements') loadAnnouncements();
     if (activeTab === 'audit') loadAuditLogs();
@@ -527,7 +538,7 @@ function App() {
   const handleRecheckPayment = async (orderId) => {
     try {
       const res = await apiCall(`/admin/payments/${orderId}/recheck`, { method: 'POST' });
-      setSuccessMsg(`Payment recheck status: ${res.status}`);
+      setSuccessMsg(`Gateway status: ${res.status}`);
       loadPayments();
     } catch (e) {}
   };
@@ -536,7 +547,7 @@ function App() {
   const handleApprovePayment = async (orderId, currentUtr) => {
     const cleanUtr = (currentUtr || '').trim();
     if (!cleanUtr) {
-      setErrorMsg('UTR is missing. Use Re-check instead of approving this transaction.');
+      setErrorMsg('UTR is missing. Wait for the customer to submit payment details, then refresh the ledger.');
       return;
     }
     try {
@@ -715,18 +726,16 @@ function App() {
   };
 
   const renderPaymentActions = (pm, mobile = false) => {
-    const primaryClass = mobile
-      ? 'flex-1 min-w-[120px] px-3 py-2 text-xs font-bold rounded-xl'
+    const actionClass = mobile
+      ? 'flex-1 min-w-[96px] px-3 py-2 text-xs font-bold rounded-xl'
       : 'px-2.5 py-1 text-xs font-bold rounded-lg transition';
-    const secondaryClass = mobile
-      ? 'w-full px-3 py-2 text-xs font-bold rounded-lg'
-      : 'w-full px-2.5 py-1.5 text-xs font-bold rounded-lg text-left';
+    const isGatewayMode = appConfig?.paymentMode === 'PHONEPE';
 
     if (pm.isArchived) {
       return (
         <button
           onClick={() => handleRestoreArchivedPayment(pm.orderId)}
-          className={`${primaryClass} bg-blue-100 text-blue-800 border border-blue-200`}
+          className={`${actionClass} bg-blue-100 text-blue-800 border border-blue-200`}
         >
           Restore
         </button>
@@ -741,7 +750,7 @@ function App() {
       return (
         <button
           onClick={() => handleArchivePayment(pm.orderId)}
-          className={`${primaryClass} bg-stone-100 text-stone-700 border border-stone-200`}
+          className={`${actionClass} bg-stone-100 text-stone-700 border border-stone-200`}
         >
           Archive
         </button>
@@ -750,63 +759,45 @@ function App() {
 
     if (pm.status === 'PENDING') {
       return (
-        <div className={mobile ? 'flex flex-1 items-start gap-2' : 'inline-flex items-start gap-1.5'}>
-          {pm.utr ? (
+        <div className={mobile ? 'flex flex-wrap flex-1 gap-2' : 'inline-flex flex-wrap justify-end gap-1.5'}>
+          {pm.utr && (
             <button
               onClick={() => handleApprovePayment(pm.orderId, pm.utr)}
-              className={`${primaryClass} bg-emerald-600 hover:bg-emerald-700 text-white`}
+              className={`${actionClass} bg-emerald-600 hover:bg-emerald-700 text-white`}
             >
               Approve
             </button>
-          ) : (
+          )}
+
+          {isGatewayMode && (
             <button
               onClick={() => handleRecheckPayment(pm.orderId)}
-              className={`${primaryClass} bg-lightSage text-darkForest border border-sageBorder`}
+              className={`${actionClass} bg-lightSage text-darkForest border border-sageBorder`}
             >
-              Re-check
+              Check Gateway Status
             </button>
           )}
 
-          <details className="relative">
-            <summary className={`${primaryClass} list-none cursor-pointer bg-white text-darkForest border border-sageBorder select-none`}>
-              More
-            </summary>
-            <div className="mt-1 min-w-[130px] p-1.5 bg-white border border-sageBorder rounded-xl shadow-lg space-y-1 text-left">
-              {pm.utr && (
-                <button
-                  onClick={() => handleRecheckPayment(pm.orderId)}
-                  className={`${secondaryClass} bg-lightSage text-darkForest`}
-                >
-                  Re-check
-                </button>
-              )}
-              <button
-                onClick={() => handleRejectPayment(pm.orderId)}
-                className={`${secondaryClass} bg-red-50 text-red-700`}
-              >
-                Reject
-              </button>
-              <button
-                onClick={() => handleArchivePayment(pm.orderId)}
-                className={`${secondaryClass} bg-stone-100 text-stone-700`}
-              >
-                Archive
-              </button>
-            </div>
-          </details>
+          <button
+            onClick={() => handleRejectPayment(pm.orderId)}
+            className={`${actionClass} bg-red-50 text-red-700 border border-red-100`}
+          >
+            Reject
+          </button>
+
+          <button
+            onClick={() => handleArchivePayment(pm.orderId)}
+            className={`${actionClass} bg-stone-100 text-stone-700 border border-stone-200`}
+          >
+            Archive
+          </button>
         </div>
       );
     }
 
-    return (
-      <button
-        onClick={() => handleRecheckPayment(pm.orderId)}
-        className={`${primaryClass} bg-lightSage text-darkForest border border-sageBorder`}
-      >
-        Re-check
-      </button>
-    );
+    return <span className="text-xs text-mutedText">No action needed</span>;
   };
+
 
   // Handle Ride Boss Engine Toggle
   const handleToggleEngine = async (nextState) => {
