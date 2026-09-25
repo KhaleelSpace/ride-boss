@@ -846,15 +846,23 @@ function App() {
             {isMobileMenuOpen ? '✕' : '☰'}
           </button>
 
-          <div className="w-8 h-8 sm:w-9 sm:h-9 bg-forest rounded-xl flex items-center justify-center text-warmIvory font-black text-sm sm:text-lg shadow shrink-0">
-            RB
-          </div>
-          <div className="flex flex-col sm:flex-row sm:items-center">
-            <span className="font-black text-base sm:text-lg tracking-tight leading-tight">Ride Boss</span>
-            <span className="sm:ml-2 text-[10px] sm:text-xs bg-forest px-1.5 py-0.5 rounded text-warmIvory font-semibold uppercase tracking-wider w-fit">
-              Admin
-            </span>
-          </div>
+          <button
+            type="button"
+            onClick={() => navigateAdminTab('dashboard')}
+            className="flex items-center space-x-2 sm:space-x-3 rounded-xl focus:outline-none focus:ring-2 focus:ring-warmIvory/70 cursor-pointer"
+            aria-label="Go to Ride Boss Admin Dashboard"
+            title="Go to Dashboard"
+          >
+            <div className="w-8 h-8 sm:w-9 sm:h-9 bg-forest rounded-xl flex items-center justify-center text-warmIvory font-black text-sm sm:text-lg shadow shrink-0">
+              RB
+            </div>
+            <div className="flex flex-col sm:flex-row sm:items-center text-left">
+              <span className="font-black text-base sm:text-lg tracking-tight leading-tight">Ride Boss</span>
+              <span className="sm:ml-2 text-[10px] sm:text-xs bg-forest px-1.5 py-0.5 rounded text-warmIvory font-semibold uppercase tracking-wider w-fit">
+                Admin
+              </span>
+            </div>
+          </button>
         </div>
 
         <div className="flex items-center space-x-2 sm:space-x-3">
