@@ -32,6 +32,8 @@ jobs:
 
       - name: Generate and validate Prisma client
         working-directory: backend
+        env:
+          DATABASE_URL: postgresql://validation:validation@localhost:5432/rideboss?schema=public
         run: |
           npx prisma validate
           npx prisma generate
