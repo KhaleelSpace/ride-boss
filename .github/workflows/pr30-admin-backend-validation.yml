@@ -94,6 +94,8 @@ jobs:
           grep -q ">Reject<" backend/public/admin.js || grep -q "Reject" backend/public/admin.js
           grep -q ">Archive<" backend/public/admin.js || grep -q "Archive" backend/public/admin.js
           grep -q "loadPaymentMode" backend/public/admin.js
+          grep -q "Approve UPI" backend/public/admin.js
+          grep -q "Waiting for UTR" backend/public/admin.js
           grep -q "handleRecheckPayment" backend/public/admin.js
           grep -q "OFFICIAL_ADMIN_NAME = 'Ride Boss Admin'" backend/public/admin.js
           grep -q "OFFICIAL_ADMIN_EMAIL = 'ridebossofficial@gmail.com'" backend/public/admin.js
