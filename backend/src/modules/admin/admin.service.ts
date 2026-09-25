@@ -278,8 +278,8 @@ export class AdminService {
       prisma.device.count({ where: { status: DeviceStatus.AUTHORIZED } }),
       prisma.payment.count(),
       prisma.payment.count({ where: { status: PaymentStatus.SUCCESS } }),
-      prisma.payment.count({ where: { status: PaymentStatus.PENDING } }),
-      prisma.payment.count({ where: { status: PaymentStatus.FAILED } }),
+      prisma.payment.count({ where: { status: PaymentStatus.PENDING, isArchived: false } }),
+      prisma.payment.count({ where: { status: PaymentStatus.FAILED, isArchived: false } }),
       prisma.payment.aggregate({
         where: { createdAt: { gte: startOfToday }, status: PaymentStatus.SUCCESS },
         _sum: { amountPaise: true },
@@ -397,6 +397,7 @@ export class AdminService {
           payments: {
             where: {
               isMembershipApplied: false,
+              isArchived: false,
               status: { notIn: [PaymentStatus.SUCCESS, PaymentStatus.FAILED, PaymentStatus.CANCELLED] },
             },
             orderBy: { createdAt: 'desc' },
