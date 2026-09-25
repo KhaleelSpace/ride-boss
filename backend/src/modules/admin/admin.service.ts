@@ -1005,13 +1005,14 @@ export class AdminService {
   static async getPayments(params: {
     status?: PaymentStatus;
     search?: string;
+    archived?: boolean;
     page?: number;
     limit?: number;
   }) {
-    const { status, search, page = 1, limit = 20 } = params;
+    const { status, search, archived = false, page = 1, limit = 20 } = params;
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: any = { isArchived: archived };
     if (status) where.status = status;
     if (search) {
       where.OR = [
@@ -1052,6 +1053,10 @@ export class AdminService {
         providerTransactionId: p.providerTransactionId,
         utr: p.utr,
         rejectionReason: p.rejectionReason,
+        isArchived: p.isArchived,
+        archivedAt: p.archivedAt,
+        archivedByAdminId: p.archivedByAdminId,
+        archiveReason: p.archiveReason,
         isMembershipApplied: p.isMembershipApplied,
         membershipAppliedAt: p.membershipAppliedAt,
         createdAt: p.createdAt,
@@ -1248,6 +1253,116 @@ export class AdminService {
       previousValue: { status: payment.status },
       newValue: { status: PaymentStatus.FAILED, reason },
       reason,
+    });
+
+    return updated;
+  }
+
+  /**
+   * Archive a non-applied Pending/Failed payment without deleting financial history.
+   */
+  static async archivePayment(params: {
+    adminId: string;
+    orderId: string;
+    reason: string;
+  }) {
+    const { adminId, orderId, reason } = params;
+    const cleanReason = (reason || '').trim();
+    if (cleanReason.length < 3) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Archive reason is required' };
+    }
+
+    const payment = await prisma.payment.findUnique({ where: { orderId } });
+    if (!payment) {
+      throw { code: ErrorCodes.NOT_FOUND, message: 'Payment order not found' };
+    }
+    if (payment.isMembershipApplied || payment.status === PaymentStatus.SUCCESS) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Successful or membership-applied payments cannot be archived' };
+    }
+    if (![PaymentStatus.PENDING, PaymentStatus.FAILED].includes(payment.status as PaymentStatus)) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Only PENDING or FAILED payments can be archived' };
+    }
+    if (payment.isArchived) {
+      return payment;
+    }
+
+    const archivedAt = new Date();
+    const updated = await prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        isArchived: true,
+        archivedAt,
+        archivedByAdminId: adminId,
+        archiveReason: cleanReason,
+      },
+    });
+
+    await this.writeAuditLog({
+      adminId,
+      action: 'ADMIN_ARCHIVE_PAYMENT',
+      targetType: 'Payment',
+      targetId: payment.id,
+      previousValue: { status: payment.status, isArchived: false },
+      newValue: { status: payment.status, isArchived: true, archivedAt },
+      reason: cleanReason,
+    });
+
+    return updated;
+  }
+
+  /**
+   * Restore an archived Pending/Failed payment back to the normal ledger.
+   */
+  static async restoreArchivedPayment(params: {
+    adminId: string;
+    orderId: string;
+    reason: string;
+  }) {
+    const { adminId, orderId, reason } = params;
+    const cleanReason = (reason || '').trim();
+    if (cleanReason.length < 3) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Restore reason is required' };
+    }
+
+    const payment = await prisma.payment.findUnique({ where: { orderId } });
+    if (!payment) {
+      throw { code: ErrorCodes.NOT_FOUND, message: 'Payment order not found' };
+    }
+    if (!payment.isArchived) {
+      return payment;
+    }
+    if (payment.isMembershipApplied || payment.status === PaymentStatus.SUCCESS) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Successful or membership-applied payments cannot be restored as archived Pending/Failed records' };
+    }
+    if (![PaymentStatus.PENDING, PaymentStatus.FAILED].includes(payment.status as PaymentStatus)) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Only archived PENDING or FAILED payments can be restored' };
+    }
+
+    const previousArchive = {
+      isArchived: payment.isArchived,
+      archivedAt: payment.archivedAt,
+      archivedByAdminId: payment.archivedByAdminId,
+      archiveReason: payment.archiveReason,
+    };
+
+    const updated = await prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        isArchived: false,
+        archivedAt: null,
+        archivedByAdminId: null,
+        archiveReason: null,
+      },
+    });
+
+    await this.writeAuditLog({
+      adminId,
+      action: 'ADMIN_RESTORE_PAYMENT',
+      targetType: 'Payment',
+      targetId: payment.id,
+      previousValue: previousArchive,
+      newValue: { status: payment.status, isArchived: false },
+      reason: cleanReason,
     });
 
     return updated;
