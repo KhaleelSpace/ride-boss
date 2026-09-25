@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link'
+    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link' || github.head_ref == 'admin-list-pagination'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -77,3 +77,9 @@ jobs:
           grep -q "window.addEventListener('popstate'" backend/public/admin.js
           grep -q "Go to Ride Boss Admin Dashboard" backend/public/admin.js
           grep -q "navigateAdminTab('dashboard')" backend/public/admin.js
+          grep -q "limit: 25" backend/public/admin.js
+          grep -q "Showing {usersData.total" backend/public/admin.js
+          grep -q "Page {usersData.page || userPage}" backend/public/admin.js
+          grep -q "const \[auditPage, setAuditPage\]" backend/public/admin.js
+          grep -q "Showing {auditLogs.total" backend/public/admin.js
+          grep -q "Page {auditLogs.page || auditPage}" backend/public/admin.js
