@@ -293,7 +293,7 @@ private fun ActiveHomeDashboard(
                 ) {
                     Column(modifier = Modifier.weight(1f, fill = false)) {
                         Text(
-                            text = if (!user.adminRole.isNullOrBlank()) "Ride Boss Admin" else user.displayName,
+                            text = user.displayName,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -301,7 +301,7 @@ private fun ActiveHomeDashboard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (!user.adminRole.isNullOrBlank()) "ridebossofficial@gmail.com" else user.email,
+                            text = user.email,
                             fontSize = 12.sp,
                             color = ForestSubtle,
                             maxLines = 1,
