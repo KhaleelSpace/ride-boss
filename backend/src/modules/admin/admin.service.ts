@@ -1339,7 +1339,7 @@ export class AdminService {
   }
 
   /**
-   * Archive a non-applied Pending/Failed payment without deleting financial history.
+   * Archive a non-applied Pending/Failed/Cancelled payment without deleting financial history.
    */
   static async archivePayment(params: {
     adminId: string;
@@ -1359,8 +1359,8 @@ export class AdminService {
     if (payment.isMembershipApplied || payment.status === PaymentStatus.SUCCESS) {
       throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Successful or membership-applied payments cannot be archived' };
     }
-    if (![PaymentStatus.PENDING, PaymentStatus.FAILED].includes(payment.status as PaymentStatus)) {
-      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Only PENDING or FAILED payments can be archived' };
+    if (![PaymentStatus.PENDING, PaymentStatus.FAILED, PaymentStatus.CANCELLED].includes(payment.status as PaymentStatus)) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Only PENDING, FAILED, or CANCELLED payments can be archived' };
     }
     if (payment.isArchived) {
       return payment;
@@ -1391,7 +1391,7 @@ export class AdminService {
   }
 
   /**
-   * Restore an archived Pending/Failed payment back to the normal ledger.
+   * Restore an archived Pending/Failed/Cancelled payment back to the normal ledger.
    */
   static async restoreArchivedPayment(params: {
     adminId: string;
@@ -1412,10 +1412,10 @@ export class AdminService {
       return payment;
     }
     if (payment.isMembershipApplied || payment.status === PaymentStatus.SUCCESS) {
-      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Successful or membership-applied payments cannot be restored as archived Pending/Failed records' };
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Successful or membership-applied payments cannot be restored as archived Pending/Failed/Cancelled records' };
     }
-    if (![PaymentStatus.PENDING, PaymentStatus.FAILED].includes(payment.status as PaymentStatus)) {
-      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Only archived PENDING or FAILED payments can be restored' };
+    if (![PaymentStatus.PENDING, PaymentStatus.FAILED, PaymentStatus.CANCELLED].includes(payment.status as PaymentStatus)) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Only archived PENDING, FAILED, or CANCELLED payments can be restored' };
     }
 
     const previousArchive = {
