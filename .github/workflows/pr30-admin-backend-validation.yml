@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link' || github.head_ref == 'admin-list-pagination' || github.head_ref == 'android-admin-profile-display' || github.head_ref == 'admin-simple-actions' || github.head_ref == 'fix-recheck-empty-json-body'
+    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link' || github.head_ref == 'admin-list-pagination' || github.head_ref == 'android-admin-profile-display' || github.head_ref == 'admin-simple-actions' || github.head_ref == 'fix-recheck-empty-json-body' || github.head_ref == 'hide-recheck-manual-upi'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -89,6 +89,13 @@ jobs:
           grep -q "Admin approved verified UPI transaction" backend/public/admin.js
           grep -q "Admin archived inactive Pending/Failed transaction" backend/public/admin.js
           grep -q "options.body !== undefined && options.body !== null" backend/public/admin.js
+          grep -q "const isGatewayMode = appConfig?.paymentMode === 'PHONEPE'" backend/public/admin.js
+          grep -q "Check Gateway Status" backend/public/admin.js
+          grep -q ">Reject<" backend/public/admin.js || grep -q "Reject" backend/public/admin.js
+          grep -q ">Archive<" backend/public/admin.js || grep -q "Archive" backend/public/admin.js
+          grep -q "loadPaymentMode" backend/public/admin.js
+          grep -q "Approve UPI" backend/public/admin.js
+          grep -q "Waiting for UTR" backend/public/admin.js
           grep -q "handleRecheckPayment" backend/public/admin.js
           grep -q "OFFICIAL_ADMIN_NAME = 'Ride Boss Admin'" backend/public/admin.js
           grep -q "OFFICIAL_ADMIN_EMAIL = 'ridebossofficial@gmail.com'" backend/public/admin.js
