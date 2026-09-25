@@ -51,13 +51,26 @@ export class AuthService {
   private static googleClient = new OAuth2Client();
 
   static async getAdminRoleForEmail(email: string): Promise<string | null> {
-    const normalizedEmail = email.trim();
+    const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) return null;
+
+    const officialAdminEmail = config.ADMIN_INITIAL_EMAIL.trim().toLowerCase();
+    const adminDriverLoginEmail = config.ADMIN_DRIVER_LOGIN_EMAIL.trim().toLowerCase();
+
+    // The Android Admin driver signs in with the linked Google account internally,
+    // while all user-facing Admin identity is the official Ride Boss identity.
+    if (normalizedEmail === adminDriverLoginEmail) {
+      const superAdmin = await prisma.admin.findFirst({
+        where: { role: 'SUPER_ADMIN' },
+        select: { role: true },
+      });
+      return superAdmin?.role ?? 'SUPER_ADMIN';
+    }
 
     const admin = await prisma.admin.findFirst({
       where: {
         email: {
-          equals: normalizedEmail,
+          equals: normalizedEmail === officialAdminEmail ? officialAdminEmail : normalizedEmail,
           mode: 'insensitive',
         },
       },
