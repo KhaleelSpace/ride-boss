@@ -50,6 +50,8 @@ jobs:
           grep -q 'File(context.filesDir, SCREENSHOT_DIR)' app/src/main/java/com/example/service/ScreenshotHistoryHook.kt
           grep -q 'getExternalFilesDir(PC_SYNC_DIR)' app/src/main/java/com/example/service/ScreenshotHistoryHook.kt
           grep -q 'queuePcSyncCopy(service, targetFile)' app/src/main/java/com/example/service/ScreenshotHistoryHook.kt
+          grep -q 'BuildConfig.ENABLE_PC_SCREENSHOT_SYNC' app/src/main/java/com/example/service/ScreenshotHistoryHook.kt
+          grep -q 'RIDE_BOSS_PC_SCREENSHOT_SYNC' app/build.gradle.kts
           ! grep -q 'getExternalFilesDir(SCREENSHOT_DIR)' app/src/main/java/com/example/service/ScreenshotHistoryHook.kt
           grep -q 'RideBossScreenshots' RideBossScreenshotSync.ps1
           grep -q '/sdcard/Android/data/\$packageName/files/pc_screenshot_sync' RideBossScreenshotSync.ps1
@@ -69,6 +71,12 @@ jobs:
             $errors | ForEach-Object { Write-Error $_.Message }
             exit 1
           }
+
+      - name: Confirm normal builds keep PC sync disabled
+        shell: bash
+        run: |
+          test -z "${RIDE_BOSS_PC_SCREENSHOT_SYNC:-}"
+          ! grep -q 'RIDE_BOSS_PC_SCREENSHOT_SYNC:' .github/workflows/build-apk.yml
 
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
