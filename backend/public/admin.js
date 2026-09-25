@@ -760,14 +760,18 @@ function App() {
     if (pm.status === 'PENDING') {
       return (
         <div className={mobile ? 'flex flex-wrap flex-1 gap-2' : 'inline-flex flex-wrap justify-end gap-1.5'}>
-          {pm.utr && (
+          {pm.utr ? (
             <button
               onClick={() => handleApprovePayment(pm.orderId, pm.utr)}
               className={`${actionClass} bg-emerald-600 hover:bg-emerald-700 text-white`}
             >
-              Approve
+              Approve UPI
             </button>
-          )}
+          ) : !isGatewayMode ? (
+            <span className={`${actionClass} bg-amber-50 text-amber-800 border border-amber-200`}>
+              Waiting for UTR
+            </span>
+          ) : null}
 
           {isGatewayMode && (
             <button
