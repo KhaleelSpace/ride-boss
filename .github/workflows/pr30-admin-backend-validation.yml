@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link' || github.head_ref == 'admin-list-pagination' || github.head_ref == 'android-admin-profile-display'
+    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link' || github.head_ref == 'admin-list-pagination' || github.head_ref == 'android-admin-profile-display' || github.head_ref == 'admin-simple-actions'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -83,6 +83,11 @@ jobs:
           grep -q "const \[auditPage, setAuditPage\]" backend/public/admin.js
           grep -q "Showing {auditLogs.total" backend/public/admin.js
           grep -q "Page {auditLogs.page || auditPage}" backend/public/admin.js
+          grep -q "const renderPaymentActions" backend/public/admin.js
+          grep -q "Review Payment" backend/public/admin.js
+          grep -q "Audit reason is recorded automatically" backend/public/admin.js
+          grep -q "Admin approved verified UPI transaction" backend/public/admin.js
+          grep -q "Admin archived inactive Pending/Failed transaction" backend/public/admin.js
           grep -q "OFFICIAL_ADMIN_NAME = 'Ride Boss Admin'" backend/public/admin.js
           grep -q "OFFICIAL_ADMIN_EMAIL = 'ridebossofficial@gmail.com'" backend/public/admin.js
           grep -q "ADMIN_DRIVER_LOGIN_EMAIL" backend/src/config/env.ts
