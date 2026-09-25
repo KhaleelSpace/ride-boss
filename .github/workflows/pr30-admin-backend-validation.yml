@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history'
+    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -75,3 +75,5 @@ jobs:
           grep -q "navigateAdminTab" backend/public/admin.js
           grep -q "window.history.pushState" backend/public/admin.js
           grep -q "window.addEventListener('popstate'" backend/public/admin.js
+          grep -q "Go to Ride Boss Admin Dashboard" backend/public/admin.js
+          grep -q "navigateAdminTab('dashboard')" backend/public/admin.js
