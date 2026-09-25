@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update'
+    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -47,3 +47,7 @@ jobs:
           grep -q "ridebossofficial@gmail.com" backend/src/modules/admin/admin.service.ts
           grep -q "ADMIN_INITIAL_NAME" backend/src/config/env.ts
           grep -q "Ride Boss Admin" backend/render.yaml
+          grep -q "const \[paymentPage, setPaymentPage\]" backend/public/admin.js
+          grep -q "page: paymentPage" backend/public/admin.js
+          grep -q "Showing {paymentsData.total" backend/public/admin.js
+          grep -q "Page {paymentsData.page || paymentPage}" backend/public/admin.js
