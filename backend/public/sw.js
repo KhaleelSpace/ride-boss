@@ -1,5 +1,5 @@
 // Ride Boss Admin PWA Service Worker
-const CACHE_NAME = 'rb-admin-v2.7';
+const CACHE_NAME = 'rb-admin-v2.8';
 const STATIC_ASSETS = [
   '/admin',
   '/admin.js',
@@ -8,6 +8,8 @@ const STATIC_ASSETS = [
   '/admin-brand-icon.jpg',
   '/admin-icon-192-v2.jpg',
   '/admin-icon-512-v2.jpg',
+  '/admin-icon-192-v3.svg',
+  '/admin-icon-512-v3.svg',
   'https://cdn.tailwindcss.com',
   'https://unpkg.com/react@18/umd/react.production.min.js',
   'https://unpkg.com/react-dom@18/umd/react-dom.production.min.js',
