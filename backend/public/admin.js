@@ -737,7 +737,7 @@ function App() {
       return <span className="text-xs font-semibold text-emerald-700">Complete</span>;
     }
 
-    if (pm.status === 'FAILED') {
+    if (pm.status === 'FAILED' || pm.status === 'CANCELLED') {
       return (
         <button
           onClick={() => handleArchivePayment(pm.orderId)}
@@ -1407,7 +1407,7 @@ function App() {
                     )}
 
                     <div className="grid grid-cols-2 gap-2 pt-1">
-                      {(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && (
+                      {(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && u.pendingPayment && (
                         <button
                           onClick={() => reviewUserPayment(u)}
                           className="px-3 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl"
@@ -1491,7 +1491,7 @@ function App() {
                           )}
                         </td>
                         <td className="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
-                          {(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && (
+                          {(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && u.pendingPayment && (
                             <button
                               onClick={() => reviewUserPayment(u)}
                               className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition"
