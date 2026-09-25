@@ -301,6 +301,7 @@ export class AdminController {
     const payments = await AdminService.getPayments({
       status: query.status,
       search: query.search,
+      archived: String(query.archived || '').toLowerCase() === 'true',
       page: query.page ? parseInt(query.page) : 1,
       limit: query.limit ? parseInt(query.limit) : 20,
     });
@@ -338,6 +339,46 @@ export class AdminController {
         adminId: admin.sub,
         orderId,
         reason: body.reason || 'Payment details could not be verified by Admin',
+      });
+      return reply.send({ success: true, data: result });
+    } catch (err: any) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: err.code || ErrorCodes.INTERNAL_ERROR, message: err.message },
+      });
+    }
+  }
+
+  static async archivePayment(req: FastifyRequest, reply: FastifyReply) {
+    const admin = (req as any).adminSession;
+    const { orderId } = req.params as { orderId: string };
+    const body = (req.body as any) || {};
+
+    try {
+      const result = await AdminService.archivePayment({
+        adminId: admin.sub,
+        orderId,
+        reason: body.reason,
+      });
+      return reply.send({ success: true, data: result });
+    } catch (err: any) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: err.code || ErrorCodes.INTERNAL_ERROR, message: err.message },
+      });
+    }
+  }
+
+  static async restoreArchivedPayment(req: FastifyRequest, reply: FastifyReply) {
+    const admin = (req as any).adminSession;
+    const { orderId } = req.params as { orderId: string };
+    const body = (req.body as any) || {};
+
+    try {
+      const result = await AdminService.restoreArchivedPayment({
+        adminId: admin.sub,
+        orderId,
+        reason: body.reason,
       });
       return reply.send({ success: true, data: result });
     } catch (err: any) {

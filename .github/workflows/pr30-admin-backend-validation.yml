@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination'
+    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -29,6 +29,14 @@ jobs:
       - name: Install backend dependencies
         working-directory: backend
         run: npm ci
+
+      - name: Generate and validate Prisma client
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://validation:validation@localhost:5432/rideboss?schema=public
+        run: |
+          npx prisma validate
+          npx prisma generate
 
       - name: Build backend TypeScript
         working-directory: backend
@@ -51,3 +59,9 @@ jobs:
           grep -q "page: paymentPage" backend/public/admin.js
           grep -q "Showing {paymentsData.total" backend/public/admin.js
           grep -q "Page {paymentsData.page || paymentPage}" backend/public/admin.js
+          grep -q "ADMIN_ARCHIVE_PAYMENT" backend/src/modules/admin/admin.service.ts
+          grep -q "ADMIN_RESTORE_PAYMENT" backend/src/modules/admin/admin.service.ts
+          grep -q "isArchived           Boolean   @default(false)" backend/prisma/schema.prisma
+          grep -q "showArchivedPayments" backend/public/admin.js
+          grep -q "handleArchivePayment" backend/public/admin.js
+          grep -q "/admin/payments/:orderId/archive" backend/src/routes.ts

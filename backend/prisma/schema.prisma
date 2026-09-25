@@ -147,6 +147,10 @@ model Payment {
   upiIdUsed            String?   @default("BHARATPE2U0J0T1J8G45363@unitype")
   rejectionReason      String?
   verifiedByAdminId    String?
+  isArchived           Boolean   @default(false)
+  archivedAt           DateTime?
+  archivedByAdminId    String?
+  archiveReason        String?
   isMembershipApplied  Boolean   @default(false)
   membershipAppliedAt  DateTime?
   createdAt            DateTime  @default(now())

@@ -114,6 +114,7 @@ function App() {
   const [plans, setPlans] = useState([]);
   const [paymentsData, setPaymentsData] = useState({ payments: [], total: 0, page: 1, totalPages: 1, limit: 25 });
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('');
+  const [showArchivedPayments, setShowArchivedPayments] = useState(false);
   const [paymentPage, setPaymentPage] = useState(1);
   const [appConfig, setAppConfig] = useState(null);
   const [featureFlags, setFeatureFlags] = useState([]);
@@ -264,6 +265,7 @@ function App() {
       const q = new URLSearchParams({
         page: paymentPage,
         limit: 25,
+        archived: showArchivedPayments ? 'true' : 'false',
         ...(paymentStatusFilter ? { status: paymentStatusFilter } : {}),
       });
       const data = await apiCall(`/admin/payments?${q.toString()}`);
@@ -307,7 +309,7 @@ function App() {
     if (activeTab === 'config') loadConfig();
     if (activeTab === 'announcements') loadAnnouncements();
     if (activeTab === 'audit') loadAuditLogs();
-  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, paymentPage, token]);
+  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, showArchivedPayments, paymentPage, token]);
 
   // Handle Login
   const handleLogin = async (e) => {
@@ -608,6 +610,36 @@ function App() {
       setSuccessMsg(`Order ${orderId} rejected.`);
       loadPayments();
       loadDashboard();
+    } catch (e) {}
+  };
+
+  // Archive Pending/Failed transactions without deleting financial history.
+  const handleArchivePayment = async (orderId) => {
+    if (!confirm('Archive this PENDING/FAILED transaction? It will be removed from the normal ledger but kept in Admin history.')) return;
+    const reason = prompt('Reason for archiving:', 'Test / duplicate / invalid transaction');
+    if (!reason || reason.trim().length < 3) return;
+    try {
+      await apiCall(`/admin/payments/${orderId}/archive`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      setSuccessMsg(`Order ${orderId} archived. Financial history was preserved.`);
+      setPaymentPage(1);
+      loadPayments();
+    } catch (e) {}
+  };
+
+  const handleRestoreArchivedPayment = async (orderId) => {
+    const reason = prompt('Reason for restoring this archived transaction:', 'Restore to active ledger');
+    if (!reason || reason.trim().length < 3) return;
+    try {
+      await apiCall(`/admin/payments/${orderId}/restore`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      setSuccessMsg(`Order ${orderId} restored to the normal ledger.`);
+      setPaymentPage(1);
+      loadPayments();
     } catch (e) {}
   };
 
@@ -1433,19 +1465,33 @@ function App() {
                   <p className="text-sm text-mutedText">Server-authoritative financial records & PhonePe verification</p>
                 </div>
 
-                <select
-                  value={paymentStatusFilter}
-                  onChange={(e) => {
-                    setPaymentStatusFilter(e.target.value);
-                    setPaymentPage(1);
-                  }}
-                  className="w-full sm:w-auto px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold"
-                >
-                  <option value="">All Statuses</option>
-                  <option value="SUCCESS">SUCCESS</option>
-                  <option value="PENDING">PENDING</option>
-                  <option value="FAILED">FAILED</option>
-                </select>
+                <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                  <select
+                    value={paymentStatusFilter}
+                    onChange={(e) => {
+                      setPaymentStatusFilter(e.target.value);
+                      setPaymentPage(1);
+                    }}
+                    className="w-full sm:w-auto px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold"
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="SUCCESS">SUCCESS</option>
+                    <option value="PENDING">PENDING</option>
+                    <option value="FAILED">FAILED</option>
+                  </select>
+
+                  <select
+                    value={showArchivedPayments ? 'archived' : 'current'}
+                    onChange={(e) => {
+                      setShowArchivedPayments(e.target.value === 'archived');
+                      setPaymentPage(1);
+                    }}
+                    className="w-full sm:w-auto px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold"
+                  >
+                    <option value="current">Current Ledger</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                </div>
               </div>
 
               {/* Mobile payment cards keep every ledger field and action visible without horizontal clipping. */}
@@ -1495,32 +1541,56 @@ function App() {
                         {pm.rejectionReason && (
                           <div className="text-[11px] text-red-600 mt-1 break-words">{pm.rejectionReason}</div>
                         )}
+                        {pm.isArchived && (
+                          <div className="text-[11px] text-stone-600 mt-1 break-words">
+                            Archived{pm.archiveReason ? `: ${pm.archiveReason}` : ''}
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     <div className="flex flex-wrap gap-2 pt-1">
-                      {!pm.isMembershipApplied && pm.status !== 'SUCCESS' && (
+                      {pm.isArchived ? (
+                        <button
+                          onClick={() => handleRestoreArchivedPayment(pm.orderId)}
+                          className="flex-1 min-w-[120px] px-3 py-2 bg-blue-100 text-blue-800 text-xs font-bold rounded-xl border border-blue-200"
+                        >
+                          Restore
+                        </button>
+                      ) : (
                         <>
+                          {!pm.isMembershipApplied && pm.status !== 'SUCCESS' && (
+                            <>
+                              <button
+                                onClick={() => handleApprovePayment(pm.orderId, pm.utr)}
+                                className="flex-1 min-w-[120px] px-3 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl"
+                              >
+                                Approve UPI
+                              </button>
+                              <button
+                                onClick={() => handleRejectPayment(pm.orderId)}
+                                className="flex-1 min-w-[100px] px-3 py-2 bg-red-100 text-red-700 text-xs font-bold rounded-xl"
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
                           <button
-                            onClick={() => handleApprovePayment(pm.orderId, pm.utr)}
-                            className="flex-1 min-w-[120px] px-3 py-2 bg-emerald-600 text-white text-xs font-bold rounded-xl"
+                            onClick={() => handleRecheckPayment(pm.orderId)}
+                            className="flex-1 min-w-[100px] px-3 py-2 bg-lightSage text-darkForest text-xs font-bold rounded-xl border border-sageBorder"
                           >
-                            Approve UPI
+                            Re-check
                           </button>
-                          <button
-                            onClick={() => handleRejectPayment(pm.orderId)}
-                            className="flex-1 min-w-[100px] px-3 py-2 bg-red-100 text-red-700 text-xs font-bold rounded-xl"
-                          >
-                            Reject
-                          </button>
+                          {!pm.isMembershipApplied && (pm.status === 'PENDING' || pm.status === 'FAILED') && (
+                            <button
+                              onClick={() => handleArchivePayment(pm.orderId)}
+                              className="flex-1 min-w-[120px] px-3 py-2 bg-stone-100 text-stone-700 text-xs font-bold rounded-xl border border-stone-200"
+                            >
+                              Archive
+                            </button>
+                          )}
                         </>
                       )}
-                      <button
-                        onClick={() => handleRecheckPayment(pm.orderId)}
-                        className="flex-1 min-w-[100px] px-3 py-2 bg-lightSage text-darkForest text-xs font-bold rounded-xl border border-sageBorder"
-                      >
-                        Re-check
-                      </button>
                     </div>
                   </div>
                 ))}
@@ -1572,6 +1642,11 @@ function App() {
                               {pm.rejectionReason}
                             </div>
                           )}
+                          {pm.isArchived && (
+                            <div className="text-[10px] text-stone-600 mt-1 max-w-[180px] truncate" title={pm.archiveReason || 'Archived by Admin'}>
+                              Archived{pm.archiveReason ? `: ${pm.archiveReason}` : ''}
+                            </div>
+                          )}
                         </td>
                         <td className="px-5 py-3.5 text-xs">
                           {pm.isMembershipApplied ? (
@@ -1581,31 +1656,52 @@ function App() {
                           )}
                         </td>
                         <td className="px-5 py-3.5 text-right space-x-1.5">
-                          {!pm.isMembershipApplied && pm.status !== 'SUCCESS' && (
+                          {pm.isArchived ? (
+                            <button
+                              onClick={() => handleRestoreArchivedPayment(pm.orderId)}
+                              className="px-2.5 py-1 bg-blue-100 hover:bg-blue-200 text-blue-800 text-xs font-bold rounded-lg transition"
+                              title="Restore transaction to current ledger"
+                            >
+                              Restore
+                            </button>
+                          ) : (
                             <>
+                              {!pm.isMembershipApplied && pm.status !== 'SUCCESS' && (
+                                <>
+                                  <button
+                                    onClick={() => handleApprovePayment(pm.orderId, pm.utr)}
+                                    className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition"
+                                    title="Verify UTR and Activate Membership"
+                                  >
+                                    Approve UPI
+                                  </button>
+                                  <button
+                                    onClick={() => handleRejectPayment(pm.orderId)}
+                                    className="px-2.5 py-1 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold rounded-lg transition"
+                                    title="Reject Payment"
+                                  >
+                                    Reject
+                                  </button>
+                                </>
+                              )}
                               <button
-                                onClick={() => handleApprovePayment(pm.orderId, pm.utr)}
-                                className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition"
-                                title="Verify UTR and Activate Membership"
+                                onClick={() => handleRecheckPayment(pm.orderId)}
+                                className="px-2 py-1 bg-lightSage hover:bg-sageBorder text-darkForest text-xs font-bold rounded-lg transition"
+                                title="Re-check S2S Status"
                               >
-                                Approve UPI
+                                Re-check
                               </button>
-                              <button
-                                onClick={() => handleRejectPayment(pm.orderId)}
-                                className="px-2.5 py-1 bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold rounded-lg transition"
-                                title="Reject Payment"
-                              >
-                                Reject
-                              </button>
+                              {!pm.isMembershipApplied && (pm.status === 'PENDING' || pm.status === 'FAILED') && (
+                                <button
+                                  onClick={() => handleArchivePayment(pm.orderId)}
+                                  className="px-2.5 py-1 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold rounded-lg transition"
+                                  title="Archive Pending/Failed transaction without deleting it"
+                                >
+                                  Archive
+                                </button>
+                              )}
                             </>
                           )}
-                          <button
-                            onClick={() => handleRecheckPayment(pm.orderId)}
-                            className="px-2 py-1 bg-lightSage hover:bg-sageBorder text-darkForest text-xs font-bold rounded-lg transition"
-                            title="Re-check S2S Status"
-                          >
-                            Re-check
-                          </button>
                         </td>
                       </tr>
                     ))}
