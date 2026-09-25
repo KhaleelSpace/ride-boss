@@ -109,8 +109,6 @@ jobs:
           test -f backend/public/admin-brand-icon.jpg
           test -f backend/public/admin-icon-192-v2.jpg
           test -f backend/public/admin-icon-512-v2.jpg
-          grep -q "admin-icon-192-v2.jpg" backend/public/manifest.json
-          grep -q "admin-icon-512-v2.jpg" backend/public/manifest.json
           grep -q "admin-icon-192-v3.svg" backend/public/manifest.json
           grep -q "admin-icon-512-v3.svg" backend/public/manifest.json
           grep -q '"purpose": "any maskable"' backend/public/manifest.json
