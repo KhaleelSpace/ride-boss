@@ -1642,6 +1642,11 @@ function App() {
                               {pm.rejectionReason}
                             </div>
                           )}
+                          {pm.isArchived && (
+                            <div className="text-[10px] text-stone-600 mt-1 max-w-[180px] truncate" title={pm.archiveReason || 'Archived by Admin'}>
+                              Archived{pm.archiveReason ? `: ${pm.archiveReason}` : ''}
+                            </div>
+                          )}
                         </td>
                         <td className="px-5 py-3.5 text-xs">
                           {pm.isMembershipApplied ? (
