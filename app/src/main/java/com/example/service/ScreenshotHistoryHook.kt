@@ -22,9 +22,9 @@ import java.util.UUID
 
 /**
  * Privacy-compliant real order screenshot capture and audit logging hook.
- * Stores screenshots in Ride Boss app-specific storage only (never uploads to backend/cloud).
- * External app-specific storage is preferred so an authorized ADB-connected test PC can copy
- * the files into the local RideBossScreenshots folder without exposing them to other apps.
+ * The History screenshot remains in Ride Boss internal app-private storage exactly as before.
+ * A separate best-effort copy is placed in app-specific external storage only for authorized
+ * ADB sync to the local RideBossScreenshots folder. Nothing is uploaded to backend/cloud.
  */
 interface ScreenshotAuditHook {
     val isScreenshotCaptureEnabled: Boolean
@@ -36,15 +36,37 @@ interface ScreenshotAuditHook {
 object RealOrderScreenshotManager {
     private const val TAG = "OrderScreenshot"
     private const val SCREENSHOT_DIR = "order_screenshots"
+    private const val PC_SYNC_DIR = "pc_screenshot_sync"
     private val capturedBookings = Collections.synchronizedSet(mutableSetOf<String>())
 
-    private fun screenshotDir(context: Context): File {
-        val dir = context.getExternalFilesDir(SCREENSHOT_DIR)
-            ?: File(context.filesDir, SCREENSHOT_DIR)
+    private fun historyScreenshotDir(context: Context): File {
+        val dir = File(context.filesDir, SCREENSHOT_DIR)
         if (!dir.exists() && !dir.mkdirs()) {
-            Log.w(TAG, "Could not create screenshot directory: ${dir.absolutePath}")
+            Log.w(TAG, "Could not create private History screenshot directory: ${dir.absolutePath}")
         }
         return dir
+    }
+
+    private fun pcSyncDir(context: Context): File? {
+        val dir = context.getExternalFilesDir(PC_SYNC_DIR) ?: return null
+        if (!dir.exists() && !dir.mkdirs()) {
+            Log.w(TAG, "Could not create PC sync mirror directory: ${dir.absolutePath}")
+            return null
+        }
+        return dir
+    }
+
+    private fun queuePcSyncCopy(context: Context, sourceFile: File) {
+        val mirrorDir = pcSyncDir(context) ?: return
+        val mirrorFile = File(mirrorDir, sourceFile.name)
+        Thread {
+            try {
+                sourceFile.copyTo(mirrorFile, overwrite = true)
+                Log.d(TAG, "Prepared PC sync copy: ${mirrorFile.absolutePath}")
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not prepare PC sync copy; History screenshot remains safe", e)
+            }
+        }.start()
     }
 
     fun isAlreadyCaptured(bookingId: String): Boolean {
@@ -65,7 +87,7 @@ object RealOrderScreenshotManager {
         }
         capturedBookings.add(cleanBooking)
 
-        val dir = screenshotDir(service)
+        val dir = historyScreenshotDir(service)
         val targetFile = File(dir, "snap_${platformName.lowercase()}_${cleanBooking}.jpg")
         val targetPath = targetFile.absolutePath
 
@@ -93,6 +115,8 @@ object RealOrderScreenshotManager {
                                     }
                                     Log.i(TAG, "Successfully captured real order screenshot: $targetPath")
                                     onCaptured?.invoke(targetPath)
+                                    // Keep History behavior/path unchanged; mirror only after the private file is safe.
+                                    queuePcSyncCopy(service, targetFile)
                                 }
                             } catch (e: Exception) {
                                 Log.e(TAG, "Failed to write screenshot bitmap to file", e)
@@ -120,7 +144,7 @@ object RealOrderScreenshotManager {
 
     fun purgeFiles(context: Context, filePathsOrNames: List<String>) {
         try {
-            val dir = screenshotDir(context)
+            val dir = historyScreenshotDir(context)
             filePathsOrNames.forEach { pathOrName ->
                 try {
                     val file = if (pathOrName.startsWith("/")) File(pathOrName) else File(dir, pathOrName)
