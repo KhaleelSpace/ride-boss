@@ -37,6 +37,8 @@ const envSchema = z.object({
   ADMIN_INITIAL_EMAIL: z.string().email().default('ridebossofficial@gmail.com'),
   ADMIN_INITIAL_NAME: z.string().min(2).default('Ride Boss Admin'),
   ADMIN_INITIAL_PASSWORD: z.string().min(8).default('ChangeMeImmediately123!'),
+  // Internal Google account linkage for the Admin driver. This is never the public display identity.
+  ADMIN_DRIVER_LOGIN_EMAIL: z.string().email().default('khaleelspace@gmail.com'),
 
   // Google OAuth Credentials
   GOOGLE_WEB_CLIENT_ID: z.string().default(''),
