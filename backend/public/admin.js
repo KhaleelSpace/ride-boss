@@ -1473,8 +1473,42 @@ function App() {
                     ))}
                   </tbody>
                 </table>
-              
-              </div>            </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-sageBorder shadow-sm p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="text-xs sm:text-sm text-mutedText font-medium">
+                  Showing {usersData.total === 0 ? 0 : (((usersData.page || userPage) - 1) * (usersData.limit || 25)) + 1}
+                  {'–'}
+                  {Math.min((usersData.page || userPage) * (usersData.limit || 25), usersData.total || 0)}
+                  {' of '}
+                  {usersData.total || 0} users
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setUserPage((p) => Math.max(1, p - 1))}
+                    disabled={userPage <= 1}
+                    className="px-3 py-2 rounded-xl border border-sageBorder bg-lightSage text-darkForest text-xs sm:text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Previous
+                  </button>
+
+                  <span className="px-2 text-xs sm:text-sm font-bold text-darkForest whitespace-nowrap">
+                    Page {usersData.page || userPage} of {Math.max(1, usersData.totalPages || 1)}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => setUserPage((p) => Math.min(Math.max(1, usersData.totalPages || 1), p + 1))}
+                    disabled={userPage >= Math.max(1, usersData.totalPages || 1)}
+                    className="px-3 py-2 rounded-xl border border-sageBorder bg-lightSage text-darkForest text-xs sm:text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
 
           {/* TAB: MEMBERSHIP PLANS */}
@@ -2080,8 +2114,8 @@ function App() {
                 <p className="text-sm text-mutedText">Permanent record of all operator actions, overrides, and security events</p>
               </div>
 
-              <div className="bg-white rounded-2xl border border-sageBorder overflow-hidden shadow-sm">
-                <table className="w-full text-left text-sm">
+              <div className="bg-white rounded-2xl border border-sageBorder overflow-x-auto shadow-sm">
+                <table className="min-w-[900px] w-full text-left text-sm">
                   <thead className="bg-lightSage text-darkForest text-xs font-bold uppercase tracking-wider border-b border-sageBorder">
                     <tr>
                       <th className="px-5 py-3.5">Timestamp (UTC)</th>
@@ -2115,6 +2149,40 @@ function App() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-sageBorder shadow-sm p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="text-xs sm:text-sm text-mutedText font-medium">
+                  Showing {auditLogs.total === 0 ? 0 : (((auditLogs.page || auditPage) - 1) * (auditLogs.limit || 25)) + 1}
+                  {'–'}
+                  {Math.min((auditLogs.page || auditPage) * (auditLogs.limit || 25), auditLogs.total || 0)}
+                  {' of '}
+                  {auditLogs.total || 0} audit entries
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                    disabled={auditPage <= 1}
+                    className="px-3 py-2 rounded-xl border border-sageBorder bg-lightSage text-darkForest text-xs sm:text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Previous
+                  </button>
+
+                  <span className="px-2 text-xs sm:text-sm font-bold text-darkForest whitespace-nowrap">
+                    Page {auditLogs.page || auditPage} of {Math.max(1, auditLogs.totalPages || 1)}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => setAuditPage((p) => Math.min(Math.max(1, auditLogs.totalPages || 1), p + 1))}
+                    disabled={auditPage >= Math.max(1, auditLogs.totalPages || 1)}
+                    className="px-3 py-2 rounded-xl border border-sageBorder bg-lightSage text-darkForest text-xs sm:text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
             </div>
           )}
