@@ -109,19 +109,15 @@ function App() {
   const [userPage, setUserPage] = useState(1);
   const [selectedUser, setSelectedUser] = useState(null);
 
-  // Keep the Admin driver's private Google sign-in identity internal while
-  // presenting the official Ride Boss identity everywhere in the Admin UI.
+  // Present one official Admin identity everywhere in the Admin UI.
   const OFFICIAL_ADMIN_NAME = 'Ride Boss Admin';
   const OFFICIAL_ADMIN_EMAIL = 'ridebossofficial@gmail.com';
-  const ADMIN_DRIVER_LOGIN_EMAIL = 'khaleelspace@gmail.com';
 
   const isAdminDriver = (user) => {
     const email = user?.email?.trim().toLowerCase();
-    if (!email) return false;
     return !!user?.adminRole ||
-      email === OFFICIAL_ADMIN_EMAIL ||
-      email === ADMIN_DRIVER_LOGIN_EMAIL ||
-      (!!admin?.email && email === admin.email.trim().toLowerCase());
+      (!!email && email === OFFICIAL_ADMIN_EMAIL) ||
+      (!!email && !!admin?.email && email === admin.email.trim().toLowerCase());
   };
 
   const displayDriverName = (user) =>
