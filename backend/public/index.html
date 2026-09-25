@@ -5,6 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Ride Boss — Web Admin</title>
 
+  <script>
+    (function () {
+      try {
+        const stored = localStorage.getItem('rb_admin_theme');
+        const preference = ['light', 'dark', 'system'].includes(stored) ? stored : 'system';
+        const systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const resolved = preference === 'dark' || (preference === 'system' && systemDark) ? 'dark' : 'light';
+        document.documentElement.dataset.theme = resolved;
+        document.documentElement.dataset.themePreference = preference;
+        document.documentElement.style.colorScheme = resolved;
+      } catch (_) {
+        document.documentElement.dataset.theme = 'light';
+        document.documentElement.dataset.themePreference = 'system';
+      }
+    })();
+  </script>
+
   <!-- PWA & Mobile Web App Meta -->
   <meta name="theme-color" content="#1E3A24">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -57,14 +74,178 @@
       padding-bottom: env(safe-area-inset-bottom);
       padding-left: env(safe-area-inset-left);
       padding-right: env(safe-area-inset-right);
+      transition: background-color 160ms ease, color 160ms ease;
     }
+
     .custom-scroll::-webkit-scrollbar {
       width: 6px;
       height: 6px;
     }
+
     .custom-scroll::-webkit-scrollbar-thumb {
       background-color: #D1D5DB;
       border-radius: 3px;
+    }
+
+    /* Admin dark theme overrides. Existing light theme classes remain unchanged. */
+    html[data-theme="dark"] body,
+    html[data-theme="dark"] .bg-warmIvory {
+      background-color: #0D130F !important;
+      color: #E7EEE7;
+    }
+
+    html[data-theme="dark"] .bg-lightSage {
+      background-color: #172019 !important;
+    }
+
+    html[data-theme="dark"] .bg-white {
+      background-color: #141B16 !important;
+    }
+
+    html[data-theme="dark"] .border-sageBorder {
+      border-color: #334437 !important;
+    }
+
+    html[data-theme="dark"] .text-primaryText {
+      color: #E7EEE7 !important;
+    }
+
+    html[data-theme="dark"] .text-mutedText {
+      color: #AAB5AA !important;
+    }
+
+    html[data-theme="dark"] .text-darkForest {
+      color: #D9E9DA !important;
+    }
+
+    html[data-theme="dark"] .text-forest {
+      color: #8FC59A !important;
+    }
+
+    html[data-theme="dark"] .bg-stone-100,
+    html[data-theme="dark"] .bg-stone-200,
+    html[data-theme="dark"] .bg-gray-100 {
+      background-color: #253028 !important;
+    }
+
+    html[data-theme="dark"] .text-stone-950,
+    html[data-theme="dark"] .text-stone-900,
+    html[data-theme="dark"] .text-stone-800,
+    html[data-theme="dark"] .text-stone-700,
+    html[data-theme="dark"] .text-stone-600,
+    html[data-theme="dark"] .text-gray-700 {
+      color: #DCE4DC !important;
+    }
+
+    html[data-theme="dark"] .text-stone-500,
+    html[data-theme="dark"] .text-stone-400 {
+      color: #9AA79C !important;
+    }
+
+    html[data-theme="dark"] .border-stone-200,
+    html[data-theme="dark"] .border-stone-300,
+    html[data-theme="dark"] .border-gray-200,
+    html[data-theme="dark"] .border-gray-300 {
+      border-color: #415045 !important;
+    }
+
+    html[data-theme="dark"] .bg-emerald-50,
+    html[data-theme="dark"] .bg-emerald-100 {
+      background-color: #123425 !important;
+    }
+
+    html[data-theme="dark"] .text-emerald-700,
+    html[data-theme="dark"] .text-emerald-800,
+    html[data-theme="dark"] .text-emerald-900,
+    html[data-theme="dark"] .text-emerald-950 {
+      color: #8FE3B4 !important;
+    }
+
+    html[data-theme="dark"] .border-emerald-200,
+    html[data-theme="dark"] .border-emerald-300 {
+      border-color: #2B7250 !important;
+    }
+
+    html[data-theme="dark"] .bg-amber-50,
+    html[data-theme="dark"] .bg-amber-100,
+    html[data-theme="dark"] .bg-amber-200 {
+      background-color: #35280E !important;
+    }
+
+    html[data-theme="dark"] .text-amber-700,
+    html[data-theme="dark"] .text-amber-800,
+    html[data-theme="dark"] .text-amber-900,
+    html[data-theme="dark"] .text-amber-950 {
+      color: #F4CF73 !important;
+    }
+
+    html[data-theme="dark"] .border-amber-200,
+    html[data-theme="dark"] .border-amber-300,
+    html[data-theme="dark"] .border-amber-400 {
+      border-color: #806126 !important;
+    }
+
+    html[data-theme="dark"] .bg-red-50,
+    html[data-theme="dark"] .bg-red-100,
+    html[data-theme="dark"] .bg-red-200,
+    html[data-theme="dark"] .bg-rose-50,
+    html[data-theme="dark"] .bg-rose-100,
+    html[data-theme="dark"] .bg-rose-200 {
+      background-color: #3A1B1D !important;
+    }
+
+    html[data-theme="dark"] .text-red-600,
+    html[data-theme="dark"] .text-red-700,
+    html[data-theme="dark"] .text-red-800,
+    html[data-theme="dark"] .text-red-900,
+    html[data-theme="dark"] .text-rose-600,
+    html[data-theme="dark"] .text-rose-700,
+    html[data-theme="dark"] .text-rose-800,
+    html[data-theme="dark"] .text-rose-950 {
+      color: #FFAAAA !important;
+    }
+
+    html[data-theme="dark"] .border-red-100,
+    html[data-theme="dark"] .border-red-200,
+    html[data-theme="dark"] .border-red-300,
+    html[data-theme="dark"] .border-rose-200,
+    html[data-theme="dark"] .border-rose-300 {
+      border-color: #82464A !important;
+    }
+
+    html[data-theme="dark"] .bg-blue-100,
+    html[data-theme="dark"] .bg-indigo-50,
+    html[data-theme="dark"] .bg-purple-100 {
+      background-color: #1A2940 !important;
+    }
+
+    html[data-theme="dark"] .text-blue-800,
+    html[data-theme="dark"] .text-indigo-900,
+    html[data-theme="dark"] .text-indigo-950,
+    html[data-theme="dark"] .text-purple-800 {
+      color: #AFCBFF !important;
+    }
+
+    html[data-theme="dark"] .border-blue-200,
+    html[data-theme="dark"] .border-blue-300,
+    html[data-theme="dark"] .border-indigo-200,
+    html[data-theme="dark"] .border-purple-300 {
+      border-color: #45618F !important;
+    }
+
+    html[data-theme="dark"] input,
+    html[data-theme="dark"] select,
+    html[data-theme="dark"] textarea {
+      color-scheme: dark;
+    }
+
+    html[data-theme="dark"] input::placeholder,
+    html[data-theme="dark"] textarea::placeholder {
+      color: #829086 !important;
+    }
+
+    html[data-theme="dark"] .custom-scroll::-webkit-scrollbar-thumb {
+      background-color: #465348;
     }
   </style>
 </head>
