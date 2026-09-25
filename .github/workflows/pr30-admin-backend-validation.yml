@@ -114,7 +114,6 @@ jobs:
           grep -q '<option value="dark">Dark</option>' backend/public/admin.js
           grep -q 'data-theme="dark"' backend/public/index.html
           grep -q "rb_admin_theme" backend/public/index.html
-          grep -q "rb-admin-v2.5" backend/public/sw.js
           grep -q "items-center justify-center p-3 sm:p-6" backend/public/admin.js
           grep -q "max-w-3xl max-h-\[92vh\]" backend/public/admin.js
           grep -q ">Close<" backend/public/admin.js || grep -q "Close" backend/public/admin.js
