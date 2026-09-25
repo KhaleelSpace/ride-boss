@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link' || github.head_ref == 'admin-list-pagination' || github.head_ref == 'android-admin-profile-display' || github.head_ref == 'admin-simple-actions' || github.head_ref == 'fix-recheck-empty-json-body' || github.head_ref == 'hide-recheck-manual-upi'
+    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link' || github.head_ref == 'admin-list-pagination' || github.head_ref == 'android-admin-profile-display' || github.head_ref == 'admin-simple-actions' || github.head_ref == 'fix-recheck-empty-json-body' || github.head_ref == 'hide-recheck-manual-upi' || github.head_ref == 'render-free-startup-optimization'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -100,4 +100,6 @@ jobs:
           grep -q "OFFICIAL_ADMIN_NAME = 'Ride Boss Admin'" backend/public/admin.js
           grep -q "OFFICIAL_ADMIN_EMAIL = 'ridebossofficial@gmail.com'" backend/public/admin.js
           grep -q "ADMIN_DRIVER_LOGIN_EMAIL" backend/src/config/env.ts
+          grep -q "startCommand: npm start" backend/render.yaml
+          ! grep -q "startCommand: npx prisma db push" backend/render.yaml
           grep -q "adminRole: this.isAdminDriverEmail" backend/src/modules/admin/admin.service.ts
