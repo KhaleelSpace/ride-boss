@@ -161,7 +161,7 @@ object RealOrderScreenshotManager {
     fun purgeAll(context: Context) {
         try {
             capturedBookings.clear()
-            val dir = screenshotDir(context)
+            val dir = historyScreenshotDir(context)
             if (dir.exists()) {
                 dir.listFiles()?.forEach { it.delete() }
             }
