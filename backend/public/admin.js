@@ -102,6 +102,7 @@ function App() {
 
   // Data states
   const [metrics, setMetrics] = useState(null);
+  const [dashboardRefreshState, setDashboardRefreshState] = useState('idle');
   const [usersData, setUsersData] = useState({ users: [], total: 0, page: 1, totalPages: 1, limit: 25 });
   const [userSearch, setUserSearch] = useState('');
   const [userSearchInput, setUserSearchInput] = useState('');
@@ -278,12 +279,21 @@ function App() {
     }
   }, [token]);
 
-  // Load Dashboard Data
-  const loadDashboard = async () => {
+  // Load Dashboard Data. Manual refresh gets clear inline feedback.
+  const loadDashboard = async (showRefreshFeedback = false) => {
+    if (showRefreshFeedback) {
+      setDashboardRefreshState('refreshing');
+    }
     try {
       const data = await apiCall('/admin/dashboard');
       setMetrics(data);
+      if (showRefreshFeedback) {
+        setDashboardRefreshState('updated');
+      }
     } catch (e) {
+      if (showRefreshFeedback) {
+        setDashboardRefreshState('idle');
+      }
       if (e.message.includes('expired') || e.message.includes('auth')) {
         handleLogout();
       }
@@ -1182,10 +1192,15 @@ function App() {
                   <p className="text-sm text-mutedText">Real database metrics • Authoritative Server Status</p>
                 </div>
                 <button
-                  onClick={loadDashboard}
-                  className="px-4 py-2 bg-lightSage hover:bg-sageBorder text-darkForest font-bold rounded-xl text-sm border border-sageBorder"
+                  onClick={() => loadDashboard(true)}
+                  disabled={dashboardRefreshState === 'refreshing'}
+                  className="px-4 py-2 bg-lightSage hover:bg-sageBorder disabled:opacity-60 disabled:cursor-wait text-darkForest font-bold rounded-xl text-sm border border-sageBorder"
                 >
-                  ↻ Refresh Metrics
+                  {dashboardRefreshState === 'refreshing'
+                    ? 'Refreshing…'
+                    : dashboardRefreshState === 'updated'
+                      ? '✓ Updated just now'
+                      : '↻ Refresh Dashboard'}
                 </button>
               </div>
 
