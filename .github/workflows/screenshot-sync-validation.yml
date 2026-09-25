@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'fix-automatic-screenshot-sync' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'fix-automatic-screenshot-sync')
+    if: github.head_ref == 'fix-automatic-screenshot-sync' || github.head_ref == 'preserve-history-screenshot-storage' || (github.event_name == 'workflow_dispatch' && (github.ref_name == 'fix-automatic-screenshot-sync' || github.ref_name == 'preserve-history-screenshot-storage'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -47,9 +47,15 @@ jobs:
       - name: Validate screenshot sync implementation
         shell: bash
         run: |
-          grep -q 'getExternalFilesDir(SCREENSHOT_DIR)' app/src/main/java/com/example/service/ScreenshotHistoryHook.kt
+          grep -q 'File(context.filesDir, SCREENSHOT_DIR)' app/src/main/java/com/example/service/ScreenshotHistoryHook.kt
+          grep -q 'getExternalFilesDir(PC_SYNC_DIR)' app/src/main/java/com/example/service/ScreenshotHistoryHook.kt
+          grep -q 'queuePcSyncCopy(service, targetFile)' app/src/main/java/com/example/service/ScreenshotHistoryHook.kt
+          grep -q 'BuildConfig.ENABLE_PC_SCREENSHOT_SYNC' app/src/main/java/com/example/service/ScreenshotHistoryHook.kt
+          grep -q 'RIDE_BOSS_PC_SCREENSHOT_SYNC' app/build.gradle.kts
+          ! grep -q 'getExternalFilesDir(SCREENSHOT_DIR)' app/src/main/java/com/example/service/ScreenshotHistoryHook.kt
           grep -q 'RideBossScreenshots' RideBossScreenshotSync.ps1
-          grep -q '/sdcard/Android/data/\$packageName/files/order_screenshots' RideBossScreenshotSync.ps1
+          grep -q '/sdcard/Android/data/\$packageName/files/pc_screenshot_sync' RideBossScreenshotSync.ps1
+          grep -q 'original private History' RideBossScreenshotSync.ps1
 
       - name: Parse PowerShell sync helper
         shell: pwsh
@@ -65,6 +71,12 @@ jobs:
             $errors | ForEach-Object { Write-Error $_.Message }
             exit 1
           }
+
+      - name: Confirm normal builds keep PC sync disabled
+        shell: bash
+        run: |
+          test -z "${RIDE_BOSS_PC_SCREENSHOT_SYNC:-}"
+          ! grep -q 'RIDE_BOSS_PC_SCREENSHOT_SYNC:' .github/workflows/build-apk.yml
 
       - name: Unit tests
         run: ./gradlew testDebugUnitTest

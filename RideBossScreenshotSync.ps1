@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 
 $adb = Join-Path $env:LOCALAPPDATA "Android\Sdk\platform-tools\adb.exe"
 $packageName = "com.aistudio.rideboss.rkpvw"
-$remoteDir = "/sdcard/Android/data/$packageName/files/order_screenshots"
+$remoteDir = "/sdcard/Android/data/$packageName/files/pc_screenshot_sync"
 
 if (-not (Test-Path $adb)) {
     throw "ADB not found at $adb"
@@ -50,9 +50,15 @@ while ($true) {
                 $result = Invoke-Adb @pullArgs 2>&1
                 if (Test-Path $localFile) {
                     Write-Host ("[{0}] Synced {1}" -f (Get-Date -Format "HH:mm:ss"), $name)
+                    # Delete only the temporary PC-sync mirror. The original private History
+                    # screenshot remains untouched inside Ride Boss internal storage.
+                    Invoke-Adb shell "rm -f -- '$remoteFile'" | Out-Null
                 } else {
                     Write-Warning ("Could not sync {0}: {1}" -f $name, ($result -join " "))
                 }
+            } else {
+                # Local copy already exists, so the mirror can be safely cleared.
+                Invoke-Adb shell "rm -f -- '$remoteFile'" | Out-Null
             }
         }
     } catch {
