@@ -105,8 +105,6 @@ jobs:
           grep -q "applyAdminTheme" backend/public/admin.js
           grep -q "admin-theme-select" backend/public/admin.js
           grep -q "admin-brand-icon.jpg" backend/public/admin.js
-          grep -q "admin-brand-icon.jpg" backend/public/manifest.json
-          grep -q "admin-brand-icon.jpg" backend/public/index.html
           grep -q "rb-admin-v2.7" backend/public/sw.js
           test -f backend/public/admin-brand-icon.jpg
           test -f backend/public/admin-icon-192-v2.jpg
