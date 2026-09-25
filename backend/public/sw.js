@@ -1,5 +1,5 @@
 // Ride Boss Admin PWA Service Worker
-const CACHE_NAME = 'rb-admin-v2.4';
+const CACHE_NAME = 'rb-admin-v2.5';
 const STATIC_ASSETS = [
   '/admin',
   '/admin.js',
