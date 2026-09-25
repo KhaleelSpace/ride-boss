@@ -2154,11 +2154,11 @@ function App() {
         </main>
       </div>
 
-      {/* USER DETAILS SLIDEOVER MODAL */}
+      {/* USER DETAILS CENTERED MODAL */}
       {selectedUser && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex justify-end animate-fadeIn">
-          <div className="bg-white w-full sm:max-w-2xl h-full shadow-2xl p-4 sm:p-6 overflow-y-auto custom-scroll flex flex-col justify-between">
-            <div className="space-y-6">
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-3 sm:p-6 animate-fadeIn">
+          <div className="bg-white w-full max-w-3xl max-h-[92vh] rounded-2xl shadow-2xl border border-sageBorder overflow-hidden flex flex-col">
+            <div className="p-4 sm:p-6 space-y-6 overflow-y-auto custom-scroll">
               <div className="flex justify-between items-start pb-4 border-b border-sageBorder">
                 <div>
                   <h2 className="text-xl font-black text-darkForest">{displayDriverName(selectedUser)}</h2>
@@ -2318,12 +2318,12 @@ function App() {
               </div>
             </div>
 
-            <div className="pt-4 border-t border-sageBorder">
+            <div className="p-4 sm:px-6 border-t border-sageBorder bg-white shrink-0">
               <button
                 onClick={() => setSelectedUser(null)}
                 className="w-full py-2.5 bg-darkForest text-warmIvory font-bold rounded-xl"
               >
-                Close Slideover
+                Close
               </button>
             </div>
           </div>
