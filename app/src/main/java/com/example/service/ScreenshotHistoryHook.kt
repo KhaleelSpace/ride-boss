@@ -57,6 +57,9 @@ object RealOrderScreenshotManager {
     }
 
     private fun queuePcSyncCopy(context: Context, sourceFile: File) {
+        if (!com.example.BuildConfig.ENABLE_PC_SCREENSHOT_SYNC) {
+            return
+        }
         val mirrorDir = pcSyncDir(context) ?: return
         val mirrorFile = File(mirrorDir, sourceFile.name)
         Thread {
