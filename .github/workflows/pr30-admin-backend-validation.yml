@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link' || github.head_ref == 'admin-list-pagination'
+    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link' || github.head_ref == 'admin-list-pagination' || github.head_ref == 'android-admin-profile-display'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -83,3 +83,7 @@ jobs:
           grep -q "const \[auditPage, setAuditPage\]" backend/public/admin.js
           grep -q "Showing {auditLogs.total" backend/public/admin.js
           grep -q "Page {auditLogs.page || auditPage}" backend/public/admin.js
+          grep -q "OFFICIAL_ADMIN_NAME = 'Ride Boss Admin'" backend/public/admin.js
+          grep -q "OFFICIAL_ADMIN_EMAIL = 'ridebossofficial@gmail.com'" backend/public/admin.js
+          grep -q "ADMIN_DRIVER_LOGIN_EMAIL" backend/src/config/env.ts
+          grep -q "adminRole: this.isAdminDriverEmail" backend/src/modules/admin/admin.service.ts
