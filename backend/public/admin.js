@@ -114,6 +114,8 @@ function App() {
   const [plans, setPlans] = useState([]);
   const [paymentsData, setPaymentsData] = useState({ payments: [], total: 0, page: 1, totalPages: 1, limit: 25 });
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('');
+  const [paymentSearch, setPaymentSearch] = useState('');
+  const [paymentSearchInput, setPaymentSearchInput] = useState('');
   const [showArchivedPayments, setShowArchivedPayments] = useState(false);
   const [paymentPage, setPaymentPage] = useState(1);
   const [appConfig, setAppConfig] = useState(null);
@@ -259,6 +261,18 @@ function App() {
     } catch (e) {}
   };
 
+  const handlePaymentSearch = (e) => {
+    if (e) e.preventDefault();
+    setPaymentPage(1);
+    setPaymentSearch(paymentSearchInput.trim());
+  };
+
+  const clearPaymentSearch = () => {
+    setPaymentSearchInput('');
+    setPaymentSearch('');
+    setPaymentPage(1);
+  };
+
   // Load Payments
   const loadPayments = async () => {
     try {
@@ -267,6 +281,7 @@ function App() {
         limit: 25,
         archived: showArchivedPayments ? 'true' : 'false',
         ...(paymentStatusFilter ? { status: paymentStatusFilter } : {}),
+        ...(paymentSearch ? { search: paymentSearch } : {}),
       });
       const data = await apiCall(`/admin/payments?${q.toString()}`);
       setPaymentsData(data);
@@ -309,7 +324,7 @@ function App() {
     if (activeTab === 'config') loadConfig();
     if (activeTab === 'announcements') loadAnnouncements();
     if (activeTab === 'audit') loadAuditLogs();
-  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, showArchivedPayments, paymentPage, token]);
+  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, paymentSearch, showArchivedPayments, paymentPage, token]);
 
   // Handle Login
   const handleLogin = async (e) => {
@@ -1493,6 +1508,36 @@ function App() {
                   </select>
                 </div>
               </div>
+
+              <form onSubmit={handlePaymentSearch} className="bg-white rounded-2xl border border-sageBorder shadow-sm p-3 sm:p-4">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={paymentSearchInput}
+                    onChange={(e) => setPaymentSearchInput(e.target.value)}
+                    placeholder="Search Order ID, user, plan/duration, amount, UTR/ref, membership..."
+                    className="flex-1 min-w-0 px-3.5 py-2.5 bg-lightSage border border-sageBorder rounded-xl text-sm text-primaryText focus:outline-none focus:ring-2 focus:ring-forest"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2.5 bg-darkForest hover:bg-forest text-white text-sm font-bold rounded-xl"
+                  >
+                    Search
+                  </button>
+                  {(paymentSearch || paymentSearchInput) && (
+                    <button
+                      type="button"
+                      onClick={clearPaymentSearch}
+                      className="px-4 py-2.5 bg-white border border-sageBorder text-darkForest text-sm font-bold rounded-xl"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="mt-2 text-[11px] text-mutedText">
+                  Search is separate from the Status filter and works in both Current Ledger and Archived.
+                </div>
+              </form>
 
               {/* Mobile payment cards keep every ledger field and action visible without horizontal clipping. */}
               <div className="md:hidden space-y-3">

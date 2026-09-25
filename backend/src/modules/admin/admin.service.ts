@@ -1015,12 +1015,49 @@ export class AdminService {
 
     const where: any = { isArchived: archived };
     if (status) where.status = status;
-    if (search) {
-      where.OR = [
-        { orderId: { contains: search } },
-        { providerTransactionId: { contains: search } },
-        { user: { email: { contains: search, mode: 'insensitive' } } },
+
+    const cleanSearch = (search || '').trim();
+    if (cleanSearch) {
+      const normalizedSearch = cleanSearch.toLowerCase();
+      const searchOr: any[] = [
+        { orderId: { contains: cleanSearch, mode: 'insensitive' } },
+        { providerTransactionId: { contains: cleanSearch, mode: 'insensitive' } },
+        { utr: { contains: cleanSearch, mode: 'insensitive' } },
+        { planNameSnapshot: { contains: cleanSearch, mode: 'insensitive' } },
+        { provider: { contains: cleanSearch, mode: 'insensitive' } },
+        { rejectionReason: { contains: cleanSearch, mode: 'insensitive' } },
+        { archiveReason: { contains: cleanSearch, mode: 'insensitive' } },
+        { user: { name: { contains: cleanSearch, mode: 'insensitive' } } },
+        { user: { email: { contains: cleanSearch, mode: 'insensitive' } } },
       ];
+
+      // Amount search accepts values such as 79, 199, 349, or ₹199.
+      const amountCandidate = normalizedSearch.replace(/[₹,\s]/g, '');
+      if (/^\d+(\.\d{1,2})?$/.test(amountCandidate)) {
+        const rupees = Number(amountCandidate);
+        if (Number.isFinite(rupees)) {
+          searchOr.push({ amountPaise: Math.round(rupees * 100) });
+        }
+
+        // Numeric searches can also match an exact plan duration in days.
+        if (/^\d+$/.test(amountCandidate)) {
+          searchOr.push({ durationDaysSnapshot: Number(amountCandidate) });
+        }
+      }
+
+      // Membership is intentionally independent from the SUCCESS/PENDING/FAILED status filter.
+      if (normalizedSearch === 'applied' || normalizedSearch === 'membership applied') {
+        searchOr.push({ isMembershipApplied: true });
+      }
+      if (
+        normalizedSearch === 'not applied' ||
+        normalizedSearch === 'membership not applied' ||
+        normalizedSearch === 'not-applied'
+      ) {
+        searchOr.push({ isMembershipApplied: false });
+      }
+
+      where.OR = searchOr;
     }
 
     const [total, payments] = await Promise.all([
