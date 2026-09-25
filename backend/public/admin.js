@@ -109,12 +109,22 @@ function App() {
   const [userPage, setUserPage] = useState(1);
   const [selectedUser, setSelectedUser] = useState(null);
 
-  // Admin role is separate from membership entitlement. A driver account whose
-  // login email matches the signed-in Admin should be presented as ADMIN,
-  // while its underlying lifetime membership can remain intact for app access.
-  const isAdminDriver = (user) =>
-    !!user?.email && !!admin?.email &&
-    user.email.trim().toLowerCase() === admin.email.trim().toLowerCase();
+  // Present one official Admin identity everywhere in the Admin UI.
+  const OFFICIAL_ADMIN_NAME = 'Ride Boss Admin';
+  const OFFICIAL_ADMIN_EMAIL = 'ridebossofficial@gmail.com';
+
+  const isAdminDriver = (user) => {
+    const email = user?.email?.trim().toLowerCase();
+    return !!user?.adminRole ||
+      (!!email && email === OFFICIAL_ADMIN_EMAIL) ||
+      (!!email && !!admin?.email && email === admin.email.trim().toLowerCase());
+  };
+
+  const displayDriverName = (user) =>
+    isAdminDriver(user) ? OFFICIAL_ADMIN_NAME : (user?.name || '—');
+
+  const displayDriverEmail = (user) =>
+    isAdminDriver(user) ? OFFICIAL_ADMIN_EMAIL : (user?.email || '—');
 
   const membershipDisplayStatus = (user) => {
     if (isAdminDriver(user)) return 'ADMIN';
@@ -1264,8 +1274,8 @@ function App() {
                   <div key={u.id} className="bg-white rounded-2xl border border-sageBorder shadow-sm p-4 space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="font-black text-darkForest text-base truncate">{u.name}</div>
-                        <div className="text-xs text-mutedText break-all">{u.email}</div>
+                        <div className="font-black text-darkForest text-base truncate">{displayDriverName(u)}</div>
+                        <div className="text-xs text-mutedText break-all">{displayDriverEmail(u)}</div>
                       </div>
                       <StatusBadge status={u.accountStatus} />
                     </div>
@@ -1380,8 +1390,8 @@ function App() {
                     {usersData.users.map((u) => (
                       <tr key={u.id} className="hover:bg-warmIvory/60 transition">
                         <td className="px-5 py-3.5">
-                          <div className="font-bold text-darkForest">{u.name}</div>
-                          <div className="text-xs text-mutedText">{u.email}</div>
+                          <div className="font-bold text-darkForest">{displayDriverName(u)}</div>
+                          <div className="text-xs text-mutedText">{displayDriverEmail(u)}</div>
                         </td>
                         <td className="px-5 py-3.5">
                           <div className="font-semibold text-darkForest text-xs">{u.mobileNumber || '—'}</div>
@@ -1655,8 +1665,8 @@ function App() {
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div className="bg-lightSage rounded-xl p-2.5 col-span-2">
                         <div className="text-[10px] uppercase font-bold text-mutedText">User</div>
-                        <div className="font-bold text-darkForest">{pm.user?.name || '—'}</div>
-                        <div className="text-[11px] text-mutedText break-all">{pm.user?.email || '—'}</div>
+                        <div className="font-bold text-darkForest">{displayDriverName(pm.user)}</div>
+                        <div className="text-[11px] text-mutedText break-all">{displayDriverEmail(pm.user)}</div>
                       </div>
 
                       <div className="bg-lightSage rounded-xl p-2.5">
@@ -1764,8 +1774,8 @@ function App() {
                           <div className="text-[10px] text-mutedText font-normal">{new Date(pm.createdAt).toLocaleString()}</div>
                         </td>
                         <td className="px-5 py-3.5">
-                          <div className="font-semibold text-primaryText">{pm.user?.name || '—'}</div>
-                          <div className="text-xs text-mutedText">{pm.user?.email}</div>
+                          <div className="font-semibold text-primaryText">{displayDriverName(pm.user)}</div>
+                          <div className="text-xs text-mutedText">{displayDriverEmail(pm.user)}</div>
                         </td>
                         <td className="px-5 py-3.5 font-medium">
                           {pm.planName}
@@ -2196,8 +2206,8 @@ function App() {
             <div className="space-y-6">
               <div className="flex justify-between items-start pb-4 border-b border-sageBorder">
                 <div>
-                  <h2 className="text-xl font-black text-darkForest">{selectedUser.name}</h2>
-                  <p className="text-xs text-mutedText">{selectedUser.email}</p>
+                  <h2 className="text-xl font-black text-darkForest">{displayDriverName(selectedUser)}</h2>
+                  <p className="text-xs text-mutedText">{displayDriverEmail(selectedUser)}</p>
                 </div>
                 <button
                   onClick={() => setSelectedUser(null)}
@@ -2290,11 +2300,11 @@ function App() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
                     <span className="text-mutedText block">Driver Name:</span>
-                    <span className="font-bold text-darkForest text-sm">{selectedUser.name || '—'}</span>
+                    <span className="font-bold text-darkForest text-sm">{displayDriverName(selectedUser)}</span>
                   </div>
                   <div>
                     <span className="text-mutedText block">Google Email (Login):</span>
-                    <span className="font-semibold text-primaryText">{selectedUser.email || '—'}</span>
+                    <span className="font-semibold text-primaryText">{displayDriverEmail(selectedUser)}</span>
                   </div>
                   <div>
                     <span className="text-mutedText block">Mobile Number (Contact):</span>
@@ -2401,8 +2411,8 @@ function App() {
                   <div className="flex justify-between items-center py-1 border-b border-sageBorder/50">
                     <span className="text-mutedText font-semibold">Driver Name / Email:</span>
                     <div className="text-right">
-                      <div className="font-bold text-darkForest text-xs">{actionModal.data.name || 'Driver'}</div>
-                      <div className="text-[10px] text-mutedText font-mono">{actionModal.data.email}</div>
+                      <div className="font-bold text-darkForest text-xs">{displayDriverName(actionModal.data)}</div>
+                      <div className="text-[10px] text-mutedText font-mono">{displayDriverEmail(actionModal.data)}</div>
                     </div>
                   </div>
 
@@ -2456,11 +2466,11 @@ function App() {
                 <div className="bg-lightSage rounded-xl p-3.5 border border-sageBorder space-y-2.5">
                   <div className="flex justify-between items-center py-1 border-b border-sageBorder/50">
                     <span className="text-mutedText font-semibold">Driver Name:</span>
-                    <span className="font-bold text-darkForest">{actionModal.data.name || 'Driver'}</span>
+                    <span className="font-bold text-darkForest">{displayDriverName(actionModal.data)}</span>
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-sageBorder/50">
                     <span className="text-mutedText font-semibold">Email:</span>
-                    <span className="font-mono text-stone-700 text-[11px]">{actionModal.data.email}</span>
+                    <span className="font-mono text-stone-700 text-[11px]">{displayDriverEmail(actionModal.data)}</span>
                   </div>
 
                   <div>
@@ -2509,7 +2519,7 @@ function App() {
             {actionModal.type === 'grant_lifetime_free' && (
               <div className="bg-amber-50 border border-amber-300 rounded-xl p-3.5 text-xs space-y-1.5">
                 <div className="font-bold text-amber-950">
-                  Target Driver: <span className="underline">{actionModal.data.name || 'User'}</span> ({actionModal.data.email})
+                  Target Driver: <span className="underline">{displayDriverName(actionModal.data)}</span> ({displayDriverEmail(actionModal.data)})
                 </div>
                 <p className="text-amber-900 leading-relaxed">
                   ✓ <strong>No payment required</strong><br/>
@@ -2524,7 +2534,7 @@ function App() {
             {actionModal.type === 'revoke_lifetime_free' && (
               <div className="bg-rose-50 border border-rose-200 rounded-xl p-3.5 text-xs space-y-1.5">
                 <div className="font-bold text-rose-950">
-                  Target Driver: <span className="underline">{actionModal.data.name || 'User'}</span> ({actionModal.data.email})
+                  Target Driver: <span className="underline">{displayDriverName(actionModal.data)}</span> ({displayDriverEmail(actionModal.data)})
                 </div>
                 <p className="text-rose-800 leading-relaxed">
                   ⚠️ This action will immediately revoke the user's Free User status and mark their account and membership as <strong>EXPIRED</strong>.

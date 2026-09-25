@@ -14,6 +14,31 @@ import {
 } from '../../types/index.js';
 
 export class AdminService {
+  private static officialAdminEmail() {
+    return (config.ADMIN_INITIAL_EMAIL || 'ridebossofficial@gmail.com').trim().toLowerCase();
+  }
+
+  private static adminDriverLoginEmail() {
+    return (config.ADMIN_DRIVER_LOGIN_EMAIL || '').trim().toLowerCase();
+  }
+
+  private static isAdminDriverEmail(email?: string | null) {
+    const normalized = (email || '').trim().toLowerCase();
+    return !!normalized && normalized === this.adminDriverLoginEmail();
+  }
+
+  private static presentAdminDriverIdentity<T extends { name?: string | null; email?: string | null }>(user: T) {
+    if (!this.isAdminDriverEmail(user?.email)) {
+      return { ...user, adminRole: (user as any).adminRole ?? null };
+    }
+
+    return {
+      ...user,
+      name: (config.ADMIN_INITIAL_NAME || 'Ride Boss Admin').trim(),
+      email: this.officialAdminEmail(),
+      adminRole: AdminRole.SUPER_ADMIN,
+    };
+  }
   /**
    * Ensure Super Admin in Neon DB matches Render environment:
    * ADMIN_INITIAL_EMAIL and ADMIN_INITIAL_PASSWORD.
@@ -446,8 +471,8 @@ export class AdminService {
 
         return {
           id: u.id,
-          name: u.name,
-          email: u.email,
+          name: this.isAdminDriverEmail(u.email) ? (config.ADMIN_INITIAL_NAME || 'Ride Boss Admin').trim() : u.name,
+          email: this.isAdminDriverEmail(u.email) ? this.officialAdminEmail() : u.email,
           mobileNumber: u.mobileNumber || null,
           vehicleType: u.vehicleType || 'AUTO',
           state: u.state || null,
@@ -485,6 +510,7 @@ export class AdminService {
             : null,
           paymentsCount: u._count.payments,
           grantsCount: u._count.membershipGrants,
+          adminRole: this.isAdminDriverEmail(u.email) ? AdminRole.SUPER_ADMIN : null,
         };
       }),
     };
@@ -537,8 +563,10 @@ export class AdminService {
 
     return {
       ...user,
+      ...this.presentAdminDriverIdentity(user),
       accountStatus: effectiveAccountStatus,
       persistedAccountStatus: user.accountStatus,
+      adminRole: this.isAdminDriverEmail(user.email) ? AdminRole.SUPER_ADMIN : null,
       isLifetimeFree: isLifetime,
       pendingPayment: pendingPayment
         ? {
@@ -1057,6 +1085,20 @@ export class AdminService {
         searchOr.push({ isMembershipApplied: false });
       }
 
+      if (
+        normalizedSearch === 'ride boss admin' ||
+        normalizedSearch === this.officialAdminEmail()
+      ) {
+        searchOr.push({
+          user: {
+            email: {
+              equals: this.adminDriverLoginEmail(),
+              mode: 'insensitive',
+            },
+          },
+        });
+      }
+
       where.OR = searchOr;
     }
 
@@ -1082,7 +1124,7 @@ export class AdminService {
       payments: payments.map((p) => ({
         id: p.id,
         orderId: p.orderId,
-        user: p.user,
+        user: this.presentAdminDriverIdentity(p.user),
         planName: p.planNameSnapshot,
         amountRupees: p.amountPaise / 100,
         amountPaise: p.amountPaise,
