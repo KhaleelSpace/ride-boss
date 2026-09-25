@@ -102,7 +102,7 @@ function App() {
 
   // Data states
   const [metrics, setMetrics] = useState(null);
-  const [usersData, setUsersData] = useState({ users: [], total: 0, totalPages: 1 });
+  const [usersData, setUsersData] = useState({ users: [], total: 0, page: 1, totalPages: 1, limit: 25 });
   const [userSearch, setUserSearch] = useState('');
   const [userSearchInput, setUserSearchInput] = useState('');
   const [userStatusFilter, setUserStatusFilter] = useState('');
@@ -137,7 +137,8 @@ function App() {
   const [appConfig, setAppConfig] = useState(null);
   const [featureFlags, setFeatureFlags] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
-  const [auditLogs, setAuditLogs] = useState({ logs: [], total: 0 });
+  const [auditLogs, setAuditLogs] = useState({ logs: [], total: 0, page: 1, totalPages: 1, limit: 25 });
+  const [auditPage, setAuditPage] = useState(1);
 
   // Action Modals State
   const [actionModal, setActionModal] = useState(null); // { type: 'lock'|'grant'|'reset_device'|'edit_plan'|'create_announcement'|'activate_paid_plan', data: {} }
@@ -297,7 +298,7 @@ function App() {
     try {
       const q = new URLSearchParams({
         page: userPage,
-        limit: 15,
+        limit: 25,
         ...(userSearch ? { search: userSearch } : {}),
         ...(userStatusFilter ? { status: userStatusFilter } : {}),
       });
@@ -362,7 +363,11 @@ function App() {
   // Load Audit Logs
   const loadAuditLogs = async () => {
     try {
-      const data = await apiCall('/admin/audit-logs');
+      const q = new URLSearchParams({
+        page: auditPage,
+        limit: 25,
+      });
+      const data = await apiCall(`/admin/audit-logs?${q.toString()}`);
       setAuditLogs(data);
     } catch (e) {}
   };
@@ -377,7 +382,7 @@ function App() {
     if (activeTab === 'config') loadConfig();
     if (activeTab === 'announcements') loadAnnouncements();
     if (activeTab === 'audit') loadAuditLogs();
-  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, paymentSearch, showArchivedPayments, paymentPage, token]);
+  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, paymentSearch, showArchivedPayments, paymentPage, auditPage, token]);
 
   // Handle Login
   const handleLogin = async (e) => {
