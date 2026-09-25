@@ -929,9 +929,11 @@ function App() {
       <div className="min-h-screen flex items-center justify-center bg-warmIvory p-4">
         <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-sageBorder p-8">
           <div className="flex flex-col items-center mb-6">
-            <div className="w-14 h-14 bg-darkForest rounded-2xl flex items-center justify-center text-warmIvory text-2xl font-black shadow-md mb-3">
-              RB
-            </div>
+            <img
+              src="/admin-brand-icon.jpg"
+              alt="Ride Boss"
+              className="w-20 h-20 rounded-2xl object-cover shadow-md mb-3 border border-sageBorder"
+            />
             <h1 className="text-2xl font-black text-darkForest">Ride Boss Admin</h1>
             <p className="text-sm text-mutedText mt-1">Authoritative Operations & Server Management</p>
           </div>
@@ -1005,9 +1007,11 @@ function App() {
             aria-label="Go to Ride Boss Admin Dashboard"
             title="Go to Dashboard"
           >
-            <div className="w-8 h-8 sm:w-9 sm:h-9 bg-forest rounded-xl flex items-center justify-center text-warmIvory font-black text-sm sm:text-lg shadow shrink-0">
-              RB
-            </div>
+            <img
+              src="/admin-brand-icon.jpg"
+              alt="Ride Boss"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover shadow shrink-0 border border-forest"
+            />
             <div className="flex flex-col sm:flex-row sm:items-center text-left">
               <span className="font-black text-base sm:text-lg tracking-tight leading-tight">Ride Boss</span>
               <span className="sm:ml-2 text-[10px] sm:text-xs bg-forest px-1.5 py-0.5 rounded text-warmIvory font-semibold uppercase tracking-wider w-fit">
@@ -1140,9 +1144,11 @@ function App() {
               <div className="space-y-4">
                 <div className="flex items-center justify-between pb-3 border-b border-sageBorder">
                   <div className="flex items-center space-x-2">
-                    <div className="w-8 h-8 bg-darkForest rounded-xl flex items-center justify-center text-warmIvory font-black">
-                      RB
-                    </div>
+                    <img
+                      src="/admin-brand-icon.jpg"
+                      alt="Ride Boss"
+                      className="w-9 h-9 rounded-xl object-cover shadow border border-sageBorder"
+                    />
                     <span className="font-black text-darkForest">Ride Boss Admin</span>
                   </div>
                   <button
@@ -2750,9 +2756,11 @@ function App() {
       {showIosGuide && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-sageBorder text-center">
-            <div className="w-12 h-12 bg-forest rounded-2xl flex items-center justify-center text-warmIvory text-2xl font-black mx-auto shadow">
-              RB
-            </div>
+            <img
+              src="/admin-brand-icon.jpg"
+              alt="Ride Boss"
+              className="w-16 h-16 rounded-2xl object-cover mx-auto shadow border border-sageBorder"
+            />
             <h3 className="text-lg font-black text-darkForest">Install on iPhone / iPad</h3>
             <div className="text-left text-xs text-mutedText space-y-2.5 bg-lightSage p-4 rounded-xl border border-sageBorder">
               <p className="flex items-center space-x-2">
