@@ -1024,6 +1024,9 @@ export class AdminService {
         { providerTransactionId: { contains: cleanSearch, mode: 'insensitive' } },
         { utr: { contains: cleanSearch, mode: 'insensitive' } },
         { planNameSnapshot: { contains: cleanSearch, mode: 'insensitive' } },
+        { provider: { contains: cleanSearch, mode: 'insensitive' } },
+        { rejectionReason: { contains: cleanSearch, mode: 'insensitive' } },
+        { archiveReason: { contains: cleanSearch, mode: 'insensitive' } },
         { user: { name: { contains: cleanSearch, mode: 'insensitive' } } },
         { user: { email: { contains: cleanSearch, mode: 'insensitive' } } },
       ];
