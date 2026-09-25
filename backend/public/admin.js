@@ -61,11 +61,27 @@ function decodeAdminSession(token) {
   }
 }
 
+const ADMIN_TAB_IDS = new Set([
+  'dashboard',
+  'users',
+  'plans',
+  'payments',
+  'config',
+  'flags',
+  'announcements',
+  'audit',
+]);
+
+function getAdminTabFromLocation() {
+  const hashTab = (window.location.hash || '').replace(/^#/, '').trim();
+  return ADMIN_TAB_IDS.has(hashTab) ? hashTab : 'dashboard';
+}
+
 function App() {
   const storedAdminToken = localStorage.getItem('rb_admin_token') || '';
   const [admin, setAdmin] = useState(() => decodeAdminSession(storedAdminToken));
   const [token, setToken] = useState(storedAdminToken);
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(() => getAdminTabFromLocation());
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [warningMsg, setWarningMsg] = useState('');
@@ -132,6 +148,43 @@ function App() {
   const [recoveryPlanDays, setRecoveryPlanDays] = useState(3);
   const [recoveryUtr, setRecoveryUtr] = useState('');
   const [recoveryNote, setRecoveryNote] = useState('');
+
+  // Keep Admin section navigation in browser history so Back/Forward moves
+  // between Dashboard, Payment Ledger, Users, etc. instead of leaving the site.
+  const navigateAdminTab = (tab, options = {}) => {
+    if (!ADMIN_TAB_IDS.has(tab)) return;
+
+    setActiveTab(tab);
+
+    const nextUrl = `${window.location.pathname}${window.location.search}#${tab}`;
+    const currentTab = getAdminTabFromLocation();
+    const state = { ...(window.history.state || {}), rbAdminTab: tab };
+
+    if (options.replace) {
+      window.history.replaceState(state, '', nextUrl);
+    } else if (currentTab !== tab) {
+      window.history.pushState(state, '', nextUrl);
+    }
+  };
+
+  useEffect(() => {
+    const initialTab = getAdminTabFromLocation();
+    const currentState = window.history.state || {};
+    const initialUrl = `${window.location.pathname}${window.location.search}#${initialTab}`;
+
+    // Normalize the first Admin entry without adding an extra browser-history step.
+    if (window.location.hash !== `#${initialTab}` || currentState.rbAdminTab !== initialTab) {
+      window.history.replaceState({ ...currentState, rbAdminTab: initialTab }, '', initialUrl);
+    }
+
+    const handlePopState = () => {
+      setActiveTab(getAdminTabFromLocation());
+      setIsMobileMenuOpen(false);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   // PWA install listener
   useEffect(() => {
@@ -349,7 +402,7 @@ function App() {
     setToken('');
     setAdmin(null);
     localStorage.removeItem('rb_admin_token');
-    setActiveTab('dashboard');
+    navigateAdminTab('dashboard', { replace: true });
   };
 
   // Handle Password Change
@@ -870,7 +923,7 @@ function App() {
             ].map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => navigateAdminTab(tab.id)}
                 className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${
                   activeTab === tab.id
                     ? 'bg-darkForest text-warmIvory shadow'
@@ -940,7 +993,7 @@ function App() {
                     <button
                       key={tab.id}
                       onClick={() => {
-                        setActiveTab(tab.id);
+                        navigateAdminTab(tab.id);
                         setIsMobileMenuOpen(false);
                       }}
                       className={`w-full flex items-center space-x-3 px-3.5 py-3 rounded-xl text-sm font-bold transition ${
@@ -1007,7 +1060,7 @@ function App() {
             ].map((t) => (
               <button
                 key={t.id}
-                onClick={() => setActiveTab(t.id)}
+                onClick={() => navigateAdminTab(t.id)}
                 className={`min-w-0 px-1 py-2 rounded-xl font-bold transition flex flex-col items-center justify-center gap-0.5 ${
                   activeTab === t.id
                     ? 'bg-darkForest text-warmIvory shadow-sm'
