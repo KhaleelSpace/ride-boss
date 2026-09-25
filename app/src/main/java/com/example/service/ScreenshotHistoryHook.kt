@@ -22,8 +22,9 @@ import java.util.UUID
 
 /**
  * Privacy-compliant real order screenshot capture and audit logging hook.
- * Stores screenshots exclusively in Ride Boss app-private local storage.
- * Does NOT upload screenshots to backend/cloud.
+ * Stores screenshots in Ride Boss app-specific storage only (never uploads to backend/cloud).
+ * External app-specific storage is preferred so an authorized ADB-connected test PC can copy
+ * the files into the local RideBossScreenshots folder without exposing them to other apps.
  */
 interface ScreenshotAuditHook {
     val isScreenshotCaptureEnabled: Boolean
@@ -34,7 +35,17 @@ interface ScreenshotAuditHook {
 
 object RealOrderScreenshotManager {
     private const val TAG = "OrderScreenshot"
+    private const val SCREENSHOT_DIR = "order_screenshots"
     private val capturedBookings = Collections.synchronizedSet(mutableSetOf<String>())
+
+    private fun screenshotDir(context: Context): File {
+        val dir = context.getExternalFilesDir(SCREENSHOT_DIR)
+            ?: File(context.filesDir, SCREENSHOT_DIR)
+        if (!dir.exists() && !dir.mkdirs()) {
+            Log.w(TAG, "Could not create screenshot directory: ${dir.absolutePath}")
+        }
+        return dir
+    }
 
     fun isAlreadyCaptured(bookingId: String): Boolean {
         val cleanBooking = bookingId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
@@ -54,10 +65,7 @@ object RealOrderScreenshotManager {
         }
         capturedBookings.add(cleanBooking)
 
-        val dir = File(service.filesDir, "order_screenshots")
-        if (!dir.exists()) {
-            dir.mkdirs()
-        }
+        val dir = screenshotDir(service)
         val targetFile = File(dir, "snap_${platformName.lowercase()}_${cleanBooking}.jpg")
         val targetPath = targetFile.absolutePath
 
@@ -112,7 +120,7 @@ object RealOrderScreenshotManager {
 
     fun purgeFiles(context: Context, filePathsOrNames: List<String>) {
         try {
-            val dir = File(context.filesDir, "order_screenshots")
+            val dir = screenshotDir(context)
             filePathsOrNames.forEach { pathOrName ->
                 try {
                     val file = if (pathOrName.startsWith("/")) File(pathOrName) else File(dir, pathOrName)
@@ -129,7 +137,7 @@ object RealOrderScreenshotManager {
     fun purgeAll(context: Context) {
         try {
             capturedBookings.clear()
-            val dir = File(context.filesDir, "order_screenshots")
+            val dir = screenshotDir(context)
             if (dir.exists()) {
                 dir.listFiles()?.forEach { it.delete() }
             }
