@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link' || github.head_ref == 'admin-list-pagination' || github.head_ref == 'android-admin-profile-display' || github.head_ref == 'admin-simple-actions' || github.head_ref == 'fix-recheck-empty-json-body' || github.head_ref == 'hide-recheck-manual-upi' || github.head_ref == 'render-free-startup-optimization' || github.head_ref == 'simplify-refresh-dashboard' || github.head_ref == 'center-user-details-modal' || github.head_ref == 'admin-theme-light-dark-system' || github.head_ref == 'admin-brand-icon' || github.head_ref == 'fix-admin-pwa-launcher-icon'
+    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link' || github.head_ref == 'admin-list-pagination' || github.head_ref == 'android-admin-profile-display' || github.head_ref == 'admin-simple-actions' || github.head_ref == 'fix-recheck-empty-json-body' || github.head_ref == 'hide-recheck-manual-upi' || github.head_ref == 'render-free-startup-optimization' || github.head_ref == 'simplify-refresh-dashboard' || github.head_ref == 'center-user-details-modal' || github.head_ref == 'admin-theme-light-dark-system' || github.head_ref == 'admin-brand-icon' || github.head_ref == 'fix-admin-pwa-launcher-icon' || github.head_ref == 'fix-admin-pwa-png-icon'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -105,12 +105,19 @@ jobs:
           grep -q "applyAdminTheme" backend/public/admin.js
           grep -q "admin-theme-select" backend/public/admin.js
           grep -q "admin-brand-icon.jpg" backend/public/admin.js
-          grep -q "rb-admin-v2.7" backend/public/sw.js
+          grep -q "rb-admin-v2.8" backend/public/sw.js
           test -f backend/public/admin-brand-icon.jpg
           test -f backend/public/admin-icon-192-v2.jpg
           test -f backend/public/admin-icon-512-v2.jpg
           grep -q "admin-icon-192-v2.jpg" backend/public/manifest.json
           grep -q "admin-icon-512-v2.jpg" backend/public/manifest.json
+          grep -q "admin-icon-192-v3.svg" backend/public/manifest.json
+          grep -q "admin-icon-512-v3.svg" backend/public/manifest.json
+          grep -q '"purpose": "any maskable"' backend/public/manifest.json
+          grep -q '"id": "/admin"' backend/public/manifest.json
+          grep -q "data:image/jpeg;base64" backend/public/icon.svg
+          grep -q "data:image/jpeg;base64" backend/public/admin-icon-192-v3.svg
+          grep -q "data:image/jpeg;base64" backend/public/admin-icon-512-v3.svg
           grep -q '"sizes": "192x192"' backend/public/manifest.json
           grep -q '"sizes": "512x512"' backend/public/manifest.json
           grep -q '<option value="system">System</option>' backend/public/admin.js
