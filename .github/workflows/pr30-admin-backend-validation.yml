@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link' || github.head_ref == 'admin-list-pagination' || github.head_ref == 'android-admin-profile-display' || github.head_ref == 'admin-simple-actions' || github.head_ref == 'fix-recheck-empty-json-body' || github.head_ref == 'hide-recheck-manual-upi' || github.head_ref == 'render-free-startup-optimization' || github.head_ref == 'simplify-refresh-dashboard'
+    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search' || github.head_ref == 'admin-browser-navigation-history' || github.head_ref == 'admin-header-home-link' || github.head_ref == 'admin-list-pagination' || github.head_ref == 'android-admin-profile-display' || github.head_ref == 'admin-simple-actions' || github.head_ref == 'fix-recheck-empty-json-body' || github.head_ref == 'hide-recheck-manual-upi' || github.head_ref == 'render-free-startup-optimization' || github.head_ref == 'simplify-refresh-dashboard' || github.head_ref == 'center-user-details-modal'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -100,6 +100,10 @@ jobs:
           grep -q "Refresh Dashboard" backend/public/admin.js
           grep -q "Refreshing…" backend/public/admin.js
           grep -q "Updated just now" backend/public/admin.js
+          grep -q "USER DETAILS CENTERED MODAL" backend/public/admin.js
+          grep -q "items-center justify-center p-3 sm:p-6" backend/public/admin.js
+          grep -q "max-w-3xl max-h-\[92vh\]" backend/public/admin.js
+          grep -q ">Close<" backend/public/admin.js || grep -q "Close" backend/public/admin.js
           grep -q "handleRecheckPayment" backend/public/admin.js
           grep -q "OFFICIAL_ADMIN_NAME = 'Ride Boss Admin'" backend/public/admin.js
           grep -q "OFFICIAL_ADMIN_EMAIL = 'ridebossofficial@gmail.com'" backend/public/admin.js
