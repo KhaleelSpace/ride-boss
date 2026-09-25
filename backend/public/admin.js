@@ -112,8 +112,9 @@ function App() {
   };
 
   const [plans, setPlans] = useState([]);
-  const [paymentsData, setPaymentsData] = useState({ payments: [], total: 0 });
+  const [paymentsData, setPaymentsData] = useState({ payments: [], total: 0, page: 1, totalPages: 1, limit: 25 });
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('');
+  const [paymentPage, setPaymentPage] = useState(1);
   const [appConfig, setAppConfig] = useState(null);
   const [featureFlags, setFeatureFlags] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
@@ -261,6 +262,7 @@ function App() {
   const loadPayments = async () => {
     try {
       const q = new URLSearchParams({
+        page: paymentPage,
         limit: 25,
         ...(paymentStatusFilter ? { status: paymentStatusFilter } : {}),
       });
@@ -305,7 +307,7 @@ function App() {
     if (activeTab === 'config') loadConfig();
     if (activeTab === 'announcements') loadAnnouncements();
     if (activeTab === 'audit') loadAuditLogs();
-  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, token]);
+  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, paymentPage, token]);
 
   // Handle Login
   const handleLogin = async (e) => {
@@ -1433,7 +1435,10 @@ function App() {
 
                 <select
                   value={paymentStatusFilter}
-                  onChange={(e) => setPaymentStatusFilter(e.target.value)}
+                  onChange={(e) => {
+                    setPaymentStatusFilter(e.target.value);
+                    setPaymentPage(1);
+                  }}
                   className="w-full sm:w-auto px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold"
                 >
                   <option value="">All Statuses</option>
@@ -1606,6 +1611,41 @@ function App() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Server-backed pagination: the ledger keeps all transactions in the database and loads 25 at a time. */}
+              <div className="bg-white rounded-2xl border border-sageBorder shadow-sm p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="text-xs sm:text-sm text-mutedText font-medium">
+                  Showing {paymentsData.total === 0 ? 0 : (((paymentsData.page || paymentPage) - 1) * (paymentsData.limit || 25)) + 1}
+                  {'–'}
+                  {Math.min((paymentsData.page || paymentPage) * (paymentsData.limit || 25), paymentsData.total || 0)}
+                  {' of '}
+                  {paymentsData.total || 0} transactions
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentPage((p) => Math.max(1, p - 1))}
+                    disabled={paymentPage <= 1}
+                    className="px-3 py-2 rounded-xl border border-sageBorder bg-lightSage text-darkForest text-xs sm:text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Previous
+                  </button>
+
+                  <span className="px-2 text-xs sm:text-sm font-bold text-darkForest whitespace-nowrap">
+                    Page {paymentsData.page || paymentPage} of {Math.max(1, paymentsData.totalPages || 1)}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => setPaymentPage((p) => Math.min(Math.max(1, paymentsData.totalPages || 1), p + 1))}
+                    disabled={paymentPage >= Math.max(1, paymentsData.totalPages || 1)}
+                    className="px-3 py-2 rounded-xl border border-sageBorder bg-lightSage text-darkForest text-xs sm:text-sm font-bold disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
             </div>
           )}
