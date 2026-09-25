@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive'
+    if: github.head_ref == 'remove-profile-testing-signout-controls' || github.head_ref == 'admin-identity-update' || github.head_ref == 'payment-ledger-pagination' || github.head_ref == 'payment-ledger-archive' || github.head_ref == 'payment-ledger-search'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -65,3 +65,9 @@ jobs:
           grep -q "showArchivedPayments" backend/public/admin.js
           grep -q "handleArchivePayment" backend/public/admin.js
           grep -q "/admin/payments/:orderId/archive" backend/src/routes.ts
+          grep -q "const \[paymentSearch, setPaymentSearch\]" backend/public/admin.js
+          grep -q "handlePaymentSearch" backend/public/admin.js
+          grep -q "search: paymentSearch" backend/public/admin.js
+          grep -q "planNameSnapshot: { contains: cleanSearch" backend/src/modules/admin/admin.service.ts
+          grep -q "amountPaise: Math.round(rupees \* 100)" backend/src/modules/admin/admin.service.ts
+          grep -q "isMembershipApplied: true" backend/src/modules/admin/admin.service.ts
