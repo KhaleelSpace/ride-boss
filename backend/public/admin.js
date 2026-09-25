@@ -248,7 +248,7 @@ function App() {
     setErrorMsg('');
     try {
       const headers = {
-        'Content-Type': 'application/json',
+        ...(options.body !== undefined && options.body !== null ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...options.headers,
       };
