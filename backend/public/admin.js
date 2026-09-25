@@ -77,6 +77,34 @@ function getAdminTabFromLocation() {
   return ADMIN_TAB_IDS.has(hashTab) ? hashTab : 'dashboard';
 }
 
+const ADMIN_THEME_STORAGE_KEY = 'rb_admin_theme';
+
+function getStoredAdminThemePreference() {
+  try {
+    const stored = localStorage.getItem(ADMIN_THEME_STORAGE_KEY);
+    return ['light', 'dark', 'system'].includes(stored) ? stored : 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+function resolveAdminTheme(preference) {
+  if (preference === 'light' || preference === 'dark') return preference;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+function applyAdminTheme(preference) {
+  const resolved = resolveAdminTheme(preference);
+  document.documentElement.dataset.theme = resolved;
+  document.documentElement.dataset.themePreference = preference;
+  document.documentElement.style.colorScheme = resolved;
+
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) {
+    themeColor.setAttribute('content', resolved === 'dark' ? '#0D130F' : '#1E3A24');
+  }
+}
+
 function App() {
   const storedAdminToken = localStorage.getItem('rb_admin_token') || '';
   const [admin, setAdmin] = useState(() => decodeAdminSession(storedAdminToken));
@@ -86,6 +114,7 @@ function App() {
   const [errorMsg, setErrorMsg] = useState('');
   const [warningMsg, setWarningMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [themePreference, setThemePreference] = useState(() => getStoredAdminThemePreference());
 
   // PWA & Mobile states
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState(null);
@@ -197,6 +226,27 @@ function App() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  // Keep Light / Dark / System theme synchronized across browser and installed PWA.
+  useEffect(() => {
+    try {
+      localStorage.setItem(ADMIN_THEME_STORAGE_KEY, themePreference);
+    } catch {}
+
+    applyAdminTheme(themePreference);
+
+    const media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    if (!media || themePreference !== 'system') return undefined;
+
+    const handleSystemThemeChange = () => applyAdminTheme('system');
+    if (media.addEventListener) {
+      media.addEventListener('change', handleSystemThemeChange);
+      return () => media.removeEventListener('change', handleSystemThemeChange);
+    }
+
+    media.addListener(handleSystemThemeChange);
+    return () => media.removeListener(handleSystemThemeChange);
+  }, [themePreference]);
 
   // PWA install listener
   useEffect(() => {
@@ -968,6 +1018,20 @@ function App() {
         </div>
 
         <div className="flex items-center space-x-2 sm:space-x-3">
+          <label className="sr-only" htmlFor="admin-theme-select">Admin theme</label>
+          <select
+            id="admin-theme-select"
+            value={themePreference}
+            onChange={(e) => setThemePreference(e.target.value)}
+            className="text-xs bg-forest/80 hover:bg-forest text-warmIvory border border-forest px-2 py-1.5 rounded-lg font-semibold transition max-w-[88px] sm:max-w-none"
+            title="Theme: Light, Dark, or System"
+            aria-label="Admin theme"
+          >
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+
           {/* PWA Install Button */}
           {!isStandalone && (
             <button
