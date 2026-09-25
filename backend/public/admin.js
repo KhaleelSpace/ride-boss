@@ -114,6 +114,7 @@ function App() {
   const [plans, setPlans] = useState([]);
   const [paymentsData, setPaymentsData] = useState({ payments: [], total: 0, page: 1, totalPages: 1, limit: 25 });
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('');
+  const [showArchivedPayments, setShowArchivedPayments] = useState(false);
   const [paymentPage, setPaymentPage] = useState(1);
   const [appConfig, setAppConfig] = useState(null);
   const [featureFlags, setFeatureFlags] = useState([]);
@@ -264,6 +265,7 @@ function App() {
       const q = new URLSearchParams({
         page: paymentPage,
         limit: 25,
+        archived: showArchivedPayments ? 'true' : 'false',
         ...(paymentStatusFilter ? { status: paymentStatusFilter } : {}),
       });
       const data = await apiCall(`/admin/payments?${q.toString()}`);
@@ -307,7 +309,7 @@ function App() {
     if (activeTab === 'config') loadConfig();
     if (activeTab === 'announcements') loadAnnouncements();
     if (activeTab === 'audit') loadAuditLogs();
-  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, paymentPage, token]);
+  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, showArchivedPayments, paymentPage, token]);
 
   // Handle Login
   const handleLogin = async (e) => {
@@ -608,6 +610,36 @@ function App() {
       setSuccessMsg(`Order ${orderId} rejected.`);
       loadPayments();
       loadDashboard();
+    } catch (e) {}
+  };
+
+  // Archive Pending/Failed transactions without deleting financial history.
+  const handleArchivePayment = async (orderId) => {
+    if (!confirm('Archive this PENDING/FAILED transaction? It will be removed from the normal ledger but kept in Admin history.')) return;
+    const reason = prompt('Reason for archiving:', 'Test / duplicate / invalid transaction');
+    if (!reason || reason.trim().length < 3) return;
+    try {
+      await apiCall(`/admin/payments/${orderId}/archive`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      setSuccessMsg(`Order ${orderId} archived. Financial history was preserved.`);
+      setPaymentPage(1);
+      loadPayments();
+    } catch (e) {}
+  };
+
+  const handleRestoreArchivedPayment = async (orderId) => {
+    const reason = prompt('Reason for restoring this archived transaction:', 'Restore to active ledger');
+    if (!reason || reason.trim().length < 3) return;
+    try {
+      await apiCall(`/admin/payments/${orderId}/restore`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      setSuccessMsg(`Order ${orderId} restored to the normal ledger.`);
+      setPaymentPage(1);
+      loadPayments();
     } catch (e) {}
   };
 
@@ -1433,19 +1465,33 @@ function App() {
                   <p className="text-sm text-mutedText">Server-authoritative financial records & PhonePe verification</p>
                 </div>
 
-                <select
-                  value={paymentStatusFilter}
-                  onChange={(e) => {
-                    setPaymentStatusFilter(e.target.value);
-                    setPaymentPage(1);
-                  }}
-                  className="w-full sm:w-auto px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold"
-                >
-                  <option value="">All Statuses</option>
-                  <option value="SUCCESS">SUCCESS</option>
-                  <option value="PENDING">PENDING</option>
-                  <option value="FAILED">FAILED</option>
-                </select>
+                <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                  <select
+                    value={paymentStatusFilter}
+                    onChange={(e) => {
+                      setPaymentStatusFilter(e.target.value);
+                      setPaymentPage(1);
+                    }}
+                    className="w-full sm:w-auto px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold"
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="SUCCESS">SUCCESS</option>
+                    <option value="PENDING">PENDING</option>
+                    <option value="FAILED">FAILED</option>
+                  </select>
+
+                  <select
+                    value={showArchivedPayments ? 'archived' : 'current'}
+                    onChange={(e) => {
+                      setShowArchivedPayments(e.target.value === 'archived');
+                      setPaymentPage(1);
+                    }}
+                    className="w-full sm:w-auto px-3 py-2 bg-white border border-sageBorder rounded-xl text-sm font-semibold"
+                  >
+                    <option value="current">Current Ledger</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                </div>
               </div>
 
               {/* Mobile payment cards keep every ledger field and action visible without horizontal clipping. */}
