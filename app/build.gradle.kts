@@ -10,6 +10,11 @@ val releaseVersionProperties = Properties().apply {
 val rideBossVersionCode = releaseVersionProperties.getProperty("VERSION_CODE", "1").toInt()
 val rideBossVersionName = releaseVersionProperties.getProperty("VERSION_NAME", "1.0")
 
+// Developer/test-only PC screenshot mirror. Disabled for every normal build unless
+// this one-process environment variable is explicitly set before Gradle starts.
+val rideBossPcScreenshotSyncEnabled =
+  System.getenv("RIDE_BOSS_PC_SCREENSHOT_SYNC")?.equals("true", ignoreCase = true) == true
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
@@ -29,6 +34,11 @@ android {
     targetSdk = 36
     versionCode = rideBossVersionCode
     versionName = rideBossVersionName
+    buildConfigField(
+      "boolean",
+      "ENABLE_PC_SCREENSHOT_SYNC",
+      rideBossPcScreenshotSyncEnabled.toString()
+    )
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
