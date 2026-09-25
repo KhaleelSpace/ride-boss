@@ -434,15 +434,11 @@ function App() {
   };
 
   // Handle User Status Update (Lock / Unlock / Disable)
-  const handleUserStatusUpdate = async (userId, newStatus) => {
-    if (!actionReason) {
-      alert('Please provide a reason for this audit action.');
-      return;
-    }
+  const handleUserStatusUpdate = async (userId, newStatus, reason = 'Admin account status update') => {
     try {
       await apiCall(`/admin/users/${userId}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: newStatus, reason: actionReason }),
+        body: JSON.stringify({ status: newStatus, reason }),
       });
       setActionModal(null);
       setActionReason('');
@@ -456,15 +452,11 @@ function App() {
   };
 
   // Handle Device Reset
-  const handleDeviceReset = async (userId) => {
-    if (!actionReason) {
-      alert('Please provide a reason for device reset.');
-      return;
-    }
+  const handleDeviceReset = async (userId, reason = 'Admin reset device binding') => {
     try {
       await apiCall(`/admin/users/${userId}/reset-device`, {
         method: 'POST',
-        body: JSON.stringify({ reason: actionReason }),
+        body: JSON.stringify({ reason }),
       });
       setActionModal(null);
       setActionReason('');
@@ -478,15 +470,11 @@ function App() {
   };
 
   // Handle Membership Grant
-  const handleGrantMembership = async (userId) => {
-    if (!actionReason) {
-      alert('Please provide a reason for administrative membership grant.');
-      return;
-    }
+  const handleGrantMembership = async (userId, reason = 'Admin membership grant') => {
     try {
       await apiCall(`/admin/users/${userId}/grant-membership`, {
         method: 'POST',
-        body: JSON.stringify({ durationDays: actionDays, reason: actionReason, source: 'ADMIN' }),
+        body: JSON.stringify({ durationDays: actionDays, reason, source: 'ADMIN' }),
       });
       setActionModal(null);
       setActionReason('');
@@ -500,15 +488,11 @@ function App() {
   };
 
   // Handle Grant Lifetime Free Membership
-  const handleGrantLifetimeFree = async (userId) => {
-    if (!actionReason) {
-      alert('Please provide a reason / notes for Free User grant.');
-      return;
-    }
+  const handleGrantLifetimeFree = async (userId, reason = 'Admin granted Free User access') => {
     try {
       await apiCall(`/admin/users/${userId}/grant-lifetime-free`, {
         method: 'POST',
-        body: JSON.stringify({ reason: actionReason }),
+        body: JSON.stringify({ reason }),
       });
       setActionModal(null);
       setActionReason('');
@@ -522,15 +506,11 @@ function App() {
   };
 
   // Handle Revoke Lifetime Free Membership
-  const handleRevokeLifetimeFree = async (userId) => {
-    if (!actionReason) {
-      alert('Please provide a reason for revoking Free User status.');
-      return;
-    }
+  const handleRevokeLifetimeFree = async (userId, reason = 'Admin revoked Free User access') => {
     try {
       await apiCall(`/admin/users/${userId}/revoke-lifetime-free`, {
         method: 'POST',
-        body: JSON.stringify({ reason: actionReason }),
+        body: JSON.stringify({ reason }),
       });
       setActionModal(null);
       setActionReason('');
@@ -554,14 +534,17 @@ function App() {
 
   // Handle Manual UPI Payment Approval
   const handleApprovePayment = async (orderId, currentUtr) => {
-    const enteredUtr = prompt('Enter or confirm UTR / Transaction Reference ID:', currentUtr || '');
-    if (enteredUtr === null) return;
+    const cleanUtr = (currentUtr || '').trim();
+    if (!cleanUtr) {
+      setErrorMsg('UTR is missing. Use Re-check instead of approving this transaction.');
+      return;
+    }
     try {
       await apiCall(`/admin/payments/${orderId}/approve`, {
         method: 'POST',
         body: JSON.stringify({
-          utr: enteredUtr.trim(),
-          reason: 'Manual UPI Admin Approval',
+          utr: cleanUtr,
+          reason: 'Admin approved verified UPI transaction',
         }),
       });
       setSuccessMsg(`Order ${orderId} successfully approved and membership activated!`);
@@ -681,14 +664,13 @@ function App() {
     }
   };
 
-  // Handle Payment Rejection
+  // Payment actions use automatic audit reasons so Admin never has to type notes.
   const handleRejectPayment = async (orderId) => {
-    const reason = prompt('Enter rejection reason for driver (e.g. Invalid UTR / Payment not received):', 'Payment could not be verified on UPI statement');
-    if (!reason) return;
+    if (!confirm('Reject this payment? The transaction will be marked FAILED.')) return;
     try {
       await apiCall(`/admin/payments/${orderId}/reject`, {
         method: 'POST',
-        body: JSON.stringify({ reason: reason.trim() }),
+        body: JSON.stringify({ reason: 'Admin rejected payment after verification review' }),
       });
       setSuccessMsg(`Order ${orderId} rejected.`);
       loadPayments();
@@ -696,15 +678,12 @@ function App() {
     } catch (e) {}
   };
 
-  // Archive Pending/Failed transactions without deleting financial history.
   const handleArchivePayment = async (orderId) => {
-    if (!confirm('Archive this PENDING/FAILED transaction? It will be removed from the normal ledger but kept in Admin history.')) return;
-    const reason = prompt('Reason for archiving:', 'Test / duplicate / invalid transaction');
-    if (!reason || reason.trim().length < 3) return;
+    if (!confirm('Archive this transaction? Financial history will be preserved.')) return;
     try {
       await apiCall(`/admin/payments/${orderId}/archive`, {
         method: 'POST',
-        body: JSON.stringify({ reason: reason.trim() }),
+        body: JSON.stringify({ reason: 'Admin archived inactive Pending/Failed transaction' }),
       });
       setSuccessMsg(`Order ${orderId} archived. Financial history was preserved.`);
       setPaymentPage(1);
@@ -713,17 +692,26 @@ function App() {
   };
 
   const handleRestoreArchivedPayment = async (orderId) => {
-    const reason = prompt('Reason for restoring this archived transaction:', 'Restore to active ledger');
-    if (!reason || reason.trim().length < 3) return;
+    if (!confirm('Restore this transaction to the current ledger?')) return;
     try {
       await apiCall(`/admin/payments/${orderId}/restore`, {
         method: 'POST',
-        body: JSON.stringify({ reason: reason.trim() }),
+        body: JSON.stringify({ reason: 'Admin restored archived transaction to current ledger' }),
       });
       setSuccessMsg(`Order ${orderId} restored to the normal ledger.`);
       setPaymentPage(1);
       loadPayments();
     } catch (e) {}
+  };
+
+  const reviewUserPayment = (user) => {
+    const query = user?.pendingPayment?.orderId || displayDriverEmail(user);
+    setPaymentSearchInput(query);
+    setPaymentSearch(query);
+    setPaymentStatusFilter('');
+    setShowArchivedPayments(false);
+    setPaymentPage(1);
+    navigateAdminTab('payments');
   };
 
   // Handle Ride Boss Engine Toggle
