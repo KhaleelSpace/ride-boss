@@ -205,7 +205,7 @@ fun AccountScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = (if (!user.adminRole.isNullOrBlank()) "Ride Boss Admin" else user.displayName).take(1).uppercase(),
+                            text = user.displayName.take(1).uppercase(),
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF00210A)
@@ -215,14 +215,14 @@ fun AccountScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = if (!user.adminRole.isNullOrBlank()) "Ride Boss Admin" else user.displayName,
+                        text = user.displayName,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
 
                     Text(
-                        text = if (!user.adminRole.isNullOrBlank()) "ridebossofficial@gmail.com" else user.email,
+                        text = user.email,
                         fontSize = 13.sp,
                         color = ForestSubtle
                     )
