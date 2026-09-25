@@ -2300,11 +2300,11 @@ function App() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
                     <span className="text-mutedText block">Driver Name:</span>
-                    <span className="font-bold text-darkForest text-sm">{selectedUser.name || '—'}</span>
+                    <span className="font-bold text-darkForest text-sm">{displayDriverName(selectedUser)}</span>
                   </div>
                   <div>
                     <span className="text-mutedText block">Google Email (Login):</span>
-                    <span className="font-semibold text-primaryText">{selectedUser.email || '—'}</span>
+                    <span className="font-semibold text-primaryText">{displayDriverEmail(selectedUser)}</span>
                   </div>
                   <div>
                     <span className="text-mutedText block">Mobile Number (Contact):</span>
