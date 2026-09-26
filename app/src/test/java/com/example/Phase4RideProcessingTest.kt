@@ -160,7 +160,7 @@ class Phase4RideProcessingTest {
 
         val popup = overlayManager.activePopup.value
         assertNotNull(popup)
-        assertEquals("UB_TEST_001", popup?.bookingId)
+        assertEquals("RP_TEST_001", popup?.bookingId)
         assertEquals(350f, popup?.fareInRupees ?: 0f, 0.1f)
         assertEquals(12.0f, popup?.totalDistanceKm ?: 0f, 0.1f)
         // Fare per km = 350 / 12 = ~29.16
