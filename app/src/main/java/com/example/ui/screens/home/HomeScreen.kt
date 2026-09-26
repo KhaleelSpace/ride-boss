@@ -595,8 +595,8 @@ private fun RideStatsDashboardCard(
 
             val detected = currentStats.ridesDetected
             val accepted = currentStats.accepted
+            val rejected = currentStats.rejected
             val ignored = currentStats.ignored
-            val areaFiltered = currentStats.areaFiltered
 
             // Balanced 2 x 2 grid layout
             Row(
@@ -624,15 +624,15 @@ private fun RideStatsDashboardCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 StatMetricTile(
-                    label = "Ignored",
-                    value = "$ignored",
-                    color = Slate600,
+                    label = "Rejected",
+                    value = "$rejected",
+                    color = CrimsonRed,
                     modifier = Modifier.weight(1f)
                 )
                 StatMetricTile(
-                    label = "Area Filtered",
-                    value = "$areaFiltered",
-                    color = PrimaryForestDark,
+                    label = "Ignored",
+                    value = "$ignored",
+                    color = Slate600,
                     modifier = Modifier.weight(1f)
                 )
             }
