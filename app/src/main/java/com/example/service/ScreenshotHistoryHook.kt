@@ -224,10 +224,14 @@ class RideHistoryHook(
         val isAreaFiltered = result.appliedRule == "NO_GO_AREA_RULE" ||
             result.appliedRule == "GO_TO_AREA_MISMATCH_RULE"
         val decisionLabel = when {
-            isAreaFiltered -> "AREA_FILTERED"
-            truthfulDecision != null -> if (truthfulDecision == "REJECT FAILED" || truthfulDecision == "REJECT DECISION" || truthfulDecision == "FILTERED") "IGNORED" else truthfulDecision
+            truthfulDecision != null -> if (
+                truthfulDecision == "REJECT FAILED" ||
+                truthfulDecision == "REJECT DECISION" ||
+                truthfulDecision == "FILTERED"
+            ) "IGNORED" else truthfulDecision
+            isAreaFiltered -> "IGNORED"
             result.decision == com.example.model.RuleDecision.ACCEPT -> if (actionExecuted) "SUCCESS-ACCEPTED" else "ACCEPT DECISION"
-            result.decision == com.example.model.RuleDecision.REJECT -> "IGNORED"
+            result.decision == com.example.model.RuleDecision.REJECT -> if (actionExecuted) "REJECTED" else "IGNORED"
             result.decision == com.example.model.RuleDecision.SKIP -> if (actionExecuted) "SKIPPED" else "SKIP DECISION"
             result.decision == com.example.model.RuleDecision.IGNORE -> "IGNORED"
             else -> "IGNORED"
