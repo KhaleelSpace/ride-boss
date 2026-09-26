@@ -849,20 +849,54 @@ class RideProcessingCoordinator(
                 if (offer.platform == RidePlatform.UBER) {
                     Log.i("RideBossUberDiag", "RuleDecision IGNORE (${ruleResult.reason})")
                 }
-                actionSuccess = false
+
                 acceptState = AcceptState.IGNORED
+                val shouldAutoDecline = offer.platform == RidePlatform.RAPIDO &&
+                        filterConfig.isAutoDeclineBadRidesEnabled &&
+                        !offer.isBundleOrder
+                val shouldShowBadRideAlert = filterConfig.isAutoRejectBadOrdersEnabled || offer.isBundleOrder
+
+                if (shouldAutoDecline) {
+                    currentCoroutineContext().ensureActive()
+                    val rejectAdapter = offerDetector.getAdapterForPlatform(offer.platform)
+                    actionSuccess = if (rejectAdapter != null && rootNode != null) {
+                        rejectAdapter.performRejectWithNode(rootNode, offer.bookingId)
+                    } else {
+                        false
+                    }
+                    clicksDispatched = if (actionSuccess) 1 else 0
+                    Log.i(
+                        "RideBossRejectDiag",
+                        "[AUTO DECLINE] bookingId=${offer.bookingId} success=$actionSuccess reason='${ruleResult.reason}'"
+                    )
+                } else {
+                    actionSuccess = false
+                }
                 actionEndTime = System.currentTimeMillis()
 
-                val stableOrderId = offer.bookingId?.takeIf { it.isNotBlank() } ?: offerFingerprint
-
-                overlayManager.showBadRideAlert(
-                    orderId = stableOrderId,
-                    title = "Bad Ride Detected - Ignored",
-                    reason = if (offer.isBundleOrder) "Bundle Order" else ruleResult.reason
-                )
+                if (shouldShowBadRideAlert) {
+                    val stableOrderId = offer.bookingId?.takeIf { it.isNotBlank() } ?: offerFingerprint
+                    overlayManager.showBadRideAlert(
+                        orderId = stableOrderId,
+                        title = if (shouldAutoDecline && actionSuccess) {
+                            "Bad Ride Detected - Auto Declined"
+                        } else {
+                            "Bad Ride Detected - Ignored"
+                        },
+                        reason = if (offer.isBundleOrder) "Bundle Order" else ruleResult.reason
+                    )
+                }
 
                 if (offer.bookingId != null) {
-                    markActionExecuted(offer.bookingId)
+                    if (shouldAutoDecline) {
+                        // Never permanently dedupe a failed Auto Decline. Only a successful click is executed.
+                        if (actionSuccess) {
+                            markActionExecuted(offer.bookingId)
+                        }
+                    } else {
+                        // Preserve existing alert-only dedupe behavior.
+                        markActionExecuted(offer.bookingId)
+                    }
                 }
             }
             if (offer.bookingId != null) {
@@ -927,7 +961,8 @@ class RideProcessingCoordinator(
                     result = ruleResult,
                     customScreenshotRef = customScreenshotRef,
                     actionExecuted = if (offer.platform == RidePlatform.RAPIDO) {
-                        acceptState == AcceptState.ACCEPT_CONFIRMED
+                        acceptState == AcceptState.ACCEPT_CONFIRMED ||
+                                (ruleResult.decision == RuleDecision.REJECT && actionSuccess)
                     } else {
                         actionSuccess
                     },
