@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 enum class HistoryFilterChip(val label: String) {
     ALL("All"),
     ACCEPTED("Accepted"),
+    REJECTED("Rejected"),
     IGNORED("Ignored"),
     RAPIDO("Rapido"),
     UBER("Uber"),
@@ -39,9 +40,17 @@ class HistoryViewModel(
         when (chip) {
             HistoryFilterChip.ALL -> list
             HistoryFilterChip.ACCEPTED -> list.filter { it.decision.startsWith("ACCEPT", ignoreCase = true) || it.decision.contains("SUCCESS", ignoreCase = true) }
+            HistoryFilterChip.REJECTED -> list.filter {
+                val d = it.decision.trim()
+                d.equals("REJECTED", ignoreCase = true) ||
+                    d.equals("RAPIDO REJECTED", ignoreCase = true) ||
+                    d.equals("MANUAL REJECTED", ignoreCase = true)
+            }
             HistoryFilterChip.IGNORED -> list.filter {
                 val d = it.decision.trim()
                 d.startsWith("IGNORE", ignoreCase = true) ||
+                d.equals("AREA_FILTERED", ignoreCase = true) ||
+                d.equals("AREA FILTERED", ignoreCase = true) ||
                 d.equals("FILTERED", ignoreCase = true) ||
                 d.contains("FILTER", ignoreCase = true) ||
                 d.contains("FAIL", ignoreCase = true)
