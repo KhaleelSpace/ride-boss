@@ -845,16 +845,20 @@ class RideProcessingCoordinator(
                         }
                     }
                 }
-            } else if (ruleResult.decision == RuleDecision.REJECT || offer.isBundleOrder) {
+            } else if (
+                ruleResult.decision == RuleDecision.REJECT ||
+                (offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled)
+            ) {
                 if (offer.platform == RidePlatform.UBER) {
                     Log.i("RideBossUberDiag", "RuleDecision IGNORE (${ruleResult.reason})")
                 }
 
                 acceptState = AcceptState.IGNORED
+                val isBlockedBundle = offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled
                 val shouldAutoDecline = offer.platform == RidePlatform.RAPIDO &&
                         filterConfig.isAutoDeclineBadRidesEnabled &&
-                        !offer.isBundleOrder
-                val shouldShowBadRideAlert = filterConfig.isAutoRejectBadOrdersEnabled || offer.isBundleOrder
+                        !isBlockedBundle
+                val shouldShowBadRideAlert = filterConfig.isAutoRejectBadOrdersEnabled || isBlockedBundle
 
                 if (shouldAutoDecline) {
                     currentCoroutineContext().ensureActive()
@@ -883,7 +887,7 @@ class RideProcessingCoordinator(
                         } else {
                             "Bad Ride Detected - Ignored"
                         },
-                        reason = if (offer.isBundleOrder) "Bundle Order" else ruleResult.reason
+                        reason = if (isBlockedBundle) "Bundle Order" else ruleResult.reason
                     )
                 }
 
