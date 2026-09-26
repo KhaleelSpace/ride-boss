@@ -1,6 +1,7 @@
 package com.example.ui.screens.main
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,7 +69,26 @@ fun MainScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableStateOf(BottomTab.HOME) }
+    var selectedTabName by rememberSaveable { mutableStateOf(BottomTab.HOME.name) }
+    var tabHistory by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+
+    val selectedTab = BottomTab.entries.firstOrNull { it.name == selectedTabName } ?: BottomTab.HOME
+
+    fun navigateToTab(tab: BottomTab) {
+        if (tab == selectedTab) return
+        tabHistory = ArrayList(tabHistory).apply { add(selectedTab.name) }
+        selectedTabName = tab.name
+    }
+
+    BackHandler(enabled = selectedTab != BottomTab.HOME || tabHistory.isNotEmpty()) {
+        if (tabHistory.isNotEmpty()) {
+            val previousTabName = tabHistory.last()
+            tabHistory = ArrayList(tabHistory.dropLast(1))
+            selectedTabName = previousTabName
+        } else if (selectedTab != BottomTab.HOME) {
+            selectedTabName = BottomTab.HOME.name
+        }
+    }
 
     val user by appViewModel.currentUser.collectAsState()
     val plans by appViewModel.membershipPlans.collectAsState()
@@ -91,7 +112,8 @@ fun MainScreen(
     // Reset to Home if current screen is locked due to membership expiry or revocation
     LaunchedEffect(isPremiumAllowed) {
         if (!isPremiumAllowed && (selectedTab == BottomTab.FILTERS || selectedTab == BottomTab.AREAS || selectedTab == BottomTab.HISTORY)) {
-            selectedTab = BottomTab.HOME
+            selectedTabName = BottomTab.HOME.name
+            tabHistory = arrayListOf()
         }
     }
 
@@ -122,7 +144,7 @@ fun MainScreen(
                             if (isLocked) {
                                 Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
                             } else {
-                                selectedTab = tab
+                                navigateToTab(tab)
                             }
                         },
                         icon = {
@@ -196,14 +218,14 @@ fun MainScreen(
                         onNavigateToPlans = onNavigateToMembership,
                         onNavigateToFilters = {
                             if (isPremiumAllowed) {
-                                selectedTab = BottomTab.FILTERS
+                                navigateToTab(BottomTab.FILTERS)
                             } else {
                                 Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
                             }
                         },
                         onNavigateToAreas = {
                             if (isPremiumAllowed) {
-                                selectedTab = BottomTab.AREAS
+                                navigateToTab(BottomTab.AREAS)
                             } else {
                                 Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
                             }
