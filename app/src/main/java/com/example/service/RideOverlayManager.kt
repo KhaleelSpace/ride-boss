@@ -137,7 +137,7 @@ class RideOverlayManager(
         Log.i("RideBossAcceptedPopup", "[POPUP_REQUESTED] bookingId=$bId timerSec=$autoDismissSeconds")
 
         val current = _activePopup.value
-        val isSameOrderAlreadyShowing = current != null && current.bookingId == bId && (floatingView != null || isShowingOrPending)
+        val isSameOrderAlreadyShowing = current != null && current.bookingId == bId
         val allowed = !isSameOrderAlreadyShowing
         Log.i("RideBossAcceptedPopup", "[POPUP_DEDUPE_CHECK] activePopup=${current?.bookingId} isShowingOrPending=$isShowingOrPending allowed=$allowed")
 
