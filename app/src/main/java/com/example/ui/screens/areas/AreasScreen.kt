@@ -1519,12 +1519,24 @@ private fun NoGoGroupDialog(
 
                 // Added Sub-Areas List with Drag-and-Drop Reorder, Edit, and Delete
                 if (areasList.isNotEmpty()) {
-                    Text(
-                        text = "Sub-Areas (${areasList.size})",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Slate700
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "Sub-Areas (${areasList.size})",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (areasList.size >= 2) {
+                            Text(
+                                text = "Press & hold, then drag to reorder",
+                                fontSize = 12.sp,
+                                color = Slate500
+                            )
+                        }
+                    }
                     DraggableSubAreaList(
                         areasList = areasList,
                         onAreasReordered = { areasList = it },

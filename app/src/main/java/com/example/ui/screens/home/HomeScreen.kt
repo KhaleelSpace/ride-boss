@@ -72,7 +72,6 @@ import com.example.model.RidePeriodStats
 import com.example.model.UserProfile
 import com.example.rules.AccessManager
 import com.example.service.MissingPermissionType
-import com.example.ui.components.DriverSafetyBanner
 import com.example.ui.components.PlanCard
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
@@ -390,9 +389,6 @@ private fun ActiveHomeDashboard(
                 }
             }
         }
-
-        // Driver Safety Message Banner
-        DriverSafetyBanner()
 
         // Ride Boss Big Status Card
         Card(
