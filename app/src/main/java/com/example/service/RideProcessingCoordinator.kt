@@ -598,6 +598,25 @@ class RideProcessingCoordinator(
         val tEvent = offer.detectedTimestamp
         val tStart = System.currentTimeMillis()
 
+        // Production runtime is Rapido-only. Any non-Rapido input is discarded before
+        // rule evaluation, screenshots, History writes, overlays, or click actions.
+        if (liveRuntime && offer.platform != RidePlatform.RAPIDO) {
+            val blocked = RideRuleResult(
+                decision = RuleDecision.IGNORE,
+                reason = "Unsupported live platform.",
+                appliedRule = "LIVE_PLATFORM_ISOLATION_RULE",
+                processingTimeMs = 0L
+            )
+            return RideProcessingResult(
+                offer = offer,
+                ruleResult = blocked,
+                historyEntity = null,
+                isAccessAllowed = false,
+                accessDenialReason = "Only Rapido Captain is supported for live automation.",
+                acceptState = AcceptState.IGNORED
+            )
+        }
+
         // 0. Ride Boss Running Gate Check (STOP clears any stale popup/pause)
         val isBossRunning = overrideBossRunning ?: if (liveRuntime) RideRuntime.health.requested else (preferencesRepository.isRideBossRunning.first() || RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast)
         if (!isBossRunning) {
@@ -770,12 +789,9 @@ class RideProcessingCoordinator(
             currentCoroutineContext().ensureActive()
             actionStartTime = System.currentTimeMillis()
             if (ruleResult.decision == RuleDecision.ACCEPT) {
-                val isUberProductionPaused = offer.platform == RidePlatform.UBER &&
-                        !com.example.platform.UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED &&
-                        overrideAutoAccept == null
-                val isOlaProductionPaused = offer.platform == RidePlatform.OLA &&
-                        !com.example.platform.OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED &&
-                        overrideAutoAccept == null
+                // Uber and Ola are UI placeholders only; no live or test action adapter is registered.
+                val isUberProductionPaused = offer.platform == RidePlatform.UBER
+                val isOlaProductionPaused = offer.platform == RidePlatform.OLA
                 if (isAutoAcceptEnabled && !isUberProductionPaused && !isOlaProductionPaused) {
                     val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
                     if (adapter is com.example.platform.RapidoAdapter && rootNode != null) {
@@ -1023,7 +1039,9 @@ class RideProcessingCoordinator(
         rootNode: Any? = null,
         overrideUser: UserProfile? = null
     ): RideProcessingResult? {
+        if (!packageName.equals(RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return null
         val detectedOffer = offerDetector.detectOffer(packageName, nodeTexts) ?: return null
+        if (detectedOffer.platform != RidePlatform.RAPIDO) return null
         return processOffer(detectedOffer, rootNode = rootNode, overrideUser = overrideUser)
     }
 }
