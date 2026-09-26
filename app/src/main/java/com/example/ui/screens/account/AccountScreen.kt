@@ -111,17 +111,20 @@ fun AccountScreen(
     var mobileError by remember { mutableStateOf<String?>(null) }
     var stateError by remember { mutableStateOf<String?>(null) }
 
-    // Include a region when at least ONE supported platform (Rapido, Uber, or Ola)
-    // has established service in at least one city there. Availability is still city-specific.
+    // Complete India list: all 28 States + all 8 Union Territories.
     val indianStates = listOf(
+        // 28 States
         "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
         "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand",
         "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur",
         "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab",
         "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
         "Uttar Pradesh", "Uttarakhand", "West Bengal",
+
+        // 8 Union Territories
+        "Andaman and Nicobar Islands", "Chandigarh",
         "Dadra and Nagar Haveli and Daman and Diu", "Delhi (NCT)",
-        "Jammu and Kashmir", "Puducherry"
+        "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"
     )
 
     Column(
