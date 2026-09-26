@@ -259,7 +259,7 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testBadRideFilterAlertsWithoutAutoDecline() = runTest {
+    fun testBadRideFilterAlertsWithoutAutoReject() = runTest {
         mockExecutor.rejectShouldSucceed = true
 
         preferencesRepository.updateFilterConfig(
@@ -298,7 +298,7 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testAutoDeclineWorksIndependentlyFromBadRideAlerts() = runTest {
+    fun testAutoRejectWorksIndependentlyFromBadRideAlerts() = runTest {
         mockExecutor.rejectShouldSucceed = true
 
         preferencesRepository.updateFilterConfig(
@@ -339,7 +339,7 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testBadRideAndAutoDeclineDisabledTakesNoAction() = runTest {
+    fun testBadRideAndAutoRejectDisabledTakesNoAction() = runTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 filterMode = FilterMode.FARE,
@@ -376,7 +376,7 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testAutoDeclineFailureIsNotMarkedExecuted() = runTest {
+    fun testAutoRejectFailureIsNotMarkedExecuted() = runTest {
         mockExecutor.rejectShouldSucceed = false
 
         preferencesRepository.updateFilterConfig(
@@ -510,7 +510,7 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testAutoDeclineAppliesToNoGoAreaPreference() = runTest {
+    fun testAutoRejectAppliesToNoGoAreaPreference() = runTest {
         mockExecutor.rejectShouldSucceed = true
 
         preferencesRepository.updateFilterConfig(
@@ -549,7 +549,7 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testAutoDeclineAppliesToGoToMismatchButNotMatchingDestination() = runTest {
+    fun testAutoRejectAppliesToGoToMismatchButNotMatchingDestination() = runTest {
         mockExecutor.rejectShouldSucceed = true
 
         preferencesRepository.updateFilterConfig(
@@ -1224,7 +1224,7 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testBundleOrdersOnFailingFareCanAutoDecline() = runTest {
+    fun testBundleOrdersOnFailingFareCanAutoReject() = runTest {
         mockExecutor.rejectShouldSucceed = true
 
         preferencesRepository.updateFilterConfig(
@@ -1301,7 +1301,7 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testBundleOrdersOnBadRideFilterCanAlertWithoutAutoDecline() = runTest {
+    fun testBundleOrdersOnBadRideFilterCanAlertWithoutAutoReject() = runTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 filterMode = FilterMode.DISTANCE,
