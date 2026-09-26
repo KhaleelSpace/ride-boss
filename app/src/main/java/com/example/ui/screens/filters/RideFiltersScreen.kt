@@ -292,20 +292,20 @@ fun RideFiltersScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Cancel,
-                            contentDescription = "Bad Ride Filter",
+                            contentDescription = "Bad Ride Alert",
                             tint = if (isBadRideFilterEnabled) CrimsonRed else Slate500,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Bad Ride Filter",
+                                text = "Bad Ride Alert",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Alerts on orders failing active criteria",
+                                text = "Alerts for rides that don’t match your settings.",
                                 fontSize = 12.sp,
                                 color = Slate600,
                                 lineHeight = 16.sp
@@ -319,13 +319,13 @@ fun RideFiltersScreen(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = CrimsonRed
                         ),
-                        modifier = Modifier.testTag("toggle_auto_reject")
+                        modifier = Modifier.testTag("toggle_bad_ride_alert")
                     )
                 }
             }
         }
 
-        // 3. AUTO REJECT TOGGLE CARD — separate from Bad Ride Filter alerts
+        // 3. AUTO REJECT TOGGLE CARD — separate from Bad Ride Alert
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -360,7 +360,7 @@ fun RideFiltersScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Automatically rejects Rapido rides failing active criteria",
+                                text = "Rejects rides that don’t match your settings.",
                                 fontSize = 12.sp,
                                 color = Slate600,
                                 lineHeight = 16.sp
@@ -374,7 +374,7 @@ fun RideFiltersScreen(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = CrimsonRed
                         ),
-                        modifier = Modifier.testTag("toggle_auto_decline")
+                        modifier = Modifier.testTag("toggle_auto_reject")
                     )
                 }
             }
