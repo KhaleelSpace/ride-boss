@@ -11,6 +11,7 @@ sealed class Screen(val route: String) {
     data object PaymentPending : Screen("payment_pending")
     data object PaymentFailed : Screen("payment_failed")
     data object Account : Screen("account")
+    data object Profile : Screen("profile")
     data object Settings : Screen("settings")
     data object PaymentHistory : Screen("payment_history")
     data object Contact : Screen("contact")

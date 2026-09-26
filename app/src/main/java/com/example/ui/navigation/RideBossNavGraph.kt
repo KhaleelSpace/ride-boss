@@ -14,6 +14,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.model.PaymentState
 import com.example.repository.AuthState
 import com.example.ui.screens.account.AccountScreen
+import com.example.ui.screens.account.ReadOnlyProfileScreen
 import com.example.ui.screens.contact.ContactScreen
 import com.example.ui.screens.main.MainScreen
 import com.example.ui.screens.membership.MembershipScreen
@@ -163,7 +164,7 @@ fun RideBossNavGraph(
                         navController.navigate(Screen.Payment.route)
                     },
                     onNavigateToPaymentHistory = { navController.navigate(Screen.PaymentHistory.route) },
-                    onNavigateToAccount = { navController.navigate(Screen.Account.route) },
+                    onNavigateToAccount = { navController.navigate(Screen.Profile.route) },
                     onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
                     onNavigateToContact = { navController.navigate(Screen.Contact.route) },
                     onNavigateToTutorial = { navController.navigate(Screen.Tutorial.route) },
@@ -303,6 +304,14 @@ fun RideBossNavGraph(
                         Toast.makeText(context, "Please complete your driver profile to continue", Toast.LENGTH_SHORT).show()
                     }
                 }
+            )
+        }
+
+        // Read-only My Profile Screen
+        composable(Screen.Profile.route) {
+            ReadOnlyProfileScreen(
+                user = user,
+                onBack = { navController.popBackStack() }
             )
         }
 
