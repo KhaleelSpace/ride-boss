@@ -31,6 +31,7 @@ class RidePreferencesRepository(private val context: Context) {
         val MAX_DROP_KM = stringPreferencesKey("max_drop_km_val")
         val FASTEST_MODE = booleanPreferencesKey("fastest_mode_enabled")
         val AUTO_REJECT_BAD_ORDERS = booleanPreferencesKey("auto_reject_bad_orders_enabled")
+        val AUTO_DECLINE_BAD_RIDES = booleanPreferencesKey("auto_decline_bad_rides_enabled")
 
         val RAPIDO_ENABLED = booleanPreferencesKey("rapido_enabled")
         val UBER_ENABLED = booleanPreferencesKey("uber_enabled")
@@ -89,6 +90,7 @@ class RidePreferencesRepository(private val context: Context) {
 
         val isFastest = prefs[Keys.FASTEST_MODE] ?: false
         val isAutoReject = prefs[Keys.AUTO_REJECT_BAD_ORDERS] ?: false
+        val isAutoDecline = prefs[Keys.AUTO_DECLINE_BAD_RIDES] ?: false
         val rapido = prefs[Keys.RAPIDO_ENABLED] ?: true
         val uber = prefs[Keys.UBER_ENABLED] ?: true // Live automation gated by UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
         val ola = prefs[Keys.OLA_ENABLED] ?: true // Live automation gated by OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
@@ -106,6 +108,7 @@ class RidePreferencesRepository(private val context: Context) {
             ),
             isFastestModeEnabled = isFastest,
             isAutoRejectBadOrdersEnabled = isAutoReject,
+            isAutoDeclineBadRidesEnabled = isAutoDecline,
             rapidoEnabled = rapido,
             uberEnabled = uber,
             olaEnabled = ola,
@@ -158,6 +161,7 @@ class RidePreferencesRepository(private val context: Context) {
 
             prefs[Keys.FASTEST_MODE] = config.isFastestModeEnabled
             prefs[Keys.AUTO_REJECT_BAD_ORDERS] = config.isAutoRejectBadOrdersEnabled
+            prefs[Keys.AUTO_DECLINE_BAD_RIDES] = config.isAutoDeclineBadRidesEnabled
             prefs[Keys.RAPIDO_ENABLED] = config.rapidoEnabled
             prefs[Keys.UBER_ENABLED] = config.uberEnabled
             prefs[Keys.OLA_ENABLED] = config.olaEnabled
