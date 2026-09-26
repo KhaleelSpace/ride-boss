@@ -49,7 +49,7 @@ class RideRuleEngine {
         }
 
         // A failing active criterion is surfaced when either the Bad Ride Filter alert
-        // or the separate Auto Decline action is enabled. The coordinator decides
+        // or the separate Auto Reject action is enabled. The coordinator decides
         // whether to alert, decline, or both.
         val badRideDecision = if (
             filterConfig.isAutoRejectBadOrdersEnabled || filterConfig.isAutoDeclineBadRidesEnabled
