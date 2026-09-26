@@ -510,6 +510,112 @@ class RapidoLiveActionTest {
     }
 
     @Test
+    fun testAutoDeclineAppliesToNoGoAreaPreference() = runTest {
+        mockExecutor.rejectShouldSucceed = true
+
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                isAutoRejectBadOrdersEnabled = false,
+                isAutoDeclineBadRidesEnabled = true
+            )
+        )
+
+        areaRepository.addNoGoArea(
+            NoGoArea(id = "nogo_old_city", name = "Old City", isEnabled = true)
+        )
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 300f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "Abids",
+            dropDistanceKm = 4.0f,
+            dropArea = "Old City",
+            bookingId = "RP_AUTO_DECLINE_NOGO"
+        )
+
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals("NO_GO_AREA_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.actionExecuted)
+        assertEquals(1, mockExecutor.rejectCallCount)
+        assertEquals("RP_AUTO_DECLINE_NOGO", mockExecutor.lastBookingId)
+    }
+
+    @Test
+    fun testAutoDeclineAppliesToGoToMismatchButNotMatchingDestination() = runTest {
+        mockExecutor.rejectShouldSucceed = true
+
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                isAutoRejectBadOrdersEnabled = false,
+                isAutoDeclineBadRidesEnabled = true,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 50f, maxFareRupees = 999f),
+                distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 10f, maxDropDistanceKm = 50f)
+            )
+        )
+
+        areaRepository.addGoToGroup(
+            GoToGroup(
+                id = "goto_home",
+                name = "Home",
+                areas = listOf("Mehdipatnam", "Tolichowki"),
+                isEnabled = true
+            )
+        )
+
+        val mismatch = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 250f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "Nampally",
+            dropDistanceKm = 5.0f,
+            dropArea = "Hitech City",
+            bookingId = "RP_AUTO_DECLINE_GOTO_MISMATCH"
+        )
+
+        val mismatchResult = coordinator.processOffer(
+            offer = mismatch,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.REJECT, mismatchResult.ruleResult.decision)
+        assertEquals("GO_TO_AREA_MISMATCH_RULE", mismatchResult.ruleResult.appliedRule)
+        assertTrue(mismatchResult.actionExecuted)
+        assertEquals(1, mockExecutor.rejectCallCount)
+
+        val matching = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 250f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "Nampally",
+            dropDistanceKm = 5.0f,
+            dropArea = "Tolichowki Main Road",
+            bookingId = "RP_AUTO_DECLINE_GOTO_MATCH"
+        )
+
+        val matchResult = coordinator.processOffer(
+            offer = matching,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.ACCEPT, matchResult.ruleResult.decision)
+        assertTrue(matchResult.actionExecuted)
+        assertEquals(1, mockExecutor.rejectCallCount)
+        assertEquals(1, mockExecutor.acceptCallCount)
+    }
+
+    @Test
     fun testDuplicateActionPrevention() = runTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(isFastestModeEnabled = true)
