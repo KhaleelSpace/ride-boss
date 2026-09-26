@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +22,9 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -176,11 +180,11 @@ fun ReadOnlyProfileScreen(
                 HorizontalDivider(color = Slate200)
                 ReadOnlyProfileRow("Google Sign-In", "Connected", Icons.Default.Lock)
                 HorizontalDivider(color = Slate200)
-                ReadOnlyProfileRow("Mobile / Phone Number", user?.mobileNumber?.ifBlank { "Not provided" } ?: "Not provided", Icons.Default.Person)
+                ReadOnlyProfileRow("Mobile / Phone Number", user?.mobileNumber?.ifBlank { "Not provided" } ?: "Not provided", Icons.Default.Phone)
                 HorizontalDivider(color = Slate200)
-                ReadOnlyProfileRow("State / Region", user?.state?.ifBlank { "Not provided" } ?: "Not provided", Icons.Default.Person)
+                ReadOnlyProfileRow("State / Region", user?.state?.ifBlank { "Not provided" } ?: "Not provided", Icons.Default.LocationOn)
                 HorizontalDivider(color = Slate200)
-                ReadOnlyProfileRow("Vehicle Type", user?.vehicleType?.displayName ?: "Not provided", Icons.Default.Person)
+                ReadOnlyProfileRow("Vehicle Type", user?.vehicleType?.displayName ?: "Not provided", Icons.Default.DirectionsCar)
             }
         }
 
