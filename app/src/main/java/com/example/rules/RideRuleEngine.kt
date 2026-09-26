@@ -20,12 +20,13 @@ class RideRuleEngine {
     ): RideRuleResult {
         val startTime = System.currentTimeMillis()
 
-        // 0. BUNDLE ORDERS — NEVER AUTO-ACCEPT
-        // Rapido Bundle Orders must always be ignored with no auto-accept action.
-        if (input.isBundleOrder) {
+        // 0. BUNDLE ORDERS
+        // OFF = preserve existing behavior and ignore Bundle Orders.
+        // ON = evaluate them exactly like other Rapido offers through Filters + Area Preferences.
+        if (input.isBundleOrder && !filterConfig.isBundleOrdersEnabled) {
             return RideRuleResult(
                 decision = RuleDecision.IGNORE,
-                reason = "Bundle Order",
+                reason = "Bundle Order disabled",
                 appliedRule = "RAPIDO_BUNDLE_IGNORED",
                 processingTimeMs = System.currentTimeMillis() - startTime
             )
