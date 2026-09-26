@@ -325,7 +325,7 @@ fun RideFiltersScreen(
             }
         }
 
-        // 3. AUTO DECLINE TOGGLE CARD — separate from Bad Ride Filter alerts
+        // 3. AUTO REJECT TOGGLE CARD — separate from Bad Ride Filter alerts
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -347,20 +347,20 @@ fun RideFiltersScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Cancel,
-                            contentDescription = "Auto Decline",
+                            contentDescription = "Auto Reject",
                             tint = if (isAutoDeclineBadRides) CrimsonRed else Slate500,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Auto Decline",
+                                text = "Auto Reject",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Automatically declines Rapido rides failing active criteria",
+                                text = "Automatically rejects Rapido rides failing active criteria",
                                 fontSize = 12.sp,
                                 color = Slate600,
                                 lineHeight = 16.sp
