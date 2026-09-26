@@ -871,7 +871,7 @@ class RideProcessingCoordinator(
                     clicksDispatched = if (actionSuccess) 1 else 0
                     Log.i(
                         "RideBossRejectDiag",
-                        "[AUTO DECLINE] bookingId=${offer.bookingId} success=$actionSuccess reason='${ruleResult.reason}'"
+                        "[AUTO REJECT] bookingId=${offer.bookingId} success=$actionSuccess reason='${ruleResult.reason}'"
                     )
                 } else {
                     actionSuccess = false
@@ -883,7 +883,7 @@ class RideProcessingCoordinator(
                     overlayManager.showBadRideAlert(
                         orderId = stableOrderId,
                         title = if (shouldAutoDecline && actionSuccess) {
-                            "Bad Ride Detected - Auto Declined"
+                            "Bad Ride Detected - Auto Rejected"
                         } else {
                             "Bad Ride Detected - Ignored"
                         },
@@ -893,7 +893,7 @@ class RideProcessingCoordinator(
 
                 if (offer.bookingId != null) {
                     if (shouldAutoDecline) {
-                        // Never permanently dedupe a failed Auto Decline. Only a successful click is executed.
+                        // Never permanently dedupe a failed Auto Reject. Only a successful click is executed.
                         if (actionSuccess) {
                             markActionExecuted(offer.bookingId)
                         }
