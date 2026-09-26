@@ -1439,13 +1439,14 @@ function App() {
                         <div className="font-black text-darkForest text-base truncate">{displayDriverName(u)}</div>
                         <div className="text-xs text-mutedText break-all">{displayDriverEmail(u)}</div>
                       </div>
-                      {(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') ? (
-                        <span className="text-[10px] text-emerald-800 font-mono font-bold bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-1 whitespace-nowrap">
-                          UTR: {u.pendingPayment?.utr || '—'}
-                        </span>
-                      ) : (
-                        <StatusBadge status={u.accountStatus} />
-                      )}
+                      <div className="flex flex-col items-end gap-1">
+                        <StatusBadge status={(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') ? 'PENDING' : u.accountStatus} />
+                        {(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && (
+                          <span className="text-[10px] text-emerald-800 font-mono font-bold">
+                            UTR: {u.pendingPayment?.utr || '—'}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3 text-xs">
@@ -1548,15 +1549,14 @@ function App() {
                           </span>
                         </td>
                         <td className="px-5 py-3.5">
-                          {(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') ? (
+                          <StatusBadge status={(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') ? 'PENDING' : u.accountStatus} />
+                          {(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') && (
                             <div
-                              className="text-[10px] text-emerald-800 font-mono font-bold truncate max-w-[150px]"
+                              className="text-[10px] text-emerald-800 font-mono font-bold mt-0.5 truncate max-w-[150px]"
                               title={u.pendingPayment?.utr ? `UTR: ${u.pendingPayment.utr}` : 'UTR not submitted'}
                             >
                               UTR: {u.pendingPayment?.utr || '—'}
                             </div>
-                          ) : (
-                            <StatusBadge status={u.accountStatus} />
                           )}
                         </td>
                         <td className="px-5 py-3.5">
@@ -2256,7 +2256,12 @@ function App() {
               <div className="bg-lightSage p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <span className="text-xs font-bold uppercase text-mutedText">Account Status: </span>
-                  <StatusBadge status={selectedUser.accountStatus} />
+                  <StatusBadge status={(selectedUser.accountStatus === 'PENDING_PAYMENT' || selectedUser.accountStatus === 'PAYMENT_PENDING') ? 'PENDING' : selectedUser.accountStatus} />
+                  {(selectedUser.accountStatus === 'PENDING_PAYMENT' || selectedUser.accountStatus === 'PAYMENT_PENDING') && (
+                    <div className="mt-1 text-[10px] text-emerald-800 font-mono font-bold">
+                      UTR: {selectedUser.pendingPayment?.utr || '—'}
+                    </div>
+                  )}
                   {isAdminDriver(selectedUser) ? (
                     <span className="ml-2">
                       <StatusBadge status="ADMIN" />
