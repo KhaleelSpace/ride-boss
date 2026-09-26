@@ -118,6 +118,7 @@ fun RideFiltersScreen(
     var isFastestMode by remember(config) { mutableStateOf(config.isFastestModeEnabled) }
     var isBadRideFilterEnabled by remember(config) { mutableStateOf(config.isAutoRejectBadOrdersEnabled) }
     var isAutoDeclineBadRides by remember(config) { mutableStateOf(config.isAutoDeclineBadRidesEnabled) }
+    var isBundleOrdersEnabled by remember(config) { mutableStateOf(config.isBundleOrdersEnabled) }
 
     var rapidoEnabled by remember(config) { mutableStateOf(config.rapidoEnabled) }
     var uberEnabled by remember(config) { mutableStateOf(config.uberEnabled) }
@@ -142,6 +143,7 @@ fun RideFiltersScreen(
             isFastestModeEnabled = isFastestMode,
             isAutoRejectBadOrdersEnabled = isBadRideFilterEnabled,
             isAutoDeclineBadRidesEnabled = isAutoDeclineBadRides,
+            isBundleOrdersEnabled = isBundleOrdersEnabled,
             rapidoEnabled = rapidoEnabled,
             uberEnabled = false,
             olaEnabled = false
@@ -378,7 +380,68 @@ fun RideFiltersScreen(
             }
         }
 
-        // 4. FILTER MODE SELECTOR (Hidden when Fastest Mode is ON)
+        // 4. BUNDLE ORDERS TOGGLE CARD
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = if (isBundleOrdersEnabled) NaturalSageContainer else MaterialTheme.colorScheme.surface
+            ),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(if (isBundleOrdersEnabled) PrimaryForest else Slate300),
+                width = if (isBundleOrdersEnabled) 1.5.dp else 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DirectionsCar,
+                            contentDescription = "Bundle Orders",
+                            tint = if (isBundleOrdersEnabled) PrimaryForest else Slate500,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Bundle Orders",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (isBundleOrdersEnabled) {
+                                    "ON: evaluate using Filters & Area Preferences"
+                                } else {
+                                    "OFF: ignore Rapido Bundle Orders"
+                                },
+                                fontSize = 12.sp,
+                                color = Slate600,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = isBundleOrdersEnabled,
+                        onCheckedChange = { isBundleOrdersEnabled = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = PrimaryForest
+                        ),
+                        modifier = Modifier.testTag("toggle_bundle_orders")
+                    )
+                }
+            }
+        }
+
+        // 5. FILTER MODE SELECTOR (Hidden when Fastest Mode is ON)
         if (!isFastestMode) {
             // FILTER MODE SELECTOR (Fare / Distance / Both)
             Card(
