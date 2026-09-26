@@ -111,19 +111,13 @@ fun AccountScreen(
     var mobileError by remember { mutableStateOf<String?>(null) }
     var stateError by remember { mutableStateOf<String?>(null) }
 
+    // Operating regions where Rapido, Uber and Ola have established service presence
+    // in at least one major city. Availability is still city-specific and can change.
     val indianStates = listOf(
-        // 28 States
-        "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
-        "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand",
-        "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur",
-        "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab",
-        "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
-        "Uttar Pradesh", "Uttarakhand", "West Bengal",
-
-        // 8 Union Territories
-        "Andaman and Nicobar Islands", "Chandigarh",
-        "Dadra and Nagar Haveli and Daman and Diu", "Delhi (NCT)",
-        "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"
+        "Andhra Pradesh", "Assam", "Bihar", "Chhattisgarh", "Delhi (NCR)",
+        "Gujarat", "Haryana", "Jharkhand", "Karnataka", "Kerala",
+        "Madhya Pradesh", "Maharashtra", "Odisha", "Punjab", "Rajasthan",
+        "Tamil Nadu", "Telangana", "Uttar Pradesh", "Uttarakhand", "West Bengal"
     )
 
     Column(
