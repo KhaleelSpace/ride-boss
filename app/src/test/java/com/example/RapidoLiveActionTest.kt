@@ -259,31 +259,31 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testAutoRejectBadOrdersLiveActionWhenOn() = runTest {
+    fun testBadRideFilterAlertsWithoutAutoDecline() = runTest {
         mockExecutor.rejectShouldSucceed = true
 
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 filterMode = FilterMode.FARE,
                 fareFilterConfig = FareFilterConfig(minFareRupees = 250f),
-                isAutoRejectBadOrdersEnabled = true
+                isAutoRejectBadOrdersEnabled = true,
+                isAutoDeclineBadRidesEnabled = false
             )
         )
 
         val badOffer = RideRuleInput(
             platform = RidePlatform.RAPIDO,
-            fareInRupees = 80f, // Low fare -> REJECT
+            fareInRupees = 80f,
             pickupDistanceKm = 1.0f,
             pickupArea = "Majestic",
             dropDistanceKm = 3.0f,
             dropArea = "Rajajinagar",
-            bookingId = "RP_BAD_ORDER_01"
+            bookingId = "RP_BAD_RIDE_ALERT_ONLY"
         )
 
-        val fakeNode = Any()
         val result = coordinator.processOffer(
             offer = badOffer,
-            rootNode = fakeNode,
+            rootNode = Any(),
             overrideUser = premiumUser,
             overrideBossRunning = true
         )
@@ -292,19 +292,60 @@ class RapidoLiveActionTest {
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
 
-        // History reflects IGNORED
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
         assertEquals("IGNORED", history[0].decision)
     }
 
     @Test
-    fun testAutoRejectBadOrdersDisabledTakesNoAction() = runTest {
+    fun testAutoDeclineWorksIndependentlyFromBadRideAlerts() = runTest {
+        mockExecutor.rejectShouldSucceed = true
+
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 filterMode = FilterMode.FARE,
                 fareFilterConfig = FareFilterConfig(minFareRupees = 250f),
-                isAutoRejectBadOrdersEnabled = false // Disabled!
+                isAutoRejectBadOrdersEnabled = false,
+                isAutoDeclineBadRidesEnabled = true
+            )
+        )
+
+        val badOffer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 80f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "Majestic",
+            dropDistanceKm = 3.0f,
+            dropArea = "Rajajinagar",
+            bookingId = "RP_AUTO_DECLINE_01"
+        )
+
+        val result = coordinator.processOffer(
+            offer = badOffer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertTrue(result.actionExecuted)
+        assertEquals(1, mockExecutor.rejectCallCount)
+        assertEquals("RP_AUTO_DECLINE_01", mockExecutor.lastBookingId)
+
+        // Keep the existing History category: declined bad rides remain under Ignored.
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("IGNORED", history[0].decision)
+    }
+
+    @Test
+    fun testBadRideAndAutoDeclineDisabledTakesNoAction() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.FARE,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 250f),
+                isAutoRejectBadOrdersEnabled = false,
+                isAutoDeclineBadRidesEnabled = false
             )
         )
 
@@ -318,10 +359,9 @@ class RapidoLiveActionTest {
             bookingId = "RP_BAD_ORDER_DISABLED_01"
         )
 
-        val fakeNode = Any()
         val result = coordinator.processOffer(
             offer = badOffer,
-            rootNode = fakeNode,
+            rootNode = Any(),
             overrideUser = premiumUser,
             overrideBossRunning = true
         )
@@ -336,14 +376,15 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testRejectDecisionRecordedWhenRejectActionFails() = runTest {
-        mockExecutor.rejectShouldSucceed = false // Control not found or click failed
+    fun testAutoDeclineFailureIsNotMarkedExecuted() = runTest {
+        mockExecutor.rejectShouldSucceed = false
 
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 filterMode = FilterMode.FARE,
                 fareFilterConfig = FareFilterConfig(minFareRupees = 250f),
-                isAutoRejectBadOrdersEnabled = true
+                isAutoRejectBadOrdersEnabled = false,
+                isAutoDeclineBadRidesEnabled = true
             )
         )
 
@@ -354,19 +395,19 @@ class RapidoLiveActionTest {
             pickupArea = "Majestic",
             dropDistanceKm = 3.0f,
             dropArea = "Rajajinagar",
-            bookingId = "RP_BAD_ORDER_FAIL_01"
+            bookingId = "RP_AUTO_DECLINE_FAIL_01"
         )
 
-        val fakeNode = Any()
         val result = coordinator.processOffer(
             offer = badOffer,
-            rootNode = fakeNode,
+            rootNode = Any(),
             overrideUser = premiumUser,
             overrideBossRunning = true
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
         assertFalse(result.actionExecuted)
+        assertEquals(1, mockExecutor.rejectCallCount)
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
