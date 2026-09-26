@@ -52,14 +52,22 @@ class RideBossServiceLifecycleTest {
         context = app
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
 
-        // Ensure clean test state
+        // Ensure clean test state. The running preference is persisted in DataStore and can
+        // leak between Robolectric test methods if it is not reset explicitly.
+        kotlinx.coroutines.runBlocking {
+            com.example.repository.RidePreferencesRepository(context).setRideBossRunning(false)
+        }
         RideAccessibilityService.setServiceConnectedForTesting(false)
         RideBossForegroundService.setRunningForTesting(false)
         viewModel = RideBossViewModel(app)
+        viewModel.setAppConfigForTesting(com.example.network.model.AppConfigDto(engineEnabled = true))
     }
 
     @After
     fun tearDown() {
+        kotlinx.coroutines.runBlocking {
+            com.example.repository.RidePreferencesRepository(context).setRideBossRunning(false)
+        }
         RideAccessibilityService.setServiceConnectedForTesting(false)
         RideBossForegroundService.setRunningForTesting(false)
     }

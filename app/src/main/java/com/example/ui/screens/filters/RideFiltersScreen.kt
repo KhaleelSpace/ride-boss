@@ -116,7 +116,9 @@ fun RideFiltersScreen(
     }
 
     var isFastestMode by remember(config) { mutableStateOf(config.isFastestModeEnabled) }
-    var isAutoRejectBadOrders by remember(config) { mutableStateOf(config.isAutoRejectBadOrdersEnabled) }
+    var isBadRideFilterEnabled by remember(config) { mutableStateOf(config.isAutoRejectBadOrdersEnabled) }
+    var isAutoDeclineBadRides by remember(config) { mutableStateOf(config.isAutoDeclineBadRidesEnabled) }
+    var isBundleOrdersEnabled by remember(config) { mutableStateOf(config.isBundleOrdersEnabled) }
 
     var rapidoEnabled by remember(config) { mutableStateOf(config.rapidoEnabled) }
     var uberEnabled by remember(config) { mutableStateOf(config.uberEnabled) }
@@ -139,7 +141,9 @@ fun RideFiltersScreen(
                 maxDropDistanceKm = parsedMaxDrop
             ),
             isFastestModeEnabled = isFastestMode,
-            isAutoRejectBadOrdersEnabled = isAutoRejectBadOrders,
+            isAutoRejectBadOrdersEnabled = isBadRideFilterEnabled,
+            isAutoDeclineBadRidesEnabled = isAutoDeclineBadRides,
+            isBundleOrdersEnabled = isBundleOrdersEnabled,
             rapidoEnabled = rapidoEnabled,
             uberEnabled = false,
             olaEnabled = false
@@ -266,17 +270,26 @@ fun RideFiltersScreen(
             }
         }
 
-        // 2. AUTO-REJECT BAD ORDERS TOGGLE CARD
+        // 2. RIDE ACTIONS — compact controls kept together in Filters
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(if (isAutoRejectBadOrders) CrimsonRed.copy(alpha = 0.5f) else Slate300),
+                brush = androidx.compose.ui.graphics.SolidColor(Slate300),
                 width = 1.dp
             )
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text(
+                    text = "Ride Actions",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -288,34 +301,128 @@ fun RideFiltersScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Cancel,
-                            contentDescription = "Bad Ride Filter",
-                            tint = if (isAutoRejectBadOrders) CrimsonRed else Slate500,
-                            modifier = Modifier.size(24.dp)
+                            contentDescription = "Bad Ride Alert",
+                            tint = if (isBadRideFilterEnabled) CrimsonRed else Slate500,
+                            modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Bad Ride Filter",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
+                                text = "Bad Ride Alert",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Alerts on orders failing active criteria",
-                                fontSize = 12.sp,
+                                text = "Alerts for rides that don’t match your settings.",
+                                fontSize = 11.sp,
                                 color = Slate600,
-                                lineHeight = 16.sp
+                                lineHeight = 14.sp
                             )
                         }
                     }
                     Switch(
-                        checked = isAutoRejectBadOrders,
-                        onCheckedChange = { isAutoRejectBadOrders = it },
+                        checked = isBadRideFilterEnabled,
+                        onCheckedChange = { isBadRideFilterEnabled = it },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = CrimsonRed
                         ),
-                        modifier = Modifier.testTag("toggle_auto_reject")
+                        modifier = Modifier
+                            .scale(0.86f)
+                            .testTag("toggle_bad_ride_alert")
+                    )
+                }
+
+                Divider(color = Slate200)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Cancel,
+                            contentDescription = "Auto Reject",
+                            tint = if (isAutoDeclineBadRides) CrimsonRed else Slate500,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Auto Reject",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Rejects rides that don’t match your settings.",
+                                fontSize = 11.sp,
+                                color = Slate600,
+                                lineHeight = 14.sp
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = isAutoDeclineBadRides,
+                        onCheckedChange = { isAutoDeclineBadRides = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = CrimsonRed
+                        ),
+                        modifier = Modifier
+                            .scale(0.86f)
+                            .testTag("toggle_auto_reject")
+                    )
+                }
+
+                Divider(color = Slate200)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DirectionsCar,
+                            contentDescription = "Bundle Orders",
+                            tint = if (isBundleOrdersEnabled) PrimaryForest else Slate500,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Bundle Orders",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Use my settings for bundle rides.",
+                                fontSize = 11.sp,
+                                color = Slate600,
+                                lineHeight = 14.sp
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = isBundleOrdersEnabled,
+                        onCheckedChange = { isBundleOrdersEnabled = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = PrimaryForest
+                        ),
+                        modifier = Modifier
+                            .scale(0.86f)
+                            .testTag("toggle_bundle_orders")
                     )
                 }
             }

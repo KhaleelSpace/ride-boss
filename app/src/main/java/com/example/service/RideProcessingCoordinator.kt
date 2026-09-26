@@ -598,6 +598,25 @@ class RideProcessingCoordinator(
         val tEvent = offer.detectedTimestamp
         val tStart = System.currentTimeMillis()
 
+        // Production runtime is Rapido-only. Any non-Rapido input is discarded before
+        // rule evaluation, screenshots, History writes, overlays, or click actions.
+        if (liveRuntime && offer.platform != RidePlatform.RAPIDO) {
+            val blocked = RideRuleResult(
+                decision = RuleDecision.IGNORE,
+                reason = "Unsupported live platform.",
+                appliedRule = "LIVE_PLATFORM_ISOLATION_RULE",
+                processingTimeMs = 0L
+            )
+            return RideProcessingResult(
+                offer = offer,
+                ruleResult = blocked,
+                historyEntity = null,
+                isAccessAllowed = false,
+                accessDenialReason = "Only Rapido Captain is supported for live automation.",
+                acceptState = AcceptState.IGNORED
+            )
+        }
+
         // 0. Ride Boss Running Gate Check (STOP clears any stale popup/pause)
         val isBossRunning = overrideBossRunning ?: if (liveRuntime) RideRuntime.health.requested else (preferencesRepository.isRideBossRunning.first() || RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast)
         if (!isBossRunning) {
@@ -691,16 +710,10 @@ class RideProcessingCoordinator(
         // 4. Platform Enabled Gate Check (Early exit: disabled platform != ignored ride)
         val isPlatformEnabled = when (offer.platform) {
             RidePlatform.RAPIDO -> filterConfig.rapidoEnabled
-            RidePlatform.UBER -> filterConfig.uberEnabled
+            RidePlatform.UBER -> false // Coming Soon placeholder only; no processing path.
             RidePlatform.OLA -> filterConfig.olaEnabled
         }
-        if (offer.platform == RidePlatform.UBER) {
-            Log.i("RideBossUberDiag", "uberEnabled=$isPlatformEnabled")
-        }
         if (!isPlatformEnabled) {
-            if (offer.platform == RidePlatform.UBER) {
-                Log.i("RideBossUberDiag", "Uber disabled in settings; exiting early.")
-            }
             val disabledResult = RideRuleResult(
                 decision = RuleDecision.IGNORE,
                 reason = "Platform ${offer.platform.displayName} is disabled in settings",
@@ -751,11 +764,6 @@ class RideProcessingCoordinator(
         val isAutoAcceptEnabled = overrideAutoAccept ?: (filterConfig.autoAcceptEnabled && isBossRunning)
         val autoAcceptSource = if (overrideAutoAccept != null) "overrideAutoAccept" else "filterConfig.autoAcceptEnabled(${filterConfig.autoAcceptEnabled}) && isBossRunning($isBossRunning)"
 
-        if (offer.platform == RidePlatform.UBER) {
-            val decisionTag = if (ruleResult.decision == RuleDecision.ACCEPT) "ACCEPT" else "IGNORE"
-            Log.i("RideBossUberDiag", "RuleDecision $decisionTag (${ruleResult.reason})")
-            Log.i("RideBossUberDiag", "autoAcceptEnabled value=$isAutoAcceptEnabled AND source=$autoAcceptSource")
-        }
 
         // 6. Trigger Overlay Popup & Safe Verified Live Action Execution
         var actionSuccess = false
@@ -770,13 +778,9 @@ class RideProcessingCoordinator(
             currentCoroutineContext().ensureActive()
             actionStartTime = System.currentTimeMillis()
             if (ruleResult.decision == RuleDecision.ACCEPT) {
-                val isUberProductionPaused = offer.platform == RidePlatform.UBER &&
-                        !com.example.platform.UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED &&
-                        overrideAutoAccept == null
-                val isOlaProductionPaused = offer.platform == RidePlatform.OLA &&
-                        !com.example.platform.OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED &&
-                        overrideAutoAccept == null
-                if (isAutoAcceptEnabled && !isUberProductionPaused && !isOlaProductionPaused) {
+                // Ola remains Coming Soon/Experimental and retains its existing production pause.
+                val isOlaProductionPaused = offer.platform == RidePlatform.OLA
+                if (isAutoAcceptEnabled && !isOlaProductionPaused) {
                     val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
                     if (adapter is com.example.platform.RapidoAdapter && rootNode != null) {
                         val rapidoResult = adapter.performAcceptWithResult(rootNode, offer.bookingId)
@@ -831,13 +835,7 @@ class RideProcessingCoordinator(
                 } else {
                     actionSuccess = false
                     acceptState = AcceptState.IGNORED
-                    if (offer.platform == RidePlatform.UBER) {
-                        if (isUberProductionPaused) {
-                            Log.i("RideBossUberDiag", "Uber Auto-Accept is paused for MVP (Experimental / Coming Soon); skipping automatic Match tap.")
-                        } else {
-                            Log.i("RideBossUberDiag", "Auto-Accept disabled; skipping Match click for ${offer.bookingId}")
-                        }
-                    } else if (offer.platform == RidePlatform.OLA) {
+                    if (offer.platform == RidePlatform.OLA) {
                         if (isOlaProductionPaused) {
                             Log.i("RideBossOlaDiag", "Ola Auto-Accept is paused for MVP (Experimental / Coming Soon); skipping automatic tap.")
                         } else {
@@ -845,24 +843,58 @@ class RideProcessingCoordinator(
                         }
                     }
                 }
-            } else if (ruleResult.decision == RuleDecision.REJECT || offer.isBundleOrder) {
-                if (offer.platform == RidePlatform.UBER) {
-                    Log.i("RideBossUberDiag", "RuleDecision IGNORE (${ruleResult.reason})")
-                }
-                actionSuccess = false
+            } else if (
+                ruleResult.decision == RuleDecision.REJECT ||
+                (offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled)
+            ) {
                 acceptState = AcceptState.IGNORED
+                val isBlockedBundle = offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled
+                val shouldAutoDecline = offer.platform == RidePlatform.RAPIDO &&
+                        filterConfig.isAutoDeclineBadRidesEnabled &&
+                        !isBlockedBundle
+                val shouldShowBadRideAlert = filterConfig.isAutoRejectBadOrdersEnabled || isBlockedBundle
+
+                if (shouldAutoDecline) {
+                    currentCoroutineContext().ensureActive()
+                    val rejectAdapter = offerDetector.getAdapterForPlatform(offer.platform)
+                    actionSuccess = if (rejectAdapter != null && rootNode != null) {
+                        rejectAdapter.performRejectWithNode(rootNode, offer.bookingId)
+                    } else {
+                        false
+                    }
+                    clicksDispatched = if (actionSuccess) 1 else 0
+                    Log.i(
+                        "RideBossRejectDiag",
+                        "[AUTO REJECT] bookingId=${offer.bookingId} success=$actionSuccess reason='${ruleResult.reason}'"
+                    )
+                } else {
+                    actionSuccess = false
+                }
                 actionEndTime = System.currentTimeMillis()
 
-                val stableOrderId = offer.bookingId?.takeIf { it.isNotBlank() } ?: offerFingerprint
-
-                overlayManager.showBadRideAlert(
-                    orderId = stableOrderId,
-                    title = "Bad Ride Detected - Ignored",
-                    reason = if (offer.isBundleOrder) "Bundle Order" else ruleResult.reason
-                )
+                if (shouldShowBadRideAlert) {
+                    val stableOrderId = offer.bookingId?.takeIf { it.isNotBlank() } ?: offerFingerprint
+                    overlayManager.showBadRideAlert(
+                        orderId = stableOrderId,
+                        title = if (shouldAutoDecline && actionSuccess) {
+                            "Bad Ride Detected - Auto Rejected"
+                        } else {
+                            "Bad Ride Detected - Ignored"
+                        },
+                        reason = if (isBlockedBundle) "Bundle Order" else ruleResult.reason
+                    )
+                }
 
                 if (offer.bookingId != null) {
-                    markActionExecuted(offer.bookingId)
+                    if (shouldAutoDecline) {
+                        // Never permanently dedupe a failed Auto Reject. Only a successful click is executed.
+                        if (actionSuccess) {
+                            markActionExecuted(offer.bookingId)
+                        }
+                    } else {
+                        // Preserve existing alert-only dedupe behavior.
+                        markActionExecuted(offer.bookingId)
+                    }
                 }
             }
             if (offer.bookingId != null) {
@@ -873,10 +905,6 @@ class RideProcessingCoordinator(
                 } else {
                     markActionExecuted(offer.bookingId)
                 }
-            }
-        } else {
-            if (offer.platform == RidePlatform.UBER) {
-                Log.i("RideBossUberDiag", "duplicate suppressed for ${offer.bookingId}")
             }
         }
 
@@ -918,7 +946,10 @@ class RideProcessingCoordinator(
             } else {
                 val truthfulDecision = when {
                     acceptState == AcceptState.ACCEPT_CONFIRMED -> "SUCCESS-ACCEPTED"
-                    ruleResult.decision == RuleDecision.ACCEPT && (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) -> "ACCEPT DECISION"
+                    ruleResult.decision == RuleDecision.ACCEPT &&
+                        (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) ->
+                        "ACCEPT DECISION"
+                    ruleResult.decision == RuleDecision.REJECT && actionSuccess -> "REJECTED"
                     ruleResult.decision == RuleDecision.REJECT || offer.isBundleOrder -> "IGNORED"
                     else -> "IGNORED"
                 }
@@ -927,7 +958,8 @@ class RideProcessingCoordinator(
                     result = ruleResult,
                     customScreenshotRef = customScreenshotRef,
                     actionExecuted = if (offer.platform == RidePlatform.RAPIDO) {
-                        acceptState == AcceptState.ACCEPT_CONFIRMED
+                        acceptState == AcceptState.ACCEPT_CONFIRMED ||
+                                (ruleResult.decision == RuleDecision.REJECT && actionSuccess)
                     } else {
                         actionSuccess
                     },
@@ -981,7 +1013,9 @@ class RideProcessingCoordinator(
         rootNode: Any? = null,
         overrideUser: UserProfile? = null
     ): RideProcessingResult? {
+        if (!packageName.equals(RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return null
         val detectedOffer = offerDetector.detectOffer(packageName, nodeTexts) ?: return null
+        if (detectedOffer.platform != RidePlatform.RAPIDO) return null
         return processOffer(detectedOffer, rootNode = rootNode, overrideUser = overrideUser)
     }
 }

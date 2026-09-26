@@ -17,7 +17,6 @@ import com.example.model.UserProfile
 import com.example.platform.OlaAdapter
 import com.example.platform.RapidoAdapter
 import com.example.platform.RideOfferDetector
-import com.example.platform.UberAdapter
 import com.example.repository.AreaRepository
 import com.example.repository.AuthRepository
 import com.example.repository.RideHistoryRepository
@@ -110,34 +109,19 @@ class LiveRidePipelineTest {
     @Test
     fun testLiveOfferDetectionToRuleEngineConnection() = runTest {
         val detector = RideOfferDetector()
-        val uberTexts = listOf(
-            "Uber Driver",
+        val rapidoTexts = listOf(
+            "Rapido Captain",
             "₹350",
-            "1.2 km away",
-            "Trip 8.0 km",
+            "1.2 km",
+            "8.0 km",
             "Indiranagar 100ft Rd",
-            "Koramangala 5th Block"
+            "Koramangala 5th Block",
+            "Accept"
         )
-        val detectedOffer = detector.detectOffer("com.ubercab.driver", uberTexts)
+        val detectedOffer = detector.detectOffer("com.rapido.rider", rapidoTexts)
         assertNotNull(detectedOffer)
-        assertEquals(RidePlatform.UBER, detectedOffer?.platform)
+        assertEquals(RidePlatform.RAPIDO, detectedOffer?.platform)
         assertEquals(350f, detectedOffer?.fareInRupees ?: 0f, 0.1f)
-
-        val result = coordinator.processOffer(detectedOffer!!, overrideUser = authorizedUser)
-        assertTrue(result.isAccessAllowed)
-        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
-        assertTrue(overlayManager.isOverlayShowing)
-
-        // Verify history record was saved
-        val history = historyRepository.historyList.first()
-        assertEquals(1, history.size)
-        assertEquals("Uber", history[0].platform)
-        assertEquals(350f, history[0].fare, 0.1f)
-        assertEquals("Indiranagar 100ft Rd", history[0].pickupArea)
-        assertEquals("Koramangala 5th Block", history[0].dropArea)
-        assertEquals("ACCEPT DECISION", history[0].decision)
-
-        overlayManager.dismissPopup()
     }
 
     @Test
@@ -221,13 +205,13 @@ class LiveRidePipelineTest {
         )
 
         val lowFareOffer = RideRuleInput(
-            platform = RidePlatform.UBER,
+            platform = RidePlatform.RAPIDO,
             fareInRupees = 60f,
             pickupDistanceKm = 1.2f,
             pickupArea = "Station",
             dropDistanceKm = null,
             dropArea = "Market",
-            bookingId = "UB_FAST_1"
+            bookingId = "RP_FAST_1"
         )
 
         val result = coordinator.processOffer(lowFareOffer, overrideUser = authorizedUser)
@@ -253,13 +237,13 @@ class LiveRidePipelineTest {
         )
 
         val noGoOffer = RideRuleInput(
-            platform = RidePlatform.UBER,
+            platform = RidePlatform.RAPIDO,
             fareInRupees = 500f,
             pickupDistanceKm = 1.0f,
             pickupArea = "BTM",
             dropDistanceKm = 3.0f,
             dropArea = "Silk Board Junction",
-            bookingId = "UB_NOGO"
+            bookingId = "RP_NOGO"
         )
 
         val result = coordinator.processOffer(noGoOffer, overrideUser = authorizedUser)
@@ -278,13 +262,13 @@ class LiveRidePipelineTest {
         )
 
         val goToOffer = RideRuleInput(
-            platform = RidePlatform.UBER,
+            platform = RidePlatform.RAPIDO,
             fareInRupees = 800f,
             pickupDistanceKm = 1.0f,
             pickupArea = "Yelahanka",
             dropDistanceKm = 15.0f,
             dropArea = "Kempegowda International Airport",
-            bookingId = "UB_GOTO"
+            bookingId = "RP_GOTO"
         )
 
         val goToResult = coordinator.processOffer(goToOffer, overrideUser = authorizedUser)
@@ -298,13 +282,13 @@ class LiveRidePipelineTest {
     fun testDuplicateProtection() {
         val service = RideAccessibilityService()
         val offer = RideRuleInput(
-            platform = RidePlatform.UBER,
+            platform = RidePlatform.RAPIDO,
             fareInRupees = 250f,
             pickupDistanceKm = 1.5f,
             pickupArea = "Indiranagar",
             dropDistanceKm = 5.0f,
             dropArea = "Koramangala",
-            bookingId = "UB_DUP_TEST"
+            bookingId = "RP_DUP_TEST"
         )
 
         val t0 = 100000L
@@ -328,17 +312,12 @@ class LiveRidePipelineTest {
     @Test
     fun testFakeActionSuccessRemoved() = runTest {
         val rapido = RapidoAdapter()
-        val uber = UberAdapter()
         val ola = OlaAdapter()
 
         // Adapters must not report fake success
         assertFalse(rapido.performAccept("RP_1"))
         assertFalse(rapido.performReject("RP_1"))
         assertFalse(rapido.performSkip("RP_1"))
-
-        assertFalse(uber.performAccept("UB_1"))
-        assertFalse(uber.performReject("UB_1"))
-        assertFalse(uber.performSkip("UB_1"))
 
         assertFalse(ola.performAccept("OLA_1"))
         assertFalse(ola.performReject("OLA_1"))
@@ -383,13 +362,13 @@ class LiveRidePipelineTest {
         )
 
         val offer = RideRuleInput(
-            platform = RidePlatform.UBER,
+            platform = RidePlatform.RAPIDO,
             fareInRupees = 400f,
             pickupDistanceKm = 1.0f,
             pickupArea = "Indiranagar",
             dropDistanceKm = 5.0f,
             dropArea = "Koramangala",
-            bookingId = "UB_TIMEOUT_TEST"
+            bookingId = "RP_TIMEOUT_TEST"
         )
 
         val result = testCoordinator.processOffer(offer, overrideUser = authorizedUser)

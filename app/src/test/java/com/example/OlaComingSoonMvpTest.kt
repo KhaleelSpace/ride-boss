@@ -17,7 +17,6 @@ import com.example.model.UserProfile
 import com.example.platform.OlaAdapter
 import com.example.platform.RapidoAdapter
 import com.example.platform.RideOfferDetector
-import com.example.platform.UberAdapter
 import com.example.repository.AreaRepository
 import com.example.repository.AuthRepository
 import com.example.repository.RideHistoryRepository
@@ -114,10 +113,8 @@ class OlaComingSoonMvpTest {
         assertEquals("Ola — Coming Soon", OlaAdapter.DISPLAY_STATUS)
         assertFalse("Ola live automation must be disabled for MVP", OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED)
 
-        // Uber metadata & status flags
-        assertEquals("COMING_SOON", UberAdapter.STATUS)
-        assertEquals("Uber — Coming Soon", UberAdapter.DISPLAY_STATUS)
-        assertFalse("Uber live automation must be disabled for MVP", UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED)
+        // Uber remains a UI placeholder only; there is intentionally no runtime adapter.
+        assertNull(detector.getAdapterForPlatform(RidePlatform.UBER))
 
         // Rapido remains normal active MVP platform
         val rapidoAdapter = detector.getAdapterForPlatform(RidePlatform.RAPIDO) as? RapidoAdapter
@@ -253,37 +250,32 @@ class OlaComingSoonMvpTest {
 
     /**
      * TEST E:
-     * Uber remains Coming Soon and unchanged.
-     * Expected:
-     * - Status is "COMING_SOON".
-     * - IS_EXPERIMENTAL_LIVE_ENABLED is false.
-     * - Production action is paused.
+     * Uber stays visible as a Coming Soon UI placeholder, but has no runtime detector/action adapter.
+     * Any injected live Uber offer is rejected before rules, History, screenshots, or actions.
      */
     @Test
-    fun testE_UberRemainsComingSoonAndUnchanged() = runTest {
-        assertEquals("COMING_SOON", UberAdapter.STATUS)
-        assertEquals("Uber — Coming Soon", UberAdapter.DISPLAY_STATUS)
-        assertFalse(UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED)
-
-        val uberAdapter = detector.getAdapterForPlatform(RidePlatform.UBER) as? UberAdapter
-        assertNotNull(uberAdapter)
-        assertEquals("com.ubercab.driver", uberAdapter?.packageName)
+    fun testE_UberIsPlaceholderOnly_NoRuntimeAdapterOrLiveProcessing() = runTest {
+        assertNull(detector.getAdapterForPlatform(RidePlatform.UBER))
 
         val uberOffer = RideRuleInput(
             platform = RidePlatform.UBER,
             fareInRupees = 300f,
             pickupDistanceKm = 1.0f,
-            pickupArea = "Koramangala",
+            pickupArea = "Test Pickup",
             dropDistanceKm = 5.0f,
-            dropArea = "MG Road",
-            bookingId = "UB_PROD_1"
+            dropArea = "Test Drop",
+            bookingId = "UB_PLACEHOLDER_ONLY"
         )
         val result = coordinator.processOffer(
-            uberOffer,
+            offer = uberOffer,
             overrideUser = authorizedUser,
             overrideBossRunning = true,
-            overrideAutoAccept = null
+            liveRuntime = true
         )
-        assertFalse("Uber auto-accept must be paused in production MVP", result.actionExecuted)
+        assertFalse(result.isAccessAllowed)
+        assertFalse(result.actionExecuted)
+        assertNull(result.historyEntity)
+        assertEquals("LIVE_PLATFORM_ISOLATION_RULE", result.ruleResult.appliedRule)
+        assertEquals(0, historyRepository.historyList.first().size)
     }
 }

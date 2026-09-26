@@ -17,7 +17,6 @@ import com.example.model.VehicleType
 import com.example.platform.OlaAdapter
 import com.example.platform.RapidoAdapter
 import com.example.platform.RideOfferDetector
-import com.example.platform.UberAdapter
 import com.example.repository.AreaRepository
 import com.example.repository.AuthRepository
 import com.example.repository.RideHistoryRepository
@@ -76,214 +75,6 @@ class Phase4RideProcessingTest {
     }
 
     @Test
-    fun testUberOfferParsing() {
-        val adapter = UberAdapter()
-        assertTrue(adapter.isMatchingPackage("com.ubercab.driver"))
-
-        val nodeTexts = listOf(
-            "Uber Driver",
-            "₹245",
-            "1.8 km away",
-            "Trip 9.2 km",
-            "Indiranagar 100ft Rd",
-            "Koramangala 5th Block",
-            "ACCEPT"
-        )
-        val offer = adapter.parseNodeTexts(nodeTexts)
-        assertNotNull(offer)
-        assertEquals(RidePlatform.UBER, offer?.platform)
-        assertEquals(245f, offer?.fareInRupees ?: 0f, 0.1f)
-        assertEquals(1.8f, offer?.pickupDistanceKm ?: 0f, 0.1f)
-        assertEquals(9.2f, offer?.dropDistanceKm ?: 0f, 0.1f)
-        assertEquals("Indiranagar 100ft Rd", offer?.pickupArea)
-        assertEquals("Koramangala 5th Block", offer?.dropArea)
-    }
-
-    @Test
-    fun testUberCaseA_NormalOfflineHomeScreen_NotARide() {
-        val adapter = UberAdapter()
-        val texts = listOf(
-            "Search for places",
-            "Safety Toolkit",
-            "Preferences",
-            "You're offline",
-            "Agenda"
-        )
-        val offer = adapter.parseNodeTexts(texts)
-        assertNull("Case A: Normal offline screen must produce null offer", offer)
-    }
-
-    @Test
-    fun testUberCaseB_NormalOnlineHomeScreen_NotARide() {
-        val adapter = UberAdapter()
-        val texts = listOf(
-            "Search for places",
-            "Trip Radar",
-            "Recommended for you",
-            "You're online",
-            "Later Today",
-            "See upcoming promotions",
-            "See driving time",
-            "Waybill"
-        )
-        val offer = adapter.parseNodeTexts(texts)
-        assertNull("Case B: Normal online screen must produce null offer", offer)
-    }
-
-    @Test
-    fun testUberCaseC_GenericScreenWithNumbersAndCurrency_NoFakeFare() {
-        val adapter = UberAdapter()
-        val fake1Texts = listOf(
-            "Search for places",
-            "Safety Toolkit",
-            "Unable to go offline",
-            "Preferences",
-            "Recommended for you",
-            "You're offline",
-            "Agenda",
-            "₹10"
-        )
-        assertNull("Case C: ₹10 on normal screen must not be parsed as fare", adapter.parseNodeTexts(fake1Texts))
-
-        val fake2Texts = listOf(
-            "Search for places",
-            "Safety Toolkit",
-            "Trip Radar",
-            "Unable to go offline",
-            "Preferences",
-            "Recommended for you",
-            "You're online",
-            "Agenda",
-            "Expires Mar 2, 11:49 pm",
-            "Later Today",
-            "See upcoming promotions",
-            "See driving time",
-            "Waybill",
-            "₹668"
-        )
-        assertNull("Case C: ₹668 on normal screen must not be parsed as fare", adapter.parseNodeTexts(fake2Texts))
-    }
-
-    @Test
-    fun testUberCaseD_DisabledInRideBossSettings_EarlyExitNoHistoryOrAlert() = runTest {
-        preferencesRepository.updateFilterConfig(
-            RideFilterConfig(uberEnabled = false)
-        )
-
-        val overlayManager = RideOverlayManager.getInstance()
-        val coordinator = RideProcessingCoordinator(
-            context = context,
-            ruleEngine = RideRuleEngine(),
-            offerDetector = RideOfferDetector(),
-            preferencesRepository = preferencesRepository,
-            areaRepository = areaRepository,
-            historyRepository = historyRepository,
-            authRepository = authRepository,
-            overlayManager = overlayManager
-        )
-        val authorizedUser = UserProfile(
-            userId = "driver_123",
-            displayName = "Pro Driver",
-            email = "driver@rideboss.pro",
-            membershipStatus = MembershipStatus.ACTIVE,
-            currentPlanId = "plan_pro",
-            currentPlanName = "Pro Plan",
-            accountStatus = AccountStatus.ACTIVE,
-            isDeviceAuthorized = true,
-            isAuthenticated = true,
-            expiryDate = System.currentTimeMillis() + 864000000L
-        )
-
-        val genuineOffer = RideRuleInput(
-            platform = RidePlatform.UBER,
-            fareInRupees = 245f,
-            pickupDistanceKm = 1.8f,
-            pickupArea = "Indiranagar 100ft Rd",
-            dropDistanceKm = 9.2f,
-            dropArea = "Koramangala 5th Block",
-            bookingId = "UB_TEST_DISABLED"
-        )
-
-        val result = coordinator.processOffer(genuineOffer, overrideUser = authorizedUser, overrideBossRunning = true)
-        assertFalse("Case D: Access/processing must be denied/skipped when Uber is disabled", result.isAccessAllowed)
-        assertNull("Case D: No history entity should be created", result.historyEntity)
-        assertEquals("PLATFORM_DISABLED_RULE", result.ruleResult.appliedRule)
-        assertFalse("Case D: Offer popup must NOT show", overlayManager.isOverlayShowing)
-
-        val history = historyRepository.historyList.first()
-        assertEquals("Case D: No history records should be written for disabled platform", 0, history.size)
-    }
-
-    @Test
-    fun testUberCaseE_GenuineOfferFixture_ProcessedCorrectly() {
-        val adapter = UberAdapter()
-        val nodeTexts = listOf(
-            "Uber Driver",
-            "₹245",
-            "1.8 km away",
-            "Trip 9.2 km",
-            "Indiranagar 100ft Rd",
-            "Koramangala 5th Block",
-            "ACCEPT"
-        )
-        val offer = adapter.parseNodeTexts(nodeTexts)
-        assertNotNull(offer)
-        assertEquals(RidePlatform.UBER, offer?.platform)
-        assertEquals(245f, offer?.fareInRupees ?: 0f, 0.1f)
-        assertEquals(1.8f, offer?.pickupDistanceKm ?: 0f, 0.1f)
-        assertEquals(9.2f, offer?.dropDistanceKm ?: 0f, 0.1f)
-        assertEquals("Indiranagar 100ft Rd", offer?.pickupArea)
-        assertEquals("Koramangala 5th Block", offer?.dropArea)
-    }
-
-    @Test
-    fun testUberCaseF_RepeatedEventsDeduplication_OneRecordOnly() = runTest {
-        preferencesRepository.updateFilterConfig(
-            RideFilterConfig(uberEnabled = true)
-        )
-
-        val coordinator = RideProcessingCoordinator(
-            context = context,
-            ruleEngine = RideRuleEngine(),
-            offerDetector = RideOfferDetector(),
-            preferencesRepository = preferencesRepository,
-            areaRepository = areaRepository,
-            historyRepository = historyRepository,
-            authRepository = authRepository
-        )
-        val authorizedUser = UserProfile(
-            userId = "driver_123",
-            displayName = "Pro Driver",
-            email = "driver@rideboss.pro",
-            membershipStatus = MembershipStatus.ACTIVE,
-            currentPlanId = "plan_pro",
-            currentPlanName = "Pro Plan",
-            accountStatus = AccountStatus.ACTIVE,
-            isDeviceAuthorized = true,
-            isAuthenticated = true,
-            expiryDate = System.currentTimeMillis() + 864000000L
-        )
-
-        val offer = RideRuleInput(
-            platform = RidePlatform.UBER,
-            fareInRupees = 245f,
-            pickupDistanceKm = 1.8f,
-            pickupArea = "Indiranagar 100ft Rd",
-            dropDistanceKm = 9.2f,
-            dropArea = "Koramangala 5th Block",
-            bookingId = "UB_DEDUP_TEST"
-        )
-
-        val res1 = coordinator.processOffer(offer, overrideUser = authorizedUser, overrideBossRunning = true)
-        assertNotNull(res1.historyEntity)
-
-        val res2 = coordinator.processOffer(offer, overrideUser = authorizedUser, overrideBossRunning = true)
-
-        val history = historyRepository.historyList.first()
-        assertEquals("Case F: Repeated event should not create duplicate history", 1, history.size)
-    }
-
-    @Test
     fun testRapidoOfferParsing() {
         val adapter = RapidoAdapter()
         assertTrue(adapter.isMatchingPackage("com.rapido.rider"))
@@ -330,16 +121,18 @@ class Phase4RideProcessingTest {
     @Test
     fun testRideOfferDetector() {
         val detector = RideOfferDetector()
-        val detected = detector.detectOffer(
-            "com.ubercab.driver",
-            listOf("₹300", "1.5 km", "Indiranagar", "Airport")
-        )
-        assertNotNull(detected)
-        assertEquals(RidePlatform.UBER, detected?.platform)
-        assertEquals(300f, detected?.fareInRupees ?: 0f, 0.1f)
 
-        val unhandled = detector.detectOffer("com.unrelated.app", listOf("₹300"))
-        assertNull(unhandled)
+        val rapido = detector.detectOffer(
+            "com.rapido.rider",
+            listOf("Rapido Captain", "₹300", "1.5 km", "5.0 km", "Indiranagar", "Airport", "Accept")
+        )
+        assertNotNull(rapido)
+        assertEquals(RidePlatform.RAPIDO, rapido?.platform)
+
+        // Uber and unrelated apps must have no runtime detector.
+        assertNull(detector.getAdapterForPlatform(RidePlatform.UBER))
+        assertNull(detector.detectOffer("com.ubercab.driver", listOf("₹300", "1.5 km", "Airport")))
+        assertNull(detector.detectOffer("com.unrelated.app", listOf("₹300")))
     }
 
     @Test
@@ -348,13 +141,13 @@ class Phase4RideProcessingTest {
         assertFalse(overlayManager.isOverlayShowing)
 
         val input = RideRuleInput(
-            platform = RidePlatform.UBER,
+            platform = RidePlatform.RAPIDO,
             fareInRupees = 350f,
             pickupDistanceKm = 2.0f,
             pickupArea = "Hebbal",
             dropDistanceKm = 10.0f,
             dropArea = "Airport",
-            bookingId = "UB_TEST_001"
+            bookingId = "RP_TEST_001"
         )
         val result = RideRuleResult(
             decision = RuleDecision.ACCEPT,
@@ -367,7 +160,7 @@ class Phase4RideProcessingTest {
 
         val popup = overlayManager.activePopup.value
         assertNotNull(popup)
-        assertEquals("UB_TEST_001", popup?.bookingId)
+        assertEquals("RP_TEST_001", popup?.bookingId)
         assertEquals(350f, popup?.fareInRupees ?: 0f, 0.1f)
         assertEquals(12.0f, popup?.totalDistanceKm ?: 0f, 0.1f)
         // Fare per km = 350 / 12 = ~29.16
@@ -410,7 +203,7 @@ class Phase4RideProcessingTest {
 
     @Test
     fun testRideProcessingCoordinatorAccessGating() = runTest {
-        preferencesRepository.updateFilterConfig(RideFilterConfig(uberEnabled = true))
+        preferencesRepository.updateFilterConfig(RideFilterConfig(rapidoEnabled = true))
         val overlayManager = RideOverlayManager()
         val coordinator = RideProcessingCoordinator(
             ruleEngine = RideRuleEngine(),
@@ -433,13 +226,13 @@ class Phase4RideProcessingTest {
         )
 
         val offer = RideRuleInput(
-            platform = RidePlatform.UBER,
+            platform = RidePlatform.RAPIDO,
             fareInRupees = 400f,
             pickupDistanceKm = 1.5f,
             pickupArea = "Indiranagar",
             dropDistanceKm = 8.0f,
             dropArea = "Marathahalli",
-            bookingId = "UB_EXP_1"
+            bookingId = "RP_EXP_1"
         )
 
         val outcome = coordinator.processOffer(offer, overrideUser = expiredUser, overrideBossRunning = true)
@@ -462,7 +255,7 @@ class Phase4RideProcessingTest {
             expiryDate = System.currentTimeMillis() + 86400000L
         )
 
-        val activeOffer = offer.copy(bookingId = "UB_ACTIVE_1")
+        val activeOffer = offer.copy(bookingId = "RP_ACTIVE_1")
         val activeOutcome = coordinator.processOffer(activeOffer, overrideUser = activeUser, overrideBossRunning = true)
         assertTrue(activeOutcome.isAccessAllowed)
         assertEquals(RuleDecision.ACCEPT, activeOutcome.ruleResult.decision)

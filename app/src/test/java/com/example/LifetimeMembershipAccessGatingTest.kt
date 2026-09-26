@@ -52,14 +52,23 @@ class LifetimeMembershipAccessGatingTest {
         app = ApplicationProvider.getApplicationContext()
         context = app
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+        // Keep Robolectric lifecycle state deterministic across test methods.
+        kotlinx.coroutines.runBlocking {
+            com.example.repository.RidePreferencesRepository(context).setRideBossRunning(false)
+        }
         RideAccessibilityService.setServiceConnectedForTesting(true)
         RideBossForegroundService.setRunningForTesting(false)
         ShadowSettings.setCanDrawOverlays(true)
         viewModel = RideBossViewModel(app)
+        viewModel.setAppConfigForTesting(com.example.network.model.AppConfigDto(engineEnabled = true))
     }
 
     @After
     fun tearDown() {
+        kotlinx.coroutines.runBlocking {
+            com.example.repository.RidePreferencesRepository(context).setRideBossRunning(false)
+        }
         RideAccessibilityService.setServiceConnectedForTesting(false)
         RideBossForegroundService.setRunningForTesting(false)
     }
