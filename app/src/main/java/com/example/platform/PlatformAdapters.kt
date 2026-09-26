@@ -57,6 +57,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
     companion object {
         private const val DIAG_TAG = "RideBossRapidoSpeed"
+        private const val REJECT_DIAG_TAG = "RideBossRejectDiag"
         private val ACCEPT_VIEW_IDS = listOf(
             "com.rapido.rider:id/btn_accept",
             "com.rapido.rider:id/accept_button",
@@ -205,6 +206,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         RideAccessibilityService.getActivePlatformRootNode("com.rapido.rider")
     }
 
+    private val rejectInFlight = mutableSetOf<String>()
+    private val rejectInFlightLock = Any()
+
+
     override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
         val node = rootNode as? AccessibilityNodeInfo ?: return RapidoAcceptResult.Failed("Root node is null or invalid")
 
@@ -262,9 +267,98 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     override fun performReject(rootNode: Any?, bookingId: String?): Boolean {
-        // Automatic gesture reject is removed. Orders failing filters are handled via BAD RIDE detection / alert.
-        Log.i(DIAG_TAG, "[REJECT] Gesture-based auto-reject removed. BookingId=$bookingId marked as IGNORED.")
-        return false
+        val initialRoot = rootNode as? AccessibilityNodeInfo ?: run {
+            Log.w(REJECT_DIAG_TAG, "[REJECT FAILED] invalid or null root bookingId=$bookingId")
+            return false
+        }
+
+        val guardKey = bookingId?.takeIf { it.isNotBlank() }
+        if (guardKey != null) {
+            val acquired = synchronized(rejectInFlightLock) { rejectInFlight.add(guardKey) }
+            if (!acquired) {
+                Log.i(REJECT_DIAG_TAG, "[REJECT SKIPPED] already in-flight bookingId=$bookingId")
+                return false
+            }
+        }
+
+        fun attemptReject(searchRoot: AccessibilityNodeInfo, attemptLabel: String): Boolean {
+            Log.i(REJECT_DIAG_TAG, "[REJECT ATTEMPT START] bookingId=$bookingId attempt=$attemptLabel")
+
+            val acceptNode = findAcceptNode(searchRoot)
+            Log.i(REJECT_DIAG_TAG, "Verified Accept CTA found: ${acceptNode != null}")
+            if (acceptNode == null) {
+                Log.w(REJECT_DIAG_TAG, "Accept anchor not found in $attemptLabel hierarchy")
+                return false
+            }
+
+            val acceptBounds = Rect()
+            acceptNode.getBoundsInScreen(acceptBounds)
+            Log.i(REJECT_DIAG_TAG, "Accept bounds: $acceptBounds")
+
+            val cardContainer = findOrderCardForAccept(acceptNode, searchRoot)
+            val rejectNode = findRejectNode(searchRoot)
+            if (rejectNode == null) {
+                Log.w(REJECT_DIAG_TAG, "[REJECT FAILED] no actionable local reject candidate bookingId=$bookingId attempt=$attemptLabel")
+                return false
+            }
+
+            val actionable = resolveActionableRejectTarget(rejectNode, cardContainer)
+            if (actionable == null) {
+                Log.w(REJECT_DIAG_TAG, "[REJECT FAILED] candidate not actionable bookingId=$bookingId attempt=$attemptLabel")
+                return false
+            }
+
+            val rejectBounds = Rect()
+            actionable.getBoundsInScreen(rejectBounds)
+            Log.i(
+                REJECT_DIAG_TAG,
+                "[REJECT TARGET] class=${actionable.className} text='${actionable.text}' desc='${actionable.contentDescription}' " +
+                    "viewId=${actionable.viewIdResourceName} clickable=${isClickableOrHasClickAction(actionable)} " +
+                    "enabled=${actionable.isEnabled} visible=${actionable.isVisibleToUser} bounds=$rejectBounds"
+            )
+
+            val clicked = try {
+                actionable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } catch (e: Exception) {
+                Log.w(REJECT_DIAG_TAG, "[REJECT CLICK EXCEPTION] bookingId=$bookingId", e)
+                false
+            }
+            Log.i(REJECT_DIAG_TAG, "[REJECT CLICK RESULT] bookingId=$bookingId attempt=$attemptLabel success=$clicked")
+            return clicked
+        }
+
+        try {
+            if (attemptReject(initialRoot, "initial")) {
+                Log.i(REJECT_DIAG_TAG, "[REJECT SUCCESS] bookingId=$bookingId")
+                return true
+            }
+
+            // One bounded recovery attempt using a refreshed/current Rapido hierarchy.
+            val refreshed = try { initialRoot.refresh() } catch (_: Exception) { false }
+            val freshRoot = try {
+                activeNodeSupplier?.invoke()
+                    ?: initialRoot.window?.root
+                    ?: getHighestAncestor(initialRoot)
+                    ?: if (refreshed) initialRoot else null
+            } catch (_: Exception) {
+                null
+            }
+
+            if (freshRoot != null) {
+                Log.i(REJECT_DIAG_TAG, "[REJECT RETRY] fresh/current root resolved bookingId=$bookingId")
+                if (attemptReject(freshRoot, "fresh")) {
+                    Log.i(REJECT_DIAG_TAG, "[REJECT SUCCESS] bookingId=$bookingId after fresh retry")
+                    return true
+                }
+            }
+
+            Log.w(REJECT_DIAG_TAG, "[REJECT FAILED] bookingId=$bookingId after bounded retry")
+            return false
+        } finally {
+            if (guardKey != null) {
+                synchronized(rejectInFlightLock) { rejectInFlight.remove(guardKey) }
+            }
+        }
     }
 
     private fun countClickablesInContainer(node: AccessibilityNodeInfo?, onFound: () -> Unit) {
@@ -427,35 +521,40 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     fun findRejectNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        // 1. Locate the verified Accept node on this card/hierarchy first as our anchor
-        val acceptNode = findAcceptNode(root)
+        // Reject targeting is allowed only when the exact visible Accept CTA can anchor
+        // the same local order card/action row.
+        val acceptNode = findAcceptNode(root) ?: return null
+        val cardContainer = findOrderCardForAccept(acceptNode, root)
 
-        // 2. If Accept node is found, restrict Reject search strictly to the SAME order card / action row
-        if (acceptNode != null) {
-            val cardContainer = findOrderCardForAccept(acceptNode, root)
-            // A. Prefer semantic matches (viewId, text, minus, etc.) within this card container
-            if (cardContainer != null) {
-                val semanticMatch = searchRejectInHierarchy(cardContainer)
-                if (semanticMatch != null && semanticMatch != acceptNode && !isDescendantOf(semanticMatch, acceptNode) && !isContainerOrOversizedTarget(semanticMatch, cardContainer)) {
-                    return semanticMatch
+        // 1. Prefer semantic Reject/Decline/Minus matches, but only when they resolve
+        // to a real actionable target inside the verified local card.
+        if (cardContainer != null) {
+            val semanticMatch = searchRejectInHierarchy(cardContainer)
+            if (
+                semanticMatch != null &&
+                semanticMatch != acceptNode &&
+                !isDescendantOf(semanticMatch, acceptNode) &&
+                !isContainerOrOversizedTarget(semanticMatch, cardContainer)
+            ) {
+                val actionableSemantic = resolveActionableRejectTarget(semanticMatch, cardContainer)
+                if (
+                    actionableSemantic != null &&
+                    actionableSemantic != acceptNode &&
+                    !isDescendantOf(actionableSemantic, acceptNode) &&
+                    !isContainerOrOversizedTarget(actionableSemantic, cardContainer)
+                ) {
+                    Log.i(REJECT_DIAG_TAG, "[REJECT SEMANTIC SELECTED] class=${actionableSemantic.className}")
+                    return actionableSemantic
                 }
-            }
-
-            // B. Verified Action-Row Relative-Bounds Fallback:
-            // Find circular minus button sibling horizontally aligned to the left of the verified Accept CTA
-            val structuralSibling = findMinusButtonSibling(acceptNode, cardContainer)
-            if (structuralSibling != null && !isContainerOrOversizedTarget(structuralSibling, cardContainer)) {
-                return structuralSibling
+                Log.i(REJECT_DIAG_TAG, "[REJECT SEMANTIC DISCARDED] non-actionable candidate; continuing to structural fallback")
             }
         }
 
-        // 3. Fallback: Search direct root if Accept anchor didn't yield a reject node
-        val directFound = searchRejectInNode(root)
-        if (directFound != null && (acceptNode == null || (directFound != acceptNode && !isDescendantOf(directFound, acceptNode)))) {
-            val cardContainer = if (acceptNode != null) findOrderCardForAccept(acceptNode, root) else null
-            if (!isContainerOrOversizedTarget(directFound, cardContainer)) {
-                return directFound
-            }
+        // 2. Structural fallback: nearest suitable clickable control to the LEFT of
+        // the verified Accept CTA, restricted to the same order card/action row.
+        val structuralSibling = findMinusButtonSibling(acceptNode, cardContainer)
+        if (structuralSibling != null && !isContainerOrOversizedTarget(structuralSibling, cardContainer)) {
+            return structuralSibling
         }
 
         return null
@@ -516,6 +615,44 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         return false
     }
 
+    private fun resolveActionableRejectTarget(
+        candidate: AccessibilityNodeInfo,
+        cardContainer: AccessibilityNodeInfo?
+    ): AccessibilityNodeInfo? {
+        if (!candidate.isEnabled || !candidate.isVisibleToUser) return null
+        if (isContainerOrOversizedTarget(candidate, cardContainer)) return null
+        if (isClickableOrHasClickAction(candidate)) return candidate
+
+        // Bounded clickable-parent resolution. Never climb into the whole order card.
+        var parent = try { candidate.parent } catch (_: Exception) { null }
+        var depth = 0
+        while (parent != null && parent != cardContainer && depth < 3) {
+            if (
+                parent.isEnabled &&
+                parent.isVisibleToUser &&
+                isClickableOrHasClickAction(parent) &&
+                !isContainerOrOversizedTarget(parent, cardContainer)
+            ) {
+                return parent
+            }
+            parent = try { parent.parent } catch (_: Exception) { null }
+            depth++
+        }
+
+        // Some UIs expose the icon/text as the semantic node while a small child is actionable.
+        val clickableChild = findClickableChild(candidate, maxDepth = 2)
+        if (
+            clickableChild != null &&
+            clickableChild.isEnabled &&
+            clickableChild.isVisibleToUser &&
+            !isContainerOrOversizedTarget(clickableChild, cardContainer)
+        ) {
+            return clickableChild
+        }
+
+        return null
+    }
+
     /**
      * Finds the circular minus (−) button sibling in the action row immediately beside the yellow Accept button.
      * Layout: [ circular − button ] [ yellow Accept button ]
@@ -562,7 +699,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             val isSelected = isLeftOfAccept && isAligned
             val isClickable = isClickableOrHasClickAction(node)
 
-            Log.i(DIAG_TAG, "[REJECT CANDIDATE] className=${node.className}, text='${node.text}', contentDescription='${node.contentDescription}', viewId=${node.viewIdResourceName}, clickable=$isClickable, enabled=${node.isEnabled}, visibleToUser=${node.isVisibleToUser}, bounds=$nodeBounds, isLeftOfAccept=$isLeftOfAccept, verticalOverlapResult=(overlap=$verticalOverlap, centersClose=$centersClose, aligned=$isAligned), selectedAsRejectCandidate=$isSelected")
+            Log.i(REJECT_DIAG_TAG, "[REJECT CANDIDATE] className=${node.className}, text='${node.text}', contentDescription='${node.contentDescription}', viewId=${node.viewIdResourceName}, clickable=$isClickable, enabled=${node.isEnabled}, visibleToUser=${node.isVisibleToUser}, bounds=$nodeBounds, isLeftOfAccept=$isLeftOfAccept, verticalOverlapResult=(overlap=$verticalOverlap, centersClose=$centersClose, aligned=$isAligned), selectedAsRejectCandidate=$isSelected")
 
             if (!isLeftOfAccept || !isAligned) return false
 
@@ -580,12 +717,12 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
                 // Check if this sibling or a child inside it is clickable/actionable
                 if (isClickableOrHasClickAction(child) && !isContainerOrOversizedTarget(child, cardContainer)) {
-                    Log.i(DIAG_TAG, "[REJECT CANDIDATE SELECTED] Found direct clickable sibling in action-row at depth=$depth: class=${child.className}")
+                    Log.i(REJECT_DIAG_TAG, "[REJECT CANDIDATE SELECTED] Found direct clickable sibling in action-row at depth=$depth: class=${child.className}")
                     return child
                 }
                 val clickableDescendant = findClickableChild(child, maxDepth = 2)
                 if (clickableDescendant != null && isCandidateMinusControl(clickableDescendant) && !isContainerOrOversizedTarget(clickableDescendant, cardContainer)) {
-                    Log.i(DIAG_TAG, "[REJECT CANDIDATE SELECTED] Found clickable descendant in action-row sibling at depth=$depth: class=${clickableDescendant.className}")
+                    Log.i(REJECT_DIAG_TAG, "[REJECT CANDIDATE SELECTED] Found clickable descendant in action-row sibling at depth=$depth: class=${clickableDescendant.className}")
                     return clickableDescendant
                 }
             }
@@ -597,7 +734,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         if (cardContainer != null) {
             val candidate = findLeftClickableInContainer(cardContainer, acceptBounds, acceptNode, cardContainer, maxDepth = 4)
             if (candidate != null && !isContainerOrOversizedTarget(candidate, cardContainer)) {
-                Log.i(DIAG_TAG, "[REJECT CANDIDATE SELECTED] Found left clickable in cardContainer: class=${candidate.className}")
+                Log.i(REJECT_DIAG_TAG, "[REJECT CANDIDATE SELECTED] Found left clickable in cardContainer: class=${candidate.className}")
                 return candidate
             }
         }
@@ -645,7 +782,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             val isLeftAndAligned = isLeftOfAccept && isAligned
             val isClickable = isClickableOrHasClickAction(child)
 
-            Log.i(DIAG_TAG, "[REJECT CONTAINER CANDIDATE] className=${child.className}, text='${child.text}', contentDescription='${child.contentDescription}', viewId=${child.viewIdResourceName}, clickable=$isClickable, enabled=${child.isEnabled}, visibleToUser=${child.isVisibleToUser}, bounds=$bounds, isLeftOfAccept=$isLeftOfAccept, verticalOverlapResult=(overlap=$verticalOverlap, centersClose=$centersClose, aligned=$isAligned), selectedAsRejectCandidate=$isLeftAndAligned")
+            Log.i(REJECT_DIAG_TAG, "[REJECT CONTAINER CANDIDATE] className=${child.className}, text='${child.text}', contentDescription='${child.contentDescription}', viewId=${child.viewIdResourceName}, clickable=$isClickable, enabled=${child.isEnabled}, visibleToUser=${child.isVisibleToUser}, bounds=$bounds, isLeftOfAccept=$isLeftOfAccept, verticalOverlapResult=(overlap=$verticalOverlap, centersClose=$centersClose, aligned=$isAligned), selectedAsRejectCandidate=$isLeftAndAligned")
 
             if (isLeftAndAligned) {
                 if (isClickableOrHasClickAction(child) && !isContainerOrOversizedTarget(child, cardContainer)) return child
