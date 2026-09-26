@@ -1,4 +1,4 @@
-name: Rapido Auto Decline validation
+name: Rapido Auto Reject validation
 
 on:
   pull_request:
