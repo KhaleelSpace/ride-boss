@@ -1439,7 +1439,13 @@ function App() {
                         <div className="font-black text-darkForest text-base truncate">{displayDriverName(u)}</div>
                         <div className="text-xs text-mutedText break-all">{displayDriverEmail(u)}</div>
                       </div>
-                      <StatusBadge status={u.accountStatus} />
+                      {(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') ? (
+                        <span className="text-[10px] text-emerald-800 font-mono font-bold bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-1 whitespace-nowrap">
+                          UTR: {u.pendingPayment?.utr || '—'}
+                        </span>
+                      ) : (
+                        <StatusBadge status={u.accountStatus} />
+                      )}
                     </div>
 
                     <div className="grid grid-cols-2 gap-3 text-xs">
@@ -1542,11 +1548,15 @@ function App() {
                           </span>
                         </td>
                         <td className="px-5 py-3.5">
-                          <StatusBadge status={u.accountStatus} />
-                          {u.pendingPayment?.utr && (
-                            <div className="text-[10px] text-emerald-800 font-mono font-bold mt-0.5 truncate max-w-[130px]" title={`Pending UTR: ${u.pendingPayment.utr}`}>
-                              UTR: {u.pendingPayment.utr}
+                          {(u.accountStatus === 'PENDING_PAYMENT' || u.accountStatus === 'PAYMENT_PENDING') ? (
+                            <div
+                              className="text-[10px] text-emerald-800 font-mono font-bold truncate max-w-[150px]"
+                              title={u.pendingPayment?.utr ? `UTR: ${u.pendingPayment.utr}` : 'UTR not submitted'}
+                            >
+                              UTR: {u.pendingPayment?.utr || '—'}
                             </div>
+                          ) : (
+                            <StatusBadge status={u.accountStatus} />
                           )}
                         </td>
                         <td className="px-5 py-3.5">
