@@ -137,11 +137,14 @@ class RideHistoryRepository(
         // enabled NO GO destination matches + rides outside enabled GO TO destinations.
         val areaFiltered = records.count { it.isAreaFiltered() }
 
-        // Ignored remains other deliberate non-accept outcomes and excludes Area Filtered + Missed.
+        // Ignored means Ride Boss deliberately did not accept or reject the ride.
+        // Legacy AREA_FILTERED records are treated as Ignored because they do not prove a reject click happened.
         val ignored = records.count {
             val d = it.decision.trim()
-            !it.isAreaFiltered() && !isMissedDecision(d) && (
+            !isMissedDecision(d) && (
                 d.startsWith("IGNORE", ignoreCase = true) ||
+                d.equals("AREA_FILTERED", ignoreCase = true) ||
+                d.equals("AREA FILTERED", ignoreCase = true) ||
                 d.equals("FILTERED", ignoreCase = true) ||
                 d.contains("FILTER", ignoreCase = true) ||
                 d.contains("FAIL", ignoreCase = true)
