@@ -213,9 +213,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
         val node = rootNode as? AccessibilityNodeInfo ?: return RapidoAcceptResult.Failed("Root node is null or invalid")
 
+        // Bundle eligibility is decided by RideRuleEngine from the saved Bundle Orders toggle.
+        // The executor only performs an already-approved action.
         if (isRapidoBundleOrder(node)) {
-            Log.w(DIAG_TAG, "[ACCEPT BLOCKED] Rapido Bundle Order detected. Auto-Accept disabled.")
-            return RapidoAcceptResult.Failed("Bundle Order — Auto-Accept disabled")
+            Log.i(DIAG_TAG, "[ACCEPT] Bundle Order reached approved action executor.")
         }
 
         val targetNode = findAcceptNode(node) ?: return RapidoAcceptResult.Failed("Accept button not found")
