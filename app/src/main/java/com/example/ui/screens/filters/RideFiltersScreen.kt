@@ -270,17 +270,26 @@ fun RideFiltersScreen(
             }
         }
 
-        // 2. AUTO-REJECT BAD ORDERS TOGGLE CARD
+        // 2. RIDE ACTIONS — compact controls kept together in Filters
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(if (isBadRideFilterEnabled) CrimsonRed.copy(alpha = 0.5f) else Slate300),
+                brush = androidx.compose.ui.graphics.SolidColor(Slate300),
                 width = 1.dp
             )
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text(
+                    text = "Ride Actions",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -294,21 +303,21 @@ fun RideFiltersScreen(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Bad Ride Alert",
                             tint = if (isBadRideFilterEnabled) CrimsonRed else Slate500,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
                                 text = "Bad Ride Alert",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Alerts for rides that don’t match your settings.",
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 color = Slate600,
-                                lineHeight = 16.sp
+                                lineHeight = 14.sp
                             )
                         }
                     }
@@ -319,23 +328,14 @@ fun RideFiltersScreen(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = CrimsonRed
                         ),
-                        modifier = Modifier.testTag("toggle_bad_ride_alert")
+                        modifier = Modifier
+                            .scale(0.86f)
+                            .testTag("toggle_bad_ride_alert")
                     )
                 }
-            }
-        }
 
-        // 3. AUTO REJECT TOGGLE CARD — separate from Bad Ride Alert
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(if (isAutoDeclineBadRides) CrimsonRed.copy(alpha = 0.5f) else Slate300),
-                width = 1.dp
-            )
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+                Divider(color = Slate200)
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -349,21 +349,21 @@ fun RideFiltersScreen(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Auto Reject",
                             tint = if (isAutoDeclineBadRides) CrimsonRed else Slate500,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
                                 text = "Auto Reject",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Rejects rides that don’t match your settings.",
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 color = Slate600,
-                                lineHeight = 16.sp
+                                lineHeight = 14.sp
                             )
                         }
                     }
@@ -374,25 +374,14 @@ fun RideFiltersScreen(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = CrimsonRed
                         ),
-                        modifier = Modifier.testTag("toggle_auto_reject")
+                        modifier = Modifier
+                            .scale(0.86f)
+                            .testTag("toggle_auto_reject")
                     )
                 }
-            }
-        }
 
-        // 4. BUNDLE ORDERS TOGGLE CARD
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = if (isBundleOrdersEnabled) NaturalSageContainer else MaterialTheme.colorScheme.surface
-            ),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(if (isBundleOrdersEnabled) PrimaryForest else Slate300),
-                width = if (isBundleOrdersEnabled) 1.5.dp else 1.dp
-            )
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+                Divider(color = Slate200)
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -406,25 +395,21 @@ fun RideFiltersScreen(
                             imageVector = Icons.Default.DirectionsCar,
                             contentDescription = "Bundle Orders",
                             tint = if (isBundleOrdersEnabled) PrimaryForest else Slate500,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
                                 text = "Bundle Orders",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = if (isBundleOrdersEnabled) {
-                                    "ON: evaluate using Filters & Area Preferences"
-                                } else {
-                                    "OFF: ignore Rapido Bundle Orders"
-                                },
-                                fontSize = 12.sp,
+                                text = "Use my settings for bundle rides.",
+                                fontSize = 11.sp,
                                 color = Slate600,
-                                lineHeight = 16.sp
+                                lineHeight = 14.sp
                             )
                         }
                     }
@@ -435,13 +420,15 @@ fun RideFiltersScreen(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = PrimaryForest
                         ),
-                        modifier = Modifier.testTag("toggle_bundle_orders")
+                        modifier = Modifier
+                            .scale(0.86f)
+                            .testTag("toggle_bundle_orders")
                     )
                 }
             }
         }
 
-        // 5. FILTER MODE SELECTOR (Hidden when Fastest Mode is ON)
+        // 3. FILTER MODE SELECTOR (Hidden when Fastest Mode is ON)
         if (!isFastestMode) {
             // FILTER MODE SELECTOR (Fare / Distance / Both)
             Card(
