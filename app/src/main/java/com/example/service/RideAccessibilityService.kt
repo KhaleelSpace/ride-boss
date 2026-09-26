@@ -78,13 +78,19 @@ class RideAccessibilityService : AccessibilityService() {
         }
 
         const val DUPLICATE_COOLDOWN_MS = 8000L
+        const val RAPIDO_CAPTAIN_PACKAGE = "com.rapido.rider"
 
-        val SUPPORTED_PACKAGES = setOf(
-            "com.ubercab.driver",
-            "com.olacabs.partner",
-            "com.rapido.rider",
-            "com.rapido"
-        )
+        // Production accessibility is intentionally restricted to the Rapido Captain app only.
+        val SUPPORTED_PACKAGES = setOf(RAPIDO_CAPTAIN_PACKAGE)
+
+        /**
+         * null = no live AccessibilityService instance (unit tests/non-live callers).
+         * true/false = live service is present and Rapido Captain is/is not foreground.
+         */
+        fun isRapidoLiveContextSafe(): Boolean? {
+            val service = serviceInstanceRef?.get() ?: return null
+            return service.isRapidoForegroundForAutomation()
+        }
 
         fun dispatchLastResortTap(x: Float, y: Float): Boolean {
             val service = serviceInstanceRef?.get()
@@ -98,6 +104,8 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     fun performTapGesture(x: Float, y: Float): Boolean {
+        // Never dispatch a gesture if the foreground app is not exactly Rapido Captain.
+        if (!isRapidoForegroundForAutomation()) return false
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) return false
         val path = android.graphics.Path().apply { moveTo(x, y) }
         val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 50)
@@ -136,8 +144,21 @@ class RideAccessibilityService : AccessibilityService() {
 
     fun isMatchingPlatformPackage(pkg: String?, targetPackage: String): Boolean {
         if (pkg.isNullOrBlank() || isRideBossPackage(pkg)) return false
-        val adapter = offerDetector.getAdapterForPackage(targetPackage)
-        return adapter?.isMatchingPackage(pkg) == true || pkg.contains(targetPackage, ignoreCase = true)
+        if (!targetPackage.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return false
+        return pkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
+    }
+
+    /**
+     * Last-moment safety gate for screenshots and click/gesture actions.
+     * If the driver switches to Uber, Ola, Ride Boss, or any other app, automation stops here.
+     */
+    fun isRapidoForegroundForAutomation(): Boolean {
+        return try {
+            val activePkg = rootInActiveWindow?.packageName?.toString()
+            activePkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun findPlatformRootNode(event: AccessibilityEvent, targetPackage: String): AccessibilityNodeInfo? {
@@ -363,6 +384,10 @@ class RideAccessibilityService : AccessibilityService() {
         if (event == null) return
         val pkg = event.packageName?.toString() ?: return
 
+        // Absolute package isolation: ignore every event outside the exact Rapido Captain package
+        // before touching runtime health, queues, parsing, screenshots, History, or actions.
+        if (!pkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return
+
         // 0. Strict OFF gate: saved intent AND the foreground runtime must both be active.
         // Never parse, queue, record runtime activity, write History, or click while Ride Boss is OFF.
         val requestedRunning = RideRuntime.health.requested && RidePreferencesRepository.isRideBossRunningFast
@@ -383,8 +408,9 @@ class RideAccessibilityService : AccessibilityService() {
         // 2. Never process events from Ride Boss itself
         if (isRideBossPackage(pkg)) return
 
-        // 3. Ensure package belongs to a supported driver/captain platform
-        offerDetector.getAdapterForPackage(pkg) ?: return
+        // 3. Ensure the exact Rapido Captain package has the only registered live adapter.
+        val liveAdapter = offerDetector.getAdapterForPackage(pkg) ?: return
+        if (liveAdapter.platform != RidePlatform.RAPIDO) return
 
         // 4. Single-flight processing: coalesced background execution
         pendingPackageName = pkg
@@ -453,63 +479,33 @@ class RideAccessibilityService : AccessibilityService() {
         currentCoroutineContext().ensureActive()
         if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
         if (!coordinator.isRuntimeReady()) return
-        if (isRideBossPackage(targetPackage)) return
-        val matchingAdapter = offerDetector.getAdapterForPackage(targetPackage) ?: return
 
-        // 0. Early Exit: If platform is disabled in settings, do not parse, capture screenshots, or process
+        // Defense in depth: the live worker is Rapido-only, regardless of any future UI/model changes.
+        if (!targetPackage.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return
+        val matchingAdapter = offerDetector.getAdapterForPackage(targetPackage) ?: return
+        if (matchingAdapter.platform != RidePlatform.RAPIDO) return
+
+        // If Rapido is disabled, do not parse, capture screenshots, write History, or act.
         val filterConfig = coordinator.getActiveFilterConfig()
-        val isPlatformEnabled = when (matchingAdapter.platform) {
-            RidePlatform.RAPIDO -> filterConfig.rapidoEnabled
-            RidePlatform.UBER -> filterConfig.uberEnabled && com.example.platform.UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
-            RidePlatform.OLA -> filterConfig.olaEnabled && com.example.platform.OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
-        }
-        if (matchingAdapter.platform == RidePlatform.UBER) {
-            Log.i("RideBossUberDiag", "UBER EVENT RECEIVED")
-            Log.i("RideBossUberDiag", "uberEnabled=$isPlatformEnabled (experimentalLiveEnabled=${com.example.platform.UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED})")
-        } else if (matchingAdapter.platform == RidePlatform.OLA) {
-            Log.i("RideBossOlaDiag", "OLA EVENT RECEIVED")
-            Log.i("RideBossOlaDiag", "olaEnabled=$isPlatformEnabled (experimentalLiveEnabled=${com.example.platform.OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED})")
-        }
-        if (!isPlatformEnabled) {
-            if (matchingAdapter.platform == RidePlatform.UBER) {
-                Log.i("RideBossUberDiag", "Uber live automation is experimental/paused for MVP (Coming Soon); exiting early.")
-            } else if (matchingAdapter.platform == RidePlatform.OLA) {
-                Log.i("RideBossOlaDiag", "Ola live automation is experimental/paused for MVP (Coming Soon); exiting early.")
-            }
-            Log.d("RideAccessibilityService", "Platform ${matchingAdapter.platform.displayName} disabled; exiting early.")
+        if (!filterConfig.rapidoEnabled) {
+            Log.d("RideAccessibilityService", "Rapido disabled; exiting before inspection.")
             return
         }
 
-        // Resolve fresh root node from active windows on background thread (no main-thread IPC block)
-        val platformRootNode = findPlatformRootNodeForPackage(targetPackage)
-        if (matchingAdapter.platform == RidePlatform.UBER) {
-            Log.i("RideBossUberDiag", "root available=${platformRootNode != null}")
-        }
-        if (platformRootNode == null) return
-
+        // Resolve a fresh Rapido root only.
+        val platformRootNode = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE) ?: return
         val rootNodePkg = platformRootNode.packageName?.toString()
-        if (isRideBossPackage(rootNodePkg)) return
+        if (!rootNodePkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return
 
-        // Fast state check for Rapido pending confirmation observers
-        if (matchingAdapter.platform == RidePlatform.RAPIDO && coordinator.hasPendingConfirmations()) {
+        // Fast state check for Rapido pending confirmation observers.
+        if (coordinator.hasPendingConfirmations()) {
             coordinator.checkPendingConfirmations(platformRootNode)
         }
 
-        // For Rapido and Uber, extract strictly from the verified genuine order card hierarchy
-        val detectedOffer = when (matchingAdapter.platform) {
-            RidePlatform.RAPIDO, RidePlatform.UBER -> {
-                matchingAdapter.parseNodeHierarchy(platformRootNode)
-            }
-            else -> {
-                matchingAdapter.parseNodeHierarchy(platformRootNode) ?: run {
-                    val texts = mutableListOf<String>()
-                    extractNodeTexts(platformRootNode, targetPackage, texts)
-                    if (texts.isNotEmpty()) matchingAdapter.parseNodeTexts(texts) else null
-                }
-            }
-        }
+        // Parse only the verified Rapido hierarchy. No generic fallback for another app.
+        val detectedOffer = matchingAdapter.parseNodeHierarchy(platformRootNode)
 
-        if (detectedOffer != null) {
+        if (detectedOffer != null && detectedOffer.platform == RidePlatform.RAPIDO) {
             // Re-check after parsing: an OFF action can happen while the hierarchy is being inspected.
             if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
             if (!isDuplicateOffer(detectedOffer)) {
@@ -525,11 +521,14 @@ class RideAccessibilityService : AccessibilityService() {
 
                 // 2. Offload non-critical screenshot capture asynchronously off the accept critical path
                 serviceScope.launch(Dispatchers.IO) {
-                    RealOrderScreenshotManager.captureScreenshot(
-                        service = this@RideAccessibilityService,
-                        bookingId = bookingId,
-                        platformName = detectedOffer.platform.name
-                    )
+                    // Last-moment privacy gate: never capture if the driver switched away from Rapido.
+                    if (isRapidoForegroundForAutomation()) {
+                        RealOrderScreenshotManager.captureScreenshot(
+                            service = this@RideAccessibilityService,
+                            bookingId = bookingId,
+                            platformName = RidePlatform.RAPIDO.name
+                        )
+                    }
                 }
             } else {
                 Log.d("RideAccessibilityService", "Duplicate offer ignored: ${detectedOffer.bookingId}")
@@ -539,8 +538,9 @@ class RideAccessibilityService : AccessibilityService() {
 
     private fun extractNodeTexts(node: AccessibilityNodeInfo?, targetPackage: String, output: MutableList<String>) {
         if (node == null) return
+        if (!targetPackage.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return
         val nodePkg = node.packageName?.toString() ?: ""
-        if (nodePkg.isNotEmpty() && isRideBossPackage(nodePkg)) {
+        if (nodePkg.isNotEmpty() && !nodePkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) {
             return
         }
 
