@@ -47,6 +47,13 @@ class RideRuleEngine {
             )
         }
 
+        // A failing active criterion is surfaced when either the Bad Ride Filter alert
+        // or the separate Auto Decline action is enabled. The coordinator decides
+        // whether to alert, decline, or both.
+        val badRideDecision = if (
+            filterConfig.isAutoRejectBadOrdersEnabled || filterConfig.isAutoDeclineBadRidesEnabled
+        ) RuleDecision.REJECT else RuleDecision.IGNORE
+
         // 2. FASTEST MODE (Pickup-distance-only fastest acceptance)
         // Fastest Mode ON = Pickup-distance-only fastest acceptance.
         // Ignores Fare, Drop distance, normal Filter Mode, GO TO destination filtering.
@@ -57,7 +64,7 @@ class RideRuleEngine {
             val fastestMaxPickup = filterConfig.distanceFilterConfig.maxPickupDistanceKm
 
             if (input.pickupDistanceKm == null) {
-                val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
+                val decision = badRideDecision
                 return RideRuleResult(
                     decision = decision,
                     reason = "Fastest Mode: Pickup distance unknown/missing; auto-accept prevented",
@@ -67,7 +74,7 @@ class RideRuleEngine {
             }
 
             if (fastestMaxPickup != null && input.pickupDistanceKm > fastestMaxPickup) {
-                val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
+                val decision = badRideDecision
                 return RideRuleResult(
                     decision = decision,
                     reason = "Fastest Mode: Pickup ${input.pickupDistanceKm} km > Max $fastestMaxPickup km",
@@ -93,7 +100,7 @@ class RideRuleEngine {
         // Auto-Reject ON -> RuleDecision.REJECT, Auto-Reject OFF -> RuleDecision.IGNORE.
         val matchedNoGo = findMatchedNoGoArea(input.dropArea, noGoAreas)
         if (matchedNoGo != null) {
-            val decision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
+            val decision = badRideDecision
             return RideRuleResult(
                 decision = decision,
                 reason = "Matched Danger / NO GO Drop Area: '${matchedNoGo.name}'",
@@ -111,7 +118,7 @@ class RideRuleEngine {
         val enabledGoToGroups = goToGroups.filter { it.isEnabled && (it.name.isNotBlank() || it.areas.isNotEmpty()) }
         var matchedGoToGroup: GoToGroup? = null
         if (enabledGoToGroups.isNotEmpty()) {
-            val goToDecision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
+            val goToDecision = badRideDecision
             matchedGoToGroup = findMatchedGoToGroup(input.dropArea, enabledGoToGroups)
             if (matchedGoToGroup == null) {
                 return RideRuleResult(
@@ -126,7 +133,7 @@ class RideRuleEngine {
         // 5. PRIORITY 3: FILTER CRITERIA EVALUATION
         val evaluateFare = filterConfig.filterMode == FilterMode.FARE || filterConfig.filterMode == FilterMode.BOTH
         val evaluateDistance = filterConfig.filterMode == FilterMode.DISTANCE || filterConfig.filterMode == FilterMode.BOTH
-        val failDecision = if (filterConfig.isAutoRejectBadOrdersEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
+        val failDecision = badRideDecision
 
         // --- 1. MINIMUM FARE CRITERION ---
         if (matchedGoToGroup != null && matchedGoToGroup.overrideMinFare) {
