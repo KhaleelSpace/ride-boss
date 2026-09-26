@@ -116,7 +116,8 @@ fun RideFiltersScreen(
     }
 
     var isFastestMode by remember(config) { mutableStateOf(config.isFastestModeEnabled) }
-    var isAutoRejectBadOrders by remember(config) { mutableStateOf(config.isAutoRejectBadOrdersEnabled) }
+    var isBadRideFilterEnabled by remember(config) { mutableStateOf(config.isAutoRejectBadOrdersEnabled) }
+    var isAutoDeclineBadRides by remember(config) { mutableStateOf(config.isAutoDeclineBadRidesEnabled) }
 
     var rapidoEnabled by remember(config) { mutableStateOf(config.rapidoEnabled) }
     var uberEnabled by remember(config) { mutableStateOf(config.uberEnabled) }
@@ -139,7 +140,8 @@ fun RideFiltersScreen(
                 maxDropDistanceKm = parsedMaxDrop
             ),
             isFastestModeEnabled = isFastestMode,
-            isAutoRejectBadOrdersEnabled = isAutoRejectBadOrders,
+            isAutoRejectBadOrdersEnabled = isBadRideFilterEnabled,
+            isAutoDeclineBadRidesEnabled = isAutoDeclineBadRides,
             rapidoEnabled = rapidoEnabled,
             uberEnabled = false,
             olaEnabled = false
@@ -272,7 +274,7 @@ fun RideFiltersScreen(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(if (isAutoRejectBadOrders) CrimsonRed.copy(alpha = 0.5f) else Slate300),
+                brush = androidx.compose.ui.graphics.SolidColor(if (isBadRideFilterEnabled) CrimsonRed.copy(alpha = 0.5f) else Slate300),
                 width = 1.dp
             )
         ) {
@@ -289,7 +291,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Bad Ride Filter",
-                            tint = if (isAutoRejectBadOrders) CrimsonRed else Slate500,
+                            tint = if (isBadRideFilterEnabled) CrimsonRed else Slate500,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -309,8 +311,8 @@ fun RideFiltersScreen(
                         }
                     }
                     Switch(
-                        checked = isAutoRejectBadOrders,
-                        onCheckedChange = { isAutoRejectBadOrders = it },
+                        checked = isBadRideFilterEnabled,
+                        onCheckedChange = { isBadRideFilterEnabled = it },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = CrimsonRed
@@ -321,7 +323,62 @@ fun RideFiltersScreen(
             }
         }
 
-        // 3. FILTER MODE SELECTOR (Hidden when Fastest Mode is ON)
+        // 3. AUTO DECLINE TOGGLE CARD — separate from Bad Ride Filter alerts
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(if (isAutoDeclineBadRides) CrimsonRed.copy(alpha = 0.5f) else Slate300),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Cancel,
+                            contentDescription = "Auto Decline",
+                            tint = if (isAutoDeclineBadRides) CrimsonRed else Slate500,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Auto Decline",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Automatically declines Rapido rides failing active criteria",
+                                fontSize = 12.sp,
+                                color = Slate600,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = isAutoDeclineBadRides,
+                        onCheckedChange = { isAutoDeclineBadRides = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = CrimsonRed
+                        ),
+                        modifier = Modifier.testTag("toggle_auto_decline")
+                    )
+                }
+            }
+        }
+
+        // 4. FILTER MODE SELECTOR (Hidden when Fastest Mode is ON)
         if (!isFastestMode) {
             // FILTER MODE SELECTOR (Fare / Distance / Both)
             Card(
