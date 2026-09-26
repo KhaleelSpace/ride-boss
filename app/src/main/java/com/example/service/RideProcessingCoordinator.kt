@@ -956,7 +956,10 @@ class RideProcessingCoordinator(
             } else {
                 val truthfulDecision = when {
                     acceptState == AcceptState.ACCEPT_CONFIRMED -> "SUCCESS-ACCEPTED"
-                    ruleResult.decision == RuleDecision.ACCEPT && (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) -> "ACCEPT DECISION"
+                    ruleResult.decision == RuleDecision.ACCEPT &&
+                        (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) ->
+                        "ACCEPT DECISION"
+                    ruleResult.decision == RuleDecision.REJECT && actionSuccess -> "REJECTED"
                     ruleResult.decision == RuleDecision.REJECT || offer.isBundleOrder -> "IGNORED"
                     else -> "IGNORED"
                 }
