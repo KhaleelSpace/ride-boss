@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContactSupport
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Payment
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
@@ -106,7 +107,7 @@ fun MoreScreen(
             )
         }
 
-        // Membership & Payments
+        // Profile, Membership & Payments
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -117,6 +118,14 @@ fun MoreScreen(
             )
         ) {
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                MoreMenuItem(
+                    title = "My Profile",
+                    subtitle = "View your saved driver details",
+                    icon = Icons.Default.Person,
+                    iconColor = PrimaryForest,
+                    onClick = onNavigateToAccount
+                )
+                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
                 MoreMenuItem(
                     title = "My Membership",
                     subtitle = "View current plan, remaining days & renewals",
