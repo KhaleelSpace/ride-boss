@@ -32,9 +32,9 @@ data class RideFilterConfig(
     val fareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 70f, maxFareRupees = 999f),
     val distanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 3.0f, maxDropDistanceKm = 15.0f),
     val isFastestModeEnabled: Boolean = false,
-    // Legacy storage/property name retained for compatibility: this powers the Bad Ride Filter alert toggle.
+    // Legacy storage/property name retained for compatibility: this powers the Bad Ride Alert toggle.
     val isAutoRejectBadOrdersEnabled: Boolean = false,
-    // Separate action toggle: when enabled, Ride Boss may automatically decline a failing Rapido offer.
+    // Separate action toggle: when enabled, Ride Boss may automatically reject a failing Rapido offer.
     val isAutoDeclineBadRidesEnabled: Boolean = false,
     // OFF preserves the current behavior: Rapido Bundle Orders are ignored.
     // ON sends Bundle Orders through the same Filters and Area Preferences pipeline.
