@@ -332,10 +332,13 @@ class RapidoLiveActionTest {
         assertEquals(1, mockExecutor.rejectCallCount)
         assertEquals("RP_AUTO_DECLINE_01", mockExecutor.lastBookingId)
 
-        // Keep the existing History category: declined bad rides remain under Ignored.
+        // A successful Auto Reject is a real Reject action in History/statistics.
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
-        assertEquals("IGNORED", history[0].decision)
+        assertEquals("REJECTED", history[0].decision)
+        val stats = historyRepository.computeStats(history)
+        assertEquals(1, stats.rejected)
+        assertEquals(0, stats.ignored)
     }
 
     @Test
@@ -449,9 +452,9 @@ class RapidoLiveActionTest {
         assertEquals(0, mockExecutor.rejectCallCount)
 
         val noGoHistory = historyRepository.historyList.first()
-        assertEquals("AREA_FILTERED", noGoHistory.first().decision)
+        assertEquals("IGNORED", noGoHistory.first().decision)
         assertEquals(1, historyRepository.computeStats(noGoHistory).areaFiltered)
-        assertEquals(0, historyRepository.computeStats(noGoHistory).ignored)
+        assertEquals(1, historyRepository.computeStats(noGoHistory).ignored)
 
         // Add GO TO Area
         areaRepository.addGoToGroup(
@@ -484,7 +487,7 @@ class RapidoLiveActionTest {
         assertEquals("GO_TO_AREA_MISMATCH_RULE", goToMismatchResult.ruleResult.appliedRule)
         val filteredHistory = historyRepository.historyList.first()
         assertEquals(2, historyRepository.computeStats(filteredHistory).areaFiltered)
-        assertEquals(0, historyRepository.computeStats(filteredHistory).ignored)
+        assertEquals(2, historyRepository.computeStats(filteredHistory).ignored)
 
         val goToOffer = RideRuleInput(
             platform = RidePlatform.RAPIDO,
@@ -546,6 +549,10 @@ class RapidoLiveActionTest {
         assertTrue(result.actionExecuted)
         assertEquals(1, mockExecutor.rejectCallCount)
         assertEquals("RP_AUTO_DECLINE_NOGO", mockExecutor.lastBookingId)
+        val history = historyRepository.historyList.first()
+        assertEquals("REJECTED", history.first().decision)
+        assertEquals(1, historyRepository.computeStats(history).rejected)
+        assertEquals(0, historyRepository.computeStats(history).ignored)
     }
 
     @Test
@@ -1259,6 +1266,9 @@ class RapidoLiveActionTest {
         assertTrue(result.actionExecuted)
         assertEquals(0, mockExecutor.acceptCallCount)
         assertEquals(1, mockExecutor.rejectCallCount)
+        val history = historyRepository.historyList.first()
+        assertEquals("REJECTED", history.first().decision)
+        assertEquals(1, historyRepository.computeStats(history).rejected)
     }
 
     @Test
@@ -1298,6 +1308,9 @@ class RapidoLiveActionTest {
         assertEquals("NO_GO_AREA_RULE", result.ruleResult.appliedRule)
         assertTrue(result.actionExecuted)
         assertEquals(1, mockExecutor.rejectCallCount)
+        val history = historyRepository.historyList.first()
+        assertEquals("REJECTED", history.first().decision)
+        assertEquals(1, historyRepository.computeStats(history).rejected)
     }
 
     @Test
