@@ -214,18 +214,18 @@ fun RideHistoryScreen(
 
                 val detected = weeklySummary.ridesDetected
                 val accepted = weeklySummary.accepted
+                val rejected = weeklySummary.rejected
                 val ignored = weeklySummary.ignored
-                val areaFiltered = weeklySummary.areaFiltered
 
-                // Exactly 4 customer metrics: Detected, Accepted, Ignored, Area Filtered
+                // Simple action outcomes for drivers: Detected, Accepted, Rejected, Ignored.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     StatItem(label = "Detected", value = "$detected", color = NaturalTextPrimary)
                     StatItem(label = "Accepted", value = "$accepted", color = PrimaryForest)
+                    StatItem(label = "Rejected", value = "$rejected", color = CrimsonRed)
                     StatItem(label = "Ignored", value = "$ignored", color = Slate700)
-                    StatItem(label = "Area Filtered", value = "$areaFiltered", color = PrimaryForestDark)
                 }
             }
         }
@@ -563,20 +563,14 @@ private fun RideHistoryItemCard(
 @Composable
 private fun StatusBadge(decision: String, reason: String = "") {
     val upper = decision.uppercase().trim()
-    val isNoGoFiltered = reason.contains("NO GO", ignoreCase = true)
-    val isGoToFiltered = reason.contains("does not match any enabled GO TO area", ignoreCase = true)
-    val isAreaFiltered = upper == "AREA_FILTERED" || upper == "AREA FILTERED" || isNoGoFiltered || isGoToFiltered
-    val areaFilteredLabel = when {
-        isNoGoFiltered -> "FILTERED — NO GO"
-        isGoToFiltered -> "FILTERED — GO TO"
-        else -> "AREA FILTERED"
-    }
 
+    // Status is the action Ride Boss took. Area/fare/distance details stay in the reason text below.
     val (label, containerColor, textColor) = when {
         upper.contains("SUCCESS") || upper == "ACCEPTED" -> Triple("SUCCESS — ACCEPTED", Color(0xFFE8F5E9), PrimaryForestDark)
-        isAreaFiltered -> Triple(areaFilteredLabel, NaturalSageContainer, PrimaryForestDark)
-        upper == "FILTERED" || upper.contains("FILTER") || upper.contains("FAIL") || upper.startsWith("IGNORE") -> Triple("IGNORED", Slate100, Slate700)
         upper == "REJECTED" || upper == "RAPIDO REJECTED" || upper == "MANUAL REJECTED" -> Triple("REJECTED", Color(0xFFFFEBEE), CrimsonRed)
+        upper == "AREA_FILTERED" || upper == "AREA FILTERED" ||
+            upper == "FILTERED" || upper.contains("FILTER") || upper.contains("FAIL") || upper.startsWith("IGNORE") ->
+            Triple("IGNORED", Slate100, Slate700)
         upper.contains("SKIP") -> Triple("SKIPPED", Color(0xFFFFF3E0), Color(0xFFE65100))
         else -> Triple("IGNORED", Slate100, Slate700)
     }
