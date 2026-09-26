@@ -51,6 +51,7 @@ fun MembershipScreen(
     modifier: Modifier = Modifier
 ) {
     val isActive = user?.membershipStatus == MembershipStatus.ACTIVE
+    val isAdmin = !user?.adminRole.isNullOrBlank()
 
     LazyColumn(
         modifier = modifier
@@ -112,7 +113,8 @@ fun MembershipScreen(
                             StatusBadge(
                                 accountStatus = user.accountStatus,
                                 membershipStatus = user.membershipStatus,
-                                isLifetimeFree = user.isLifetimeFree
+                                isLifetimeFree = user.isLifetimeFree,
+                                adminRole = user.adminRole
                             )
                         }
                     }
@@ -129,10 +131,10 @@ fun MembershipScreen(
                             Column {
                                 Text(text = "Active Plan", fontSize = 11.sp, color = ForestSubtle)
                                 Text(
-                                    text = if (user.isLifetimeFree) {
-                                        user.currentPlanName ?: "Free User"
-                                    } else {
-                                        user.currentPlanName ?: "Membership Plan"
+                                    text = when {
+                                        isAdmin -> "Ride Boss Admin"
+                                        user.isLifetimeFree -> user.currentPlanName ?: "Free User"
+                                        else -> user.currentPlanName ?: "Membership Plan"
                                     },
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
