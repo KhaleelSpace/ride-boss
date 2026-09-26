@@ -125,6 +125,8 @@ jobs:
           grep -q "rb_admin_theme" backend/public/index.html
           grep -q 'admin.js?v=20260927-utr-cleanup' backend/public/index.html
           grep -q "admin.js?v=20260927-utr-cleanup" backend/public/sw.js
+          ! grep -Fq "UTR: {u.pendingPayment?.utr || '—'}" backend/public/admin.js
+          ! grep -Fq "UTR: {selectedUser.pendingPayment?.utr || '—'}" backend/public/admin.js
           grep -q "items-center justify-center p-3 sm:p-6" backend/public/admin.js
           grep -q "max-w-3xl max-h-\[92vh\]" backend/public/admin.js
           grep -q ">Close<" backend/public/admin.js || grep -q "Close" backend/public/admin.js
