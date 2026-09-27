@@ -7,8 +7,8 @@
         </shape>
     </item>
     <item
-        android:width="40dp"
-        android:height="40dp"
+        android:width="38dp"
+        android:height="38dp"
         android:drawable="@drawable/ride_boss_selected_icon"
         android:gravity="center" />
 </layer-list>
