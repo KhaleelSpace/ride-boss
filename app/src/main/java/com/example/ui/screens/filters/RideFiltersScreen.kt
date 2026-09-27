@@ -220,7 +220,7 @@ fun RideFiltersScreen(
                 ) {
                     SectionHeader(
                         title = "Fastest Mode",
-                        helperText = "Uses only pickup distance for faster acceptance.",
+                        helperText = "Uses pickup distance only. Fare, drop and area filters are skipped.",
                         eyebrow = "SPEED MODE",
                         icon = Icons.Default.Bolt,
                         style = SectionHeaderStyle.ACCENT_BAR,
