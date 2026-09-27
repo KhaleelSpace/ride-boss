@@ -73,6 +73,8 @@ import com.example.model.UserProfile
 import com.example.rules.AccessManager
 import com.example.service.MissingPermissionType
 import com.example.ui.components.PlanCard
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
 
@@ -408,14 +410,16 @@ private fun ActiveHomeDashboard(
                     .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    text = "Ride Boss Automation",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Slate600
+                SectionHeader(
+                    title = "Ride Boss Automation",
+                    helperText = "Start, pause and monitor automation status.",
+                    eyebrow = "AUTOMATION CONTROL",
+                    icon = if (isRideBossRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    style = SectionHeaderStyle.PILL,
+                    centered = true
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -568,24 +572,13 @@ private fun RideStatsDashboardCard(
         )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.QueryStats,
-                    contentDescription = "Today's Ride Statistics",
-                    tint = PrimaryForest,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Today's Ride Statistics",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+            SectionHeader(
+                title = "Today's Ride Statistics",
+                helperText = "Daily detected, accepted, rejected and ignored rides.",
+                eyebrow = "TODAY",
+                icon = Icons.Default.QueryStats,
+                style = SectionHeaderStyle.ICON_TILE
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
 
