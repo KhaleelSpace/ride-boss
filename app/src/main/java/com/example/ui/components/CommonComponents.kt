@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,253 @@ import com.example.model.AccountStatus
 import com.example.model.MembershipPlan
 import com.example.model.MembershipStatus
 import com.example.ui.theme.*
+
+enum class SectionHeaderStyle {
+    PILL,
+    ICON_TILE,
+    ACCENT_BAR,
+    MINIMAL
+}
+
+@Composable
+fun SectionHeader(
+    title: String,
+    helperText: String? = null,
+    eyebrow: String,
+    icon: ImageVector,
+    style: SectionHeaderStyle,
+    modifier: Modifier = Modifier,
+    centered: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val helper = helperText?.takeIf { it.isNotBlank() }
+
+    when (style) {
+        SectionHeaderStyle.PILL -> {
+            Column(
+                modifier = modifier.fillMaxWidth(),
+                horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
+            ) {
+                Surface(
+                    color = ForestSubtle.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, NaturalSageBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = PrimaryForest,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = eyebrow,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryForestDark
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(7.dp))
+
+                if (centered) {
+                    Text(
+                        text = title,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center
+                    )
+                    helper?.let {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = it,
+                            fontSize = 12.sp,
+                            color = Slate600,
+                            lineHeight = 16.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    trailing?.let {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        it()
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            helper?.let {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = it,
+                                    fontSize = 12.sp,
+                                    color = Slate600,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                        }
+                        trailing?.let {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            it()
+                        }
+                    }
+                }
+            }
+        }
+
+        SectionHeaderStyle.ICON_TILE -> {
+            Row(
+                modifier = modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(NaturalSageContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = PrimaryForest,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = eyebrow,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryForest
+                    )
+                    Text(
+                        text = title,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    helper?.let {
+                        Text(
+                            text = it,
+                            fontSize = 12.sp,
+                            color = Slate600,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+                trailing?.let {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    it()
+                }
+            }
+        }
+
+        SectionHeaderStyle.ACCENT_BAR -> {
+            Row(
+                modifier = modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .height(if (helper == null) 38.dp else 50.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(PrimaryForest)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = eyebrow,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryForest
+                    )
+                    Text(
+                        text = title,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    helper?.let {
+                        Text(
+                            text = it,
+                            fontSize = 12.sp,
+                            color = Slate600,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+                trailing?.let {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    it()
+                }
+            }
+        }
+
+        SectionHeaderStyle.MINIMAL -> {
+            Row(
+                modifier = modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = PrimaryForest,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(9.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        color = NaturalSageContainer,
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = eyebrow,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryForestDark,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = title,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    helper?.let {
+                        Text(
+                            text = it,
+                            fontSize = 12.sp,
+                            color = Slate600,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+                trailing?.let {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    it()
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun RideBossLogo(

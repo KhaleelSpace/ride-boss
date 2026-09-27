@@ -93,6 +93,8 @@ import com.example.model.NoGoGroup
 import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.*
 
 @Composable
@@ -142,16 +144,12 @@ fun AreasScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                Text(
-                    text = "Area Preferences",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "Manage your preferred destinations and restricted danger zones",
-                    fontSize = 13.sp,
-                    color = Slate600
+                SectionHeader(
+                    title = "Area Preferences",
+                    helperText = "Manage GO TO destinations and NO GO locations.",
+                    eyebrow = "AREA RULES",
+                    icon = Icons.Default.Place,
+                    style = SectionHeaderStyle.ACCENT_BAR
                 )
                 Spacer(modifier = Modifier.height(16.dp))
 
