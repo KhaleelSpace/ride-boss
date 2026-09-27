@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'android-admin-profile-display' || github.head_ref == 'fix-admin-membership-display' || github.head_ref == 'readonly-my-profile' || github.head_ref == 'fix-main-back-navigation' || github.head_ref == 'home-nogo-ui-cleanup'
+    if: github.head_ref == 'android-admin-profile-display' || github.head_ref == 'fix-admin-membership-display' || github.head_ref == 'readonly-my-profile' || github.head_ref == 'fix-main-back-navigation' || github.head_ref == 'home-nogo-ui-cleanup' || github.head_ref == 'driver-logo-update'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
