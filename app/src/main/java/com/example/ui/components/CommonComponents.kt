@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -35,11 +36,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.model.AccountStatus
 import com.example.model.MembershipPlan
 import com.example.model.MembershipStatus
@@ -306,15 +310,15 @@ fun RideBossLogo(
             modifier = Modifier
                 .size(sizeDp.dp)
                 .clip(RoundedCornerShape(sizeDp.dp / 3))
-                .background(PrimaryForest)
-                .border(2.dp, ForestSubtle, RoundedCornerShape(sizeDp.dp / 3)),
+                .background(Color.White)
+                .border(1.dp, NaturalSageBorder, RoundedCornerShape(sizeDp.dp / 3)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Default.Shield,
-                contentDescription = "Ride Boss Shield",
-                tint = Color.White,
-                modifier = Modifier.size((sizeDp * 0.58f).dp)
+            Image(
+                painter = painterResource(id = R.drawable.ride_boss_selected_icon),
+                contentDescription = "Ride Boss Logo",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size((sizeDp * 0.90f).dp)
             )
         }
         if (showText) {

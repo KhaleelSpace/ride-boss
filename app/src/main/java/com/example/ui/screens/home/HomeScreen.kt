@@ -120,14 +120,14 @@ fun HomeScreen(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(PrimaryForest),
+                        .background(Color.White),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ride_boss_selected_icon),
                         contentDescription = "Ride Boss",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(38.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
