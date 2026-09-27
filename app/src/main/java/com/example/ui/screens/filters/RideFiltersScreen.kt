@@ -169,9 +169,9 @@ fun RideFiltersScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag("ride_filters_screen"),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Top Header
         Row(
@@ -212,7 +212,7 @@ fun RideFiltersScreen(
                 width = if (isFastestMode) 1.5.dp else 1.dp
             )
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -220,7 +220,7 @@ fun RideFiltersScreen(
                 ) {
                     SectionHeader(
                         title = "Fastest Mode",
-                        helperText = "Prioritize faster ride decisions.",
+                        helperText = "Uses only pickup distance for faster acceptance.",
                         eyebrow = "SPEED MODE",
                         icon = Icons.Default.Bolt,
                         style = SectionHeaderStyle.ACCENT_BAR,
@@ -263,7 +263,7 @@ fun RideFiltersScreen(
                 width = 1.dp
             )
         ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 SectionHeader(
                     title = "Ride Actions",
                     helperText = "Alerts, Auto Reject and Bundle Orders.",
@@ -272,7 +272,7 @@ fun RideFiltersScreen(
                     style = SectionHeaderStyle.MINIMAL
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -424,7 +424,7 @@ fun RideFiltersScreen(
                     width = 1.dp
                 )
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                     SectionHeader(
                         title = "Global Filter Mode",
                         helperText = "Choose which ride criteria Ride Boss evaluates.",
@@ -432,7 +432,7 @@ fun RideFiltersScreen(
                         icon = Icons.Default.Tune,
                         style = SectionHeaderStyle.ICON_TILE
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
