@@ -97,7 +97,7 @@ fun WelcomeScreen(
                         painter = painterResource(id = R.drawable.ride_boss_selected_icon),
                         contentDescription = "Ride Boss Logo",
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(76.dp)
+                        modifier = Modifier.size(88.dp)
                     )
 
                     Spacer(modifier = Modifier.height(16.dp))

@@ -58,7 +58,7 @@ fun SplashScreen(
                 modifier = Modifier
                     .size(100.dp)
                     .clip(RoundedCornerShape(32.dp))
-                    .background(PrimaryForest)
+                    .background(Color.White)
                     .border(2.dp, ForestSubtle, RoundedCornerShape(32.dp)),
                 contentAlignment = Alignment.Center
             ) {
@@ -66,7 +66,7 @@ fun SplashScreen(
                     painter = painterResource(id = R.drawable.ride_boss_selected_icon),
                     contentDescription = "Ride Boss Logo",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(64.dp)
+                    modifier = Modifier.size(86.dp)
                 )
             }
 
