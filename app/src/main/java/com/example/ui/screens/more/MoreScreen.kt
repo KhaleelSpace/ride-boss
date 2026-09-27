@@ -41,6 +41,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.*
 
 @Composable
@@ -64,28 +66,13 @@ fun MoreScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Screen Header
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Default.Menu,
-                contentDescription = "More Menu",
-                tint = PrimaryForest,
-                modifier = Modifier.size(28.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = "More Options",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "Plans, support & settings",
-                    fontSize = 13.sp,
-                    color = Slate600
-                )
-            }
-        }
+        SectionHeader(
+            title = "More Options",
+            helperText = "Profile, membership, support and settings.",
+            eyebrow = "ACCOUNT & SUPPORT",
+            icon = Icons.Default.Settings,
+            style = SectionHeaderStyle.PILL
+        )
 
         // Priority support: always first for customers
         Card(
