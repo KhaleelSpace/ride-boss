@@ -64,6 +64,8 @@ import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.RideFilterConfig
 import com.example.model.RidePlatform
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.ForestAccent
 import com.example.ui.theme.NaturalSageBorder
@@ -216,47 +218,28 @@ fun RideFiltersScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Bolt,
-                            contentDescription = "Fastest Mode",
-                            tint = if (isFastestMode) PrimaryForest else Slate500,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                    SectionHeader(
+                        title = "Fastest Mode",
+                        helperText = "Prioritize faster ride decisions.",
+                        eyebrow = "SPEED MODE",
+                        icon = Icons.Default.Bolt,
+                        style = SectionHeaderStyle.ACCENT_BAR,
+                        modifier = Modifier.weight(1f),
+                        trailing = {
+                            Surface(
+                                color = if (isFastestMode) PrimaryForest else Slate200,
+                                shape = RoundedCornerShape(50)
+                            ) {
                                 Text(
-                                    text = "Fastest Mode",
-                                    fontSize = 16.sp,
+                                    text = if (isFastestMode) "ACTIVE" else "OFF",
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = if (isFastestMode) Color.White else Slate600,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Surface(
-                                    color = if (isFastestMode) PrimaryForest else Slate200,
-                                    shape = RoundedCornerShape(50)
-                                ) {
-                                    Text(
-                                        text = if (isFastestMode) "ACTIVE" else "OFF",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isFastestMode) Color.White else Slate600,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
                             }
-                            Text(
-                                text = "Accept every ride, Ignores Drop Locations, High Speed.",
-                                fontSize = 12.sp,
-                                color = Slate600,
-                                lineHeight = 16.sp
-                            )
                         }
-                    }
+                    )
                     Switch(
                         checked = isFastestMode,
                         onCheckedChange = { isFastestMode = it },
@@ -281,14 +264,15 @@ fun RideFiltersScreen(
             )
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                Text(
-                    text = "Ride Actions",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                SectionHeader(
+                    title = "Ride Actions",
+                    helperText = "Alerts, Auto Reject and Bundle Orders.",
+                    eyebrow = "RIDE CONTROLS",
+                    icon = Icons.Default.DirectionsCar,
+                    style = SectionHeaderStyle.MINIMAL
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -441,16 +425,12 @@ fun RideFiltersScreen(
                 )
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Global Filter Mode",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Choose which criteria to evaluate for automated decisions",
-                        fontSize = 12.sp,
-                        color = Slate600
+                    SectionHeader(
+                        title = "Global Filter Mode",
+                        helperText = "Choose which ride criteria Ride Boss evaluates.",
+                        eyebrow = "FILTER RULES",
+                        icon = Icons.Default.Tune,
+                        style = SectionHeaderStyle.ICON_TILE
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
