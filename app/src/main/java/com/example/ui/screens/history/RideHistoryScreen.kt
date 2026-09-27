@@ -63,6 +63,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.database.RideHistoryEntity
 import com.example.model.WeeklySummaryData
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.*
 import com.example.viewmodel.HistoryFilterChip
 import java.io.File
@@ -132,21 +134,14 @@ fun RideHistoryScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.History,
-                    contentDescription = "History",
-                    tint = PrimaryForest,
-                    modifier = Modifier.size(28.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Ride History",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
+            SectionHeader(
+                title = "Ride History",
+                helperText = "Review past ride outcomes and decisions.",
+                eyebrow = "RIDE RECORDS",
+                icon = Icons.Default.History,
+                style = SectionHeaderStyle.ICON_TILE,
+                modifier = Modifier.weight(1f)
+            )
 
             if (historyList.isNotEmpty()) {
                 IconButton(
