@@ -666,7 +666,15 @@ export class AuthService {
         devices: {
           where: { status: DeviceStatus.AUTHORIZED },
         },
-        membership: true,
+        membership: {
+          include: {
+            grants: {
+              orderBy: { createdAt: 'desc' },
+              take: 5,
+            },
+          },
+        },
+        freeTrialClaim: true,
       },
     });
 
