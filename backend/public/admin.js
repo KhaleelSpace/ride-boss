@@ -1478,6 +1478,17 @@ function App() {
                             : '—'}
                         </div>
                       </div>
+                      <div className="bg-lightSage rounded-xl p-2.5 col-span-2">
+                        <div className="text-[10px] uppercase font-bold text-mutedText">Free Trial</div>
+                        {u.freeTrial?.claimed ? (
+                          <div className={`font-bold ${u.freeTrial.active ? 'text-emerald-800' : 'text-stone-600'}`}>
+                            {u.freeTrial.active ? 'FREE TRIAL ACTIVE' : 'FREE TRIAL USED'}
+                            {u.freeTrial.expiresAt ? ` · Expires ${new Date(u.freeTrial.expiresAt).toLocaleString()}` : ''}
+                          </div>
+                        ) : (
+                          <div className="text-stone-500">Not used</div>
+                        )}
+                      </div>
                     </div>
 
                     {u.pendingPayment?.utr && (
@@ -1512,7 +1523,7 @@ function App() {
               {/* Desktop Users Table */}
               <div className="hidden md:block overflow-x-auto custom-scroll rounded-2xl border border-sageBorder shadow-sm bg-white">
                 
-                <table className="min-w-[1180px] w-full text-left text-sm">
+                <table className="min-w-[1320px] w-full text-left text-sm">
                   <thead className="bg-lightSage text-darkForest text-xs font-bold uppercase tracking-wider border-b border-sageBorder">
                     <tr>
                       <th className="px-5 py-3.5">Driver</th>
@@ -1521,6 +1532,7 @@ function App() {
                       <th className="px-5 py-3.5">Account Status</th>
                       <th className="px-5 py-3.5">Device Binding</th>
                       <th className="px-5 py-3.5">Membership</th>
+                      <th className="px-5 py-3.5">Free Trial</th>
                       <th className="px-5 py-3.5">Expiry Date</th>
                       <th className="px-5 py-3.5 text-right">Actions</th>
                     </tr>
@@ -1555,6 +1567,15 @@ function App() {
                         </td>
                         <td className="px-5 py-3.5 whitespace-nowrap">
                           {<StatusBadge status={membershipDisplayStatus(u)} />}
+                        </td>
+                        <td className="px-5 py-3.5 text-xs whitespace-nowrap">
+                          {u.freeTrial?.claimed ? (
+                            <span className={`font-bold px-2 py-1 rounded-md border ${u.freeTrial.active ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-stone-100 text-stone-600 border-stone-200'}`}>
+                              {u.freeTrial.active ? 'FREE TRIAL ACTIVE' : 'FREE TRIAL USED'}
+                            </span>
+                          ) : (
+                            <span className="text-stone-400">—</span>
+                          )}
                         </td>
                         <td className="px-5 py-3.5 text-xs text-mutedText whitespace-nowrap">
                           {u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
@@ -2338,6 +2359,35 @@ function App() {
                     <span className="font-semibold text-primaryText">{selectedUser.state || '—'}</span>
                   </div>
                 </div>
+              </div>
+
+              {/* Free Trial State */}
+              <div className="bg-white p-4 rounded-xl border border-sageBorder space-y-2">
+                <h3 className="text-sm font-bold text-darkForest uppercase tracking-wider">Free Trial</h3>
+                {selectedUser.freeTrial?.claimed ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div>
+                      <span className="text-mutedText block">State:</span>
+                      <span className={`font-black ${selectedUser.freeTrial.active ? 'text-emerald-800' : 'text-stone-600'}`}>
+                        {selectedUser.freeTrial.active ? 'FREE TRIAL ACTIVE' : 'FREE TRIAL USED'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-mutedText block">Started:</span>
+                      <span className="font-semibold text-primaryText">
+                        {selectedUser.freeTrial.startedAt ? new Date(selectedUser.freeTrial.startedAt).toLocaleString() : '—'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-mutedText block">Expires:</span>
+                      <span className="font-semibold text-primaryText">
+                        {selectedUser.freeTrial.expiresAt ? new Date(selectedUser.freeTrial.expiresAt).toLocaleString() : '—'}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-xs text-mutedText">Free trial has not been used.</div>
+                )}
               </div>
 
               {/* Registered Devices */}
