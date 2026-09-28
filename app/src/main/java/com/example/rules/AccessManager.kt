@@ -10,6 +10,10 @@ object AccessManager {
      * Helper to detect whether a user profile represents a Lifetime Free account.
      */
     fun isLifetimeUser(user: UserProfile): Boolean {
+        if (user.membershipSource.equals("FREE_TRIAL", ignoreCase = true)) {
+            return false
+        }
+
         return user.isLifetimeFree ||
                 user.currentPlanName?.contains("Lifetime", ignoreCase = true) == true ||
                 user.currentPlanId?.contains("lifetime", ignoreCase = true) == true ||
