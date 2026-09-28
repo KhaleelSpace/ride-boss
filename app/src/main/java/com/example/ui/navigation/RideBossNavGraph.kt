@@ -53,6 +53,7 @@ fun RideBossNavGraph(
     val paymentState by appViewModel.paymentState.collectAsState()
     val currentTransaction by appViewModel.currentTransaction.collectAsState()
     val paymentHistory by appViewModel.paymentHistory.collectAsState()
+    val freeTrialUiState by appViewModel.freeTrialUiState.collectAsState()
     val mockOrderSimulation by appViewModel.mockOrderSimulation.collectAsState()
     val isRideBossRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
@@ -178,6 +179,12 @@ fun RideBossNavGraph(
             MembershipScreen(
                 user = user,
                 plans = plans,
+                freeTrialStatus = freeTrialUiState.status,
+                freeTrialLoading = freeTrialUiState.isLoading,
+                freeTrialStarting = freeTrialUiState.isStarting,
+                freeTrialSyncedElapsedRealtime = freeTrialUiState.syncedElapsedRealtime,
+                onRefreshFreeTrial = { appViewModel.refreshFreeTrialStatus() },
+                onStartFreeTrial = { appViewModel.startFreeTrial() },
                 onSelectPlan = { plan ->
                     appViewModel.selectPlanForPayment(plan)
                     navController.navigate(Screen.Payment.route)
