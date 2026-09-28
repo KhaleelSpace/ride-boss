@@ -126,6 +126,7 @@ export class AuthController {
             },
           },
         },
+        freeTrialClaim: true,
       },
     });
 
@@ -140,6 +141,9 @@ export class AuthController {
     }
 
     const adminRole = await AuthService.getAdminRoleForEmail(user.email);
+    const [{ membershipServerNow }] = await prisma.$queryRaw<Array<{ membershipServerNow: Date }>>`
+      SELECT CURRENT_TIMESTAMP AS "membershipServerNow"
+    `;
 
     return reply.send({
       success: true,
@@ -160,7 +164,9 @@ export class AuthController {
         device: user.devices[0] || null,
         membership: AuthService.formatMembershipResponse(
           user.membership,
-          user.membership?.grants || (user as any).membershipGrants
+          user.membership?.grants || (user as any).membershipGrants,
+          user.freeTrialClaim,
+          membershipServerNow
         ),
       },
     });
@@ -179,6 +185,9 @@ export class AuthController {
       });
 
       const adminRole = await AuthService.getAdminRoleForEmail(updatedUser.email);
+      const [{ membershipServerNow }] = await prisma.$queryRaw<Array<{ membershipServerNow: Date }>>`
+        SELECT CURRENT_TIMESTAMP AS "membershipServerNow"
+      `;
 
       return reply.send({
         success: true,
@@ -197,7 +206,9 @@ export class AuthController {
           device: updatedUser.devices[0] || null,
           membership: AuthService.formatMembershipResponse(
             updatedUser.membership,
-            updatedUser.membership?.grants || (updatedUser as any).membershipGrants
+            updatedUser.membership?.grants || (updatedUser as any).membershipGrants,
+            updatedUser.freeTrialClaim,
+            membershipServerNow
           ),
         },
       });

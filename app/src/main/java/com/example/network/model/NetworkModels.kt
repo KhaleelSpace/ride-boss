@@ -114,13 +114,26 @@ data class DeviceDto(
 )
 
 @JsonClass(generateAdapter = true)
+data class TrialMembershipDto(
+    @Json(name = "claimed") val claimed: Boolean = false,
+    @Json(name = "active") val active: Boolean = false,
+    @Json(name = "startedAt") val startedAt: String? = null,
+    @Json(name = "expiresAt") val expiresAt: String? = null,
+    @Json(name = "remainingSeconds") val remainingSeconds: Long = 0L,
+    @Json(name = "source") val source: String? = null
+)
+
+@JsonClass(generateAdapter = true)
 data class MembershipDto(
     @Json(name = "status") val status: String? = null,
     @Json(name = "startDate") val startDate: String? = null,
     @Json(name = "expiryDate") val expiryDate: String? = null,
     @Json(name = "isActive") val isActive: Boolean = false,
     @Json(name = "daysRemaining") val daysRemaining: Int = 0,
-    @Json(name = "isLifetime") val isLifetime: Boolean? = null
+    @Json(name = "isLifetime") val isLifetime: Boolean? = null,
+    @Json(name = "source") val source: String? = null,
+    @Json(name = "serverNow") val serverNow: String? = null,
+    @Json(name = "trial") val trial: TrialMembershipDto? = null
 )
 
 @JsonClass(generateAdapter = true)
@@ -132,9 +145,29 @@ data class LiveMembershipDto(
     @Json(name = "expiryDate") val expiryDate: String? = null,
     @Json(name = "remainingDays") val remainingDays: Int = 0,
     @Json(name = "remainingHours") val remainingHours: Int = 0,
+    @Json(name = "source") val source: String? = null,
+    @Json(name = "serverNow") val serverNow: String? = null,
+    @Json(name = "trial") val trial: TrialMembershipDto? = null,
     @Json(name = "accountStatus") val accountStatus: String? = null,
     @Json(name = "adminRole") val adminRole: String? = null,
     @Json(name = "isDeviceAuthorized") val isDeviceAuthorized: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class FreeTrialStatusDto(
+    @Json(name = "eligible") val eligible: Boolean = false,
+    @Json(name = "claimed") val claimed: Boolean = false,
+    @Json(name = "active") val active: Boolean = false,
+    @Json(name = "started") val started: Boolean = false,
+    @Json(name = "alreadyStarted") val alreadyStarted: Boolean = false,
+    @Json(name = "startedAt") val startedAt: String? = null,
+    @Json(name = "expiresAt") val expiresAt: String? = null,
+    @Json(name = "serverNow") val serverNow: String? = null,
+    @Json(name = "remainingSeconds") val remainingSeconds: Long = 0L,
+    @Json(name = "source") val source: String = "FREE_TRIAL",
+    @Json(name = "amountPaise") val amountPaise: Long = 0L,
+    @Json(name = "paymentRequired") val paymentRequired: Boolean = false,
+    @Json(name = "reasonCode") val reasonCode: String = "ELIGIBLE"
 )
 
 @JsonClass(generateAdapter = true)

@@ -3,6 +3,7 @@ import com.example.service.recoverRuntimeFlow
 
 import android.app.Application
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -22,10 +23,12 @@ import com.example.network.NetworkClient
 import com.example.network.SessionManager
 import com.example.network.model.AnnouncementDto
 import com.example.network.model.AppConfigDto
+import com.example.network.model.FreeTrialStatusDto
 import com.example.repository.AppConfigRepository
 import com.example.repository.AreaRepository
 import com.example.repository.AuthState
 import com.example.repository.AuthRepository
+import com.example.repository.FreeTrialRepository
 import com.example.repository.PhonePePaymentRepository
 import com.example.repository.PlanRepository
 import com.example.repository.RideHistoryRepository
@@ -56,6 +59,14 @@ data class MockOrderSimulationResult(
     val result: RideRuleResult
 )
 
+data class FreeTrialUiState(
+    val status: FreeTrialStatusDto? = null,
+    val isLoading: Boolean = false,
+    val isStarting: Boolean = false,
+    val errorMessage: String? = null,
+    val syncedElapsedRealtime: Long? = null
+)
+
 class RideBossViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = RideBossDatabase.getInstance(application.applicationContext)
@@ -69,6 +80,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     val preferencesRepository = RidePreferencesRepository(application.applicationContext)
     val areaRepository = AreaRepository(db.goToDao(), db.noGoDao())
     val paymentRepository = PhonePePaymentRepository(db.paymentHistoryDao(), authRepository, sessionManager, apiService)
+    val freeTrialRepository = FreeTrialRepository(apiService, sessionManager)
     val historyRepository = RideHistoryRepository(db.rideHistoryDao())
 
     val currentUser: StateFlow<UserProfile?> = authRepository.currentUser
@@ -101,6 +113,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     val paymentHistory: StateFlow<List<PaymentTransaction>> = paymentRepository.paymentHistory
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _freeTrialUiState = MutableStateFlow(FreeTrialUiState())
+    val freeTrialUiState: StateFlow<FreeTrialUiState> = _freeTrialUiState.asStateFlow()
 
     val dashboardStats: StateFlow<RideDashboardStats> = historyRepository.dashboardStats
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RideDashboardStats())
@@ -141,6 +156,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()
+                refreshFreeTrialStatusInternal()
             }
 
             if (isRideBossRunning.value || RideBossForegroundService.isRunning) {
@@ -192,6 +208,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             appConfigRepository.fetchAppConfig()
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()
+                refreshFreeTrialStatusInternal()
             }
         }
     }
@@ -232,6 +249,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             val result = authRepository.signInWithGoogle(context, devMockToken)
             if (result.isSuccess) {
                 val profile = result.getOrNull()
+                refreshFreeTrialStatusInternal()
                 _uiToastEvent.emit("Signed in successfully as ${profile?.displayName}")
                 onSuccess?.invoke()
             } else {
@@ -245,12 +263,109 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             preferencesRepository.setRideBossRunning(false)
             authRepository.signOut()
+            _freeTrialUiState.value = FreeTrialUiState()
             _uiToastEvent.emit("Signed out")
         }
     }
 
     fun selectPlanForPayment(plan: MembershipPlan) {
         _selectedPlanForPayment.value = plan
+    }
+
+    private suspend fun refreshFreeTrialStatusInternal(showError: Boolean = false): Result<FreeTrialStatusDto> {
+        _freeTrialUiState.value = _freeTrialUiState.value.copy(
+            isLoading = true,
+            errorMessage = null
+        )
+        val result = freeTrialRepository.fetchStatus()
+        if (result.isSuccess) {
+            val status = result.getOrThrow()
+            _freeTrialUiState.value = FreeTrialUiState(
+                status = status,
+                isLoading = false,
+                isStarting = false,
+                errorMessage = null,
+                syncedElapsedRealtime = if (status.active) SystemClock.elapsedRealtime() else null
+            )
+        } else {
+            val message = result.exceptionOrNull()?.message ?: "Could not load Free Trial status."
+            _freeTrialUiState.value = _freeTrialUiState.value.copy(
+                isLoading = false,
+                isStarting = false,
+                errorMessage = message
+            )
+            if (showError) {
+                _uiToastEvent.emit(message)
+            }
+        }
+        return result
+    }
+
+    fun refreshFreeTrialStatus() {
+        if (!sessionManager.isLoggedIn()) return
+        viewModelScope.launch {
+            refreshFreeTrialStatusInternal()
+        }
+    }
+
+    fun startFreeTrial() {
+        if (!sessionManager.isLoggedIn() || _freeTrialUiState.value.isStarting) return
+
+        viewModelScope.launch {
+            _freeTrialUiState.value = _freeTrialUiState.value.copy(
+                isStarting = true,
+                errorMessage = null
+            )
+
+            val startResult = freeTrialRepository.startTrial()
+            if (startResult.isSuccess) {
+                val status = startResult.getOrThrow()
+                _freeTrialUiState.value = FreeTrialUiState(
+                    status = status,
+                    isLoading = false,
+                    isStarting = false,
+                    errorMessage = null,
+                    syncedElapsedRealtime = if (status.active) SystemClock.elapsedRealtime() else null
+                )
+                authRepository.syncLiveMembership()
+                refreshFreeTrialStatusInternal()
+                _uiToastEvent.emit(
+                    if (status.alreadyStarted) "Free Trial is already active or has already been used."
+                    else "1 Day Free Trial activated."
+                )
+                return@launch
+            }
+
+            // If the activation request timed out after the backend committed, an authoritative
+            // status retry recovers the original claim instead of ever starting/extending again.
+            val recovery = freeTrialRepository.fetchStatus()
+            if (recovery.isSuccess) {
+                val recovered = recovery.getOrThrow()
+                _freeTrialUiState.value = FreeTrialUiState(
+                    status = recovered,
+                    isLoading = false,
+                    isStarting = false,
+                    errorMessage = null,
+                    syncedElapsedRealtime = if (recovered.active) SystemClock.elapsedRealtime() else null
+                )
+                if (recovered.claimed) {
+                    authRepository.syncLiveMembership()
+                    _uiToastEvent.emit(
+                        if (recovered.active) "Free Trial is active."
+                        else "Free Trial has already been used."
+                    )
+                    return@launch
+                }
+            }
+
+            val message = startResult.exceptionOrNull()?.message ?: "Free Trial could not be started."
+            _freeTrialUiState.value = _freeTrialUiState.value.copy(
+                isLoading = false,
+                isStarting = false,
+                errorMessage = message
+            )
+            _uiToastEvent.emit(message)
+        }
     }
 
 

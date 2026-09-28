@@ -8,6 +8,7 @@ import { MembershipController } from './modules/membership/membership.controller
 import { PaymentController } from './modules/payment/payment.controller.js';
 import { ConfigController } from './modules/config/config.controller.js';
 import { AdminController } from './modules/admin/admin.controller.js';
+import { FreeTrialController } from './modules/trial/free-trial.controller.js';
 import { verifyUserAuth } from './middleware/auth.middleware.js';
 import { verifyAdminAuth } from './middleware/admin.middleware.js';
 import { AdminRole } from './types/index.js';
@@ -181,6 +182,12 @@ export async function registerRoutes(app: FastifyInstance) {
     // -------------------------------------------------------------
     api.get('/membership', { preHandler: [verifyUserAuth] }, MembershipController.getMembership);
     api.get('/membership/me', { preHandler: [verifyUserAuth] }, MembershipController.getMembership);
+
+    // -------------------------------------------------------------
+    // One-Day Free Trial (separate from payments)
+    // -------------------------------------------------------------
+    api.get('/free-trial/status', { preHandler: [verifyUserAuth] }, FreeTrialController.getStatus);
+    api.post('/free-trial/start', { preHandler: [verifyUserAuth] }, FreeTrialController.start);
 
     // -------------------------------------------------------------
     // Payments

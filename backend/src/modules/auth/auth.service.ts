@@ -44,6 +44,16 @@ export interface AuthSessionResult {
     isActive: boolean;
     daysRemaining: number;
     isLifetime: boolean;
+    source: string | null;
+    serverNow: string;
+    trial: {
+      claimed: boolean;
+      active: boolean;
+      startedAt: string | null;
+      expiresAt: string | null;
+      remainingSeconds: number;
+      source: string | null;
+    };
   } | null;
 }
 
@@ -86,26 +96,40 @@ export class AuthService {
    * If membership exists, always returns a valid ISO startDate.
    * For Lifetime Free membership, expiryDate is null and grant/activation date is used as startDate.
    */
-  static formatMembershipResponse(membership: any, grants?: any[]): {
+  static formatMembershipResponse(
+    membership: any,
+    grants?: any[],
+    freeTrialClaim?: any,
+    serverNow: Date = new Date()
+  ): {
     status: string;
     startDate: string;
     expiryDate: string | null;
     isActive: boolean;
     daysRemaining: number;
     isLifetime: boolean;
+    source: string | null;
+    serverNow: string;
+    trial: {
+      claimed: boolean;
+      active: boolean;
+      startedAt: string | null;
+      expiresAt: string | null;
+      remainingSeconds: number;
+      source: string | null;
+    };
   } | null {
     if (!membership) {
       return null;
     }
 
-    const now = new Date();
+    const now = serverNow;
     const latestGrant = grants?.[0];
     const isLifetime =
       (membership.status === 'ACTIVE' || membership.status === 'LIFETIME_FREE') &&
       (latestGrant?.source === 'ADMIN_LIFETIME_FREE' ||
-        (membership.expiryDate && new Date(membership.expiryDate).getFullYear() >= 2099));
+        (membership.expiryDate && new Date(membership.expiryDate).getUTCFullYear() >= 2099));
 
-    // Determine startDate: if membership exists, always return a valid ISO string.
     let startDate: Date = membership.startDate
       ? new Date(membership.startDate)
       : latestGrant?.createdAt
@@ -118,7 +142,6 @@ export class AuthService {
       startDate = now;
     }
 
-    // Determine expiryDate: null for Lifetime Free, or ISO string for regular
     let expiryDate: Date | null = null;
     if (!isLifetime && membership.expiryDate) {
       const d = new Date(membership.expiryDate);
@@ -139,6 +162,13 @@ export class AuthService {
       daysRemaining = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
     }
 
+    const trialExpiresAt = freeTrialClaim?.expiresAt
+      ? new Date(freeTrialClaim.expiresAt)
+      : null;
+    const trialRemainingSeconds = trialExpiresAt
+      ? Math.max(0, Math.ceil((trialExpiresAt.getTime() - now.getTime()) / 1000))
+      : 0;
+
     return {
       status: isLifetime ? 'ACTIVE' : (isActive ? 'ACTIVE' : (membership.status || 'EXPIRED')),
       startDate: startDate.toISOString(),
@@ -146,6 +176,18 @@ export class AuthService {
       isActive,
       daysRemaining,
       isLifetime,
+      source: latestGrant?.source ?? null,
+      serverNow: now.toISOString(),
+      trial: {
+        claimed: !!freeTrialClaim,
+        active: !!freeTrialClaim && trialRemainingSeconds > 0,
+        startedAt: freeTrialClaim?.startedAt
+          ? new Date(freeTrialClaim.startedAt).toISOString()
+          : null,
+        expiresAt: trialExpiresAt ? trialExpiresAt.toISOString() : null,
+        remainingSeconds: trialRemainingSeconds,
+        source: freeTrialClaim ? 'FREE_TRIAL' : null,
+      },
     };
   }
 
@@ -263,6 +305,7 @@ export class AuthService {
       include: {
         devices: true,
         membership: true,
+        freeTrialClaim: true,
         membershipGrants: {
           orderBy: { createdAt: 'desc' },
           take: 1,
@@ -284,6 +327,7 @@ export class AuthService {
         include: {
           devices: true,
           membership: true,
+          freeTrialClaim: true,
           membershipGrants: true,
         },
       });
@@ -470,6 +514,10 @@ export class AuthService {
       { expiresIn: '15m' }
     );
 
+    const [{ membershipServerNow }] = await prisma.$queryRaw<Array<{ membershipServerNow: Date }>>`
+      SELECT CURRENT_TIMESTAMP AS "membershipServerNow"
+    `;
+
     return {
       accessToken,
       refreshToken: `${session.id}.${rawRefreshToken}`,
@@ -493,7 +541,9 @@ export class AuthService {
       },
       membership: AuthService.formatMembershipResponse(
         user.membership,
-        (user as any).membershipGrants
+        (user as any).membershipGrants,
+        (user as any).freeTrialClaim,
+        membershipServerNow
       ),
     };
   }
@@ -616,7 +666,15 @@ export class AuthService {
         devices: {
           where: { status: DeviceStatus.AUTHORIZED },
         },
-        membership: true,
+        membership: {
+          include: {
+            grants: {
+              orderBy: { createdAt: 'desc' },
+              take: 5,
+            },
+          },
+        },
+        freeTrialClaim: true,
       },
     });
 

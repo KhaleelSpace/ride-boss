@@ -1,5 +1,7 @@
 package com.example.model
 
+import android.os.SystemClock
+
 enum class AccountStatus(val displayName: String) {
     PENDING("Pending Setup"),
     NO_MEMBERSHIP("No Membership"),
@@ -40,6 +42,12 @@ data class UserProfile(
     val currentPlanName: String? = null,
     val activationDate: Long? = null,
     val expiryDate: Long? = null,
+    val membershipSource: String? = null,
+    val trialClaimed: Boolean = false,
+    val trialStartedAt: Long? = null,
+    val trialExpiresAt: Long? = null,
+    val trialRemainingSecondsAtSync: Long? = null,
+    val trialElapsedRealtimeAtSync: Long? = null,
     val deviceId: String = "DEV-SM-A536E",
     val isDeviceAuthorized: Boolean = false,
     val isAuthenticated: Boolean = false
@@ -47,10 +55,23 @@ data class UserProfile(
     val remainingDays: Int
         get() {
             if (isLifetimeFree) return 99999
+            if (membershipSource.equals("FREE_TRIAL", ignoreCase = true)) {
+                val remaining = trustedTrialRemainingSeconds() ?: return 0
+                return if (remaining > 0) ((remaining + 86_399L) / 86_400L).toInt() else 0
+            }
             if (membershipStatus != MembershipStatus.ACTIVE || expiryDate == null) return 0
             val diffMs = expiryDate - System.currentTimeMillis()
             return if (diffMs > 0) ((diffMs / (1000 * 60 * 60 * 24)) + 1).toInt() else 0
         }
+
+    fun trustedTrialRemainingSeconds(nowElapsedRealtime: Long = SystemClock.elapsedRealtime()): Long? {
+        if (!membershipSource.equals("FREE_TRIAL", ignoreCase = true)) return null
+        val remainingAtSync = trialRemainingSecondsAtSync ?: return null
+        val anchor = trialElapsedRealtimeAtSync ?: return null
+        val elapsedMs = nowElapsedRealtime - anchor
+        if (elapsedMs < 0L) return null
+        return (remainingAtSync - (elapsedMs / 1000L)).coerceAtLeast(0L)
+    }
 
     fun hasCompletedProfile(): Boolean {
         val nameOk = displayName.trim().isNotBlank()
