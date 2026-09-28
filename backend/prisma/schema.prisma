@@ -30,6 +30,7 @@ model User {
   membership       Membership?
   membershipGrants MembershipGrant[]
   payments         Payment[]
+  freeTrialClaim   FreeTrialClaim?
 
   @@index([email])
 }
@@ -126,6 +127,19 @@ model MembershipGrant {
 
   @@index([userId])
   @@index([membershipId])
+}
+
+model FreeTrialClaim {
+  id                       String   @id @default(uuid())
+  userId                   String   @unique
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceFingerprint        String   @unique
+  installationUuidSnapshot String
+  startedAt                DateTime
+  expiresAt                DateTime
+  createdAt                DateTime @default(now())
+
+  @@index([expiresAt])
 }
 
 model Payment {
