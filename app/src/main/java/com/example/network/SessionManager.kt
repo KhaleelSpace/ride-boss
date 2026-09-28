@@ -44,6 +44,10 @@ class SessionManager(context: Context) {
         private const val KEY_CACHED_PLAN_NAME = "cached_plan_name"
         private const val KEY_CACHED_ACTIVATION_DATE = "cached_activation_date"
         private const val KEY_CACHED_EXPIRY_DATE = "cached_expiry_date"
+        private const val KEY_CACHED_MEMBERSHIP_SOURCE = "cached_membership_source"
+        private const val KEY_CACHED_TRIAL_CLAIMED = "cached_trial_claimed"
+        private const val KEY_CACHED_TRIAL_STARTED_AT = "cached_trial_started_at"
+        private const val KEY_CACHED_TRIAL_EXPIRES_AT = "cached_trial_expires_at"
         private const val KEY_CACHED_DEVICE_ID = "cached_device_id"
         private const val KEY_CACHED_DEVICE_AUTHORIZED = "cached_device_authorized"
     }
@@ -139,6 +143,10 @@ class SessionManager(context: Context) {
             .putString(KEY_CACHED_PLAN_NAME, user.currentPlanName)
             .putLong(KEY_CACHED_ACTIVATION_DATE, user.activationDate ?: 0L)
             .putLong(KEY_CACHED_EXPIRY_DATE, user.expiryDate ?: 0L)
+            .putString(KEY_CACHED_MEMBERSHIP_SOURCE, user.membershipSource)
+            .putBoolean(KEY_CACHED_TRIAL_CLAIMED, user.trialClaimed)
+            .putLong(KEY_CACHED_TRIAL_STARTED_AT, user.trialStartedAt ?: 0L)
+            .putLong(KEY_CACHED_TRIAL_EXPIRES_AT, user.trialExpiresAt ?: 0L)
             .putString(KEY_CACHED_DEVICE_ID, user.deviceId)
             .putBoolean(KEY_CACHED_DEVICE_AUTHORIZED, user.isDeviceAuthorized)
             .apply()
@@ -175,6 +183,10 @@ class SessionManager(context: Context) {
         val planName = prefs.getString(KEY_CACHED_PLAN_NAME, null)
         val actDate = prefs.getLong(KEY_CACHED_ACTIVATION_DATE, 0L).let { if (it > 0L) it else null }
         val expDate = prefs.getLong(KEY_CACHED_EXPIRY_DATE, 0L).let { if (it > 0L) it else null }
+        val membershipSource = prefs.getString(KEY_CACHED_MEMBERSHIP_SOURCE, null)
+        val trialClaimed = prefs.getBoolean(KEY_CACHED_TRIAL_CLAIMED, false)
+        val trialStartedAt = prefs.getLong(KEY_CACHED_TRIAL_STARTED_AT, 0L).let { if (it > 0L) it else null }
+        val trialExpiresAt = prefs.getLong(KEY_CACHED_TRIAL_EXPIRES_AT, 0L).let { if (it > 0L) it else null }
         val deviceId = prefs.getString(KEY_CACHED_DEVICE_ID, null) ?: getInstallationUuid()
         val isDeviceAuthorized = prefs.getBoolean(KEY_CACHED_DEVICE_AUTHORIZED, true)
 
@@ -194,6 +206,14 @@ class SessionManager(context: Context) {
             currentPlanName = planName,
             activationDate = actDate,
             expiryDate = expDate,
+            membershipSource = membershipSource,
+            trialClaimed = trialClaimed,
+            trialStartedAt = trialStartedAt,
+            trialExpiresAt = trialExpiresAt,
+            // Trusted remaining time / monotonic anchor are deliberately NOT persisted.
+            // A cold offline restart must refresh the trial entitlement online.
+            trialRemainingSecondsAtSync = null,
+            trialElapsedRealtimeAtSync = null,
             deviceId = deviceId,
             isDeviceAuthorized = isDeviceAuthorized,
             isAuthenticated = true
@@ -221,6 +241,10 @@ class SessionManager(context: Context) {
             .remove(KEY_CACHED_PLAN_NAME)
             .remove(KEY_CACHED_ACTIVATION_DATE)
             .remove(KEY_CACHED_EXPIRY_DATE)
+            .remove(KEY_CACHED_MEMBERSHIP_SOURCE)
+            .remove(KEY_CACHED_TRIAL_CLAIMED)
+            .remove(KEY_CACHED_TRIAL_STARTED_AT)
+            .remove(KEY_CACHED_TRIAL_EXPIRES_AT)
             .remove(KEY_CACHED_DEVICE_ID)
             .remove(KEY_CACHED_DEVICE_AUTHORIZED)
             .apply()
