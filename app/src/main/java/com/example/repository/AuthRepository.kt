@@ -2,6 +2,7 @@ package com.example.repository
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.credentials.Credential
 import androidx.credentials.CredentialManager
@@ -399,6 +400,14 @@ class AuthRepository(
 
         val expiryMillis = parseIsoDate(liveMem.expiryDate)
         val activationMillis = parseIsoDate(liveMem.startDate)
+        val membershipSource = liveMem.source
+        val isTrialSource = membershipSource.equals("FREE_TRIAL", ignoreCase = true)
+        val trialStartedAt = parseIsoDate(liveMem.trial?.startedAt)
+        val trialExpiresAt = parseIsoDate(liveMem.trial?.expiresAt)
+        val trialRemaining = if (isTrialSource && liveMem.trial?.active == true) {
+            liveMem.trial.remainingSeconds
+        } else null
+        val trialAnchor = if (trialRemaining != null) SystemClock.elapsedRealtime() else null
 
         val isExplicitActive = liveMem.isActive || liveMem.status.equals("ACTIVE", ignoreCase = true)
         val isExplicitExpired = liveMem.status.equals("EXPIRED", ignoreCase = true)
@@ -440,9 +449,25 @@ class AuthRepository(
             isLifetimeFree = isLifetime,
             activationDate = activationMillis ?: base.activationDate,
             expiryDate = if (isLifetime) null else expiryMillis,
+            membershipSource = membershipSource,
+            trialClaimed = liveMem.trial?.claimed == true,
+            trialStartedAt = trialStartedAt,
+            trialExpiresAt = trialExpiresAt,
+            trialRemainingSecondsAtSync = trialRemaining,
+            trialElapsedRealtimeAtSync = trialAnchor,
             isDeviceAuthorized = liveMem.isDeviceAuthorized,
-            currentPlanId = if (isLifetime) "plan_lifetime_free" else if (isExplicitActive) "plan_active" else base.currentPlanId,
-            currentPlanName = if (isLifetime) "Free User" else if (isExplicitActive) "${liveMem.remainingDays} Days Membership" else base.currentPlanName,
+            currentPlanId = when {
+                isLifetime -> "plan_lifetime_free"
+                isTrialSource && isExplicitActive -> "plan_free_trial"
+                isExplicitActive -> "plan_active"
+                else -> base.currentPlanId
+            },
+            currentPlanName = when {
+                isLifetime -> "Free User"
+                isTrialSource && isExplicitActive -> "1 Day Free Trial"
+                isExplicitActive -> "${liveMem.remainingDays} Days Membership"
+                else -> base.currentPlanName
+            },
             isAuthenticated = true
         )
     }
@@ -602,14 +627,27 @@ class AuthRepository(
         val memStatus = mapMembershipStatus(membershipDto)
         val expiryMillis = parseIsoDate(membershipDto?.expiryDate)
         val activationMillis = parseIsoDate(membershipDto?.startDate)
+        val membershipSource = membershipDto?.source
+        val isTrialSource = membershipSource.equals("FREE_TRIAL", ignoreCase = true)
+        val trialStartedAt = parseIsoDate(membershipDto?.trial?.startedAt)
+        val trialExpiresAt = parseIsoDate(membershipDto?.trial?.expiresAt)
+        val trialRemaining = if (isTrialSource && membershipDto?.trial?.active == true) {
+            membershipDto.trial.remainingSeconds
+        } else null
+        val trialAnchor = if (trialRemaining != null) SystemClock.elapsedRealtime() else null
         val vType = mapVehicleType(userDto.vehicleType)
 
         val isExplicitActive = membershipDto?.isActive == true ||
                 membershipDto?.status.equals("ACTIVE", ignoreCase = true)
-        val planName = if (isLifetime) "Free User" else if (isExplicitActive) {
-            val days = membershipDto?.daysRemaining ?: 0
-            if (days > 0) "$days Days Membership" else "Active Membership"
-        } else null
+        val planName = when {
+            isLifetime -> "Free User"
+            isTrialSource && isExplicitActive -> "1 Day Free Trial"
+            isExplicitActive -> {
+                val days = membershipDto?.daysRemaining ?: 0
+                if (days > 0) "$days Days Membership" else "Active Membership"
+            }
+            else -> null
+        }
 
         return UserProfile(
             userId = userDto.id,
@@ -623,10 +661,21 @@ class AuthRepository(
             accountStatus = if (isLifetime && accStatus != AccountStatus.LOCKED && accStatus != AccountStatus.DISABLED) AccountStatus.ACTIVE else accStatus,
             membershipStatus = if (isLifetime) MembershipStatus.ACTIVE else memStatus,
             isLifetimeFree = isLifetime,
-            currentPlanId = if (isLifetime) "plan_lifetime_free" else if (isExplicitActive) "plan_active" else null,
+            currentPlanId = when {
+                isLifetime -> "plan_lifetime_free"
+                isTrialSource && isExplicitActive -> "plan_free_trial"
+                isExplicitActive -> "plan_active"
+                else -> null
+            },
             currentPlanName = planName,
             activationDate = activationMillis,
             expiryDate = expiryMillis,
+            membershipSource = membershipSource,
+            trialClaimed = membershipDto?.trial?.claimed == true,
+            trialStartedAt = trialStartedAt,
+            trialExpiresAt = trialExpiresAt,
+            trialRemainingSecondsAtSync = trialRemaining,
+            trialElapsedRealtimeAtSync = trialAnchor,
             deviceId = deviceDto.installationUuid,
             isDeviceAuthorized = deviceDto.status.equals("AUTHORIZED", ignoreCase = true) ||
                     deviceDto.status.equals("ACTIVE", ignoreCase = true),
@@ -649,6 +698,14 @@ class AuthRepository(
         val memStatus = mapMembershipStatus(dto.membership)
         val expiryMillis = parseIsoDate(dto.membership?.expiryDate)
         val activationMillis = parseIsoDate(dto.membership?.startDate)
+        val responseMembershipSource = dto.membership?.source
+        val responseIsTrial = responseMembershipSource.equals("FREE_TRIAL", ignoreCase = true)
+        val responseTrialStartedAt = parseIsoDate(dto.membership?.trial?.startedAt)
+        val responseTrialExpiresAt = parseIsoDate(dto.membership?.trial?.expiresAt)
+        val responseTrialRemaining = if (responseIsTrial && dto.membership?.trial?.active == true) {
+            dto.membership.trial.remainingSeconds
+        } else null
+        val responseTrialAnchor = if (responseTrialRemaining != null) SystemClock.elapsedRealtime() else null
         val vType = mapVehicleType(dto.vehicleType)
 
         // Backend compatibility: older/current /auth/me payloads use "device" while the
@@ -689,6 +746,7 @@ class AuthRepository(
         val planName = when {
             preserveVerifiedMembership -> previous!!.currentPlanName
             isLifetimeFromResponse -> "Free User"
+            responseIsTrial && isExplicitActive -> "1 Day Free Trial"
             isExplicitActive -> {
                 val days = dto.membership?.daysRemaining ?: 0
                 if (days > 0) "$days Days Membership" else "Active Membership"
@@ -711,6 +769,7 @@ class AuthRepository(
             currentPlanId = when {
                 preserveVerifiedMembership -> previous!!.currentPlanId
                 isLifetimeFromResponse -> "plan_lifetime_free"
+                responseIsTrial && isExplicitActive -> "plan_free_trial"
                 isExplicitActive -> "plan_active"
                 else -> null
             },
@@ -721,6 +780,12 @@ class AuthRepository(
                 isLifetimeFromResponse -> null
                 else -> expiryMillis
             },
+            membershipSource = if (preserveVerifiedMembership) previous!!.membershipSource else responseMembershipSource,
+            trialClaimed = if (preserveVerifiedMembership) previous!!.trialClaimed else dto.membership?.trial?.claimed == true,
+            trialStartedAt = if (preserveVerifiedMembership) previous!!.trialStartedAt else responseTrialStartedAt,
+            trialExpiresAt = if (preserveVerifiedMembership) previous!!.trialExpiresAt else responseTrialExpiresAt,
+            trialRemainingSecondsAtSync = if (preserveVerifiedMembership) previous!!.trialRemainingSecondsAtSync else responseTrialRemaining,
+            trialElapsedRealtimeAtSync = if (preserveVerifiedMembership) previous!!.trialElapsedRealtimeAtSync else responseTrialAnchor,
             deviceId = resolvedDevice?.installationUuid ?: previous?.deviceId ?: sessionManager.getInstallationUuid(),
             isDeviceAuthorized = isDeviceAuthorized,
             isAuthenticated = true
