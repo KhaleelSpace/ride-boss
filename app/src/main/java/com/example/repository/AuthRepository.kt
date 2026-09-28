@@ -405,7 +405,7 @@ class AuthRepository(
         val trialStartedAt = parseIsoDate(liveMem.trial?.startedAt)
         val trialExpiresAt = parseIsoDate(liveMem.trial?.expiresAt)
         val trialRemaining = if (isTrialSource && liveMem.trial?.active == true) {
-            liveMem.trial.remainingSeconds
+            liveMem.trial?.remainingSeconds
         } else null
         val trialAnchor = if (trialRemaining != null) SystemClock.elapsedRealtime() else null
 
@@ -632,7 +632,7 @@ class AuthRepository(
         val trialStartedAt = parseIsoDate(membershipDto?.trial?.startedAt)
         val trialExpiresAt = parseIsoDate(membershipDto?.trial?.expiresAt)
         val trialRemaining = if (isTrialSource && membershipDto?.trial?.active == true) {
-            membershipDto.trial.remainingSeconds
+            membershipDto.trial?.remainingSeconds
         } else null
         val trialAnchor = if (trialRemaining != null) SystemClock.elapsedRealtime() else null
         val vType = mapVehicleType(userDto.vehicleType)
@@ -703,7 +703,7 @@ class AuthRepository(
         val responseTrialStartedAt = parseIsoDate(dto.membership?.trial?.startedAt)
         val responseTrialExpiresAt = parseIsoDate(dto.membership?.trial?.expiresAt)
         val responseTrialRemaining = if (responseIsTrial && dto.membership?.trial?.active == true) {
-            dto.membership.trial.remainingSeconds
+            dto.membership?.trial?.remainingSeconds
         } else null
         val responseTrialAnchor = if (responseTrialRemaining != null) SystemClock.elapsedRealtime() else null
         val vType = mapVehicleType(dto.vehicleType)
