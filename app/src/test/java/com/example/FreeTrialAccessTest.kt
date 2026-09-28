@@ -31,6 +31,62 @@ class FreeTrialAccessTest {
         sessionManager.clearSession()
     }
 
+
+    @Test
+    fun `free trial active with null expiry is never lifetime`() {
+        val user = UserProfile(
+            userId = "trial_null_expiry",
+            displayName = "Trial Driver",
+            email = "trial.null.expiry@example.com",
+            accountStatus = AccountStatus.ACTIVE,
+            membershipStatus = MembershipStatus.ACTIVE,
+            membershipSource = "FREE_TRIAL",
+            trialClaimed = true,
+            expiryDate = null,
+            isDeviceAuthorized = true,
+            isAuthenticated = true
+        )
+
+        assertFalse(AccessManager.isLifetimeUser(user))
+        assertFalse(AccessManager.isPremiumAccessAllowed(user))
+    }
+
+    @Test
+    fun `valid lifetime free user remains allowed`() {
+        val user = UserProfile(
+            userId = "lifetime_free",
+            displayName = "Lifetime Driver",
+            email = "lifetime@example.com",
+            accountStatus = AccountStatus.ACTIVE,
+            membershipStatus = MembershipStatus.ACTIVE,
+            isLifetimeFree = true,
+            expiryDate = null,
+            isDeviceAuthorized = true,
+            isAuthenticated = true
+        )
+
+        assertTrue(AccessManager.isLifetimeUser(user))
+        assertTrue(AccessManager.isPremiumAccessAllowed(user))
+    }
+
+    @Test
+    fun `normal paid active membership remains allowed`() {
+        val user = UserProfile(
+            userId = "paid_active",
+            displayName = "Paid Driver",
+            email = "paid@example.com",
+            accountStatus = AccountStatus.ACTIVE,
+            membershipStatus = MembershipStatus.ACTIVE,
+            membershipSource = "PAYMENT",
+            expiryDate = System.currentTimeMillis() + 24L * 60 * 60 * 1000,
+            isDeviceAuthorized = true,
+            isAuthenticated = true
+        )
+
+        assertFalse(AccessManager.isLifetimeUser(user))
+        assertTrue(AccessManager.isPremiumAccessAllowed(user))
+    }
+
     @Test
     fun `active free trial uses trusted server remaining time not Android wall clock`() {
         val anchor = SystemClock.elapsedRealtime()
