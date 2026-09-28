@@ -7,6 +7,7 @@ import com.example.network.model.AuthResponseDto
 import com.example.network.model.CreateOrderRequest
 import com.example.network.model.CreateOrderResponseDto
 import com.example.network.model.GoogleLoginRequest
+import com.example.network.model.FreeTrialStatusDto
 import com.example.network.model.PaymentStatusDto
 import com.example.network.model.PlanDto
 import com.example.network.model.RefreshTokenRequest
@@ -58,6 +59,16 @@ interface RideBossApi {
     suspend fun getMembership(
         @Header("Authorization") bearerToken: String
     ): Response<ApiResponse<com.example.network.model.LiveMembershipDto>>
+
+    @GET("free-trial/status")
+    suspend fun getFreeTrialStatus(
+        @Header("Authorization") bearerToken: String
+    ): Response<ApiResponse<FreeTrialStatusDto>>
+
+    @POST("free-trial/start")
+    suspend fun startFreeTrial(
+        @Header("Authorization") bearerToken: String
+    ): Response<ApiResponse<FreeTrialStatusDto>>
 
     @GET("me")
     suspend fun getUserProfile(
