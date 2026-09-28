@@ -1,8 +1,8 @@
 package com.example.ui.screens.membership
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,14 +17,24 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,9 +45,15 @@ import androidx.compose.ui.unit.sp
 import com.example.model.MembershipPlan
 import com.example.model.MembershipStatus
 import com.example.model.UserProfile
+import com.example.network.model.FreeTrialStatusDto
 import com.example.ui.components.PlanCard
 import com.example.ui.components.StatusBadge
-import com.example.ui.theme.*
+import com.example.ui.theme.ForestSubtle
+import com.example.ui.theme.NaturalSageContainer
+import com.example.ui.theme.NaturalTextPrimary
+import com.example.ui.theme.PrimaryForest
+import com.example.ui.theme.Slate600
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -46,12 +62,92 @@ import java.util.Locale
 fun MembershipScreen(
     user: UserProfile?,
     plans: List<MembershipPlan>,
+    freeTrialStatus: FreeTrialStatusDto?,
+    freeTrialLoading: Boolean,
+    freeTrialStarting: Boolean,
+    freeTrialSyncedElapsedRealtime: Long?,
+    onRefreshFreeTrial: () -> Unit,
+    onStartFreeTrial: () -> Unit,
     onSelectPlan: (MembershipPlan) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isActive = user?.membershipStatus == MembershipStatus.ACTIVE
     val isAdmin = !user?.adminRole.isNullOrBlank()
+    var showTrialConfirmation by remember { mutableStateOf(false) }
+    var trustedTrialRemaining by remember(
+        freeTrialStatus?.remainingSeconds,
+        freeTrialSyncedElapsedRealtime
+    ) {
+        mutableLongStateOf(freeTrialStatus?.remainingSeconds ?: 0L)
+    }
+
+    LaunchedEffect(Unit) {
+        onRefreshFreeTrial()
+    }
+
+    LaunchedEffect(
+        freeTrialStatus?.active,
+        freeTrialStatus?.remainingSeconds,
+        freeTrialSyncedElapsedRealtime
+    ) {
+        val status = freeTrialStatus
+        val anchor = freeTrialSyncedElapsedRealtime
+        if (status?.active == true && anchor != null) {
+            while (true) {
+                val elapsedSeconds =
+                    ((SystemClock.elapsedRealtime() - anchor).coerceAtLeast(0L)) / 1000L
+                trustedTrialRemaining =
+                    (status.remainingSeconds - elapsedSeconds).coerceAtLeast(0L)
+                if (trustedTrialRemaining <= 0L) break
+                delay(1_000L)
+            }
+        } else {
+            trustedTrialRemaining = status?.remainingSeconds ?: 0L
+        }
+    }
+
+    if (showTrialConfirmation) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!freeTrialStarting) showTrialConfirmation = false
+            },
+            title = {
+                Text(
+                    text = "Start your 1-Day Free Trial?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Get full Ride Boss access for the next 24 hours.")
+                    Text(
+                        "No payment required. One free trial per eligible account/device.",
+                        color = Slate600
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showTrialConfirmation = false },
+                    enabled = !freeTrialStarting
+                ) {
+                    Text("CANCEL")
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showTrialConfirmation = false
+                        onStartFreeTrial()
+                    },
+                    enabled = !freeTrialStarting
+                ) {
+                    Text("START FREE TRIAL")
+                }
+            }
+        )
+    }
 
     LazyColumn(
         modifier = modifier
@@ -61,14 +157,17 @@ fun MembershipScreen(
             .testTag("membership_screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Top App Bar
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back", tint = NaturalTextPrimary)
+                    Icon(
+                        imageVector = Icons.Default.ArrowBack,
+                        contentDescription = "Back",
+                        tint = NaturalTextPrimary
+                    )
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -80,7 +179,6 @@ fun MembershipScreen(
             }
         }
 
-        // Current Membership Card
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -121,7 +219,10 @@ fun MembershipScreen(
 
                     if (isActive && user != null) {
                         Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(color = ForestSubtle.copy(alpha = 0.3f), thickness = 1.dp)
+                        HorizontalDivider(
+                            color = ForestSubtle.copy(alpha = 0.3f),
+                            thickness = 1.dp
+                        )
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Row(
@@ -144,7 +245,13 @@ fun MembershipScreen(
                             Column {
                                 Text(text = "Remaining", fontSize = 11.sp, color = ForestSubtle)
                                 Text(
-                                    text = if (user.isLifetimeFree) "No Expiry" else "${user.remainingDays} Days",
+                                    text = when {
+                                        user.isLifetimeFree -> "No Expiry"
+                                        user.membershipSource.equals("FREE_TRIAL", ignoreCase = true) &&
+                                            freeTrialStatus?.active == true ->
+                                            formatTrialRemaining(trustedTrialRemaining)
+                                        else -> "${user.remainingDays} Days"
+                                    },
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ForestSubtle
@@ -152,9 +259,16 @@ fun MembershipScreen(
                             }
                             Column {
                                 Text(text = "Expires On", fontSize = 11.sp, color = ForestSubtle)
-                                val dateStr = if (user.isLifetimeFree) "No Expiry" else user.expiryDate?.let {
-                                    SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(it))
-                                } ?: "N/A"
+                                val dateStr = if (user.isLifetimeFree) {
+                                    "No Expiry"
+                                } else {
+                                    user.expiryDate?.let {
+                                        SimpleDateFormat(
+                                            "dd MMM yyyy",
+                                            Locale.getDefault()
+                                        ).format(Date(it))
+                                    } ?: "N/A"
+                                }
                                 Text(
                                     text = dateStr,
                                     fontSize = 15.sp,
@@ -176,7 +290,23 @@ fun MembershipScreen(
             }
         }
 
-        // Section Title: Available Plans / Renewals
+        val showTrialCard =
+            !isAdmin &&
+                freeTrialStatus?.reasonCode != "ADMIN_ACCOUNT" &&
+                freeTrialStatus?.reasonCode != "LIFETIME_FREE"
+
+        if (showTrialCard || freeTrialLoading) {
+            item {
+                FreeTrialCard(
+                    status = freeTrialStatus,
+                    isLoading = freeTrialLoading,
+                    isStarting = freeTrialStarting,
+                    trustedRemainingSeconds = trustedTrialRemaining,
+                    onStart = { showTrialConfirmation = true }
+                )
+            }
+        }
+
         item {
             Text(
                 text = if (isActive) "Extend or Renew Plan" else "Select a Membership Plan",
@@ -196,5 +326,183 @@ fun MembershipScreen(
         item {
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+}
+
+@Composable
+private fun FreeTrialCard(
+    status: FreeTrialStatusDto?,
+    isLoading: Boolean,
+    isStarting: Boolean,
+    trustedRemainingSeconds: Long,
+    onStart: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("free_trial_card"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column {
+                    Text(
+                        text = if (status?.active == true) "Free Trial Active" else "1 Day Free Trial",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Black,
+                        color = PrimaryForest
+                    )
+                    Text(
+                        text = "24 hours full Ride Boss access",
+                        fontSize = 13.sp,
+                        color = Slate600
+                    )
+                }
+                Text(
+                    text = "₹0",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Black,
+                    color = PrimaryForest
+                )
+            }
+
+            when {
+                isLoading && status == null -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Text("Checking Free Trial eligibility…", color = Slate600)
+                    }
+                }
+
+                status?.active == true -> {
+                    Text(
+                        text = formatTrialRemaining(trustedRemainingSeconds),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryForest
+                    )
+                    Text(
+                        text = "Expires: ${formatTrialExpiry(status.expiresAt)}",
+                        fontSize = 13.sp,
+                        color = Slate600
+                    )
+                }
+
+                status?.eligible == true -> {
+                    Text(
+                        text = "No payment required. Start only when you are ready to use the next 24 hours.",
+                        fontSize = 13.sp,
+                        color = Slate600
+                    )
+                    Button(
+                        onClick = onStart,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("start_free_trial_button"),
+                        enabled = !isStarting
+                    ) {
+                        if (isStarting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text("START FREE TRIAL")
+                    }
+                }
+
+                status?.claimed == true -> {
+                    Text(
+                        text = "Free Trial used",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NaturalTextPrimary
+                    )
+                    Text(
+                        text = "This one-time trial cannot be restarted. Choose a paid plan below.",
+                        fontSize = 13.sp,
+                        color = Slate600
+                    )
+                    status.expiresAt?.let {
+                        Text(
+                            text = "Expired: ${formatTrialExpiry(it)}",
+                            fontSize = 12.sp,
+                            color = Slate600
+                        )
+                    }
+                }
+
+                status != null -> {
+                    Text(
+                        text = trialUnavailableMessage(status.reasonCode),
+                        fontSize = 13.sp,
+                        color = Slate600
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatTrialRemaining(seconds: Long): String {
+    val safe = seconds.coerceAtLeast(0L)
+    val hours = safe / 3600L
+    val minutes = (safe % 3600L) / 60L
+    return "${hours}h ${minutes}m remaining"
+}
+
+private fun formatTrialExpiry(raw: String?): String {
+    if (raw.isNullOrBlank()) return "—"
+    val patterns = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+        "yyyy-MM-dd'T'HH:mm:ssX"
+    )
+    for (pattern in patterns) {
+        try {
+            val parser = SimpleDateFormat(pattern, Locale.US)
+            val parsed = parser.parse(raw) ?: continue
+            return SimpleDateFormat(
+                "dd MMM yyyy, hh:mm a",
+                Locale.getDefault()
+            ).format(parsed)
+        } catch (_: Exception) {
+            // Try the next ISO format.
+        }
+    }
+    return raw
+}
+
+private fun trialUnavailableMessage(reasonCode: String): String {
+    return when (reasonCode) {
+        "PREVIOUS_PAID_CUSTOMER" ->
+            "Free Trial is available only to new customers who have never had a successful paid membership."
+        "DEVICE_ALREADY_USED" ->
+            "The one-time Free Trial has already been used on this device."
+        "ACTIVE_MEMBERSHIP" ->
+            "You already have active Ride Boss access. Paid plan renewal options remain available below."
+        "DEVICE_NOT_AUTHORIZED" ->
+            "This device is not currently authorized for Free Trial activation."
+        "DEVICE_IDENTITY_REQUIRED" ->
+            "A verified device identity is required before the Free Trial can start."
+        else ->
+            "Free Trial is not available for this account."
     }
 }
