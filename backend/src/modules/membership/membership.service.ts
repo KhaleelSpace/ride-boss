@@ -10,6 +10,7 @@ export class MembershipService {
       where: { id: userId },
       include: {
         membership: true,
+        freeTrialClaim: true,
         devices: {
           where: { status: 'AUTHORIZED' },
           take: 1,
@@ -25,7 +26,11 @@ export class MembershipService {
       throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
     }
 
-    const now = new Date();
+    const [{ serverNow }] = await prisma.$queryRaw<Array<{ serverNow: Date }>>`
+      SELECT CURRENT_TIMESTAMP AS "serverNow"
+    `;
+
+    const latestGrant = user.membershipGrants?.[0] || null;
     let isCurrentlyActive = false;
     let isLifetime = false;
     let remainingDays = 0;
@@ -38,9 +43,11 @@ export class MembershipService {
       startDate = user.membership.startDate ? new Date(user.membership.startDate) : null;
       expiryDate = user.membership.expiryDate ? new Date(user.membership.expiryDate) : null;
 
-      const latestGrant = user.membershipGrants?.[0];
-      const isLifetimeFree = (user.membership.status === MembershipStatus.ACTIVE || (user.membership.status as any) === 'LIFETIME_FREE') &&
-        (latestGrant?.source === 'ADMIN_LIFETIME_FREE' || (expiryDate !== null && expiryDate.getFullYear() >= 2099));
+      const isLifetimeFree =
+        (user.membership.status === MembershipStatus.ACTIVE ||
+          (user.membership.status as any) === 'LIFETIME_FREE') &&
+        (latestGrant?.source === 'ADMIN_LIFETIME_FREE' ||
+          (expiryDate !== null && expiryDate.getUTCFullYear() >= 2099));
 
       if (isLifetimeFree) {
         isCurrentlyActive = true;
@@ -48,18 +55,20 @@ export class MembershipService {
         status = MembershipStatus.ACTIVE;
         remainingDays = 99999;
         remainingHours = 999999;
-        expiryDate = null; // Lifetime has no expiry date
-      } else if (user.membership.status === MembershipStatus.ACTIVE && expiryDate && expiryDate > now) {
+        expiryDate = null;
+      } else if (
+        user.membership.status === MembershipStatus.ACTIVE &&
+        expiryDate &&
+        expiryDate > serverNow
+      ) {
         isCurrentlyActive = true;
         status = MembershipStatus.ACTIVE;
-        const diffMs = expiryDate.getTime() - now.getTime();
+        const diffMs = expiryDate.getTime() - serverNow.getTime();
         remainingDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
         remainingHours = Math.ceil(diffMs / (1000 * 60 * 60));
       } else {
-        // Expired
         status = MembershipStatus.EXPIRED;
         if (user.membership.status === MembershipStatus.ACTIVE) {
-          // Auto-sync status in DB if expired
           await prisma.membership.update({
             where: { id: user.membership.id },
             data: { status: MembershipStatus.EXPIRED },
@@ -78,6 +87,15 @@ export class MembershipService {
       select: { role: true },
     });
 
+    const trialRemainingSeconds = user.freeTrialClaim
+      ? Math.max(
+          0,
+          Math.ceil(
+            (user.freeTrialClaim.expiresAt.getTime() - serverNow.getTime()) / 1000
+          )
+        )
+      : 0;
+
     return {
       status,
       isActive: isCurrentlyActive,
@@ -86,9 +104,28 @@ export class MembershipService {
       expiryDate,
       remainingDays: isCurrentlyActive ? remainingDays : 0,
       remainingHours: isCurrentlyActive ? remainingHours : 0,
+      source: latestGrant?.source ?? null,
+      serverNow,
       accountStatus: user.accountStatus,
       adminRole: adminRole?.role ?? null,
       isDeviceAuthorized: user.devices.length > 0,
+      trial: user.freeTrialClaim
+        ? {
+            claimed: true,
+            active: trialRemainingSeconds > 0,
+            startedAt: user.freeTrialClaim.startedAt,
+            expiresAt: user.freeTrialClaim.expiresAt,
+            remainingSeconds: trialRemainingSeconds,
+            source: 'FREE_TRIAL',
+          }
+        : {
+            claimed: false,
+            active: false,
+            startedAt: null,
+            expiresAt: null,
+            remainingSeconds: 0,
+            source: null,
+          },
       recentGrants: user.membershipGrants.map((grant) => ({
         id: grant.id,
         source: grant.source,
