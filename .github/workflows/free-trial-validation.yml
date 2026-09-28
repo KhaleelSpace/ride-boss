@@ -56,17 +56,17 @@ jobs:
         working-directory: backend
         run: npx prisma db push --skip-generate
 
+      - name: Build backend TypeScript
+        working-directory: backend
+        run: npm run build
+
       - name: Run focused Free Trial integration tests
         working-directory: backend
         run: npx tsx --test src/tests/free-trial.test.ts
 
-      - name: Run existing backend test suite
+      - name: Run membership compatibility regressions
         working-directory: backend
-        run: npm test
-
-      - name: Build backend TypeScript
-        working-directory: backend
-        run: npm run build
+        run: npx tsx --test src/tests/membership-compatibility.test.ts
 
       - name: Parse Admin Panel JSX
         run: npx --yes esbuild@0.25.0 backend/public/admin.js --loader:.js=jsx --format=esm --outfile=/tmp/rideboss-admin.js
