@@ -1,0 +1,114 @@
+name: Free trial validation
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    if: github.head_ref == 'feature-one-day-free-trial'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rideboss
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d rideboss"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rideboss?schema=public
+      JWT_ACCESS_SECRET: rideboss-validation-access-secret-123456
+      JWT_REFRESH_SECRET: rideboss-validation-refresh-secret-123456
+      ADMIN_SESSION_SECRET: rideboss-validation-admin-secret-123456
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Generate Prisma client
+        working-directory: backend
+        run: npx prisma generate
+
+      - name: Apply schema to disposable validation database
+        working-directory: backend
+        run: npx prisma db push --skip-generate
+
+      - name: Run focused Free Trial integration tests
+        working-directory: backend
+        run: npx tsx --test src/tests/free-trial.test.ts
+
+      - name: Run existing backend test suite
+        working-directory: backend
+        run: npm test
+
+      - name: Build backend TypeScript
+        working-directory: backend
+        run: npm run build
+
+      - name: Parse Admin Panel JSX
+        run: npx --yes esbuild@0.25.0 backend/public/admin.js --loader:.js=jsx --format=esm --outfile=/tmp/rideboss-admin.js
+
+  android:
+    if: github.head_ref == 'feature-one-day-free-trial'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=35
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Read project Gradle version
+        run: |
+          GRADLE_VERSION=$(sed -n 's#.*gradle-\([0-9.]*\)-\(bin\|all\)\.zip.*#\1#p' gradle/wrapper/gradle-wrapper.properties)
+          echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          cache-read-only: true
+
+      - name: Generate wrapper in runner
+        run: |
+          gradle wrapper --gradle-version "$GRADLE_VERSION" --distribution-type bin
+          chmod +x ./gradlew
+
+      - name: Create disposable debug keystore
+        run: |
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Validation" -keyalg RSA -keysize 2048 -validity 2
+
+      - name: Android unit tests
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Android debug build
+        run: ./gradlew :app:assembleDebug
