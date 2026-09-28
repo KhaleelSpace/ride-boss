@@ -415,6 +415,7 @@ export class AdminService {
         include: {
           devices: true,
           membership: true,
+          freeTrialClaim: true,
           membershipGrants: {
             orderBy: { createdAt: 'desc' },
             take: 1,
@@ -485,6 +486,19 @@ export class AdminService {
           deviceCount: u.devices.length,
           authorizedDevice: u.devices.find((d: any) => d.status === DeviceStatus.AUTHORIZED) || null,
           isLifetimeFree: isLifetime,
+          freeTrial: u.freeTrialClaim
+            ? {
+                claimed: true,
+                active: u.freeTrialClaim.expiresAt > now,
+                startedAt: u.freeTrialClaim.startedAt,
+                expiresAt: u.freeTrialClaim.expiresAt,
+              }
+            : {
+                claimed: false,
+                active: false,
+                startedAt: null,
+                expiresAt: null,
+              },
           pendingPayment: pendingPayment
             ? {
                 id: pendingPayment.id,
@@ -525,6 +539,7 @@ export class AdminService {
       include: {
         devices: { orderBy: { registeredAt: 'desc' } },
         membership: true,
+        freeTrialClaim: true,
         membershipGrants: { orderBy: { createdAt: 'desc' } },
         payments: { orderBy: { createdAt: 'desc' }, take: 10 },
       },
@@ -568,6 +583,19 @@ export class AdminService {
       persistedAccountStatus: user.accountStatus,
       adminRole: this.isAdminDriverEmail(user.email) ? AdminRole.SUPER_ADMIN : null,
       isLifetimeFree: isLifetime,
+      freeTrial: user.freeTrialClaim
+        ? {
+            claimed: true,
+            active: user.freeTrialClaim.expiresAt > now,
+            startedAt: user.freeTrialClaim.startedAt,
+            expiresAt: user.freeTrialClaim.expiresAt,
+          }
+        : {
+            claimed: false,
+            active: false,
+            startedAt: null,
+            expiresAt: null,
+          },
       pendingPayment: pendingPayment
         ? {
             id: pendingPayment.id,
