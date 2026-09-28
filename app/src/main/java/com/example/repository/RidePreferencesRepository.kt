@@ -115,7 +115,9 @@ class RidePreferencesRepository(private val context: Context) {
             rapidoEnabled = rapido,
             uberEnabled = uber,
             olaEnabled = ola,
-            autoAcceptEnabled = autoAccept
+            autoAcceptEnabled = autoAccept,
+            hasSavedMaxPickupDistance = hasMaxPickup != null,
+            hasSavedMaxDropDistance = hasMaxDrop != null
         )
     }
 
