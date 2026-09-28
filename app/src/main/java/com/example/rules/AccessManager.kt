@@ -29,17 +29,25 @@ object AccessManager {
             return false
         }
 
-        // Lifetime Free Membership grants permanent active premium access with no expiry
+        // Lifetime Free Membership grants permanent active premium access with no expiry.
         if (isLifetimeUser(user)) {
             return true
         }
 
-        val now = System.currentTimeMillis()
-        val isExpiryValid = user.expiryDate != null && user.expiryDate > now
-
         val isAccountActive = user.accountStatus == AccountStatus.ACTIVE
         val isMembershipActive = user.membershipStatus == MembershipStatus.ACTIVE
 
+        // Free Trial access never trusts the Android wall clock. It requires a server-synced
+        // remaining duration anchored to monotonic elapsed realtime in this running process.
+        // After a cold offline restart the trusted anchor is intentionally absent, so access
+        // remains locked until an online entitlement refresh succeeds.
+        if (user.membershipSource.equals("FREE_TRIAL", ignoreCase = true)) {
+            val trustedRemaining = user.trustedTrialRemainingSeconds() ?: return false
+            return isAccountActive && isMembershipActive && trustedRemaining > 0L
+        }
+
+        val now = System.currentTimeMillis()
+        val isExpiryValid = user.expiryDate != null && user.expiryDate > now
         return isAccountActive && isMembershipActive && isExpiryValid
     }
 
@@ -53,6 +61,12 @@ object AccessManager {
 
     fun isMembershipExpired(user: UserProfile): Boolean {
         if (isLifetimeUser(user)) return false
+        if (user.membershipSource.equals("FREE_TRIAL", ignoreCase = true)) {
+            val trustedRemaining = user.trustedTrialRemainingSeconds()
+            return user.membershipStatus == MembershipStatus.EXPIRED ||
+                    user.accountStatus == AccountStatus.EXPIRED ||
+                    (trustedRemaining != null && trustedRemaining <= 0L)
+        }
         val now = System.currentTimeMillis()
         return user.membershipStatus == MembershipStatus.EXPIRED ||
                 user.accountStatus == AccountStatus.EXPIRED ||
@@ -71,6 +85,9 @@ object AccessManager {
             user.accountStatus == AccountStatus.LOCKED -> "Your account is locked by administrator. Contact Ride Boss support."
             user.accountStatus == AccountStatus.DISABLED -> "Your account has been disabled. Contact Ride Boss support."
             !user.isDeviceAuthorized -> "Device authorization error. One Google account is tied to one authorized device."
+            user.membershipSource.equals("FREE_TRIAL", ignoreCase = true) &&
+                    user.trustedTrialRemainingSeconds() == null ->
+                "Connect to the internet to verify your Free Trial access."
             isMembershipExpired(user) -> "Your membership has expired. Renew your plan to continue."
             isPaymentPending(user) -> "Your payment is currently being verified. Membership will activate upon confirmation."
             !isLifetimeUser(user) && user.membershipStatus != MembershipStatus.ACTIVE -> "Active membership required to start Ride Boss."
