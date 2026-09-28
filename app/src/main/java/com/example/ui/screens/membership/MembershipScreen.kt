@@ -218,6 +218,9 @@ fun MembershipScreen(
                     }
 
                     if (isActive && user != null) {
+                        val isFreeTrial =
+                            user.membershipSource.equals("FREE_TRIAL", ignoreCase = true)
+
                         Spacer(modifier = Modifier.height(16.dp))
                         HorizontalDivider(
                             color = ForestSubtle.copy(alpha = 0.3f),
@@ -247,8 +250,7 @@ fun MembershipScreen(
                                 Text(
                                     text = when {
                                         user.isLifetimeFree -> "No Expiry"
-                                        user.membershipSource.equals("FREE_TRIAL", ignoreCase = true) &&
-                                            freeTrialStatus?.active == true ->
+                                        isFreeTrial && freeTrialStatus?.active == true ->
                                             formatTrialRemaining(trustedTrialRemaining)
                                         else -> "${user.remainingDays} Days"
                                     },
@@ -259,15 +261,17 @@ fun MembershipScreen(
                             }
                             Column {
                                 Text(text = "Expires On", fontSize = 11.sp, color = ForestSubtle)
-                                val dateStr = if (user.isLifetimeFree) {
-                                    "No Expiry"
-                                } else {
-                                    user.expiryDate?.let {
-                                        SimpleDateFormat(
-                                            "dd MMM yyyy",
-                                            Locale.getDefault()
-                                        ).format(Date(it))
-                                    } ?: "N/A"
+                                val dateStr = when {
+                                    user.isLifetimeFree -> "No Expiry"
+                                    isFreeTrial -> {
+                                        freeTrialStatus?.expiresAt
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?.let(::formatTrialExpiryDateOnly)
+                                            ?: user.trialExpiresAt?.let(::formatEpochExpiryDate)
+                                            ?: user.expiryDate?.let(::formatEpochExpiryDate)
+                                            ?: "N/A"
+                                    }
+                                    else -> user.expiryDate?.let(::formatEpochExpiryDate) ?: "N/A"
                                 }
                                 Text(
                                     text = dateStr,
@@ -460,6 +464,17 @@ private fun FreeTrialCard(
             }
         }
     }
+}
+
+private fun formatEpochExpiryDate(epochMillis: Long): String {
+    return SimpleDateFormat(
+        "dd MMM yyyy",
+        Locale.getDefault()
+    ).format(Date(epochMillis))
+}
+
+private fun formatTrialExpiryDateOnly(raw: String): String {
+    return formatTrialExpiry(raw).substringBefore(",")
 }
 
 private fun formatTrialRemaining(seconds: Long): String {
