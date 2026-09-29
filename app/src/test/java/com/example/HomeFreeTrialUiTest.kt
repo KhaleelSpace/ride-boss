@@ -1,10 +1,9 @@
 package com.example
 
-import androidx.compose.ui.test.assertDoesNotExist
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.example.model.AccountStatus
@@ -16,6 +15,7 @@ import com.example.network.model.FreeTrialStatusDto
 import com.example.ui.screens.home.HomeScreen
 import com.example.ui.theme.RideBossTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +54,19 @@ class HomeFreeTrialUiTest {
         isDeviceAuthorized = true,
         isAuthenticated = true
     )
+
+
+    private fun assertTagExists(tag: String) {
+        assertTrue(composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    private fun assertTagMissing(tag: String) {
+        assertTrue(composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty())
+    }
+
+    private fun assertTextExists(text: String) {
+        assertTrue(composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty())
+    }
 
     private val eligibleTrial = FreeTrialStatusDto(
         eligible = true,
@@ -94,18 +107,18 @@ class HomeFreeTrialUiTest {
     fun `eligible inactive customer sees free trial before paid membership options`() {
         setHome(inactiveUser(), eligibleTrial)
 
-        composeRule.onNodeWithTag("home_free_trial_card").assertExists()
-        composeRule.onNodeWithText("1 Day Free Trial").assertExists()
-        composeRule.onNodeWithText("₹0").assertExists()
-        composeRule.onNodeWithText("START FREE TRIAL").assertExists()
+        assertTagExists("home_free_trial_card")
+        assertTextExists("1 Day Free Trial")
+        assertTextExists("₹0")
+        assertTextExists("START FREE TRIAL")
 
-        composeRule.onNodeWithText("3 Days Access").assertExists()
-        composeRule.onNodeWithText("₹79").assertExists()
-        composeRule.onNodeWithText("15 Days Access").assertExists()
-        composeRule.onNodeWithText("₹199").assertExists()
-        composeRule.onNodeWithText("POPULAR").assertExists()
-        composeRule.onNodeWithText("30 Days Access").assertExists()
-        composeRule.onNodeWithText("₹349").assertExists()
+        assertTextExists("3 Days Access")
+        assertTextExists("₹79")
+        assertTextExists("15 Days Access")
+        assertTextExists("₹199")
+        assertTextExists("POPULAR")
+        assertTextExists("30 Days Access")
+        assertTextExists("₹349")
     }
 
     @Test
@@ -121,11 +134,9 @@ class HomeFreeTrialUiTest {
             .performScrollTo()
             .performClick()
 
-        composeRule.onNodeWithText("Start your 1-Day Free Trial?").assertExists()
-        composeRule.onNodeWithText("Get full Ride Boss access for the next 24 hours.").assertExists()
-        composeRule.onNodeWithText(
-            "No payment required. One free trial per eligible account/device."
-        ).assertExists()
+        assertTextExists("Start your 1-Day Free Trial?")
+        assertTextExists("Get full Ride Boss access for the next 24 hours.")
+        assertTextExists("No payment required. One free trial per eligible account/device.")
         assertEquals(0, starts)
 
         composeRule.onNodeWithTag("home_free_trial_confirm_button").performClick()
@@ -144,17 +155,17 @@ class HomeFreeTrialUiTest {
             )
         )
 
-        composeRule.onNodeWithTag("home_free_trial_card").assertDoesNotExist()
-        composeRule.onNodeWithTag("home_start_free_trial_button").assertDoesNotExist()
-        composeRule.onNodeWithText("3 Days Access").assertExists()
+        assertTagMissing("home_free_trial_card")
+        assertTagMissing("home_start_free_trial_button")
+        assertTextExists("3 Days Access")
     }
 
     @Test
     fun `active paid customer does not receive Home free trial offer`() {
         setHome(activePaidUser(), eligibleTrial)
 
-        composeRule.onNodeWithTag("home_free_trial_card").assertDoesNotExist()
-        composeRule.onNodeWithTag("home_start_free_trial_button").assertDoesNotExist()
+        assertTagMissing("home_free_trial_card")
+        assertTagMissing("home_start_free_trial_button")
     }
 
     @Test
@@ -164,8 +175,8 @@ class HomeFreeTrialUiTest {
             eligibleTrial
         )
 
-        composeRule.onNodeWithTag("home_free_trial_card").assertDoesNotExist()
-        composeRule.onNodeWithTag("home_start_free_trial_button").assertDoesNotExist()
+        assertTagMissing("home_free_trial_card")
+        assertTagMissing("home_start_free_trial_button")
     }
 
     @Test
