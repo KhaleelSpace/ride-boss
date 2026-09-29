@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shield
@@ -366,18 +368,26 @@ fun PlanCard(
         }
     ) {
         Column(
-            modifier = Modifier.padding(20.dp)
+            modifier = Modifier.padding(16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Icon(
+                    imageVector = Icons.Default.CalendarMonth,
+                    contentDescription = null,
+                    tint = PrimaryForest,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = plan.name,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NaturalTextPrimary
+                    color = NaturalTextPrimary,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1
                 )
                 if (plan.isPopular) {
                     Surface(
@@ -388,51 +398,53 @@ fun PlanCard(
                         Text(
                             text = "POPULAR",
                             color = Color.White,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 verticalAlignment = Alignment.Bottom
             ) {
                 Text(
                     text = "₹${plan.priceInRupees}",
-                    fontSize = 32.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Black,
                     color = PrimaryForest
                 )
                 Text(
                     text = " / ${plan.durationDays} Days",
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = Slate600,
-                    modifier = Modifier.padding(bottom = 6.dp, start = 4.dp)
+                    modifier = Modifier.padding(bottom = 5.dp, start = 4.dp)
                 )
             }
 
             if (plan.description.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = plan.description,
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
                     color = Slate600,
-                    lineHeight = 18.sp
+                    lineHeight = 17.sp
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Button(
                 onClick = { onSelectPlan(plan) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(46.dp)
                     .testTag("select_plan_btn_${plan.id}"),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isSelected) PrimaryForestDark else PrimaryForest,
@@ -491,7 +503,8 @@ fun StatusBadge(
     membershipStatus: MembershipStatus,
     isLifetimeFree: Boolean = false,
     adminRole: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     val isAdmin = !adminRole.isNullOrBlank()
     val (bgColor, textColor, label) = when {
@@ -515,9 +528,14 @@ fun StatusBadge(
         Text(
             text = label,
             color = textColor,
-            fontSize = 12.sp,
+            fontSize = if (compact) 10.sp else 12.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            modifier = Modifier.padding(
+                horizontal = if (compact) 8.dp else 12.dp,
+                vertical = if (compact) 3.dp else 4.dp
+            ),
+            maxLines = if (compact) 1 else Int.MAX_VALUE,
+            softWrap = !compact
         )
     }
 }
