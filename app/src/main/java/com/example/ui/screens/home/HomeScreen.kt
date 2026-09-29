@@ -251,7 +251,8 @@ fun HomeScreen(
                         showFreeTrialConfirmation = false
                         onStartFreeTrial()
                     },
-                    enabled = !freeTrialStarting
+                    enabled = !freeTrialStarting,
+                    modifier = Modifier.testTag("home_free_trial_confirm_button")
                 ) {
                     Text("START FREE TRIAL")
                 }
