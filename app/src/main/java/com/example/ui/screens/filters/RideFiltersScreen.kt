@@ -107,12 +107,21 @@ fun RideFiltersScreen(
     }
 
     var maxPickupKmText by remember(config) {
-        mutableStateOf(config.distanceFilterConfig.maxPickupDistanceKm?.let {
+        val pickupValue = when {
+            config.hasSavedMaxPickupDistance -> config.distanceFilterConfig.maxPickupDistanceKm
+            config.isFastestModeEnabled -> 3.0f
+            else -> 1.0f
+        }
+        mutableStateOf(pickupValue?.let {
             if (it % 1f == 0f) it.toInt().toString() else it.toString()
         } ?: "")
     }
     var maxDropKmText by remember(config) {
-        mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.let {
+        val dropValue = when {
+            config.hasSavedMaxDropDistance -> config.distanceFilterConfig.maxDropDistanceKm
+            else -> 8.0f
+        }
+        mutableStateOf(dropValue?.let {
             if (it % 1f == 0f) it.toInt().toString() else it.toString()
         } ?: "")
     }
@@ -242,7 +251,15 @@ fun RideFiltersScreen(
                     )
                     Switch(
                         checked = isFastestMode,
-                        onCheckedChange = { isFastestMode = it },
+                        onCheckedChange = { enabled ->
+                            if (!config.hasSavedMaxPickupDistance) {
+                                maxPickupKmText = if (enabled) "3" else "1"
+                            }
+                            if (!enabled && !config.hasSavedMaxDropDistance) {
+                                maxDropKmText = "8"
+                            }
+                            isFastestMode = enabled
+                        },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = PrimaryForest

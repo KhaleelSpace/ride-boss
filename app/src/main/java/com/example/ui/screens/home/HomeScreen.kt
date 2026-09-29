@@ -391,7 +391,12 @@ private fun ActiveHomeDashboard(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (user.isLifetimeFree) "No Expiry" else "${user.remainingDays} Days",
+                            text = if (user.isLifetimeFree) {
+                                "No Expiry"
+                            } else {
+                                val days = user.remainingDays
+                                if (days == 1) "1 Day" else "$days Days"
+                            },
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (user.isLifetimeFree) Color(0xFFC8E6C9) else ForestSubtle,
