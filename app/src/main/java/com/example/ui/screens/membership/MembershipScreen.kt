@@ -3,6 +3,7 @@ package com.example.ui.screens.membership
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -155,7 +158,7 @@ fun MembershipScreen(
             .background(MaterialTheme.colorScheme.background)
             .padding(16.dp)
             .testTag("membership_screen"),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Row(
@@ -187,43 +190,57 @@ fun MembershipScreen(
                     containerColor = if (isActive) PrimaryForest else NaturalSageContainer
                 )
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "Current Status",
-                                fontSize = 12.sp,
-                                color = if (isActive) ForestSubtle else Slate600
-                            )
-                            Text(
-                                text = if (isActive) "ACTIVE MEMBERSHIP" else "MEMBERSHIP INACTIVE",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Black,
-                                color = if (isActive) Color.White else NaturalTextPrimary
-                            )
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                ) {
+                    Text(
+                        text = "Current Status",
+                        fontSize = 11.sp,
+                        color = if (isActive) ForestSubtle else Slate600
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val statusFontSize = when {
+                            maxWidth < 270.dp -> 12.5.sp
+                            maxWidth < 310.dp -> 14.sp
+                            else -> 16.sp
                         }
 
-                        if (user != null) {
-                            StatusBadge(
-                                accountStatus = user.accountStatus,
-                                membershipStatus = user.membershipStatus,
-                                isLifetimeFree = user.isLifetimeFree,
-                                adminRole = user.adminRole
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (isActive) "ACTIVE MEMBERSHIP" else "MEMBERSHIP INACTIVE",
+                                fontSize = statusFontSize,
+                                fontWeight = FontWeight.Black,
+                                color = if (isActive) Color.White else NaturalTextPrimary,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                softWrap = false
                             )
+
+                            if (user != null) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                StatusBadge(
+                                    accountStatus = user.accountStatus,
+                                    membershipStatus = user.membershipStatus,
+                                    isLifetimeFree = user.isLifetimeFree,
+                                    adminRole = user.adminRole,
+                                    compact = true
+                                )
+                            }
                         }
                     }
 
                     if (isActive && user != null) {
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         HorizontalDivider(
                             color = ForestSubtle.copy(alpha = 0.3f),
                             thickness = 1.dp
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -278,12 +295,12 @@ fun MembershipScreen(
                             }
                         }
                     } else {
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Choose a membership plan below to unlock automated ride preferences and area filtering.",
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             color = Slate600,
-                            lineHeight = 18.sp
+                            lineHeight = 17.sp
                         )
                     }
                 }
@@ -324,7 +341,7 @@ fun MembershipScreen(
         }
 
         item {
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
@@ -347,8 +364,8 @@ private fun FreeTrialCard(
         )
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -358,19 +375,19 @@ private fun FreeTrialCard(
                 Column {
                     Text(
                         text = if (status?.active == true) "Free Trial Active" else "1 Day Free Trial",
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Black,
                         color = PrimaryForest
                     )
                     Text(
                         text = "24 hours full Ride Boss access",
-                        fontSize = 13.sp,
+                        fontSize = 12.5.sp,
                         color = Slate600
                     )
                 }
                 Text(
                     text = "₹0",
-                    fontSize = 22.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Black,
                     color = PrimaryForest
                 )
@@ -430,23 +447,45 @@ private fun FreeTrialCard(
                 }
 
                 status?.claimed == true -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = PrimaryForest,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = "Free Trial Ended",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = NaturalTextPrimary
+                        )
+                    }
                     Text(
-                        text = "Free Trial used",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = NaturalTextPrimary
-                    )
-                    Text(
-                        text = "This one-time trial cannot be restarted. Choose a paid plan below.",
+                        text = "Choose a Paid Plan below",
                         fontSize = 13.sp,
                         color = Slate600
                     )
                     status.expiresAt?.let {
-                        Text(
-                            text = "Expired: ${formatTrialExpiry(it)}",
-                            fontSize = 12.sp,
-                            color = Slate600
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = null,
+                                tint = Slate600,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "Expired on: ${formatTrialExpiry(it)}",
+                                fontSize = 12.sp,
+                                color = Slate600
+                            )
+                        }
                     }
                 }
 
