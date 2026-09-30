@@ -280,9 +280,17 @@ fun RideBossNavGraph(
             AccountScreen(
                 user = user,
                 onSignOut = {
-                    appViewModel.signOut()
-                    navController.navigate(Screen.Welcome.route) {
-                        popUpTo(Screen.Main.route) { inclusive = true }
+                    if (user?.isAdminTestDevice == true) {
+                        appViewModel.switchGoogleAccount(context) {
+                            navController.navigate(Screen.Welcome.route) {
+                                popUpTo(Screen.Main.route) { inclusive = true }
+                            }
+                        }
+                    } else {
+                        appViewModel.signOut()
+                        navController.navigate(Screen.Welcome.route) {
+                            popUpTo(Screen.Main.route) { inclusive = true }
+                        }
                     }
                 },
                 onUpdateDriverPreferences = { vehicleType, platforms ->
