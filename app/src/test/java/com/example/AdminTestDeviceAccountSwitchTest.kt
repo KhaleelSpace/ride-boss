@@ -7,7 +7,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import com.example.model.UserProfile
 import com.example.network.SessionManager
+import com.example.ui.screens.account.AccountScreen
 import com.example.ui.screens.settings.SettingsScreen
 import com.example.ui.theme.RideBossTheme
 import org.junit.Assert.assertEquals
@@ -72,6 +74,40 @@ class AdminTestDeviceAccountSwitchTest {
         }
 
         composeRule.onNodeWithTag("switch_google_account_btn")
+            .performScrollTo()
+            .performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(1, clicked)
+        }
+    }
+
+    @Test
+    fun `trusted device can switch accounts even before customer profile setup is complete`() {
+        var clicked = 0
+        val user = UserProfile(
+            userId = "incomplete-customer",
+            displayName = "Customer",
+            email = "customer@example.com",
+            mobileNumber = null,
+            state = null,
+            isAdminTestDevice = true,
+            isDeviceAuthorized = true,
+            isAuthenticated = true
+        )
+
+        composeRule.setContent {
+            RideBossTheme {
+                AccountScreen(
+                    user = user,
+                    onSignOut = { clicked += 1 },
+                    onSetAccountStateForTesting = {},
+                    onBack = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("profile_switch_google_account_btn")
             .performScrollTo()
             .performClick()
 
