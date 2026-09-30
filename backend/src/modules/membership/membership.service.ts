@@ -105,6 +105,7 @@ export class MembershipService {
       remainingDays: isCurrentlyActive ? remainingDays : 0,
       remainingHours: isCurrentlyActive ? remainingHours : 0,
       source: latestGrant?.source ?? null,
+      planName: latestGrant?.planNameSnapshot ?? (isLifetime ? 'Free User' : null),
       serverNow,
       accountStatus: user.accountStatus,
       adminRole: adminRole?.role ?? null,
