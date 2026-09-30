@@ -59,6 +59,60 @@ export class AuthController {
     }
   }
 
+  static async loginAsCustomerForAdminTest(req: FastifyRequest, reply: FastifyReply) {
+    const body = (req.body as any) || {};
+    const session = (req as any).userSession;
+
+    if (!body.identifier || !session?.sub || !session?.deviceId) {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: ErrorCodes.VALIDATION_ERROR,
+          message: 'Customer email or mobile number is required.',
+        },
+      });
+    }
+
+    try {
+      const result = await AuthService.loginAsCustomerFromAdminTestDevice(
+        {
+          actorUserId: session.sub,
+          deviceId: session.deviceId,
+          identifier: body.identifier,
+          userAgent: req.headers['user-agent'],
+          ipAddress: req.ip,
+        },
+        (payload, opts) => (req.server as any).jwt.sign(payload, opts)
+      );
+
+      return reply.send({
+        success: true,
+        data: {
+          ...result,
+          tokens: {
+            accessToken: result.accessToken,
+            refreshToken: result.refreshToken,
+            expiresIn: result.expiresIn,
+          },
+        },
+      });
+    } catch (err: any) {
+      const status =
+        err.code === ErrorCodes.FORBIDDEN ? 403 :
+        err.code === ErrorCodes.NOT_FOUND ? 404 :
+        err.code === ErrorCodes.ACCOUNT_LOCKED || err.code === ErrorCodes.ACCOUNT_DISABLED ? 403 :
+        400;
+
+      return reply.status(status).send({
+        success: false,
+        error: {
+          code: err.code || ErrorCodes.INTERNAL_ERROR,
+          message: err.message || 'Admin Customer Login failed',
+        },
+      });
+    }
+  }
+
   static async refreshSession(req: FastifyRequest, reply: FastifyReply) {
     const body = req.body as any;
     if (!body || !body.refreshToken) {
