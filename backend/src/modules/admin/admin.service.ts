@@ -612,6 +612,7 @@ export class AdminService {
         ? {
             id: pendingPayment.id,
             orderId: pendingPayment.orderId,
+            displayOrderId: formatDisplayOrderId(pendingPayment.orderId),
             planName: pendingPayment.planNameSnapshot,
             amountRupees: pendingPayment.amountPaise / 100,
             amountPaise: pendingPayment.amountPaise,
