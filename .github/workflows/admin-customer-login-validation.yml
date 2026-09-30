@@ -12,6 +12,8 @@ jobs:
     if: github.head_ref == 'admin-customer-login'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=35
 
     steps:
       - uses: actions/checkout@v4
