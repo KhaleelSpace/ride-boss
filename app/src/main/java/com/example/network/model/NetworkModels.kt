@@ -207,6 +207,7 @@ data class CreateOrderRequest(
 @JsonClass(generateAdapter = true)
 data class CreateOrderResponseDto(
     @Json(name = "orderId") val orderId: String,
+    @Json(name = "displayOrderId") val displayOrderId: String? = null,
     @Json(name = "amountPaise") val amountPaise: Long,
     @Json(name = "amountRupees") val amountRupees: Double,
     @Json(name = "currency") val currency: String = "INR",
@@ -229,6 +230,7 @@ data class SubmitUtrRequestDto(
 @JsonClass(generateAdapter = true)
 data class PaymentStatusDto(
     @Json(name = "orderId") val orderId: String,
+    @Json(name = "displayOrderId") val displayOrderId: String? = null,
     @Json(name = "status") val status: String,
     @Json(name = "amountRupees") val amountRupees: Double,
     @Json(name = "utr") val utr: String? = null,
