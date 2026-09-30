@@ -172,7 +172,7 @@ fun MembershipScreen(
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "My Membership",
+                    text = if (isAdmin) "Admin Access" else "My Membership",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
