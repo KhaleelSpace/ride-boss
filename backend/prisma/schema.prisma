@@ -31,8 +31,46 @@ model User {
   membershipGrants MembershipGrant[]
   payments         Payment[]
   freeTrialClaim   FreeTrialClaim?
+  customerDataSync CustomerDataSync?
+  rideHistorySync  RideHistorySync[]
 
   @@index([email])
+}
+
+model CustomerDataSync {
+  userId         String   @id
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  filterConfig   Json?
+  goToGroups     Json?
+  noGoGroups     Json?
+  sourceDeviceId String?
+  updatedAt      DateTime @updatedAt
+  createdAt      DateTime @default(now())
+}
+
+model RideHistorySync {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientRideId     String
+  platform         String
+  dateString       String
+  timeString       String
+  fare             Float
+  pickupDistance   Float
+  pickupArea       String
+  dropDistance     Float
+  dropArea         String
+  decision         String
+  decisionReason   String
+  processingTimeMs Int
+  occurredAt       DateTime
+  screenshotUrl    String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([userId, clientRideId])
+  @@index([userId, occurredAt])
 }
 
 model Device {
