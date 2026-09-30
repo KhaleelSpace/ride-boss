@@ -1,6 +1,7 @@
 import { prisma } from '../../db/prisma.js';
 import { CryptoUtils } from '../../utils/crypto.js';
 import { config } from '../../config/env.js';
+import { buildCurrentMembershipPresentation } from '../../utils/membership-presentation.js';
 import { phonePeProvider } from '../payment/phonepe.provider.js';
 import { PaymentService } from '../payment/payment.service.js';
 import {
@@ -576,6 +577,14 @@ export class AdminService {
       p.utr && p.utr.trim().length > 0
     ) || null;
 
+    const currentMembership = buildCurrentMembershipPresentation({
+      membership: user.membership,
+      grants: user.membershipGrants,
+      freeTrialClaim: user.freeTrialClaim,
+      now,
+      isLifetime,
+    });
+
     return {
       ...user,
       ...this.presentAdminDriverIdentity(user),
@@ -583,6 +592,7 @@ export class AdminService {
       persistedAccountStatus: user.accountStatus,
       adminRole: this.isAdminDriverEmail(user.email) ? AdminRole.SUPER_ADMIN : null,
       isLifetimeFree: isLifetime,
+      currentMembership,
       freeTrial: user.freeTrialClaim
         ? {
             claimed: true,
