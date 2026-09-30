@@ -171,6 +171,15 @@ class RideHistoryRepository(
         rideHistoryDao.insertRide(ride)
     }
 
+    suspend fun getHistorySnapshot(): List<RideHistoryEntity> =
+        rideHistoryDao.getAllHistoryOnce()
+
+    suspend fun mergeSyncedHistory(records: List<RideHistoryEntity>) {
+        if (records.isNotEmpty()) {
+            rideHistoryDao.insertRides(records)
+        }
+    }
+
     suspend fun recordMockSimulation(
         input: RideRuleInput,
         result: RideRuleResult
