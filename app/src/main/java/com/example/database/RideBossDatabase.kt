@@ -78,6 +78,9 @@ interface RideHistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRides(rides: List<RideHistoryEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertRidesIfMissing(rides: List<RideHistoryEntity>)
+
     @Query("SELECT * FROM ride_history ORDER BY timestamp DESC")
     suspend fun getAllHistoryOnce(): List<RideHistoryEntity>
 
