@@ -483,7 +483,7 @@ class AuthRepository(
             currentPlanName = when {
                 isLifetime -> "Free User"
                 isTrialSource && isExplicitActive -> "1 Day Free Trial"
-                isExplicitActive -> "${liveMem.remainingDays} Days Membership"
+                isExplicitActive -> liveMem.planName ?: "${liveMem.remainingDays} Days Membership"
                 else -> base.currentPlanName
             },
             isAuthenticated = true
@@ -687,7 +687,7 @@ class AuthRepository(
         val planName = when {
             isLifetime -> "Free User"
             isTrialSource && isExplicitActive -> "1 Day Free Trial"
-            isExplicitActive -> {
+            isExplicitActive -> membershipDto?.planName ?: run {
                 val days = membershipDto?.daysRemaining ?: 0
                 if (days > 0) "$days Days Membership" else "Active Membership"
             }
@@ -795,7 +795,7 @@ class AuthRepository(
             preserveVerifiedMembership -> previous!!.currentPlanName
             isLifetimeFromResponse -> "Free User"
             responseIsTrial && isExplicitActive -> "1 Day Free Trial"
-            isExplicitActive -> {
+            isExplicitActive -> dto.membership?.planName ?: run {
                 val days = dto.membership?.daysRemaining ?: 0
                 if (days > 0) "$days Days Membership" else "Active Membership"
             }
