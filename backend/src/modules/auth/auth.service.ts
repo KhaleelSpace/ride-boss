@@ -645,9 +645,17 @@ export class AuthService {
     if (session.user.accountStatus === AccountStatus.LOCKED || session.user.accountStatus === AccountStatus.DISABLED) {
       throw { code: ErrorCodes.ACCOUNT_LOCKED, message: 'Account is locked or disabled.' };
     }
+    const isAdminTestDeviceSession =
+      session.device.status === DeviceStatus.ADMIN_TEST_DEVICE;
+    if (!isAdminTestDeviceSession && session.device.userId !== session.userId) {
+      throw {
+        code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+        message: 'Session device does not belong to this account.',
+      };
+    }
     if (
       session.device.status !== DeviceStatus.AUTHORIZED &&
-      session.device.status !== DeviceStatus.ADMIN_TEST_DEVICE
+      !isAdminTestDeviceSession
     ) {
       throw { code: ErrorCodes.DEVICE_NOT_AUTHORIZED, message: 'Device is no longer authorized.' };
     }
