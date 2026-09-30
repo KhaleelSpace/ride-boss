@@ -45,6 +45,7 @@ export interface AuthSessionResult {
     daysRemaining: number;
     isLifetime: boolean;
     source: string | null;
+    planName: string | null;
     serverNow: string;
     trial: {
       claimed: boolean;
@@ -109,6 +110,7 @@ export class AuthService {
     daysRemaining: number;
     isLifetime: boolean;
     source: string | null;
+    planName: string | null;
     serverNow: string;
     trial: {
       claimed: boolean;
@@ -177,6 +179,7 @@ export class AuthService {
       daysRemaining,
       isLifetime,
       source: latestGrant?.source ?? null,
+      planName: latestGrant?.planNameSnapshot ?? (isLifetime ? 'Free User' : null),
       serverNow: now.toISOString(),
       trial: {
         claimed: !!freeTrialClaim,
