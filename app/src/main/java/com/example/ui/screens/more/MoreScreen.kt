@@ -112,7 +112,7 @@ fun MoreScreen(
             Column(modifier = Modifier.padding(vertical = 6.dp)) {
                 MoreMenuItem(
                     title = "My Profile",
-                    subtitle = "View your saved driver details",
+                    subtitle = if (isAdmin) "View your Ride Boss Admin details" else "View your saved driver details",
                     icon = Icons.Default.Person,
                     iconColor = PrimaryForest,
                     onClick = onNavigateToAccount
