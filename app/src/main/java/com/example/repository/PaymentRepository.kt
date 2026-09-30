@@ -10,6 +10,7 @@ import com.example.model.PaymentState
 import com.example.model.PaymentTransaction
 import com.example.model.TransactionStatus
 import com.example.network.RideBossApi
+import com.example.network.NetworkClient
 import com.example.network.SessionManager
 import com.example.network.model.CreateOrderRequest
 import kotlinx.coroutines.Dispatchers
@@ -322,7 +323,8 @@ class PhonePePaymentRepository(
             val token = sessionManager.getAccessToken()
                 ?: return@withContext Result.failure(IllegalStateException("Please sign in to view payment history."))
 
-            val response = apiService.getPaymentHistory("Bearer $token")
+            val response = NetworkClient.getPaymentHistoryApi(sessionManager)
+                .getPaymentHistory("Bearer $token")
             val body = response.body()
             val items = body?.data
 
