@@ -85,6 +85,7 @@ import com.example.model.UserProfile
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.QrCodeImage
 import com.example.ui.theme.*
+import com.example.util.OrderIdFormatter
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -334,9 +335,9 @@ fun PaymentScreen(
                 }
             } else {
                 val currentOrderId = checkoutTransaction.orderId
+                val displayOrderId = OrderIdFormatter.formatDisplayOrderId(currentOrderId)
                 val upiId = checkoutTransaction.providerReference
                 val upiQrContent = checkoutTransaction.upiQrString.orEmpty()
-                val paymentNote = "Ride Boss ${checkoutTransaction.planName} - $currentOrderId"
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -509,19 +510,10 @@ fun PaymentScreen(
 
                         PaymentFieldRow(
                             label = "Order ID",
-                            value = currentOrderId,
+                            value = displayOrderId,
                             onCopy = {
-                                clipboardManager.setText(AnnotatedString(currentOrderId))
+                                clipboardManager.setText(AnnotatedString(displayOrderId))
                                 Toast.makeText(context, "Order ID copied", Toast.LENGTH_SHORT).show()
-                            }
-                        )
-
-                        PaymentFieldRow(
-                            label = "Payment Note",
-                            value = paymentNote,
-                            onCopy = {
-                                clipboardManager.setText(AnnotatedString(paymentNote))
-                                Toast.makeText(context, "Payment note copied", Toast.LENGTH_SHORT).show()
                             }
                         )
 
@@ -823,7 +815,10 @@ fun PaymentSuccessScreen(
             Column(modifier = Modifier.padding(18.dp)) {
                 ReceiptRow(label = "Plan", value = transaction?.planName ?: user?.currentPlanName ?: "Membership")
                 ReceiptRow(label = "Amount Paid", value = "₹${transaction?.amountInRupees ?: 79}")
-                ReceiptRow(label = "Order ID", value = transaction?.orderId ?: "RB_PAY_${System.currentTimeMillis()}")
+                ReceiptRow(
+                    label = "Order ID",
+                    value = OrderIdFormatter.formatDisplayOrderId(transaction?.orderId)
+                )
                 ReceiptRow(label = "Remaining Days", value = "${user?.remainingDays ?: 3} Days")
                 val dateStr = user?.expiryDate?.let {
                     SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(it))
@@ -1100,7 +1095,7 @@ fun PaymentHistoryScreen(
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Order ID: ${item.orderId}",
+                                text = "Order ID: ${OrderIdFormatter.formatDisplayOrderId(item.orderId)}",
                                 fontSize = 12.sp,
                                 color = Slate600
                             )
