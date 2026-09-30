@@ -265,6 +265,96 @@ data class PaymentHistoryItemDto(
     @Json(name = "createdAtEpochMs") val createdAtEpochMs: Long? = null
 )
 
+// --- Customer account-scoped Filters / Areas / Ride History sync ---
+@JsonClass(generateAdapter = true)
+data class CustomerFilterConfigDto(
+    @Json(name = "filterMode") val filterMode: String = "BOTH",
+    @Json(name = "minFareRupees") val minFareRupees: Float? = null,
+    @Json(name = "maxFareRupees") val maxFareRupees: Float? = null,
+    @Json(name = "maxPickupDistanceKm") val maxPickupDistanceKm: Float? = null,
+    @Json(name = "maxDropDistanceKm") val maxDropDistanceKm: Float? = null,
+    @Json(name = "isFastestModeEnabled") val isFastestModeEnabled: Boolean = false,
+    @Json(name = "isBadRideAlertEnabled") val isBadRideAlertEnabled: Boolean = false,
+    @Json(name = "isAutoRejectEnabled") val isAutoRejectEnabled: Boolean = false,
+    @Json(name = "isBundleOrdersEnabled") val isBundleOrdersEnabled: Boolean = false,
+    @Json(name = "rapidoEnabled") val rapidoEnabled: Boolean = true,
+    @Json(name = "autoAcceptEnabled") val autoAcceptEnabled: Boolean = true,
+    @Json(name = "hasSavedMaxPickupDistance") val hasSavedMaxPickupDistance: Boolean = false,
+    @Json(name = "hasSavedMaxDropDistance") val hasSavedMaxDropDistance: Boolean = false
+)
+
+@JsonClass(generateAdapter = true)
+data class CustomerGoToGroupDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "name") val name: String,
+    @Json(name = "isEnabled") val isEnabled: Boolean = true,
+    @Json(name = "areas") val areas: List<String> = emptyList(),
+    @Json(name = "minPickupDistanceKm") val minPickupDistanceKm: Float = 0f,
+    @Json(name = "maxPickupDistanceKm") val maxPickupDistanceKm: Float? = null,
+    @Json(name = "minDropDistanceKm") val minDropDistanceKm: Float = 0f,
+    @Json(name = "maxDropDistanceKm") val maxDropDistanceKm: Float? = null,
+    @Json(name = "minFareRupees") val minFareRupees: Float? = null,
+    @Json(name = "maxFareRupees") val maxFareRupees: Float? = null,
+    @Json(name = "overrideMaxPickupDistance") val overrideMaxPickupDistance: Boolean = false,
+    @Json(name = "overrideMaxDropDistance") val overrideMaxDropDistance: Boolean = false,
+    @Json(name = "overrideMinFare") val overrideMinFare: Boolean = false,
+    @Json(name = "overrideMaxFare") val overrideMaxFare: Boolean = false,
+    @Json(name = "createdAt") val createdAt: Long = 0L
+)
+
+@JsonClass(generateAdapter = true)
+data class CustomerNoGoGroupDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "name") val name: String,
+    @Json(name = "isEnabled") val isEnabled: Boolean = true,
+    @Json(name = "areas") val areas: List<String> = emptyList(),
+    @Json(name = "preferredAction") val preferredAction: String = "REJECT",
+    @Json(name = "createdAt") val createdAt: Long = 0L
+)
+
+@JsonClass(generateAdapter = true)
+data class CustomerSyncStateDto(
+    @Json(name = "filterConfig") val filterConfig: CustomerFilterConfigDto? = null,
+    @Json(name = "goToGroups") val goToGroups: List<CustomerGoToGroupDto> = emptyList(),
+    @Json(name = "noGoGroups") val noGoGroups: List<CustomerNoGoGroupDto> = emptyList(),
+    @Json(name = "updatedAtEpochMs") val updatedAtEpochMs: Long? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class CustomerSyncStateRequestDto(
+    @Json(name = "filterConfig") val filterConfig: CustomerFilterConfigDto,
+    @Json(name = "goToGroups") val goToGroups: List<CustomerGoToGroupDto>,
+    @Json(name = "noGoGroups") val noGoGroups: List<CustomerNoGoGroupDto>
+)
+
+@JsonClass(generateAdapter = true)
+data class CustomerRideHistoryDto(
+    @Json(name = "clientRideId") val clientRideId: String,
+    @Json(name = "platform") val platform: String,
+    @Json(name = "dateString") val dateString: String,
+    @Json(name = "timeString") val timeString: String,
+    @Json(name = "fare") val fare: Float,
+    @Json(name = "pickupDistance") val pickupDistance: Float,
+    @Json(name = "pickupArea") val pickupArea: String,
+    @Json(name = "dropDistance") val dropDistance: Float,
+    @Json(name = "dropArea") val dropArea: String,
+    @Json(name = "decision") val decision: String,
+    @Json(name = "decisionReason") val decisionReason: String,
+    @Json(name = "processingTimeMs") val processingTimeMs: Long,
+    @Json(name = "timestampEpochMs") val timestampEpochMs: Long,
+    @Json(name = "screenshotUrl") val screenshotUrl: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class CustomerRideHistoryRequestDto(
+    @Json(name = "entries") val entries: List<CustomerRideHistoryDto>
+)
+
+@JsonClass(generateAdapter = true)
+data class CustomerRideHistorySyncResultDto(
+    @Json(name = "syncedCount") val syncedCount: Int = 0
+)
+
 // --- Announcements ---
 @JsonClass(generateAdapter = true)
 data class AnnouncementDto(
