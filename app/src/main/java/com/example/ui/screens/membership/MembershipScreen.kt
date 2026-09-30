@@ -311,14 +311,16 @@ fun MembershipScreen(
 
         val showTrialCard =
             !isAdmin &&
-                freeTrialStatus?.reasonCode != "ADMIN_ACCOUNT" &&
-                freeTrialStatus?.reasonCode != "LIFETIME_FREE"
+                freeTrialStatus != null &&
+                freeTrialStatus.reasonCode != "ADMIN_ACCOUNT" &&
+                freeTrialStatus.reasonCode != "LIFETIME_FREE" &&
+                (freeTrialStatus.active || freeTrialStatus.eligible)
 
-        if (showTrialCard || freeTrialLoading) {
+        if (showTrialCard) {
             item {
                 FreeTrialCard(
                     status = freeTrialStatus,
-                    isLoading = freeTrialLoading,
+                    isLoading = false,
                     isStarting = freeTrialStarting,
                     trustedRemainingSeconds = trustedTrialRemaining,
                     onStart = { showTrialConfirmation = true }
