@@ -13,7 +13,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class FiltersViewModel(
-    private val preferencesRepository: RidePreferencesRepository
+    private val preferencesRepository: RidePreferencesRepository,
+    private val onSettingsChanged: () -> Unit = {}
 ) : ViewModel() {
 
     val filterConfig: StateFlow<RideFilterConfig> = preferencesRepository.filterConfig
@@ -25,6 +26,7 @@ class FiltersViewModel(
     fun applyChanges(config: RideFilterConfig) {
         viewModelScope.launch {
             preferencesRepository.updateFilterConfig(config)
+            onSettingsChanged()
             _uiToastEvent.emit("Filter changes applied successfully")
         }
     }
