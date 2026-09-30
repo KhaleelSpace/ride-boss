@@ -176,7 +176,9 @@ class RideHistoryRepository(
 
     suspend fun mergeSyncedHistory(records: List<RideHistoryEntity>) {
         if (records.isNotEmpty()) {
-            rideHistoryDao.insertRides(records)
+            // Never overwrite an existing local ride row because it may contain the
+            // customer's app-private screenshotRef. Synced history only fills gaps.
+            rideHistoryDao.insertRidesIfMissing(records)
         }
     }
 
