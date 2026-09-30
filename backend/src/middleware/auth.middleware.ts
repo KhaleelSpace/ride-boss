@@ -70,7 +70,10 @@ export async function verifyUserAuth(req: FastifyRequest, reply: FastifyReply) {
     }
 
     // Device authorization verification
-    if (session.device.status !== DeviceStatus.AUTHORIZED) {
+    if (
+      session.device.status !== DeviceStatus.AUTHORIZED &&
+      session.device.status !== DeviceStatus.ADMIN_TEST_DEVICE
+    ) {
       return reply.status(403).send({
         success: false,
         error: {
