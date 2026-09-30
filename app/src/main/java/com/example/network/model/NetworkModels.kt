@@ -151,7 +151,8 @@ data class LiveMembershipDto(
     @Json(name = "trial") val trial: TrialMembershipDto? = null,
     @Json(name = "accountStatus") val accountStatus: String? = null,
     @Json(name = "adminRole") val adminRole: String? = null,
-    @Json(name = "isDeviceAuthorized") val isDeviceAuthorized: Boolean = false
+    @Json(name = "isDeviceAuthorized") val isDeviceAuthorized: Boolean = false,
+    @Json(name = "isAdminTestDevice") val isAdminTestDevice: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
