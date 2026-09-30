@@ -597,6 +597,12 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun refreshPaymentHistory() {
+        viewModelScope.launch {
+            paymentRepository.refreshPaymentHistory()
+        }
+    }
+
     fun resetPayment() {
         paymentRepository.resetPaymentState()
         _selectedPlanForPayment.value = null
