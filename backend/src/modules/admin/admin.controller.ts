@@ -298,14 +298,21 @@ export class AdminController {
 
   static async getPayments(req: FastifyRequest, reply: FastifyReply) {
     const query = req.query as any;
-    const payments = await AdminService.getPayments({
-      status: query.status,
-      search: query.search,
-      archived: String(query.archived || '').toLowerCase() === 'true',
-      page: query.page ? parseInt(query.page) : 1,
-      limit: query.limit ? parseInt(query.limit) : 20,
-    });
-    return reply.send({ success: true, data: payments });
+    try {
+      const payments = await AdminService.getPayments({
+        status: query.status,
+        search: query.search,
+        archived: String(query.archived || '').toLowerCase() === 'true',
+        page: query.page ? parseInt(query.page) : 1,
+        limit: query.limit ? parseInt(query.limit) : 20,
+      });
+      return reply.send({ success: true, data: payments });
+    } catch (err: any) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: err.code || ErrorCodes.VALIDATION_ERROR, message: err.message },
+      });
+    }
   }
 
   static async approvePayment(req: FastifyRequest, reply: FastifyReply) {

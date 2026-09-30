@@ -56,10 +56,8 @@ import com.example.ui.theme.NaturalSageContainer
 import com.example.ui.theme.NaturalTextPrimary
 import com.example.ui.theme.PrimaryForest
 import com.example.ui.theme.Slate600
+import com.example.util.IndiaDateTimeFormatter
 import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun MembershipScreen(
@@ -279,12 +277,7 @@ fun MembershipScreen(
                                 val dateStr = if (user.isLifetimeFree) {
                                     "No Expiry"
                                 } else {
-                                    user.expiryDate?.let {
-                                        SimpleDateFormat(
-                                            "dd MMM yyyy",
-                                            Locale.getDefault()
-                                        ).format(Date(it))
-                                    } ?: "N/A"
+                                    user.expiryDate?.let(IndiaDateTimeFormatter::formatEpochDate) ?: "N/A"
                                 }
                                 Text(
                                     text = dateStr,
@@ -508,26 +501,8 @@ private fun formatTrialRemaining(seconds: Long): String {
     return "${hours}h ${minutes}m remaining"
 }
 
-private fun formatTrialExpiry(raw: String?): String {
-    if (raw.isNullOrBlank()) return "—"
-    val patterns = listOf(
-        "yyyy-MM-dd'T'HH:mm:ss.SSSX",
-        "yyyy-MM-dd'T'HH:mm:ssX"
-    )
-    for (pattern in patterns) {
-        try {
-            val parser = SimpleDateFormat(pattern, Locale.US)
-            val parsed = parser.parse(raw) ?: continue
-            return SimpleDateFormat(
-                "dd MMM yyyy, hh:mm a",
-                Locale.getDefault()
-            ).format(parsed)
-        } catch (_: Exception) {
-            // Try the next ISO format.
-        }
-    }
-    return raw
-}
+private fun formatTrialExpiry(raw: String?): String =
+    IndiaDateTimeFormatter.formatIsoDateTime(raw)
 
 private fun trialUnavailableMessage(reasonCode: String): String {
     return when (reasonCode) {

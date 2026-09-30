@@ -1,6 +1,7 @@
 import { prisma } from '../../db/prisma.js';
 import { config } from '../../config/env.js';
 import { CryptoUtils } from '../../utils/crypto.js';
+import { formatDisplayOrderId } from '../../utils/order-id.js';
 import { phonePeProvider } from './phonepe.provider.js';
 import {
   PaymentStatus,
@@ -80,6 +81,7 @@ export class PaymentService {
 
         return {
           orderId: payment.orderId,
+          displayOrderId: formatDisplayOrderId(payment.orderId),
           amountPaise: payment.amountPaise,
           amountRupees: payment.amountPaise / 100,
           currency: payment.currency,
@@ -102,6 +104,7 @@ export class PaymentService {
     // Default UPI Manual Checkout Response
     return {
       orderId: payment.orderId,
+      displayOrderId: formatDisplayOrderId(payment.orderId),
       amountPaise: payment.amountPaise,
       amountRupees,
       currency: payment.currency,
@@ -435,6 +438,7 @@ export class PaymentService {
   private static formatPaymentResponse(p: any) {
     return {
       orderId: p.orderId,
+      displayOrderId: formatDisplayOrderId(p.orderId),
       amountPaise: p.amountPaise,
       amountRupees: p.amountPaise / 100,
       currency: p.currency,
