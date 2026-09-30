@@ -330,8 +330,16 @@ fun RideBossNavGraph(
                 },
                 onBack = { navController.popBackStack() },
                 isAdmin = !user?.adminRole.isNullOrBlank(),
+                isAdminTestDevice = user?.isAdminTestDevice == true,
                 onOpenMockOrderSimulator = {
                     navController.navigate(Screen.MockOrderSimulator.route)
+                },
+                onSwitchGoogleAccount = {
+                    appViewModel.switchGoogleAccount(context) {
+                        navController.navigate(Screen.Welcome.route) {
+                            popUpTo(Screen.Main.route) { inclusive = true }
+                        }
+                    }
                 }
             )
         }
