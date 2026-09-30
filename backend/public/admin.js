@@ -111,6 +111,13 @@ const {
   formatRemainingMembership,
 } = window.RideBossAdminTime;
 
+function formatDisplayOrderId(orderId) {
+  const raw = String(orderId || '').trim();
+  if (!raw) return '—';
+  const match = raw.match(/([A-Za-z0-9]{8})$/);
+  return match ? `RB-${match[1].toUpperCase()}` : raw;
+}
+
 function App() {
   const storedAdminToken = localStorage.getItem('rb_admin_token') || '';
   const [admin, setAdmin] = useState(() => decodeAdminSession(storedAdminToken));
@@ -624,7 +631,7 @@ function App() {
           reason: 'Admin approved verified UPI transaction',
         }),
       });
-      setSuccessMsg(`Order ${orderId} successfully approved and membership activated!`);
+      setSuccessMsg(`Order ${formatDisplayOrderId(orderId)} successfully approved and membership activated!`);
       loadPayments();
       loadDashboard();
     } catch (e) {}
@@ -749,7 +756,7 @@ function App() {
         method: 'POST',
         body: JSON.stringify({ reason: 'Admin rejected payment after verification review' }),
       });
-      setSuccessMsg(`Order ${orderId} rejected.`);
+      setSuccessMsg(`Order ${formatDisplayOrderId(orderId)} rejected.`);
       loadPayments();
       loadDashboard();
     } catch (e) {}
@@ -762,7 +769,7 @@ function App() {
         method: 'POST',
         body: JSON.stringify({ reason: 'Admin archived inactive Pending/Failed transaction' }),
       });
-      setSuccessMsg(`Order ${orderId} archived. Financial history was preserved.`);
+      setSuccessMsg(`Order ${formatDisplayOrderId(orderId)} archived. Financial history was preserved.`);
       setPaymentPage(1);
       loadPayments();
     } catch (e) {}
@@ -775,14 +782,14 @@ function App() {
         method: 'POST',
         body: JSON.stringify({ reason: 'Admin restored archived transaction to current ledger' }),
       });
-      setSuccessMsg(`Order ${orderId} restored to the normal ledger.`);
+      setSuccessMsg(`Order ${formatDisplayOrderId(orderId)} restored to the normal ledger.`);
       setPaymentPage(1);
       loadPayments();
     } catch (e) {}
   };
 
   const reviewUserPayment = (user) => {
-    const query = user?.pendingPayment?.orderId || displayDriverEmail(user);
+    const query = user?.pendingPayment?.displayOrderId || user?.pendingPayment?.orderId || displayDriverEmail(user);
     setPaymentSearchInput(query);
     setPaymentSearch(query);
     setPaymentStatusFilter('');
@@ -1757,7 +1764,7 @@ function App() {
                     type="text"
                     value={paymentSearchInput}
                     onChange={(e) => setPaymentSearchInput(e.target.value)}
-                    placeholder="Search Order ID, user, plan/duration, amount, UTR/ref, membership..."
+                    placeholder="Search short/full Order ID, user, plan/duration, amount, UTR/ref, membership..."
                     className="flex-1 min-w-0 px-3.5 py-2.5 bg-lightSage border border-sageBorder rounded-xl text-sm text-primaryText focus:outline-none focus:ring-2 focus:ring-forest"
                   />
                   <button
@@ -1788,7 +1795,12 @@ function App() {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <div className="text-[10px] uppercase font-bold text-mutedText">Order ID</div>
-                        <div className="font-mono text-xs font-bold text-darkForest break-all">{pm.orderId}</div>
+                        <div
+                          className="font-mono text-xs font-bold text-darkForest"
+                          title={pm.orderId}
+                        >
+                          {pm.displayOrderId || formatDisplayOrderId(pm.orderId)}
+                        </div>
                         <div className="text-[10px] text-mutedText mt-0.5">{formatAdminDateTime(pm.createdAt)}</div>
                       </div>
                       <StatusBadge status={pm.status} />
@@ -1862,7 +1874,7 @@ function App() {
                     {paymentsData.payments.map((pm) => (
                       <tr key={pm.id} className="hover:bg-warmIvory/60 transition">
                         <td className="px-5 py-3.5 font-mono text-xs font-bold text-darkForest">
-                          <div>{pm.orderId}</div>
+                          <div title={pm.orderId}>{pm.displayOrderId || formatDisplayOrderId(pm.orderId)}</div>
                           <div className="text-[10px] text-mutedText font-normal">{formatAdminDateTime(pm.createdAt)}</div>
                         </td>
                         <td className="px-5 py-3.5">
@@ -2562,6 +2574,17 @@ function App() {
                     <span className="text-mutedText font-semibold">Amount:</span>
                     <span className="font-black text-emerald-800 text-sm">
                       ₹{actionModal.data.pendingPayment?.amountRupees ?? (actionModal.data.pendingPayment?.amountPaise ? actionModal.data.pendingPayment.amountPaise / 100 : '—')}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center py-1 border-b border-sageBorder/50">
+                    <span className="text-mutedText font-semibold">Order ID:</span>
+                    <span
+                      className="font-mono font-bold text-darkForest bg-white px-2 py-0.5 rounded border border-sageBorder"
+                      title={actionModal.data.pendingPayment?.orderId || ''}
+                    >
+                      {actionModal.data.pendingPayment?.displayOrderId ||
+                        formatDisplayOrderId(actionModal.data.pendingPayment?.orderId)}
                     </span>
                   </div>
 
