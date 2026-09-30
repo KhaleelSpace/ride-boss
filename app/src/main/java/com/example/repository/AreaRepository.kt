@@ -68,4 +68,15 @@ class AreaRepository(
     suspend fun toggleNoGoArea(areaId: String, isEnabled: Boolean) {
         toggleNoGoGroup(areaId, isEnabled)
     }
+
+    suspend fun replaceAll(goToGroups: List<GoToGroup>, noGoGroups: List<NoGoGroup>) {
+        goToDao.clearAllGroups()
+        noGoDao.clearAllNoGoGroups()
+        if (goToGroups.isNotEmpty()) {
+            goToDao.insertGroups(goToGroups.map { GoToGroupEntity.fromDomain(it) })
+        }
+        if (noGoGroups.isNotEmpty()) {
+            noGoDao.insertNoGoGroups(noGoGroups.map { NoGoGroupEntity.fromDomain(it) })
+        }
+    }
 }
