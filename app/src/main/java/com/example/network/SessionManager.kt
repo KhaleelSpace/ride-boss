@@ -50,6 +50,8 @@ class SessionManager(context: Context) {
         private const val KEY_CACHED_TRIAL_EXPIRES_AT = "cached_trial_expires_at"
         private const val KEY_CACHED_DEVICE_ID = "cached_device_id"
         private const val KEY_CACHED_DEVICE_AUTHORIZED = "cached_device_authorized"
+        private const val KEY_CACHED_ADMIN_TEST_DEVICE = "cached_admin_test_device"
+        private const val KEY_FORCE_GOOGLE_ACCOUNT_CHOOSER = "force_google_account_chooser"
     }
 
     /**
@@ -149,6 +151,7 @@ class SessionManager(context: Context) {
             .putLong(KEY_CACHED_TRIAL_EXPIRES_AT, user.trialExpiresAt ?: 0L)
             .putString(KEY_CACHED_DEVICE_ID, user.deviceId)
             .putBoolean(KEY_CACHED_DEVICE_AUTHORIZED, user.isDeviceAuthorized)
+            .putBoolean(KEY_CACHED_ADMIN_TEST_DEVICE, user.isAdminTestDevice)
             .apply()
     }
 
@@ -189,6 +192,7 @@ class SessionManager(context: Context) {
         val trialExpiresAt = prefs.getLong(KEY_CACHED_TRIAL_EXPIRES_AT, 0L).let { if (it > 0L) it else null }
         val deviceId = prefs.getString(KEY_CACHED_DEVICE_ID, null) ?: getInstallationUuid()
         val isDeviceAuthorized = prefs.getBoolean(KEY_CACHED_DEVICE_AUTHORIZED, true)
+        val isAdminTestDevice = prefs.getBoolean(KEY_CACHED_ADMIN_TEST_DEVICE, false)
 
         return com.example.model.UserProfile(
             userId = userId,
@@ -216,6 +220,7 @@ class SessionManager(context: Context) {
             trialElapsedRealtimeAtSync = null,
             deviceId = deviceId,
             isDeviceAuthorized = isDeviceAuthorized,
+            isAdminTestDevice = isAdminTestDevice,
             isAuthenticated = true
         )
     }
@@ -247,10 +252,23 @@ class SessionManager(context: Context) {
             .remove(KEY_CACHED_TRIAL_EXPIRES_AT)
             .remove(KEY_CACHED_DEVICE_ID)
             .remove(KEY_CACHED_DEVICE_AUTHORIZED)
+            .remove(KEY_CACHED_ADMIN_TEST_DEVICE)
             .apply()
 
         _accessTokenFlow.value = null
         _refreshTokenFlow.value = null
+    }
+
+    fun requestGoogleAccountChooserOnNextSignIn() {
+        prefs.edit().putBoolean(KEY_FORCE_GOOGLE_ACCOUNT_CHOOSER, true).apply()
+    }
+
+    fun consumeGoogleAccountChooserRequest(): Boolean {
+        val requested = prefs.getBoolean(KEY_FORCE_GOOGLE_ACCOUNT_CHOOSER, false)
+        if (requested) {
+            prefs.edit().remove(KEY_FORCE_GOOGLE_ACCOUNT_CHOOSER).apply()
+        }
+        return requested
     }
 
     fun isLoggedIn(): Boolean {

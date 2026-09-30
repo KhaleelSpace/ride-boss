@@ -3,6 +3,7 @@ import { prisma } from '../../db/prisma.js';
 import { config } from '../../config/env.js';
 import {
   AccountStatus,
+  DeviceStatus,
   ErrorCodes,
   GrantSource,
   MembershipStatus,
@@ -39,6 +40,35 @@ export interface FreeTrialStatusResult {
 }
 
 export class FreeTrialService {
+  private static async resolveEligibleSessionDevice(
+    db: Prisma.TransactionClient | typeof prisma,
+    userId: string,
+    deviceId: string
+  ) {
+    const device = await db.device.findUnique({
+      where: { id: deviceId },
+      select: {
+        id: true,
+        userId: true,
+        installationUuid: true,
+        deviceFingerprint: true,
+        status: true,
+      },
+    });
+
+    if (!device) return null;
+
+    if (device.status === DeviceStatus.ADMIN_TEST_DEVICE) {
+      return device;
+    }
+
+    if (device.userId === userId && device.status === DeviceStatus.AUTHORIZED) {
+      return device;
+    }
+
+    return null;
+  }
+
   private static remainingSeconds(expiresAt: Date | null, now: Date) {
     if (!expiresAt) return 0;
     return Math.max(0, Math.ceil((expiresAt.getTime() - now.getTime()) / 1000));
@@ -206,11 +236,9 @@ export class FreeTrialService {
       throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
     }
 
-    const device = await prisma.device.findFirst({
-      where: { id: deviceId, userId },
-    });
+    const device = await this.resolveEligibleSessionDevice(prisma, userId, deviceId);
 
-    if (!device || device.status !== 'AUTHORIZED') {
+    if (!device) {
       return this.ineligible('DEVICE_NOT_AUTHORIZED', serverNow);
     }
     if (!device.deviceFingerprint) {
@@ -250,14 +278,7 @@ export class FreeTrialService {
   }
 
   static async start(userId: string, deviceId: string): Promise<FreeTrialStatusResult> {
-    const initialDevice = await prisma.device.findFirst({
-      where: { id: deviceId, userId, status: 'AUTHORIZED' },
-      select: {
-        id: true,
-        installationUuid: true,
-        deviceFingerprint: true,
-      },
-    });
+    const initialDevice = await this.resolveEligibleSessionDevice(prisma, userId, deviceId);
 
     if (!initialDevice) {
       const [{ serverNow }] = await prisma.$queryRaw<Array<{ serverNow: Date }>>`
@@ -308,13 +329,7 @@ export class FreeTrialService {
           throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
         }
 
-        const device = await tx.device.findFirst({
-          where: { id: deviceId, userId, status: 'AUTHORIZED' },
-          select: {
-            installationUuid: true,
-            deviceFingerprint: true,
-          },
-        });
+        const device = await this.resolveEligibleSessionDevice(tx, userId, deviceId);
 
         if (!device) {
           throw {

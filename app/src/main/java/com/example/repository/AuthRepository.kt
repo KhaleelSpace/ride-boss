@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.Credential
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -53,6 +54,7 @@ interface AuthService {
     suspend fun signInWithGoogle(context: Context? = null, devMockToken: String? = null): Result<UserProfile>
     suspend fun refreshProfile(): Result<UserProfile>
     suspend fun signOut()
+    suspend fun switchGoogleAccount(context: Context)
 }
 
 class AuthRepository(
@@ -113,7 +115,10 @@ class AuthRepository(
                 }
                 context != null -> {
                     Log.d(TAG, "AUTH_1 Starting Google Credential Manager UI flow")
-                    requestGoogleIdToken(context)
+                    requestGoogleIdToken(
+                        context,
+                        forceFullChooser = sessionManager.consumeGoogleAccountChooserRequest()
+                    )
                 }
                 else -> null
             }
@@ -181,7 +186,8 @@ class AuthRepository(
                     val userProfile = mapToUserProfile(
                         userDto = authData.user,
                         deviceDto = authData.device,
-                        membershipDto = authData.membership
+                        membershipDto = authData.membership,
+                        isAdminTestDevice = authData.isAdminTestDevice
                     )
 
                     // Authoritatively sync live membership from /api/v1/membership/me.
@@ -235,38 +241,49 @@ class AuthRepository(
         }
     }
 
-    private suspend fun requestGoogleIdToken(context: Context): String {
+    private suspend fun requestGoogleIdToken(
+        context: Context,
+        forceFullChooser: Boolean = false
+    ): String {
         val credentialManager = CredentialManager.create(context)
 
-        val primaryRequest = GetCredentialRequest.Builder()
+        val fullAccountChooserRequest = GetCredentialRequest.Builder()
             .addCredentialOption(
-                GetSignInWithGoogleOption.Builder(
-                    serverClientId = googleWebClientId
-                ).build()
+                GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(googleWebClientId)
+                    .setAutoSelectEnabled(false)
+                    .build()
             )
             .build()
 
-        val credential = try {
+        val credential = if (forceFullChooser) {
+            Log.i(TAG, "AUTH_1 Admin Test Device requested explicit Google account chooser")
             credentialManager.getCredential(
                 context = context,
-                request = primaryRequest
+                request = fullAccountChooserRequest
             ).credential
-        } catch (e: NoCredentialException) {
-            Log.i(TAG, "AUTH_1 Primary Google button flow returned no credential; trying full account chooser")
-            val fallbackRequest = GetCredentialRequest.Builder()
+        } else {
+            val primaryRequest = GetCredentialRequest.Builder()
                 .addCredentialOption(
-                    GetGoogleIdOption.Builder()
-                        .setFilterByAuthorizedAccounts(false)
-                        .setServerClientId(googleWebClientId)
-                        .setAutoSelectEnabled(false)
-                        .build()
+                    GetSignInWithGoogleOption.Builder(
+                        serverClientId = googleWebClientId
+                    ).build()
                 )
                 .build()
 
-            credentialManager.getCredential(
-                context = context,
-                request = fallbackRequest
-            ).credential
+            try {
+                credentialManager.getCredential(
+                    context = context,
+                    request = primaryRequest
+                ).credential
+            } catch (e: NoCredentialException) {
+                Log.i(TAG, "AUTH_1 Primary Google button flow returned no credential; trying full account chooser")
+                credentialManager.getCredential(
+                    context = context,
+                    request = fullAccountChooserRequest
+                ).credential
+            }
         }
 
         return parseGoogleIdTokenCredential(credential)
@@ -456,6 +473,7 @@ class AuthRepository(
             trialRemainingSecondsAtSync = trialRemaining,
             trialElapsedRealtimeAtSync = trialAnchor,
             isDeviceAuthorized = liveMem.isDeviceAuthorized,
+            isAdminTestDevice = liveMem.isAdminTestDevice || base.isAdminTestDevice,
             currentPlanId = when {
                 isLifetime -> "plan_lifetime_free"
                 isTrialSource && isExplicitActive -> "plan_free_trial"
@@ -482,6 +500,32 @@ class AuthRepository(
             } catch (_: Exception) {
                 // Ignore network failure on logout
             } finally {
+                sessionManager.clearSession()
+                _currentUser.value = null
+                _authState.value = AuthState.LoggedOut
+            }
+        }
+    }
+
+    override suspend fun switchGoogleAccount(context: Context) {
+        withContext(Dispatchers.IO) {
+            try {
+                val token = sessionManager.getAccessToken()
+                if (!token.isNullOrBlank()) {
+                    apiService.logout("Bearer $token")
+                }
+            } catch (_: Exception) {
+                // Local account switching must still proceed if logout cannot reach the server.
+            }
+
+            try {
+                CredentialManager.create(context.applicationContext)
+                    .clearCredentialState(ClearCredentialStateRequest())
+            } catch (e: Exception) {
+                Log.w(TAG, "AUTH_SWITCH Could not clear Credential Manager state: ${e::class.java.simpleName}")
+            } finally {
+                // Preserve installation UUID/fingerprint; clear only auth/user session state.
+                sessionManager.requestGoogleAccountChooserOnNextSignIn()
                 sessionManager.clearSession()
                 _currentUser.value = null
                 _authState.value = AuthState.LoggedOut
@@ -614,7 +658,8 @@ class AuthRepository(
     private fun mapToUserProfile(
         userDto: com.example.network.model.UserDto,
         deviceDto: com.example.network.model.DeviceDto,
-        membershipDto: MembershipDto?
+        membershipDto: MembershipDto?,
+        isAdminTestDevice: Boolean = false
     ): UserProfile {
         val isLifetime = membershipDto?.isLifetime == true ||
                 membershipDto?.status.equals("LIFETIME_FREE", ignoreCase = true) ||
@@ -678,7 +723,10 @@ class AuthRepository(
             trialElapsedRealtimeAtSync = trialAnchor,
             deviceId = deviceDto.installationUuid,
             isDeviceAuthorized = deviceDto.status.equals("AUTHORIZED", ignoreCase = true) ||
-                    deviceDto.status.equals("ACTIVE", ignoreCase = true),
+                    deviceDto.status.equals("ACTIVE", ignoreCase = true) ||
+                    deviceDto.status.equals("ADMIN_TEST_DEVICE", ignoreCase = true),
+            isAdminTestDevice = isAdminTestDevice ||
+                    deviceDto.status.equals("ADMIN_TEST_DEVICE", ignoreCase = true),
             isAuthenticated = true
         )
     }
@@ -788,6 +836,7 @@ class AuthRepository(
             trialElapsedRealtimeAtSync = if (preserveVerifiedMembership) previous!!.trialElapsedRealtimeAtSync else responseTrialAnchor,
             deviceId = resolvedDevice?.installationUuid ?: previous?.deviceId ?: sessionManager.getInstallationUuid(),
             isDeviceAuthorized = isDeviceAuthorized,
+            isAdminTestDevice = dto.isAdminTestDevice || previous?.isAdminTestDevice == true,
             isAuthenticated = true
         )
     }

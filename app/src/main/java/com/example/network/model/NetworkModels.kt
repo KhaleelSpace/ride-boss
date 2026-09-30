@@ -82,6 +82,7 @@ data class AuthResponseDto(
     @Json(name = "expiresIn") val expiresIn: Long,
     @Json(name = "user") val user: UserDto,
     @Json(name = "device") val device: DeviceDto,
+    @Json(name = "isAdminTestDevice") val isAdminTestDevice: Boolean = false,
     @Json(name = "membership") val membership: MembershipDto? = null
 )
 
@@ -152,7 +153,8 @@ data class LiveMembershipDto(
     @Json(name = "trial") val trial: TrialMembershipDto? = null,
     @Json(name = "accountStatus") val accountStatus: String? = null,
     @Json(name = "adminRole") val adminRole: String? = null,
-    @Json(name = "isDeviceAuthorized") val isDeviceAuthorized: Boolean = false
+    @Json(name = "isDeviceAuthorized") val isDeviceAuthorized: Boolean = false,
+    @Json(name = "isAdminTestDevice") val isAdminTestDevice: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
@@ -183,6 +185,7 @@ data class UserProfileDto(
     @Json(name = "state") val state: String? = null,
     @Json(name = "accountStatus") val accountStatus: String,
     @Json(name = "adminRole") val adminRole: String? = null,
+    @Json(name = "isAdminTestDevice") val isAdminTestDevice: Boolean = false,
     @Json(name = "authorizedDevice") val authorizedDevice: DeviceDto? = null,
     // Backward-compatible alias used by older/current backend /auth/me responses.
     // Prefer authorizedDevice when present, otherwise AuthRepository falls back to device.

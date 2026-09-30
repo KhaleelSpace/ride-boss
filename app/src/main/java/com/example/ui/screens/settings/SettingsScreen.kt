@@ -51,7 +51,9 @@ fun SettingsScreen(
     onRelaunchTutorial: () -> Unit,
     onBack: () -> Unit,
     isAdmin: Boolean = false,
+    isAdminTestDevice: Boolean = false,
     onOpenMockOrderSimulator: () -> Unit = {},
+    onSwitchGoogleAccount: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -201,6 +203,51 @@ fun SettingsScreen(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest)
                     ) {
                         Text("Open Mock Order Simulator", color = PrimaryForest, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        if (isAdminTestDevice) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_test_device_account_switch_card"),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = CardDefaults.outlinedCardBorder().copy(
+                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                    width = 1.dp
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Admin Test Device",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "This trusted device can temporarily test another Google account without replacing that customer's normal Ride Boss device binding.",
+                        fontSize = 13.sp,
+                        color = Slate600,
+                        lineHeight = 18.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = onSwitchGoogleAccount,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("switch_google_account_btn"),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest)
+                    ) {
+                        Text(
+                            "Switch Google Account",
+                            color = PrimaryForest,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

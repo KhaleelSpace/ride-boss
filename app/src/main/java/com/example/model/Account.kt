@@ -50,6 +50,7 @@ data class UserProfile(
     val trialElapsedRealtimeAtSync: Long? = null,
     val deviceId: String = "DEV-SM-A536E",
     val isDeviceAuthorized: Boolean = false,
+    val isAdminTestDevice: Boolean = false,
     val isAuthenticated: Boolean = false
 ) {
     val remainingDays: Int

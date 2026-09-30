@@ -268,6 +268,16 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun switchGoogleAccount(context: Context, onComplete: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            preferencesRepository.setRideBossRunning(false)
+            authRepository.switchGoogleAccount(context)
+            _freeTrialUiState.value = FreeTrialUiState()
+            _uiToastEvent.emit("Choose another Google account")
+            onComplete?.invoke()
+        }
+    }
+
     fun selectPlanForPayment(plan: MembershipPlan) {
         _selectedPlanForPayment.value = plan
     }

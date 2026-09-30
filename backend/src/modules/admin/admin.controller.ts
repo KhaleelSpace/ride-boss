@@ -160,6 +160,38 @@ export class AdminController {
     }
   }
 
+  static async setAdminTestDevice(req: FastifyRequest, reply: FastifyReply) {
+    const admin = (req as any).adminSession;
+    const { deviceId } = req.params as { deviceId: string };
+    const body = (req.body as any) || {};
+
+    if (typeof body.enabled !== 'boolean' || !body.reason) {
+      return reply.status(400).send({
+        success: false,
+        error: {
+          code: ErrorCodes.VALIDATION_ERROR,
+          message: 'enabled and reason are required',
+        },
+      });
+    }
+
+    try {
+      const result = await AdminService.setAdminTestDevice({
+        adminId: admin.sub,
+        deviceId,
+        enabled: body.enabled,
+        reason: body.reason,
+      });
+      return reply.send({ success: true, data: result });
+    } catch (err: any) {
+      const statusCode = err.code === ErrorCodes.FORBIDDEN ? 403 : 400;
+      return reply.status(statusCode).send({
+        success: false,
+        error: { code: err.code || ErrorCodes.INTERNAL_ERROR, message: err.message },
+      });
+    }
+  }
+
   static async grantMembershipOverride(req: FastifyRequest, reply: FastifyReply) {
     const admin = (req as any).adminSession;
     const { userId } = req.params as { userId: string };

@@ -1,11 +1,11 @@
 import { prisma } from '../../db/prisma.js';
-import { MembershipStatus, ErrorCodes } from '../../types/index.js';
+import { DeviceStatus, MembershipStatus, ErrorCodes } from '../../types/index.js';
 
 export class MembershipService {
   /**
    * Retrieves authoritative membership status for a user
    */
-  static async getUserMembership(userId: string) {
+  static async getUserMembership(userId: string, currentDeviceId?: string) {
     const user = await prisma.user.findUnique({
       where: { id: userId },
       include: {
@@ -25,6 +25,12 @@ export class MembershipService {
     if (!user) {
       throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
     }
+
+    const currentSessionDevice = currentDeviceId
+      ? await prisma.device.findUnique({ where: { id: currentDeviceId } })
+      : null;
+    const isAdminTestDevice =
+      currentSessionDevice?.status === DeviceStatus.ADMIN_TEST_DEVICE;
 
     const [{ serverNow }] = await prisma.$queryRaw<Array<{ serverNow: Date }>>`
       SELECT CURRENT_TIMESTAMP AS "serverNow"
@@ -109,7 +115,8 @@ export class MembershipService {
       serverNow,
       accountStatus: user.accountStatus,
       adminRole: adminRole?.role ?? null,
-      isDeviceAuthorized: user.devices.length > 0,
+      isDeviceAuthorized: isAdminTestDevice || user.devices.length > 0,
+      isAdminTestDevice,
       trial: user.freeTrialClaim
         ? {
             claimed: true,

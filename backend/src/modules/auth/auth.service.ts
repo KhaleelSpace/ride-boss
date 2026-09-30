@@ -37,6 +37,7 @@ export interface AuthSessionResult {
     installationUuid: string;
     status: DeviceStatus;
   };
+  isAdminTestDevice: boolean;
   membership: {
     status: string;
     startDate: string;
@@ -353,13 +354,66 @@ export class AuthService {
       });
     }
 
-    // 3. One Account = One Authorized Device Rule with Stable Device Fingerprint Support
-    // Check if user already has an authorized device
+    // 3. One Account = One Authorized Device Rule with one server-authorized Admin Test Device exception.
+    // The trusted exception requires an exact server-stored installation UUID + stable fingerprint match.
+    // It never binds or rewrites the tested customer's Device records.
+    const trustedAdminTestDevice =
+      deviceFingerprint
+        ? await prisma.device.findFirst({
+            where: {
+              status: DeviceStatus.ADMIN_TEST_DEVICE,
+              installationUuid,
+              deviceFingerprint,
+            },
+          })
+        : null;
+
+    const isAdminTestDeviceSession = !!trustedAdminTestDevice;
+
+    // Check if user already has an authorized normal device.
     const authorizedDevice = user.devices.find((d) => d.status === DeviceStatus.AUTHORIZED);
 
-    let currentDevice = user.devices.find((d) => d.installationUuid === installationUuid);
+    let currentDevice: any = trustedAdminTestDevice ||
+      user.devices.find((d) => d.installationUuid === installationUuid);
 
-    if (!authorizedDevice) {
+    if (trustedAdminTestDevice) {
+      // Temporary multi-account testing session. Do not create/update a Device row for this user,
+      // and do not alter the user's normal authorized device.
+      currentDevice = await prisma.device.update({
+        where: { id: trustedAdminTestDevice.id },
+        data: { lastSeenAt: new Date() },
+      });
+
+      try {
+        const superAdmin = await prisma.admin.findFirst({
+          where: { role: 'SUPER_ADMIN' },
+          select: { id: true },
+        });
+        if (superAdmin) {
+          await AdminService.writeAuditLog({
+            adminId: superAdmin.id,
+            action: 'ADMIN_TEST_DEVICE_LOGIN',
+            targetType: 'User',
+            targetId: user.id,
+            previousValue: authorizedDevice
+              ? {
+                  authorizedDeviceId: authorizedDevice.id,
+                  installationUuid: authorizedDevice.installationUuid,
+                }
+              : null,
+            newValue: {
+              trustedDeviceId: trustedAdminTestDevice.id,
+              installationUuid: trustedAdminTestDevice.installationUuid,
+              accountEmail: user.email,
+            },
+            reason: 'Trusted Admin Test Device temporary binding bypass; normal customer device binding unchanged',
+            ipAddress,
+          });
+        }
+      } catch (auditErr) {
+        console.warn('Audit log write error for Admin Test Device login:', auditErr);
+      }
+    } else if (!authorizedDevice) {
       // First-ever device registration for this user: automatically authorize
       if (currentDevice) {
         currentDevice = await prisma.device.update({
@@ -542,6 +596,7 @@ export class AuthService {
         installationUuid: currentDevice.installationUuid,
         status: currentDevice.status as DeviceStatus,
       },
+      isAdminTestDevice: isAdminTestDeviceSession,
       membership: AuthService.formatMembershipResponse(
         user.membership,
         (user as any).membershipGrants,
@@ -593,7 +648,18 @@ export class AuthService {
     if (session.user.accountStatus === AccountStatus.LOCKED || session.user.accountStatus === AccountStatus.DISABLED) {
       throw { code: ErrorCodes.ACCOUNT_LOCKED, message: 'Account is locked or disabled.' };
     }
-    if (session.device.status !== DeviceStatus.AUTHORIZED) {
+    const isAdminTestDeviceSession =
+      session.device.status === DeviceStatus.ADMIN_TEST_DEVICE;
+    if (!isAdminTestDeviceSession && session.device.userId !== session.userId) {
+      throw {
+        code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+        message: 'Session device does not belong to this account.',
+      };
+    }
+    if (
+      session.device.status !== DeviceStatus.AUTHORIZED &&
+      !isAdminTestDeviceSession
+    ) {
       throw { code: ErrorCodes.DEVICE_NOT_AUTHORIZED, message: 'Device is no longer authorized.' };
     }
 

@@ -716,6 +716,137 @@ export class AdminService {
   }
 
   /**
+   * Marks exactly one existing Admin-owned device as the trusted multi-account test device.
+   * No schema change is required: Device.status is already a server-controlled string.
+   */
+  static async setAdminTestDevice(params: {
+    adminId: string;
+    deviceId: string;
+    enabled: boolean;
+    reason: string;
+  }) {
+    const { adminId, deviceId, enabled, reason } = params;
+
+    if (!reason || reason.trim().length < 3) {
+      throw {
+        code: ErrorCodes.VALIDATION_ERROR,
+        message: 'A reason is required when changing Admin Test Device trust.',
+      };
+    }
+
+    const target = await prisma.device.findUnique({
+      where: { id: deviceId },
+      include: { user: true },
+    });
+    if (!target) {
+      throw { code: ErrorCodes.NOT_FOUND, message: 'Device not found' };
+    }
+
+    const normalizedEmail = (target.user.email || '').trim().toLowerCase();
+    const adminRecord = await prisma.admin.findFirst({
+      where: {
+        email: {
+          equals: normalizedEmail,
+          mode: 'insensitive',
+        },
+      },
+      select: { id: true, role: true },
+    });
+    const adminOwned =
+      this.isAdminDriverEmail(normalizedEmail) ||
+      normalizedEmail === this.officialAdminEmail() ||
+      !!adminRecord;
+
+    if (!adminOwned) {
+      throw {
+        code: ErrorCodes.FORBIDDEN,
+        message: 'Only a device already registered to a Ride Boss Admin account can become the Admin Test Device.',
+      };
+    }
+
+    if (enabled && (!target.installationUuid || !target.deviceFingerprint)) {
+      throw {
+        code: ErrorCodes.VALIDATION_ERROR,
+        message: 'Admin Test Device requires both an installation UUID and stable device fingerprint.',
+      };
+    }
+
+    const previousStatus = target.status;
+
+    await prisma.$transaction(async (tx) => {
+      if (enabled) {
+        const previousTrusted = await tx.device.findMany({
+          where: {
+            status: DeviceStatus.ADMIN_TEST_DEVICE,
+            id: { not: target.id },
+          },
+          select: { id: true },
+        });
+
+        const previousTrustedIds = previousTrusted.map((item) => item.id);
+        if (previousTrustedIds.length > 0) {
+          await tx.session.updateMany({
+            where: {
+              deviceId: { in: previousTrustedIds },
+              revokedAt: null,
+            },
+            data: { revokedAt: new Date() },
+          });
+          await tx.device.updateMany({
+            where: { id: { in: previousTrustedIds } },
+            data: { status: DeviceStatus.AUTHORIZED },
+          });
+        }
+
+        await tx.device.update({
+          where: { id: target.id },
+          data: {
+            status: DeviceStatus.ADMIN_TEST_DEVICE,
+            lastSeenAt: new Date(),
+          },
+        });
+      } else {
+        await tx.session.updateMany({
+          where: {
+            deviceId: target.id,
+            revokedAt: null,
+          },
+          data: { revokedAt: new Date() },
+        });
+        await tx.device.update({
+          where: { id: target.id },
+          data: { status: DeviceStatus.AUTHORIZED },
+        });
+      }
+    });
+
+    await this.writeAuditLog({
+      adminId,
+      action: enabled ? 'ADMIN_TEST_DEVICE_ENABLED' : 'ADMIN_TEST_DEVICE_DISABLED',
+      targetType: 'Device',
+      targetId: target.id,
+      previousValue: {
+        status: previousStatus,
+        userId: target.userId,
+        installationUuid: target.installationUuid,
+      },
+      newValue: {
+        status: enabled ? DeviceStatus.ADMIN_TEST_DEVICE : DeviceStatus.AUTHORIZED,
+        userId: target.userId,
+        installationUuid: target.installationUuid,
+      },
+      reason,
+    });
+
+    return {
+      deviceId: target.id,
+      installationUuid: target.installationUuid,
+      enabled,
+      status: enabled ? DeviceStatus.ADMIN_TEST_DEVICE : DeviceStatus.AUTHORIZED,
+    };
+  }
+
+  /**
    * Manual / Complimentary Membership Grant
    */
   static async grantMembershipOverride(params: {

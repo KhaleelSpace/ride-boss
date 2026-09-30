@@ -69,8 +69,24 @@ export async function verifyUserAuth(req: FastifyRequest, reply: FastifyReply) {
       });
     }
 
-    // Device authorization verification
-    if (session.device.status !== DeviceStatus.AUTHORIZED) {
+    // Device authorization verification.
+    // Cross-user device sessions are forbidden except for the explicitly trusted Admin Test Device.
+    const isAdminTestDeviceSession =
+      session.device.status === DeviceStatus.ADMIN_TEST_DEVICE;
+    if (!isAdminTestDeviceSession && session.device.userId !== session.userId) {
+      return reply.status(403).send({
+        success: false,
+        error: {
+          code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+          message: 'Session device does not belong to this account.',
+        },
+      });
+    }
+
+    if (
+      session.device.status !== DeviceStatus.AUTHORIZED &&
+      !isAdminTestDeviceSession
+    ) {
       return reply.status(403).send({
         success: false,
         error: {
