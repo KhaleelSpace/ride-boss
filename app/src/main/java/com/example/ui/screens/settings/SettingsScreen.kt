@@ -215,7 +215,7 @@ fun SettingsScreen(
             }
         }
 
-        if (isAdminTestDevice) {
+        if (isAdminTestDevice && !isAdminCustomerSession) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -284,28 +284,6 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                    } else if (isAdminCustomerSession) {
-                        Text(
-                            text = "You are temporarily viewing a customer from this trusted Super Admin device. Their normal Ride Boss device binding remains unchanged.",
-                            fontSize = 13.sp,
-                            color = Slate600,
-                            lineHeight = 18.sp
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = onReturnToAdmin,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("return_to_ride_boss_admin_btn"),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest)
-                        ) {
-                            Text(
-                                "Return to Ride Boss Admin",
-                                color = PrimaryForest,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
                     } else {
                         Text(
                             text = "This trusted device can temporarily test another Google account without replacing that customer's normal Ride Boss device binding.",
@@ -330,6 +308,23 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+        }
+
+        if (isAdminCustomerSession) {
+            OutlinedButton(
+                onClick = onReturnToAdmin,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("return_to_ride_boss_admin_btn"),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest)
+            ) {
+                Text(
+                    "Return to Ride Boss Admin",
+                    color = PrimaryForest,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
