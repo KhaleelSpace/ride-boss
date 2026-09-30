@@ -105,6 +105,27 @@ function applyAdminTheme(preference) {
   }
 }
 
+const ADMIN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatAdminDate(value) {
+  if (!value) return '—';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return `${String(date.getDate()).padStart(2, '0')} ${ADMIN_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+function formatAdminDateTime(value) {
+  if (!value) return '—';
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const time = date.toLocaleTimeString('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).replace(/\b(am|pm)\b/i, (part) => part.toUpperCase());
+  return `${formatAdminDate(date)}, ${time}`;
+}
+
 function App() {
   const storedAdminToken = localStorage.getItem('rb_admin_token') || '';
   const [admin, setAdmin] = useState(() => decodeAdminSession(storedAdminToken));
@@ -1474,7 +1495,7 @@ function App() {
                           {u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE'
                             ? 'No Expiry'
                             : u.membership?.expiryDate
-                            ? new Date(u.membership.expiryDate).toLocaleDateString()
+                            ? formatAdminDate(u.membership.expiryDate)
                             : '—'}
                         </div>
                       </div>
@@ -1483,7 +1504,7 @@ function App() {
                         {u.freeTrial?.claimed ? (
                           <div className={`font-bold ${u.freeTrial.active ? 'text-emerald-800' : 'text-stone-600'}`}>
                             {u.freeTrial.active ? 'FREE TRIAL ACTIVE' : 'FREE TRIAL USED'}
-                            {u.freeTrial.expiresAt ? ` · Expires ${new Date(u.freeTrial.expiresAt).toLocaleString()}` : ''}
+                            {u.freeTrial.expiresAt ? ` · Expires ${formatAdminDateTime(u.freeTrial.expiresAt)}` : ''}
                           </div>
                         ) : (
                           <div className="text-stone-500">Not used</div>
@@ -1581,7 +1602,7 @@ function App() {
                           {u.isLifetimeFree || u.membership?.isLifetime || u.membership?.status === 'LIFETIME_FREE' ? (
                             <span className="font-bold text-emerald-800">No Expiry</span>
                           ) : u.membership?.expiryDate ? (
-                            new Date(u.membership.expiryDate).toLocaleDateString()
+                            formatAdminDate(u.membership.expiryDate)
                           ) : (
                             '—'
                           )}
@@ -1783,7 +1804,7 @@ function App() {
                       <div className="min-w-0">
                         <div className="text-[10px] uppercase font-bold text-mutedText">Order ID</div>
                         <div className="font-mono text-xs font-bold text-darkForest break-all">{pm.orderId}</div>
-                        <div className="text-[10px] text-mutedText mt-0.5">{new Date(pm.createdAt).toLocaleString()}</div>
+                        <div className="text-[10px] text-mutedText mt-0.5">{formatAdminDateTime(pm.createdAt)}</div>
                       </div>
                       <StatusBadge status={pm.status} />
                     </div>
@@ -1857,7 +1878,7 @@ function App() {
                       <tr key={pm.id} className="hover:bg-warmIvory/60 transition">
                         <td className="px-5 py-3.5 font-mono text-xs font-bold text-darkForest">
                           <div>{pm.orderId}</div>
-                          <div className="text-[10px] text-mutedText font-normal">{new Date(pm.createdAt).toLocaleString()}</div>
+                          <div className="text-[10px] text-mutedText font-normal">{formatAdminDateTime(pm.createdAt)}</div>
                         </td>
                         <td className="px-5 py-3.5">
                           <div className="font-semibold text-primaryText">{displayDriverName(pm.user)}</div>
@@ -2135,7 +2156,7 @@ function App() {
                       </div>
                       <p className="text-sm text-primaryText mt-2">{a.message}</p>
                       <div className="text-xs text-mutedText mt-3 space-x-4">
-                        <span>Valid: {new Date(a.startDate).toLocaleDateString()} – {new Date(a.endDate).toLocaleDateString()}</span>
+                        <span>Valid: {formatAdminDate(a.startDate)} – {formatAdminDate(a.endDate)}</span>
                         {a.actionText && <span>Button: <strong>{a.actionText}</strong></span>}
                       </div>
                     </div>
@@ -2375,13 +2396,13 @@ function App() {
                     <div>
                       <span className="text-mutedText block">Started:</span>
                       <span className="font-semibold text-primaryText">
-                        {selectedUser.freeTrial.startedAt ? new Date(selectedUser.freeTrial.startedAt).toLocaleString() : '—'}
+                        {selectedUser.freeTrial.startedAt ? formatAdminDateTime(selectedUser.freeTrial.startedAt) : '—'}
                       </span>
                     </div>
                     <div>
                       <span className="text-mutedText block">Expires:</span>
                       <span className="font-semibold text-primaryText">
-                        {selectedUser.freeTrial.expiresAt ? new Date(selectedUser.freeTrial.expiresAt).toLocaleString() : '—'}
+                        {selectedUser.freeTrial.expiresAt ? formatAdminDateTime(selectedUser.freeTrial.expiresAt) : '—'}
                       </span>
                     </div>
                   </div>
@@ -2508,9 +2529,9 @@ function App() {
                     <span className="text-mutedText font-semibold">Submitted Date / Time:</span>
                     <span className="text-stone-700 font-medium text-[11px]">
                       {actionModal.data.pendingPayment?.updatedAt
-                        ? new Date(actionModal.data.pendingPayment.updatedAt).toLocaleString()
+                        ? formatAdminDateTime(actionModal.data.pendingPayment.updatedAt)
                         : actionModal.data.pendingPayment?.createdAt
-                        ? new Date(actionModal.data.pendingPayment.createdAt).toLocaleString()
+                        ? formatAdminDateTime(actionModal.data.pendingPayment.createdAt)
                         : '—'}
                     </span>
                   </div>
