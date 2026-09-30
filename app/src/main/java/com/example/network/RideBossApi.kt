@@ -1,6 +1,5 @@
 package com.example.network
 
-import com.example.network.model.AdminCustomerLoginRequest
 import com.example.network.model.AnnouncementDto
 import com.example.network.model.ApiResponse
 import com.example.network.model.AppConfigDto
@@ -38,12 +37,6 @@ interface RideBossApi {
     @POST("auth/google")
     suspend fun authenticateWithGoogle(
         @Body request: GoogleLoginRequest
-    ): Response<ApiResponse<AuthResponseDto>>
-
-    @POST("auth/admin-test/customer-login")
-    suspend fun adminCustomerLogin(
-        @Header("Authorization") bearerToken: String,
-        @Body request: AdminCustomerLoginRequest
     ): Response<ApiResponse<AuthResponseDto>>
 
     @POST("auth/refresh")
