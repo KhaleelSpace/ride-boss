@@ -619,6 +619,49 @@ fun AccountScreen(
                 }
             }
 
+            if (user.isAdminTestDevice) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_test_device_profile_switch_card"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = CardDefaults.outlinedCardBorder().copy(
+                        brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                        width = 1.dp
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Text(
+                            text = "Admin Test Device",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = NaturalTextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Switch Google accounts without replacing this customer's normal device binding.",
+                            fontSize = 12.5.sp,
+                            color = Slate600
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onSignOut,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_switch_google_account_btn"),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = "Switch Google Account",
+                                color = PrimaryForest,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
 
         }
     }
