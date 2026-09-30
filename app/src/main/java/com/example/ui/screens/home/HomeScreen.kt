@@ -310,7 +310,7 @@ private fun ActiveHomeDashboard(
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = "DRIVER PROFILE",
+                                    text = if (!user.adminRole.isNullOrBlank()) "ADMIN PROFILE" else "DRIVER PROFILE",
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ForestSubtle,
@@ -360,66 +360,112 @@ private fun ActiveHomeDashboard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Current Plan",
-                            fontSize = 11.sp,
-                            color = ForestSubtle
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (!user.adminRole.isNullOrBlank()) {
-                                "Admin"
-                            } else if (user.isLifetimeFree) {
-                                user.currentPlanName ?: "Free User"
-                            } else {
-                                user.currentPlanName ?: "Membership Plan"
-                            },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 2,
-                            lineHeight = 16.sp,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Column(modifier = Modifier.weight(0.9f)) {
-                        Text(
-                            text = "Remaining",
-                            fontSize = 11.sp,
-                            color = ForestSubtle
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (user.isLifetimeFree) {
-                                "No Expiry"
-                            } else {
-                                val days = user.remainingDays
-                                if (days == 1) "1 Day" else "$days Days"
-                            },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (user.isLifetimeFree) Color(0xFFC8E6C9) else ForestSubtle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1.1f)) {
-                        Text(
-                            text = "Vehicle",
-                            fontSize = 11.sp,
-                            color = ForestSubtle
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = user.vehicleType.displayName,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            maxLines = 2,
-                            lineHeight = 16.sp,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    if (!user.adminRole.isNullOrBlank()) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Role",
+                                fontSize = 11.sp,
+                                color = ForestSubtle
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Super Admin",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Access",
+                                fontSize = 11.sp,
+                                color = ForestSubtle
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Full Access",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFC8E6C9),
+                                maxLines = 1
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Expiry",
+                                fontSize = 11.sp,
+                                color = ForestSubtle
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "No Expiry",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                    } else {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Current Plan",
+                                fontSize = 11.sp,
+                                color = ForestSubtle
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (user.isLifetimeFree) {
+                                    user.currentPlanName ?: "Free User"
+                                } else {
+                                    user.currentPlanName ?: "Membership Plan"
+                                },
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 2,
+                                lineHeight = 16.sp,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Column(modifier = Modifier.weight(0.9f)) {
+                            Text(
+                                text = "Remaining",
+                                fontSize = 11.sp,
+                                color = ForestSubtle
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (user.isLifetimeFree) {
+                                    "No Expiry"
+                                } else {
+                                    val days = user.remainingDays
+                                    if (days == 1) "1 Day" else "$days Days"
+                                },
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (user.isLifetimeFree) Color(0xFFC8E6C9) else ForestSubtle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1.1f)) {
+                            Text(
+                                text = "Vehicle",
+                                fontSize = 11.sp,
+                                color = ForestSubtle
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = user.vehicleType.displayName,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 2,
+                                lineHeight = 16.sp,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
