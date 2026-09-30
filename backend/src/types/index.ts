@@ -9,6 +9,7 @@ export enum AccountStatus {
 
 export enum DeviceStatus {
   AUTHORIZED = 'AUTHORIZED',
+  ADMIN_TEST_DEVICE = 'ADMIN_TEST_DEVICE',
   LOCKED = 'LOCKED',
   RESET = 'RESET',
   REVOKED = 'REVOKED',
