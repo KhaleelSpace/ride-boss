@@ -175,6 +175,9 @@ describe('Ride Boss short customer-facing Order ID', () => {
       utr,
       reason: 'Short Order ID regression approval',
     });
+    if (!('payment' in approved) || !approved.payment) {
+      throw new Error('Expected first Admin approval to apply the payment.');
+    }
     assert.equal(approved.payment.orderId, full);
     assert.equal(approved.payment.status, PaymentStatus.SUCCESS);
     assert.equal(approved.payment.isMembershipApplied, true);
