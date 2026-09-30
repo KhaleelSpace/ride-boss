@@ -105,26 +105,11 @@ function applyAdminTheme(preference) {
   }
 }
 
-const ADMIN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-function formatAdminDate(value) {
-  if (!value) return '—';
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return `${String(date.getDate()).padStart(2, '0')} ${ADMIN_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
-}
-
-function formatAdminDateTime(value) {
-  if (!value) return '—';
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  const time = date.toLocaleTimeString('en-IN', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).replace(/\b(am|pm)\b/i, (part) => part.toUpperCase());
-  return `${formatAdminDate(date)}, ${time}`;
-}
+const {
+  formatAdminDate,
+  formatAdminDateTime,
+  formatRemainingMembership,
+} = window.RideBossAdminTime;
 
 function App() {
   const storedAdminToken = localStorage.getItem('rb_admin_token') || '';
@@ -2190,7 +2175,7 @@ function App() {
                 <table className="min-w-[900px] w-full text-left text-sm">
                   <thead className="bg-lightSage text-darkForest text-xs font-bold uppercase tracking-wider border-b border-sageBorder">
                     <tr>
-                      <th className="px-5 py-3.5">Timestamp (UTC)</th>
+                      <th className="px-5 py-3.5">Timestamp (IST)</th>
                       <th className="px-5 py-3.5">Admin</th>
                       <th className="px-5 py-3.5">Action</th>
                       <th className="px-5 py-3.5">Target</th>
@@ -2201,7 +2186,7 @@ function App() {
                     {auditLogs.logs.map((log) => (
                       <tr key={log.id} className="hover:bg-warmIvory/60 transition">
                         <td className="px-5 py-3.5 font-mono text-xs text-mutedText">
-                          {new Date(log.timestamp).toUTCString()}
+                          {formatAdminDateTime(log.timestamp)}
                         </td>
                         <td className="px-5 py-3.5 font-semibold text-darkForest">
                           {log.admin?.email || log.adminId}
@@ -2382,6 +2367,68 @@ function App() {
                 </div>
               </div>
 
+              {/* Current Membership */}
+              <div className="bg-white p-4 rounded-xl border border-sageBorder space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-bold text-darkForest uppercase tracking-wider">Current Membership</h3>
+                  {selectedUser.currentMembership && (
+                    <StatusBadge status={selectedUser.currentMembership.state} />
+                  )}
+                </div>
+                {selectedUser.currentMembership ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div>
+                      <span className="text-mutedText block">Plan:</span>
+                      <span className="font-black text-darkForest text-sm">{selectedUser.currentMembership.planName || 'Membership'}</span>
+                    </div>
+                    <div>
+                      <span className="text-mutedText block">State:</span>
+                      <span className={`font-black ${selectedUser.currentMembership.state === 'ACTIVE' ? 'text-emerald-800' : 'text-stone-600'}`}>
+                        {selectedUser.currentMembership.state}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-mutedText block">Started:</span>
+                      <span className="font-semibold text-primaryText">
+                        {selectedUser.currentMembership.startDate ? formatAdminDateTime(selectedUser.currentMembership.startDate) : '—'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-mutedText block">
+                        {selectedUser.currentMembership.state === 'EXPIRED' ? 'Expired:' : 'Expires:'}
+                      </span>
+                      <span className="font-semibold text-primaryText">
+                        {selectedUser.currentMembership.isLifetime
+                          ? 'No Expiry'
+                          : selectedUser.currentMembership.expiryDate
+                          ? formatAdminDateTime(selectedUser.currentMembership.expiryDate)
+                          : '—'}
+                      </span>
+                    </div>
+                    {selectedUser.currentMembership.state === 'ACTIVE' && (
+                      <div>
+                        <span className="text-mutedText block">Remaining:</span>
+                        <span className="font-semibold text-primaryText">
+                          {selectedUser.currentMembership.isLifetime
+                            ? 'No Expiry'
+                            : formatRemainingMembership(selectedUser.currentMembership.remainingSeconds)}
+                        </span>
+                      </div>
+                    )}
+                    <div>
+                      <span className="text-mutedText block">Access Type:</span>
+                      <span className="font-bold text-darkForest">{selectedUser.currentMembership.accessType || 'MEMBERSHIP'}</span>
+                    </div>
+                    <div>
+                      <span className="text-mutedText block">Source:</span>
+                      <span className="font-mono font-bold text-darkForest">{selectedUser.currentMembership.source || '—'}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-xs text-mutedText">No membership record is currently available.</div>
+                )}
+              </div>
+
               {/* Free Trial State */}
               <div className="bg-white p-4 rounded-xl border border-sageBorder space-y-2">
                 <h3 className="text-sm font-bold text-darkForest uppercase tracking-wider">Free Trial</h3>
@@ -2447,7 +2494,7 @@ function App() {
                         <StatusBadge status={g.source} />
                       </div>
                       <div className="text-mutedText">{g.reason || 'Payment activation'}</div>
-                      <div className="text-[10px] text-stone-400">Granted: {new Date(g.createdAt).toUTCString()}</div>
+                      <div className="text-[10px] text-stone-400">Granted: {formatAdminDateTime(g.createdAt)}</div>
                     </div>
                   ))}
                 </div>
