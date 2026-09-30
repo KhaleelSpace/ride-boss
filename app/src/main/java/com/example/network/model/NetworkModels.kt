@@ -132,6 +132,7 @@ data class MembershipDto(
     @Json(name = "daysRemaining") val daysRemaining: Int = 0,
     @Json(name = "isLifetime") val isLifetime: Boolean? = null,
     @Json(name = "source") val source: String? = null,
+    @Json(name = "planName") val planName: String? = null,
     @Json(name = "serverNow") val serverNow: String? = null,
     @Json(name = "trial") val trial: TrialMembershipDto? = null
 )
@@ -146,6 +147,7 @@ data class LiveMembershipDto(
     @Json(name = "remainingDays") val remainingDays: Int = 0,
     @Json(name = "remainingHours") val remainingHours: Int = 0,
     @Json(name = "source") val source: String? = null,
+    @Json(name = "planName") val planName: String? = null,
     @Json(name = "serverNow") val serverNow: String? = null,
     @Json(name = "trial") val trial: TrialMembershipDto? = null,
     @Json(name = "accountStatus") val accountStatus: String? = null,
