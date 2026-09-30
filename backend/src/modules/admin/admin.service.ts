@@ -2,6 +2,7 @@ import { prisma } from '../../db/prisma.js';
 import { CryptoUtils } from '../../utils/crypto.js';
 import { config } from '../../config/env.js';
 import { buildCurrentMembershipPresentation } from '../../utils/membership-presentation.js';
+import { extractShortOrderSuffix, formatDisplayOrderId } from '../../utils/order-id.js';
 import { phonePeProvider } from '../payment/phonepe.provider.js';
 import { PaymentService } from '../payment/payment.service.js';
 import {
@@ -504,6 +505,7 @@ export class AdminService {
             ? {
                 id: pendingPayment.id,
                 orderId: pendingPayment.orderId,
+                displayOrderId: formatDisplayOrderId(pendingPayment.orderId),
                 planName: pendingPayment.planNameSnapshot,
                 amountRupees: pendingPayment.amountPaise / 100,
                 amountPaise: pendingPayment.amountPaise,
@@ -1085,8 +1087,37 @@ export class AdminService {
     const cleanSearch = (search || '').trim();
     if (cleanSearch) {
       const normalizedSearch = cleanSearch.toLowerCase();
+      const shortOrderSuffix = extractShortOrderSuffix(cleanSearch);
+      let resolvedShortOrderId: string | null = null;
+
+      if (shortOrderSuffix) {
+        const shortMatches = await prisma.payment.findMany({
+          where: {
+            orderId: {
+              endsWith: shortOrderSuffix,
+              mode: 'insensitive',
+            },
+          },
+          select: { orderId: true },
+          take: 3,
+        });
+
+        const uniqueOrderIds = [...new Set(shortMatches.map((item) => item.orderId))];
+        if (uniqueOrderIds.length > 1) {
+          throw {
+            code: ErrorCodes.VALIDATION_ERROR,
+            message: `Short Order ID "${cleanSearch}" is ambiguous. Search using the full Ride Boss Order ID.`,
+          };
+        }
+        resolvedShortOrderId = uniqueOrderIds[0] || null;
+      }
+
       const searchOr: any[] = [
-        { orderId: { contains: cleanSearch, mode: 'insensitive' } },
+        ...(shortOrderSuffix
+          ? resolvedShortOrderId
+            ? [{ orderId: { equals: resolvedShortOrderId, mode: 'insensitive' } }]
+            : []
+          : [{ orderId: { contains: cleanSearch, mode: 'insensitive' } }]),
         { providerTransactionId: { contains: cleanSearch, mode: 'insensitive' } },
         { utr: { contains: cleanSearch, mode: 'insensitive' } },
         { planNameSnapshot: { contains: cleanSearch, mode: 'insensitive' } },
@@ -1162,6 +1193,7 @@ export class AdminService {
       payments: payments.map((p) => ({
         id: p.id,
         orderId: p.orderId,
+        displayOrderId: formatDisplayOrderId(p.orderId),
         user: this.presentAdminDriverIdentity(p.user),
         planName: p.planNameSnapshot,
         amountRupees: p.amountPaise / 100,
