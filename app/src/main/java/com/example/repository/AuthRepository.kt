@@ -257,21 +257,29 @@ class AuthRepository(
             )
             .build()
 
+        val primaryRequest = GetCredentialRequest.Builder()
+            .addCredentialOption(
+                GetSignInWithGoogleOption.Builder(
+                    serverClientId = googleWebClientId
+                ).build()
+            )
+            .build()
+
         val credential = if (forceFullChooser) {
             Log.i(TAG, "AUTH_1 Admin Test Device requested explicit Google account chooser")
-            credentialManager.getCredential(
-                context = context,
-                request = fullAccountChooserRequest
-            ).credential
+            try {
+                credentialManager.getCredential(
+                    context = context,
+                    request = fullAccountChooserRequest
+                ).credential
+            } catch (e: NoCredentialException) {
+                Log.i(TAG, "AUTH_1 Full account chooser returned no credential; falling back to explicit Google button flow")
+                credentialManager.getCredential(
+                    context = context,
+                    request = primaryRequest
+                ).credential
+            }
         } else {
-            val primaryRequest = GetCredentialRequest.Builder()
-                .addCredentialOption(
-                    GetSignInWithGoogleOption.Builder(
-                        serverClientId = googleWebClientId
-                    ).build()
-                )
-                .build()
-
             try {
                 credentialManager.getCredential(
                     context = context,
