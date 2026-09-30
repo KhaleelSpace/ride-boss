@@ -20,6 +20,12 @@ interface GoToDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGroup(group: GoToGroupEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGroups(groups: List<GoToGroupEntity>)
+
+    @Query("DELETE FROM goto_groups")
+    suspend fun clearAllGroups()
+
     @Update
     suspend fun updateGroup(group: GoToGroupEntity)
 
@@ -37,6 +43,12 @@ interface NoGoDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNoGoGroup(group: NoGoGroupEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNoGoGroups(groups: List<NoGoGroupEntity>)
+
+    @Query("DELETE FROM nogo_groups")
+    suspend fun clearAllNoGoGroups()
 
     @Update
     suspend fun updateNoGoGroup(group: NoGoGroupEntity)
@@ -62,6 +74,12 @@ interface RideHistoryDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRide(ride: RideHistoryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRides(rides: List<RideHistoryEntity>)
+
+    @Query("SELECT * FROM ride_history ORDER BY timestamp DESC")
+    suspend fun getAllHistoryOnce(): List<RideHistoryEntity>
 
     @Query("DELETE FROM ride_history WHERE timestamp < :cutoffTimestamp")
     suspend fun deleteOlderThan(cutoffTimestamp: Long): Int
