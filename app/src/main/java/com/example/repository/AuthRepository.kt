@@ -556,12 +556,6 @@ class AuthRepository(
             return@withContext Result.failure(Exception("Enter the customer's email address or mobile number."))
         }
 
-        // Keep the real Super Admin session separate from the temporary customer session.
-        // This lets the Admin return without Google sign-in and never touches the customer's device binding.
-        if (!sessionManager.saveAdminTestRootSession()) {
-            return@withContext Result.failure(Exception("Could not preserve the Ride Boss Admin session."))
-        }
-
         try {
             val response = apiService.adminCustomerLogin(
                 "Bearer $token",
@@ -570,6 +564,13 @@ class AuthRepository(
 
             if (response.isSuccessful && response.body()?.success == true && response.body()?.data != null) {
                 val authData = response.body()!!.data!!
+
+                // Preserve the latest Super Admin tokens only after the authenticated request
+                // succeeds. If OkHttp refreshed/rotated the Admin token during this request,
+                // SessionManager now contains the new valid pair.
+                if (!sessionManager.saveAdminTestRootSession()) {
+                    return@withContext Result.failure(Exception("Could not preserve the Ride Boss Admin session."))
+                }
 
                 sessionManager.saveTokens(
                     accessToken = authData.accessToken,
@@ -601,12 +602,10 @@ class AuthRepository(
                 _authState.value = AuthState.LoggedIn(finalProfile)
                 Result.success(finalProfile)
             } else {
-                sessionManager.clearAdminTestRootSession()
                 val errorDto = response.body()?.error ?: parseErrorDto(response.errorBody())
                 Result.failure(Exception(errorDto?.message ?: "Admin Customer Login failed (${response.code()})"))
             }
         } catch (e: Exception) {
-            sessionManager.clearAdminTestRootSession()
             Result.failure(e)
         }
     }
