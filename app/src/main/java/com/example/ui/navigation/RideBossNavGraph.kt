@@ -97,7 +97,7 @@ fun RideBossNavGraph(
                 onSplashFinished = {
                     if (authState is AuthState.LoggedIn) {
                         val loggedInUser = (authState as AuthState.LoggedIn).user
-                        if (loggedInUser.hasCompletedProfile()) {
+                        if (loggedInUser.hasCompletedProfile() || loggedInUser.adminRole.equals("SUPER_ADMIN", ignoreCase = true)) {
                             navController.navigate(Screen.Main.route) {
                                 popUpTo(Screen.Splash.route) { inclusive = true }
                             }
@@ -122,7 +122,7 @@ fun RideBossNavGraph(
                 onContinueWithGoogle = {
                     appViewModel.signInWithGoogle(context = context, onSuccess = {
                         val currentUser = appViewModel.currentUser.value
-                        if (currentUser != null && currentUser.hasCompletedProfile()) {
+                        if (currentUser != null && (currentUser.hasCompletedProfile() || currentUser.adminRole.equals("SUPER_ADMIN", ignoreCase = true))) {
                             navController.navigate(Screen.Main.route) {
                                 popUpTo(Screen.Welcome.route) { inclusive = true }
                             }
@@ -144,7 +144,9 @@ fun RideBossNavGraph(
 
         // Main Dashboard Screen
         composable(Screen.Main.route) {
-            val isProfileIncomplete = user != null && !user!!.hasCompletedProfile()
+            val isProfileIncomplete = user != null &&
+                    !user!!.hasCompletedProfile() &&
+                    !user!!.adminRole.equals("SUPER_ADMIN", ignoreCase = true)
             LaunchedEffect(isProfileIncomplete) {
                 if (isProfileIncomplete) {
                     navController.navigate(Screen.Account.route) {
@@ -313,7 +315,7 @@ fun RideBossNavGraph(
                     appViewModel.setAccountStateForTesting(status)
                 },
                 onBack = {
-                    if (user?.hasCompletedProfile() == true) {
+                    if (user?.hasCompletedProfile() == true || user?.adminRole.equals("SUPER_ADMIN", ignoreCase = true)) {
                         navController.popBackStack()
                     } else {
                         Toast.makeText(context, "Please complete your driver profile to continue", Toast.LENGTH_SHORT).show()
@@ -332,19 +334,39 @@ fun RideBossNavGraph(
 
         // Settings Screen
         composable(Screen.Settings.route) {
+            val isAdminCustomerSession =
+                user?.isAdminTestDevice == true &&
+                    user?.adminRole.isNullOrBlank() &&
+                    appViewModel.sessionManager.hasAdminTestRootSession()
+
             SettingsScreen(
                 onRelaunchTutorial = {
                     navController.navigate(Screen.Tutorial.route)
                 },
                 onBack = { navController.popBackStack() },
-                isAdmin = !user?.adminRole.isNullOrBlank(),
+                isAdmin = user?.adminRole.equals("SUPER_ADMIN", ignoreCase = true),
                 isAdminTestDevice = user?.isAdminTestDevice == true,
+                isAdminCustomerSession = isAdminCustomerSession,
                 onOpenMockOrderSimulator = {
                     navController.navigate(Screen.MockOrderSimulator.route)
                 },
                 onSwitchGoogleAccount = {
                     appViewModel.switchGoogleAccount(context) {
                         navController.navigate(Screen.Welcome.route) {
+                            popUpTo(Screen.Main.route) { inclusive = true }
+                        }
+                    }
+                },
+                onAdminCustomerLogin = { identifier ->
+                    appViewModel.adminLoginAsCustomer(identifier) {
+                        navController.navigate(Screen.Main.route) {
+                            popUpTo(Screen.Main.route) { inclusive = true }
+                        }
+                    }
+                },
+                onReturnToAdmin = {
+                    appViewModel.returnToRideBossAdmin {
+                        navController.navigate(Screen.Main.route) {
                             popUpTo(Screen.Main.route) { inclusive = true }
                         }
                     }
