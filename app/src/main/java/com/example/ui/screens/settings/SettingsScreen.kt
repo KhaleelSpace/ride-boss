@@ -25,13 +25,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,13 +55,17 @@ fun SettingsScreen(
     onBack: () -> Unit,
     isAdmin: Boolean = false,
     isAdminTestDevice: Boolean = false,
+    isAdminCustomerSession: Boolean = false,
     onOpenMockOrderSimulator: () -> Unit = {},
     onSwitchGoogleAccount: () -> Unit = {},
+    onAdminCustomerLogin: (String) -> Unit = {},
+    onReturnToAdmin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val preferencesRepository = remember { RidePreferencesRepository(context.applicationContext) }
     val scope = rememberCoroutineScope()
+    var customerIdentifier by remember { mutableStateOf("") }
     val soundAlertsEnabled by preferencesRepository.soundAlertsEnabled.collectAsStateWithLifecycle(initialValue = true)
 
     Column(
@@ -222,32 +229,105 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Admin Test Device",
+                        text = if (isAdminCustomerSession) "Admin Customer Session" else "Admin Test Device",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "This trusted device can temporarily test another Google account without replacing that customer's normal Ride Boss device binding.",
-                        fontSize = 13.sp,
-                        color = Slate600,
-                        lineHeight = 18.sp
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = onSwitchGoogleAccount,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("switch_google_account_btn"),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest)
-                    ) {
+
+                    if (isAdmin && !isAdminCustomerSession) {
                         Text(
-                            "Switch Google Account",
-                            color = PrimaryForest,
-                            fontWeight = FontWeight.Bold
+                            text = "Login to any Ride Boss customer using their exact email or mobile number. No Google sign-in or OTP is required. The customer's normal Ride Boss device binding is not replaced.",
+                            fontSize = 13.sp,
+                            color = Slate600,
+                            lineHeight = 18.sp
                         )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = customerIdentifier,
+                            onValueChange = { customerIdentifier = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_customer_identifier_field"),
+                            label = { Text("Customer Email or Mobile Number") },
+                            singleLine = true
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = { onAdminCustomerLogin(customerIdentifier.trim()) },
+                            enabled = customerIdentifier.isNotBlank(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("admin_customer_login_btn"),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest)
+                        ) {
+                            Text(
+                                "Login as Customer",
+                                color = PrimaryForest,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = onSwitchGoogleAccount,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("switch_google_account_btn"),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest)
+                        ) {
+                            Text(
+                                "Switch Google Account",
+                                color = PrimaryForest,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else if (isAdminCustomerSession) {
+                        Text(
+                            text = "You are temporarily viewing a customer from this trusted Super Admin device. Their normal Ride Boss device binding remains unchanged.",
+                            fontSize = 13.sp,
+                            color = Slate600,
+                            lineHeight = 18.sp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = onReturnToAdmin,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("return_to_ride_boss_admin_btn"),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest)
+                        ) {
+                            Text(
+                                "Return to Ride Boss Admin",
+                                color = PrimaryForest,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "This trusted device can temporarily test another Google account without replacing that customer's normal Ride Boss device binding.",
+                            fontSize = 13.sp,
+                            color = Slate600,
+                            lineHeight = 18.sp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = onSwitchGoogleAccount,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("switch_google_account_btn"),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest)
+                        ) {
+                            Text(
+                                "Switch Google Account",
+                                color = PrimaryForest,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
