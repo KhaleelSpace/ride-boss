@@ -25,7 +25,10 @@ class MainActivity : ComponentActivity() {
         object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return FiltersViewModel(appViewModel.preferencesRepository) as T
+                return FiltersViewModel(
+                    appViewModel.preferencesRepository,
+                    onSettingsChanged = { appViewModel.syncCurrentCustomerSettings() }
+                ) as T
             }
         }
     }
@@ -34,7 +37,10 @@ class MainActivity : ComponentActivity() {
         object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return AreasViewModel(appViewModel.areaRepository) as T
+                return AreasViewModel(
+                    appViewModel.areaRepository,
+                    onSettingsChanged = { appViewModel.syncCurrentCustomerSettings() }
+                ) as T
             }
         }
     }
