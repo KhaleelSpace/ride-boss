@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.network.SessionManager
 import com.example.ui.screens.settings.SettingsScreen
@@ -71,9 +72,12 @@ class AdminTestDeviceAccountSwitchTest {
         }
 
         composeRule.onNodeWithTag("switch_google_account_btn")
+            .performScrollTo()
             .performClick()
 
-        assertEquals(1, clicked)
+        composeRule.runOnIdle {
+            assertEquals(1, clicked)
+        }
     }
 
     @Test
