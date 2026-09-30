@@ -71,6 +71,11 @@ data class GoogleLoginRequest(
 )
 
 @JsonClass(generateAdapter = true)
+data class AdminCustomerLoginRequest(
+    @Json(name = "identifier") val identifier: String
+)
+
+@JsonClass(generateAdapter = true)
 data class RefreshTokenRequest(
     @Json(name = "refreshToken") val refreshToken: String
 )
@@ -240,6 +245,24 @@ data class PaymentStatusDto(
     @Json(name = "rejectionReason") val rejectionReason: String? = null,
     @Json(name = "isMembershipApplied") val isMembershipApplied: Boolean,
     @Json(name = "membership") val membership: MembershipDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class PaymentHistoryItemDto(
+    @Json(name = "orderId") val orderId: String,
+    @Json(name = "displayOrderId") val displayOrderId: String? = null,
+    @Json(name = "planId") val planId: String? = null,
+    @Json(name = "planName") val planName: String,
+    @Json(name = "durationDays") val durationDays: Int,
+    @Json(name = "amountRupees") val amountRupees: Double,
+    @Json(name = "status") val status: String,
+    @Json(name = "provider") val provider: String = "UPI_MANUAL",
+    @Json(name = "providerTransactionId") val providerTransactionId: String? = null,
+    @Json(name = "utr") val utr: String? = null,
+    @Json(name = "upiIdUsed") val upiIdUsed: String? = null,
+    @Json(name = "rejectionReason") val rejectionReason: String? = null,
+    @Json(name = "isMembershipApplied") val isMembershipApplied: Boolean = false,
+    @Json(name = "createdAtEpochMs") val createdAtEpochMs: Long? = null
 )
 
 // --- Announcements ---

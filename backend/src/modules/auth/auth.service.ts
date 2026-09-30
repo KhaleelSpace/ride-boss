@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { prisma } from '../../db/prisma.js';
 import { config } from '../../config/env.js';
 import { CryptoUtils } from '../../utils/crypto.js';
-import { AccountStatus, DeviceStatus, ErrorCodes } from '../../types/index.js';
+import { AccountStatus, AdminRole, DeviceStatus, ErrorCodes } from '../../types/index.js';
 import { AdminService } from '../admin/admin.service.js';
 
 export interface GoogleAuthInput {
@@ -601,6 +601,215 @@ export class AuthService {
         user.membership,
         (user as any).membershipGrants,
         (user as any).freeTrialClaim,
+        membershipServerNow
+      ),
+    };
+  }
+
+  /**
+   * Super Admin customer test login.
+   *
+   * Security boundaries:
+   * - Caller must already be signed in as the owner of an ADMIN_TEST_DEVICE.
+   * - The device owner must resolve to SUPER_ADMIN.
+   * - Customer lookup is exact by email or normalized Indian mobile number.
+   * - No customer Device row is created, updated, reset, or rebound.
+   * - The customer session is attached to the existing trusted Admin device only.
+   */
+  static async loginAsCustomerFromAdminTestDevice(
+    input: {
+      actorUserId: string;
+      deviceId: string;
+      identifier: string;
+      userAgent?: string;
+      ipAddress?: string;
+    },
+    signJwtFn: (payload: object, options?: { expiresIn?: string }) => string
+  ): Promise<AuthSessionResult> {
+    const identifier = (input.identifier || '').trim();
+    if (!identifier) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Customer email or mobile number is required.' };
+    }
+
+    const trustedDevice = await prisma.device.findUnique({
+      where: { id: input.deviceId },
+    });
+
+    if (
+      !trustedDevice ||
+      trustedDevice.status !== DeviceStatus.ADMIN_TEST_DEVICE
+    ) {
+      throw {
+        code: ErrorCodes.FORBIDDEN,
+        message: 'Admin Customer Login is available only from your trusted Ride Boss Admin device.',
+      };
+    }
+
+    const actor = await prisma.user.findUnique({
+      where: { id: input.actorUserId },
+      select: { email: true },
+    });
+    const actorRole = actor ? await this.getAdminRoleForEmail(actor.email) : null;
+    if (actorRole !== AdminRole.SUPER_ADMIN) {
+      throw {
+        code: ErrorCodes.FORBIDDEN,
+        message: 'Super Admin authorization is required for Admin Customer Login.',
+      };
+    }
+
+    const digitsOnly = identifier.replace(/\D/g, '');
+    let normalizedMobile = digitsOnly;
+    if (normalizedMobile.length === 12 && normalizedMobile.startsWith('91')) {
+      normalizedMobile = normalizedMobile.substring(2);
+    } else if (normalizedMobile.length === 11 && normalizedMobile.startsWith('0')) {
+      normalizedMobile = normalizedMobile.substring(1);
+    }
+
+    const mobileVariants =
+      normalizedMobile.length === 10
+        ? [
+            normalizedMobile,
+            `+91${normalizedMobile}`,
+            `91${normalizedMobile}`,
+            `0${normalizedMobile}`,
+          ]
+        : [];
+
+    const candidates = await prisma.user.findMany({
+      where: {
+        OR: [
+          { email: { equals: identifier.toLowerCase(), mode: 'insensitive' } },
+          ...(mobileVariants.length > 0
+            ? [{ mobileNumber: { in: mobileVariants } }]
+            : []),
+        ],
+      },
+      include: {
+        devices: true,
+        membership: true,
+        freeTrialClaim: true,
+        membershipGrants: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
+      take: 3,
+    });
+
+    if (candidates.length === 0) {
+      throw { code: ErrorCodes.NOT_FOUND, message: 'No Ride Boss customer matches that email or mobile number.' };
+    }
+    if (candidates.length > 1) {
+      throw {
+        code: ErrorCodes.VALIDATION_ERROR,
+        message: 'More than one customer matches that mobile number. Use the customer email address instead.',
+      };
+    }
+
+    const customer = candidates[0];
+    const customerAdminRole = await this.getAdminRoleForEmail(customer.email);
+    if (customerAdminRole) {
+      throw {
+        code: ErrorCodes.FORBIDDEN,
+        message: 'Admin Customer Login is for customer accounts only.',
+      };
+    }
+
+    if (customer.accountStatus === AccountStatus.LOCKED || customer.accountStatus === AccountStatus.DISABLED) {
+      throw {
+        code: customer.accountStatus === AccountStatus.LOCKED ? ErrorCodes.ACCOUNT_LOCKED : ErrorCodes.ACCOUNT_DISABLED,
+        message: 'This customer account is locked or disabled. Review it from the Web Admin panel.',
+      };
+    }
+
+    // Important: do not touch customer.devices here. The trusted Admin device remains
+    // owned by the Super Admin and is referenced only by this temporary customer session.
+    await prisma.device.update({
+      where: { id: trustedDevice.id },
+      data: { lastSeenAt: new Date() },
+    });
+
+    const rawRefreshToken = CryptoUtils.generateRandomToken(48);
+    const refreshTokenHash = CryptoUtils.hashToken(rawRefreshToken);
+    const refreshTokenFamilyId = crypto.randomUUID();
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+    const session = await prisma.session.create({
+      data: {
+        userId: customer.id,
+        deviceId: trustedDevice.id,
+        refreshTokenHash,
+        refreshTokenFamilyId,
+        expiresAt,
+        userAgent: input.userAgent || null,
+        ipHash: CryptoUtils.hashIpAddress(input.ipAddress),
+      },
+    });
+
+    const accessToken = signJwtFn(
+      {
+        sub: customer.id,
+        sid: session.id,
+        deviceId: trustedDevice.id,
+        type: 'access',
+      },
+      { expiresIn: '15m' }
+    );
+
+    const superAdmin = await prisma.admin.findFirst({
+      where: { role: AdminRole.SUPER_ADMIN },
+      select: { id: true },
+    });
+    if (superAdmin) {
+      await AdminService.writeAuditLog({
+        adminId: superAdmin.id,
+        action: 'ADMIN_CUSTOMER_LOGIN',
+        targetType: 'User',
+        targetId: customer.id,
+        previousValue: {
+          authorizedDeviceIds: customer.devices
+            .filter((device) => device.status === DeviceStatus.AUTHORIZED)
+            .map((device) => device.id),
+        },
+        newValue: {
+          trustedAdminDeviceId: trustedDevice.id,
+          lookupType: identifier.includes('@') ? 'EMAIL' : 'MOBILE',
+        },
+        reason: 'Super Admin temporary customer session; customer device binding unchanged',
+        ipAddress: input.ipAddress,
+      });
+    }
+
+    const [{ membershipServerNow }] = await prisma.$queryRaw<Array<{ membershipServerNow: Date }>>`
+      SELECT CURRENT_TIMESTAMP AS "membershipServerNow"
+    `;
+
+    return {
+      accessToken,
+      refreshToken: `${session.id}.${rawRefreshToken}`,
+      expiresIn: 900,
+      user: {
+        id: customer.id,
+        googleSub: customer.googleSub,
+        email: customer.email,
+        name: customer.name,
+        avatarUrl: customer.avatarUrl,
+        mobileNumber: customer.mobileNumber || null,
+        vehicleType: customer.vehicleType || 'AUTO',
+        state: customer.state || null,
+        accountStatus: customer.accountStatus as AccountStatus,
+        adminRole: null,
+      },
+      device: {
+        id: trustedDevice.id,
+        installationUuid: trustedDevice.installationUuid,
+        status: DeviceStatus.ADMIN_TEST_DEVICE,
+      },
+      isAdminTestDevice: true,
+      membership: AuthService.formatMembershipResponse(
+        customer.membership,
+        customer.membershipGrants,
+        customer.freeTrialClaim,
         membershipServerNow
       ),
     };

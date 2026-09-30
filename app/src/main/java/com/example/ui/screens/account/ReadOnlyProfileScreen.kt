@@ -99,7 +99,7 @@ fun ReadOnlyProfileScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Read-only driver details",
+                    text = if (isAdmin) "Ride Boss Admin details" else "Read-only driver details",
                     fontSize = 13.sp,
                     color = Slate600
                 )
@@ -175,17 +175,29 @@ fun ReadOnlyProfileScreen(
 
                 Spacer(modifier = Modifier.size(8.dp))
 
-                ReadOnlyProfileRow("Driver Name", displayName, Icons.Default.Person)
-                HorizontalDivider(color = Slate200)
-                ReadOnlyProfileRow("Email ID", email, Icons.Default.Email)
-                HorizontalDivider(color = Slate200)
-                ReadOnlyProfileRow("Google Sign-In", "Connected", Icons.Default.Lock)
-                HorizontalDivider(color = Slate200)
-                ReadOnlyProfileRow("Mobile / Phone Number", user?.mobileNumber?.ifBlank { "Not provided" } ?: "Not provided", Icons.Default.Phone)
-                HorizontalDivider(color = Slate200)
-                ReadOnlyProfileRow("State / Region", user?.state?.ifBlank { "Not provided" } ?: "Not provided", Icons.Default.LocationOn)
-                HorizontalDivider(color = Slate200)
-                ReadOnlyProfileRow("Vehicle Type", user?.vehicleType?.displayName ?: "Not provided", Icons.Default.DirectionsCar)
+                if (isAdmin) {
+                    ReadOnlyProfileRow("Admin Name", displayName, Icons.Default.Person)
+                    HorizontalDivider(color = Slate200)
+                    ReadOnlyProfileRow("Email ID", email, Icons.Default.Email)
+                    HorizontalDivider(color = Slate200)
+                    ReadOnlyProfileRow("Google Sign-In", "Connected", Icons.Default.Lock)
+                    HorizontalDivider(color = Slate200)
+                    ReadOnlyProfileRow("Role", "Super Admin", Icons.Default.Badge)
+                    HorizontalDivider(color = Slate200)
+                    ReadOnlyProfileRow("Access", "Full Access • No Expiry", Icons.Default.Lock)
+                } else {
+                    ReadOnlyProfileRow("Driver Name", displayName, Icons.Default.Person)
+                    HorizontalDivider(color = Slate200)
+                    ReadOnlyProfileRow("Email ID", email, Icons.Default.Email)
+                    HorizontalDivider(color = Slate200)
+                    ReadOnlyProfileRow("Google Sign-In", "Connected", Icons.Default.Lock)
+                    HorizontalDivider(color = Slate200)
+                    ReadOnlyProfileRow("Mobile / Phone Number", user?.mobileNumber?.ifBlank { "Not provided" } ?: "Not provided", Icons.Default.Phone)
+                    HorizontalDivider(color = Slate200)
+                    ReadOnlyProfileRow("State / Region", user?.state?.ifBlank { "Not provided" } ?: "Not provided", Icons.Default.LocationOn)
+                    HorizontalDivider(color = Slate200)
+                    ReadOnlyProfileRow("Vehicle Type", user?.vehicleType?.displayName ?: "Not provided", Icons.Default.DirectionsCar)
+                }
             }
         }
 
@@ -207,13 +219,17 @@ fun ReadOnlyProfileScreen(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = "Profile is read-only",
+                        text = if (isAdmin) "Admin profile is read-only" else "Profile is read-only",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = NaturalTextPrimary
                     )
                     Text(
-                        text = "Your saved driver details cannot be edited from the app.",
+                        text = if (isAdmin) {
+                            "Admin identity is managed securely and does not require driver mobile, state, or vehicle details."
+                        } else {
+                            "Your saved driver details cannot be edited from the app."
+                        },
                         fontSize = 12.sp,
                         color = Slate500
                     )

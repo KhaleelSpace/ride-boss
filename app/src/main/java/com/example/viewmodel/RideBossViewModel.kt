@@ -278,6 +278,35 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun adminLoginAsCustomer(identifier: String, onSuccess: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            preferencesRepository.setRideBossRunning(false)
+            val result = authRepository.loginAsCustomer(identifier)
+            if (result.isSuccess) {
+                val profile = result.getOrNull()
+                refreshFreeTrialStatusInternal()
+                _uiToastEvent.emit("Admin testing: ${profile?.displayName}")
+                onSuccess?.invoke()
+            } else {
+                _uiToastEvent.emit(result.exceptionOrNull()?.message ?: "Admin Customer Login failed")
+            }
+        }
+    }
+
+    fun returnToRideBossAdmin(onSuccess: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            preferencesRepository.setRideBossRunning(false)
+            val result = authRepository.returnToAdminFromCustomerTest()
+            if (result.isSuccess) {
+                _freeTrialUiState.value = FreeTrialUiState()
+                _uiToastEvent.emit("Returned to Ride Boss Admin")
+                onSuccess?.invoke()
+            } else {
+                _uiToastEvent.emit(result.exceptionOrNull()?.message ?: "Could not restore Ride Boss Admin")
+            }
+        }
+    }
+
     fun selectPlanForPayment(plan: MembershipPlan) {
         _selectedPlanForPayment.value = plan
     }
@@ -565,6 +594,12 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 )
                 _uiToastEvent.emit("Failed to generate new payment QR.")
             }
+        }
+    }
+
+    fun refreshPaymentHistory() {
+        viewModelScope.launch {
+            paymentRepository.refreshPaymentHistory()
         }
     }
 

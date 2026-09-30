@@ -10,6 +10,7 @@ import com.example.model.PaymentState
 import com.example.model.PaymentTransaction
 import com.example.model.TransactionStatus
 import com.example.network.RideBossApi
+import com.example.network.NetworkClient
 import com.example.network.SessionManager
 import com.example.network.model.CreateOrderRequest
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,7 @@ interface PaymentService {
     suspend fun submitUtr(orderId: String, utr: String): Result<PaymentTransaction>
     suspend fun verifyPaymentStatus(orderId: String): Result<PaymentTransaction>
     suspend fun pollPaymentStatusUntilResolved(orderId: String, maxAttempts: Int = 10): Result<PaymentTransaction>
+    suspend fun refreshPaymentHistory(): Result<Unit>
     fun markPaymentExpired(orderId: String)
     fun resetPaymentState()
 }
@@ -313,6 +315,47 @@ class PhonePePaymentRepository(
                 _paymentState.value = PaymentState.PAYMENT_PENDING
                 Result.success(current)
             }
+        }
+    }
+
+    override suspend fun refreshPaymentHistory(): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val token = sessionManager.getAccessToken()
+                ?: return@withContext Result.failure(IllegalStateException("Please sign in to view payment history."))
+
+            val response = NetworkClient.getPaymentHistoryApi(sessionManager)
+                .getPaymentHistory("Bearer $token")
+            val body = response.body()
+            val items = body?.data
+
+            if (!response.isSuccessful || body?.success != true || items == null) {
+                return@withContext Result.failure(IllegalStateException("Could not refresh payment history."))
+            }
+
+            val records = items.map { item ->
+                val status = runCatching { TransactionStatus.valueOf(item.status) }
+                    .getOrDefault(TransactionStatus.PENDING)
+
+                PaymentRecordEntity(
+                    id = item.orderId,
+                    orderId = item.orderId,
+                    planId = item.planId ?: "server_plan",
+                    planName = item.planName,
+                    amountInRupees = item.amountRupees.toInt(),
+                    durationDays = item.durationDays,
+                    paymentMethod = item.provider,
+                    providerReference = item.upiIdUsed ?: PHONEPE_MERCHANT_REF,
+                    transactionId = item.utr ?: item.providerTransactionId,
+                    timestamp = item.createdAtEpochMs ?: System.currentTimeMillis(),
+                    status = status.name,
+                    failureReason = item.rejectionReason
+                )
+            }
+
+            paymentHistoryDao.replaceAllPayments(records)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

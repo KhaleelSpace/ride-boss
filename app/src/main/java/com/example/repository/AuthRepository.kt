@@ -16,9 +16,11 @@ import com.example.model.MembershipStatus
 import com.example.model.RidePlatform
 import com.example.model.UserProfile
 import com.example.model.VehicleType
+import com.example.network.AdminCustomerLoginApi
 import com.example.network.NetworkClient
 import com.example.network.RideBossApi
 import com.example.network.SessionManager
+import com.example.network.model.AdminCustomerLoginRequest
 import com.example.network.model.ApiErrorDto
 import com.example.network.model.ApiResponse
 import com.example.network.model.GoogleLoginRequest
@@ -55,11 +57,14 @@ interface AuthService {
     suspend fun refreshProfile(): Result<UserProfile>
     suspend fun signOut()
     suspend fun switchGoogleAccount(context: Context)
+    suspend fun loginAsCustomer(identifier: String): Result<UserProfile>
+    suspend fun returnToAdminFromCustomerTest(): Result<UserProfile>
 }
 
 class AuthRepository(
     private val sessionManager: SessionManager,
-    private val apiService: RideBossApi
+    private val apiService: RideBossApi,
+    private val adminCustomerLoginApi: AdminCustomerLoginApi? = null
 ) : AuthService {
 
     private val _currentUser = MutableStateFlow<UserProfile?>(
@@ -89,7 +94,8 @@ class AuthRepository(
                 INSTANCE ?: run {
                     val sm = SessionManager(context.applicationContext)
                     val api = NetworkClient.getApiService(sm)
-                    AuthRepository(sm, api).also { INSTANCE = it }
+                    val adminApi = NetworkClient.getAdminCustomerLoginApi(sm)
+                    AuthRepository(sm, api, adminApi).also { INSTANCE = it }
                 }
             }
         }
@@ -500,6 +506,7 @@ class AuthRepository(
             } catch (_: Exception) {
                 // Ignore network failure on logout
             } finally {
+                sessionManager.clearAdminTestRootSession()
                 sessionManager.clearSession()
                 _currentUser.value = null
                 _authState.value = AuthState.LoggedOut
@@ -526,11 +533,114 @@ class AuthRepository(
             } finally {
                 // Preserve installation UUID/fingerprint; clear only auth/user session state.
                 sessionManager.requestGoogleAccountChooserOnNextSignIn()
+                sessionManager.clearAdminTestRootSession()
                 sessionManager.clearSession()
                 _currentUser.value = null
                 _authState.value = AuthState.LoggedOut
             }
         }
+    }
+
+    override suspend fun loginAsCustomer(identifier: String): Result<UserProfile> = withContext(Dispatchers.IO) {
+        val cleanIdentifier = identifier.trim()
+        val current = _currentUser.value
+            ?: return@withContext Result.failure(Exception("Ride Boss Admin session is not available."))
+
+        if (!current.adminRole.equals("SUPER_ADMIN", ignoreCase = true) || !current.isAdminTestDevice) {
+            return@withContext Result.failure(
+                Exception("Admin Customer Login is available only to Ride Boss Super Admin on a trusted Admin device.")
+            )
+        }
+
+        val token = sessionManager.getAccessToken()
+            ?: return@withContext Result.failure(Exception("Ride Boss Admin session has expired. Please sign in again."))
+
+        if (cleanIdentifier.isBlank()) {
+            return@withContext Result.failure(Exception("Enter the customer's email address or mobile number."))
+        }
+
+        try {
+            val adminApi = adminCustomerLoginApi
+                ?: return@withContext Result.failure(Exception("Admin Customer Login service is unavailable."))
+
+            val response = adminApi.loginAsCustomer(
+                "Bearer $token",
+                AdminCustomerLoginRequest(cleanIdentifier)
+            )
+
+            if (response.isSuccessful && response.body()?.success == true && response.body()?.data != null) {
+                val authData = response.body()!!.data!!
+
+                // Preserve the latest Super Admin tokens only after the authenticated request
+                // succeeds. If OkHttp refreshed/rotated the Admin token during this request,
+                // SessionManager now contains the new valid pair.
+                if (!sessionManager.saveAdminTestRootSession()) {
+                    return@withContext Result.failure(Exception("Could not preserve the Ride Boss Admin session."))
+                }
+
+                sessionManager.saveTokens(
+                    accessToken = authData.accessToken,
+                    refreshToken = authData.refreshToken,
+                    userId = authData.user.id,
+                    email = authData.user.email
+                )
+
+                val userProfile = mapToUserProfile(
+                    userDto = authData.user,
+                    deviceDto = authData.device,
+                    membershipDto = authData.membership,
+                    isAdminTestDevice = authData.isAdminTestDevice
+                )
+
+                val finalProfile = try {
+                    val memResponse = apiService.getLiveMembership("Bearer ${authData.accessToken}")
+                    if (memResponse.isSuccessful && memResponse.body()?.success == true) {
+                        applyLiveMembership(userProfile, memResponse.body()!!.data!!)
+                    } else {
+                        userProfile
+                    }
+                } catch (_: Exception) {
+                    userProfile
+                }
+
+                sessionManager.saveCachedUserProfile(finalProfile)
+                _currentUser.value = finalProfile
+                _authState.value = AuthState.LoggedIn(finalProfile)
+                Result.success(finalProfile)
+            } else {
+                val errorDto = response.body()?.error ?: parseErrorDto(response.errorBody())
+                Result.failure(Exception(errorDto?.message ?: "Admin Customer Login failed (${response.code()})"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun returnToAdminFromCustomerTest(): Result<UserProfile> = withContext(Dispatchers.IO) {
+        if (!sessionManager.hasAdminTestRootSession()) {
+            return@withContext Result.failure(Exception("Saved Ride Boss Admin session was not found."))
+        }
+
+        // End only the temporary customer session. The preserved Super Admin session
+        // remains valid and is restored locally on this trusted device.
+        val customerToken = sessionManager.getAccessToken()
+        if (!customerToken.isNullOrBlank()) {
+            try {
+                apiService.logout("Bearer $customerToken")
+            } catch (_: Exception) {
+                // A network failure must not strand Admin inside a customer test session.
+            }
+        }
+
+        if (!sessionManager.restoreAdminTestRootSession()) {
+            return@withContext Result.failure(Exception("Could not restore the Ride Boss Admin session."))
+        }
+
+        val restored = refreshProfile()
+        if (restored.isSuccess) {
+            sessionManager.clearAdminTestRootSession()
+        }
+        restored
     }
 
     fun updateUser(user: UserProfile) {

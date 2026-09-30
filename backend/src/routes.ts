@@ -164,6 +164,7 @@ export async function registerRoutes(app: FastifyInstance) {
     // Authentication (Google & Session)
     // -------------------------------------------------------------
     api.post('/auth/google', AuthController.loginWithGoogle);
+    api.post('/auth/admin-test/customer-login', { preHandler: [verifyUserAuth] }, AuthController.loginAsCustomerForAdminTest);
     api.post('/auth/refresh', AuthController.refreshSession);
     api.post('/auth/logout', { preHandler: [verifyUserAuth] }, AuthController.logout);
     api.get('/me', { preHandler: [verifyUserAuth] }, AuthController.getMe);

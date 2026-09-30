@@ -6,6 +6,9 @@ import com.example.model.UserProfile
 
 object AccessManager {
 
+    private fun isSuperAdmin(user: UserProfile): Boolean =
+        user.adminRole.equals("SUPER_ADMIN", ignoreCase = true)
+
     /**
      * Helper to detect whether a user profile represents a Lifetime Free account.
      */
@@ -31,6 +34,14 @@ object AccessManager {
         }
         if (isAccountLocked(user) || isAccountDisabled(user)) {
             return false
+        }
+
+        // The authenticated Ride Boss SUPER_ADMIN must never be blocked by a customer
+        // membership state. Device authorization is still mandatory, so this does not
+        // bypass the trusted-device boundary. Temporary customer sessions have adminRole=null
+        // and therefore continue to see the customer's real membership restrictions.
+        if (isSuperAdmin(user)) {
+            return true
         }
 
         // Lifetime Free Membership grants permanent active premium access with no expiry.
@@ -64,7 +75,7 @@ object AccessManager {
     }
 
     fun isMembershipExpired(user: UserProfile): Boolean {
-        if (isLifetimeUser(user)) return false
+        if (isSuperAdmin(user) || isLifetimeUser(user)) return false
         if (user.membershipSource.equals("FREE_TRIAL", ignoreCase = true)) {
             val trustedRemaining = user.trustedTrialRemainingSeconds()
             return user.membershipStatus == MembershipStatus.EXPIRED ||
@@ -78,7 +89,7 @@ object AccessManager {
     }
 
     fun isPaymentPending(user: UserProfile): Boolean {
-        if (isLifetimeUser(user)) return false
+        if (isSuperAdmin(user) || isLifetimeUser(user)) return false
         return user.accountStatus == AccountStatus.PAYMENT_PENDING ||
                 user.membershipStatus == MembershipStatus.PENDING_VERIFICATION
     }

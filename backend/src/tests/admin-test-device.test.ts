@@ -379,53 +379,114 @@ describe('Trusted Admin Test Device multi-account binding exception', () => {
     assert.ok(sessionAfter?.revokedAt);
   });
 
-  it('enabling another Admin Test Device revokes the previous trust so only one remains', async () => {
+  it('allows multiple trusted Super Admin devices without revoking earlier trusted devices', async () => {
     const first = await createTrustedAdminDevice();
 
-    const secondEmail = `second-admin-device-${randomUUID()}@example.com`;
-    const secondAdmin = await prisma.admin.create({
-      data: {
-        email: secondEmail,
-        passwordHash: 'test-only-hash',
-        name: 'Second Test Admin',
-        role: AdminRole.SUPER_ADMIN,
-        mustChangePassword: false,
-      },
-    });
-    createdAdminIds.push(secondAdmin.id);
-    const secondUser = await prisma.user.create({
-      data: {
-        googleSub: googleSubFor(secondEmail),
-        email: secondEmail,
-        name: 'Second Test Admin',
-        accountStatus: AccountStatus.ACTIVE,
-      },
-    });
-    createdUserIds.push(secondUser.id);
     const secondDevice = await prisma.device.create({
       data: {
-        userId: secondUser.id,
-        installationUuid: `second-samsung-${randomUUID()}`,
-        deviceFingerprint: `second-samsung-fp-${randomUUID()}`,
+        userId: first.user.id,
+        installationUuid: `second-admin-device-${randomUUID()}`,
+        deviceFingerprint: `second-admin-fp-${randomUUID()}`,
         status: DeviceStatus.AUTHORIZED,
       },
     });
 
     await AdminService.setAdminTestDevice({
-      adminId: secondAdmin.id,
+      adminId: first.admin.id,
       deviceId: secondDevice.id,
       enabled: true,
-      reason: 'Move trusted test-device designation',
+      reason: 'Allow another trusted Super Admin phone',
     });
 
-    const [firstAfter, secondAfter, trustedCount] = await Promise.all([
+    const [firstAfter, secondAfter] = await Promise.all([
       prisma.device.findUnique({ where: { id: first.device.id } }),
       prisma.device.findUnique({ where: { id: secondDevice.id } }),
-      prisma.device.count({ where: { status: DeviceStatus.ADMIN_TEST_DEVICE } }),
     ]);
 
-    assert.equal(firstAfter?.status, DeviceStatus.AUTHORIZED);
+    assert.equal(firstAfter?.status, DeviceStatus.ADMIN_TEST_DEVICE);
     assert.equal(secondAfter?.status, DeviceStatus.ADMIN_TEST_DEVICE);
-    assert.equal(trustedCount, 1);
+  });
+
+  it('Super Admin customer login by email keeps the customer normal device binding unchanged', async () => {
+    const trusted = await createTrustedAdminDevice();
+    const email = `admin-customer-login-${randomUUID()}@example.com`;
+    const { user, device: customerDevice } = await createUser(email, true);
+
+    const beforeDevices = await prisma.device.findMany({
+      where: { userId: user.id },
+      orderBy: { registeredAt: 'asc' },
+    });
+
+    const result = await AuthService.loginAsCustomerFromAdminTestDevice(
+      {
+        actorUserId: trusted.user.id,
+        deviceId: trusted.device.id,
+        identifier: email,
+        userAgent: 'Admin Test',
+        ipAddress: '127.0.0.1',
+      },
+      () => 'test-access-token'
+    );
+
+    assert.equal(result.user.id, user.id);
+    assert.equal(result.user.adminRole, null);
+    assert.equal(result.device.id, trusted.device.id);
+    assert.equal(result.isAdminTestDevice, true);
+
+    const afterDevices = await prisma.device.findMany({
+      where: { userId: user.id },
+      orderBy: { registeredAt: 'asc' },
+    });
+
+    assert.equal(afterDevices.length, beforeDevices.length);
+    assert.equal(afterDevices.length, 1);
+    assert.equal(afterDevices[0].id, customerDevice!.id);
+    assert.equal(afterDevices[0].installationUuid, customerDevice!.installationUuid);
+    assert.equal(afterDevices[0].deviceFingerprint, customerDevice!.deviceFingerprint);
+    assert.equal(afterDevices[0].status, DeviceStatus.AUTHORIZED);
+
+    const trustedAfter = await prisma.device.findUnique({ where: { id: trusted.device.id } });
+    assert.equal(trustedAfter?.userId, trusted.user.id);
+    assert.equal(trustedAfter?.status, DeviceStatus.ADMIN_TEST_DEVICE);
+
+    const audit = await prisma.adminAuditLog.findFirst({
+      where: {
+        action: 'ADMIN_CUSTOMER_LOGIN',
+        targetId: user.id,
+      },
+      orderBy: { timestamp: 'desc' },
+    });
+    assert.ok(audit);
+  });
+
+  it('Super Admin customer login accepts an exact normalized mobile number', async () => {
+    const trusted = await createTrustedAdminDevice();
+    const email = `admin-mobile-login-${randomUUID()}@example.com`;
+    const { user, device: customerDevice } = await createUser(email, true);
+    const uniqueTail = String(Math.floor(Math.random() * 900000000) + 100000000);
+    const mobile = `9${uniqueTail}`.slice(0, 10);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { mobileNumber: mobile },
+    });
+
+    const result = await AuthService.loginAsCustomerFromAdminTestDevice(
+      {
+        actorUserId: trusted.user.id,
+        deviceId: trusted.device.id,
+        identifier: `+91 ${mobile}`,
+        userAgent: 'Admin Test',
+        ipAddress: '127.0.0.1',
+      },
+      () => 'test-access-token'
+    );
+
+    assert.equal(result.user.id, user.id);
+
+    const afterDevices = await prisma.device.findMany({ where: { userId: user.id } });
+    assert.equal(afterDevices.length, 1);
+    assert.equal(afterDevices[0].id, customerDevice!.id);
+    assert.equal(afterDevices[0].status, DeviceStatus.AUTHORIZED);
   });
 });

@@ -291,6 +291,7 @@ fun MainScreen(
 
                 BottomTab.MORE -> {
                     MoreScreen(
+                        isAdmin = user?.adminRole.equals("SUPER_ADMIN", ignoreCase = true),
                         onNavigateToMembership = onNavigateToMembership,
                         onNavigateToPaymentHistory = onNavigateToPaymentHistory,
                         onNavigateToAccount = onNavigateToAccount,

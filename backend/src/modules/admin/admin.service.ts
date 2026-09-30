@@ -716,8 +716,9 @@ export class AdminService {
   }
 
   /**
-   * Marks exactly one existing Admin-owned device as the trusted multi-account test device.
-   * No schema change is required: Device.status is already a server-controlled string.
+   * Marks an existing Super-Admin-owned device as a trusted multi-account test device.
+   * Multiple trusted devices are allowed so the Ride Boss Super Admin can use their own phones.
+   * Customer device bindings are never modified by this operation.
    */
   static async setAdminTestDevice(params: {
     adminId: string;
@@ -752,15 +753,15 @@ export class AdminService {
       },
       select: { id: true, role: true },
     });
-    const adminOwned =
+    const isOfficialSuperAdminDevice =
       this.isAdminDriverEmail(normalizedEmail) ||
       normalizedEmail === this.officialAdminEmail() ||
-      !!adminRecord;
+      adminRecord?.role === AdminRole.SUPER_ADMIN;
 
-    if (!adminOwned) {
+    if (!isOfficialSuperAdminDevice) {
       throw {
         code: ErrorCodes.FORBIDDEN,
-        message: 'Only a device already registered to a Ride Boss Admin account can become the Admin Test Device.',
+        message: 'Only a device registered to the Ride Boss Super Admin account can become an Admin Test Device.',
       };
     }
 
@@ -775,29 +776,8 @@ export class AdminService {
 
     await prisma.$transaction(async (tx) => {
       if (enabled) {
-        const previousTrusted = await tx.device.findMany({
-          where: {
-            status: DeviceStatus.ADMIN_TEST_DEVICE,
-            id: { not: target.id },
-          },
-          select: { id: true },
-        });
-
-        const previousTrustedIds = previousTrusted.map((item) => item.id);
-        if (previousTrustedIds.length > 0) {
-          await tx.session.updateMany({
-            where: {
-              deviceId: { in: previousTrustedIds },
-              revokedAt: null,
-            },
-            data: { revokedAt: new Date() },
-          });
-          await tx.device.updateMany({
-            where: { id: { in: previousTrustedIds } },
-            data: { status: DeviceStatus.AUTHORIZED },
-          });
-        }
-
+        // Keep any other Super Admin trusted devices enabled. Trust is per-device,
+        // and does not transfer or alter any customer-owned Device row.
         await tx.device.update({
           where: { id: target.id },
           data: {

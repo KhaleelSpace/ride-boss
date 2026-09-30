@@ -35,6 +35,8 @@ object NetworkClient {
         // Reset retrofit instance on URL change
         retrofitInstance = null
         apiServiceInstance = null
+        adminCustomerLoginApiInstance = null
+        paymentHistoryApiInstance = null
     }
 
     val moshi: Moshi by lazy {
@@ -45,6 +47,8 @@ object NetworkClient {
 
     private var retrofitInstance: Retrofit? = null
     private var apiServiceInstance: RideBossApi? = null
+    private var adminCustomerLoginApiInstance: AdminCustomerLoginApi? = null
+    private var paymentHistoryApiInstance: PaymentHistoryApi? = null
 
     fun getApiService(sessionManager: SessionManager): RideBossApi {
         if (apiServiceInstance == null) {
@@ -52,6 +56,20 @@ object NetworkClient {
             apiServiceInstance = retrofit.create(RideBossApi::class.java)
         }
         return apiServiceInstance!!
+    }
+
+    fun getAdminCustomerLoginApi(sessionManager: SessionManager): AdminCustomerLoginApi {
+        if (adminCustomerLoginApiInstance == null) {
+            adminCustomerLoginApiInstance = getRetrofit(sessionManager).create(AdminCustomerLoginApi::class.java)
+        }
+        return adminCustomerLoginApiInstance!!
+    }
+
+    fun getPaymentHistoryApi(sessionManager: SessionManager): PaymentHistoryApi {
+        if (paymentHistoryApiInstance == null) {
+            paymentHistoryApiInstance = getRetrofit(sessionManager).create(PaymentHistoryApi::class.java)
+        }
+        return paymentHistoryApiInstance!!
     }
 
     private fun getRetrofit(sessionManager: SessionManager): Retrofit {
