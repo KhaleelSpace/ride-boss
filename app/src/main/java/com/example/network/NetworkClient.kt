@@ -37,6 +37,7 @@ object NetworkClient {
         apiServiceInstance = null
         adminCustomerLoginApiInstance = null
         paymentHistoryApiInstance = null
+        customerSyncApiInstance = null
     }
 
     val moshi: Moshi by lazy {
@@ -49,6 +50,7 @@ object NetworkClient {
     private var apiServiceInstance: RideBossApi? = null
     private var adminCustomerLoginApiInstance: AdminCustomerLoginApi? = null
     private var paymentHistoryApiInstance: PaymentHistoryApi? = null
+    private var customerSyncApiInstance: CustomerSyncApi? = null
 
     fun getApiService(sessionManager: SessionManager): RideBossApi {
         if (apiServiceInstance == null) {
@@ -70,6 +72,13 @@ object NetworkClient {
             paymentHistoryApiInstance = getRetrofit(sessionManager).create(PaymentHistoryApi::class.java)
         }
         return paymentHistoryApiInstance!!
+    }
+
+    fun getCustomerSyncApi(sessionManager: SessionManager): CustomerSyncApi {
+        if (customerSyncApiInstance == null) {
+            customerSyncApiInstance = getRetrofit(sessionManager).create(CustomerSyncApi::class.java)
+        }
+        return customerSyncApiInstance!!
     }
 
     private fun getRetrofit(sessionManager: SessionManager): Retrofit {
