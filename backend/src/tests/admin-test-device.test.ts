@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from '../db/prisma.js';
 import { AuthService } from '../modules/auth/auth.service.js';
 import { AdminService } from '../modules/admin/admin.service.js';
+import { FreeTrialService } from '../modules/trial/free-trial.service.js';
 import {
   AccountStatus,
   AdminRole,
@@ -315,6 +316,38 @@ describe('Trusted Admin Test Device multi-account binding exception', () => {
     assert.equal(devicesAfter.length, 1);
     assert.equal(devicesAfter[0].id, device!.id);
     assert.equal(devicesAfter[0].status, DeviceStatus.AUTHORIZED);
+  });
+
+  it('real Free Trial activation on trusted device affects the customer normally without creating a Samsung binding', async () => {
+    const trusted = await createTrustedAdminDevice();
+    const email = `trial-action-${randomUUID()}@example.com`;
+    const { user } = await createUser(email, false);
+
+    const loginResult = await login(
+      email,
+      trusted.device.installationUuid,
+      trusted.device.deviceFingerprint!
+    );
+    const sessionId = loginResult.refreshToken.split('.')[0];
+    const session = await prisma.session.findUnique({ where: { id: sessionId } });
+    assert.ok(session);
+
+    const status = await FreeTrialService.getStatus(user.id, trusted.device.id);
+    assert.equal(status.eligible, true);
+
+    const started = await FreeTrialService.start(user.id, trusted.device.id);
+    assert.equal(started.active, true);
+
+    const [claim, membership, customerDeviceCount] = await Promise.all([
+      prisma.freeTrialClaim.findUnique({ where: { userId: user.id } }),
+      prisma.membership.findUnique({ where: { userId: user.id } }),
+      prisma.device.count({ where: { userId: user.id } }),
+    ]);
+
+    assert.ok(claim);
+    assert.equal(claim?.deviceFingerprint, trusted.device.deviceFingerprint);
+    assert.equal(membership?.status, MembershipStatus.ACTIVE);
+    assert.equal(customerDeviceCount, 0);
   });
 
   it('existing Admin device reset still resets customer binding and revokes trusted test session only for that customer', async () => {
