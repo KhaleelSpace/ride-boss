@@ -62,8 +62,10 @@ export class AuthController {
   static async loginAsCustomerForAdminTest(req: FastifyRequest, reply: FastifyReply) {
     const body = (req.body as any) || {};
     const session = (req as any).userSession;
+    const currentUser = (req as any).currentUser;
+    const currentDevice = (req as any).currentDevice;
 
-    if (!body.identifier || !session?.sub || !session?.deviceId) {
+    if (!body.identifier || !session?.sub || !currentUser?.id || !currentDevice?.id) {
       return reply.status(400).send({
         success: false,
         error: {
@@ -76,8 +78,8 @@ export class AuthController {
     try {
       const result = await AuthService.loginAsCustomerFromAdminTestDevice(
         {
-          actorUserId: session.sub,
-          deviceId: session.deviceId,
+          actorUserId: currentUser.id,
+          deviceId: currentDevice.id,
           identifier: body.identifier,
           userAgent: req.headers['user-agent'],
           ipAddress: req.ip,
