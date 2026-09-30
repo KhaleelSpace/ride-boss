@@ -1,6 +1,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { prisma } from '../db/prisma.js';
 import { AdminService } from '../modules/admin/admin.service.js';
 import { PaymentService } from '../modules/payment/payment.service.js';
@@ -195,6 +196,19 @@ describe('Ride Boss short customer-facing Order ID', () => {
       where: { paymentId: approved.payment.id },
     });
     assert.equal(grantCount, 1);
+  });
+
+  it('Admin Payment Ledger source renders the short Order ID as the primary visible value', () => {
+    const adminSource = readFileSync(
+      new URL('../../public/admin.js', import.meta.url),
+      'utf8'
+    );
+
+    assert.match(
+      adminSource,
+      /pm\.displayOrderId\s*\|\|\s*formatDisplayOrderId\(pm\.orderId\)/
+    );
+    assert.match(adminSource, /title=\{pm\.orderId\}/);
   });
 
   it('new payment responses expose displayOrderId but keep full ID in the external UPI reference', async () => {
