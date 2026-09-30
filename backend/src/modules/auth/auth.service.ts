@@ -633,13 +633,11 @@ export class AuthService {
 
     const trustedDevice = await prisma.device.findUnique({
       where: { id: input.deviceId },
-      include: { user: true },
     });
 
     if (
       !trustedDevice ||
-      trustedDevice.status !== DeviceStatus.ADMIN_TEST_DEVICE ||
-      trustedDevice.userId !== input.actorUserId
+      trustedDevice.status !== DeviceStatus.ADMIN_TEST_DEVICE
     ) {
       throw {
         code: ErrorCodes.FORBIDDEN,
@@ -647,7 +645,11 @@ export class AuthService {
       };
     }
 
-    const actorRole = await this.getAdminRoleForEmail(trustedDevice.user.email);
+    const actor = await prisma.user.findUnique({
+      where: { id: input.actorUserId },
+      select: { email: true },
+    });
+    const actorRole = actor ? await this.getAdminRoleForEmail(actor.email) : null;
     if (actorRole !== AdminRole.SUPER_ADMIN) {
       throw {
         code: ErrorCodes.FORBIDDEN,
