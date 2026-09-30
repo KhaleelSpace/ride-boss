@@ -16,6 +16,7 @@ import com.example.model.MembershipStatus
 import com.example.model.RidePlatform
 import com.example.model.UserProfile
 import com.example.model.VehicleType
+import com.example.network.AdminCustomerLoginApi
 import com.example.network.NetworkClient
 import com.example.network.RideBossApi
 import com.example.network.SessionManager
@@ -62,7 +63,8 @@ interface AuthService {
 
 class AuthRepository(
     private val sessionManager: SessionManager,
-    private val apiService: RideBossApi
+    private val apiService: RideBossApi,
+    private val adminCustomerLoginApi: AdminCustomerLoginApi? = null
 ) : AuthService {
 
     private val _currentUser = MutableStateFlow<UserProfile?>(
@@ -92,7 +94,8 @@ class AuthRepository(
                 INSTANCE ?: run {
                     val sm = SessionManager(context.applicationContext)
                     val api = NetworkClient.getApiService(sm)
-                    AuthRepository(sm, api).also { INSTANCE = it }
+                    val adminApi = NetworkClient.getAdminCustomerLoginApi(sm)
+                    AuthRepository(sm, api, adminApi).also { INSTANCE = it }
                 }
             }
         }
@@ -557,7 +560,10 @@ class AuthRepository(
         }
 
         try {
-            val response = apiService.adminCustomerLogin(
+            val adminApi = adminCustomerLoginApi
+                ?: return@withContext Result.failure(Exception("Admin Customer Login service is unavailable."))
+
+            val response = adminApi.loginAsCustomer(
                 "Bearer $token",
                 AdminCustomerLoginRequest(cleanIdentifier)
             )
