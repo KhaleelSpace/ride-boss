@@ -38,6 +38,55 @@ export class PaymentService {
       };
     }
 
+    // Keep checkout idempotent from the customer's perspective.
+    // A QR view/scan alone is not a payment event, so reuse one live order for the
+    // selected plan and expire abandoned unsubmitted orders instead of piling up
+    // many PENDING records.
+    const liveCutoff = new Date(Date.now() - 5 * 60 * 1000);
+    const reusableOrder = await prisma.payment.findFirst({
+      where: {
+        userId,
+        planId,
+        isArchived: false,
+        isMembershipApplied: false,
+        status: { in: [PaymentStatus.CREATED, PaymentStatus.PENDING, PaymentStatus.PROCESSING] },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    if (reusableOrder && reusableOrder.createdAt >= liveCutoff) {
+      const reusableAmountRupees = reusableOrder.amountPaise / 100;
+      const reusableUpiId = reusableOrder.upiIdUsed || config.PAYMENT_UPI_ID || 'BHARATPE2U0J0T1J8G45363@unitype';
+      return {
+        orderId: reusableOrder.orderId,
+        displayOrderId: formatDisplayOrderId(reusableOrder.orderId),
+        amountPaise: reusableOrder.amountPaise,
+        amountRupees: reusableAmountRupees,
+        currency: reusableOrder.currency,
+        planName: reusableOrder.planNameSnapshot,
+        durationDays: reusableOrder.durationDaysSnapshot,
+        provider: reusableOrder.provider,
+        merchantDisplayRef: reusableUpiId,
+        upiId: reusableUpiId,
+        upiQrString: `upi://pay?pa=${reusableUpiId}&pn=${encodeURIComponent('Ride Boss Membership')}&am=${reusableAmountRupees}&cu=INR&tn=${encodeURIComponent('RideBoss-' + reusableOrder.orderId)}`,
+        phonePeConfigured: reusableOrder.provider === 'PHONEPE',
+        instructions: 'Complete this existing payment request. A new order was not created.',
+      };
+    }
+
+    // Any older/unsubmitted QR attempts are no longer actionable. Preserve them
+    // for audit, but mark them EXPIRED so they do not stay PENDING forever.
+    await prisma.payment.updateMany({
+      where: {
+        userId,
+        isArchived: false,
+        isMembershipApplied: false,
+        utr: null,
+        status: { in: [PaymentStatus.CREATED, PaymentStatus.PENDING, PaymentStatus.PROCESSING] },
+      },
+      data: { status: PaymentStatus.EXPIRED },
+    });
+
     // 2. Generate Unique Ride Boss Order ID
     const orderId = CryptoUtils.generateOrderId();
 
@@ -427,7 +476,15 @@ export class PaymentService {
    */
   static async getUserPaymentHistory(userId: string) {
     const payments = await prisma.payment.findMany({
-      where: { userId },
+      where: {
+        userId,
+        isArchived: false,
+        OR: [
+          { isMembershipApplied: true },
+          { utr: { not: null } },
+          { providerTransactionId: { not: null } },
+        ],
+      },
       orderBy: { createdAt: 'desc' },
       take: 20,
     });
@@ -439,6 +496,7 @@ export class PaymentService {
     return {
       orderId: p.orderId,
       displayOrderId: formatDisplayOrderId(p.orderId),
+      planId: p.planId,
       amountPaise: p.amountPaise,
       amountRupees: p.amountPaise / 100,
       currency: p.currency,
@@ -453,6 +511,7 @@ export class PaymentService {
       isMembershipApplied: p.isMembershipApplied,
       membershipAppliedAt: p.membershipAppliedAt,
       createdAt: p.createdAt,
+      createdAtEpochMs: p.createdAt ? new Date(p.createdAt).getTime() : null,
       verifiedAt: p.verifiedAt,
     };
   }
