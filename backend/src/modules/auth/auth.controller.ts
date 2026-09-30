@@ -1,7 +1,7 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { AuthService } from './auth.service.js';
 import { prisma } from '../../db/prisma.js';
-import { ErrorCodes } from '../../types/index.js';
+import { DeviceStatus, ErrorCodes } from '../../types/index.js';
 
 export class AuthController {
   static async loginWithGoogle(req: FastifyRequest, reply: FastifyReply) {
@@ -116,7 +116,8 @@ export class AuthController {
       where: { id: session.sub },
       include: {
         devices: {
-          where: { id: session.deviceId },
+          where: { status: DeviceStatus.AUTHORIZED },
+          take: 1,
         },
         membership: {
           include: {
@@ -141,6 +142,13 @@ export class AuthController {
     }
 
     const adminRole = await AuthService.getAdminRoleForEmail(user.email);
+    const currentSessionDevice = (req as any).currentDevice;
+    const isAdminTestDevice =
+      currentSessionDevice?.status === DeviceStatus.ADMIN_TEST_DEVICE;
+    const presentedDevice = isAdminTestDevice
+      ? { ...currentSessionDevice, status: DeviceStatus.AUTHORIZED }
+      : user.devices[0] || currentSessionDevice || null;
+
     const [{ membershipServerNow }] = await prisma.$queryRaw<Array<{ membershipServerNow: Date }>>`
       SELECT CURRENT_TIMESTAMP AS "membershipServerNow"
     `;
@@ -157,11 +165,13 @@ export class AuthController {
         state: (user as any).state || null,
         accountStatus: user.accountStatus,
         adminRole,
+        isAdminTestDevice,
         createdAt: user.createdAt,
         // Keep "device" for backward compatibility and expose the canonical
         // "authorizedDevice" field expected by current Android clients.
-        authorizedDevice: user.devices[0] || null,
-        device: user.devices[0] || null,
+        // Trusted test sessions are presented as authorized without binding the customer.
+        authorizedDevice: presentedDevice,
+        device: presentedDevice,
         membership: AuthService.formatMembershipResponse(
           user.membership,
           user.membership?.grants || (user as any).membershipGrants,
