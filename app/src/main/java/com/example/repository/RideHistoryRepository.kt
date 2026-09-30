@@ -210,27 +210,12 @@ class RideHistoryRepository(
     }
 
     suspend fun purgeRecordsOlderThanToday(context: android.content.Context? = null) {
-        val cal = Calendar.getInstance()
-        cal.set(Calendar.HOUR_OF_DAY, 0)
-        cal.set(Calendar.MINUTE, 0)
-        cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
-        val startOfToday = cal.timeInMillis
-
-        try {
-            val oldRecords = rideHistoryDao.getRecordsOlderThan(startOfToday)
-            if (oldRecords.isNotEmpty()) {
-                if (context != null) {
-                    val oldScreenshotRefs = oldRecords.mapNotNull { it.screenshotRef }
-                    if (oldScreenshotRefs.isNotEmpty()) {
-                        com.example.service.RealOrderScreenshotManager.purgeFiles(context, oldScreenshotRefs)
-                    }
-                }
-                rideHistoryDao.deleteOlderThan(startOfToday)
-            }
-        } catch (e: Exception) {
-            android.util.Log.w("RideHistoryRepository", "Failed during purgeRecordsOlderThanToday", e)
-        }
+        // History must persist across midnight. This method is intentionally retained as a
+        // compatibility no-op because older call sites may still invoke it at startup/day rollover.
+        // Customer history is cleared only by an explicit user/admin action or a future
+        // retention policy that preserves server-synced audit records.
+        @Suppress("UNUSED_VARIABLE")
+        val ignoredContext = context
     }
 
     suspend fun clearHistory(context: android.content.Context? = null) {
