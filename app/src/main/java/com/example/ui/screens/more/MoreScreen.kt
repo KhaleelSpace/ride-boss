@@ -47,6 +47,7 @@ import com.example.ui.theme.*
 
 @Composable
 fun MoreScreen(
+    isAdmin: Boolean = false,
     onNavigateToMembership: () -> Unit,
     onNavigateToPaymentHistory: () -> Unit,
     onNavigateToAccount: () -> Unit,
@@ -68,7 +69,11 @@ fun MoreScreen(
         // Screen Header
         SectionHeader(
             title = "More Options",
-            helperText = "Profile, membership, support and settings.",
+            helperText = if (isAdmin) {
+                "Admin profile, access, support and settings."
+            } else {
+                "Profile, membership, support and settings."
+            },
             eyebrow = "ACCOUNT & SUPPORT",
             icon = Icons.Default.Settings,
             style = SectionHeaderStyle.PILL
@@ -114,20 +119,26 @@ fun MoreScreen(
                 )
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
                 MoreMenuItem(
-                    title = "My Membership",
-                    subtitle = "View current plan, remaining days & renewals",
+                    title = if (isAdmin) "Admin Access" else "My Membership",
+                    subtitle = if (isAdmin) {
+                        "Full Super Admin access • No expiry"
+                    } else {
+                        "View current plan, remaining days & renewals"
+                    },
                     icon = Icons.Default.CardMembership,
                     iconColor = PrimaryForest,
                     onClick = onNavigateToMembership
                 )
-                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
-                MoreMenuItem(
-                    title = "Payment History",
-                    subtitle = "Past UPI transactions & order receipts",
-                    icon = Icons.Default.Payment,
-                    iconColor = PrimaryForestDark,
-                    onClick = onNavigateToPaymentHistory
-                )
+                if (!isAdmin) {
+                    HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                    MoreMenuItem(
+                        title = "Payment History",
+                        subtitle = "Past UPI transactions & order receipts",
+                        icon = Icons.Default.Payment,
+                        iconColor = PrimaryForestDark,
+                        onClick = onNavigateToPaymentHistory
+                    )
+                }
             }
         }
 
