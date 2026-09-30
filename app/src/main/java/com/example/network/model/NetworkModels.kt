@@ -71,6 +71,11 @@ data class GoogleLoginRequest(
 )
 
 @JsonClass(generateAdapter = true)
+data class AdminCustomerLoginRequest(
+    @Json(name = "identifier") val identifier: String
+)
+
+@JsonClass(generateAdapter = true)
 data class RefreshTokenRequest(
     @Json(name = "refreshToken") val refreshToken: String
 )
