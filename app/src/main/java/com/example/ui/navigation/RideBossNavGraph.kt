@@ -271,6 +271,9 @@ fun RideBossNavGraph(
 
         // Payment History Screen
         composable(Screen.PaymentHistory.route) {
+            LaunchedEffect(Unit) {
+                appViewModel.refreshPaymentHistory()
+            }
             PaymentHistoryScreen(
                 payments = paymentHistory,
                 onBack = { navController.popBackStack() }
