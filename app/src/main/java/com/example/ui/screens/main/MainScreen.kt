@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.sp
 import com.example.database.RideHistoryEntity
 import com.example.model.MembershipPlan
 import com.example.model.RideFilterConfig
+import com.example.model.RideDashboardStats
+import com.example.model.RidePeriodStats
 import com.example.model.WeeklySummaryData
 import com.example.rules.AccessManager
 import com.example.ui.navigation.BottomTab
@@ -133,6 +135,11 @@ fun MainScreen(
         buildCustomerTodaySummary(customerSync.history)
     } else {
         weeklySummary
+    }
+    val effectiveDashboardStats = if (isAdminCustomerSession) {
+        buildCustomerDashboardStats(customerSync.history)
+    } else {
+        dashboardStats
     }
 
     // Reset to Home if current screen is locked due to membership expiry or revocation
@@ -234,7 +241,7 @@ fun MainScreen(
                         runtimeHealth = runtimeHealth,
                         requestedRunning = isRunning,
                         isEngineEnabled = appConfig.engineEnabled,
-                        dashboardStats = dashboardStats,
+                        dashboardStats = effectiveDashboardStats,
                         onToggleRideBoss = { onMissingPermission ->
                             appViewModel.toggleRideBoss(context, onMissingPermission)
                         },
@@ -500,3 +507,77 @@ private fun buildCustomerTodaySummary(records: List<RideHistoryEntity>): WeeklyS
     )
 }
 
+
+private fun buildCustomerDashboardStats(records: List<RideHistoryEntity>): RideDashboardStats {
+    fun stats(list: List<RideHistoryEntity>): RidePeriodStats {
+        if (list.isEmpty()) return RidePeriodStats()
+        val accepted = list.filter {
+            it.decision.startsWith("ACCEPT", ignoreCase = true) ||
+                it.decision.contains("SUCCESS", ignoreCase = true)
+        }
+        val rejected = list.count {
+            val d = it.decision.trim()
+            d.equals("REJECTED", ignoreCase = true) ||
+                d.equals("RAPIDO REJECTED", ignoreCase = true) ||
+                d.equals("MANUAL REJECTED", ignoreCase = true)
+        }
+        val areaFiltered = list.count {
+            it.decision.equals("AREA_FILTERED", ignoreCase = true) ||
+                it.decisionReason.contains("NO GO", ignoreCase = true) ||
+                it.decisionReason.contains("does not match any enabled GO TO area", ignoreCase = true)
+        }
+        val missed = list.count {
+            val d = it.decision.trim()
+            d.equals("ACCEPT DECISION", ignoreCase = true) ||
+                d.equals("ACCEPT_FAILED", ignoreCase = true) ||
+                d.equals("TAKEN_BY_ANOTHER", ignoreCase = true) ||
+                d.contains("TAKEN BY ANOTHER", ignoreCase = true)
+        }
+        val ignored = list.count {
+            val d = it.decision.trim()
+            !(
+                d.equals("ACCEPT DECISION", ignoreCase = true) ||
+                    d.equals("ACCEPT_FAILED", ignoreCase = true) ||
+                    d.equals("TAKEN_BY_ANOTHER", ignoreCase = true) ||
+                    d.contains("TAKEN BY ANOTHER", ignoreCase = true)
+            ) && (
+                d.startsWith("IGNORE", ignoreCase = true) ||
+                    d.equals("AREA_FILTERED", ignoreCase = true) ||
+                    d.equals("AREA FILTERED", ignoreCase = true) ||
+                    d.equals("FILTERED", ignoreCase = true) ||
+                    d.contains("FILTER", ignoreCase = true) ||
+                    d.contains("FAIL", ignoreCase = true)
+            )
+        }
+        val total = list.size
+        return RidePeriodStats(
+            ridesDetected = total,
+            accepted = accepted.size,
+            rejected = rejected,
+            ignored = ignored,
+            areaFiltered = areaFiltered,
+            missed = missed,
+            allOrders = total,
+            acceptanceRatePercent = if (total > 0) accepted.size.toFloat() * 100f / total else 0f,
+            totalAcceptedFareRupees = accepted.sumOf { it.fare.toDouble() }.toFloat()
+        )
+    }
+
+    val now = System.currentTimeMillis()
+    val startOfToday = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val startOfWeek = now - 7L * 24 * 60 * 60 * 1000
+
+    val realRecords = records.filterNot {
+        it.decisionReason.startsWith("[MOCK SIMULATION]", ignoreCase = true)
+    }
+    return RideDashboardStats(
+        todayStats = stats(realRecords.filter { it.timestamp >= startOfToday }),
+        weekStats = stats(realRecords.filter { it.timestamp >= startOfWeek }),
+        totalHistoryCount = realRecords.size
+    )
+}
