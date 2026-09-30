@@ -9,6 +9,7 @@ import com.example.network.model.CreateOrderResponseDto
 import com.example.network.model.GoogleLoginRequest
 import com.example.network.model.FreeTrialStatusDto
 import com.example.network.model.PaymentStatusDto
+import com.example.network.model.PaymentHistoryItemDto
 import com.example.network.model.PlanDto
 import com.example.network.model.RefreshTokenRequest
 import com.example.network.model.RefreshResponseDto
@@ -100,4 +101,9 @@ interface RideBossApi {
         @Header("Authorization") bearerToken: String,
         @Path("orderId") orderId: String
     ): Response<ApiResponse<PaymentStatusDto>>
+
+    @GET("payments/history")
+    suspend fun getPaymentHistory(
+        @Header("Authorization") bearerToken: String
+    ): Response<ApiResponse<List<PaymentHistoryItemDto>>>
 }
