@@ -10,6 +10,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import com.example.database.RideBossDatabase
 import com.example.model.AccountStatus
+import com.example.model.AreaAction
+import com.example.model.GoToGroup
+import com.example.model.NoGoGroup
+import com.example.model.RideFilterConfig
 import com.example.model.MembershipPlan
 import com.example.model.PaymentState
 import com.example.model.PaymentTransaction
@@ -28,6 +32,8 @@ import com.example.repository.AppConfigRepository
 import com.example.repository.AreaRepository
 import com.example.repository.AuthState
 import com.example.repository.AuthRepository
+import com.example.repository.CustomerDataSyncRepository
+import com.example.repository.CustomerRemoteDataSnapshot
 import com.example.repository.FreeTrialRepository
 import com.example.repository.PhonePePaymentRepository
 import com.example.repository.PlanRepository
@@ -53,6 +59,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 data class MockOrderSimulationResult(
     val input: RideRuleInput,
@@ -65,6 +72,17 @@ data class FreeTrialUiState(
     val isStarting: Boolean = false,
     val errorMessage: String? = null,
     val syncedElapsedRealtime: Long? = null
+)
+
+data class CustomerSyncUiState(
+    val isLoading: Boolean = false,
+    val hasStateSnapshot: Boolean = false,
+    val filterConfig: RideFilterConfig? = null,
+    val goToGroups: List<GoToGroup> = emptyList(),
+    val noGoGroups: List<NoGoGroup> = emptyList(),
+    val history: List<com.example.database.RideHistoryEntity> = emptyList(),
+    val updatedAtEpochMs: Long? = null,
+    val errorMessage: String? = null
 )
 
 class RideBossViewModel(application: Application) : AndroidViewModel(application) {
@@ -82,6 +100,13 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     val paymentRepository = PhonePePaymentRepository(db.paymentHistoryDao(), authRepository, sessionManager, apiService)
     val freeTrialRepository = FreeTrialRepository(apiService, sessionManager)
     val historyRepository = RideHistoryRepository(db.rideHistoryDao())
+    val customerDataSyncRepository = CustomerDataSyncRepository(
+        sessionManager = sessionManager,
+        api = NetworkClient.getCustomerSyncApi(sessionManager),
+        preferencesRepository = preferencesRepository,
+        areaRepository = areaRepository,
+        historyRepository = historyRepository
+    )
 
     val currentUser: StateFlow<UserProfile?> = authRepository.currentUser
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -116,6 +141,10 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     private val _freeTrialUiState = MutableStateFlow(FreeTrialUiState())
     val freeTrialUiState: StateFlow<FreeTrialUiState> = _freeTrialUiState.asStateFlow()
+
+    private val _customerSyncUiState = MutableStateFlow(CustomerSyncUiState())
+    val customerSyncUiState: StateFlow<CustomerSyncUiState> = _customerSyncUiState.asStateFlow()
+    private var lastCustomerSyncIdentity: String? = null
 
     val dashboardStats: StateFlow<RideDashboardStats> = historyRepository.dashboardStats
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RideDashboardStats())
@@ -164,6 +193,14 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
+        // Keep normal customer data synced, while Admin Customer Session reads a separate
+        // account-scoped snapshot and never touches this Admin phone's local Filters/Areas/History.
+        viewModelScope.launch {
+            currentUser.collect { user ->
+                syncCustomerDataForUser(user, force = false)
+            }
+        }
+
         // Live synchronization: Stop running engine immediately if Admin disables it and notify on remote state changes
         viewModelScope.launch {
             appConfig.collect { config ->
@@ -202,6 +239,211 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private fun isAdminCustomerSession(user: UserProfile?): Boolean =
+        user != null &&
+            user.isAdminTestDevice &&
+            user.adminRole.isNullOrBlank() &&
+            sessionManager.hasAdminTestRootSession()
+
+    private fun isNormalCustomerSession(user: UserProfile?): Boolean =
+        user != null &&
+            user.adminRole.isNullOrBlank() &&
+            !isAdminCustomerSession(user)
+
+    private suspend fun syncCustomerDataForUser(user: UserProfile?, force: Boolean) {
+        if (user == null) {
+            lastCustomerSyncIdentity = null
+            _customerSyncUiState.value = CustomerSyncUiState()
+            return
+        }
+
+        val mode = if (isAdminCustomerSession(user)) "ADMIN_CUSTOMER" else if (isNormalCustomerSession(user)) "CUSTOMER" else "ADMIN"
+        val identity = "${user.userId}|$mode"
+        if (!force && identity == lastCustomerSyncIdentity) return
+        lastCustomerSyncIdentity = identity
+
+        when {
+            isAdminCustomerSession(user) -> {
+                _customerSyncUiState.value = CustomerSyncUiState(isLoading = true)
+                val result = customerDataSyncRepository.fetchRemoteSnapshot()
+                if (result.isSuccess) {
+                    val snap = result.getOrThrow()
+                    _customerSyncUiState.value = CustomerSyncUiState(
+                        isLoading = false,
+                        hasStateSnapshot = snap.hasStateSnapshot,
+                        filterConfig = snap.filterConfig,
+                        goToGroups = snap.goToGroups,
+                        noGoGroups = snap.noGoGroups,
+                        history = snap.history,
+                        updatedAtEpochMs = snap.updatedAtEpochMs,
+                        errorMessage = null
+                    )
+                } else {
+                    _customerSyncUiState.value = CustomerSyncUiState(
+                        isLoading = false,
+                        errorMessage = result.exceptionOrNull()?.message ?: "Customer data could not be loaded."
+                    )
+                }
+            }
+            isNormalCustomerSession(user) -> {
+                _customerSyncUiState.value = CustomerSyncUiState()
+                customerDataSyncRepository.bootstrapNormalCustomer(user.userId)
+            }
+            else -> {
+                // SUPER_ADMIN's own Hyderabad data stays local and untouched.
+                _customerSyncUiState.value = CustomerSyncUiState()
+            }
+        }
+    }
+
+    fun refreshCustomerDataSync() {
+        viewModelScope.launch {
+            syncCustomerDataForUser(getCurrentUser(), force = true)
+        }
+    }
+
+    fun syncCurrentCustomerSettings() {
+        val user = getCurrentUser()
+        if (!isNormalCustomerSession(user) || user == null) return
+        viewModelScope.launch {
+            customerDataSyncRepository.uploadStateAndRemember(user.userId)
+        }
+    }
+
+    private fun updateAdminCustomerRemoteState(
+        filterConfig: RideFilterConfig,
+        goToGroups: List<GoToGroup>,
+        noGoGroups: List<NoGoGroup>
+    ) {
+        val user = getCurrentUser()
+        if (!isAdminCustomerSession(user)) return
+
+        viewModelScope.launch {
+            val current = _customerSyncUiState.value
+            val result = customerDataSyncRepository.putRemoteState(
+                filterConfig = filterConfig,
+                goToGroups = goToGroups,
+                noGoGroups = noGoGroups
+            )
+            if (result.isSuccess) {
+                val snap = result.getOrThrow()
+                _customerSyncUiState.value = current.copy(
+                    hasStateSnapshot = true,
+                    filterConfig = snap.filterConfig,
+                    goToGroups = snap.goToGroups,
+                    noGoGroups = snap.noGoGroups,
+                    updatedAtEpochMs = snap.updatedAtEpochMs,
+                    errorMessage = null
+                )
+                _uiToastEvent.emit("Customer settings updated")
+            } else {
+                _uiToastEvent.emit(result.exceptionOrNull()?.message ?: "Customer settings update failed")
+            }
+        }
+    }
+
+    fun updateAdminCustomerFilter(config: RideFilterConfig) {
+        val current = _customerSyncUiState.value
+        if (!current.hasStateSnapshot) return
+        updateAdminCustomerRemoteState(config, current.goToGroups, current.noGoGroups)
+    }
+
+    fun createAdminCustomerGoToGroup(
+        name: String,
+        areas: List<String>,
+        maxPickup: Float?,
+        maxDrop: Float?,
+        minFare: Float?,
+        maxFare: Float?,
+        overrideMaxPickup: Boolean,
+        overrideMaxDrop: Boolean,
+        overrideMinFare: Boolean,
+        overrideMaxFare: Boolean
+    ) {
+        val current = _customerSyncUiState.value
+        val filter = current.filterConfig ?: return
+        val group = GoToGroup(
+            id = UUID.randomUUID().toString(),
+            name = name.trim(),
+            isEnabled = true,
+            areas = areas.filter { it.isNotBlank() },
+            maxPickupDistanceKm = maxPickup,
+            maxDropDistanceKm = maxDrop,
+            minFareRupees = minFare,
+            maxFareRupees = maxFare,
+            overrideMaxPickupDistance = overrideMaxPickup,
+            overrideMaxDropDistance = overrideMaxDrop,
+            overrideMinFare = overrideMinFare,
+            overrideMaxFare = overrideMaxFare
+        )
+        updateAdminCustomerRemoteState(filter, current.goToGroups + group, current.noGoGroups)
+    }
+
+    fun updateAdminCustomerGoToGroup(group: GoToGroup) {
+        val current = _customerSyncUiState.value
+        val filter = current.filterConfig ?: return
+        updateAdminCustomerRemoteState(
+            filter,
+            current.goToGroups.map { if (it.id == group.id) group else it },
+            current.noGoGroups
+        )
+    }
+
+    fun deleteAdminCustomerGoToGroup(groupId: String) {
+        val current = _customerSyncUiState.value
+        val filter = current.filterConfig ?: return
+        updateAdminCustomerRemoteState(filter, current.goToGroups.filterNot { it.id == groupId }, current.noGoGroups)
+    }
+
+    fun toggleAdminCustomerGoToGroup(groupId: String, enabled: Boolean) {
+        val current = _customerSyncUiState.value
+        val filter = current.filterConfig ?: return
+        updateAdminCustomerRemoteState(
+            filter,
+            current.goToGroups.map { if (it.id == groupId) it.copy(isEnabled = enabled) else it },
+            current.noGoGroups
+        )
+    }
+
+    fun createAdminCustomerNoGoGroup(name: String, areas: List<String>, action: AreaAction) {
+        val current = _customerSyncUiState.value
+        val filter = current.filterConfig ?: return
+        val group = NoGoGroup(
+            id = UUID.randomUUID().toString(),
+            name = name.trim(),
+            isEnabled = true,
+            areas = areas.filter { it.isNotBlank() },
+            preferredAction = action
+        )
+        updateAdminCustomerRemoteState(filter, current.goToGroups, current.noGoGroups + group)
+    }
+
+    fun updateAdminCustomerNoGoGroup(group: NoGoGroup) {
+        val current = _customerSyncUiState.value
+        val filter = current.filterConfig ?: return
+        updateAdminCustomerRemoteState(
+            filter,
+            current.goToGroups,
+            current.noGoGroups.map { if (it.id == group.id) group else it }
+        )
+    }
+
+    fun deleteAdminCustomerNoGoGroup(groupId: String) {
+        val current = _customerSyncUiState.value
+        val filter = current.filterConfig ?: return
+        updateAdminCustomerRemoteState(filter, current.goToGroups, current.noGoGroups.filterNot { it.id == groupId })
+    }
+
+    fun toggleAdminCustomerNoGoGroup(groupId: String, enabled: Boolean) {
+        val current = _customerSyncUiState.value
+        val filter = current.filterConfig ?: return
+        updateAdminCustomerRemoteState(
+            filter,
+            current.goToGroups,
+            current.noGoGroups.map { if (it.id == groupId) it.copy(isEnabled = enabled) else it }
+        )
+    }
+
     fun onAppForegrounded() {
         viewModelScope.launch {
             historyRepository.purgeRecordsOlderThanToday(getApplication())
@@ -209,6 +451,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()
                 refreshFreeTrialStatusInternal()
+                syncCustomerDataForUser(getCurrentUser(), force = true)
             }
         }
     }
@@ -285,6 +528,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             if (result.isSuccess) {
                 val profile = result.getOrNull()
                 refreshFreeTrialStatusInternal()
+                lastCustomerSyncIdentity = null
+                syncCustomerDataForUser(profile, force = true)
                 _uiToastEvent.emit("Admin testing: ${profile?.displayName}")
                 onSuccess?.invoke()
             } else {
@@ -299,6 +544,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             val result = authRepository.returnToAdminFromCustomerTest()
             if (result.isSuccess) {
                 _freeTrialUiState.value = FreeTrialUiState()
+                lastCustomerSyncIdentity = null
+                _customerSyncUiState.value = CustomerSyncUiState()
                 _uiToastEvent.emit("Returned to Ride Boss Admin")
                 onSuccess?.invoke()
             } else {
