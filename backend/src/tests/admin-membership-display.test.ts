@@ -60,6 +60,12 @@ test('Membership Grants Ledger timestamps use the same IST formatter', () => {
   );
 });
 
+test('Current Membership remaining time renders clean day and hour ranges', () => {
+  assert.equal(adminTime.formatRemainingMembership((2 * 86400) + (18 * 3600)), '2 Days 18 Hours');
+  assert.equal(adminTime.formatRemainingMembership((14 * 3600) + (32 * 60)), '14 Hours 32 Minutes');
+  assert.equal(adminTime.formatRemainingMembership(0), 'Expired');
+});
+
 function paidGrant(planName: string, days: number, createdAt: string, expiry: string) {
   return {
     source: 'PAYMENT',
