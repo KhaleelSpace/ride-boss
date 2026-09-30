@@ -15,7 +15,7 @@ class UpiPaymentIntentTest {
 
     private fun transaction(upiQrString: String? = null) = PaymentTransaction(
         id = "tx-1",
-        orderId = "RB-ORDER-123",
+        orderId = "RB_ORD_1790726480_539052d8",
         planId = "plan-15",
         planName = "15 Days",
         amountInRupees = 199,
@@ -45,7 +45,7 @@ class UpiPaymentIntentTest {
         assertEquals("merchant@upi", uri.getQueryParameter("pa"))
         assertEquals("199", uri.getQueryParameter("am"))
         assertEquals("INR", uri.getQueryParameter("cu"))
-        assertEquals("RB-ORDER-123", uri.getQueryParameter("tr"))
-        assertTrue(uri.getQueryParameter("tn").orEmpty().contains("RB-ORDER-123"))
+        assertEquals("RB_ORD_1790726480_539052d8", uri.getQueryParameter("tr"))
+        assertTrue(uri.getQueryParameter("tn").orEmpty().contains("RB_ORD_1790726480_539052d8"))
     }
 }
