@@ -81,8 +81,20 @@ interface PaymentHistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPayment(record: PaymentRecordEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPayments(records: List<PaymentRecordEntity>)
+
     @Update
     suspend fun updatePayment(record: PaymentRecordEntity)
+
+    @Query("DELETE FROM payment_records")
+    suspend fun clearAllPayments()
+
+    @androidx.room.Transaction
+    suspend fun replaceAllPayments(records: List<PaymentRecordEntity>) {
+        clearAllPayments()
+        if (records.isNotEmpty()) insertPayments(records)
+    }
 }
 
 @Database(
