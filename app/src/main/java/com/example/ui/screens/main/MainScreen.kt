@@ -380,7 +380,8 @@ fun MainScreen(
                             // Customer history viewed by Admin is evidence and stays read-only.
                             onClearHistory = {
                                 if (!isAdminCustomerSession) historyViewModel.clearHistory(context)
-                            }
+                            },
+                            allowClearHistory = !isAdminCustomerSession
                         )
                     }
                 }
