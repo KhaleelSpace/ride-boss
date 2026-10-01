@@ -52,6 +52,11 @@ android {
       "ENABLE_PC_SCREENSHOT_SYNC",
       rideBossPcScreenshotSyncEnabled.toString()
     )
+    buildConfigField(
+      "String",
+      "RIDE_BOSS_API_BASE_URL",
+      "\"${rideBossApiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+    )
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
