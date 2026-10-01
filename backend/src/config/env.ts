@@ -32,6 +32,9 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(16).default('rideboss-access-secret-key-32-chars-min'),
   JWT_REFRESH_SECRET: z.string().min(16).default('rideboss-refresh-secret-key-32-chars-min'),
   ADMIN_SESSION_SECRET: z.string().min(16).default('rideboss-admin-session-cookie-secret-min'),
+  // Optional isolated-test key used only by customer-sync routes on PR/test services.
+  // Production keeps this empty, so normal JWT/device auth remains mandatory.
+  CUSTOMER_SYNC_TEST_KEY: z.string().default(''),
 
   // Initial Admin
   ADMIN_INITIAL_EMAIL: z.string().email().default('ridebossofficial@gmail.com'),
