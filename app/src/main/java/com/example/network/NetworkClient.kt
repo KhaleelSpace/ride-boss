@@ -26,7 +26,7 @@ object NetworkClient {
     private var customBaseUrl: String? = null
 
     fun getBaseUrl(): String {
-        return customBaseUrl ?: PROD_BASE_URL
+        return customBaseUrl ?: BuildConfig.RIDE_BOSS_API_BASE_URL
     }
 
     fun setBaseUrl(url: String) {
