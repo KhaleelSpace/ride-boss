@@ -10,7 +10,20 @@ val releaseVersionProperties = Properties().apply {
 val rideBossVersionCode = releaseVersionProperties.getProperty("VERSION_CODE", "1").toInt()
 val rideBossVersionName = releaseVersionProperties.getProperty("VERSION_NAME", "1.0")
 
-// Local-only backend override for isolated test services. local.properties is gitignored,\n// so production/release source keeps the production API by default.\nval localProperties = Properties().apply {\n  val localFile = rootProject.file("local.properties")\n  if (localFile.exists()) {\n    localFile.inputStream().use(::load)\n  }\n}\nval rideBossApiBaseUrl =\n  localProperties.getProperty("RIDE_BOSS_API_BASE_URL")\n    ?.trim()\n    ?.takeIf { it.isNotBlank() }\n    ?: "https://ride-boss-backend.onrender.com/api/v1/"\n\n// Developer/test-only PC screenshot mirror. Disabled for every normal build unless
+// Local-only backend override for isolated test services. local.properties is gitignored,
+// so production/release source keeps the production API by default.
+val localProperties = Properties().apply {
+  val localFile = rootProject.file("local.properties")
+  if (localFile.exists()) {
+    localFile.inputStream().use(::load)
+  }
+}
+val rideBossApiBaseUrl =
+  localProperties.getProperty("RIDE_BOSS_API_BASE_URL")
+    ?.trim()
+    ?.takeIf { it.isNotBlank() }
+    ?: "https://ride-boss-backend.onrender.com/api/v1/"
+// Developer/test-only PC screenshot mirror. Disabled for every normal build unless
 // this one-process environment variable is explicitly set before Gradle starts.
 val rideBossPcScreenshotSyncEnabled =
   System.getenv("RIDE_BOSS_PC_SCREENSHOT_SYNC")?.equals("true", ignoreCase = true) == true
