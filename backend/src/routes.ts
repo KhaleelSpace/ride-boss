@@ -11,6 +11,7 @@ import { AdminController } from './modules/admin/admin.controller.js';
 import { FreeTrialController } from './modules/trial/free-trial.controller.js';
 import { CustomerSyncController } from './modules/customer-sync/customer-sync.controller.js';
 import { verifyUserAuth } from './middleware/auth.middleware.js';
+import { verifyCustomerSyncAuth } from './middleware/customer-sync-auth.middleware.js';
 import { verifyAdminAuth } from './middleware/admin.middleware.js';
 import { AdminRole } from './types/index.js';
 import { config } from './config/env.js';
@@ -203,10 +204,10 @@ export async function registerRoutes(app: FastifyInstance) {
     // -------------------------------------------------------------
     // Customer account-scoped Filters / Areas / Ride History sync
     // -------------------------------------------------------------
-    api.get('/customer-sync/state', { preHandler: [verifyUserAuth] }, CustomerSyncController.getState);
-    api.put('/customer-sync/state', { preHandler: [verifyUserAuth] }, CustomerSyncController.putState);
-    api.get('/customer-sync/history', { preHandler: [verifyUserAuth] }, CustomerSyncController.getHistory);
-    api.put('/customer-sync/history', { preHandler: [verifyUserAuth] }, CustomerSyncController.putHistory);
+    api.get('/customer-sync/state', { preHandler: [verifyCustomerSyncAuth] }, CustomerSyncController.getState);
+    api.put('/customer-sync/state', { preHandler: [verifyCustomerSyncAuth] }, CustomerSyncController.putState);
+    api.get('/customer-sync/history', { preHandler: [verifyCustomerSyncAuth] }, CustomerSyncController.getHistory);
+    api.put('/customer-sync/history', { preHandler: [verifyCustomerSyncAuth] }, CustomerSyncController.putHistory);
 
     // PhonePe Webhook Endpoint
     api.post('/webhooks/phonepe', PaymentController.handleWebhook);
