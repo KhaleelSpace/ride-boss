@@ -56,6 +56,7 @@ class SessionManager(context: Context) {
         private const val KEY_ADMIN_ROOT_REFRESH_TOKEN = "admin_root_refresh_token"
         private const val KEY_ADMIN_ROOT_USER_ID = "admin_root_user_id"
         private const val KEY_ADMIN_ROOT_EMAIL = "admin_root_email"
+        private const val KEY_CUSTOMER_SYNC_EPOCH_PREFIX = "customer_sync_epoch_"
     }
 
     /**
@@ -270,6 +271,13 @@ class SessionManager(context: Context) {
             .remove(KEY_ADMIN_ROOT_USER_ID)
             .remove(KEY_ADMIN_ROOT_EMAIL)
             .apply()
+    }
+
+    fun getCustomerSyncEpoch(userId: String): Long =
+        prefs.getLong(KEY_CUSTOMER_SYNC_EPOCH_PREFIX + userId, 0L)
+
+    fun saveCustomerSyncEpoch(userId: String, epochMs: Long) {
+        prefs.edit().putLong(KEY_CUSTOMER_SYNC_EPOCH_PREFIX + userId, epochMs).apply()
     }
 
     fun clearSession() {

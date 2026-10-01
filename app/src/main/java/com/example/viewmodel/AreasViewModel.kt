@@ -16,7 +16,8 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 class AreasViewModel(
-    private val areaRepository: AreaRepository
+    private val areaRepository: AreaRepository,
+    private val onSettingsChanged: () -> Unit = {}
 ) : ViewModel() {
 
     val goToGroups: StateFlow<List<GoToGroup>> = areaRepository.goToGroups
@@ -60,6 +61,7 @@ class AreasViewModel(
         )
         viewModelScope.launch {
             areaRepository.addGoToGroup(group)
+            onSettingsChanged()
             _uiToastEvent.emit("GO TO Group '${group.name}' created")
         }
     }
@@ -90,6 +92,7 @@ class AreasViewModel(
     fun updateGoToGroup(group: GoToGroup) {
         viewModelScope.launch {
             areaRepository.updateGoToGroup(group)
+            onSettingsChanged()
             _uiToastEvent.emit("Group '${group.name}' updated")
         }
     }
@@ -97,6 +100,7 @@ class AreasViewModel(
     fun deleteGoToGroup(groupId: String) {
         viewModelScope.launch {
             areaRepository.deleteGoToGroup(groupId)
+            onSettingsChanged()
             _uiToastEvent.emit("Group deleted")
         }
     }
@@ -104,6 +108,7 @@ class AreasViewModel(
     fun toggleGoToGroup(groupId: String, isEnabled: Boolean) {
         viewModelScope.launch {
             areaRepository.toggleGoToGroup(groupId, isEnabled)
+            onSettingsChanged()
         }
     }
 
@@ -121,6 +126,7 @@ class AreasViewModel(
         )
         viewModelScope.launch {
             areaRepository.addNoGoGroup(group)
+            onSettingsChanged()
             _uiToastEvent.emit("NO GO Group '${group.name}' added")
         }
     }
@@ -132,6 +138,7 @@ class AreasViewModel(
     fun updateNoGoGroup(group: NoGoGroup) {
         viewModelScope.launch {
             areaRepository.updateNoGoGroup(group)
+            onSettingsChanged()
             _uiToastEvent.emit("NO GO Group updated")
         }
     }
@@ -143,6 +150,7 @@ class AreasViewModel(
     fun deleteNoGoGroup(groupId: String) {
         viewModelScope.launch {
             areaRepository.deleteNoGoGroup(groupId)
+            onSettingsChanged()
             _uiToastEvent.emit("NO GO Area deleted")
         }
     }
@@ -154,6 +162,7 @@ class AreasViewModel(
     fun toggleNoGoGroup(groupId: String, isEnabled: Boolean) {
         viewModelScope.launch {
             areaRepository.toggleNoGoGroup(groupId, isEnabled)
+            onSettingsChanged()
         }
     }
 

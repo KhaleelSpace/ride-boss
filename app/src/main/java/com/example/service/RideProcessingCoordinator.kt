@@ -23,6 +23,7 @@ import com.example.platform.RideOfferDetector
 import com.example.repository.AppConfigRepository
 import com.example.repository.AreaRepository
 import com.example.repository.AuthRepository
+import com.example.repository.CustomerHistorySyncUploader
 import com.example.repository.RideHistoryRepository
 import com.example.repository.RidePreferencesRepository
 import com.example.rules.AccessManager
@@ -132,6 +133,14 @@ class RideProcessingCoordinator(
 
     fun isRuntimeReady(): Boolean = cachedRules.value != null && cachedEngineReady
     fun getActiveFilterConfig(): RideFilterConfig = cachedRules.value?.config ?: RideFilterConfig()
+
+    private fun syncHistoryRecord(record: RideHistoryEntity) {
+        val ctx = context ?: return
+        coordinatorScope.launch(Dispatchers.IO) {
+            CustomerHistorySyncUploader.upload(ctx, record)
+        }
+    }
+
     fun close() {
         clearPendingConfirmationsForTesting()
         coordinatorScope.cancel()
@@ -399,7 +408,7 @@ class RideProcessingCoordinator(
 
         // 2. Exactly once: Room Database History recorded as SUCCESS-ACCEPTED
         try {
-            historyHook.recordEvaluatedRide(
+            val record = historyHook.recordEvaluatedRide(
                 input = pending.offer,
                 result = pending.ruleResult,
                 customScreenshotRef = pending.customScreenshotRef,
@@ -408,6 +417,7 @@ class RideProcessingCoordinator(
                 latencyMs = clickToConfirm,
                 clicksCount = 1
             )
+            syncHistoryRecord(record)
         } catch (e: Exception) {
             Log.e("RideProcessingCoordinator", "Failed to record history on confirm", e)
         }
@@ -455,7 +465,7 @@ class RideProcessingCoordinator(
 
         // Room Database History recorded as ACCEPT DECISION (displays as IGNORED)
         try {
-            historyHook.recordEvaluatedRide(
+            val record = historyHook.recordEvaluatedRide(
                 input = pending.offer,
                 result = pending.ruleResult.copy(reason = if (isTakenByAnother) marker else "Accept not confirmed within 15s"),
                 customScreenshotRef = pending.customScreenshotRef,
@@ -464,6 +474,7 @@ class RideProcessingCoordinator(
                 latencyMs = now - pending.clickTimestamp,
                 clicksCount = 1
             )
+            syncHistoryRecord(record)
         } catch (e: Exception) {
             Log.e("RideProcessingCoordinator", "Failed to record history on fail", e)
         }
@@ -969,11 +980,21 @@ class RideProcessingCoordinator(
                 ) }
                 if (liveRuntime) {
                     coordinatorScope.launch(Dispatchers.IO) {
-                        try { record() } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (e: Exception) { Log.e("RideBossRuntime", "History write failed", e) }
+                        try {
+                            val saved = record()
+                            syncHistoryRecord(saved)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.e("RideBossRuntime", "History write failed", e)
+                        }
                     }
                     null
-                } else record()
+                } else {
+                    val saved = record()
+                    syncHistoryRecord(saved)
+                    saved
+                }
             }
         } else {
             null

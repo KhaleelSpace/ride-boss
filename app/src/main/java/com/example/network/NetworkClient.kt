@@ -26,7 +26,7 @@ object NetworkClient {
     private var customBaseUrl: String? = null
 
     fun getBaseUrl(): String {
-        return customBaseUrl ?: PROD_BASE_URL
+        return customBaseUrl ?: BuildConfig.RIDE_BOSS_API_BASE_URL
     }
 
     fun setBaseUrl(url: String) {
@@ -37,6 +37,8 @@ object NetworkClient {
         apiServiceInstance = null
         adminCustomerLoginApiInstance = null
         paymentHistoryApiInstance = null
+        customerSyncApiInstance = null
+        customerSyncRetrofitInstance = null
     }
 
     val moshi: Moshi by lazy {
@@ -49,6 +51,8 @@ object NetworkClient {
     private var apiServiceInstance: RideBossApi? = null
     private var adminCustomerLoginApiInstance: AdminCustomerLoginApi? = null
     private var paymentHistoryApiInstance: PaymentHistoryApi? = null
+    private var customerSyncApiInstance: CustomerSyncApi? = null
+    private var customerSyncRetrofitInstance: Retrofit? = null
 
     fun getApiService(sessionManager: SessionManager): RideBossApi {
         if (apiServiceInstance == null) {
@@ -70,6 +74,56 @@ object NetworkClient {
             paymentHistoryApiInstance = getRetrofit(sessionManager).create(PaymentHistoryApi::class.java)
         }
         return paymentHistoryApiInstance!!
+    }
+
+    fun getCustomerSyncApi(sessionManager: SessionManager): CustomerSyncApi {
+        if (
+            BuildConfig.RIDE_BOSS_CUSTOMER_SYNC_TEST_KEY.isBlank() &&
+            BuildConfig.RIDE_BOSS_CUSTOMER_SYNC_BASE_URL == getBaseUrl()
+        ) {
+            if (customerSyncApiInstance == null) {
+                customerSyncApiInstance = getRetrofit(sessionManager).create(CustomerSyncApi::class.java)
+            }
+            return customerSyncApiInstance!!
+        }
+
+        if (customerSyncApiInstance == null) {
+            if (customerSyncRetrofitInstance == null) {
+                val syncInterceptor = Interceptor { chain ->
+                    val original = chain.request()
+                    val builder = original.newBuilder()
+
+                    val token = sessionManager.getAccessToken()
+                    if (!token.isNullOrBlank() && original.header("Authorization") == null) {
+                        builder.header("Authorization", "Bearer $token")
+                    }
+
+                    val testKey = BuildConfig.RIDE_BOSS_CUSTOMER_SYNC_TEST_KEY
+                    val userId = sessionManager.getUserId()
+                    if (testKey.isNotBlank() && !userId.isNullOrBlank()) {
+                        builder.header("X-RideBoss-Customer-Sync-Test-Key", testKey)
+                        builder.header("X-RideBoss-Customer-Sync-User-Id", userId)
+                    }
+
+                    chain.proceed(builder.build())
+                }
+
+                val syncClient = OkHttpClient.Builder()
+                    .connectTimeout(20, TimeUnit.SECONDS)
+                    .readTimeout(60, TimeUnit.SECONDS)
+                    .writeTimeout(30, TimeUnit.SECONDS)
+                    .addInterceptor(syncInterceptor)
+                    .build()
+
+                customerSyncRetrofitInstance = Retrofit.Builder()
+                    .baseUrl(BuildConfig.RIDE_BOSS_CUSTOMER_SYNC_BASE_URL)
+                    .client(syncClient)
+                    .addConverterFactory(MoshiConverterFactory.create(moshi))
+                    .build()
+            }
+            customerSyncApiInstance = customerSyncRetrofitInstance!!.create(CustomerSyncApi::class.java)
+        }
+        return customerSyncApiInstance!!
     }
 
     private fun getRetrofit(sessionManager: SessionManager): Retrofit {

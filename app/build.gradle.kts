@@ -10,6 +10,28 @@ val releaseVersionProperties = Properties().apply {
 val rideBossVersionCode = releaseVersionProperties.getProperty("VERSION_CODE", "1").toInt()
 val rideBossVersionName = releaseVersionProperties.getProperty("VERSION_NAME", "1.0")
 
+// Local-only backend override for isolated test services. local.properties is gitignored,
+// so production/release source keeps the production API by default.
+val localProperties = Properties().apply {
+  val localFile = rootProject.file("local.properties")
+  if (localFile.exists()) {
+    localFile.inputStream().use(::load)
+  }
+}
+val rideBossApiBaseUrl =
+  localProperties.getProperty("RIDE_BOSS_API_BASE_URL")
+    ?.trim()
+    ?.takeIf { it.isNotBlank() }
+    ?: "https://ride-boss-backend.onrender.com/api/v1/"
+val rideBossCustomerSyncBaseUrl =
+  localProperties.getProperty("RIDE_BOSS_CUSTOMER_SYNC_BASE_URL")
+    ?.trim()
+    ?.takeIf { it.isNotBlank() }
+    ?: rideBossApiBaseUrl
+val rideBossCustomerSyncTestKey =
+  localProperties.getProperty("RIDE_BOSS_CUSTOMER_SYNC_TEST_KEY")
+    ?.trim()
+    .orEmpty()
 // Developer/test-only PC screenshot mirror. Disabled for every normal build unless
 // this one-process environment variable is explicitly set before Gradle starts.
 val rideBossPcScreenshotSyncEnabled =
@@ -38,6 +60,21 @@ android {
       "boolean",
       "ENABLE_PC_SCREENSHOT_SYNC",
       rideBossPcScreenshotSyncEnabled.toString()
+    )
+    buildConfigField(
+      "String",
+      "RIDE_BOSS_API_BASE_URL",
+      "\"${rideBossApiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+    )
+    buildConfigField(
+      "String",
+      "RIDE_BOSS_CUSTOMER_SYNC_BASE_URL",
+      "\"${rideBossCustomerSyncBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+    )
+    buildConfigField(
+      "String",
+      "RIDE_BOSS_CUSTOMER_SYNC_TEST_KEY",
+      "\"${rideBossCustomerSyncTestKey.replace("\\", "\\\\").replace("\"", "\\\"")}\""
     )
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

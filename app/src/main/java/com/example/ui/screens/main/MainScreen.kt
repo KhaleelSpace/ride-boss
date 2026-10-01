@@ -38,7 +38,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.database.RideHistoryEntity
 import com.example.model.MembershipPlan
+import com.example.model.RideFilterConfig
+import com.example.model.RideDashboardStats
+import com.example.model.RidePeriodStats
+import com.example.model.WeeklySummaryData
 import com.example.rules.AccessManager
 import com.example.ui.navigation.BottomTab
 import com.example.ui.screens.areas.AreasScreen
@@ -50,7 +55,9 @@ import com.example.ui.theme.*
 import com.example.viewmodel.AreasViewModel
 import com.example.viewmodel.FiltersViewModel
 import com.example.viewmodel.HistoryViewModel
+import com.example.viewmodel.HistoryFilterChip
 import com.example.viewmodel.RideBossViewModel
+import java.util.Calendar
 
 @Composable
 fun MainScreen(
@@ -95,6 +102,7 @@ fun MainScreen(
     val isRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val appConfig by appViewModel.appConfig.collectAsState()
+    val customerSync by appViewModel.customerSyncUiState.collectAsState()
 
     val filterConfig by filtersViewModel.filterConfig.collectAsState()
     val dashboardStats by appViewModel.dashboardStats.collectAsState()
@@ -108,6 +116,31 @@ fun MainScreen(
 
     val currentUser = user
     val isPremiumAllowed = currentUser?.let { AccessManager.isPremiumAccessAllowed(it) } == true
+    val isAdminCustomerSession =
+        currentUser?.isAdminTestDevice == true &&
+            currentUser.adminRole.isNullOrBlank() &&
+            appViewModel.sessionManager.hasAdminTestRootSession()
+
+    // IMPORTANT: never expose or mutate the Admin phone's Hyderabad data while impersonating
+    // a customer. Admin Customer Session reads/writes only that customer's server snapshot.
+    val customerFilterConfig = customerSync.filterConfig
+    val effectiveGoToGroups = if (isAdminCustomerSession) customerSync.goToGroups else goToGroups
+    val effectiveNoGoAreas = if (isAdminCustomerSession) customerSync.noGoGroups else noGoAreas
+    val effectiveHistory = if (isAdminCustomerSession) {
+        filterCustomerHistory(customerSync.history, selectedChip)
+    } else {
+        historyList
+    }
+    val effectiveWeeklySummary = if (isAdminCustomerSession) {
+        buildCustomerTodaySummary(customerSync.history)
+    } else {
+        weeklySummary
+    }
+    val effectiveDashboardStats = if (isAdminCustomerSession) {
+        buildCustomerDashboardStats(customerSync.history)
+    } else {
+        dashboardStats
+    }
 
     // Reset to Home if current screen is locked due to membership expiry or revocation
     LaunchedEffect(isPremiumAllowed) {
@@ -208,7 +241,7 @@ fun MainScreen(
                         runtimeHealth = runtimeHealth,
                         requestedRunning = isRunning,
                         isEngineEnabled = appConfig.engineEnabled,
-                        dashboardStats = dashboardStats,
+                        dashboardStats = effectiveDashboardStats,
                         onToggleRideBoss = { onMissingPermission ->
                             appViewModel.toggleRideBoss(context, onMissingPermission)
                         },
@@ -241,52 +274,116 @@ fun MainScreen(
                 }
 
                 BottomTab.FILTERS -> {
-                    RideFiltersScreen(
-                        config = filterConfig,
-                        onApplyChanges = { updatedConfig ->
-                            filtersViewModel.applyChanges(updatedConfig)
-                        },
-                        goToGroups = goToGroups,
-                        noGoAreas = noGoAreas
-                    )
+                    if (isAdminCustomerSession && customerSync.isLoading) {
+                        CustomerSyncStatusView("Loading customer Filters…")
+                    } else if (isAdminCustomerSession && !customerSync.hasStateSnapshot) {
+                        CustomerSyncStatusView(
+                            customerSync.errorMessage
+                                ?: "This customer's Filters have not synced from their phone yet."
+                        )
+                    } else {
+                        RideFiltersScreen(
+                            config = if (isAdminCustomerSession) {
+                                customerFilterConfig ?: RideFilterConfig()
+                            } else {
+                                filterConfig
+                            },
+                            onApplyChanges = { updatedConfig ->
+                                if (isAdminCustomerSession) {
+                                    appViewModel.updateAdminCustomerFilter(updatedConfig)
+                                } else {
+                                    filtersViewModel.applyChanges(updatedConfig)
+                                }
+                            },
+                            goToGroups = effectiveGoToGroups,
+                            noGoAreas = effectiveNoGoAreas
+                        )
+                    }
                 }
 
                 BottomTab.AREAS -> {
-                    AreasScreen(
-                        goToGroups = goToGroups,
-                        noGoAreas = noGoAreas,
-                        onCreateGoToGroup = { name, areas, maxP, maxD, minF, maxF, oMaxP, oMaxD, oMinF, oMaxF ->
-                            areasViewModel.createGoToGroup(
-                                name = name,
-                                areas = areas,
-                                maxPickup = maxP,
-                                maxDrop = maxD,
-                                minFare = minF,
-                                maxFare = maxF,
-                                overrideMaxPickup = oMaxP,
-                                overrideMaxDrop = oMaxD,
-                                overrideMinFare = oMinF,
-                                overrideMaxFare = oMaxF
-                            )
-                        },
-                        onUpdateGoToGroup = { group -> areasViewModel.updateGoToGroup(group) },
-                        onDeleteGoToGroup = { id -> areasViewModel.deleteGoToGroup(id) },
-                        onToggleGoToGroup = { id, enabled -> areasViewModel.toggleGoToGroup(id, enabled) },
-                        onCreateNoGoGroup = { name, areas, action -> areasViewModel.createNoGoGroup(name, areas, action) },
-                        onUpdateNoGoGroup = { group -> areasViewModel.updateNoGoGroup(group) },
-                        onDeleteNoGoGroup = { id -> areasViewModel.deleteNoGoGroup(id) },
-                        onToggleNoGoGroup = { id, enabled -> areasViewModel.toggleNoGoGroup(id, enabled) }
-                    )
+                    if (isAdminCustomerSession && customerSync.isLoading) {
+                        CustomerSyncStatusView("Loading customer Areas…")
+                    } else if (isAdminCustomerSession && !customerSync.hasStateSnapshot) {
+                        CustomerSyncStatusView(
+                            customerSync.errorMessage
+                                ?: "This customer's Areas have not synced from their phone yet."
+                        )
+                    } else {
+                        AreasScreen(
+                            goToGroups = effectiveGoToGroups,
+                            noGoAreas = effectiveNoGoAreas,
+                            onCreateGoToGroup = { name, areas, maxP, maxD, minF, maxF, oMaxP, oMaxD, oMinF, oMaxF ->
+                                if (isAdminCustomerSession) {
+                                    appViewModel.createAdminCustomerGoToGroup(
+                                        name, areas, maxP, maxD, minF, maxF,
+                                        oMaxP, oMaxD, oMinF, oMaxF
+                                    )
+                                } else {
+                                    areasViewModel.createGoToGroup(
+                                        name = name,
+                                        areas = areas,
+                                        maxPickup = maxP,
+                                        maxDrop = maxD,
+                                        minFare = minF,
+                                        maxFare = maxF,
+                                        overrideMaxPickup = oMaxP,
+                                        overrideMaxDrop = oMaxD,
+                                        overrideMinFare = oMinF,
+                                        overrideMaxFare = oMaxF
+                                    )
+                                }
+                            },
+                            onUpdateGoToGroup = { group ->
+                                if (isAdminCustomerSession) appViewModel.updateAdminCustomerGoToGroup(group)
+                                else areasViewModel.updateGoToGroup(group)
+                            },
+                            onDeleteGoToGroup = { id ->
+                                if (isAdminCustomerSession) appViewModel.deleteAdminCustomerGoToGroup(id)
+                                else areasViewModel.deleteGoToGroup(id)
+                            },
+                            onToggleGoToGroup = { id, enabled ->
+                                if (isAdminCustomerSession) appViewModel.toggleAdminCustomerGoToGroup(id, enabled)
+                                else areasViewModel.toggleGoToGroup(id, enabled)
+                            },
+                            onCreateNoGoGroup = { name, areas, action ->
+                                if (isAdminCustomerSession) appViewModel.createAdminCustomerNoGoGroup(name, areas, action)
+                                else areasViewModel.createNoGoGroup(name, areas, action)
+                            },
+                            onUpdateNoGoGroup = { group ->
+                                if (isAdminCustomerSession) appViewModel.updateAdminCustomerNoGoGroup(group)
+                                else areasViewModel.updateNoGoGroup(group)
+                            },
+                            onDeleteNoGoGroup = { id ->
+                                if (isAdminCustomerSession) appViewModel.deleteAdminCustomerNoGoGroup(id)
+                                else areasViewModel.deleteNoGoGroup(id)
+                            },
+                            onToggleNoGoGroup = { id, enabled ->
+                                if (isAdminCustomerSession) appViewModel.toggleAdminCustomerNoGoGroup(id, enabled)
+                                else areasViewModel.toggleNoGoGroup(id, enabled)
+                            }
+                        )
+                    }
                 }
 
                 BottomTab.HISTORY -> {
-                    RideHistoryScreen(
-                        weeklySummary = weeklySummary,
-                        historyList = historyList,
-                        selectedChip = selectedChip,
-                        onSelectChip = { historyViewModel.selectFilterChip(it) },
-                        onClearHistory = { historyViewModel.clearHistory(context) }
-                    )
+                    if (isAdminCustomerSession && customerSync.isLoading) {
+                        CustomerSyncStatusView("Loading customer Ride History…")
+                    } else if (isAdminCustomerSession && customerSync.errorMessage != null) {
+                        CustomerSyncStatusView(customerSync.errorMessage ?: "Customer Ride History could not be loaded.")
+                    } else {
+                        RideHistoryScreen(
+                            weeklySummary = effectiveWeeklySummary,
+                            historyList = effectiveHistory,
+                            selectedChip = selectedChip,
+                            onSelectChip = { historyViewModel.selectFilterChip(it) },
+                            // Customer history viewed by Admin is evidence and stays read-only.
+                            onClearHistory = {
+                                if (!isAdminCustomerSession) historyViewModel.clearHistory(context)
+                            },
+                            allowClearHistory = !isAdminCustomerSession
+                        )
+                    }
                 }
 
                 BottomTab.MORE -> {
@@ -306,3 +403,182 @@ fun MainScreen(
     }
 }
 
+@Composable
+private fun CustomerSyncStatusView(message: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = message,
+            color = Slate600,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+private fun filterCustomerHistory(
+    list: List<RideHistoryEntity>,
+    chip: HistoryFilterChip
+): List<RideHistoryEntity> = when (chip) {
+    HistoryFilterChip.ALL -> list
+    HistoryFilterChip.ACCEPTED -> list.filter {
+        it.decision.startsWith("ACCEPT", ignoreCase = true) ||
+            it.decision.contains("SUCCESS", ignoreCase = true)
+    }
+    HistoryFilterChip.REJECTED -> list.filter {
+        val d = it.decision.trim()
+        d.equals("REJECTED", ignoreCase = true) ||
+            d.equals("RAPIDO REJECTED", ignoreCase = true) ||
+            d.equals("MANUAL REJECTED", ignoreCase = true)
+    }
+    HistoryFilterChip.IGNORED -> list.filter {
+        val d = it.decision.trim()
+        d.startsWith("IGNORE", ignoreCase = true) ||
+            d.equals("AREA_FILTERED", ignoreCase = true) ||
+            d.equals("AREA FILTERED", ignoreCase = true) ||
+            d.equals("FILTERED", ignoreCase = true) ||
+            d.contains("FILTER", ignoreCase = true) ||
+            d.contains("FAIL", ignoreCase = true)
+    }
+    HistoryFilterChip.RAPIDO -> list.filter { it.platform.equals("RAPIDO", ignoreCase = true) }
+    HistoryFilterChip.UBER -> list.filter { it.platform.equals("UBER", ignoreCase = true) }
+    HistoryFilterChip.OLA -> list.filter { it.platform.equals("OLA", ignoreCase = true) }
+}
+
+private fun buildCustomerTodaySummary(records: List<RideHistoryEntity>): WeeklySummaryData {
+    val cal = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val today = records.filter { it.timestamp >= cal.timeInMillis }
+    val accepted = today.filter {
+        it.decision.startsWith("ACCEPT", ignoreCase = true) ||
+            it.decision.contains("SUCCESS", ignoreCase = true)
+    }
+    val rejected = today.count {
+        val d = it.decision.trim()
+        d.equals("REJECTED", ignoreCase = true) ||
+            d.equals("RAPIDO REJECTED", ignoreCase = true) ||
+            d.equals("MANUAL REJECTED", ignoreCase = true)
+    }
+    val areaFiltered = today.count {
+        it.decision.equals("AREA_FILTERED", ignoreCase = true) ||
+            it.decisionReason.contains("NO GO", ignoreCase = true) ||
+            it.decisionReason.contains("does not match any enabled GO TO area", ignoreCase = true)
+    }
+    val missed = today.count {
+        val d = it.decision.trim()
+        d.equals("ACCEPT DECISION", ignoreCase = true) ||
+            d.equals("ACCEPT_FAILED", ignoreCase = true) ||
+            d.equals("TAKEN_BY_ANOTHER", ignoreCase = true) ||
+            d.contains("TAKEN BY ANOTHER", ignoreCase = true)
+    }
+    val ignored = today.count {
+        val d = it.decision.trim()
+        !(
+            d.equals("ACCEPT DECISION", ignoreCase = true) ||
+                d.equals("ACCEPT_FAILED", ignoreCase = true) ||
+                d.equals("TAKEN_BY_ANOTHER", ignoreCase = true) ||
+                d.contains("TAKEN BY ANOTHER", ignoreCase = true)
+        ) && (
+            d.startsWith("IGNORE", ignoreCase = true) ||
+                d.equals("AREA_FILTERED", ignoreCase = true) ||
+                d.equals("AREA FILTERED", ignoreCase = true) ||
+                d.equals("FILTERED", ignoreCase = true) ||
+                d.contains("FILTER", ignoreCase = true) ||
+                d.contains("FAIL", ignoreCase = true)
+        )
+    }
+    val total = today.size
+    return WeeklySummaryData(
+        ridesDetected = total,
+        accepted = accepted.size,
+        rejected = rejected,
+        ignored = ignored,
+        areaFiltered = areaFiltered,
+        missed = missed,
+        acceptanceRatePercent = if (total > 0) accepted.size.toFloat() * 100f / total else 0f,
+        totalAcceptedFareRupees = accepted.sumOf { it.fare.toDouble() }.toFloat()
+    )
+}
+
+
+private fun buildCustomerDashboardStats(records: List<RideHistoryEntity>): RideDashboardStats {
+    fun stats(list: List<RideHistoryEntity>): RidePeriodStats {
+        if (list.isEmpty()) return RidePeriodStats()
+        val accepted = list.filter {
+            it.decision.startsWith("ACCEPT", ignoreCase = true) ||
+                it.decision.contains("SUCCESS", ignoreCase = true)
+        }
+        val rejected = list.count {
+            val d = it.decision.trim()
+            d.equals("REJECTED", ignoreCase = true) ||
+                d.equals("RAPIDO REJECTED", ignoreCase = true) ||
+                d.equals("MANUAL REJECTED", ignoreCase = true)
+        }
+        val areaFiltered = list.count {
+            it.decision.equals("AREA_FILTERED", ignoreCase = true) ||
+                it.decisionReason.contains("NO GO", ignoreCase = true) ||
+                it.decisionReason.contains("does not match any enabled GO TO area", ignoreCase = true)
+        }
+        val missed = list.count {
+            val d = it.decision.trim()
+            d.equals("ACCEPT DECISION", ignoreCase = true) ||
+                d.equals("ACCEPT_FAILED", ignoreCase = true) ||
+                d.equals("TAKEN_BY_ANOTHER", ignoreCase = true) ||
+                d.contains("TAKEN BY ANOTHER", ignoreCase = true)
+        }
+        val ignored = list.count {
+            val d = it.decision.trim()
+            !(
+                d.equals("ACCEPT DECISION", ignoreCase = true) ||
+                    d.equals("ACCEPT_FAILED", ignoreCase = true) ||
+                    d.equals("TAKEN_BY_ANOTHER", ignoreCase = true) ||
+                    d.contains("TAKEN BY ANOTHER", ignoreCase = true)
+            ) && (
+                d.startsWith("IGNORE", ignoreCase = true) ||
+                    d.equals("AREA_FILTERED", ignoreCase = true) ||
+                    d.equals("AREA FILTERED", ignoreCase = true) ||
+                    d.equals("FILTERED", ignoreCase = true) ||
+                    d.contains("FILTER", ignoreCase = true) ||
+                    d.contains("FAIL", ignoreCase = true)
+            )
+        }
+        val total = list.size
+        return RidePeriodStats(
+            ridesDetected = total,
+            accepted = accepted.size,
+            rejected = rejected,
+            ignored = ignored,
+            areaFiltered = areaFiltered,
+            missed = missed,
+            allOrders = total,
+            acceptanceRatePercent = if (total > 0) accepted.size.toFloat() * 100f / total else 0f,
+            totalAcceptedFareRupees = accepted.sumOf { it.fare.toDouble() }.toFloat()
+        )
+    }
+
+    val now = System.currentTimeMillis()
+    val startOfToday = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val startOfWeek = now - 7L * 24 * 60 * 60 * 1000
+
+    val realRecords = records.filterNot {
+        it.decisionReason.startsWith("[MOCK SIMULATION]", ignoreCase = true)
+    }
+    return RideDashboardStats(
+        todayStats = stats(realRecords.filter { it.timestamp >= startOfToday }),
+        weekStats = stats(realRecords.filter { it.timestamp >= startOfWeek }),
+        totalHistoryCount = realRecords.size
+    )
+}

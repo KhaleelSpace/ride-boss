@@ -79,7 +79,8 @@ fun RideHistoryScreen(
     selectedChip: HistoryFilterChip,
     onSelectChip: (HistoryFilterChip) -> Unit,
     modifier: Modifier = Modifier,
-    onClearHistory: () -> Unit = {}
+    onClearHistory: () -> Unit = {},
+    allowClearHistory: Boolean = true
 ) {
     var viewingScreenshotFile by remember { mutableStateOf<File?>(null) }
     var showClearConfirmation by remember { mutableStateOf(false) }
@@ -143,7 +144,7 @@ fun RideHistoryScreen(
                 modifier = Modifier.weight(1f)
             )
 
-            if (historyList.isNotEmpty()) {
+            if (historyList.isNotEmpty() && allowClearHistory) {
                 IconButton(
                     onClick = { showClearConfirmation = true },
                     modifier = Modifier.testTag("clear_history_button")
