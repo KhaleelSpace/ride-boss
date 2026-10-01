@@ -23,6 +23,15 @@ val rideBossApiBaseUrl =
     ?.trim()
     ?.takeIf { it.isNotBlank() }
     ?: "https://ride-boss-backend.onrender.com/api/v1/"
+val rideBossCustomerSyncBaseUrl =
+  localProperties.getProperty("RIDE_BOSS_CUSTOMER_SYNC_BASE_URL")
+    ?.trim()
+    ?.takeIf { it.isNotBlank() }
+    ?: rideBossApiBaseUrl
+val rideBossCustomerSyncTestKey =
+  localProperties.getProperty("RIDE_BOSS_CUSTOMER_SYNC_TEST_KEY")
+    ?.trim()
+    .orEmpty()
 // Developer/test-only PC screenshot mirror. Disabled for every normal build unless
 // this one-process environment variable is explicitly set before Gradle starts.
 val rideBossPcScreenshotSyncEnabled =
@@ -56,6 +65,16 @@ android {
       "String",
       "RIDE_BOSS_API_BASE_URL",
       "\"${rideBossApiBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+    )
+    buildConfigField(
+      "String",
+      "RIDE_BOSS_CUSTOMER_SYNC_BASE_URL",
+      "\"${rideBossCustomerSyncBaseUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+    )
+    buildConfigField(
+      "String",
+      "RIDE_BOSS_CUSTOMER_SYNC_TEST_KEY",
+      "\"${rideBossCustomerSyncTestKey.replace("\\", "\\\\").replace("\"", "\\\"")}\""
     )
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
