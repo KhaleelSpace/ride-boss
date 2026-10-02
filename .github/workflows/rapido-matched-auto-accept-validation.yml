@@ -1,4 +1,4 @@
-name: Rapido matched ride auto-accept validation
+name: Combined Admin and Rapido critical fixes validation
 
 on:
   pull_request:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'fix-rapido-matched-ride-auto-accept'
+    if: github.head_ref == 'fix-admin-permanent-and-rapido-auto-accept'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
