@@ -211,61 +211,95 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
 
     override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
-        val node = rootNode as? AccessibilityNodeInfo ?: return RapidoAcceptResult.Failed("Root node is null or invalid")
+        val initialRoot = rootNode as? AccessibilityNodeInfo
+            ?: return RapidoAcceptResult.Failed("Root node is null or invalid")
         if (RideAccessibilityService.isRapidoLiveContextSafe() == false) {
             Log.w(DIAG_TAG, "[ACCEPT BLOCKED] Rapido Captain is not the foreground app")
             return RapidoAcceptResult.Failed("Rapido Captain is not foreground")
         }
 
-        // Bundle eligibility is decided by RideRuleEngine from the saved Bundle Orders toggle.
-        // The executor only performs an already-approved action.
-        if (isRapidoBundleOrder(node)) {
-            Log.i(DIAG_TAG, "[ACCEPT] Bundle Order reached approved action executor.")
-        }
+        fun attemptOnRoot(node: AccessibilityNodeInfo, attemptLabel: String): RapidoAcceptResult {
+            // Bundle eligibility is decided by RideRuleEngine from the saved Bundle Orders toggle.
+            // The executor only performs an already-approved action.
+            if (isRapidoBundleOrder(node)) {
+                Log.i(DIAG_TAG, "[ACCEPT] Bundle Order reached approved action executor.")
+            }
 
-        val targetNode = findAcceptNode(node) ?: return RapidoAcceptResult.Failed("Accept button not found")
-        val clickableNode = findClickableTarget(targetNode) ?: targetNode
+            val targetNode = findAcceptNode(node) ?: run {
+                Log.w(DIAG_TAG, "[ACCEPT FAILED] Accept CTA not found on $attemptLabel hierarchy bookingId=$bookingId")
+                return RapidoAcceptResult.Failed("Accept button not found")
+            }
+            val clickableNode = findClickableTarget(targetNode) ?: targetNode
 
-        var clickDispatched = try {
-            clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        } catch (e: Exception) {
-            false
-        }
-
-        if (!clickDispatched && clickableNode != targetNode) {
-            clickDispatched = try {
-                targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            var clickDispatched = try {
+                clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             } catch (e: Exception) {
                 false
             }
+
+            if (!clickDispatched && clickableNode != targetNode) {
+                clickDispatched = try {
+                    targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                } catch (e: Exception) {
+                    false
+                }
+            }
+
+            if (!clickDispatched) {
+                Log.w(DIAG_TAG, "[ACCEPT FAILED] Semantic click dispatch failed on $attemptLabel hierarchy bookingId=$bookingId")
+                return RapidoAcceptResult.Failed("Failed to dispatch click action")
+            }
+
+            // Fast non-blocking verification: Check if window already displays positive confirmation or hard negative.
+            val observation = checkConfirmationObservation(node)
+            return when (observation.status) {
+                RapidoObservationStatus.CONFIRMED -> {
+                    Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate positive confirmation: ${observation.matchedMarker}")
+                    RapidoAcceptResult.Confirmed
+                }
+                RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
+                    Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate order taken by another: ${observation.matchedMarker}")
+                    RapidoAcceptResult.TakenByAnother("Sorry, order is already accepted by another captain")
+                }
+                RapidoObservationStatus.TRANSITIONAL -> {
+                    Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate transitional state: ${observation.matchedMarker}. Entering PENDING_CONFIRMATION.")
+                    RapidoAcceptResult.PendingConfirmation
+                }
+                RapidoObservationStatus.NONE -> {
+                    Log.i(DIAG_TAG, "[ACCEPT RESULT] Click dispatched. Entering PENDING_CONFIRMATION.")
+                    RapidoAcceptResult.PendingConfirmation
+                }
+            }
         }
 
-        if (!clickDispatched) {
-            return RapidoAcceptResult.Failed("Failed to dispatch click action")
+        val first = attemptOnRoot(initialRoot, "initial")
+        if (first !is RapidoAcceptResult.Failed) {
+            return first
         }
 
-        // Fast non-blocking verification: Check if window already displays positive confirmation or hard negative
-        val observation = checkConfirmationObservation(node)
-        return when (observation.status) {
-            RapidoObservationStatus.CONFIRMED -> {
-                Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate positive confirmation: ${observation.matchedMarker}")
-                RapidoAcceptResult.Confirmed
-            }
-            RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
-                Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate order taken by another: ${observation.matchedMarker}")
-                RapidoAcceptResult.TakenByAnother("Sorry, order is already accepted by another captain")
-            }
-            RapidoObservationStatus.TRANSITIONAL -> {
-                Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate transitional state: ${observation.matchedMarker}. Entering PENDING_CONFIRMATION.")
-                RapidoAcceptResult.PendingConfirmation
-            }
-            RapidoObservationStatus.NONE -> {
-                Log.i(DIAG_TAG, "[ACCEPT RESULT] Click dispatched. Entering PENDING_CONFIRMATION.")
-                RapidoAcceptResult.PendingConfirmation
-            }
+        // Rapido may replace/recompose the order card between the accessibility event and
+        // the click. Retry exactly once against a refreshed CURRENT Rapido hierarchy.
+        // This remains semantic-node-only: no blind coordinates or unrelated-app gestures.
+        if (RideAccessibilityService.isRapidoLiveContextSafe() == false) {
+            return first
         }
+        val refreshed = try { initialRoot.refresh() } catch (_: Exception) { false }
+        val freshRoot = try {
+            activeNodeSupplier?.invoke()
+                ?: initialRoot.window?.root
+                ?: getHighestAncestor(initialRoot)
+                ?: if (refreshed) initialRoot else null
+        } catch (_: Exception) {
+            null
+        }
+
+        if (freshRoot != null) {
+            Log.i(DIAG_TAG, "[ACCEPT RETRY] Fresh/current Rapido hierarchy resolved bookingId=$bookingId")
+            return attemptOnRoot(freshRoot, "fresh")
+        }
+
+        return first
     }
-
     override fun performAccept(rootNode: Any?, bookingId: String?): Boolean {
         val res = performAcceptAndVerify(rootNode, bookingId)
         return res is RapidoAcceptResult.Confirmed || res is RapidoAcceptResult.PendingConfirmation
