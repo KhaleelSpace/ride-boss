@@ -52,8 +52,10 @@ fun SettingsScreen(
     onBack: () -> Unit,
     isAdmin: Boolean = false,
     isAdminTestDevice: Boolean = false,
+    isAdminSwitchedGoogleSession: Boolean = false,
     onOpenMockOrderSimulator: () -> Unit = {},
     onSwitchGoogleAccount: () -> Unit = {},
+    onReturnToAdmin: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -250,6 +252,23 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+        }
+
+        if (isAdminSwitchedGoogleSession) {
+            OutlinedButton(
+                onClick = onReturnToAdmin,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("return_to_ride_boss_admin_btn"),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest)
+            ) {
+                Text(
+                    "Return to Ride Boss Admin",
+                    color = PrimaryForest,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
