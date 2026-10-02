@@ -61,6 +61,27 @@ class AdminProfileAccessRuleTest {
         assertFalse(AccessManager.isPaymentPending(admin))
     }
 
+
+    @Test
+    fun backendAdminRoleAlsoGetsPermanentPremiumAccess() {
+        val admin = UserProfile(
+            userId = "admin-role",
+            displayName = "Ride Boss Admin",
+            email = "admin@example.com",
+            adminRole = "ADMIN",
+            accountStatus = AccountStatus.EXPIRED,
+            membershipStatus = MembershipStatus.EXPIRED,
+            isDeviceAuthorized = true,
+            isAuthenticated = true
+        )
+
+        assertTrue(admin.canEnterRideBossMain())
+        assertFalse(admin.requiresDriverProfileCompletion())
+        assertTrue(AccessManager.isPremiumAccessAllowed(admin))
+        assertFalse(AccessManager.isMembershipExpired(admin))
+        assertFalse(AccessManager.isPaymentPending(admin))
+    }
+
     @Test
     fun superAdminStillRequiresAuthorizedDevice() {
         val admin = UserProfile(
