@@ -82,11 +82,18 @@ data class UserProfile(
     }
 
     /**
-     * Permanent navigation rule: Super Admin must never be blocked by the
+     * Any authenticated Admin role returned by the backend is an owner/admin identity,
+     * not a customer driver profile. Keep this aligned with the UI, which treats any
+     * non-blank adminRole as ADMIN.
+     */
+    fun isAdminAccount(): Boolean = !adminRole.isNullOrBlank()
+
+    /**
+     * Permanent navigation rule: Admin must never be blocked by the
      * customer/driver profile-completion gate.
      */
     fun canEnterRideBossMain(): Boolean =
-        hasCompletedProfile() || adminRole.equals("SUPER_ADMIN", ignoreCase = true)
+        hasCompletedProfile() || isAdminAccount()
 
     fun requiresDriverProfileCompletion(): Boolean = !canEnterRideBossMain()
 }
