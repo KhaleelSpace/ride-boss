@@ -223,25 +223,77 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             Log.i(DIAG_TAG, "[ACCEPT] Bundle Order reached approved action executor.")
         }
 
-        val targetNode = findAcceptNode(node) ?: return RapidoAcceptResult.Failed("Accept button not found")
-        val clickableNode = findClickableTarget(targetNode) ?: targetNode
+        var targetNode = findAcceptNode(node) ?: return RapidoAcceptResult.Failed("Accept button not found")
+        var clickableNode = findClickableTarget(targetNode) ?: targetNode
 
-        var clickDispatched = try {
-            clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        } catch (e: Exception) {
-            false
-        }
-
-        if (!clickDispatched && clickableNode != targetNode) {
-            clickDispatched = try {
-                targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        fun dispatchActionClick(actionNode: AccessibilityNodeInfo, acceptNode: AccessibilityNodeInfo): Boolean {
+            var dispatched = try {
+                actionNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             } catch (e: Exception) {
                 false
+            }
+
+            if (!dispatched && actionNode != acceptNode) {
+                dispatched = try {
+                    acceptNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            return dispatched
+        }
+
+        var clickDispatched = dispatchActionClick(clickableNode, targetNode)
+
+        // Accessibility nodes can become stale between detection and action. Make one bounded
+        // retry against the current Rapido hierarchy before falling back to a gesture tap.
+        if (!clickDispatched) {
+            val freshRoot = try { activeNodeSupplier?.invoke() } catch (_: Exception) { null }
+            val freshTarget = freshRoot?.let { findAcceptNode(it) }
+            if (freshTarget != null) {
+                targetNode = freshTarget
+                clickableNode = findClickableTarget(freshTarget) ?: freshTarget
+                clickDispatched = dispatchActionClick(clickableNode, freshTarget)
+                Log.i(DIAG_TAG, "[ACCEPT RETRY] Fresh Rapido Accept node ACTION_CLICK success=$clickDispatched bookingId=$bookingId")
+            }
+        }
+
+        // Some Rapido builds expose the visible Accept CTA but reject ACTION_CLICK. In that case,
+        // tap only the center of the already-verified visible Accept node. The service itself
+        // re-checks that Rapido Captain is still the foreground app before dispatching the gesture.
+        if (!clickDispatched) {
+            val bounds = Rect()
+            try {
+                targetNode.getBoundsInScreen(bounds)
+            } catch (_: Exception) {
+                bounds.setEmpty()
+            }
+
+            val safeBounds = !bounds.isEmpty &&
+                    bounds.width() >= 24 &&
+                    bounds.height() >= 24 &&
+                    targetNode.isEnabled &&
+                    targetNode.isVisibleToUser
+
+            if (safeBounds) {
+                val tapX = bounds.exactCenterX()
+                val tapY = bounds.exactCenterY()
+                Log.i(
+                    DIAG_TAG,
+                    "[ACCEPT GESTURE FALLBACK] Verified Rapido Accept bounds=$bounds center=($tapX,$tapY) bookingId=$bookingId"
+                )
+                clickDispatched = RideAccessibilityService.dispatchLastResortTap(tapX, tapY)
+                Log.i(DIAG_TAG, "[ACCEPT GESTURE RESULT] success=$clickDispatched bookingId=$bookingId")
+            } else {
+                Log.w(
+                    DIAG_TAG,
+                    "[ACCEPT GESTURE BLOCKED] Accept bounds/node not safe for gesture bounds=$bounds bookingId=$bookingId"
+                )
             }
         }
 
         if (!clickDispatched) {
-            return RapidoAcceptResult.Failed("Failed to dispatch click action")
+            return RapidoAcceptResult.Failed("Failed to dispatch click action or verified gesture tap")
         }
 
         // Fast non-blocking verification: Check if window already displays positive confirmation or hard negative
