@@ -1,6 +1,9 @@
 package com.example
 
 import com.example.model.UserProfile
+import com.example.model.AccountStatus
+import com.example.model.MembershipStatus
+import com.example.rules.AccessManager
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +38,41 @@ class AdminProfileAccessRuleTest {
 
         assertFalse(customer.canEnterRideBossMain())
         assertTrue(customer.requiresDriverProfileCompletion())
+    }
+
+    @Test
+    fun superAdminHasPermanentPremiumAccessWithoutMembership() {
+        val admin = UserProfile(
+            userId = "admin-premium",
+            displayName = "Ride Boss Admin",
+            email = "admin@example.com",
+            mobileNumber = null,
+            state = null,
+            adminRole = "SUPER_ADMIN",
+            accountStatus = AccountStatus.EXPIRED,
+            membershipStatus = MembershipStatus.EXPIRED,
+            isLifetimeFree = false,
+            isDeviceAuthorized = true,
+            isAuthenticated = true
+        )
+
+        assertTrue(AccessManager.isPremiumAccessAllowed(admin))
+        assertFalse(AccessManager.isMembershipExpired(admin))
+        assertFalse(AccessManager.isPaymentPending(admin))
+    }
+
+    @Test
+    fun superAdminStillRequiresAuthorizedDevice() {
+        val admin = UserProfile(
+            userId = "admin-unauthorized",
+            displayName = "Ride Boss Admin",
+            email = "admin@example.com",
+            adminRole = "SUPER_ADMIN",
+            isDeviceAuthorized = false,
+            isAuthenticated = true
+        )
+
+        assertFalse(AccessManager.isPremiumAccessAllowed(admin))
     }
 
     @Test
