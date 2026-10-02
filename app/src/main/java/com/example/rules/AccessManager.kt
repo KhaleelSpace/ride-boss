@@ -35,7 +35,7 @@ object AccessManager {
 
         // Super Admin is an authenticated owner/admin entitlement, not a customer membership.
         // It must never be blocked by paid-plan expiry, while still requiring this authorized device.
-        if (user.adminRole.equals("SUPER_ADMIN", ignoreCase = true)) {
+        if (user.isAdminAccount()) {
             return true
         }
 
@@ -70,7 +70,7 @@ object AccessManager {
     }
 
     fun isMembershipExpired(user: UserProfile): Boolean {
-        if (user.adminRole.equals("SUPER_ADMIN", ignoreCase = true)) return false
+        if (user.isAdminAccount()) return false
         if (isLifetimeUser(user)) return false
         if (user.membershipSource.equals("FREE_TRIAL", ignoreCase = true)) {
             val trustedRemaining = user.trustedTrialRemainingSeconds()
@@ -85,7 +85,7 @@ object AccessManager {
     }
 
     fun isPaymentPending(user: UserProfile): Boolean {
-        if (user.adminRole.equals("SUPER_ADMIN", ignoreCase = true)) return false
+        if (user.isAdminAccount()) return false
         if (isLifetimeUser(user)) return false
         return user.accountStatus == AccountStatus.PAYMENT_PENDING ||
                 user.membershipStatus == MembershipStatus.PENDING_VERIFICATION
