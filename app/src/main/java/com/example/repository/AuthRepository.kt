@@ -55,6 +55,7 @@ interface AuthService {
     suspend fun refreshProfile(): Result<UserProfile>
     suspend fun signOut()
     suspend fun switchGoogleAccount(context: Context)
+    suspend fun returnToAdminAfterGoogleSwitch(): Result<UserProfile>
 }
 
 class AuthRepository(
@@ -500,6 +501,7 @@ class AuthRepository(
             } catch (_: Exception) {
                 // Ignore network failure on logout
             } finally {
+                sessionManager.clearAdminTestRootSession()
                 sessionManager.clearSession()
                 _currentUser.value = null
                 _authState.value = AuthState.LoggedOut
@@ -509,13 +511,38 @@ class AuthRepository(
 
     override suspend fun switchGoogleAccount(context: Context) {
         withContext(Dispatchers.IO) {
-            try {
-                val token = sessionManager.getAccessToken()
-                if (!token.isNullOrBlank()) {
-                    apiService.logout("Bearer $token")
+            val current = _currentUser.value
+            val startingFromSuperAdmin =
+                current?.adminRole.equals("SUPER_ADMIN", ignoreCase = true) &&
+                    current?.isAdminTestDevice == true
+            val alreadyHasSavedAdmin = sessionManager.hasAdminTestRootSession()
+
+            // When Super Admin starts account switching on the trusted Admin Test Device,
+            // keep the Admin session alive so it can be restored with one tap later.
+            if (startingFromSuperAdmin && !sessionManager.saveAdminTestRootSession()) {
+                throw IllegalStateException("Could not preserve the Ride Boss Admin session.")
+            }
+
+            // Never revoke the preserved Admin session. If we are already inside another
+            // Google account, only that temporary account session is logged out.
+            if (!startingFromSuperAdmin && alreadyHasSavedAdmin) {
+                try {
+                    val token = sessionManager.getAccessToken()
+                    if (!token.isNullOrBlank()) {
+                        apiService.logout("Bearer $token")
+                    }
+                } catch (_: Exception) {
+                    // Local account switching must still proceed if logout cannot reach the server.
                 }
-            } catch (_: Exception) {
-                // Local account switching must still proceed if logout cannot reach the server.
+            } else if (!startingFromSuperAdmin && !alreadyHasSavedAdmin) {
+                try {
+                    val token = sessionManager.getAccessToken()
+                    if (!token.isNullOrBlank()) {
+                        apiService.logout("Bearer $token")
+                    }
+                } catch (_: Exception) {
+                    // Local account switching must still proceed if logout cannot reach the server.
+                }
             }
 
             try {
@@ -524,13 +551,40 @@ class AuthRepository(
             } catch (e: Exception) {
                 Log.w(TAG, "AUTH_SWITCH Could not clear Credential Manager state: ${e::class.java.simpleName}")
             } finally {
-                // Preserve installation UUID/fingerprint; clear only auth/user session state.
+                // Preserve installation UUID/fingerprint and any saved Admin root session.
                 sessionManager.requestGoogleAccountChooserOnNextSignIn()
                 sessionManager.clearSession()
                 _currentUser.value = null
                 _authState.value = AuthState.LoggedOut
             }
         }
+    }
+
+    override suspend fun returnToAdminAfterGoogleSwitch(): Result<UserProfile> = withContext(Dispatchers.IO) {
+        if (!sessionManager.hasAdminTestRootSession()) {
+            return@withContext Result.failure(Exception("Saved Ride Boss Admin session was not found."))
+        }
+
+        // End only the temporary Google-account session. The preserved Super Admin
+        // session was intentionally never logged out.
+        val temporaryToken = sessionManager.getAccessToken()
+        if (!temporaryToken.isNullOrBlank()) {
+            try {
+                apiService.logout("Bearer $temporaryToken")
+            } catch (_: Exception) {
+                // A network failure must not strand Admin inside the temporary account.
+            }
+        }
+
+        if (!sessionManager.restoreAdminTestRootSession()) {
+            return@withContext Result.failure(Exception("Could not restore the Ride Boss Admin session."))
+        }
+
+        val restored = refreshProfile()
+        if (restored.isSuccess) {
+            sessionManager.clearAdminTestRootSession()
+        }
+        restored
     }
 
     fun updateUser(user: UserProfile) {
