@@ -278,6 +278,21 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun returnToRideBossAdmin(onSuccess: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            preferencesRepository.setRideBossRunning(false)
+            val result = authRepository.returnToAdminAfterGoogleSwitch()
+            if (result.isSuccess) {
+                _freeTrialUiState.value = FreeTrialUiState()
+                refreshFreeTrialStatusInternal()
+                _uiToastEvent.emit("Returned to Ride Boss Admin")
+                onSuccess?.invoke()
+            } else {
+                _uiToastEvent.emit(result.exceptionOrNull()?.message ?: "Could not restore Ride Boss Admin")
+            }
+        }
+    }
+
     fun selectPlanForPayment(plan: MembershipPlan) {
         _selectedPlanForPayment.value = plan
     }
