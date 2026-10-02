@@ -52,6 +52,10 @@ class SessionManager(context: Context) {
         private const val KEY_CACHED_DEVICE_AUTHORIZED = "cached_device_authorized"
         private const val KEY_CACHED_ADMIN_TEST_DEVICE = "cached_admin_test_device"
         private const val KEY_FORCE_GOOGLE_ACCOUNT_CHOOSER = "force_google_account_chooser"
+        private const val KEY_ADMIN_ROOT_ACCESS_TOKEN = "admin_root_access_token"
+        private const val KEY_ADMIN_ROOT_REFRESH_TOKEN = "admin_root_refresh_token"
+        private const val KEY_ADMIN_ROOT_USER_ID = "admin_root_user_id"
+        private const val KEY_ADMIN_ROOT_EMAIL = "admin_root_email"
     }
 
     /**
@@ -223,6 +227,48 @@ class SessionManager(context: Context) {
             isAdminTestDevice = isAdminTestDevice,
             isAuthenticated = true
         )
+    }
+
+    /**
+     * Preserve the authenticated Super Admin session while this trusted Admin Test Device
+     * temporarily signs in with another Google account.
+     */
+    @Synchronized
+    fun saveAdminTestRootSession(): Boolean {
+        val access = getAccessToken() ?: return false
+        val refresh = getRefreshToken() ?: return false
+        val userId = getUserId() ?: return false
+        val email = getUserEmail() ?: return false
+
+        return prefs.edit()
+            .putString(KEY_ADMIN_ROOT_ACCESS_TOKEN, access)
+            .putString(KEY_ADMIN_ROOT_REFRESH_TOKEN, refresh)
+            .putString(KEY_ADMIN_ROOT_USER_ID, userId)
+            .putString(KEY_ADMIN_ROOT_EMAIL, email)
+            .commit()
+    }
+
+    fun hasAdminTestRootSession(): Boolean =
+        !prefs.getString(KEY_ADMIN_ROOT_ACCESS_TOKEN, null).isNullOrBlank() &&
+            !prefs.getString(KEY_ADMIN_ROOT_REFRESH_TOKEN, null).isNullOrBlank()
+
+    @Synchronized
+    fun restoreAdminTestRootSession(): Boolean {
+        val access = prefs.getString(KEY_ADMIN_ROOT_ACCESS_TOKEN, null) ?: return false
+        val refresh = prefs.getString(KEY_ADMIN_ROOT_REFRESH_TOKEN, null) ?: return false
+        val userId = prefs.getString(KEY_ADMIN_ROOT_USER_ID, null)
+        val email = prefs.getString(KEY_ADMIN_ROOT_EMAIL, null)
+        saveTokens(access, refresh, userId, email)
+        return true
+    }
+
+    fun clearAdminTestRootSession() {
+        prefs.edit()
+            .remove(KEY_ADMIN_ROOT_ACCESS_TOKEN)
+            .remove(KEY_ADMIN_ROOT_REFRESH_TOKEN)
+            .remove(KEY_ADMIN_ROOT_USER_ID)
+            .remove(KEY_ADMIN_ROOT_EMAIL)
+            .apply()
     }
 
     fun clearSession() {
