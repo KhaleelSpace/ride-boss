@@ -221,6 +221,47 @@ class RapidoLiveActionTest {
     }
 
     @Test
+    fun testMatchingRapidoRideIgnoresStaleLegacyAutoAcceptOff() = runTest {
+        mockExecutor.acceptShouldSucceed = true
+
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.BOTH,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 70f, maxFareRupees = 999f),
+                distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.6f, maxDropDistanceKm = 8f),
+                isFastestModeEnabled = false,
+                autoAcceptEnabled = false
+            )
+        )
+
+        val rapidoOffer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 81f,
+            pickupDistanceKm = 0.4f,
+            pickupArea = "Shalibanda Charminar",
+            dropDistanceKm = 3.2f,
+            dropArea = "Charminar Chowmahalla Palace",
+            bookingId = "RP_STALE_AUTO_ACCEPT_OFF"
+        )
+
+        val result = coordinator.processOffer(
+            offer = rapidoOffer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertTrue("Matching Rapido ride must still dispatch Accept", result.actionExecuted)
+        assertEquals(1, mockExecutor.acceptCallCount)
+        assertEquals("RP_STALE_AUTO_ACCEPT_OFF", mockExecutor.lastBookingId)
+
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("SUCCESS-ACCEPTED", history[0].decision)
+    }
+
+    @Test
     fun testAcceptDecisionRecordedWhenActionFails() = runTest {
         mockExecutor.acceptShouldSucceed = false
 
