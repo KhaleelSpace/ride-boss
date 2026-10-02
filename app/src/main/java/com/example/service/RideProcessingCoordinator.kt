@@ -761,8 +761,30 @@ class RideProcessingCoordinator(
         )
         val tRule = System.currentTimeMillis()
 
-        val isAutoAcceptEnabled = overrideAutoAccept ?: (filterConfig.autoAcceptEnabled && isBossRunning)
-        val autoAcceptSource = if (overrideAutoAccept != null) "overrideAutoAccept" else "filterConfig.autoAcceptEnabled(${filterConfig.autoAcceptEnabled}) && isBossRunning($isBossRunning)"
+        // Rapido's product behavior is: any offer that passes the active Filters/Areas
+        // while Ride Boss is RUNNING should be auto-accepted. Older builds exposed a hidden
+        // AUTO_ACCEPT_ENABLED preference that can remain persisted as false after upgrades.
+        // The current UI no longer exposes that switch, so that stale legacy value must never
+        // silently turn a matching Rapido ride into IGNORED.
+        val isAutoAcceptEnabled = overrideAutoAccept ?: when (offer.platform) {
+            RidePlatform.RAPIDO -> isBossRunning
+            else -> filterConfig.autoAcceptEnabled && isBossRunning
+        }
+        val autoAcceptSource = when {
+            overrideAutoAccept != null -> "overrideAutoAccept"
+            offer.platform == RidePlatform.RAPIDO -> "Rapido matching ride + isBossRunning($isBossRunning)"
+            else -> "filterConfig.autoAcceptEnabled(${filterConfig.autoAcceptEnabled}) && isBossRunning($isBossRunning)"
+        }
+        if (
+            offer.platform == RidePlatform.RAPIDO &&
+            overrideAutoAccept == null &&
+            !filterConfig.autoAcceptEnabled
+        ) {
+            Log.w(
+                "RideBossRapidoSpeed",
+                "[AUTO ACCEPT RECOVERY] Ignoring stale legacy autoAcceptEnabled=false for matching Rapido ride ${offer.bookingId}"
+            )
+        }
 
 
         // 6. Trigger Overlay Popup & Safe Verified Live Action Execution

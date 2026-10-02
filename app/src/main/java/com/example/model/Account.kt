@@ -80,6 +80,15 @@ data class UserProfile(
         val stateOk = !state.isNullOrBlank()
         return nameOk && mobileOk && stateOk
     }
+
+    /**
+     * Permanent navigation rule: Super Admin must never be blocked by the
+     * customer/driver profile-completion gate.
+     */
+    fun canEnterRideBossMain(): Boolean =
+        hasCompletedProfile() || adminRole.equals("SUPER_ADMIN", ignoreCase = true)
+
+    fun requiresDriverProfileCompletion(): Boolean = !canEnterRideBossMain()
 }
 
 fun normalizeIndianMobile(raw: String?): String {
