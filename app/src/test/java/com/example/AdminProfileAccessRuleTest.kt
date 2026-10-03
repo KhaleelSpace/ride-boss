@@ -83,6 +83,25 @@ class AdminProfileAccessRuleTest {
     }
 
     @Test
+    fun supportRoleDoesNotGetAdminBypass() {
+        val support = UserProfile(
+            userId = "support-role",
+            displayName = "Ride Boss Support",
+            email = "support@example.com",
+            adminRole = "SUPPORT",
+            accountStatus = AccountStatus.EXPIRED,
+            membershipStatus = MembershipStatus.EXPIRED,
+            isDeviceAuthorized = true,
+            isAuthenticated = true
+        )
+
+        assertFalse(support.isAdminAccount())
+        assertFalse(support.canEnterRideBossMain())
+        assertTrue(support.requiresDriverProfileCompletion())
+        assertFalse(AccessManager.isPremiumAccessAllowed(support))
+    }
+
+    @Test
     fun superAdminStillRequiresAuthorizedDevice() {
         val admin = UserProfile(
             userId = "admin-unauthorized",
