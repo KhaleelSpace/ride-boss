@@ -756,6 +756,14 @@ class AuthRepository(
         val responseTrialAnchor = if (responseTrialRemaining != null) SystemClock.elapsedRealtime() else null
         val vType = mapVehicleType(dto.vehicleType)
 
+        // Cached profile data can be reused only for the exact same backend account.
+        // This prevents Admin role, membership, or device state from crossing Google-account
+        // switches on the trusted Admin Test Device.
+        val sameAccountPrevious = previous?.takeIf { previousUser ->
+            previousUser.userId == dto.id &&
+                    previousUser.email.equals(dto.email, ignoreCase = true)
+        }
+
         // Backend compatibility: older/current /auth/me payloads use "device" while the
         // newer Android contract uses "authorizedDevice". Accept either field.
         val resolvedDevice = dto.authorizedDevice ?: dto.device
@@ -765,7 +773,7 @@ class AuthRepository(
         )
         val isDeviceAuthorized = when {
             resolvedDevice != null -> responseDeviceAuthorized
-            previous?.isDeviceAuthorized == true -> true
+            sameAccountPrevious?.isDeviceAuthorized == true -> true
             else -> false
         }
 
@@ -778,21 +786,21 @@ class AuthRepository(
         // remains enforced locally by AccessManager using the preserved expiry timestamp.
         val preserveVerifiedMembership =
             dto.membership == null &&
-            previous != null &&
-            previous.isAuthenticated &&
-            (previous.isLifetimeFree || previous.membershipStatus == MembershipStatus.ACTIVE) &&
+            sameAccountPrevious != null &&
+            sameAccountPrevious.isAuthenticated &&
+            (sameAccountPrevious.isLifetimeFree || sameAccountPrevious.membershipStatus == MembershipStatus.ACTIVE) &&
             accStatus != AccountStatus.LOCKED &&
             accStatus != AccountStatus.DISABLED
 
-        val effectiveLifetime = if (preserveVerifiedMembership) previous!!.isLifetimeFree else isLifetimeFromResponse
-        val effectiveMembershipStatus = if (preserveVerifiedMembership) previous!!.membershipStatus
+        val effectiveLifetime = if (preserveVerifiedMembership) sameAccountPrevious!!.isLifetimeFree else isLifetimeFromResponse
+        val effectiveMembershipStatus = if (preserveVerifiedMembership) sameAccountPrevious!!.membershipStatus
         else if (isLifetimeFromResponse) MembershipStatus.ACTIVE else memStatus
-        val effectiveAccountStatus = if (preserveVerifiedMembership) previous!!.accountStatus
+        val effectiveAccountStatus = if (preserveVerifiedMembership) sameAccountPrevious!!.accountStatus
         else if (isLifetimeFromResponse && accStatus != AccountStatus.LOCKED && accStatus != AccountStatus.DISABLED) AccountStatus.ACTIVE
         else accStatus
 
         val planName = when {
-            preserveVerifiedMembership -> previous!!.currentPlanName
+            preserveVerifiedMembership -> sameAccountPrevious!!.currentPlanName
             isLifetimeFromResponse -> "Free User"
             responseIsTrial && isExplicitActive -> "1 Day Free Trial"
             isExplicitActive -> dto.membership?.planName ?: run {
@@ -810,33 +818,33 @@ class AuthRepository(
             mobileNumber = dto.mobileNumber,
             vehicleType = vType,
             state = dto.state,
-            adminRole = dto.adminRole ?: previous?.adminRole,
+            adminRole = dto.adminRole ?: sameAccountPrevious?.adminRole,
             accountStatus = effectiveAccountStatus,
             membershipStatus = effectiveMembershipStatus,
             isLifetimeFree = effectiveLifetime,
             currentPlanId = when {
-                preserveVerifiedMembership -> previous!!.currentPlanId
+                preserveVerifiedMembership -> sameAccountPrevious!!.currentPlanId
                 isLifetimeFromResponse -> "plan_lifetime_free"
                 responseIsTrial && isExplicitActive -> "plan_free_trial"
                 isExplicitActive -> "plan_active"
                 else -> null
             },
             currentPlanName = planName,
-            activationDate = if (preserveVerifiedMembership) previous!!.activationDate else activationMillis,
+            activationDate = if (preserveVerifiedMembership) sameAccountPrevious!!.activationDate else activationMillis,
             expiryDate = when {
-                preserveVerifiedMembership -> previous!!.expiryDate
+                preserveVerifiedMembership -> sameAccountPrevious!!.expiryDate
                 isLifetimeFromResponse -> null
                 else -> expiryMillis
             },
-            membershipSource = if (preserveVerifiedMembership) previous!!.membershipSource else responseMembershipSource,
-            trialClaimed = if (preserveVerifiedMembership) previous!!.trialClaimed else dto.membership?.trial?.claimed == true,
-            trialStartedAt = if (preserveVerifiedMembership) previous!!.trialStartedAt else responseTrialStartedAt,
-            trialExpiresAt = if (preserveVerifiedMembership) previous!!.trialExpiresAt else responseTrialExpiresAt,
-            trialRemainingSecondsAtSync = if (preserveVerifiedMembership) previous!!.trialRemainingSecondsAtSync else responseTrialRemaining,
-            trialElapsedRealtimeAtSync = if (preserveVerifiedMembership) previous!!.trialElapsedRealtimeAtSync else responseTrialAnchor,
-            deviceId = resolvedDevice?.installationUuid ?: previous?.deviceId ?: sessionManager.getInstallationUuid(),
+            membershipSource = if (preserveVerifiedMembership) sameAccountPrevious!!.membershipSource else responseMembershipSource,
+            trialClaimed = if (preserveVerifiedMembership) sameAccountPrevious!!.trialClaimed else dto.membership?.trial?.claimed == true,
+            trialStartedAt = if (preserveVerifiedMembership) sameAccountPrevious!!.trialStartedAt else responseTrialStartedAt,
+            trialExpiresAt = if (preserveVerifiedMembership) sameAccountPrevious!!.trialExpiresAt else responseTrialExpiresAt,
+            trialRemainingSecondsAtSync = if (preserveVerifiedMembership) sameAccountPrevious!!.trialRemainingSecondsAtSync else responseTrialRemaining,
+            trialElapsedRealtimeAtSync = if (preserveVerifiedMembership) sameAccountPrevious!!.trialElapsedRealtimeAtSync else responseTrialAnchor,
+            deviceId = resolvedDevice?.installationUuid ?: sameAccountPrevious?.deviceId ?: sessionManager.getInstallationUuid(),
             isDeviceAuthorized = isDeviceAuthorized,
-            isAdminTestDevice = dto.isAdminTestDevice || previous?.isAdminTestDevice == true,
+            isAdminTestDevice = dto.isAdminTestDevice || sameAccountPrevious?.isAdminTestDevice == true,
             isAuthenticated = true
         )
     }

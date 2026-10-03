@@ -33,6 +33,12 @@ object AccessManager {
             return false
         }
 
+        // Super Admin is an authenticated owner/admin entitlement, not a customer membership.
+        // It must never be blocked by paid-plan expiry, while still requiring this authorized device.
+        if (user.isAdminAccount()) {
+            return true
+        }
+
         // Lifetime Free Membership grants permanent active premium access with no expiry.
         if (isLifetimeUser(user)) {
             return true
@@ -64,6 +70,7 @@ object AccessManager {
     }
 
     fun isMembershipExpired(user: UserProfile): Boolean {
+        if (user.isAdminAccount()) return false
         if (isLifetimeUser(user)) return false
         if (user.membershipSource.equals("FREE_TRIAL", ignoreCase = true)) {
             val trustedRemaining = user.trustedTrialRemainingSeconds()
@@ -78,6 +85,7 @@ object AccessManager {
     }
 
     fun isPaymentPending(user: UserProfile): Boolean {
+        if (user.isAdminAccount()) return false
         if (isLifetimeUser(user)) return false
         return user.accountStatus == AccountStatus.PAYMENT_PENDING ||
                 user.membershipStatus == MembershipStatus.PENDING_VERIFICATION

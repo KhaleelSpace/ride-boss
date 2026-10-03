@@ -80,6 +80,23 @@ data class UserProfile(
         val stateOk = !state.isNullOrBlank()
         return nameOk && mobileOk && stateOk
     }
+
+    /**
+     * Only authoritative backend SUPER_ADMIN or ADMIN roles receive the
+     * permanent Ride Boss Admin entitlement. SUPPORT and unknown roles
+     * remain subject to normal customer access rules.
+     */
+    fun isAdminAccount(): Boolean =
+        adminRole?.trim()?.uppercase() in setOf("SUPER_ADMIN", "ADMIN")
+
+    /**
+     * Permanent navigation rule: Admin must never be blocked by the
+     * customer/driver profile-completion gate.
+     */
+    fun canEnterRideBossMain(): Boolean =
+        hasCompletedProfile() || isAdminAccount()
+
+    fun requiresDriverProfileCompletion(): Boolean = !canEnterRideBossMain()
 }
 
 fun normalizeIndianMobile(raw: String?): String {
