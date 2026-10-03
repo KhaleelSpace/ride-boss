@@ -337,7 +337,7 @@ fun RideBossNavGraph(
                     navController.navigate(Screen.Tutorial.route)
                 },
                 onBack = { navController.popBackStack() },
-                isAdmin = !user?.adminRole.isNullOrBlank(),
+                isAdmin = user?.isAdminAccount() == true,
                 isAdminTestDevice = user?.isAdminTestDevice == true,
                 onOpenMockOrderSimulator = {
                     navController.navigate(Screen.MockOrderSimulator.route)
