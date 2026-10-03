@@ -82,11 +82,12 @@ data class UserProfile(
     }
 
     /**
-     * Any authenticated Admin role returned by the backend is an owner/admin identity,
-     * not a customer driver profile. Keep this aligned with the UI, which treats any
-     * non-blank adminRole as ADMIN.
+     * Only authoritative backend SUPER_ADMIN or ADMIN roles receive the
+     * permanent Ride Boss Admin entitlement. SUPPORT and unknown roles
+     * remain subject to normal customer access rules.
      */
-    fun isAdminAccount(): Boolean = !adminRole.isNullOrBlank()
+    fun isAdminAccount(): Boolean =
+        adminRole?.trim()?.uppercase() in setOf("SUPER_ADMIN", "ADMIN")
 
     /**
      * Permanent navigation rule: Admin must never be blocked by the
