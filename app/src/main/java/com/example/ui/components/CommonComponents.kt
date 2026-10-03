@@ -505,7 +505,8 @@ fun StatusBadge(
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
-    val isAdmin = !adminRole.isNullOrBlank()
+    val normalizedAdminRole = adminRole?.trim()?.uppercase()
+    val isAdmin = normalizedAdminRole == "SUPER_ADMIN" || normalizedAdminRole == "ADMIN"
     val (bgColor, textColor, label) = when {
         accountStatus == AccountStatus.LOCKED -> Triple(StatusLockedBg, StatusLockedText, "LOCKED")
         accountStatus == AccountStatus.DISABLED -> Triple(StatusLockedBg, StatusLockedText, "DISABLED")

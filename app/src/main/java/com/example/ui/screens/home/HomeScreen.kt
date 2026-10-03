@@ -322,7 +322,7 @@ private fun ActiveHomeDashboard(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         Text(
-                            text = if (!user.adminRole.isNullOrBlank()) "Ride Boss Admin" else user.displayName,
+                            text = user.displayName,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -330,7 +330,7 @@ private fun ActiveHomeDashboard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (!user.adminRole.isNullOrBlank()) "ridebossofficial@gmail.com" else user.email,
+                            text = user.email,
                             fontSize = 12.sp,
                             color = ForestSubtle,
                             maxLines = 1,
@@ -343,7 +343,7 @@ private fun ActiveHomeDashboard(
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
-                            text = if (!user.adminRole.isNullOrBlank()) "ADMIN" else if (user.isLifetimeFree) "FREE USER" else "ACTIVE",
+                            text = if (user.isAdminAccount()) "ADMIN" else if (user.isLifetimeFree) "FREE USER" else "ACTIVE",
                             color = ForestSubtle,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -368,7 +368,7 @@ private fun ActiveHomeDashboard(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (!user.adminRole.isNullOrBlank()) {
+                            text = if (user.isAdminAccount()) {
                                 "Admin"
                             } else if (user.isLifetimeFree) {
                                 user.currentPlanName ?: "Free User"
@@ -391,7 +391,7 @@ private fun ActiveHomeDashboard(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (user.isLifetimeFree) {
+                            text = if (user.isAdminAccount() || user.isLifetimeFree) {
                                 "No Expiry"
                             } else {
                                 val days = user.remainingDays
@@ -399,7 +399,7 @@ private fun ActiveHomeDashboard(
                             },
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (user.isLifetimeFree) Color(0xFFC8E6C9) else ForestSubtle,
+                            color = if (user.isAdminAccount() || user.isLifetimeFree) Color(0xFFC8E6C9) else ForestSubtle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

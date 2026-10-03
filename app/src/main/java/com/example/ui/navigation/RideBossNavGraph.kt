@@ -97,7 +97,7 @@ fun RideBossNavGraph(
                 onSplashFinished = {
                     if (authState is AuthState.LoggedIn) {
                         val loggedInUser = (authState as AuthState.LoggedIn).user
-                        if (loggedInUser.hasCompletedProfile()) {
+                        if (loggedInUser.canEnterRideBossMain()) {
                             navController.navigate(Screen.Main.route) {
                                 popUpTo(Screen.Splash.route) { inclusive = true }
                             }
@@ -122,7 +122,7 @@ fun RideBossNavGraph(
                 onContinueWithGoogle = {
                     appViewModel.signInWithGoogle(context = context, onSuccess = {
                         val currentUser = appViewModel.currentUser.value
-                        if (currentUser != null && currentUser.hasCompletedProfile()) {
+                        if (currentUser != null && currentUser.canEnterRideBossMain()) {
                             navController.navigate(Screen.Main.route) {
                                 popUpTo(Screen.Welcome.route) { inclusive = true }
                             }
@@ -144,7 +144,7 @@ fun RideBossNavGraph(
 
         // Main Dashboard Screen
         composable(Screen.Main.route) {
-            val isProfileIncomplete = user != null && !user!!.hasCompletedProfile()
+            val isProfileIncomplete = user != null && user!!.requiresDriverProfileCompletion()
             LaunchedEffect(isProfileIncomplete) {
                 if (isProfileIncomplete) {
                     navController.navigate(Screen.Account.route) {
@@ -313,7 +313,7 @@ fun RideBossNavGraph(
                     appViewModel.setAccountStateForTesting(status)
                 },
                 onBack = {
-                    if (user?.hasCompletedProfile() == true) {
+                    if (user?.canEnterRideBossMain() == true) {
                         navController.popBackStack()
                     } else {
                         Toast.makeText(context, "Please complete your driver profile to continue", Toast.LENGTH_SHORT).show()
@@ -337,7 +337,7 @@ fun RideBossNavGraph(
                     navController.navigate(Screen.Tutorial.route)
                 },
                 onBack = { navController.popBackStack() },
-                isAdmin = !user?.adminRole.isNullOrBlank(),
+                isAdmin = user?.isAdminAccount() == true,
                 isAdminTestDevice = user?.isAdminTestDevice == true,
                 onOpenMockOrderSimulator = {
                     navController.navigate(Screen.MockOrderSimulator.route)

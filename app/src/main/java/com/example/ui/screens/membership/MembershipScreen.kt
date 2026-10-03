@@ -74,7 +74,8 @@ fun MembershipScreen(
     modifier: Modifier = Modifier
 ) {
     val isActive = user?.membershipStatus == MembershipStatus.ACTIVE
-    val isAdmin = !user?.adminRole.isNullOrBlank()
+    val isAdmin = user?.isAdminAccount() == true
+    val hasActiveAccess = isAdmin || isActive
     var showTrialConfirmation by remember { mutableStateOf(false) }
     var trustedTrialRemaining by remember(
         freeTrialStatus?.remainingSeconds,
@@ -185,7 +186,7 @@ fun MembershipScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (isActive) PrimaryForest else NaturalSageContainer
+                    containerColor = if (hasActiveAccess) PrimaryForest else NaturalSageContainer
                 )
             ) {
                 Column(
@@ -194,7 +195,7 @@ fun MembershipScreen(
                     Text(
                         text = "Current Status",
                         fontSize = 11.sp,
-                        color = if (isActive) ForestSubtle else Slate600
+                        color = if (hasActiveAccess) ForestSubtle else Slate600
                     )
                     Spacer(modifier = Modifier.height(4.dp))
 
@@ -210,10 +211,14 @@ fun MembershipScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (isActive) "ACTIVE MEMBERSHIP" else "MEMBERSHIP INACTIVE",
+                                text = when {
+                                    isAdmin -> "ADMIN ACCESS ACTIVE"
+                                    isActive -> "ACTIVE MEMBERSHIP"
+                                    else -> "MEMBERSHIP INACTIVE"
+                                },
                                 fontSize = statusFontSize,
                                 fontWeight = FontWeight.Black,
-                                color = if (isActive) Color.White else NaturalTextPrimary,
+                                color = if (hasActiveAccess) Color.White else NaturalTextPrimary,
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
                                 softWrap = false
@@ -232,7 +237,7 @@ fun MembershipScreen(
                         }
                     }
 
-                    if (isActive && user != null) {
+                    if (hasActiveAccess && user != null) {
                         Spacer(modifier = Modifier.height(12.dp))
                         HorizontalDivider(
                             color = ForestSubtle.copy(alpha = 0.3f),
@@ -245,7 +250,7 @@ fun MembershipScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column {
-                                Text(text = "Active Plan", fontSize = 11.sp, color = ForestSubtle)
+                                Text(text = if (isAdmin) "Access Type" else "Active Plan", fontSize = 11.sp, color = ForestSubtle)
                                 Text(
                                     text = when {
                                         isAdmin -> "Ride Boss Admin"
@@ -261,6 +266,7 @@ fun MembershipScreen(
                                 Text(text = "Remaining", fontSize = 11.sp, color = ForestSubtle)
                                 Text(
                                     text = when {
+                                        isAdmin -> "No Expiry"
                                         user.isLifetimeFree -> "No Expiry"
                                         user.membershipSource.equals("FREE_TRIAL", ignoreCase = true) &&
                                             freeTrialStatus?.active == true ->
@@ -274,7 +280,7 @@ fun MembershipScreen(
                             }
                             Column {
                                 Text(text = "Expires On", fontSize = 11.sp, color = ForestSubtle)
-                                val dateStr = if (user.isLifetimeFree) {
+                                val dateStr = if (isAdmin || user.isLifetimeFree) {
                                     "No Expiry"
                                 } else {
                                     user.expiryDate?.let(IndiaDateTimeFormatter::formatEpochDate) ?: "N/A"
@@ -305,7 +311,7 @@ fun MembershipScreen(
                 freeTrialStatus?.reasonCode != "ADMIN_ACCOUNT" &&
                 freeTrialStatus?.reasonCode != "LIFETIME_FREE"
 
-        if (showTrialCard || freeTrialLoading) {
+        if (!isAdmin && (showTrialCard || freeTrialLoading)) {
             item {
                 FreeTrialCard(
                     status = freeTrialStatus,
@@ -317,20 +323,22 @@ fun MembershipScreen(
             }
         }
 
-        item {
-            Text(
-                text = if (isActive) "Extend or Renew Plan" else "Select a Membership Plan",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-        }
+        if (!isAdmin) {
+            item {
+                Text(
+                    text = if (isActive) "Extend or Renew Plan" else "Select a Membership Plan",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
 
-        items(plans, key = { it.id }) { plan ->
-            PlanCard(
-                plan = plan,
-                onSelectPlan = onSelectPlan
-            )
+            items(plans, key = { it.id }) { plan ->
+                PlanCard(
+                    plan = plan,
+                    onSelectPlan = onSelectPlan
+                )
+            }
         }
 
         item {

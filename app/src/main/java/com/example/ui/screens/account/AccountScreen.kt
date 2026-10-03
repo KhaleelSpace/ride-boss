@@ -91,8 +91,8 @@ fun AccountScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val isProfileIncomplete = user != null && !user.hasCompletedProfile()
-    val isAdminDriver = user != null && !user.adminRole.isNullOrBlank()
+    val isProfileIncomplete = user != null && user.requiresDriverProfileCompletion()
+    val isAdminDriver = user?.isAdminAccount() == true
 
     // Block back navigation if mandatory profile fields are incomplete
     BackHandler(enabled = isProfileIncomplete) {
@@ -215,7 +215,7 @@ fun AccountScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = (if (isAdminDriver) "Ride Boss Admin" else user.displayName).take(1).uppercase(),
+                            text = user.displayName.ifBlank { "Driver" }.take(1).uppercase(),
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF00210A)
@@ -225,14 +225,14 @@ fun AccountScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = if (isAdminDriver) "Ride Boss Admin" else user.displayName,
+                        text = user.displayName.ifBlank { "Driver" },
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
 
                     Text(
-                        text = if (isAdminDriver) "ridebossofficial@gmail.com" else user.email,
+                        text = user.email,
                         fontSize = 13.sp,
                         color = ForestSubtle
                     )
@@ -272,7 +272,7 @@ fun AccountScreen(
 
                     // Driver Name (Mandatory)
                     OutlinedTextField(
-                        value = if (isAdminDriver) "Ride Boss Admin" else driverName,
+                        value = if (isAdminDriver) user.displayName else driverName,
                         onValueChange = {
                             if (!isAdminDriver) {
                                 driverName = it
@@ -302,7 +302,7 @@ fun AccountScreen(
 
                     // Google Email (Login ID - Read Only)
                     OutlinedTextField(
-                        value = if (isAdminDriver) "ridebossofficial@gmail.com" else user.email,
+                        value = user.email,
                         onValueChange = {},
                         readOnly = true,
                         label = { Text("Google Email (Secure Login)") },
