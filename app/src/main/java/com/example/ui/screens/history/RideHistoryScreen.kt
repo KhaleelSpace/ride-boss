@@ -320,6 +320,15 @@ private fun sanitizeDisplayReason(reason: String): String {
         .joinToString(" • ")
 }
 
+private fun isAcceptedHistoryDecision(decision: String): Boolean {
+    val upper = decision.uppercase().trim()
+    return upper == "ACCEPTED" ||
+        upper == "ACCEPT_CONFIRMED" ||
+        upper == "SUCCESS — ACCEPTED" ||
+        upper == "SUCCESS-ACCEPTED" ||
+        upper.contains("SUCCESS")
+}
+
 @Composable
 private fun RideHistoryItemCard(
     item: RideHistoryEntity,
@@ -546,7 +555,7 @@ private fun RideHistoryItemCard(
                         text = cleanReason,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1565C0),
+                        color = if (isAcceptedHistoryDecision(item.decision)) PrimaryForestDark else CrimsonRed,
                         lineHeight = 15.sp
                     )
                 }
