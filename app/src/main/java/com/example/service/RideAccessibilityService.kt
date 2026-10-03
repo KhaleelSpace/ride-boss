@@ -150,13 +150,39 @@ class RideAccessibilityService : AccessibilityService() {
 
     /**
      * Last-moment safety gate for screenshots and click/gesture actions.
-     * If the driver switches to Uber, Ola, Ride Boss, or any other app, automation stops here.
+     *
+     * On some Samsung/Android builds, rootInActiveWindow can temporarily point at an
+     * accessibility/overlay window even while the verified Rapido Captain window is still
+     * the visible live offer underneath. Requiring rootInActiveWindow itself to be Rapido
+     * therefore produces a false negative and blocks a legitimate Accept action.
+     *
+     * Keep the package isolation strict: automation is allowed only while a fresh current
+     * accessibility root for the exact Rapido Captain package is still present.
      */
     fun isRapidoForegroundForAutomation(): Boolean {
         return try {
             val activePkg = rootInActiveWindow?.packageName?.toString()
-            activePkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
-        } catch (_: Exception) {
+            if (activePkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) {
+                true
+            } else {
+                val rapidoRoot = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+                val rapidoPkg = rapidoRoot?.packageName?.toString()
+                val safe = rapidoPkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
+                if (safe) {
+                    Log.i(
+                        "RideBossRapidoSpeed",
+                        "[RAPIDO CONTEXT RECOVERED] activePkg=$activePkg; exact Rapido window/root is present"
+                    )
+                } else {
+                    Log.w(
+                        "RideBossRapidoSpeed",
+                        "[RAPIDO CONTEXT BLOCKED] activePkg=$activePkg; no exact Rapido window/root present"
+                    )
+                }
+                safe
+            }
+        } catch (e: Exception) {
+            Log.w("RideBossRapidoSpeed", "[RAPIDO CONTEXT CHECK ERROR]", e)
             false
         }
     }
