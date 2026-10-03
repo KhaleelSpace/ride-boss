@@ -57,17 +57,8 @@ fun ReadOnlyProfileScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isAdmin = user != null && !user.adminRole.isNullOrBlank()
-    val displayName = when {
-        user == null -> "Driver"
-        isAdmin -> "Ride Boss Admin"
-        else -> user.displayName.ifBlank { "Driver" }
-    }
-    val email = when {
-        user == null -> "Not available"
-        isAdmin -> "ridebossofficial@gmail.com"
-        else -> user.email
-    }
+    val displayName = user?.displayName?.ifBlank { "Driver" } ?: "Driver"
+    val email = user?.email?.ifBlank { "Not available" } ?: "Not available"
 
     Column(
         modifier = modifier
