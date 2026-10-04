@@ -54,9 +54,11 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -117,10 +119,12 @@ fun AreasScreen(
     onUpdateGoToGroup: (GoToGroup) -> Unit,
     onDeleteGoToGroup: (String) -> Unit,
     onToggleGoToGroup: (String, Boolean) -> Unit,
+    onReorderGoToGroups: (List<String>) -> Unit,
     onCreateNoGoGroup: (name: String, areas: List<String>, action: AreaAction) -> Unit,
     onUpdateNoGoGroup: (NoGoGroup) -> Unit,
     onDeleteNoGoGroup: (String) -> Unit,
     onToggleNoGoGroup: (String, Boolean) -> Unit,
+    onReorderNoGoGroups: (List<String>) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
@@ -207,6 +211,17 @@ fun AreasScreen(
                 }
             }
 
+            Text(
+                text = "Press & hold, then Drag & reorder",
+                fontSize = 12.sp,
+                color = Slate500,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 2.dp)
+                    .testTag("area_group_reorder_helper")
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+
             // Tab Content
             if (selectedTabIndex == 0) {
                 // ================= GO TO GROUPS TAB =================
@@ -220,23 +235,21 @@ fun AreasScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(goToGroups, key = { it.id }) { group ->
-                            GoToGroupCard(
-                                group = group,
-                                onToggle = { isChecked ->
-                                    onToggleGoToGroup(group.id, isChecked)
-                                },
-                                onEdit = { editingGroup = group },
-                                onDelete = { itemToDelete = Pair(group.id, true) }
-                            )
-                        }
-                        item { Spacer(modifier = Modifier.height(80.dp)) }
+                    DraggableAreaGroupList(
+                        items = goToGroups,
+                        keyOf = { it.id },
+                        onOrderCommitted = onReorderGoToGroups,
+                        testTagPrefix = "goto_group"
+                    ) { group, dragModifier ->
+                        GoToGroupCard(
+                            group = group,
+                            onToggle = { isChecked ->
+                                onToggleGoToGroup(group.id, isChecked)
+                            },
+                            onEdit = { editingGroup = group },
+                            onDelete = { itemToDelete = Pair(group.id, true) },
+                            modifier = dragModifier
+                        )
                     }
                 }
             } else {
@@ -251,23 +264,21 @@ fun AreasScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(noGoAreas, key = { it.id }) { area ->
-                            NoGoGroupCard(
-                                group = area,
-                                onToggle = { isChecked ->
-                                    onToggleNoGoGroup(area.id, isChecked)
-                                },
-                                onEdit = { editingNoGo = area },
-                                onDelete = { itemToDelete = Pair(area.id, false) }
-                            )
-                        }
-                        item { Spacer(modifier = Modifier.height(80.dp)) }
+                    DraggableAreaGroupList(
+                        items = noGoAreas,
+                        keyOf = { it.id },
+                        onOrderCommitted = onReorderNoGoGroups,
+                        testTagPrefix = "nogo_group"
+                    ) { area, dragModifier ->
+                        NoGoGroupCard(
+                            group = area,
+                            onToggle = { isChecked ->
+                                onToggleNoGoGroup(area.id, isChecked)
+                            },
+                            onEdit = { editingNoGo = area },
+                            onDelete = { itemToDelete = Pair(area.id, false) },
+                            modifier = dragModifier
+                        )
                     }
                 }
             }
@@ -396,14 +407,223 @@ fun AreasScreen(
 }
 
 @Composable
+private fun <T> DraggableAreaGroupList(
+    items: List<T>,
+    keyOf: (T) -> String,
+    onOrderCommitted: (List<String>) -> Unit,
+    testTagPrefix: String,
+    itemContent: @Composable (T, Modifier) -> Unit
+) {
+    var displayItems by remember { mutableStateOf(items) }
+    var draggedKey by remember { mutableStateOf<String?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var orderChanged by remember { mutableStateOf(false) }
+    var pendingOrderIds by remember { mutableStateOf<List<String>?>(null) }
+    val itemHeightsPx = remember { mutableStateMapOf<String, Float>() }
+    val density = LocalDensity.current
+    val scrollState = rememberScrollState()
+    var containerBounds by remember { mutableStateOf<Rect?>(null) }
+    val coroutineScope = rememberCoroutineScope()
+    var autoScrollJob by remember { mutableStateOf<Job?>(null) }
+    var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
+
+    val currentItems by rememberUpdatedState(items)
+    val currentKeyOf by rememberUpdatedState(keyOf)
+    val currentOnOrderCommitted by rememberUpdatedState(onOrderCommitted)
+    val spacingPx = with(density) { 12.dp.toPx() }
+    val defaultItemHeightPx = with(density) { 140.dp.toPx() }
+
+    LaunchedEffect(items.map { keyOf(it) }) {
+        val externalIds = items.map { keyOf(it) }
+        val pending = pendingOrderIds
+
+        when {
+            pending == null -> displayItems = items
+            externalIds == pending -> {
+                displayItems = items
+                pendingOrderIds = null
+            }
+            externalIds.toSet() != pending.toSet() -> {
+                // A group was added/deleted while an order update was pending.
+                displayItems = items
+                pendingOrderIds = null
+            }
+            else -> {
+                // Keep the locally-dragged order until the persisted order is emitted.
+            }
+        }
+    }
+
+    fun moveDraggedItemIfNeeded() {
+        val activeKey = draggedKey ?: return
+        var list = displayItems
+        var currentIndex = list.indexOfFirst { currentKeyOf(it) == activeKey }
+        if (currentIndex == -1) return
+
+        while (currentIndex < list.lastIndex) {
+            val currentId = currentKeyOf(list[currentIndex])
+            val nextId = currentKeyOf(list[currentIndex + 1])
+            val currentHeight = itemHeightsPx[currentId] ?: defaultItemHeightPx
+            val nextHeight = itemHeightsPx[nextId] ?: defaultItemHeightPx
+            val centerDistance = (currentHeight + nextHeight) / 2f + spacingPx
+            if (dragOffsetY <= centerDistance) break
+
+            val mutable = list.toMutableList()
+            val moved = mutable.removeAt(currentIndex)
+            mutable.add(currentIndex + 1, moved)
+            list = mutable
+            displayItems = mutable
+            currentIndex += 1
+            dragOffsetY -= centerDistance
+            orderChanged = true
+        }
+
+        while (currentIndex > 0) {
+            val currentId = currentKeyOf(list[currentIndex])
+            val previousId = currentKeyOf(list[currentIndex - 1])
+            val currentHeight = itemHeightsPx[currentId] ?: defaultItemHeightPx
+            val previousHeight = itemHeightsPx[previousId] ?: defaultItemHeightPx
+            val centerDistance = (currentHeight + previousHeight) / 2f + spacingPx
+            if (dragOffsetY >= -centerDistance) break
+
+            val mutable = list.toMutableList()
+            val moved = mutable.removeAt(currentIndex)
+            mutable.add(currentIndex - 1, moved)
+            list = mutable
+            displayItems = mutable
+            currentIndex -= 1
+            dragOffsetY += centerDistance
+            orderChanged = true
+        }
+    }
+
+    fun startOrUpdateAutoScroll(speed: Float) {
+        autoScrollSpeed = speed
+        if (speed == 0f) {
+            autoScrollJob?.cancel()
+            autoScrollJob = null
+            return
+        }
+
+        if (autoScrollJob == null || autoScrollJob?.isActive == false) {
+            autoScrollJob = coroutineScope.launch {
+                while (isActive && draggedKey != null) {
+                    val currentSpeed = autoScrollSpeed
+                    if (currentSpeed == 0f) break
+                    if (currentSpeed < 0f && !scrollState.canScrollBackward) break
+                    if (currentSpeed > 0f && !scrollState.canScrollForward) break
+
+                    val scrolled = scrollState.scrollBy(currentSpeed)
+                    if (scrolled != 0f) {
+                        dragOffsetY += scrolled
+                        moveDraggedItemIfNeeded()
+                    }
+                    delay(16)
+                }
+                autoScrollJob = null
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+            .onGloballyPositioned { coordinates ->
+                containerBounds = coordinates.boundsInWindow()
+            }
+            .verticalScroll(scrollState),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        displayItems.forEach { item ->
+            val itemKey = currentKeyOf(item)
+            androidx.compose.runtime.key(itemKey) {
+                val isDragging = draggedKey == itemKey
+                var itemTopInWindow by remember(itemKey) { mutableFloatStateOf(0f) }
+
+                val dragModifier = Modifier
+                    .zIndex(if (isDragging) 10f else 1f)
+                    .graphicsLayer {
+                        translationY = if (isDragging) dragOffsetY else 0f
+                        shadowElevation = if (isDragging) with(density) { 8.dp.toPx() } else 0f
+                        shape = RoundedCornerShape(14.dp)
+                        clip = false
+                    }
+                    .onGloballyPositioned { coordinates ->
+                        itemHeightsPx[itemKey] = coordinates.size.height.toFloat()
+                        itemTopInWindow = coordinates.positionInWindow().y
+                    }
+                    .testTag("${testTagPrefix}_drag_target_${itemKey}")
+                    .pointerInput(itemKey) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                draggedKey = itemKey
+                                dragOffsetY = 0f
+                                orderChanged = false
+                                autoScrollSpeed = 0f
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragOffsetY += dragAmount.y
+                                moveDraggedItemIfNeeded()
+
+                                val bounds = containerBounds
+                                if (bounds != null && bounds.height > 0f) {
+                                    val pointerWindowY = itemTopInWindow + dragOffsetY + change.position.y
+                                    val edgeMargin = with(density) { 80.dp.toPx() }
+                                    val topZone = bounds.top + edgeMargin
+                                    val bottomZone = bounds.bottom - edgeMargin
+
+                                    if (pointerWindowY < topZone && scrollState.canScrollBackward) {
+                                        val fraction = ((topZone - pointerWindowY) / edgeMargin).coerceIn(0.1f, 1f)
+                                        startOrUpdateAutoScroll(-(12f + fraction * 26f))
+                                    } else if (pointerWindowY > bottomZone && scrollState.canScrollForward) {
+                                        val fraction = ((pointerWindowY - bottomZone) / edgeMargin).coerceIn(0.1f, 1f)
+                                        startOrUpdateAutoScroll(12f + fraction * 26f)
+                                    } else {
+                                        startOrUpdateAutoScroll(0f)
+                                    }
+                                }
+                            },
+                            onDragEnd = {
+                                startOrUpdateAutoScroll(0f)
+                                if (orderChanged) {
+                                    val orderedIds = displayItems.map { currentKeyOf(it) }
+                                    pendingOrderIds = orderedIds
+                                    currentOnOrderCommitted(orderedIds)
+                                }
+                                draggedKey = null
+                                dragOffsetY = 0f
+                                orderChanged = false
+                            },
+                            onDragCancel = {
+                                startOrUpdateAutoScroll(0f)
+                                displayItems = currentItems
+                                draggedKey = null
+                                dragOffsetY = 0f
+                                orderChanged = false
+                            }
+                        )
+                    }
+
+                itemContent(item, dragModifier)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(80.dp))
+    }
+}
+
+@Composable
 private fun GoToGroupCard(
     group: GoToGroup,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder().copy(
@@ -561,10 +781,11 @@ private fun NoGoGroupCard(
     group: NoGoGroup,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder().copy(
