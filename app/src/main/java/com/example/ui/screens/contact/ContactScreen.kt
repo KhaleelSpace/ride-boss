@@ -175,22 +175,6 @@ fun ContactScreen(
                     }
                 )
 
-                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
-
-                ContactChannelRow(
-                    title = "WhatsApp Channel",
-                    handle = "Ride Boss",
-                    icon = Icons.Default.Forum,
-                    iconColor = PrimaryForestDark,
-                    onClick = {
-                        openExternalLink(
-                            context = context,
-                            primaryUri = "https://whatsapp.com/channel/0029VbDqEzP6WaKvHqLKRo2M",
-                            fallbackUri = "https://whatsapp.com/channel/0029VbDqEzP6WaKvHqLKRo2M",
-                            preferredPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
-                        )
-                    }
-                )
             }
         }
 
