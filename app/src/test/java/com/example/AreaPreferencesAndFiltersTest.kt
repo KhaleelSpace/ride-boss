@@ -9,6 +9,7 @@ import com.example.model.DuplicateConflictLocation
 import com.example.model.checkDuplicateSubAreaConflict
 import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
+import com.example.model.parseBulkSubAreaNames
 import com.example.model.reorderSubArea
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -838,4 +839,54 @@ class AreaPreferencesAndFiltersTest {
         assertFalse(savedGroupOff.overrideMaxDropDistance)
         assertFalse(savedGroupOff.overrideMaxFare)
     }
+
+    // =========================================================================
+    // BULK SUB-AREA ENTRY TESTS
+    // =========================================================================
+
+    @Test
+    fun testBulkSubAreas_commaSeparated_parseAllNames() {
+        val parsed = parseBulkSubAreaNames(
+            "Aliabad North, Tadburn, Shalibanda, Charminar, Falaknuma"
+        )
+
+        assertEquals(
+            listOf("Aliabad North", "Tadburn", "Shalibanda", "Charminar", "Falaknuma"),
+            parsed
+        )
+    }
+
+    @Test
+    fun testBulkSubAreas_multipleSupportedSeparators_parseAllNames() {
+        val parsed = parseBulkSubAreaNames(
+            "Charminar - Nampally; Abids\nKoti | Malakpet • Dilsukhnagar · Uppal"
+        )
+
+        assertEquals(
+            listOf("Charminar", "Nampally", "Abids", "Koti", "Malakpet", "Dilsukhnagar", "Uppal"),
+            parsed
+        )
+    }
+
+    @Test
+    fun testBulkSubAreas_preservesHyphensInsideRealNamesAndAddresses() {
+        val parsed = parseBulkSubAreaNames(
+            "HI-TECH City, 19-2-422/1, A-C Guards, Tolichowki"
+        )
+
+        assertEquals(
+            listOf("HI-TECH City", "19-2-422/1", "A-C Guards", "Tolichowki"),
+            parsed
+        )
+    }
+
+    @Test
+    fun testBulkSubAreas_trimsAndIgnoresEmptyEntries() {
+        val parsed = parseBulkSubAreaNames(
+            "  Charminar, , Nampally ; ;\n Abids |  "
+        )
+
+        assertEquals(listOf("Charminar", "Nampally", "Abids"), parsed)
+    }
+
 }
