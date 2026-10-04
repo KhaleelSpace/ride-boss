@@ -86,7 +86,7 @@ fun MoreScreen(
         ) {
             MoreMenuItem(
                 title = "CONTACT RIDE BOSS",
-                subtitle = "Priority support • Telegram, Instagram & WhatsApp",
+                subtitle = "Priority support • Telegram, Instagram, YouTube & Facebook",
                 icon = Icons.Default.ContactSupport,
                 iconColor = PrimaryForest,
                 onClick = onNavigateToContact,

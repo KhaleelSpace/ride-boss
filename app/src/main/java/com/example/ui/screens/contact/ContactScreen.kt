@@ -178,19 +178,37 @@ fun ContactScreen(
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
 
                 ContactChannelRow(
-                    title = "WhatsApp Channel",
-                    handle = "Ride Boss",
-                    icon = Icons.Default.Forum,
+                    title = "YouTube Channel",
+                    handle = "@RideBossOfficial",
+                    icon = Icons.Default.Send,
                     iconColor = PrimaryForestDark,
                     onClick = {
                         openExternalLink(
                             context = context,
-                            primaryUri = "https://whatsapp.com/channel/0029VbDqEzP6WaKvHqLKRo2M",
-                            fallbackUri = "https://whatsapp.com/channel/0029VbDqEzP6WaKvHqLKRo2M",
-                            preferredPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
+                            primaryUri = "https://www.youtube.com/@RideBossOfficial",
+                            fallbackUri = "https://www.youtube.com/@RideBossOfficial",
+                            preferredPackages = listOf("com.google.android.youtube")
                         )
                     }
                 )
+
+                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+
+                ContactChannelRow(
+                    title = "Facebook Page",
+                    handle = "@RideBossOfficial",
+                    icon = Icons.Default.Forum,
+                    iconColor = ForestAccent,
+                    onClick = {
+                        openExternalLink(
+                            context = context,
+                            primaryUri = "https://www.facebook.com/RideBossOfficial",
+                            fallbackUri = "https://www.facebook.com/RideBossOfficial",
+                            preferredPackages = listOf("com.facebook.katana")
+                        )
+                    }
+                )
+
             }
         }
 
