@@ -272,10 +272,12 @@ fun MainScreen(
                         onUpdateGoToGroup = { group -> areasViewModel.updateGoToGroup(group) },
                         onDeleteGoToGroup = { id -> areasViewModel.deleteGoToGroup(id) },
                         onToggleGoToGroup = { id, enabled -> areasViewModel.toggleGoToGroup(id, enabled) },
+                        onReorderGoToGroups = { orderedIds -> areasViewModel.reorderGoToGroups(orderedIds) },
                         onCreateNoGoGroup = { name, areas, action -> areasViewModel.createNoGoGroup(name, areas, action) },
                         onUpdateNoGoGroup = { group -> areasViewModel.updateNoGoGroup(group) },
                         onDeleteNoGoGroup = { id -> areasViewModel.deleteNoGoGroup(id) },
-                        onToggleNoGoGroup = { id, enabled -> areasViewModel.toggleNoGoGroup(id, enabled) }
+                        onToggleNoGoGroup = { id, enabled -> areasViewModel.toggleNoGoGroup(id, enabled) },
+                        onReorderNoGoGroups = { orderedIds -> areasViewModel.reorderNoGoGroups(orderedIds) }
                     )
                 }
 
