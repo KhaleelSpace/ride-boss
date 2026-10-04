@@ -175,6 +175,23 @@ fun ContactScreen(
                     }
                 )
 
+                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+
+                ContactChannelRow(
+                    title = "YouTube Channel",
+                    handle = "@RideBossOfficial",
+                    icon = Icons.Default.Send,
+                    iconColor = PrimaryForestDark,
+                    onClick = {
+                        openExternalLink(
+                            context = context,
+                            primaryUri = "https://www.youtube.com/@RideBossOfficial",
+                            fallbackUri = "https://www.youtube.com/@RideBossOfficial",
+                            preferredPackages = listOf("com.google.android.youtube")
+                        )
+                    }
+                )
+
             }
         }
 
