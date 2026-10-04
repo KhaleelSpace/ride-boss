@@ -49,6 +49,31 @@ fun normalizeAreaNameCrossCategory(name: String): String {
     return name.trim().lowercase().replace("\\s+".toRegex(), "")
 }
 
+/**
+ * Parses one or many pasted Sub-Area names.
+ *
+ * Supported separators:
+ * - comma
+ * - semicolon
+ * - line break
+ * - pipe
+ * - bullet / middle dot
+ * - a dash surrounded by whitespace: "Area A - Area B"
+ *
+ * Dashes inside real names/addresses are preserved, for example:
+ * "HI-TECH City" and "19-2-422/1".
+ */
+fun parseBulkSubAreaNames(input: String): List<String> {
+    if (input.isBlank()) return emptyList()
+
+    return input
+        .replace("\r\n", "\n")
+        .replace('\r', '\n')
+        .split(Regex("""\s*(?:[,;|•·]|\n)\s*|\s+[-–—]\s+"""))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+}
+
 enum class DuplicateConflictLocation(val userMessage: String) {
     GO_TO("This area already exists in GO TO"),
     NO_GO("This area already exists in NO GO")
