@@ -240,7 +240,7 @@ fun AreasScreen(
                         keyOf = { it.id },
                         onOrderCommitted = onReorderGoToGroups,
                         testTagPrefix = "goto_group"
-                    ) { group, dragModifier ->
+                    ) { group, cardModifier, dragHandleModifier ->
                         GoToGroupCard(
                             group = group,
                             onToggle = { isChecked ->
@@ -248,7 +248,8 @@ fun AreasScreen(
                             },
                             onEdit = { editingGroup = group },
                             onDelete = { itemToDelete = Pair(group.id, true) },
-                            modifier = dragModifier
+                            modifier = cardModifier,
+                            dragHandleModifier = dragHandleModifier
                         )
                     }
                 }
@@ -269,7 +270,7 @@ fun AreasScreen(
                         keyOf = { it.id },
                         onOrderCommitted = onReorderNoGoGroups,
                         testTagPrefix = "nogo_group"
-                    ) { area, dragModifier ->
+                    ) { area, cardModifier, dragHandleModifier ->
                         NoGoGroupCard(
                             group = area,
                             onToggle = { isChecked ->
@@ -277,7 +278,8 @@ fun AreasScreen(
                             },
                             onEdit = { editingNoGo = area },
                             onDelete = { itemToDelete = Pair(area.id, false) },
-                            modifier = dragModifier
+                            modifier = cardModifier,
+                            dragHandleModifier = dragHandleModifier
                         )
                     }
                 }
@@ -412,7 +414,7 @@ private fun <T> DraggableAreaGroupList(
     keyOf: (T) -> String,
     onOrderCommitted: (List<String>) -> Unit,
     testTagPrefix: String,
-    itemContent: @Composable (T, Modifier) -> Unit
+    itemContent: @Composable (T, Modifier, Modifier) -> Unit
 ) {
     var displayItems by remember { mutableStateOf(items) }
     var draggedKey by remember { mutableStateOf<String?>(null) }
@@ -541,7 +543,7 @@ private fun <T> DraggableAreaGroupList(
                 val isDragging = draggedKey == itemKey
                 var itemTopInWindow by remember(itemKey) { mutableFloatStateOf(0f) }
 
-                val dragModifier = Modifier
+                val cardModifier = Modifier
                     .zIndex(if (isDragging) 10f else 1f)
                     .graphicsLayer {
                         translationY = if (isDragging) dragOffsetY else 0f
@@ -553,6 +555,11 @@ private fun <T> DraggableAreaGroupList(
                         itemHeightsPx[itemKey] = coordinates.size.height.toFloat()
                         itemTopInWindow = coordinates.positionInWindow().y
                     }
+
+                // Keep drag gesture handling away from Edit/Delete/Switch so those
+                // controls remain directly clickable. Long-press the group identity
+                // area (icon/name/count) to start reordering the whole card.
+                val dragHandleModifier = Modifier
                     .testTag("${testTagPrefix}_drag_target_${itemKey}")
                     .pointerInput(itemKey) {
                         detectDragGesturesAfterLongPress(
@@ -606,7 +613,7 @@ private fun <T> DraggableAreaGroupList(
                         )
                     }
 
-                itemContent(item, dragModifier)
+                itemContent(item, cardModifier, dragHandleModifier)
             }
         }
 
@@ -620,7 +627,8 @@ private fun GoToGroupCard(
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dragHandleModifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -641,7 +649,10 @@ private fun GoToGroupCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = dragHandleModifier.weight(1f)
+                ) {
                     Box(
                         modifier = Modifier
                             .size(36.dp)
@@ -782,7 +793,8 @@ private fun NoGoGroupCard(
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dragHandleModifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -803,7 +815,10 @@ private fun NoGoGroupCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = dragHandleModifier.weight(1f)
+                ) {
                     Box(
                         modifier = Modifier
                             .size(36.dp)
