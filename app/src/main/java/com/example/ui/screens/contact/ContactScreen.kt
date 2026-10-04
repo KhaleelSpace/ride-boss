@@ -192,6 +192,23 @@ fun ContactScreen(
                     }
                 )
 
+                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+
+                ContactChannelRow(
+                    title = "Facebook Page",
+                    handle = "@RideBossOfficial",
+                    icon = Icons.Default.Forum,
+                    iconColor = ForestAccent,
+                    onClick = {
+                        openExternalLink(
+                            context = context,
+                            primaryUri = "https://www.facebook.com/RideBossOfficial",
+                            fallbackUri = "https://www.facebook.com/RideBossOfficial",
+                            preferredPackages = listOf("com.facebook.katana")
+                        )
+                    }
+                )
+
             }
         }
 
