@@ -1,5 +1,6 @@
 package com.example.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.AreaAction
@@ -7,23 +8,41 @@ import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.repository.AreaRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
 
 class AreasViewModel(
-    private val areaRepository: AreaRepository
+    private val areaRepository: AreaRepository,
+    context: Context
 ) : ViewModel() {
 
-    val goToGroups: StateFlow<List<GoToGroup>> = areaRepository.goToGroups
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val groupOrderPreferences = context.applicationContext.getSharedPreferences(
+        "ride_boss_area_group_order",
+        Context.MODE_PRIVATE
+    )
+    private val goToOrderVersion = MutableStateFlow(0)
+    private val noGoOrderVersion = MutableStateFlow(0)
 
-    val noGoAreas: StateFlow<List<NoGoGroup>> = areaRepository.noGoAreas
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val goToGroups: StateFlow<List<GoToGroup>> = combine(
+        areaRepository.goToGroups,
+        goToOrderVersion
+    ) { groups, _ ->
+        applyStoredGroupOrder(groups, GO_TO_ORDER_KEY) { it.id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val noGoAreas: StateFlow<List<NoGoGroup>> = combine(
+        areaRepository.noGoAreas,
+        noGoOrderVersion
+    ) { groups, _ ->
+        applyStoredGroupOrder(groups, NO_GO_ORDER_KEY) { it.id }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _uiToastEvent = MutableSharedFlow<String>()
     val uiToastEvent: SharedFlow<String> = _uiToastEvent.asSharedFlow()
@@ -159,5 +178,56 @@ class AreasViewModel(
 
     fun toggleNoGoArea(areaId: String, isEnabled: Boolean) {
         toggleNoGoGroup(areaId, isEnabled)
+    }
+
+    fun reorderGoToGroups(orderedGroupIds: List<String>) {
+        saveGroupOrder(GO_TO_ORDER_KEY, orderedGroupIds)
+        goToOrderVersion.value += 1
+    }
+
+    fun reorderNoGoGroups(orderedGroupIds: List<String>) {
+        saveGroupOrder(NO_GO_ORDER_KEY, orderedGroupIds)
+        noGoOrderVersion.value += 1
+    }
+
+    private fun saveGroupOrder(key: String, orderedGroupIds: List<String>) {
+        val normalizedIds = orderedGroupIds
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+        groupOrderPreferences.edit()
+            .putString(key, normalizedIds.joinToString(ORDER_SEPARATOR))
+            .apply()
+    }
+
+    private fun <T> applyStoredGroupOrder(
+        groups: List<T>,
+        key: String,
+        idOf: (T) -> String
+    ): List<T> {
+        val storedIds = groupOrderPreferences.getString(key, null)
+            ?.split(ORDER_SEPARATOR)
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+
+        if (storedIds.isEmpty()) return groups
+
+        val rankById = storedIds.withIndex().associate { (index, id) -> id to index }
+        val newGroups = groups.filter { idOf(it) !in rankById }
+        val orderedExistingGroups = groups
+            .filter { idOf(it) in rankById }
+            .sortedBy { rankById[idOf(it)] ?: Int.MAX_VALUE }
+
+        // Newly-created groups have no saved rank yet, so keep them first (matching
+        // the existing newest-first behavior) until the user drags them into place.
+        return newGroups + orderedExistingGroups
+    }
+
+    companion object {
+        private const val GO_TO_ORDER_KEY = "go_to_group_order"
+        private const val NO_GO_ORDER_KEY = "no_go_group_order"
+        private const val ORDER_SEPARATOR = "|"
     }
 }
