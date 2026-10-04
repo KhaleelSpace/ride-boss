@@ -92,6 +92,7 @@ import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
+import com.example.model.parseBulkSubAreaNames
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
@@ -970,30 +971,59 @@ private fun GoToGroupDialog(
         )
     }
 
-    // Add sub-area handler with duplicate checking
+    // Add one or many pasted sub-areas while preserving duplicate/cross-category rules.
     fun handleAddSubArea() {
-        val trimmed = areaInput.trim()
-        if (trimmed.isBlank()) {
-            areaError = "Please enter an area name"
-            Toast.makeText(context, "Please enter an area name", Toast.LENGTH_SHORT).show()
+        val candidates = parseBulkSubAreaNames(areaInput)
+        if (candidates.isEmpty()) {
+            areaError = "Please enter one or more area names"
+            Toast.makeText(context, "Please enter one or more area names", Toast.LENGTH_SHORT).show()
             return
         }
-        val conflict = checkDuplicateSubAreaConflict(
-            candidate = trimmed,
-            currentList = areasList,
-            allGoToGroups = allGoToGroups.filter { it.id != initialGroup?.id },
-            allNoGoGroups = allNoGoGroups,
-            isCandidateGoTo = true
-        )
-        if (conflict != null) {
-            val msg = conflict.userMessage
+
+        var updatedAreas = areasList
+        var skippedCount = 0
+        var firstConflictMessage: String? = null
+
+        candidates.forEach { candidate ->
+            val conflict = checkDuplicateSubAreaConflict(
+                candidate = candidate,
+                currentList = updatedAreas,
+                allGoToGroups = allGoToGroups.filter { it.id != initialGroup?.id },
+                allNoGoGroups = allNoGoGroups,
+                isCandidateGoTo = true
+            )
+            if (conflict == null) {
+                updatedAreas = updatedAreas + candidate
+            } else {
+                skippedCount += 1
+                if (firstConflictMessage == null) firstConflictMessage = conflict.userMessage
+            }
+        }
+
+        val addedCount = updatedAreas.size - areasList.size
+        if (addedCount == 0) {
+            val msg = firstConflictMessage ?: "No new Sub-Areas to add"
             areaError = msg
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             return
         }
-        areasList = areasList + trimmed
+
+        areasList = updatedAreas
         areaInput = ""
-        areaError = null
+        areaError = if (skippedCount > 0) {
+            "Added $addedCount Sub-Area${if (addedCount == 1) "" else "s"}; skipped $skippedCount duplicate/conflicting ${if (skippedCount == 1) "entry" else "entries"}"
+        } else {
+            null
+        }
+
+        if (candidates.size > 1 || skippedCount > 0) {
+            val message = buildString {
+                append("Added $addedCount Sub-Area")
+                if (addedCount != 1) append("s")
+                if (skippedCount > 0) append("; skipped $skippedCount duplicate/conflicting ${if (skippedCount == 1) "entry" else "entries"}")
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
     }
 
     val scrollState = rememberScrollState()
@@ -1226,9 +1256,11 @@ private fun GoToGroupDialog(
                                 areaInput = it
                                 if (areaError != null) areaError = null
                             },
-                            label = { Text("Add Sub-Area Name") },
+                            label = { Text("Add Sub-Area Name(s)") },
+                            placeholder = { Text("Paste one or many: Charminar, Nampally - Abids") },
                             isError = areaError != null,
-                            singleLine = true,
+                            singleLine = false,
+                            maxLines = 3,
                             modifier = Modifier.weight(1f).testTag("input_goto_subarea")
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1244,6 +1276,13 @@ private fun GoToGroupDialog(
                         Text(
                             text = areaError!!,
                             color = MaterialTheme.colorScheme.error,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                        )
+                    } else {
+                        Text(
+                            text = "Bulk paste supported: comma, line break, semicolon, pipe, bullet, or spaced dash ( - ).",
+                            color = Slate500,
                             fontSize = 11.sp,
                             modifier = Modifier.padding(start = 4.dp, top = 2.dp)
                         )
@@ -1427,30 +1466,59 @@ private fun NoGoGroupDialog(
     // Sub-area delete confirmation state
     var subAreaToDelete by remember { mutableStateOf<String?>(null) }
 
-    // Add sub-area handler with duplicate checking
+    // Add one or many pasted sub-areas while preserving duplicate/cross-category rules.
     fun handleAddSubArea() {
-        val trimmed = areaInput.trim()
-        if (trimmed.isBlank()) {
-            areaError = "Please enter an area name"
-            Toast.makeText(context, "Please enter an area name", Toast.LENGTH_SHORT).show()
+        val candidates = parseBulkSubAreaNames(areaInput)
+        if (candidates.isEmpty()) {
+            areaError = "Please enter one or more area names"
+            Toast.makeText(context, "Please enter one or more area names", Toast.LENGTH_SHORT).show()
             return
         }
-        val conflict = checkDuplicateSubAreaConflict(
-            candidate = trimmed,
-            currentList = areasList,
-            allGoToGroups = allGoToGroups,
-            allNoGoGroups = allNoGoGroups.filter { it.id != initialGroup?.id },
-            isCandidateGoTo = false
-        )
-        if (conflict != null) {
-            val msg = conflict.userMessage
+
+        var updatedAreas = areasList
+        var skippedCount = 0
+        var firstConflictMessage: String? = null
+
+        candidates.forEach { candidate ->
+            val conflict = checkDuplicateSubAreaConflict(
+                candidate = candidate,
+                currentList = updatedAreas,
+                allGoToGroups = allGoToGroups,
+                allNoGoGroups = allNoGoGroups.filter { it.id != initialGroup?.id },
+                isCandidateGoTo = false
+            )
+            if (conflict == null) {
+                updatedAreas = updatedAreas + candidate
+            } else {
+                skippedCount += 1
+                if (firstConflictMessage == null) firstConflictMessage = conflict.userMessage
+            }
+        }
+
+        val addedCount = updatedAreas.size - areasList.size
+        if (addedCount == 0) {
+            val msg = firstConflictMessage ?: "No new Sub-Areas to add"
             areaError = msg
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             return
         }
-        areasList = areasList + trimmed
+
+        areasList = updatedAreas
         areaInput = ""
-        areaError = null
+        areaError = if (skippedCount > 0) {
+            "Added $addedCount Sub-Area${if (addedCount == 1) "" else "s"}; skipped $skippedCount duplicate/conflicting ${if (skippedCount == 1) "entry" else "entries"}"
+        } else {
+            null
+        }
+
+        if (candidates.size > 1 || skippedCount > 0) {
+            val message = buildString {
+                append("Added $addedCount Sub-Area")
+                if (addedCount != 1) append("s")
+                if (skippedCount > 0) append("; skipped $skippedCount duplicate/conflicting ${if (skippedCount == 1) "entry" else "entries"}")
+            }
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
     }
 
     val scrollState = rememberScrollState()
@@ -1490,10 +1558,11 @@ private fun NoGoGroupDialog(
                                 areaInput = it
                                 if (areaError != null) areaError = null
                             },
-                            label = { Text("Add Sub-Area Name") },
-                            placeholder = { Text("e.g. Chandrayangutta") },
+                            label = { Text("Add Sub-Area Name(s)") },
+                            placeholder = { Text("Paste one or many: Chandrayangutta, Barkas - Charminar") },
                             isError = areaError != null,
-                            singleLine = true,
+                            singleLine = false,
+                            maxLines = 3,
                             modifier = Modifier.weight(1f).testTag("input_nogo_subarea")
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1509,6 +1578,13 @@ private fun NoGoGroupDialog(
                         Text(
                             text = areaError!!,
                             color = MaterialTheme.colorScheme.error,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                        )
+                    } else {
+                        Text(
+                            text = "Bulk paste supported: comma, line break, semicolon, pipe, bullet, or spaced dash ( - ).",
+                            color = Slate500,
                             fontSize = 11.sp,
                             modifier = Modifier.padding(start = 4.dp, top = 2.dp)
                         )
