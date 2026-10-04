@@ -626,7 +626,7 @@ class AuthRepository(
                 )
                 val response = apiService.updateProfile("Bearer $token", req)
                 if (response.isSuccessful && response.body()?.success == true && response.body()?.data != null) {
-                    val updated = mapProfileDtoToUserProfile(response.body()!!.data!!)
+                    val updated = mapProfileDtoToUserProfile(response.body()!!.data!!, current)
                     _currentUser.value = updated
                     _authState.value = AuthState.LoggedIn(updated)
                     sessionManager.saveCachedUserProfile(updated)

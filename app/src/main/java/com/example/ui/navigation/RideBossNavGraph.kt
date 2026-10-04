@@ -322,10 +322,18 @@ fun RideBossNavGraph(
             )
         }
 
-        // Read-only My Profile Screen
+        // My Profile Screen
         composable(Screen.Profile.route) {
             ReadOnlyProfileScreen(
                 user = user,
+                onSaveProfile = { name, state, vehicleType ->
+                    appViewModel.updateDriverProfile(
+                        name = name,
+                        mobileNumber = null,
+                        vehicleType = vehicleType,
+                        state = state
+                    )
+                },
                 onBack = { navController.popBackStack() }
             )
         }
