@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -19,20 +19,38 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.TwoWheeler
+import androidx.compose.material.icons.filled.ElectricRickshaw
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,23 +60,46 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.UserProfile
-import com.example.ui.theme.ForestSubtle
-import com.example.ui.theme.NaturalSageBorder
-import com.example.ui.theme.NaturalSageMuted
-import com.example.ui.theme.NaturalTextPrimary
-import com.example.ui.theme.PrimaryForest
-import com.example.ui.theme.Slate200
-import com.example.ui.theme.Slate500
-import com.example.ui.theme.Slate600
+import com.example.model.VehicleType
+import com.example.ui.theme.*
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReadOnlyProfileScreen(
     user: UserProfile?,
+    onSaveProfile: (String, String, VehicleType) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val displayName = user?.displayName?.ifBlank { "Driver" } ?: "Driver"
+    val initialName = user?.displayName?.ifBlank { "Driver" } ?: "Driver"
     val email = user?.email?.ifBlank { "Not available" } ?: "Not available"
+    val mobile = user?.mobileNumber?.ifBlank { "Not provided" } ?: "Not provided"
+    val initialState = user?.state?.ifBlank { "" } ?: ""
+    val initialVehicleType = user?.vehicleType ?: VehicleType.AUTO_RICKSHAW
+
+    var driverName by remember(user?.userId, user?.displayName) { mutableStateOf(initialName) }
+    var selectedState by remember(user?.userId, user?.state) { mutableStateOf(initialState) }
+    var selectedVehicleType by remember(user?.userId, user?.vehicleType) { mutableStateOf(initialVehicleType) }
+    var stateDropdownExpanded by remember { mutableStateOf(false) }
+
+    val indianStates = listOf(
+        "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
+        "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand",
+        "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur",
+        "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab",
+        "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
+        "Uttar Pradesh", "Uttarakhand", "West Bengal",
+        "Andaman and Nicobar Islands", "Chandigarh",
+        "Dadra and Nagar Haveli and Daman and Diu", "Delhi (NCT)",
+        "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"
+    )
+
+    val trimmedName = driverName.trim()
+    val trimmedState = selectedState.trim()
+    val hasChanges = trimmedName != initialName.trim() ||
+        trimmedState != initialState.trim() ||
+        selectedVehicleType != initialVehicleType
+    val canSave = user != null && trimmedName.isNotBlank() && trimmedState.isNotBlank() && hasChanges
 
     Column(
         modifier = modifier
@@ -67,7 +108,7 @@ fun ReadOnlyProfileScreen(
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
-            .testTag("read_only_profile_screen"),
+            .testTag("profile_screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Row(
@@ -90,7 +131,7 @@ fun ReadOnlyProfileScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Read-only driver details",
+                    text = "Update your driver details",
                     fontSize = 13.sp,
                     color = Slate600
                 )
@@ -116,7 +157,7 @@ fun ReadOnlyProfileScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = displayName.take(1).uppercase(),
+                        text = trimmedName.ifBlank { "D" }.take(1).uppercase(),
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF00210A)
@@ -124,7 +165,7 @@ fun ReadOnlyProfileScreen(
                 }
 
                 Text(
-                    text = displayName,
+                    text = trimmedName.ifBlank { "Driver" },
                     modifier = Modifier.padding(top = 12.dp),
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
@@ -164,19 +205,130 @@ fun ReadOnlyProfileScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.size(8.dp))
+                Spacer(modifier = Modifier.size(12.dp))
 
-                ReadOnlyProfileRow("Driver Name", displayName, Icons.Default.Person)
+                OutlinedTextField(
+                    value = driverName,
+                    onValueChange = { driverName = it },
+                    label = { Text("Driver Name") },
+                    leadingIcon = {
+                        Icon(Icons.Default.Person, contentDescription = null, tint = PrimaryForest)
+                    },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_driver_name_input")
+                )
+
+                Spacer(modifier = Modifier.size(12.dp))
+
+                ExposedDropdownMenuBox(
+                    expanded = stateDropdownExpanded,
+                    onExpandedChange = { stateDropdownExpanded = !stateDropdownExpanded }
+                ) {
+                    OutlinedTextField(
+                        value = selectedState,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("State / Region") },
+                        leadingIcon = {
+                            Icon(Icons.Default.LocationOn, contentDescription = null, tint = PrimaryForest)
+                        },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateDropdownExpanded)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .testTag("profile_state_input")
+                    )
+
+                    ExposedDropdownMenu(
+                        expanded = stateDropdownExpanded,
+                        onDismissRequest = { stateDropdownExpanded = false }
+                    ) {
+                        indianStates.forEach { stateName ->
+                            DropdownMenuItem(
+                                text = { Text(stateName) },
+                                onClick = {
+                                    selectedState = stateName
+                                    stateDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.size(14.dp))
+
+                Text(
+                    text = "Vehicle Type",
+                    fontSize = 12.sp,
+                    color = Slate600
+                )
+                Spacer(modifier = Modifier.size(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    VehicleType.entries.forEach { vehicleType ->
+                        val icon = when (vehicleType) {
+                            VehicleType.AUTO_RICKSHAW -> Icons.Default.ElectricRickshaw
+                            VehicleType.CAR -> Icons.Default.DirectionsCar
+                            VehicleType.BIKE -> Icons.Default.TwoWheeler
+                        }
+                        FilterChip(
+                            selected = selectedVehicleType == vehicleType,
+                            onClick = { selectedVehicleType = vehicleType },
+                            label = {
+                                Text(
+                                    text = vehicleType.displayName,
+                                    fontSize = 11.sp,
+                                    maxLines = 1
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ForestSubtle,
+                                selectedLabelColor = PrimaryForestDark,
+                                selectedLeadingIconColor = PrimaryForestDark
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.size(16.dp))
                 HorizontalDivider(color = Slate200)
+
                 ReadOnlyProfileRow("Email ID", email, Icons.Default.Email)
                 HorizontalDivider(color = Slate200)
                 ReadOnlyProfileRow("Google Sign-In", "Connected", Icons.Default.Lock)
                 HorizontalDivider(color = Slate200)
-                ReadOnlyProfileRow("Mobile / Phone Number", user?.mobileNumber?.ifBlank { "Not provided" } ?: "Not provided", Icons.Default.Phone)
-                HorizontalDivider(color = Slate200)
-                ReadOnlyProfileRow("State / Region", user?.state?.ifBlank { "Not provided" } ?: "Not provided", Icons.Default.LocationOn)
-                HorizontalDivider(color = Slate200)
-                ReadOnlyProfileRow("Vehicle Type", user?.vehicleType?.displayName ?: "Not provided", Icons.Default.DirectionsCar)
+                ReadOnlyProfileRow("Mobile / Phone Number", mobile, Icons.Default.Phone)
+
+                Spacer(modifier = Modifier.size(16.dp))
+
+                Button(
+                    onClick = {
+                        onSaveProfile(trimmedName, trimmedState, selectedVehicleType)
+                    },
+                    enabled = canSave,
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("save_profile_changes_btn")
+                ) {
+                    Icon(Icons.Default.Save, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Save Profile Changes", fontWeight = FontWeight.Bold)
+                }
             }
         }
 
@@ -198,13 +350,13 @@ fun ReadOnlyProfileScreen(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = "Profile is read-only",
+                        text = "Account identity stays protected",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = NaturalTextPrimary
                     )
                     Text(
-                        text = "Your saved driver details cannot be edited from the app.",
+                        text = "Email ID and Mobile / Phone Number cannot be edited from My Profile.",
                         fontSize = 12.sp,
                         color = Slate500
                     )
@@ -246,5 +398,11 @@ private fun ReadOnlyProfileRow(
                 color = NaturalTextPrimary
             )
         }
+        Icon(
+            imageVector = Icons.Default.Lock,
+            contentDescription = "Read only",
+            tint = Slate500,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
