@@ -1257,7 +1257,7 @@ private fun GoToGroupDialog(
                                 if (areaError != null) areaError = null
                             },
                             label = { Text("Add Sub-Area Name(s)") },
-                            placeholder = { Text("Paste one or many: Charminar, Nampally - Abids") },
+                            placeholder = { Text("Paste one or many: Mecca Masjid, Birla Mandir - John Church") },
                             isError = areaError != null,
                             singleLine = false,
                             maxLines = 3,
@@ -1559,7 +1559,7 @@ private fun NoGoGroupDialog(
                                 if (areaError != null) areaError = null
                             },
                             label = { Text("Add Sub-Area Name(s)") },
-                            placeholder = { Text("Paste one or many: Chandrayangutta, Barkas - Charminar") },
+                            placeholder = { Text("Paste one or many: Bandhpet, Rukawatpet - Seemaguda") },
                             isError = areaError != null,
                             singleLine = false,
                             maxLines = 3,
