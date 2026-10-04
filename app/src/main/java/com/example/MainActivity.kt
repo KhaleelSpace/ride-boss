@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
         object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return AreasViewModel(appViewModel.areaRepository) as T
+                return AreasViewModel(appViewModel.areaRepository, applicationContext) as T
             }
         }
     }
