@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.database.RideHistoryEntity
 import com.example.model.WeeklySummaryData
+import com.example.model.RideHistoryOutcome
+import com.example.model.classifyRideHistoryOutcome
 import com.example.repository.RideHistoryRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,8 +18,9 @@ import kotlinx.coroutines.launch
 enum class HistoryFilterChip(val label: String) {
     ALL("All"),
     ACCEPTED("Accepted"),
-    REJECTED("Rejected"),
-    IGNORED("Ignored"),
+    FILTERED("Filtered"),
+    NOT_CONFIRMED("Not Confirmed"),
+    SKIPPED("Skipped"),
     RAPIDO("Rapido"),
     UBER("Uber"),
     OLA("Ola")
@@ -39,21 +42,17 @@ class HistoryViewModel(
     ) { list, chip ->
         when (chip) {
             HistoryFilterChip.ALL -> list
-            HistoryFilterChip.ACCEPTED -> list.filter { it.decision.startsWith("ACCEPT", ignoreCase = true) || it.decision.contains("SUCCESS", ignoreCase = true) }
-            HistoryFilterChip.REJECTED -> list.filter {
-                val d = it.decision.trim()
-                d.equals("REJECTED", ignoreCase = true) ||
-                    d.equals("RAPIDO REJECTED", ignoreCase = true) ||
-                    d.equals("MANUAL REJECTED", ignoreCase = true)
+            HistoryFilterChip.ACCEPTED -> list.filter {
+                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.ACCEPTED
             }
-            HistoryFilterChip.IGNORED -> list.filter {
-                val d = it.decision.trim()
-                d.startsWith("IGNORE", ignoreCase = true) ||
-                d.equals("AREA_FILTERED", ignoreCase = true) ||
-                d.equals("AREA FILTERED", ignoreCase = true) ||
-                d.equals("FILTERED", ignoreCase = true) ||
-                d.contains("FILTER", ignoreCase = true) ||
-                d.contains("FAIL", ignoreCase = true)
+            HistoryFilterChip.FILTERED -> list.filter {
+                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.FILTERED
+            }
+            HistoryFilterChip.NOT_CONFIRMED -> list.filter {
+                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.NOT_CONFIRMED
+            }
+            HistoryFilterChip.SKIPPED -> list.filter {
+                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.SKIPPED
             }
             HistoryFilterChip.RAPIDO -> list.filter { it.platform.equals("RAPIDO", ignoreCase = true) }
             HistoryFilterChip.UBER -> list.filter { it.platform.equals("UBER", ignoreCase = true) }
