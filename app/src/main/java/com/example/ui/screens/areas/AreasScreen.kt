@@ -435,7 +435,7 @@ private fun <T> DraggableAreaGroupList(
     val spacingPx = with(density) { 12.dp.toPx() }
     val defaultItemHeightPx = with(density) { 140.dp.toPx() }
 
-    LaunchedEffect(items.map { keyOf(it) }) {
+    LaunchedEffect(items) {
         val externalIds = items.map { keyOf(it) }
         val pending = pendingOrderIds
 
@@ -451,7 +451,13 @@ private fun <T> DraggableAreaGroupList(
                 pendingOrderIds = null
             }
             else -> {
-                // Keep the locally-dragged order until the persisted order is emitted.
+                // Preserve the locally-dragged order while refreshing each group's
+                // latest data (including isEnabled), so direct toggle changes are
+                // reflected immediately even before the persisted order re-emits.
+                val latestById = items.associateBy { keyOf(it) }
+                displayItems = displayItems.mapNotNull { displayed ->
+                    latestById[keyOf(displayed)]
+                }
             }
         }
     }
