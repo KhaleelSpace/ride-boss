@@ -41,8 +41,11 @@ data class RideRuleResult(
 data class RidePeriodStats(
     val ridesDetected: Int = 0,
     val accepted: Int = 0,
-    val rejected: Int = 0,
+    val filtered: Int = 0,
+    val notConfirmed: Int = 0,
     val skipped: Int = 0,
+    // Legacy/internal counters kept for compatibility with diagnostics.
+    val rejected: Int = 0,
     val ignored: Int = 0,
     val areaFiltered: Int = 0,
     val missed: Int = 0,
@@ -57,8 +60,11 @@ data class RidePeriodStats(
 data class WeeklySummaryData(
     val ridesDetected: Int = 0,
     val accepted: Int = 0,
-    val rejected: Int = 0,
+    val filtered: Int = 0,
+    val notConfirmed: Int = 0,
     val skipped: Int = 0,
+    // Legacy/internal counters kept for compatibility with diagnostics.
+    val rejected: Int = 0,
     val ignored: Int = 0,
     val areaFiltered: Int = 0,
     val missed: Int = 0,
