@@ -57,7 +57,7 @@ class HistoryVisualScreenshotTest {
 
         composeTestRule.onNodeWithText("RAPIDO").fetchSemanticsNode()
         composeTestRule.onNodeWithText("MOCK").fetchSemanticsNode()
-        composeTestRule.onNodeWithText("SUCCESS — ACCEPTED").fetchSemanticsNode()
+        composeTestRule.onNodeWithText("ACCEPTED").fetchSemanticsNode()
         composeTestRule.onNodeWithText("₹199").fetchSemanticsNode()
         composeTestRule.onNodeWithText("Base ₹180 + Tip ₹19").fetchSemanticsNode()
         composeTestRule.onNodeWithText("Charminar").fetchSemanticsNode()
