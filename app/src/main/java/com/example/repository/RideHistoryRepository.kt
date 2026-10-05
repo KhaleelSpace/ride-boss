@@ -3,6 +3,8 @@ package com.example.repository
 import com.example.database.RideHistoryDao
 import com.example.database.RideHistoryEntity
 import com.example.model.RideDashboardStats
+import com.example.model.RideHistoryOutcome
+import com.example.model.classifyRideHistoryOutcome
 import com.example.model.RidePeriodStats
 import com.example.model.RideRuleInput
 import com.example.model.RideRuleResult
@@ -91,8 +93,10 @@ class RideHistoryRepository(
             WeeklySummaryData(
                 ridesDetected = stats.ridesDetected,
                 accepted = stats.accepted,
-                rejected = stats.rejected,
+                filtered = stats.filtered,
+                notConfirmed = stats.notConfirmed,
                 skipped = stats.skipped,
+                rejected = stats.rejected,
                 ignored = stats.ignored,
                 areaFiltered = stats.areaFiltered,
                 missed = stats.missed,
@@ -104,23 +108,31 @@ class RideHistoryRepository(
 
     fun computeStats(records: List<RideHistoryEntity>): RidePeriodStats {
         if (records.isEmpty()) return RidePeriodStats()
+
         val total = records.size
-        val acceptedList = records.filter {
-            val d = it.decision.trim()
-            d.equals("ACCEPTED", ignoreCase = true) ||
-            d.equals("ACCEPT_CONFIRMED", ignoreCase = true) ||
-            d.equals("SUCCESS — ACCEPTED", ignoreCase = true) ||
-            d.equals("SUCCESS-ACCEPTED", ignoreCase = true) ||
-            d.contains("SUCCESS", ignoreCase = true)
+        val outcomes = records.map {
+            classifyRideHistoryOutcome(
+                decision = it.decision,
+                reason = it.decisionReason
+            )
         }
-        val accepted = acceptedList.size
+
+        val accepted = outcomes.count { it == RideHistoryOutcome.ACCEPTED }
+        val filtered = outcomes.count { it == RideHistoryOutcome.FILTERED }
+        val notConfirmed = outcomes.count { it == RideHistoryOutcome.NOT_CONFIRMED }
+        val skipped = outcomes.count { it == RideHistoryOutcome.SKIPPED }
+
+        // Legacy/internal diagnostic counters remain available, but customer-facing
+        // totals use the mutually-exclusive four outcomes above so they always add
+        // up exactly to Total Orders.
         val rejected = records.count {
             val d = it.decision.trim()
-            (d.equals("REJECTED", ignoreCase = true) || d.equals("RAPIDO REJECTED", ignoreCase = true) || d.equals("MANUAL REJECTED", ignoreCase = true)) &&
-            !d.contains("FAIL", ignoreCase = true) &&
-            !d.contains("FILTER", ignoreCase = true)
+            (d.equals("REJECTED", ignoreCase = true) ||
+                d.equals("RAPIDO REJECTED", ignoreCase = true) ||
+                d.equals("MANUAL REJECTED", ignoreCase = true)) &&
+                !d.contains("FAIL", ignoreCase = true) &&
+                !d.contains("FILTER", ignoreCase = true)
         }
-        val skipped = records.count { it.decision.startsWith("SKIP", ignoreCase = true) }
 
         fun isMissedDecision(decision: String): Boolean {
             val d = decision.trim()
@@ -130,34 +142,23 @@ class RideHistoryRepository(
                 d.contains("TAKEN BY ANOTHER", ignoreCase = true)
         }
 
-        // Missed stays internal for diagnostics: Ride Boss intended to accept, but confirmation failed.
         val missed = records.count { isMissedDecision(it.decision) }
-
-        // Customer-facing Area Filtered = destination-area rules only:
-        // enabled NO GO destination matches + rides outside enabled GO TO destinations.
         val areaFiltered = records.count { it.isAreaFiltered() }
+        val ignored = records.count { it.decision.startsWith("IGNORE", ignoreCase = true) }
 
-        // Ignored means Ride Boss deliberately did not accept or reject the ride.
-        // Legacy AREA_FILTERED records are treated as Ignored because they do not prove a reject click happened.
-        val ignored = records.count {
-            val d = it.decision.trim()
-            !isMissedDecision(d) && (
-                d.startsWith("IGNORE", ignoreCase = true) ||
-                d.equals("AREA_FILTERED", ignoreCase = true) ||
-                d.equals("AREA FILTERED", ignoreCase = true) ||
-                d.equals("FILTERED", ignoreCase = true) ||
-                d.contains("FILTER", ignoreCase = true) ||
-                d.contains("FAIL", ignoreCase = true)
-            )
+        val acceptedList = records.filter {
+            classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.ACCEPTED
         }
         val rate = if (total > 0) (accepted.toFloat() / total) * 100f else 0f
-        val totalFare = acceptedList.map { it.fare }.sum()
+        val totalFare = acceptedList.sumOf { it.fare.toDouble() }.toFloat()
 
         return RidePeriodStats(
             ridesDetected = total,
             accepted = accepted,
-            rejected = rejected,
+            filtered = filtered,
+            notConfirmed = notConfirmed,
             skipped = skipped,
+            rejected = rejected,
             ignored = ignored,
             areaFiltered = areaFiltered,
             missed = missed,
