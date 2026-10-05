@@ -1,0 +1,53 @@
+package com.example
+
+import com.example.model.RideHistoryOutcome
+import com.example.model.classifyRideHistoryOutcome
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class RideHistoryOutcomeTest {
+
+    @Test
+    fun acceptedRecords_areAccepted() {
+        assertEquals(
+            RideHistoryOutcome.ACCEPTED,
+            classifyRideHistoryOutcome("SUCCESS-ACCEPTED", "Ride accepted")
+        )
+    }
+
+    @Test
+    fun noGoAndRejectRecords_areFiltered() {
+        assertEquals(
+            RideHistoryOutcome.FILTERED,
+            classifyRideHistoryOutcome("IGNORED", "Matched Danger / NO GO Drop Area: 'Blocked Areas'")
+        )
+        assertEquals(
+            RideHistoryOutcome.FILTERED,
+            classifyRideHistoryOutcome("REJECTED", "Pickup distance exceeds active filter")
+        )
+    }
+
+    @Test
+    fun acceptTimeoutAndLegacyMatchingIgnored_areNotConfirmed() {
+        assertEquals(
+            RideHistoryOutcome.NOT_CONFIRMED,
+            classifyRideHistoryOutcome("ACCEPT DECISION", "Accept not confirmed within 15s")
+        )
+        assertEquals(
+            RideHistoryOutcome.NOT_CONFIRMED,
+            classifyRideHistoryOutcome("IGNORED", "Ride meets active Both Fare & Distance filter criteria")
+        )
+    }
+
+    @Test
+    fun skippedAndUnknownIgnored_areSkipped() {
+        assertEquals(
+            RideHistoryOutcome.SKIPPED,
+            classifyRideHistoryOutcome("SKIP", "Unsupported offer")
+        )
+        assertEquals(
+            RideHistoryOutcome.SKIPPED,
+            classifyRideHistoryOutcome("IGNORED", "No supported action was taken")
+        )
+    }
+}
