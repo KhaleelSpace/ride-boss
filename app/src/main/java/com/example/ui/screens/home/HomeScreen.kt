@@ -607,34 +607,56 @@ private fun RideStatsDashboardCard(
         Column(modifier = Modifier.padding(16.dp)) {
             SectionHeader(
                 title = "Today's Ride Statistics",
-                helperText = "Daily detected, accepted, rejected and ignored rides.",
+                helperText = "Today's order outcomes at a glance.",
                 eyebrow = "TODAY",
                 icon = Icons.Default.QueryStats,
                 style = SectionHeaderStyle.ICON_TILE
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            val detected = currentStats.ridesDetected
+            val totalOrders = currentStats.ridesDetected
             val accepted = currentStats.accepted
-            val rejected = currentStats.rejected
-            val ignored = currentStats.ignored
+            val filtered = currentStats.filtered
+            val notConfirmed = currentStats.notConfirmed
+            val skipped = currentStats.skipped
 
-            // Balanced 2 x 2 grid layout
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                Surface(
+                    color = NaturalSageContainer,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    val ordersLabel = if (totalOrders == 1) "1 Order" else "$totalOrders Orders"
+                    Text(
+                        text = ordersLabel,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NaturalTextPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Four mutually-exclusive outcomes. Together they always equal Total Orders.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 StatMetricTile(
-                    label = "Detected Orders",
-                    value = "$detected",
-                    color = NaturalTextPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                StatMetricTile(
                     label = "Accepted",
                     value = "$accepted",
                     color = PrimaryForest,
+                    modifier = Modifier.weight(1f)
+                )
+                StatMetricTile(
+                    label = "Filtered",
+                    value = "$filtered",
+                    color = CrimsonRed,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -646,14 +668,14 @@ private fun RideStatsDashboardCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 StatMetricTile(
-                    label = "Rejected",
-                    value = "$rejected",
-                    color = CrimsonRed,
+                    label = "Not Confirmed",
+                    value = "$notConfirmed",
+                    color = Color(0xFFE65100),
                     modifier = Modifier.weight(1f)
                 )
                 StatMetricTile(
-                    label = "Ignored",
-                    value = "$ignored",
+                    label = "Skipped",
+                    value = "$skipped",
                     color = Slate600,
                     modifier = Modifier.weight(1f)
                 )
