@@ -223,7 +223,7 @@ fun RideHistoryScreen(
                 ) {
                     StatItem(label = "Accepted", value = "$accepted", color = PrimaryForest)
                     StatItem(label = "Filtered", value = "$filtered", color = CrimsonRed)
-                    StatItem(label = "Not Confirmed", value = "$notConfirmed", color = Color(0xFFE65100))
+                    StatItem(label = "Not Confirmed", value = "$notConfirmed", color = Slate600)
                     StatItem(label = "Skipped", value = "$skipped", color = Slate700)
                 }
             }
@@ -576,7 +576,7 @@ private fun StatusBadge(decision: String, reason: String = "") {
         RideHistoryOutcome.FILTERED ->
             Triple("FILTERED", Color(0xFFFFEBEE), CrimsonRed)
         RideHistoryOutcome.NOT_CONFIRMED ->
-            Triple("NOT CONFIRMED", Color(0xFFFFF3E0), Color(0xFFE65100))
+            Triple("NOT CONFIRMED", Color(0xFFF1F3F1), Slate600)
         RideHistoryOutcome.SKIPPED ->
             Triple("SKIPPED", Slate100, Slate700)
     }
