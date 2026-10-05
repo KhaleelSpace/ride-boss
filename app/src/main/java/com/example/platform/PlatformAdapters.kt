@@ -147,7 +147,21 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 return RapidoConfirmationObservation(RapidoObservationStatus.TAKEN_BY_ANOTHER, hardNegative)
             }
 
-            // 2. Strong positive confirmation evidence: Active ride / Captain navigation
+            // 2. Strong positive confirmation evidence: Active ride / Captain navigation.
+            // Rapido may move directly to its post-accept "Auto Order Details" screen
+            // without exposing one of the older navigation markers. Treat this as
+            // confirmed only when it is paired with order-detail structure so a
+            // generic details label alone cannot create a false positive.
+            val hasPostAcceptOrderDetails =
+                combined.contains("auto order details") &&
+                    (combined.contains("pickup and drop info") || combined.contains("order id"))
+            if (hasPostAcceptOrderDetails) {
+                return RapidoConfirmationObservation(
+                    RapidoObservationStatus.CONFIRMED,
+                    "auto order details"
+                )
+            }
+
             val positive = STRONG_ACCEPTED_KEYWORDS.firstOrNull { combined.contains(it) }
             if (positive != null) {
                 return RapidoConfirmationObservation(RapidoObservationStatus.CONFIRMED, positive)
