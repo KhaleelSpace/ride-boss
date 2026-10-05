@@ -62,6 +62,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.database.RideHistoryEntity
 import com.example.model.WeeklySummaryData
+import com.example.model.RideHistoryOutcome
+import com.example.model.classifyRideHistoryOutcome
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
@@ -207,20 +209,20 @@ fun RideHistoryScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                val detected = weeklySummary.ridesDetected
                 val accepted = weeklySummary.accepted
-                val rejected = weeklySummary.rejected
-                val ignored = weeklySummary.ignored
+                val filtered = weeklySummary.filtered
+                val notConfirmed = weeklySummary.notConfirmed
+                val skipped = weeklySummary.skipped
 
-                // Simple action outcomes for drivers: Detected, Accepted, Rejected, Ignored.
+                // Every detected order belongs to exactly one customer-facing outcome.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    StatItem(label = "Detected", value = "$detected", color = NaturalTextPrimary)
                     StatItem(label = "Accepted", value = "$accepted", color = PrimaryForest)
-                    StatItem(label = "Rejected", value = "$rejected", color = CrimsonRed)
-                    StatItem(label = "Ignored", value = "$ignored", color = Slate700)
+                    StatItem(label = "Filtered", value = "$filtered", color = CrimsonRed)
+                    StatItem(label = "Not Confirmed", value = "$notConfirmed", color = Color(0xFFE65100))
+                    StatItem(label = "Skipped", value = "$skipped", color = Slate700)
                 }
             }
         }
@@ -316,6 +318,13 @@ private fun sanitizeDisplayReason(reason: String): String {
             !lower.startsWith("clicks") &&
             !lower.contains("latency:") &&
             !lower.contains("clicks:")
+        }
+        .map { part ->
+            if (part.contains("Accept not confirmed", ignoreCase = true)) {
+                "Accept attempted — final result not confirmed"
+            } else {
+                part
+            }
         }
         .joinToString(" • ")
 }
@@ -557,17 +566,17 @@ private fun RideHistoryItemCard(
 
 @Composable
 private fun StatusBadge(decision: String, reason: String = "") {
-    val upper = decision.uppercase().trim()
+    val outcome = classifyRideHistoryOutcome(decision, reason)
 
-    // Status is the action Ride Boss took. Area/fare/distance details stay in the reason text below.
-    val (label, containerColor, textColor) = when {
-        upper.contains("SUCCESS") || upper == "ACCEPTED" -> Triple("SUCCESS — ACCEPTED", Color(0xFFE8F5E9), PrimaryForestDark)
-        upper == "REJECTED" || upper == "RAPIDO REJECTED" || upper == "MANUAL REJECTED" -> Triple("REJECTED", Color(0xFFFFEBEE), CrimsonRed)
-        upper == "AREA_FILTERED" || upper == "AREA FILTERED" ||
-            upper == "FILTERED" || upper.contains("FILTER") || upper.contains("FAIL") || upper.startsWith("IGNORE") ->
-            Triple("IGNORED", Slate100, Slate700)
-        upper.contains("SKIP") -> Triple("SKIPPED", Color(0xFFFFF3E0), Color(0xFFE65100))
-        else -> Triple("IGNORED", Slate100, Slate700)
+    val (label, containerColor, textColor) = when (outcome) {
+        RideHistoryOutcome.ACCEPTED ->
+            Triple("ACCEPTED", Color(0xFFE8F5E9), PrimaryForestDark)
+        RideHistoryOutcome.FILTERED ->
+            Triple("FILTERED", Color(0xFFFFEBEE), CrimsonRed)
+        RideHistoryOutcome.NOT_CONFIRMED ->
+            Triple("NOT CONFIRMED", Color(0xFFFFF3E0), Color(0xFFE65100))
+        RideHistoryOutcome.SKIPPED ->
+            Triple("SKIPPED", Slate100, Slate700)
     }
 
     Surface(
@@ -652,9 +661,18 @@ private fun StatItem(
     value: String,
     color: Color
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.widthIn(min = 64.dp)
+    ) {
         Text(text = value, fontSize = 16.sp, fontWeight = FontWeight.Black, color = color)
-        Text(text = label, fontSize = 11.sp, color = Slate600)
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            color = Slate600,
+            textAlign = TextAlign.Center,
+            maxLines = 2
+        )
     }
 }
 
