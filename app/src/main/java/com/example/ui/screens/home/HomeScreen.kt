@@ -670,7 +670,7 @@ private fun RideStatsDashboardCard(
                 StatMetricTile(
                     label = "Not Confirmed",
                     value = "$notConfirmed",
-                    color = Color(0xFFE65100),
+                    color = Slate600,
                     modifier = Modifier.weight(1f)
                 )
                 StatMetricTile(
