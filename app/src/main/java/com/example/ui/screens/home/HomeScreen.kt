@@ -2,6 +2,7 @@ package com.example.ui.screens.home
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -101,6 +104,7 @@ fun HomeScreen(
     onToggleRideBoss: (onMissingPermission: (MissingPermissionType) -> Unit) -> Unit,
     onOpenPermissionSettings: (MissingPermissionType) -> Unit = {},
     onNavigateToPlans: () -> Unit,
+    onNavigateToProfile: () -> Unit,
     onNavigateToFilters: () -> Unit,
     onNavigateToAreas: () -> Unit,
     onNavigateToContact: () -> Unit,
@@ -133,12 +137,14 @@ fun HomeScreen(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White),
+                        .background(Color.White)
+                        .clickable(onClick = onNavigateToProfile)
+                        .testTag("home_profile_logo"),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ride_boss_selected_icon),
-                        contentDescription = "Ride Boss",
+                        contentDescription = "Open Driver Profile",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.size(38.dp)
                     )
@@ -296,280 +302,65 @@ private fun ActiveHomeDashboard(
     onNavigateToAreas: () -> Unit,
     onNavigateToNativeInfo: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        // Driver Profile & Membership Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = PrimaryForest)
-        ) {
-            Column(modifier = Modifier.padding(18.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f, fill = false)) {
-                        Surface(
-                            color = Color.White.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(50)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = null,
-                                    tint = ForestSubtle,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "DRIVER PROFILE",
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ForestSubtle,
-                                    letterSpacing = 0.4.sp
-                                )
-                            }
-                        }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            text = "Ride Boss Automation",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
 
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Text(
-                            text = user.displayName,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = user.email,
-                            fontSize = 12.sp,
-                            color = ForestSubtle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    Surface(
-                        color = Color(0xFF00210A),
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        Text(
-                            text = if (user.isAdminAccount()) "ADMIN" else if (user.isLifetimeFree) "FREE USER" else "ACTIVE",
-                            color = ForestSubtle,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = ForestAccent.copy(alpha = 0.5f), thickness = 1.dp)
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Current Plan",
-                            fontSize = 11.sp,
-                            color = ForestSubtle
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (user.isAdminAccount()) {
-                                "Admin"
-                            } else if (user.isLifetimeFree) {
-                                user.currentPlanName ?: "Free User"
-                            } else {
-                                user.currentPlanName ?: "Membership Plan"
-                            },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 2,
-                            lineHeight = 16.sp,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Column(modifier = Modifier.weight(0.9f)) {
-                        Text(
-                            text = "Remaining",
-                            fontSize = 11.sp,
-                            color = ForestSubtle
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (user.isAdminAccount() || user.isLifetimeFree) {
-                                "No Expiry"
-                            } else {
-                                val days = user.remainingDays
-                                if (days == 1) "1 Day" else "$days Days"
-                            },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (user.isAdminAccount() || user.isLifetimeFree) Color(0xFFC8E6C9) else ForestSubtle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1.1f)) {
-                        Text(
-                            text = "Vehicle",
-                            fontSize = 11.sp,
-                            color = ForestSubtle
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = user.vehicleType.displayName,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            maxLines = 2,
-                            lineHeight = 16.sp,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+        if (!isEngineEnabled && !isRideBossRunning) {
+            Surface(
+                color = Color(0xFFFFF3CD),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Ride Boss Engine is temporarily disabled by Admin.",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF856404),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
             }
         }
 
-        // Ride Boss Big Status Card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(
-                    if (isRideBossRunning) PrimaryForest else Slate300
-                ),
-                width = if (isRideBossRunning) 2.dp else 1.dp
+        if (runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED) {
+            OutlinedButton(
+                onClick = onReconnectAccessibility,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open Accessibility Settings")
+            }
+        }
+
+        Button(
+            onClick = onToggleRideBoss,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .testTag("toggle_ride_boss_btn"),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isRideBossRunning) CrimsonRed else PrimaryForest,
+                contentColor = Color.White
             )
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                SectionHeader(
-                    title = "Ride Boss Automation",
-                    helperText = "Start, pause and monitor automation status.",
-                    eyebrow = "AUTOMATION CONTROL",
-                    icon = if (isRideBossRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    style = SectionHeaderStyle.PILL,
-                    centered = true
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(if (isRideBossRunning) PrimaryForest else CrimsonRed)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = runtimeHealth.label,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                        color = if (isRideBossRunning) PrimaryForest else Slate700
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = if (isRideBossRunning) {
-                        "Rules are active for configured platforms & areas."
-                    } else {
-                        "Start Ride Boss to apply your distance, fare & area preferences."
-                    },
-                    fontSize = 13.sp,
-                    color = Slate600,
-                    textAlign = TextAlign.Center
-                )
-
-                if (!isEngineEnabled && !isRideBossRunning) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3CD)),
-                        border = CardDefaults.outlinedCardBorder().copy(
-                            brush = androidx.compose.ui.graphics.SolidColor(Color(0xFFFFC107)),
-                            width = 1.dp
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = "Engine Disabled",
-                                tint = Color(0xFF856404),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Ride Boss Engine is temporarily disabled by Admin.",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF856404)
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-                if (runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED) {
-                    Button(onClick = onReconnectAccessibility) {
-                        Text("Open Accessibility Settings")
-                    }
-                }
-
-                Button(
-                    onClick = onToggleRideBoss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .testTag("toggle_ride_boss_btn"),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isRideBossRunning) CrimsonRed else PrimaryForest,
-                        contentColor = Color.White
-                    )
-                ) {
-                    Icon(
-                        imageVector = if (isRideBossRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isRideBossRunning) "Pause" else "Start",
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = if (requestedRunning) "PAUSE RIDE BOSS" else "START RIDE BOSS",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            Icon(
+                imageVector = if (isRideBossRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = if (isRideBossRunning) "Pause" else "Start",
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = if (requestedRunning) "PAUSE RIDE BOSS" else "START RIDE BOSS",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
 
-        // ================= MAIN FILTER / FILTER 1 =================
-        MainFilterCard(
+        CompactHomeFilters(
             config = filterConfig,
             onApplyChanges = onApplyMainFilter
         )
@@ -577,70 +368,69 @@ private fun ActiveHomeDashboard(
 }
 
 @Composable
-private fun MainFilterCard(
+private fun CompactHomeFilters(
     config: RideFilterConfig,
     onApplyChanges: (RideFilterConfig) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
+
     var filterMode by remember(config) { mutableStateOf(config.filterMode) }
-    var minFareText by remember(config) {
-        mutableStateOf(config.fareFilterConfig.minFareRupees?.let {
-            if (it % 1f == 0f) it.toInt().toString() else it.toString()
-        } ?: "")
+
+    var mainMinFare by remember(config) {
+        mutableStateOf(config.fareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
-    var maxPickupText by remember(config) {
-        mutableStateOf(config.distanceFilterConfig.maxPickupDistanceKm?.let {
-            if (it % 1f == 0f) it.toInt().toString() else it.toString()
-        } ?: "")
+    var mainMaxPickup by remember(config) {
+        mutableStateOf(config.distanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
     }
-    var maxDropText by remember(config) {
-        mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.let {
-            if (it % 1f == 0f) it.toInt().toString() else it.toString()
-        } ?: "")
+    var mainMaxDrop by remember(config) {
+        mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
+    }
+
+    var filter2Enabled by remember(config) { mutableStateOf(config.isFilter2Enabled) }
+    var filter2MinFare by remember(config) {
+        mutableStateOf(config.filter2FareFilterConfig.minFareRupees?.displayValue() ?: "")
+    }
+    var filter2MaxPickup by remember(config) {
+        mutableStateOf(config.filter2DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
+    }
+    var filter2MaxDrop by remember(config) {
+        mutableStateOf(config.filter2DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder().copy(
             brush = androidx.compose.ui.graphics.SolidColor(Slate300),
             width = 1.dp
         )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            SectionHeader(
-                title = "Main Filter",
-                helperText = "Primary rules. Filter 2 on Filters is an optional alternative.",
-                eyebrow = "FILTER 1",
-                icon = Icons.Default.Tune,
-                style = SectionHeaderStyle.ACCENT_BAR
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
             Text(
                 text = "Global Filter Mode",
-                fontSize = 13.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Applies to Main Filter + Filter 2.",
+                text = "Choose Fare, Distance or Both",
                 fontSize = 11.sp,
                 color = Slate600
             )
 
-            Spacer(modifier = Modifier.height(7.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 FilterChip(
                     selected = filterMode == FilterMode.FARE,
                     onClick = { filterMode = FilterMode.FARE },
-                    label = { Text("Fare Only", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                    label = { Text("Fare Only", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = PrimaryForest,
                         selectedLabelColor = Color.White
@@ -650,7 +440,7 @@ private fun MainFilterCard(
                 FilterChip(
                     selected = filterMode == FilterMode.DISTANCE,
                     onClick = { filterMode = FilterMode.DISTANCE },
-                    label = { Text("Distance", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                    label = { Text("Distance", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = PrimaryForest,
                         selectedLabelColor = Color.White
@@ -660,7 +450,7 @@ private fun MainFilterCard(
                 FilterChip(
                     selected = filterMode == FilterMode.BOTH,
                     onClick = { filterMode = FilterMode.BOTH },
-                    label = { Text("Both", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                    label = { Text("Both", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = PrimaryForest,
                         selectedLabelColor = Color.White
@@ -669,111 +459,95 @@ private fun MainFilterCard(
                 )
             }
 
-            if (filterMode == FilterMode.FARE || filterMode == FilterMode.BOTH) {
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = minFareText,
-                    onValueChange = { minFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text("Minimum Fare (₹)", fontSize = 11.sp) },
-                    placeholder = { Text("80", fontSize = 12.sp) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryForest,
-                        focusedLabelColor = PrimaryForest,
-                        cursorColor = PrimaryForest
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("home_input_min_fare")
+            if (config.isFastestModeEnabled) {
+                Text(
+                    text = "Fastest Mode ON • pickup only",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PrimaryForest
                 )
             }
+
+            HorizontalDivider(color = Slate200)
+
+            Text(
+                text = "Main Filter",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Primary ride rules",
+                fontSize = 11.sp,
+                color = Slate600
+            )
 
             if (config.isFastestModeEnabled) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Fastest Mode uses pickup only.",
-                    fontSize = 11.sp,
-                    color = Slate600
+                CompactNumberField(
+                    value = mainMaxPickup,
+                    onValueChange = { mainMaxPickup = it },
+                    label = "Max Pickup (km)",
+                    testTag = "home_input_max_pickup",
+                    modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = maxPickupText,
-                    onValueChange = { maxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                    label = { Text("Fastest Max Pickup (km)", fontSize = 11.sp) },
-                    placeholder = { Text("0.7", fontSize = 12.sp) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryForest,
-                        focusedLabelColor = PrimaryForest,
-                        cursorColor = PrimaryForest
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("home_input_max_pickup")
+            } else {
+                CompactFilterFields(
+                    filterMode = filterMode,
+                    minFare = mainMinFare,
+                    onMinFareChange = { mainMinFare = it },
+                    maxPickup = mainMaxPickup,
+                    onMaxPickupChange = { mainMaxPickup = it },
+                    maxDrop = mainMaxDrop,
+                    onMaxDropChange = { mainMaxDrop = it },
+                    tagPrefix = "home_main"
                 )
-            } else if (filterMode == FilterMode.DISTANCE || filterMode == FilterMode.BOTH) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = maxPickupText,
-                        onValueChange = { maxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Max Pickup (km)", fontSize = 11.sp) },
-                        placeholder = { Text("0.7", fontSize = 12.sp) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PrimaryForest,
-                            focusedLabelColor = PrimaryForest,
-                            cursorColor = PrimaryForest
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("home_input_max_pickup")
+            }
+
+            HorizontalDivider(color = Slate200)
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Filter 2",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    OutlinedTextField(
-                        value = maxDropText,
-                        onValueChange = { maxDropText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Max Drop (km)", fontSize = 11.sp) },
-                        placeholder = { Text("6", fontSize = 12.sp) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PrimaryForest,
-                            focusedLabelColor = PrimaryForest,
-                            cursorColor = PrimaryForest
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("home_input_max_drop")
+                    Text(
+                        text = "Alternate ride rules",
+                        fontSize = 11.sp,
+                        color = Slate600
                     )
                 }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Surface(
-                color = Slate100,
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Text(
-                    text = if (config.isFilter2Enabled) {
-                        "Match rule: Main Filter OR Filter 2"
-                    } else {
-                        "Filter 2 is OFF • Main Filter only"
-                    },
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Slate700,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                Switch(
+                    checked = filter2Enabled,
+                    onCheckedChange = { filter2Enabled = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = PrimaryForest
+                    ),
+                    modifier = Modifier
+                        .scale(0.82f)
+                        .testTag("home_toggle_filter_2")
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            if (filter2Enabled && !config.isFastestModeEnabled) {
+                CompactFilterFields(
+                    filterMode = filterMode,
+                    minFare = filter2MinFare,
+                    onMinFareChange = { filter2MinFare = it },
+                    maxPickup = filter2MaxPickup,
+                    onMaxPickupChange = { filter2MaxPickup = it },
+                    maxDrop = filter2MaxDrop,
+                    onMaxDropChange = { filter2MaxDrop = it },
+                    tagPrefix = "home_filter2"
+                )
+            }
 
             Button(
                 onClick = {
@@ -781,32 +555,134 @@ private fun MainFilterCard(
                         config.copy(
                             filterMode = filterMode,
                             fareFilterConfig = FareFilterConfig(
-                                minFareRupees = minFareText.trim().toFloatOrNull(),
+                                minFareRupees = mainMinFare.trim().toFloatOrNull(),
                                 maxFareRupees = null
                             ),
                             distanceFilterConfig = DistanceFilterConfig(
-                                maxPickupDistanceKm = maxPickupText.trim().toFloatOrNull(),
-                                maxDropDistanceKm = maxDropText.trim().toFloatOrNull()
+                                maxPickupDistanceKm = mainMaxPickup.trim().toFloatOrNull(),
+                                maxDropDistanceKm = mainMaxDrop.trim().toFloatOrNull()
+                            ),
+                            isFilter2Enabled = filter2Enabled,
+                            filter2FareFilterConfig = FareFilterConfig(
+                                minFareRupees = filter2MinFare.trim().toFloatOrNull(),
+                                maxFareRupees = null
+                            ),
+                            filter2DistanceFilterConfig = DistanceFilterConfig(
+                                maxPickupDistanceKm = filter2MaxPickup.trim().toFloatOrNull(),
+                                maxDropDistanceKm = filter2MaxDrop.trim().toFloatOrNull()
                             )
                         )
                     )
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("home_btn_save_main_filter"),
-                shape = RoundedCornerShape(14.dp),
+                    .height(44.dp)
+                    .testTag("home_btn_save_filters"),
+                shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
             ) {
-                Text(
-                    text = "SAVE MAIN FILTER",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
+                Text("SAVE FILTERS", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactFilterFields(
+    filterMode: FilterMode,
+    minFare: String,
+    onMinFareChange: (String) -> Unit,
+    maxPickup: String,
+    onMaxPickupChange: (String) -> Unit,
+    maxDrop: String,
+    onMaxDropChange: (String) -> Unit,
+    tagPrefix: String
+) {
+    when (filterMode) {
+        FilterMode.FARE -> {
+            CompactNumberField(
+                value = minFare,
+                onValueChange = onMinFareChange,
+                label = "Minimum Fare (₹)",
+                testTag = "${tagPrefix}_min_fare",
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        FilterMode.DISTANCE -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CompactNumberField(
+                    value = maxPickup,
+                    onValueChange = onMaxPickupChange,
+                    label = "Max Pickup (km)",
+                    testTag = "${tagPrefix}_max_pickup",
+                    modifier = Modifier.weight(1f)
+                )
+                CompactNumberField(
+                    value = maxDrop,
+                    onValueChange = onMaxDropChange,
+                    label = "Max Drop (km)",
+                    testTag = "${tagPrefix}_max_drop",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        FilterMode.BOTH -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CompactNumberField(
+                    value = minFare,
+                    onValueChange = onMinFareChange,
+                    label = "Min Fare (₹)",
+                    testTag = "${tagPrefix}_min_fare",
+                    modifier = Modifier.weight(1f)
+                )
+                CompactNumberField(
+                    value = maxPickup,
+                    onValueChange = onMaxPickupChange,
+                    label = "Max Pickup",
+                    testTag = "${tagPrefix}_max_pickup",
+                    modifier = Modifier.weight(1f)
+                )
+                CompactNumberField(
+                    value = maxDrop,
+                    onValueChange = onMaxDropChange,
+                    label = "Max Drop",
+                    testTag = "${tagPrefix}_max_drop",
+                    modifier = Modifier.weight(1f)
                 )
             }
         }
     }
+}
+
+@Composable
+private fun CompactNumberField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { raw ->
+            onValueChange(raw.filter { ch -> ch.isDigit() || ch == '.' })
+        },
+        label = { Text(label, fontSize = 10.sp) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = PrimaryForest,
+            focusedLabelColor = PrimaryForest,
+            cursorColor = PrimaryForest
+        ),
+        modifier = modifier.testTag(testTag)
+    )
 }
 
 @Composable
