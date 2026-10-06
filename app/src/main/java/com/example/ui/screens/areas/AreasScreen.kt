@@ -750,7 +750,7 @@ private fun GoToGroupCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             val hasOverride = group.overrideMinFare || group.overrideMaxPickupDistance || group.overrideMaxDropDistance || group.overrideMaxFare
-            val filterStatus = if (hasOverride) "Filters: Override" else "Filters: Global"
+            val filterStatus = if (hasOverride) "Settings: Custom" else "Settings: Home"
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1176,7 +1176,7 @@ private fun GoToGroupDialog(
     // Sub-area delete confirmation state
     var subAreaToDelete by remember { mutableStateOf<String?>(null) }
 
-    // Unified Override: Min Fare, Max Pickup, Max Drop, Max Fare
+    // Home Settings = all override flags false. Custom Area Settings = existing custom fields/flags.
     var isOverride by remember {
         mutableStateOf(
             initialGroup?.let {
@@ -1301,13 +1301,13 @@ private fun GoToGroupDialog(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Use main settings or set different settings for this area",
+                        text = "Use Home settings or set different rules for this area.",
                         fontSize = 12.sp,
                         color = Slate500
                     )
                 }
 
-                // 4. Simple main/area setting choice for drivers
+                // 4. Simple Home/Custom setting choice for drivers
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1325,7 +1325,7 @@ private fun GoToGroupDialog(
                         )
                     ) {
                         Text(
-                            text = "USE MAIN SETTINGS",
+                            text = "USE HOME SETTINGS",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
@@ -1346,7 +1346,7 @@ private fun GoToGroupDialog(
                         )
                     ) {
                         Text(
-                            text = "SET AREA SETTINGS",
+                            text = "CUSTOM AREA SETTINGS",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
