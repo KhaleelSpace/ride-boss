@@ -92,8 +92,20 @@ fun RideFiltersScreen(
 ) {
     val context = LocalContext.current
 
-    // Main Filter is edited on Home. This screen owns optional Filter 2 plus ride controls.
+    // Home and Filters edit the same stored RideFilterConfig; there is no duplicate settings source.
     val filterMode = config.filterMode
+
+    fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
+
+    var mainMinFareText by remember(config) {
+        mutableStateOf(config.fareFilterConfig.minFareRupees?.displayValue() ?: "")
+    }
+    var mainMaxPickupText by remember(config) {
+        mutableStateOf(config.distanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
+    }
+    var mainMaxDropText by remember(config) {
+        mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
+    }
 
     var filter2Enabled by remember(config) { mutableStateOf(config.isFilter2Enabled) }
     var filter2MinFareText by remember(config) {
@@ -127,6 +139,14 @@ fun RideFiltersScreen(
         val parsedFilter2MaxDrop = filter2MaxDropText.trim().toFloatOrNull()
 
         val updatedConfig = config.copy(
+            fareFilterConfig = FareFilterConfig(
+                minFareRupees = mainMinFareText.trim().toFloatOrNull(),
+                maxFareRupees = null
+            ),
+            distanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = mainMaxPickupText.trim().toFloatOrNull(),
+                maxDropDistanceKm = mainMaxDropText.trim().toFloatOrNull()
+            ),
             isFilter2Enabled = filter2Enabled,
             filter2FareFilterConfig = FareFilterConfig(
                 minFareRupees = parsedFilter2MinFare,
@@ -153,7 +173,7 @@ fun RideFiltersScreen(
 
         Toast.makeText(
             context,
-            "Filter 2 & controls saved\nGO TO: $goToText\nNO GO: $noGoText",
+            "Filter settings saved\nGO TO: $goToText\nNO GO: $noGoText",
             Toast.LENGTH_LONG
         ).show()
     }
@@ -187,7 +207,7 @@ fun RideFiltersScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Filter 2 is optional. Main Filter is on Home.",
+                    text = "Main + alternate filter settings",
                     fontSize = 13.sp,
                     color = Slate600
                 )
@@ -408,7 +428,159 @@ fun RideFiltersScreen(
             }
         }
 
-        // 3. FILTER 2 — optional alternative to the Main Filter on Home.
+        // 3. MAIN FILTER — same stored values shown on Home.
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(Slate300),
+                width = 1.dp
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Global Filter Mode: ${filterMode.displayName}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Slate600
+                )
+
+                Text(
+                    text = "Main Filter",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Primary ride rules",
+                    fontSize = 11.sp,
+                    color = Slate600
+                )
+
+                if (isFastestMode) {
+                    OutlinedTextField(
+                        value = mainMaxPickupText,
+                        onValueChange = { mainMaxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Max Pickup (km)", fontSize = 10.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PrimaryForest,
+                            focusedLabelColor = PrimaryForest,
+                            cursorColor = PrimaryForest
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("filters_main_max_pickup")
+                    )
+                } else {
+                    when (filterMode) {
+                        FilterMode.FARE -> {
+                            OutlinedTextField(
+                                value = mainMinFareText,
+                                onValueChange = { mainMinFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                label = { Text("Minimum Fare (₹)", fontSize = 10.sp) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = PrimaryForest,
+                                    focusedLabelColor = PrimaryForest,
+                                    cursorColor = PrimaryForest
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("filters_main_min_fare")
+                            )
+                        }
+                        FilterMode.DISTANCE -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = mainMaxPickupText,
+                                    onValueChange = { mainMaxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                    label = { Text("Max Pickup (km)", fontSize = 10.sp) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = PrimaryForest,
+                                        focusedLabelColor = PrimaryForest,
+                                        cursorColor = PrimaryForest
+                                    ),
+                                    modifier = Modifier.weight(1f).testTag("filters_main_max_pickup")
+                                )
+                                OutlinedTextField(
+                                    value = mainMaxDropText,
+                                    onValueChange = { mainMaxDropText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                    label = { Text("Max Drop (km)", fontSize = 10.sp) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = PrimaryForest,
+                                        focusedLabelColor = PrimaryForest,
+                                        cursorColor = PrimaryForest
+                                    ),
+                                    modifier = Modifier.weight(1f).testTag("filters_main_max_drop")
+                                )
+                            }
+                        }
+                        FilterMode.BOTH -> {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = mainMinFareText,
+                                    onValueChange = { mainMinFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                    label = { Text("Min Fare (₹)", fontSize = 9.sp) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = PrimaryForest,
+                                        focusedLabelColor = PrimaryForest,
+                                        cursorColor = PrimaryForest
+                                    ),
+                                    modifier = Modifier.weight(1f).testTag("filters_main_min_fare")
+                                )
+                                OutlinedTextField(
+                                    value = mainMaxPickupText,
+                                    onValueChange = { mainMaxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                    label = { Text("Max Pickup", fontSize = 9.sp) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = PrimaryForest,
+                                        focusedLabelColor = PrimaryForest,
+                                        cursorColor = PrimaryForest
+                                    ),
+                                    modifier = Modifier.weight(1f).testTag("filters_main_max_pickup")
+                                )
+                                OutlinedTextField(
+                                    value = mainMaxDropText,
+                                    onValueChange = { mainMaxDropText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                    label = { Text("Max Drop", fontSize = 9.sp) },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = PrimaryForest,
+                                        focusedLabelColor = PrimaryForest,
+                                        cursorColor = PrimaryForest
+                                    ),
+                                    modifier = Modifier.weight(1f).testTag("filters_main_max_drop")
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. FILTER 2 — same stored alternate values shown on Home.
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
@@ -428,7 +600,7 @@ fun RideFiltersScreen(
                 ) {
                     SectionHeader(
                         title = "Filter 2",
-                        helperText = "Optional alternative. Main Filter OR Filter 2 can match.",
+                        helperText = "Alternate ride rules",
                         eyebrow = "SECOND FILTER",
                         icon = Icons.Default.Tune,
                         style = SectionHeaderStyle.ACCENT_BAR,
@@ -454,7 +626,7 @@ fun RideFiltersScreen(
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
-                        text = "Uses Home Global Mode: ${filterMode.displayName}",
+                        text = "Global mode: ${filterMode.displayName}",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Slate700,
@@ -465,7 +637,7 @@ fun RideFiltersScreen(
                 if (isFastestMode) {
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Fastest Mode is ON: Filter 1, Filter 2, fare, drop and area rules are skipped. Pickup limit comes from Main Filter.",
+                        text = "Fastest Mode ON • normal filters skipped",
                         fontSize = 11.sp,
                         color = Slate600,
                         lineHeight = 15.sp
