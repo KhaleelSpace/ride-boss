@@ -140,7 +140,7 @@ fun RideHistoryScreen(
         ) {
             SectionHeader(
                 title = "Ride History",
-                helperText = "Accepted • Filtered • Not Confirmed • Skipped.",
+                helperText = "Your processed rides.",
                 eyebrow = "RIDE RECORDS",
                 icon = Icons.Default.History,
                 style = SectionHeaderStyle.ICON_TILE,
