@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.RideFilterConfig
 import com.example.repository.RidePreferencesRepository
+import com.example.repository.UserDataSyncRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -13,7 +14,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class FiltersViewModel(
-    private val preferencesRepository: RidePreferencesRepository
+    private val preferencesRepository: RidePreferencesRepository,
+    private val userDataSyncRepository: UserDataSyncRepository? = null
 ) : ViewModel() {
 
     val filterConfig: StateFlow<RideFilterConfig> = preferencesRepository.filterConfig
@@ -25,6 +27,7 @@ class FiltersViewModel(
     fun applyChanges(config: RideFilterConfig) {
         viewModelScope.launch {
             preferencesRepository.updateFilterConfig(config)
+            userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("Filter changes applied successfully")
         }
     }
