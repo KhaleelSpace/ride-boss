@@ -132,83 +132,93 @@ class RideRuleEngine {
         }
 
         // 5. PRIORITY 3: FILTER CRITERIA EVALUATION
-        // Main Filter lives on Home. Optional Filter 2 lives on Filters.
-        // They are evaluated in one in-memory pass: Main Filter OR Filter 2 may qualify a ride.
-        // This changes rule matching only; it does NOT add any delay or alternate click path.
+        // Home Settings = Home Global Filter Mode + Main Filter OR Filter 2.
+        // Custom Area Settings = this GO TO group's own saved criteria only.
+        // This is eligibility logic only; the final Rapido Accept execution path is unchanged.
         val evaluateFare = filterConfig.filterMode == FilterMode.FARE || filterConfig.filterMode == FilterMode.BOTH
         val evaluateDistance = filterConfig.filterMode == FilterMode.DISTANCE || filterConfig.filterMode == FilterMode.BOTH
         val failDecision = badRideDecision
 
-        // GO TO custom settings remain higher priority than both global filter sets.
-        // If an override is enabled, it is a hard area-specific rule exactly as before.
-        if (matchedGoToGroup != null && matchedGoToGroup.overrideMinFare) {
-            val groupMinFare = matchedGoToGroup.minFareRupees
-            if (groupMinFare != null && input.fareInRupees < groupMinFare) {
-                return RideRuleResult(
-                    decision = failDecision,
-                    reason = "Fare ₹${input.fareInRupees.toInt()} is below GO TO minimum ₹${groupMinFare.toInt()}",
-                    appliedRule = "MIN_FARE_FILTER_RULE",
-                    processingTimeMs = System.currentTimeMillis() - startTime,
-                    matchedArea = matchedGoToGroup.name
-                )
-            }
-        }
+        val matchedGoToUsesCustomSettings = matchedGoToGroup?.let { group ->
+            group.overrideMinFare ||
+                group.overrideMaxFare ||
+                group.overrideMaxPickupDistance ||
+                group.overrideMaxDropDistance
+        } == true
 
-        if (matchedGoToGroup != null && matchedGoToGroup.overrideMaxFare) {
-            val groupMaxFare = matchedGoToGroup.maxFareRupees
-            if (groupMaxFare != null && input.fareInRupees > groupMaxFare) {
-                return RideRuleResult(
-                    decision = failDecision,
-                    reason = "Fare ₹${input.fareInRupees.toInt()} exceeds GO TO maximum ₹${groupMaxFare.toInt()}",
-                    appliedRule = "MAX_FARE_FILTER_RULE",
-                    processingTimeMs = System.currentTimeMillis() - startTime,
-                    matchedArea = matchedGoToGroup.name
-                )
-            }
-        }
-
-        if (matchedGoToGroup != null && matchedGoToGroup.overrideMaxPickupDistance) {
-            val groupMaxPickup = matchedGoToGroup.maxPickupDistanceKm
-            if (groupMaxPickup != null) {
-                if (input.pickupDistanceKm == null) {
-                    return RideRuleResult(
-                        decision = failDecision,
-                        reason = "Pickup distance missing for GO TO evaluation (max: $groupMaxPickup km)",
-                        appliedRule = "GO_TO_DISTANCE_MISMATCH_RULE",
-                        processingTimeMs = System.currentTimeMillis() - startTime,
-                        matchedArea = matchedGoToGroup.name
-                    )
-                } else if (input.pickupDistanceKm > groupMaxPickup) {
-                    return RideRuleResult(
-                        decision = failDecision,
-                        reason = "Pickup ${input.pickupDistanceKm} km > GO TO max $groupMaxPickup km",
-                        appliedRule = "GO_TO_DISTANCE_MISMATCH_RULE",
-                        processingTimeMs = System.currentTimeMillis() - startTime,
-                        matchedArea = matchedGoToGroup.name
-                    )
+        fun evaluateCustomGoTo(group: GoToGroup): Pair<String, String>? {
+            if (evaluateFare && group.overrideMinFare) {
+                val minFare = group.minFareRupees
+                if (minFare != null && input.fareInRupees < minFare) {
+                    return "GO TO Custom: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
                 }
             }
+
+            // Keep legacy/custom Max Fare fully backward-compatible.
+            if (evaluateFare && group.overrideMaxFare) {
+                val maxFare = group.maxFareRupees
+                if (maxFare != null && input.fareInRupees > maxFare) {
+                    return "GO TO Custom: Fare ₹${input.fareInRupees.toInt()} exceeds maximum ₹${maxFare.toInt()}" to "MAX_FARE_FILTER_RULE"
+                }
+            }
+
+            if (evaluateDistance && group.overrideMaxPickupDistance) {
+                val maxPickup = group.maxPickupDistanceKm
+                if (maxPickup != null) {
+                    if (input.pickupDistanceKm == null) {
+                        return "GO TO Custom: Pickup distance missing (max $maxPickup km)" to "GO_TO_DISTANCE_MISMATCH_RULE"
+                    }
+                    if (input.pickupDistanceKm > maxPickup) {
+                        return "GO TO Custom: Pickup ${input.pickupDistanceKm} km exceeds maximum $maxPickup km" to "GO_TO_DISTANCE_MISMATCH_RULE"
+                    }
+                }
+            }
+
+            if (evaluateDistance && group.overrideMaxDropDistance) {
+                val maxDrop = group.maxDropDistanceKm
+                if (maxDrop != null && input.dropDistanceKm != null && input.dropDistanceKm > maxDrop) {
+                    return "GO TO Custom: Drop ${input.dropDistanceKm} km exceeds maximum $maxDrop km" to "GO_TO_DISTANCE_MISMATCH_RULE"
+                }
+            }
+
+            return null
         }
 
-        if (matchedGoToGroup != null && matchedGoToGroup.overrideMaxDropDistance) {
-            val groupMaxDrop = matchedGoToGroup.maxDropDistanceKm
-            if (groupMaxDrop != null && input.dropDistanceKm != null && input.dropDistanceKm > groupMaxDrop) {
+        // A matching GO TO group with Custom Area Settings is authoritative.
+        // Main Filter / Filter 2 must never rescue a ride that fails these custom criteria.
+        if (matchedGoToGroup != null && matchedGoToUsesCustomSettings) {
+            val customFailure = evaluateCustomGoTo(matchedGoToGroup)
+            if (customFailure != null) {
                 return RideRuleResult(
                     decision = failDecision,
-                    reason = "Drop ${input.dropDistanceKm} km > GO TO max $groupMaxDrop km",
-                    appliedRule = "GO_TO_DISTANCE_MISMATCH_RULE",
+                    reason = customFailure.first,
+                    appliedRule = customFailure.second,
                     processingTimeMs = System.currentTimeMillis() - startTime,
                     matchedArea = matchedGoToGroup.name
                 )
             }
+
+            val modeDetails = when (filterConfig.filterMode) {
+                FilterMode.DISTANCE -> "Distance"
+                FilterMode.FARE -> "Fare"
+                FilterMode.BOTH -> "Fare + Distance"
+            }
+
+            return RideRuleResult(
+                decision = RuleDecision.ACCEPT,
+                reason = "Matched GO TO '${matchedGoToGroup.name}' + Custom Area Settings ($modeDetails)",
+                appliedRule = "GO_TO_CUSTOM_ACCEPT_RULE",
+                processingTimeMs = System.currentTimeMillis() - startTime,
+                matchedArea = matchedGoToGroup.name
+            )
         }
 
-        fun evaluateFilterSet(
+        fun evaluateHomeFilterSet(
             label: String,
             fareConfig: com.example.model.FareFilterConfig,
             distanceConfig: com.example.model.DistanceFilterConfig
         ): Pair<String, String>? {
-            if (evaluateFare && matchedGoToGroup?.overrideMinFare != true) {
+            if (evaluateFare) {
                 val minFare = fareConfig.minFareRupees
                 if (minFare != null && input.fareInRupees < minFare) {
                     return "$label: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
@@ -216,16 +226,14 @@ class RideRuleEngine {
             }
 
             // Main Filter and Filter 2 intentionally do not use a global Maximum Fare.
-            // GO TO Maximum Fare overrides remain supported above.
+            // GO TO custom Max Fare remains supported only inside Custom Area Settings.
 
-            if (evaluateDistance && matchedGoToGroup?.overrideMaxPickupDistance != true) {
+            if (evaluateDistance) {
                 val maxPickup = distanceConfig.maxPickupDistanceKm
                 if (maxPickup != null && input.pickupDistanceKm != null && input.pickupDistanceKm > maxPickup) {
                     return "$label: Pickup ${input.pickupDistanceKm} km exceeds maximum $maxPickup km" to "MAX_PICKUP_DISTANCE_RULE"
                 }
-            }
 
-            if (evaluateDistance && matchedGoToGroup?.overrideMaxDropDistance != true) {
                 val maxDrop = distanceConfig.maxDropDistanceKm
                 if (maxDrop != null && input.dropDistanceKm != null && input.dropDistanceKm > maxDrop) {
                     return "$label: Drop ${input.dropDistanceKm} km exceeds maximum $maxDrop km" to "MAX_DROP_DISTANCE_RULE"
@@ -235,14 +243,15 @@ class RideRuleEngine {
             return null
         }
 
-        val mainFailure = evaluateFilterSet(
+        // Home Settings and normal rides both use the exact same shared Home config.
+        val mainFailure = evaluateHomeFilterSet(
             label = "Main Filter",
             fareConfig = filterConfig.fareFilterConfig,
             distanceConfig = filterConfig.distanceFilterConfig
         )
 
         val filter2Failure = if (filterConfig.isFilter2Enabled) {
-            evaluateFilterSet(
+            evaluateHomeFilterSet(
                 label = "Filter 2",
                 fareConfig = filterConfig.filter2FareFilterConfig,
                 distanceConfig = filterConfig.filter2DistanceFilterConfig
@@ -285,7 +294,7 @@ class RideRuleEngine {
         if (matchedGoToGroup != null) {
             return RideRuleResult(
                 decision = RuleDecision.ACCEPT,
-                reason = "Matched GO TO '${matchedGoToGroup.name}' + $matchedFilter ($modeDetails)",
+                reason = "Matched GO TO '${matchedGoToGroup.name}' + Home Settings / $matchedFilter ($modeDetails)",
                 appliedRule = if (matchedFilter == "Filter 2") "GO_TO_FILTER_2_ACCEPT_RULE" else "GO_TO_AREA_ACCEPT_RULE",
                 processingTimeMs = System.currentTimeMillis() - startTime,
                 matchedArea = matchedGoToGroup.name
