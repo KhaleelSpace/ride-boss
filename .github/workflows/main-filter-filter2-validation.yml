@@ -43,7 +43,7 @@ jobs:
           keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Validation" -keyalg RSA -keysize 2048 -validity 2
 
       - name: Main Filter and Filter 2 regression tests
-        run: ./gradlew :app:testDebugUnitTest --tests com.example.MainFilterAndFilter2Test --tests com.example.UserDataSyncRepositoryTest
+        run: ./gradlew :app:testDebugUnitTest --tests com.example.MainFilterAndFilter2Test --tests com.example.UserDataSyncRepositoryTest --tests com.example.HomeFilterUiContractTest
 
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug
