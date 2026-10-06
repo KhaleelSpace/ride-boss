@@ -335,6 +335,49 @@ fun ReadOnlyProfileScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Membership",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NaturalTextPrimary
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+
+                val planName = when {
+                    user?.isAdminAccount() == true -> user.currentPlanName ?: "Ride Boss Admin"
+                    user?.isLifetimeFree == true -> user.currentPlanName ?: "Free User"
+                    else -> user?.currentPlanName ?: "No Active Plan"
+                }
+
+                ReadOnlyProfileRow("Current Plan", planName, Icons.Default.CardMembership)
+                HorizontalDivider(color = Slate200)
+                ReadOnlyProfileRow(
+                    "Membership",
+                    if (user?.isAdminAccount() == true) "Admin Access" else user?.membershipStatus?.displayName ?: "No Active Plan",
+                    Icons.Default.VerifiedUser
+                )
+
+                if (user?.isAdminAccount() == true) {
+                    HorizontalDivider(color = Slate200)
+                    ReadOnlyProfileRow(
+                        "Admin Role",
+                        user.adminRole?.trim()?.uppercase() ?: "ADMIN",
+                        Icons.Default.AdminPanelSettings
+                    )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = NaturalSageMuted)
         ) {
             Row(
