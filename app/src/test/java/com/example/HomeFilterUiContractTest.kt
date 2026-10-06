@@ -37,6 +37,22 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun areaUi_usesHomeAndCustomLanguage_andKeepsMaxFareVisible() {
+        val source = source("ui/screens/areas/AreasScreen.kt")
+
+        assertTrue(source.contains("USE HOME SETTINGS"))
+        assertTrue(source.contains("CUSTOM AREA SETTINGS"))
+        assertTrue(source.contains("Use Home settings or set different rules for this area."))
+        assertTrue(source.contains("Settings: Home"))
+        assertTrue(source.contains("Settings: Custom"))
+        assertTrue(source.contains("Max Fare"))
+
+        assertFalse(source.contains("USE MAIN SETTINGS"))
+        assertFalse(source.contains("SET AREA SETTINGS"))
+        assertFalse(source.contains("Filters: Global"))
+    }
+
+    @Test
     fun existingProfile_showsMembershipAndAdminInformation() {
         val source = source("ui/screens/account/ReadOnlyProfileScreen.kt")
 
