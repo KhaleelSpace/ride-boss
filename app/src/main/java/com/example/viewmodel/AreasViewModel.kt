@@ -7,6 +7,7 @@ import com.example.model.AreaAction
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.repository.AreaRepository
+import com.example.repository.UserDataSyncRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -20,7 +21,8 @@ import java.util.UUID
 
 class AreasViewModel(
     private val areaRepository: AreaRepository,
-    context: Context
+    context: Context,
+    private val userDataSyncRepository: UserDataSyncRepository? = null
 ) : ViewModel() {
 
     private val groupOrderPreferences = context.applicationContext.getSharedPreferences(
@@ -79,6 +81,7 @@ class AreasViewModel(
         )
         viewModelScope.launch {
             areaRepository.addGoToGroup(group)
+            userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("GO TO Group '${group.name}' created")
         }
     }
@@ -109,6 +112,7 @@ class AreasViewModel(
     fun updateGoToGroup(group: GoToGroup) {
         viewModelScope.launch {
             areaRepository.updateGoToGroup(group)
+            userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("Group '${group.name}' updated")
         }
     }
@@ -116,6 +120,7 @@ class AreasViewModel(
     fun deleteGoToGroup(groupId: String) {
         viewModelScope.launch {
             areaRepository.deleteGoToGroup(groupId)
+            userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("Group deleted")
         }
     }
@@ -123,6 +128,7 @@ class AreasViewModel(
     fun toggleGoToGroup(groupId: String, isEnabled: Boolean) {
         viewModelScope.launch {
             areaRepository.toggleGoToGroup(groupId, isEnabled)
+            userDataSyncRepository?.markDirtyAndBackup()
         }
     }
 
@@ -140,6 +146,7 @@ class AreasViewModel(
         )
         viewModelScope.launch {
             areaRepository.addNoGoGroup(group)
+            userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("NO GO Group '${group.name}' added")
         }
     }
@@ -151,6 +158,7 @@ class AreasViewModel(
     fun updateNoGoGroup(group: NoGoGroup) {
         viewModelScope.launch {
             areaRepository.updateNoGoGroup(group)
+            userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("NO GO Group updated")
         }
     }
@@ -162,6 +170,7 @@ class AreasViewModel(
     fun deleteNoGoGroup(groupId: String) {
         viewModelScope.launch {
             areaRepository.deleteNoGoGroup(groupId)
+            userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("NO GO Area deleted")
         }
     }
@@ -173,6 +182,7 @@ class AreasViewModel(
     fun toggleNoGoGroup(groupId: String, isEnabled: Boolean) {
         viewModelScope.launch {
             areaRepository.toggleNoGoGroup(groupId, isEnabled)
+            userDataSyncRepository?.markDirtyAndBackup()
         }
     }
 
@@ -183,11 +193,17 @@ class AreasViewModel(
     fun reorderGoToGroups(orderedGroupIds: List<String>) {
         saveGroupOrder(GO_TO_ORDER_KEY, orderedGroupIds)
         goToOrderVersion.value += 1
+        viewModelScope.launch {
+            userDataSyncRepository?.markDirtyAndBackup()
+        }
     }
 
     fun reorderNoGoGroups(orderedGroupIds: List<String>) {
         saveGroupOrder(NO_GO_ORDER_KEY, orderedGroupIds)
         noGoOrderVersion.value += 1
+        viewModelScope.launch {
+            userDataSyncRepository?.markDirtyAndBackup()
+        }
     }
 
     private fun saveGroupOrder(key: String, orderedGroupIds: List<String>) {
