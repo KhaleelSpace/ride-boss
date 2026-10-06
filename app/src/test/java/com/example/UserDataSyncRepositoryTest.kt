@@ -7,6 +7,7 @@ import com.example.database.GoToGroupEntity
 import com.example.database.NoGoDao
 import com.example.database.NoGoGroupEntity
 import com.example.model.AreaAction
+import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
@@ -90,7 +91,16 @@ class UserDataSyncRepositoryTest {
                     maxFareRupees = 456f
                 ),
                 isFastestModeEnabled = true,
-                isBundleOrdersEnabled = true
+                isBundleOrdersEnabled = true,
+                isFilter2Enabled = true,
+                filter2FareFilterConfig = FareFilterConfig(
+                    minFareRupees = 155f,
+                    maxFareRupees = null
+                ),
+                filter2DistanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 1.1f,
+                    maxDropDistanceKm = 9f
+                )
             )
         )
         preferencesRepository.setSoundAlertsEnabled(false)
@@ -121,6 +131,10 @@ class UserDataSyncRepositoryTest {
         val seeded = api.lastSavedRequest
         assertNotNull(seeded)
         assertEquals(123f, seeded!!.payload.settings.minFareRupees)
+        assertEquals(true, seeded.payload.settings.filter2Enabled)
+        assertEquals(155f, seeded.payload.settings.filter2MinFareRupees)
+        assertEquals(1.1f, seeded.payload.settings.filter2MaxPickupDistanceKm)
+        assertEquals(9f, seeded.payload.settings.filter2MaxDropDistanceKm)
         assertFalse(seeded.payload.settings.soundAlertsEnabled)
         assertEquals(listOf("Mecca Masjid", "Birla Mandir"), seeded.payload.goToGroups.single().areas)
         assertEquals(false, seeded.payload.noGoGroups.single().isEnabled)
@@ -150,6 +164,10 @@ class UserDataSyncRepositoryTest {
         assertEquals(456f, restoredConfig.fareFilterConfig.maxFareRupees)
         assertEquals(true, restoredConfig.isFastestModeEnabled)
         assertEquals(true, restoredConfig.isBundleOrdersEnabled)
+        assertEquals(true, restoredConfig.isFilter2Enabled)
+        assertEquals(155f, restoredConfig.filter2FareFilterConfig.minFareRupees)
+        assertEquals(1.1f, restoredConfig.filter2DistanceFilterConfig.maxPickupDistanceKm)
+        assertEquals(9f, restoredConfig.filter2DistanceFilterConfig.maxDropDistanceKm)
         assertFalse(preferencesRepository.soundAlertsEnabled.first())
         assertFalse(preferencesRepository.isRideBossRunning.first())
 
