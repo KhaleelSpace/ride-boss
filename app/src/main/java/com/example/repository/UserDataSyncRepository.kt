@@ -18,6 +18,7 @@ enum class UserDataSyncOutcome {
     RESTORED,
     SEEDED,
     UPLOADED_LOCAL_CHANGES,
+    ALREADY_SYNCED,
     NO_SESSION
 }
 
@@ -50,6 +51,13 @@ class UserDataSyncRepository(
         if (localOwner == userId && isDirty) {
             return@withContext uploadCurrentSnapshot(userId)
                 .map { UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES }
+        }
+
+        // Normal same-account launches do not need to re-apply the cloud snapshot.
+        // This avoids touching runtime-only state and keeps restore focused on reinstall
+        // or explicit account changes.
+        if (localOwner == userId) {
+            return@withContext Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
         }
 
         val remoteResult = try {
