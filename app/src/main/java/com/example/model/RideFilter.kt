@@ -28,8 +28,10 @@ data class DistanceFilterConfig(
 )
 
 data class RideFilterConfig(
+    // Legacy compatibility only. The final 3-filter architecture ignores this value.
     val filterMode: FilterMode = FilterMode.BOTH,
-    // Filter 1 / Main Filter: edited from Home and used as the primary fare + distance rule set.
+    // Filter 1 / Main Filter.
+    val isMainFilterEnabled: Boolean = true,
     val fareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
     val distanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
     val isFastestModeEnabled: Boolean = false,
@@ -48,8 +50,11 @@ data class RideFilterConfig(
     // This lets the Filters UI show new defaults without overwriting existing custom values.
     val hasSavedMaxPickupDistance: Boolean = false,
     val hasSavedMaxDropDistance: Boolean = false,
-    // Filter 2 is an optional alternative. Kept at the end for constructor compatibility.
+    // Independent alternate filters. Kept at the end for constructor compatibility.
     val isFilter2Enabled: Boolean = false,
     val filter2FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
-    val filter2DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f)
+    val filter2DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
+    val isFilter3Enabled: Boolean = false,
+    val filter3FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+    val filter3DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f)
 )
