@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Accessibility
@@ -40,10 +41,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,6 +65,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +75,10 @@ import com.example.model.AccountStatus
 import com.example.model.MembershipPlan
 import com.example.model.MembershipStatus
 import com.example.model.RideDashboardStats
+import com.example.model.RideFilterConfig
+import com.example.model.FareFilterConfig
+import com.example.model.DistanceFilterConfig
+import com.example.model.FilterMode
 import com.example.model.RidePeriodStats
 import com.example.model.UserProfile
 import com.example.rules.AccessManager
@@ -84,6 +94,8 @@ fun HomeScreen(
     user: UserProfile?,
     plans: List<MembershipPlan>,
     isRideBossRunning: Boolean,
+    filterConfig: RideFilterConfig,
+    onApplyMainFilter: (RideFilterConfig) -> Unit,
     isEngineEnabled: Boolean = true,
     dashboardStats: RideDashboardStats = RideDashboardStats(),
     onToggleRideBoss: (onMissingPermission: (MissingPermissionType) -> Unit) -> Unit,
@@ -183,6 +195,8 @@ fun HomeScreen(
                 runtimeHealth = runtimeHealth,
                 requestedRunning = requestedRunning,
                 onReconnectAccessibility = { onOpenPermissionSettings(MissingPermissionType.ACCESSIBILITY) },
+                filterConfig = filterConfig,
+                onApplyMainFilter = onApplyMainFilter,
                 isEngineEnabled = isEngineEnabled,
                 dashboardStats = dashboardStats,
                 onToggleRideBoss = {
@@ -273,6 +287,8 @@ private fun ActiveHomeDashboard(
     runtimeHealth: com.example.service.RuntimeHealth,
     requestedRunning: Boolean,
     onReconnectAccessibility: () -> Unit,
+    filterConfig: RideFilterConfig,
+    onApplyMainFilter: (RideFilterConfig) -> Unit,
     isEngineEnabled: Boolean = true,
     dashboardStats: RideDashboardStats,
     onToggleRideBoss: () -> Unit,
@@ -552,36 +568,219 @@ private fun ActiveHomeDashboard(
             }
         }
 
-        // ================= RIDE STATS DASHBOARD =================
-        RideStatsDashboardCard(dashboardStats = dashboardStats)
-
-        // Quick Shortcuts
-        Text(
-            text = "Quick Controls",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
+        // ================= MAIN FILTER / FILTER 1 =================
+        MainFilterCard(
+            config = filterConfig,
+            onApplyChanges = onApplyMainFilter
         )
+    }
+}
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            ShortcutCard(
-                title = "Ride Filters",
-                subtitle = "Distance & Fare Rules",
+@Composable
+private fun MainFilterCard(
+    config: RideFilterConfig,
+    onApplyChanges: (RideFilterConfig) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var filterMode by remember(config) { mutableStateOf(config.filterMode) }
+    var minFareText by remember(config) {
+        mutableStateOf(config.fareFilterConfig.minFareRupees?.let {
+            if (it % 1f == 0f) it.toInt().toString() else it.toString()
+        } ?: "")
+    }
+    var maxPickupText by remember(config) {
+        mutableStateOf(config.distanceFilterConfig.maxPickupDistanceKm?.let {
+            if (it % 1f == 0f) it.toInt().toString() else it.toString()
+        } ?: "")
+    }
+    var maxDropText by remember(config) {
+        mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.let {
+            if (it % 1f == 0f) it.toInt().toString() else it.toString()
+        } ?: "")
+    }
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = CardDefaults.outlinedCardBorder().copy(
+            brush = androidx.compose.ui.graphics.SolidColor(Slate300),
+            width = 1.dp
+        )
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            SectionHeader(
+                title = "Main Filter",
+                helperText = "Primary rules. Filter 2 on Filters is an optional alternative.",
+                eyebrow = "FILTER 1",
                 icon = Icons.Default.Tune,
-                onClick = onNavigateToFilters,
-                modifier = Modifier.weight(1f)
+                style = SectionHeaderStyle.ACCENT_BAR
             )
 
-            ShortcutCard(
-                title = "Areas",
-                subtitle = "GO TO & NO GO",
-                icon = Icons.Default.LocationOn,
-                onClick = onNavigateToAreas,
-                modifier = Modifier.weight(1f)
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = "Global Filter Mode",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
             )
+            Text(
+                text = "Applies to Main Filter + Filter 2.",
+                fontSize = 11.sp,
+                color = Slate600
+            )
+
+            Spacer(modifier = Modifier.height(7.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = filterMode == FilterMode.FARE,
+                    onClick = { filterMode = FilterMode.FARE },
+                    label = { Text("Fare Only", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = PrimaryForest,
+                        selectedLabelColor = Color.White
+                    ),
+                    modifier = Modifier.weight(1f).testTag("home_chip_mode_fare")
+                )
+                FilterChip(
+                    selected = filterMode == FilterMode.DISTANCE,
+                    onClick = { filterMode = FilterMode.DISTANCE },
+                    label = { Text("Distance", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = PrimaryForest,
+                        selectedLabelColor = Color.White
+                    ),
+                    modifier = Modifier.weight(1f).testTag("home_chip_mode_distance")
+                )
+                FilterChip(
+                    selected = filterMode == FilterMode.BOTH,
+                    onClick = { filterMode = FilterMode.BOTH },
+                    label = { Text("Both", fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = PrimaryForest,
+                        selectedLabelColor = Color.White
+                    ),
+                    modifier = Modifier.weight(1f).testTag("home_chip_mode_both")
+                )
+            }
+
+            if (filterMode == FilterMode.FARE || filterMode == FilterMode.BOTH) {
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = minFareText,
+                    onValueChange = { minFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text("Minimum Fare (₹)", fontSize = 11.sp) },
+                    placeholder = { Text("80", fontSize = 12.sp) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PrimaryForest,
+                        focusedLabelColor = PrimaryForest,
+                        cursorColor = PrimaryForest
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_input_min_fare")
+                )
+            }
+
+            if (filterMode == FilterMode.DISTANCE || filterMode == FilterMode.BOTH) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = maxPickupText,
+                        onValueChange = { maxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Max Pickup (km)", fontSize = 11.sp) },
+                        placeholder = { Text("0.7", fontSize = 12.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PrimaryForest,
+                            focusedLabelColor = PrimaryForest,
+                            cursorColor = PrimaryForest
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_input_max_pickup")
+                    )
+                    OutlinedTextField(
+                        value = maxDropText,
+                        onValueChange = { maxDropText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Max Drop (km)", fontSize = 11.sp) },
+                        placeholder = { Text("6", fontSize = 12.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PrimaryForest,
+                            focusedLabelColor = PrimaryForest,
+                            cursorColor = PrimaryForest
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_input_max_drop")
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Surface(
+                color = Slate100,
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(
+                    text = if (config.isFilter2Enabled) {
+                        "Match rule: Main Filter OR Filter 2"
+                    } else {
+                        "Filter 2 is OFF • Main Filter only"
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Slate700,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = {
+                    onApplyChanges(
+                        config.copy(
+                            filterMode = filterMode,
+                            fareFilterConfig = FareFilterConfig(
+                                minFareRupees = minFareText.trim().toFloatOrNull(),
+                                maxFareRupees = null
+                            ),
+                            distanceFilterConfig = DistanceFilterConfig(
+                                maxPickupDistanceKm = maxPickupText.trim().toFloatOrNull(),
+                                maxDropDistanceKm = maxDropText.trim().toFloatOrNull()
+                            )
+                        )
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("home_btn_save_main_filter"),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+            ) {
+                Text(
+                    text = "SAVE MAIN FILTER",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
         }
     }
 }
