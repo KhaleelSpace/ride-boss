@@ -151,7 +151,7 @@ fun AreasScreen(
             ) {
                 SectionHeader(
                     title = "Area Preferences",
-                    helperText = "GO TO = preferred drops • NO GO = blocked drops.",
+                    helperText = "GO TO: Preferred drops • NO GO: Blocked drops.",
                     eyebrow = "AREA RULES",
                     icon = Icons.Default.Place,
                     style = SectionHeaderStyle.ACCENT_BAR
