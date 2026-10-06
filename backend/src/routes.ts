@@ -9,6 +9,7 @@ import { PaymentController } from './modules/payment/payment.controller.js';
 import { ConfigController } from './modules/config/config.controller.js';
 import { AdminController } from './modules/admin/admin.controller.js';
 import { FreeTrialController } from './modules/trial/free-trial.controller.js';
+import { UserDataController } from './modules/user-data/user-data.controller.js';
 import { verifyUserAuth } from './middleware/auth.middleware.js';
 import { verifyAdminAuth } from './middleware/admin.middleware.js';
 import { AdminRole } from './types/index.js';
@@ -170,6 +171,12 @@ export async function registerRoutes(app: FastifyInstance) {
     api.patch('/me', { preHandler: [verifyUserAuth] }, AuthController.updateProfile);
     api.patch('/profile', { preHandler: [verifyUserAuth] }, AuthController.updateProfile);
     api.put('/profile', { preHandler: [verifyUserAuth] }, AuthController.updateProfile);
+
+    // -------------------------------------------------------------
+    // Per-user settings backup / restore
+    // -------------------------------------------------------------
+    api.get('/user-data', { preHandler: [verifyUserAuth] }, UserDataController.getBackup);
+    api.put('/user-data', { preHandler: [verifyUserAuth] }, UserDataController.saveBackup);
 
     // -------------------------------------------------------------
     // Device Management

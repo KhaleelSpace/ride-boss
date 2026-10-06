@@ -20,6 +20,12 @@ interface GoToDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertGroup(group: GoToGroupEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertGroups(groups: List<GoToGroupEntity>)
+
+    @Query("DELETE FROM goto_groups")
+    suspend fun deleteAllGroups()
+
     @Update
     suspend fun updateGroup(group: GoToGroupEntity)
 
@@ -37,6 +43,12 @@ interface NoGoDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNoGoGroup(group: NoGoGroupEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNoGoGroups(groups: List<NoGoGroupEntity>)
+
+    @Query("DELETE FROM nogo_groups")
+    suspend fun deleteAllNoGoGroups()
 
     @Update
     suspend fun updateNoGoGroup(group: NoGoGroupEntity)

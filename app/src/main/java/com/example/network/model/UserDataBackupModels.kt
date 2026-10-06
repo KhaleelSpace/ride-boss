@@ -1,0 +1,74 @@
+package com.example.network.model
+
+import com.squareup.moshi.Json
+import com.squareup.moshi.JsonClass
+
+@JsonClass(generateAdapter = true)
+data class UserDataBackupDto(
+    @Json(name = "schemaVersion") val schemaVersion: Int = 1,
+    @Json(name = "payload") val payload: UserDataPayloadDto,
+    @Json(name = "updatedAt") val updatedAt: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UserDataBackupRequestDto(
+    @Json(name = "schemaVersion") val schemaVersion: Int = 1,
+    @Json(name = "payload") val payload: UserDataPayloadDto
+)
+
+@JsonClass(generateAdapter = true)
+data class UserDataPayloadDto(
+    @Json(name = "settings") val settings: UserSettingsBackupDto,
+    @Json(name = "goToGroups") val goToGroups: List<GoToGroupBackupDto> = emptyList(),
+    @Json(name = "noGoGroups") val noGoGroups: List<NoGoGroupBackupDto> = emptyList(),
+    @Json(name = "goToOrder") val goToOrder: List<String> = emptyList(),
+    @Json(name = "noGoOrder") val noGoOrder: List<String> = emptyList()
+)
+
+@JsonClass(generateAdapter = true)
+data class UserSettingsBackupDto(
+    @Json(name = "tutorialCompleted") val tutorialCompleted: Boolean = false,
+    @Json(name = "filterMode") val filterMode: String = "BOTH",
+    @Json(name = "minFareRupees") val minFareRupees: Float? = 70f,
+    @Json(name = "maxFareRupees") val maxFareRupees: Float? = 999f,
+    @Json(name = "maxPickupDistanceKm") val maxPickupDistanceKm: Float? = 3f,
+    @Json(name = "maxDropDistanceKm") val maxDropDistanceKm: Float? = 15f,
+    @Json(name = "fastestModeEnabled") val fastestModeEnabled: Boolean = false,
+    @Json(name = "autoRejectBadOrdersEnabled") val autoRejectBadOrdersEnabled: Boolean = false,
+    @Json(name = "autoDeclineBadRidesEnabled") val autoDeclineBadRidesEnabled: Boolean = false,
+    @Json(name = "bundleOrdersEnabled") val bundleOrdersEnabled: Boolean = false,
+    @Json(name = "rapidoEnabled") val rapidoEnabled: Boolean = true,
+    @Json(name = "uberEnabled") val uberEnabled: Boolean = true,
+    @Json(name = "olaEnabled") val olaEnabled: Boolean = true,
+    @Json(name = "autoAcceptEnabled") val autoAcceptEnabled: Boolean = true,
+    @Json(name = "soundAlertsEnabled") val soundAlertsEnabled: Boolean = true
+)
+
+@JsonClass(generateAdapter = true)
+data class GoToGroupBackupDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "name") val name: String,
+    @Json(name = "isEnabled") val isEnabled: Boolean,
+    @Json(name = "areas") val areas: List<String> = emptyList(),
+    @Json(name = "minPickupDistanceKm") val minPickupDistanceKm: Float = 0f,
+    @Json(name = "maxPickupDistanceKm") val maxPickupDistanceKm: Float? = null,
+    @Json(name = "minDropDistanceKm") val minDropDistanceKm: Float = 0f,
+    @Json(name = "maxDropDistanceKm") val maxDropDistanceKm: Float? = null,
+    @Json(name = "minFareRupees") val minFareRupees: Float? = null,
+    @Json(name = "maxFareRupees") val maxFareRupees: Float? = null,
+    @Json(name = "overrideMaxPickupDistance") val overrideMaxPickupDistance: Boolean = false,
+    @Json(name = "overrideMaxDropDistance") val overrideMaxDropDistance: Boolean = false,
+    @Json(name = "overrideMinFare") val overrideMinFare: Boolean = false,
+    @Json(name = "overrideMaxFare") val overrideMaxFare: Boolean = false,
+    @Json(name = "createdAt") val createdAt: Long
+)
+
+@JsonClass(generateAdapter = true)
+data class NoGoGroupBackupDto(
+    @Json(name = "id") val id: String,
+    @Json(name = "name") val name: String,
+    @Json(name = "isEnabled") val isEnabled: Boolean,
+    @Json(name = "areas") val areas: List<String> = emptyList(),
+    @Json(name = "preferredAction") val preferredAction: String = "REJECT",
+    @Json(name = "createdAt") val createdAt: Long
+)

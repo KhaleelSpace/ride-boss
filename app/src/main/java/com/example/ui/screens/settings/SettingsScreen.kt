@@ -54,6 +54,7 @@ fun SettingsScreen(
     isAdminTestDevice: Boolean = false,
     onOpenMockOrderSimulator: () -> Unit = {},
     onSwitchGoogleAccount: () -> Unit = {},
+    onSoundAlertsChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -115,9 +116,7 @@ fun SettingsScreen(
                     subtitle = "Play a chime or vibration for an accepted ride decision",
                     isChecked = soundAlertsEnabled,
                     onCheckedChange = { isChecked ->
-                        scope.launch {
-                            preferencesRepository.setSoundAlertsEnabled(isChecked)
-                        }
+                        onSoundAlertsChanged(isChecked)
                     }
                 )
             }

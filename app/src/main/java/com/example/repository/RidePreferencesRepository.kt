@@ -11,8 +11,10 @@ import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
 import com.example.model.FilterMode
 import com.example.model.RideFilterConfig
+import com.example.network.model.UserSettingsBackupDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -181,5 +183,65 @@ class RidePreferencesRepository(private val context: Context) {
 
     suspend fun setSoundAlertsEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
         context.dataStore.edit { it[Keys.SOUND_ALERTS_ENABLED] = enabled }
+    }
+
+
+    suspend fun createBackupSnapshot(): UserSettingsBackupDto = withContext(Dispatchers.IO) {
+        val config = filterConfig.first()
+        UserSettingsBackupDto(
+            tutorialCompleted = isTutorialCompleted.first(),
+            filterMode = config.filterMode.name,
+            minFareRupees = config.fareFilterConfig.minFareRupees,
+            maxFareRupees = config.fareFilterConfig.maxFareRupees,
+            maxPickupDistanceKm = config.distanceFilterConfig.maxPickupDistanceKm,
+            maxDropDistanceKm = config.distanceFilterConfig.maxDropDistanceKm,
+            fastestModeEnabled = config.isFastestModeEnabled,
+            autoRejectBadOrdersEnabled = config.isAutoRejectBadOrdersEnabled,
+            autoDeclineBadRidesEnabled = config.isAutoDeclineBadRidesEnabled,
+            bundleOrdersEnabled = config.isBundleOrdersEnabled,
+            rapidoEnabled = config.rapidoEnabled,
+            uberEnabled = config.uberEnabled,
+            olaEnabled = config.olaEnabled,
+            autoAcceptEnabled = config.autoAcceptEnabled,
+            soundAlertsEnabled = soundAlertsEnabled.first()
+        )
+    }
+
+    suspend fun restoreBackupSnapshot(snapshot: UserSettingsBackupDto) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.TUTORIAL_COMPLETED] = snapshot.tutorialCompleted
+
+            val mode = try {
+                FilterMode.valueOf(snapshot.filterMode)
+            } catch (_: Exception) {
+                FilterMode.BOTH
+            }
+            prefs[Keys.FILTER_MODE] = mode.name
+
+            prefs[Keys.FARE_MIN] = snapshot.minFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.FARE_MAX] = snapshot.maxFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.MAX_PICKUP_KM] = snapshot.maxPickupDistanceKm?.toString() ?: "DISABLED"
+            prefs[Keys.MAX_DROP_KM] = snapshot.maxDropDistanceKm?.toString() ?: "DISABLED"
+
+            prefs[Keys.FASTEST_MODE] = snapshot.fastestModeEnabled
+            prefs[Keys.AUTO_REJECT_BAD_ORDERS] = snapshot.autoRejectBadOrdersEnabled
+            prefs[Keys.AUTO_DECLINE_BAD_RIDES] = snapshot.autoDeclineBadRidesEnabled
+            prefs[Keys.BUNDLE_ORDERS_ENABLED] = snapshot.bundleOrdersEnabled
+            prefs[Keys.RAPIDO_ENABLED] = snapshot.rapidoEnabled
+            prefs[Keys.UBER_ENABLED] = snapshot.uberEnabled
+            prefs[Keys.OLA_ENABLED] = snapshot.olaEnabled
+            prefs[Keys.AUTO_ACCEPT_ENABLED] = snapshot.autoAcceptEnabled
+            prefs[Keys.SOUND_ALERTS_ENABLED] = snapshot.soundAlertsEnabled
+
+            // A reinstall or restore must never auto-start the automation runtime.
+            // Android permissions/accessibility can change across reinstalls.
+            prefs[Keys.RIDE_BOSS_RUNNING] = false
+        }
+        isRideBossRunningFast = false
+        com.example.service.RideRuntime.health.request(false)
+    }
+
+    suspend fun resetUserScopedSettingsToDefaults() = withContext(Dispatchers.IO) {
+        restoreBackupSnapshot(UserSettingsBackupDto())
     }
 }

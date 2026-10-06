@@ -31,8 +31,21 @@ model User {
   membershipGrants MembershipGrant[]
   payments         Payment[]
   freeTrialClaim   FreeTrialClaim?
+  dataBackup       UserDataBackup?
 
   @@index([email])
+}
+
+model UserDataBackup {
+  id            String   @id @default(uuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  schemaVersion Int      @default(1)
+  payload       Json
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
 }
 
 model Device {

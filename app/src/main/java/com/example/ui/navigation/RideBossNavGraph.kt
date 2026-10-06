@@ -356,6 +356,9 @@ fun RideBossNavGraph(
                             popUpTo(Screen.Main.route) { inclusive = true }
                         }
                     }
+                },
+                onSoundAlertsChanged = { enabled ->
+                    appViewModel.setSoundAlertsEnabled(enabled)
                 }
             )
         }
