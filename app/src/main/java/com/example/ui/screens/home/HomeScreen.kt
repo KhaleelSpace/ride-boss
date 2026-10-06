@@ -689,7 +689,31 @@ private fun MainFilterCard(
                 )
             }
 
-            if (filterMode == FilterMode.DISTANCE || filterMode == FilterMode.BOTH) {
+            if (config.isFastestModeEnabled) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Fastest Mode uses pickup only.",
+                    fontSize = 11.sp,
+                    color = Slate600
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = maxPickupText,
+                    onValueChange = { maxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                    label = { Text("Fastest Max Pickup (km)", fontSize = 11.sp) },
+                    placeholder = { Text("0.7", fontSize = 12.sp) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PrimaryForest,
+                        focusedLabelColor = PrimaryForest,
+                        cursorColor = PrimaryForest
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_input_max_pickup")
+                )
+            } else if (filterMode == FilterMode.DISTANCE || filterMode == FilterMode.BOTH) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
