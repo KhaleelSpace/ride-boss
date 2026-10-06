@@ -175,6 +175,253 @@ class MainFilterAndFilter2Test {
         assertEquals("FASTEST_MODE_RULE", result.appliedRule)
     }
 
+
+    @Test
+    fun noGoDisabled_matchDoesNotBlockRide() {
+        val config = RideFilterConfig(
+            filterMode = FilterMode.BOTH,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+            distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 2f, maxDropDistanceKm = 10f)
+        )
+
+        val result = engine.evaluateRide(
+            input = ride(fare = 120f, pickup = 1f, drop = 5f, dropArea = "Blocked Road"),
+            filterConfig = config,
+            noGoAreas = listOf(
+                NoGoGroup(
+                    id = "ng-off",
+                    name = "Danger",
+                    isEnabled = false,
+                    areas = listOf("Blocked Road")
+                )
+            )
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("STANDARD_ACCEPT_RULE", result.appliedRule)
+    }
+
+    @Test
+    fun noGoOverridesGoToHomeAndFilter2() {
+        val config = RideFilterConfig(
+            filterMode = FilterMode.BOTH,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 500f, maxFareRupees = null),
+            distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.2f, maxDropDistanceKm = 1f),
+            isFilter2Enabled = true,
+            filter2FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+            filter2DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 2f, maxDropDistanceKm = 10f)
+        )
+
+        val result = engine.evaluateRide(
+            input = ride(fare = 120f, pickup = 1f, drop = 5f, dropArea = "Central Zone"),
+            filterConfig = config,
+            noGoAreas = listOf(
+                NoGoGroup(
+                    id = "ng-1",
+                    name = "Danger",
+                    isEnabled = true,
+                    areas = listOf("Central Zone")
+                )
+            ),
+            goToGroups = listOf(
+                GoToGroup(
+                    id = "g-home",
+                    name = "Home Group",
+                    isEnabled = true,
+                    areas = listOf("Central Zone")
+                )
+            )
+        )
+
+        assertEquals(RuleDecision.IGNORE, result.decision)
+        assertEquals("NO_GO_AREA_RULE", result.appliedRule)
+    }
+
+    @Test
+    fun goToDisabled_isIgnored() {
+        val config = RideFilterConfig(
+            filterMode = FilterMode.BOTH,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+            distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 2f, maxDropDistanceKm = 10f)
+        )
+
+        val result = engine.evaluateRide(
+            input = ride(fare = 120f, pickup = 1f, drop = 5f, dropArea = "Other Place"),
+            filterConfig = config,
+            goToGroups = listOf(
+                GoToGroup(
+                    id = "g-off",
+                    name = "Disabled GO TO",
+                    isEnabled = false,
+                    areas = listOf("Different Place")
+                )
+            )
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("STANDARD_ACCEPT_RULE", result.appliedRule)
+    }
+
+    @Test
+    fun goToHomeSettings_mainFilterMatch_accepts() {
+        val config = RideFilterConfig(
+            filterMode = FilterMode.BOTH,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 100f, maxFareRupees = null),
+            distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1f, maxDropDistanceKm = 6f),
+            isFilter2Enabled = true,
+            filter2FareFilterConfig = FareFilterConfig(minFareRupees = 200f, maxFareRupees = null),
+            filter2DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.3f, maxDropDistanceKm = 2f)
+        )
+
+        val result = engine.evaluateRide(
+            input = ride(fare = 120f, pickup = 0.5f, drop = 5f, dropArea = "Home Land"),
+            filterConfig = config,
+            goToGroups = listOf(
+                GoToGroup(
+                    id = "g-home",
+                    name = "Home",
+                    isEnabled = true,
+                    areas = listOf("Home Land")
+                )
+            )
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("GO_TO_AREA_ACCEPT_RULE", result.appliedRule)
+        assertTrue(result.reason.contains("Home Settings"))
+        assertTrue(result.reason.contains("Main Filter"))
+    }
+
+    @Test
+    fun goToHomeSettings_filter2Match_accepts() {
+        val config = RideFilterConfig(
+            filterMode = FilterMode.BOTH,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 200f, maxFareRupees = null),
+            distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.3f, maxDropDistanceKm = 2f),
+            isFilter2Enabled = true,
+            filter2FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+            filter2DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 2f, maxDropDistanceKm = 10f)
+        )
+
+        val result = engine.evaluateRide(
+            input = ride(fare = 120f, pickup = 1f, drop = 5f, dropArea = "Home Land"),
+            filterConfig = config,
+            goToGroups = listOf(
+                GoToGroup(
+                    id = "g-home",
+                    name = "Home",
+                    isEnabled = true,
+                    areas = listOf("Home Land")
+                )
+            )
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("GO_TO_FILTER_2_ACCEPT_RULE", result.appliedRule)
+        assertTrue(result.reason.contains("Home Settings"))
+        assertTrue(result.reason.contains("Filter 2"))
+    }
+
+    @Test
+    fun goToCustomSettings_passesUsingGlobalMode() {
+        val config = RideFilterConfig(
+            filterMode = FilterMode.BOTH,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 500f, maxFareRupees = null),
+            distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.2f, maxDropDistanceKm = 1f),
+            isFilter2Enabled = true,
+            filter2FareFilterConfig = FareFilterConfig(minFareRupees = 400f, maxFareRupees = null),
+            filter2DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.3f, maxDropDistanceKm = 2f)
+        )
+
+        val custom = GoToGroup(
+            id = "g-custom",
+            name = "Custom",
+            isEnabled = true,
+            areas = listOf("Custom Land"),
+            minFareRupees = 100f,
+            maxFareRupees = 200f,
+            maxPickupDistanceKm = 1.5f,
+            maxDropDistanceKm = 8f,
+            overrideMinFare = true,
+            overrideMaxFare = true,
+            overrideMaxPickupDistance = true,
+            overrideMaxDropDistance = true
+        )
+
+        val result = engine.evaluateRide(
+            input = ride(fare = 150f, pickup = 1f, drop = 6f, dropArea = "Custom Land"),
+            filterConfig = config,
+            goToGroups = listOf(custom)
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("GO_TO_CUSTOM_ACCEPT_RULE", result.appliedRule)
+        assertTrue(result.reason.contains("Custom Area Settings"))
+    }
+
+    @Test
+    fun goToCustomSettings_failureCannotBeRescuedByFilter2() {
+        val config = RideFilterConfig(
+            filterMode = FilterMode.BOTH,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+            distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 2f, maxDropDistanceKm = 10f),
+            isFilter2Enabled = true,
+            filter2FareFilterConfig = FareFilterConfig(minFareRupees = 50f, maxFareRupees = null),
+            filter2DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 5f, maxDropDistanceKm = 20f)
+        )
+
+        val custom = GoToGroup(
+            id = "g-custom",
+            name = "Custom",
+            isEnabled = true,
+            areas = listOf("Custom Land"),
+            minFareRupees = 200f,
+            maxPickupDistanceKm = 1f,
+            maxDropDistanceKm = 6f,
+            overrideMinFare = true,
+            overrideMaxPickupDistance = true,
+            overrideMaxDropDistance = true
+        )
+
+        val result = engine.evaluateRide(
+            input = ride(fare = 120f, pickup = 0.5f, drop = 5f, dropArea = "Custom Land"),
+            filterConfig = config,
+            goToGroups = listOf(custom)
+        )
+
+        assertEquals(RuleDecision.IGNORE, result.decision)
+        assertEquals("MIN_FARE_FILTER_RULE", result.appliedRule)
+        assertTrue(result.reason.contains("GO TO Custom"))
+    }
+
+    @Test
+    fun goToCustomMaxFare_remainsBackwardCompatible() {
+        val config = RideFilterConfig(
+            filterMode = FilterMode.FARE,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 50f, maxFareRupees = null),
+            isFilter2Enabled = true,
+            filter2FareFilterConfig = FareFilterConfig(minFareRupees = 50f, maxFareRupees = null)
+        )
+
+        val legacyCustom = GoToGroup(
+            id = "g-max-fare",
+            name = "Legacy Max Fare",
+            isEnabled = true,
+            areas = listOf("Legacy Zone"),
+            maxFareRupees = 150f,
+            overrideMaxFare = true
+        )
+
+        val result = engine.evaluateRide(
+            input = ride(fare = 180f, pickup = 0.5f, drop = 5f, dropArea = "Legacy Zone"),
+            filterConfig = config,
+            goToGroups = listOf(legacyCustom)
+        )
+
+        assertEquals(RuleDecision.IGNORE, result.decision)
+        assertEquals("MAX_FARE_FILTER_RULE", result.appliedRule)
+    }
+
     private fun ride(
         fare: Float,
         pickup: Float?,
