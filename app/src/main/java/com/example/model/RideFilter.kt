@@ -31,12 +31,7 @@ data class RideFilterConfig(
     val filterMode: FilterMode = FilterMode.BOTH,
     // Filter 1 / Main Filter: edited from Home and used as the primary fare + distance rule set.
     val fareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
-    val distanceFilterConfig: DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
-    // Filter 2 is an optional alternative. When enabled, Main Filter OR Filter 2 may qualify a ride.
-    // It intentionally has no maximum-fare criterion.
-    val isFilter2Enabled: Boolean = false,
-    val filter2FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
-    val filter2DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
+    val distanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
     val isFastestModeEnabled: Boolean = false,
     // Legacy storage/property name retained for compatibility: this powers the Bad Ride Alert toggle.
     val isAutoRejectBadOrdersEnabled: Boolean = false,
@@ -52,5 +47,9 @@ data class RideFilterConfig(
     // Tracks whether distance values came from saved driver preferences.
     // This lets the Filters UI show new defaults without overwriting existing custom values.
     val hasSavedMaxPickupDistance: Boolean = false,
-    val hasSavedMaxDropDistance: Boolean = false
+    val hasSavedMaxDropDistance: Boolean = false,
+    // Filter 2 is an optional alternative. Kept at the end for constructor compatibility.
+    val isFilter2Enabled: Boolean = false,
+    val filter2FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+    val filter2DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f)
 )
