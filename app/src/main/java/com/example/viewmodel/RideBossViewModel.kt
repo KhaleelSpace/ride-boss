@@ -33,6 +33,7 @@ import com.example.repository.PhonePePaymentRepository
 import com.example.repository.PlanRepository
 import com.example.repository.RideHistoryRepository
 import com.example.repository.RidePreferencesRepository
+import com.example.repository.UserDataSyncRepository
 import com.example.rules.AccessManager
 import com.example.rules.RideRuleEngine
 import com.example.service.MissingPermissionType
@@ -82,6 +83,13 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     val paymentRepository = PhonePePaymentRepository(db.paymentHistoryDao(), authRepository, sessionManager, apiService)
     val freeTrialRepository = FreeTrialRepository(apiService, sessionManager)
     val historyRepository = RideHistoryRepository(db.rideHistoryDao())
+    val userDataSyncRepository = UserDataSyncRepository(
+        context = application.applicationContext,
+        api = NetworkClient.getUserDataApi(sessionManager),
+        sessionManager = sessionManager,
+        preferencesRepository = preferencesRepository,
+        areaRepository = areaRepository
+    )
 
     val currentUser: StateFlow<UserProfile?> = authRepository.currentUser
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -156,6 +164,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()
+                userDataSyncRepository.restoreOrSeedCurrentUser()
+                    .onFailure { Log.w("RideBossViewModel", "User data sync unavailable on launch", it) }
                 refreshFreeTrialStatusInternal()
             }
 
@@ -249,6 +259,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             val result = authRepository.signInWithGoogle(context, devMockToken)
             if (result.isSuccess) {
                 val profile = result.getOrNull()
+                userDataSyncRepository.restoreOrSeedCurrentUser()
+                    .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after sign-in", it) }
                 refreshFreeTrialStatusInternal()
                 _uiToastEvent.emit("Signed in successfully as ${profile?.displayName}")
                 onSuccess?.invoke()
@@ -697,6 +709,23 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     fun setTutorialCompleted(completed: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setTutorialCompleted(completed)
+            userDataSyncRepository.markDirtyAndBackup()
+                .onFailure { Log.w("RideBossViewModel", "Could not back up tutorial preference", it) }
+        }
+    }
+
+    fun setSoundAlertsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setSoundAlertsEnabled(enabled)
+            userDataSyncRepository.markDirtyAndBackup()
+                .onFailure { Log.w("RideBossViewModel", "Could not back up sound preference", it) }
+        }
+    }
+
+    fun requestUserDataBackup() {
+        viewModelScope.launch {
+            userDataSyncRepository.markDirtyAndBackup()
+                .onFailure { Log.w("RideBossViewModel", "Could not back up Ride Boss user data", it) }
         }
     }
 
