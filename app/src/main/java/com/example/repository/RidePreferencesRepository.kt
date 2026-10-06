@@ -98,9 +98,27 @@ class RidePreferencesRepository(private val context: Context) {
         }
 
         val filter2Enabled = prefs[Keys.FILTER2_ENABLED] ?: false
-        val filter2MinFare = prefs[Keys.FILTER2_FARE_MIN]?.let { if (it == "DISABLED") null else it.toFloatOrNull() } ?: 80f
-        val filter2MaxPickup = prefs[Keys.FILTER2_MAX_PICKUP_KM]?.let { if (it == "DISABLED") null else it.toFloatOrNull() } ?: 0.7f
-        val filter2MaxDrop = prefs[Keys.FILTER2_MAX_DROP_KM]?.let { if (it == "DISABLED") null else it.toFloatOrNull() } ?: 6.0f
+
+        val rawFilter2MinFare = prefs[Keys.FILTER2_FARE_MIN]
+        val filter2MinFare = when {
+            rawFilter2MinFare == "DISABLED" -> null
+            rawFilter2MinFare != null -> rawFilter2MinFare.toFloatOrNull()
+            else -> 80f
+        }
+
+        val rawFilter2MaxPickup = prefs[Keys.FILTER2_MAX_PICKUP_KM]
+        val filter2MaxPickup = when {
+            rawFilter2MaxPickup == "DISABLED" -> null
+            rawFilter2MaxPickup != null -> rawFilter2MaxPickup.toFloatOrNull()
+            else -> 0.7f
+        }
+
+        val rawFilter2MaxDrop = prefs[Keys.FILTER2_MAX_DROP_KM]
+        val filter2MaxDrop = when {
+            rawFilter2MaxDrop == "DISABLED" -> null
+            rawFilter2MaxDrop != null -> rawFilter2MaxDrop.toFloatOrNull()
+            else -> 6.0f
+        }
 
         val isFastest = prefs[Keys.FASTEST_MODE] ?: false
         val isAutoReject = prefs[Keys.AUTO_REJECT_BAD_ORDERS] ?: false
