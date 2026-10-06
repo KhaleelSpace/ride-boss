@@ -311,31 +311,6 @@ private fun ActiveHomeDashboard(
             color = MaterialTheme.colorScheme.onBackground
         )
 
-        if (!isEngineEnabled && !isRideBossRunning) {
-            Surface(
-                color = Color(0xFFFFF3CD),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "Ride Boss Engine is temporarily disabled by Admin.",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF856404),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-            }
-        }
-
-        if (runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED) {
-            OutlinedButton(
-                onClick = onReconnectAccessibility,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Open Accessibility Settings")
-            }
-        }
-
         Button(
             onClick = onToggleRideBoss,
             modifier = Modifier
@@ -359,6 +334,31 @@ private fun ActiveHomeDashboard(
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold
             )
+        }
+
+        if (!isEngineEnabled && !isRideBossRunning) {
+            Surface(
+                color = Color(0xFFFFF3CD),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Ride Boss Engine is temporarily disabled by Admin.",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF856404),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+
+        if (runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED) {
+            OutlinedButton(
+                onClick = onReconnectAccessibility,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Open Accessibility Settings")
+            }
         }
 
         CompactHomeFilters(
