@@ -205,6 +205,10 @@ fun MainScreen(
                         user = user,
                         plans = plans,
                         isRideBossRunning = runtimeHealth == com.example.service.RuntimeHealth.HEALTHY,
+                        filterConfig = filterConfig,
+                        onApplyMainFilter = { updatedConfig ->
+                            filtersViewModel.applyChanges(updatedConfig)
+                        },
                         runtimeHealth = runtimeHealth,
                         requestedRunning = isRunning,
                         isEngineEnabled = appConfig.engineEnabled,
