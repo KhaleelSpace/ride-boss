@@ -17,6 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
@@ -41,6 +42,12 @@ jobs:
       - name: Create disposable debug keystore
         run: |
           keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Validation" -keyalg RSA -keysize 2048 -validity 2
+
+      - name: Confirm final Rapido accept path is unchanged
+        run: |
+          git diff --exit-code "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" -- \
+            app/src/main/java/com/example/PlatformAdapters.kt \
+            app/src/main/java/com/example/service/RideProcessingCoordinator.kt
 
       - name: Main Filter and Filter 2 regression tests
         run: ./gradlew :app:testDebugUnitTest --tests com.example.MainFilterAndFilter2Test --tests com.example.UserDataSyncRepositoryTest --tests com.example.HomeFilterUiContractTest
