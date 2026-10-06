@@ -46,7 +46,7 @@ jobs:
       - name: Confirm final Rapido accept path is unchanged
         run: |
           git diff --exit-code "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" -- \
-            app/src/main/java/com/example/PlatformAdapters.kt \
+            app/src/main/java/com/example/platform/PlatformAdapters.kt \
             app/src/main/java/com/example/service/RideProcessingCoordinator.kt
 
       - name: Main Filter and Filter 2 regression tests
