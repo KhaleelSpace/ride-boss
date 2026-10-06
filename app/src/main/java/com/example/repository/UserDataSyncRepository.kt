@@ -12,6 +12,8 @@ import com.example.network.model.UserDataBackupRequestDto
 import com.example.network.model.UserDataPayloadDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 enum class UserDataSyncOutcome {
@@ -38,6 +40,7 @@ class UserDataSyncRepository(
         AREA_ORDER_PREFS_NAME,
         Context.MODE_PRIVATE
     )
+    private val uploadMutex = Mutex()
 
     suspend fun restoreOrSeedCurrentUser(): Result<UserDataSyncOutcome> = withContext(Dispatchers.IO) {
         val userId = sessionManager.getUserId()
@@ -136,7 +139,9 @@ class UserDataSyncRepository(
         uploadCurrentSnapshot(userId)
     }
 
-    private suspend fun uploadCurrentSnapshot(userId: String): Result<Unit> {
+    private suspend fun uploadCurrentSnapshot(userId: String): Result<Unit> = uploadMutex.withLock {
+        // Capture inside the mutex so rapid toggle/reorder changes cannot race and
+        // let an older snapshot overwrite a newer one on the server.
         val request = UserDataBackupRequestDto(
             schemaVersion = SUPPORTED_SCHEMA_VERSION,
             payload = capturePayload()
@@ -145,17 +150,17 @@ class UserDataSyncRepository(
         val response = try {
             api.saveUserData(request)
         } catch (e: Exception) {
-            return Result.failure(e)
+            return@withLock Result.failure(e)
         }
 
         if (!response.isSuccessful || response.body()?.success != true) {
-            return Result.failure(
+            return@withLock Result.failure(
                 IllegalStateException("Could not save Ride Boss settings backup.")
             )
         }
 
         markSyncedOwner(userId)
-        return Result.success(Unit)
+        Result.success(Unit)
     }
 
     private suspend fun capturePayload(): UserDataPayloadDto {
