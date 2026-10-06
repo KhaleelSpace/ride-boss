@@ -220,6 +220,7 @@ fun MainScreen(
                             appViewModel.openPermissionSettings(context, type)
                         },
                         onNavigateToPlans = onNavigateToMembership,
+                        onNavigateToProfile = onNavigateToAccount,
                         onNavigateToFilters = {
                             if (isPremiumAllowed) {
                                 navigateToTab(BottomTab.FILTERS)
