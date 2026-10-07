@@ -110,6 +110,33 @@ class UserDataSyncRepositoryTest {
                 filter3DistanceFilterConfig = DistanceFilterConfig(
                     maxPickupDistanceKm = 1.3f,
                     maxDropDistanceKm = 11f
+                ),
+                isFilter4Enabled = true,
+                filter4FareFilterConfig = FareFilterConfig(
+                    minFareRupees = 177f,
+                    maxFareRupees = null
+                ),
+                filter4DistanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 1.4f,
+                    maxDropDistanceKm = 12f
+                ),
+                isFilter5Enabled = false,
+                filter5FareFilterConfig = FareFilterConfig(
+                    minFareRupees = 188f,
+                    maxFareRupees = null
+                ),
+                filter5DistanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 1.5f,
+                    maxDropDistanceKm = 13f
+                ),
+                isFilter6Enabled = true,
+                filter6FareFilterConfig = FareFilterConfig(
+                    minFareRupees = 199f,
+                    maxFareRupees = null
+                ),
+                filter6DistanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 1.6f,
+                    maxDropDistanceKm = 14f
                 )
             )
         )
@@ -150,6 +177,18 @@ class UserDataSyncRepositoryTest {
         assertEquals(166f, seeded.payload.settings.filter3MinFareRupees)
         assertEquals(1.3f, seeded.payload.settings.filter3MaxPickupDistanceKm)
         assertEquals(11f, seeded.payload.settings.filter3MaxDropDistanceKm)
+        assertEquals(true, seeded.payload.settings.filter4Enabled)
+        assertEquals(177f, seeded.payload.settings.filter4MinFareRupees)
+        assertEquals(1.4f, seeded.payload.settings.filter4MaxPickupDistanceKm)
+        assertEquals(12f, seeded.payload.settings.filter4MaxDropDistanceKm)
+        assertEquals(false, seeded.payload.settings.filter5Enabled)
+        assertEquals(188f, seeded.payload.settings.filter5MinFareRupees)
+        assertEquals(1.5f, seeded.payload.settings.filter5MaxPickupDistanceKm)
+        assertEquals(13f, seeded.payload.settings.filter5MaxDropDistanceKm)
+        assertEquals(true, seeded.payload.settings.filter6Enabled)
+        assertEquals(199f, seeded.payload.settings.filter6MinFareRupees)
+        assertEquals(1.6f, seeded.payload.settings.filter6MaxPickupDistanceKm)
+        assertEquals(14f, seeded.payload.settings.filter6MaxDropDistanceKm)
         assertFalse(seeded.payload.settings.soundAlertsEnabled)
         assertEquals(listOf("Mecca Masjid", "Birla Mandir"), seeded.payload.goToGroups.single().areas)
         assertEquals(false, seeded.payload.noGoGroups.single().isEnabled)
@@ -188,6 +227,18 @@ class UserDataSyncRepositoryTest {
         assertEquals(166f, restoredConfig.filter3FareFilterConfig.minFareRupees)
         assertEquals(1.3f, restoredConfig.filter3DistanceFilterConfig.maxPickupDistanceKm)
         assertEquals(11f, restoredConfig.filter3DistanceFilterConfig.maxDropDistanceKm)
+        assertEquals(true, restoredConfig.isFilter4Enabled)
+        assertEquals(177f, restoredConfig.filter4FareFilterConfig.minFareRupees)
+        assertEquals(1.4f, restoredConfig.filter4DistanceFilterConfig.maxPickupDistanceKm)
+        assertEquals(12f, restoredConfig.filter4DistanceFilterConfig.maxDropDistanceKm)
+        assertEquals(false, restoredConfig.isFilter5Enabled)
+        assertEquals(188f, restoredConfig.filter5FareFilterConfig.minFareRupees)
+        assertEquals(1.5f, restoredConfig.filter5DistanceFilterConfig.maxPickupDistanceKm)
+        assertEquals(13f, restoredConfig.filter5DistanceFilterConfig.maxDropDistanceKm)
+        assertEquals(true, restoredConfig.isFilter6Enabled)
+        assertEquals(199f, restoredConfig.filter6FareFilterConfig.minFareRupees)
+        assertEquals(1.6f, restoredConfig.filter6DistanceFilterConfig.maxPickupDistanceKm)
+        assertEquals(14f, restoredConfig.filter6DistanceFilterConfig.maxDropDistanceKm)
         assertFalse(preferencesRepository.soundAlertsEnabled.first())
         assertFalse(preferencesRepository.isRideBossRunning.first())
 
@@ -203,7 +254,7 @@ class UserDataSyncRepositoryTest {
 
 
     @Test
-    fun `three filter values and on off states persist across repository recreation`() = runBlocking {
+    fun `six filter values and on off states persist across repository recreation`() = runBlocking {
         val saved = RideFilterConfig(
             isMainFilterEnabled = true,
             fareFilterConfig = FareFilterConfig(minFareRupees = 91f, maxFareRupees = null),
@@ -213,7 +264,16 @@ class UserDataSyncRepositoryTest {
             filter2DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1.1f, maxDropDistanceKm = 8f),
             isFilter3Enabled = true,
             filter3FareFilterConfig = FareFilterConfig(minFareRupees = 131f, maxFareRupees = null),
-            filter3DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1.3f, maxDropDistanceKm = 9f)
+            filter3DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1.3f, maxDropDistanceKm = 9f),
+            isFilter4Enabled = false,
+            filter4FareFilterConfig = FareFilterConfig(minFareRupees = 141f, maxFareRupees = null),
+            filter4DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1.4f, maxDropDistanceKm = 10f),
+            isFilter5Enabled = true,
+            filter5FareFilterConfig = FareFilterConfig(minFareRupees = 151f, maxFareRupees = null),
+            filter5DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1.5f, maxDropDistanceKm = 11f),
+            isFilter6Enabled = true,
+            filter6FareFilterConfig = FareFilterConfig(minFareRupees = 161f, maxFareRupees = null),
+            filter6DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1.6f, maxDropDistanceKm = 12f)
         )
 
         preferencesRepository.updateFilterConfig(saved)
@@ -235,6 +295,21 @@ class UserDataSyncRepositoryTest {
         assertEquals(131f, restored.filter3FareFilterConfig.minFareRupees)
         assertEquals(1.3f, restored.filter3DistanceFilterConfig.maxPickupDistanceKm)
         assertEquals(9f, restored.filter3DistanceFilterConfig.maxDropDistanceKm)
+
+        assertEquals(false, restored.isFilter4Enabled)
+        assertEquals(141f, restored.filter4FareFilterConfig.minFareRupees)
+        assertEquals(1.4f, restored.filter4DistanceFilterConfig.maxPickupDistanceKm)
+        assertEquals(10f, restored.filter4DistanceFilterConfig.maxDropDistanceKm)
+
+        assertEquals(true, restored.isFilter5Enabled)
+        assertEquals(151f, restored.filter5FareFilterConfig.minFareRupees)
+        assertEquals(1.5f, restored.filter5DistanceFilterConfig.maxPickupDistanceKm)
+        assertEquals(11f, restored.filter5DistanceFilterConfig.maxDropDistanceKm)
+
+        assertEquals(true, restored.isFilter6Enabled)
+        assertEquals(161f, restored.filter6FareFilterConfig.minFareRupees)
+        assertEquals(1.6f, restored.filter6DistanceFilterConfig.maxPickupDistanceKm)
+        assertEquals(12f, restored.filter6DistanceFilterConfig.maxDropDistanceKm)
     }
 
     private class FakeUserDataApi : UserDataApi {
