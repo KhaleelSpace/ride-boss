@@ -86,6 +86,7 @@ class UserDataSyncRepositoryTest {
     fun `existing install seeds settings and areas then reinstall restores them`() = runBlocking {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
+                isMainFilterEnabled = false,
                 fareFilterConfig = FareFilterConfig(
                     minFareRupees = 123f,
                     maxFareRupees = 456f
@@ -100,6 +101,15 @@ class UserDataSyncRepositoryTest {
                 filter2DistanceFilterConfig = DistanceFilterConfig(
                     maxPickupDistanceKm = 1.1f,
                     maxDropDistanceKm = 9f
+                ),
+                isFilter3Enabled = true,
+                filter3FareFilterConfig = FareFilterConfig(
+                    minFareRupees = 166f,
+                    maxFareRupees = null
+                ),
+                filter3DistanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 1.3f,
+                    maxDropDistanceKm = 11f
                 )
             )
         )
@@ -131,10 +141,15 @@ class UserDataSyncRepositoryTest {
         val seeded = api.lastSavedRequest
         assertNotNull(seeded)
         assertEquals(123f, seeded!!.payload.settings.minFareRupees)
+        assertEquals(false, seeded.payload.settings.mainFilterEnabled)
         assertEquals(true, seeded.payload.settings.filter2Enabled)
         assertEquals(155f, seeded.payload.settings.filter2MinFareRupees)
         assertEquals(1.1f, seeded.payload.settings.filter2MaxPickupDistanceKm)
         assertEquals(9f, seeded.payload.settings.filter2MaxDropDistanceKm)
+        assertEquals(true, seeded.payload.settings.filter3Enabled)
+        assertEquals(166f, seeded.payload.settings.filter3MinFareRupees)
+        assertEquals(1.3f, seeded.payload.settings.filter3MaxPickupDistanceKm)
+        assertEquals(11f, seeded.payload.settings.filter3MaxDropDistanceKm)
         assertFalse(seeded.payload.settings.soundAlertsEnabled)
         assertEquals(listOf("Mecca Masjid", "Birla Mandir"), seeded.payload.goToGroups.single().areas)
         assertEquals(false, seeded.payload.noGoGroups.single().isEnabled)
@@ -160,6 +175,7 @@ class UserDataSyncRepositoryTest {
         assertEquals(UserDataSyncOutcome.RESTORED, restoreResult.getOrThrow())
 
         val restoredConfig = preferencesRepository.filterConfig.first()
+        assertEquals(false, restoredConfig.isMainFilterEnabled)
         assertEquals(123f, restoredConfig.fareFilterConfig.minFareRupees)
         assertEquals(456f, restoredConfig.fareFilterConfig.maxFareRupees)
         assertEquals(true, restoredConfig.isFastestModeEnabled)
@@ -168,6 +184,10 @@ class UserDataSyncRepositoryTest {
         assertEquals(155f, restoredConfig.filter2FareFilterConfig.minFareRupees)
         assertEquals(1.1f, restoredConfig.filter2DistanceFilterConfig.maxPickupDistanceKm)
         assertEquals(9f, restoredConfig.filter2DistanceFilterConfig.maxDropDistanceKm)
+        assertEquals(true, restoredConfig.isFilter3Enabled)
+        assertEquals(166f, restoredConfig.filter3FareFilterConfig.minFareRupees)
+        assertEquals(1.3f, restoredConfig.filter3DistanceFilterConfig.maxPickupDistanceKm)
+        assertEquals(11f, restoredConfig.filter3DistanceFilterConfig.maxDropDistanceKm)
         assertFalse(preferencesRepository.soundAlertsEnabled.first())
         assertFalse(preferencesRepository.isRideBossRunning.first())
 
@@ -179,6 +199,42 @@ class UserDataSyncRepositoryTest {
         assertEquals("West", restoredNoGo.name)
         assertFalse(restoredNoGo.isEnabled)
         assertEquals(listOf("Bandhpet", "Seemaguda"), restoredNoGo.areas)
+    }
+
+
+    @Test
+    fun `three filter values and on off states persist across repository recreation`() = runBlocking {
+        val saved = RideFilterConfig(
+            isMainFilterEnabled = true,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 91f, maxFareRupees = null),
+            distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.9f, maxDropDistanceKm = 7f),
+            isFilter2Enabled = false,
+            filter2FareFilterConfig = FareFilterConfig(minFareRupees = 111f, maxFareRupees = null),
+            filter2DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1.1f, maxDropDistanceKm = 8f),
+            isFilter3Enabled = true,
+            filter3FareFilterConfig = FareFilterConfig(minFareRupees = 131f, maxFareRupees = null),
+            filter3DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1.3f, maxDropDistanceKm = 9f)
+        )
+
+        preferencesRepository.updateFilterConfig(saved)
+
+        val recreated = RidePreferencesRepository(context)
+        val restored = recreated.filterConfig.first()
+
+        assertEquals(true, restored.isMainFilterEnabled)
+        assertEquals(91f, restored.fareFilterConfig.minFareRupees)
+        assertEquals(0.9f, restored.distanceFilterConfig.maxPickupDistanceKm)
+        assertEquals(7f, restored.distanceFilterConfig.maxDropDistanceKm)
+
+        assertEquals(false, restored.isFilter2Enabled)
+        assertEquals(111f, restored.filter2FareFilterConfig.minFareRupees)
+        assertEquals(1.1f, restored.filter2DistanceFilterConfig.maxPickupDistanceKm)
+        assertEquals(8f, restored.filter2DistanceFilterConfig.maxDropDistanceKm)
+
+        assertEquals(true, restored.isFilter3Enabled)
+        assertEquals(131f, restored.filter3FareFilterConfig.minFareRupees)
+        assertEquals(1.3f, restored.filter3DistanceFilterConfig.maxPickupDistanceKm)
+        assertEquals(9f, restored.filter3DistanceFilterConfig.maxDropDistanceKm)
     }
 
     private class FakeUserDataApi : UserDataApi {
