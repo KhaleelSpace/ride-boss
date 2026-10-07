@@ -29,6 +29,7 @@ data class UserDataPayloadDto(
 data class UserSettingsBackupDto(
     @Json(name = "tutorialCompleted") val tutorialCompleted: Boolean = false,
     @Json(name = "filterMode") val filterMode: String = "BOTH",
+    @Json(name = "mainFilterEnabled") val mainFilterEnabled: Boolean = true,
     @Json(name = "minFareRupees") val minFareRupees: Float? = 80f,
     @Json(name = "maxFareRupees") val maxFareRupees: Float? = null,
     @Json(name = "maxPickupDistanceKm") val maxPickupDistanceKm: Float? = 0.7f,
@@ -37,6 +38,10 @@ data class UserSettingsBackupDto(
     @Json(name = "filter2MinFareRupees") val filter2MinFareRupees: Float? = 80f,
     @Json(name = "filter2MaxPickupDistanceKm") val filter2MaxPickupDistanceKm: Float? = 0.7f,
     @Json(name = "filter2MaxDropDistanceKm") val filter2MaxDropDistanceKm: Float? = 6f,
+    @Json(name = "filter3Enabled") val filter3Enabled: Boolean = false,
+    @Json(name = "filter3MinFareRupees") val filter3MinFareRupees: Float? = 80f,
+    @Json(name = "filter3MaxPickupDistanceKm") val filter3MaxPickupDistanceKm: Float? = 0.7f,
+    @Json(name = "filter3MaxDropDistanceKm") val filter3MaxDropDistanceKm: Float? = 6f,
     @Json(name = "fastestModeEnabled") val fastestModeEnabled: Boolean = false,
     @Json(name = "autoRejectBadOrdersEnabled") val autoRejectBadOrdersEnabled: Boolean = false,
     @Json(name = "autoDeclineBadRidesEnabled") val autoDeclineBadRidesEnabled: Boolean = false,
