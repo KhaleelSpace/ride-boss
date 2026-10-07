@@ -1,4 +1,4 @@
-name: Three Filter validation
+name: Six Filter validation
 
 on:
   pull_request:
@@ -49,7 +49,7 @@ jobs:
             app/src/main/java/com/example/platform/PlatformAdapters.kt \
             app/src/main/java/com/example/service/RideProcessingCoordinator.kt
 
-      - name: Three filter regression tests
+      - name: Six filter regression tests
         run: ./gradlew :app:testDebugUnitTest --tests com.example.MainFilterAndFilter2Test --tests com.example.UserDataSyncRepositoryTest --tests com.example.HomeFilterUiContractTest
 
       - name: Assemble debug APK
