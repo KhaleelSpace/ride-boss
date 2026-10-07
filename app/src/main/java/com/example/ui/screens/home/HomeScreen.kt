@@ -376,8 +376,7 @@ private fun CompactHomeFilters(
 ) {
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
-    var filterMode by remember(config) { mutableStateOf(config.filterMode) }
-
+    var mainEnabled by remember(config) { mutableStateOf(config.isMainFilterEnabled) }
     var mainMinFare by remember(config) {
         mutableStateOf(config.fareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
@@ -399,8 +398,173 @@ private fun CompactHomeFilters(
         mutableStateOf(config.filter2DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
 
-    Card(
+    var filter3Enabled by remember(config) { mutableStateOf(config.isFilter3Enabled) }
+    var filter3MinFare by remember(config) {
+        mutableStateOf(config.filter3FareFilterConfig.minFareRupees?.displayValue() ?: "")
+    }
+    var filter3MaxPickup by remember(config) {
+        mutableStateOf(config.filter3DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
+    }
+    var filter3MaxDrop by remember(config) {
+        mutableStateOf(config.filter3DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
+    }
+
+    Column(
         modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = "RIDE FILTERS",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = PrimaryForest,
+            letterSpacing = 0.6.sp
+        )
+        Text(
+            text = "Choose the ride rules that suit you.",
+            fontSize = 11.sp,
+            color = Slate600
+        )
+
+        if (config.isFastestModeEnabled) {
+            Surface(
+                color = Slate100,
+                shape = RoundedCornerShape(9.dp)
+            ) {
+                Text(
+                    text = "Fastest Mode ON • pickup-only mode is active",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Slate700,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                )
+            }
+        }
+
+        HomeFilterCard(
+            badge = "FILTER 1",
+            title = "Main Filter",
+            helper = "Primary ride rules",
+            enabled = mainEnabled,
+            onEnabledChange = { mainEnabled = it },
+            minFare = mainMinFare,
+            onMinFareChange = { mainMinFare = it },
+            maxPickup = mainMaxPickup,
+            onMaxPickupChange = { mainMaxPickup = it },
+            maxDrop = mainMaxDrop,
+            onMaxDropChange = { mainMaxDrop = it },
+            tagPrefix = "home_main"
+        )
+
+        HomeFilterCard(
+            badge = "FILTER 2",
+            title = "Filter 2",
+            helper = "Second ride option",
+            enabled = filter2Enabled,
+            onEnabledChange = { filter2Enabled = it },
+            minFare = filter2MinFare,
+            onMinFareChange = { filter2MinFare = it },
+            maxPickup = filter2MaxPickup,
+            onMaxPickupChange = { filter2MaxPickup = it },
+            maxDrop = filter2MaxDrop,
+            onMaxDropChange = { filter2MaxDrop = it },
+            tagPrefix = "home_filter2"
+        )
+
+        HomeFilterCard(
+            badge = "FILTER 3",
+            title = "Filter 3",
+            helper = "Third ride option",
+            enabled = filter3Enabled,
+            onEnabledChange = { filter3Enabled = it },
+            minFare = filter3MinFare,
+            onMinFareChange = { filter3MinFare = it },
+            maxPickup = filter3MaxPickup,
+            onMaxPickupChange = { filter3MaxPickup = it },
+            maxDrop = filter3MaxDrop,
+            onMaxDropChange = { filter3MaxDrop = it },
+            tagPrefix = "home_filter3"
+        )
+
+        if (!mainEnabled && !filter2Enabled && !filter3Enabled) {
+            Surface(
+                color = Color(0xFFFFF3CD),
+                shape = RoundedCornerShape(9.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Turn on at least one filter",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF856404),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                )
+            }
+        }
+
+        Button(
+            onClick = {
+                onApplyChanges(
+                    config.copy(
+                        isMainFilterEnabled = mainEnabled,
+                        fareFilterConfig = FareFilterConfig(
+                            minFareRupees = mainMinFare.trim().toFloatOrNull(),
+                            maxFareRupees = null
+                        ),
+                        distanceFilterConfig = DistanceFilterConfig(
+                            maxPickupDistanceKm = mainMaxPickup.trim().toFloatOrNull(),
+                            maxDropDistanceKm = mainMaxDrop.trim().toFloatOrNull()
+                        ),
+                        isFilter2Enabled = filter2Enabled,
+                        filter2FareFilterConfig = FareFilterConfig(
+                            minFareRupees = filter2MinFare.trim().toFloatOrNull(),
+                            maxFareRupees = null
+                        ),
+                        filter2DistanceFilterConfig = DistanceFilterConfig(
+                            maxPickupDistanceKm = filter2MaxPickup.trim().toFloatOrNull(),
+                            maxDropDistanceKm = filter2MaxDrop.trim().toFloatOrNull()
+                        ),
+                        isFilter3Enabled = filter3Enabled,
+                        filter3FareFilterConfig = FareFilterConfig(
+                            minFareRupees = filter3MinFare.trim().toFloatOrNull(),
+                            maxFareRupees = null
+                        ),
+                        filter3DistanceFilterConfig = DistanceFilterConfig(
+                            maxPickupDistanceKm = filter3MaxPickup.trim().toFloatOrNull(),
+                            maxDropDistanceKm = filter3MaxDrop.trim().toFloatOrNull()
+                        )
+                    )
+                )
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .testTag("home_btn_save_filters"),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+        ) {
+            Text("SAVE FILTERS", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun HomeFilterCard(
+    badge: String,
+    title: String,
+    helper: String,
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    minFare: String,
+    onMinFareChange: (String) -> Unit,
+    maxPickup: String,
+    onMaxPickupChange: (String) -> Unit,
+    maxDrop: String,
+    onMaxDropChange: (String) -> Unit,
+    tagPrefix: String
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder().copy(
@@ -410,227 +574,62 @@ private fun CompactHomeFilters(
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = "Global Filter Mode",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Choose Fare, Distance or Both",
-                fontSize = 11.sp,
-                color = Slate600
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                FilterChip(
-                    selected = filterMode == FilterMode.FARE,
-                    onClick = { filterMode = FilterMode.FARE },
-                    label = { Text("Fare Only", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PrimaryForest,
-                        selectedLabelColor = Color.White
-                    ),
-                    modifier = Modifier.weight(1f).testTag("home_chip_mode_fare")
-                )
-                FilterChip(
-                    selected = filterMode == FilterMode.DISTANCE,
-                    onClick = { filterMode = FilterMode.DISTANCE },
-                    label = { Text("Distance", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PrimaryForest,
-                        selectedLabelColor = Color.White
-                    ),
-                    modifier = Modifier.weight(1f).testTag("home_chip_mode_distance")
-                )
-                FilterChip(
-                    selected = filterMode == FilterMode.BOTH,
-                    onClick = { filterMode = FilterMode.BOTH },
-                    label = { Text("Both", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PrimaryForest,
-                        selectedLabelColor = Color.White
-                    ),
-                    modifier = Modifier.weight(1f).testTag("home_chip_mode_both")
-                )
-            }
-
-            if (config.isFastestModeEnabled) {
-                Text(
-                    text = "Fastest Mode ON • pickup only",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = PrimaryForest
-                )
-            }
-
-            HorizontalDivider(color = Slate200)
-
-            Text(
-                text = "Main Filter",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = "Primary ride rules",
-                fontSize = 11.sp,
-                color = Slate600
-            )
-
-            if (config.isFastestModeEnabled) {
-                CompactNumberField(
-                    value = mainMaxPickup,
-                    onValueChange = { mainMaxPickup = it },
-                    label = "Max Pickup (km)",
-                    testTag = "home_input_max_pickup",
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                CompactFilterFields(
-                    filterMode = filterMode,
-                    minFare = mainMinFare,
-                    onMinFareChange = { mainMinFare = it },
-                    maxPickup = mainMaxPickup,
-                    onMaxPickupChange = { mainMaxPickup = it },
-                    maxDrop = mainMaxDrop,
-                    onMaxDropChange = { mainMaxDrop = it },
-                    tagPrefix = "home_main"
-                )
-            }
-
-            HorizontalDivider(color = Slate200)
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        color = Slate100,
+                        shape = RoundedCornerShape(7.dp)
+                    ) {
+                        Text(
+                            text = badge,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryForest,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Filter 2",
-                        fontSize = 14.sp,
+                        text = title,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Alternate ride rules",
-                        fontSize = 11.sp,
+                        text = helper,
+                        fontSize = 10.sp,
                         color = Slate600
                     )
                 }
-                Switch(
-                    checked = filter2Enabled,
-                    onCheckedChange = { filter2Enabled = it },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = PrimaryForest
-                    ),
-                    modifier = Modifier
-                        .scale(0.82f)
-                        .testTag("home_toggle_filter_2")
-                )
-            }
 
-            if (filter2Enabled && !config.isFastestModeEnabled) {
-                CompactFilterFields(
-                    filterMode = filterMode,
-                    minFare = filter2MinFare,
-                    onMinFareChange = { filter2MinFare = it },
-                    maxPickup = filter2MaxPickup,
-                    onMaxPickupChange = { filter2MaxPickup = it },
-                    maxDrop = filter2MaxDrop,
-                    onMaxDropChange = { filter2MaxDrop = it },
-                    tagPrefix = "home_filter2"
-                )
-            }
-
-            Button(
-                onClick = {
-                    onApplyChanges(
-                        config.copy(
-                            filterMode = filterMode,
-                            fareFilterConfig = FareFilterConfig(
-                                minFareRupees = mainMinFare.trim().toFloatOrNull(),
-                                maxFareRupees = null
-                            ),
-                            distanceFilterConfig = DistanceFilterConfig(
-                                maxPickupDistanceKm = mainMaxPickup.trim().toFloatOrNull(),
-                                maxDropDistanceKm = mainMaxDrop.trim().toFloatOrNull()
-                            ),
-                            isFilter2Enabled = filter2Enabled,
-                            filter2FareFilterConfig = FareFilterConfig(
-                                minFareRupees = filter2MinFare.trim().toFloatOrNull(),
-                                maxFareRupees = null
-                            ),
-                            filter2DistanceFilterConfig = DistanceFilterConfig(
-                                maxPickupDistanceKm = filter2MaxPickup.trim().toFloatOrNull(),
-                                maxDropDistanceKm = filter2MaxDrop.trim().toFloatOrNull()
-                            )
-                        )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (enabled) "ON" else "OFF",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (enabled) PrimaryForest else Slate600
                     )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .testTag("home_btn_save_filters"),
-                shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
-            ) {
-                Text("SAVE FILTERS", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = onEnabledChange,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = PrimaryForest
+                        ),
+                        modifier = Modifier
+                            .scale(0.78f)
+                            .testTag("${tagPrefix}_toggle")
+                    )
+                }
             }
-        }
-    }
-}
 
-@Composable
-private fun CompactFilterFields(
-    filterMode: FilterMode,
-    minFare: String,
-    onMinFareChange: (String) -> Unit,
-    maxPickup: String,
-    onMaxPickupChange: (String) -> Unit,
-    maxDrop: String,
-    onMaxDropChange: (String) -> Unit,
-    tagPrefix: String
-) {
-    when (filterMode) {
-        FilterMode.FARE -> {
-            CompactNumberField(
-                value = minFare,
-                onValueChange = onMinFareChange,
-                label = "Minimum Fare (₹)",
-                testTag = "${tagPrefix}_min_fare",
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        FilterMode.DISTANCE -> {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CompactNumberField(
-                    value = maxPickup,
-                    onValueChange = onMaxPickupChange,
-                    label = "Max Pickup (km)",
-                    testTag = "${tagPrefix}_max_pickup",
-                    modifier = Modifier.weight(1f)
-                )
-                CompactNumberField(
-                    value = maxDrop,
-                    onValueChange = onMaxDropChange,
-                    label = "Max Drop (km)",
-                    testTag = "${tagPrefix}_max_drop",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-        FilterMode.BOTH -> {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -638,7 +637,7 @@ private fun CompactFilterFields(
                 CompactNumberField(
                     value = minFare,
                     onValueChange = onMinFareChange,
-                    label = "Min Fare (₹)",
+                    label = "Min Fare ₹",
                     testTag = "${tagPrefix}_min_fare",
                     modifier = Modifier.weight(1f)
                 )
@@ -674,7 +673,7 @@ private fun CompactNumberField(
         onValueChange = { raw ->
             onValueChange(raw.filter { ch -> ch.isDigit() || ch == '.' })
         },
-        label = { Text(label, fontSize = 10.sp) },
+        label = { Text(label, fontSize = 9.sp) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         colors = OutlinedTextFieldDefaults.colors(
