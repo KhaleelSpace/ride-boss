@@ -43,6 +43,21 @@ class RidePreferencesRepository(private val context: Context) {
         val FILTER3_MAX_PICKUP_KM = stringPreferencesKey("filter3_max_pickup_km_val")
         val FILTER3_MAX_DROP_KM = stringPreferencesKey("filter3_max_drop_km_val")
 
+        val FILTER4_ENABLED = booleanPreferencesKey("filter4_enabled")
+        val FILTER4_FARE_MIN = stringPreferencesKey("filter4_fare_min_val")
+        val FILTER4_MAX_PICKUP_KM = stringPreferencesKey("filter4_max_pickup_km_val")
+        val FILTER4_MAX_DROP_KM = stringPreferencesKey("filter4_max_drop_km_val")
+
+        val FILTER5_ENABLED = booleanPreferencesKey("filter5_enabled")
+        val FILTER5_FARE_MIN = stringPreferencesKey("filter5_fare_min_val")
+        val FILTER5_MAX_PICKUP_KM = stringPreferencesKey("filter5_max_pickup_km_val")
+        val FILTER5_MAX_DROP_KM = stringPreferencesKey("filter5_max_drop_km_val")
+
+        val FILTER6_ENABLED = booleanPreferencesKey("filter6_enabled")
+        val FILTER6_FARE_MIN = stringPreferencesKey("filter6_fare_min_val")
+        val FILTER6_MAX_PICKUP_KM = stringPreferencesKey("filter6_max_pickup_km_val")
+        val FILTER6_MAX_DROP_KM = stringPreferencesKey("filter6_max_drop_km_val")
+
         val FASTEST_MODE = booleanPreferencesKey("fastest_mode_enabled")
         val AUTO_REJECT_BAD_ORDERS = booleanPreferencesKey("auto_reject_bad_orders_enabled")
         val AUTO_DECLINE_BAD_RIDES = booleanPreferencesKey("auto_decline_bad_rides_enabled")
@@ -151,6 +166,66 @@ class RidePreferencesRepository(private val context: Context) {
             else -> 6.0f
         }
 
+        val filter4Enabled = prefs[Keys.FILTER4_ENABLED] ?: false
+        val rawFilter4MinFare = prefs[Keys.FILTER4_FARE_MIN]
+        val filter4MinFare = when {
+            rawFilter4MinFare == "DISABLED" -> null
+            rawFilter4MinFare != null -> rawFilter4MinFare.toFloatOrNull()
+            else -> 80f
+        }
+        val rawFilter4MaxPickup = prefs[Keys.FILTER4_MAX_PICKUP_KM]
+        val filter4MaxPickup = when {
+            rawFilter4MaxPickup == "DISABLED" -> null
+            rawFilter4MaxPickup != null -> rawFilter4MaxPickup.toFloatOrNull()
+            else -> 0.7f
+        }
+        val rawFilter4MaxDrop = prefs[Keys.FILTER4_MAX_DROP_KM]
+        val filter4MaxDrop = when {
+            rawFilter4MaxDrop == "DISABLED" -> null
+            rawFilter4MaxDrop != null -> rawFilter4MaxDrop.toFloatOrNull()
+            else -> 6.0f
+        }
+
+        val filter5Enabled = prefs[Keys.FILTER5_ENABLED] ?: false
+        val rawFilter5MinFare = prefs[Keys.FILTER5_FARE_MIN]
+        val filter5MinFare = when {
+            rawFilter5MinFare == "DISABLED" -> null
+            rawFilter5MinFare != null -> rawFilter5MinFare.toFloatOrNull()
+            else -> 80f
+        }
+        val rawFilter5MaxPickup = prefs[Keys.FILTER5_MAX_PICKUP_KM]
+        val filter5MaxPickup = when {
+            rawFilter5MaxPickup == "DISABLED" -> null
+            rawFilter5MaxPickup != null -> rawFilter5MaxPickup.toFloatOrNull()
+            else -> 0.7f
+        }
+        val rawFilter5MaxDrop = prefs[Keys.FILTER5_MAX_DROP_KM]
+        val filter5MaxDrop = when {
+            rawFilter5MaxDrop == "DISABLED" -> null
+            rawFilter5MaxDrop != null -> rawFilter5MaxDrop.toFloatOrNull()
+            else -> 6.0f
+        }
+
+        val filter6Enabled = prefs[Keys.FILTER6_ENABLED] ?: false
+        val rawFilter6MinFare = prefs[Keys.FILTER6_FARE_MIN]
+        val filter6MinFare = when {
+            rawFilter6MinFare == "DISABLED" -> null
+            rawFilter6MinFare != null -> rawFilter6MinFare.toFloatOrNull()
+            else -> 80f
+        }
+        val rawFilter6MaxPickup = prefs[Keys.FILTER6_MAX_PICKUP_KM]
+        val filter6MaxPickup = when {
+            rawFilter6MaxPickup == "DISABLED" -> null
+            rawFilter6MaxPickup != null -> rawFilter6MaxPickup.toFloatOrNull()
+            else -> 0.7f
+        }
+        val rawFilter6MaxDrop = prefs[Keys.FILTER6_MAX_DROP_KM]
+        val filter6MaxDrop = when {
+            rawFilter6MaxDrop == "DISABLED" -> null
+            rawFilter6MaxDrop != null -> rawFilter6MaxDrop.toFloatOrNull()
+            else -> 6.0f
+        }
+
         val isFastest = prefs[Keys.FASTEST_MODE] ?: false
         val isAutoReject = prefs[Keys.AUTO_REJECT_BAD_ORDERS] ?: false
         val isAutoDecline = prefs[Keys.AUTO_DECLINE_BAD_RIDES] ?: false
@@ -189,6 +264,33 @@ class RidePreferencesRepository(private val context: Context) {
                 maxPickupDistanceKm = filter3MaxPickup,
                 maxDropDistanceKm = filter3MaxDrop
             ),
+            isFilter4Enabled = filter4Enabled,
+            filter4FareFilterConfig = FareFilterConfig(
+                minFareRupees = filter4MinFare,
+                maxFareRupees = null
+            ),
+            filter4DistanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = filter4MaxPickup,
+                maxDropDistanceKm = filter4MaxDrop
+            ),
+            isFilter5Enabled = filter5Enabled,
+            filter5FareFilterConfig = FareFilterConfig(
+                minFareRupees = filter5MinFare,
+                maxFareRupees = null
+            ),
+            filter5DistanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = filter5MaxPickup,
+                maxDropDistanceKm = filter5MaxDrop
+            ),
+            isFilter6Enabled = filter6Enabled,
+            filter6FareFilterConfig = FareFilterConfig(
+                minFareRupees = filter6MinFare,
+                maxFareRupees = null
+            ),
+            filter6DistanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = filter6MaxPickup,
+                maxDropDistanceKm = filter6MaxDrop
+            ),
             isFastestModeEnabled = isFastest,
             isAutoRejectBadOrdersEnabled = isAutoReject,
             isAutoDeclineBadRidesEnabled = isAutoDecline,
@@ -219,7 +321,7 @@ class RidePreferencesRepository(private val context: Context) {
 
     suspend fun updateFilterConfig(config: RideFilterConfig) = withContext(Dispatchers.IO) {
         context.dataStore.edit { prefs ->
-            // Keep the legacy key intact for backward compatibility; the 3-filter rule engine ignores it.
+            // Keep the legacy key intact for backward compatibility; the 6-filter rule engine ignores it.
             prefs[Keys.FILTER_MODE] = config.filterMode.name
             prefs[Keys.MAIN_FILTER_ENABLED] = config.isMainFilterEnabled
 
@@ -256,6 +358,21 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.FILTER3_FARE_MIN] = config.filter3FareFilterConfig.minFareRupees?.toString() ?: "DISABLED"
             prefs[Keys.FILTER3_MAX_PICKUP_KM] = config.filter3DistanceFilterConfig.maxPickupDistanceKm?.toString() ?: "DISABLED"
             prefs[Keys.FILTER3_MAX_DROP_KM] = config.filter3DistanceFilterConfig.maxDropDistanceKm?.toString() ?: "DISABLED"
+
+            prefs[Keys.FILTER4_ENABLED] = config.isFilter4Enabled
+            prefs[Keys.FILTER4_FARE_MIN] = config.filter4FareFilterConfig.minFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER4_MAX_PICKUP_KM] = config.filter4DistanceFilterConfig.maxPickupDistanceKm?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER4_MAX_DROP_KM] = config.filter4DistanceFilterConfig.maxDropDistanceKm?.toString() ?: "DISABLED"
+
+            prefs[Keys.FILTER5_ENABLED] = config.isFilter5Enabled
+            prefs[Keys.FILTER5_FARE_MIN] = config.filter5FareFilterConfig.minFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER5_MAX_PICKUP_KM] = config.filter5DistanceFilterConfig.maxPickupDistanceKm?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER5_MAX_DROP_KM] = config.filter5DistanceFilterConfig.maxDropDistanceKm?.toString() ?: "DISABLED"
+
+            prefs[Keys.FILTER6_ENABLED] = config.isFilter6Enabled
+            prefs[Keys.FILTER6_FARE_MIN] = config.filter6FareFilterConfig.minFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER6_MAX_PICKUP_KM] = config.filter6DistanceFilterConfig.maxPickupDistanceKm?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER6_MAX_DROP_KM] = config.filter6DistanceFilterConfig.maxDropDistanceKm?.toString() ?: "DISABLED"
 
             prefs[Keys.FASTEST_MODE] = config.isFastestModeEnabled
             prefs[Keys.AUTO_REJECT_BAD_ORDERS] = config.isAutoRejectBadOrdersEnabled
@@ -295,6 +412,18 @@ class RidePreferencesRepository(private val context: Context) {
             filter3MinFareRupees = config.filter3FareFilterConfig.minFareRupees,
             filter3MaxPickupDistanceKm = config.filter3DistanceFilterConfig.maxPickupDistanceKm,
             filter3MaxDropDistanceKm = config.filter3DistanceFilterConfig.maxDropDistanceKm,
+            filter4Enabled = config.isFilter4Enabled,
+            filter4MinFareRupees = config.filter4FareFilterConfig.minFareRupees,
+            filter4MaxPickupDistanceKm = config.filter4DistanceFilterConfig.maxPickupDistanceKm,
+            filter4MaxDropDistanceKm = config.filter4DistanceFilterConfig.maxDropDistanceKm,
+            filter5Enabled = config.isFilter5Enabled,
+            filter5MinFareRupees = config.filter5FareFilterConfig.minFareRupees,
+            filter5MaxPickupDistanceKm = config.filter5DistanceFilterConfig.maxPickupDistanceKm,
+            filter5MaxDropDistanceKm = config.filter5DistanceFilterConfig.maxDropDistanceKm,
+            filter6Enabled = config.isFilter6Enabled,
+            filter6MinFareRupees = config.filter6FareFilterConfig.minFareRupees,
+            filter6MaxPickupDistanceKm = config.filter6DistanceFilterConfig.maxPickupDistanceKm,
+            filter6MaxDropDistanceKm = config.filter6DistanceFilterConfig.maxDropDistanceKm,
             fastestModeEnabled = config.isFastestModeEnabled,
             autoRejectBadOrdersEnabled = config.isAutoRejectBadOrdersEnabled,
             autoDeclineBadRidesEnabled = config.isAutoDeclineBadRidesEnabled,
@@ -333,6 +462,21 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.FILTER3_FARE_MIN] = snapshot.filter3MinFareRupees?.toString() ?: "DISABLED"
             prefs[Keys.FILTER3_MAX_PICKUP_KM] = snapshot.filter3MaxPickupDistanceKm?.toString() ?: "DISABLED"
             prefs[Keys.FILTER3_MAX_DROP_KM] = snapshot.filter3MaxDropDistanceKm?.toString() ?: "DISABLED"
+
+            prefs[Keys.FILTER4_ENABLED] = snapshot.filter4Enabled
+            prefs[Keys.FILTER4_FARE_MIN] = snapshot.filter4MinFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER4_MAX_PICKUP_KM] = snapshot.filter4MaxPickupDistanceKm?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER4_MAX_DROP_KM] = snapshot.filter4MaxDropDistanceKm?.toString() ?: "DISABLED"
+
+            prefs[Keys.FILTER5_ENABLED] = snapshot.filter5Enabled
+            prefs[Keys.FILTER5_FARE_MIN] = snapshot.filter5MinFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER5_MAX_PICKUP_KM] = snapshot.filter5MaxPickupDistanceKm?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER5_MAX_DROP_KM] = snapshot.filter5MaxDropDistanceKm?.toString() ?: "DISABLED"
+
+            prefs[Keys.FILTER6_ENABLED] = snapshot.filter6Enabled
+            prefs[Keys.FILTER6_FARE_MIN] = snapshot.filter6MinFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER6_MAX_PICKUP_KM] = snapshot.filter6MaxPickupDistanceKm?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER6_MAX_DROP_KM] = snapshot.filter6MaxDropDistanceKm?.toString() ?: "DISABLED"
 
             prefs[Keys.FASTEST_MODE] = snapshot.fastestModeEnabled
             prefs[Keys.AUTO_REJECT_BAD_ORDERS] = snapshot.autoRejectBadOrdersEnabled
