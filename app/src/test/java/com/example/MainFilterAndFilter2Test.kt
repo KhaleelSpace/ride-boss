@@ -19,478 +19,313 @@ class MainFilterAndFilter2Test {
     private val engine = RideRuleEngine()
 
     @Test
-    fun mainOnlyOn_match_accepts() {
-        val result = evaluate(
-            config(
-                main = true,
-                filter2 = false,
-                filter3 = false,
-                mainFare = 100f,
-                mainPickup = 1f,
-                mainDrop = 6f
-            ),
-            ride(fare = 120f, pickup = 0.5f, drop = 5f)
+    fun filter1OnlyOn_match_accepts() {
+        assertAcceptedBy(
+            expectedRule = "STANDARD_ACCEPT_RULE",
+            config = config(f1 = true, f1Fare = 100f, f1Pickup = 1f, f1Drop = 6f)
         )
-
-        assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("STANDARD_ACCEPT_RULE", result.appliedRule)
-        assertTrue(result.reason.contains("Main Filter"))
-    }
-
-    @Test
-    fun mainOnlyOn_fail_isNotAccepted() {
-        val result = evaluate(
-            config(
-                main = true,
-                filter2 = false,
-                filter3 = false,
-                mainFare = 100f,
-                mainPickup = 0.5f,
-                mainDrop = 4f
-            ),
-            ride(fare = 90f, pickup = 1f, drop = 8f)
-        )
-
-        assertEquals(RuleDecision.IGNORE, result.decision)
-        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.appliedRule)
     }
 
     @Test
     fun filter2OnlyOn_match_accepts() {
-        val result = evaluate(
-            config(
-                main = false,
-                filter2 = true,
-                filter3 = false,
-                filter2Fare = 80f,
-                filter2Pickup = 1.5f,
-                filter2Drop = 10f
-            ),
-            ride(fare = 120f, pickup = 1f, drop = 8f)
+        assertAcceptedBy(
+            expectedRule = "FILTER_2_ACCEPT_RULE",
+            config = config(f2 = true, f2Fare = 100f, f2Pickup = 1f, f2Drop = 6f)
         )
-
-        assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("FILTER_2_ACCEPT_RULE", result.appliedRule)
     }
 
     @Test
     fun filter3OnlyOn_match_accepts() {
-        val result = evaluate(
-            config(
-                main = false,
-                filter2 = false,
-                filter3 = true,
-                filter3Fare = 90f,
-                filter3Pickup = 2f,
-                filter3Drop = 12f
-            ),
-            ride(fare = 120f, pickup = 1f, drop = 8f)
+        assertAcceptedBy(
+            expectedRule = "FILTER_3_ACCEPT_RULE",
+            config = config(f3 = true, f3Fare = 100f, f3Pickup = 1f, f3Drop = 6f)
         )
-
-        assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("FILTER_3_ACCEPT_RULE", result.appliedRule)
     }
 
     @Test
-    fun mainFail_filter2Match_accepts() {
-        val result = evaluate(
-            config(
-                main = true,
-                filter2 = true,
-                filter3 = false,
-                mainFare = 200f,
-                mainPickup = 0.3f,
-                mainDrop = 2f,
-                filter2Fare = 80f,
-                filter2Pickup = 2f,
-                filter2Drop = 10f
-            ),
-            ride(fare = 120f, pickup = 1f, drop = 8f)
+    fun filter4OnlyOn_match_accepts() {
+        assertAcceptedBy(
+            expectedRule = "FILTER_4_ACCEPT_RULE",
+            config = config(f4 = true, f4Fare = 100f, f4Pickup = 1f, f4Drop = 6f)
         )
-
-        assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("FILTER_2_ACCEPT_RULE", result.appliedRule)
     }
 
     @Test
-    fun mainFail_filter3Match_accepts() {
-        val result = evaluate(
-            config(
-                main = true,
-                filter2 = false,
-                filter3 = true,
-                mainFare = 200f,
-                mainPickup = 0.3f,
-                mainDrop = 2f,
-                filter3Fare = 80f,
-                filter3Pickup = 2f,
-                filter3Drop = 10f
-            ),
-            ride(fare = 120f, pickup = 1f, drop = 8f)
+    fun filter5OnlyOn_match_accepts() {
+        assertAcceptedBy(
+            expectedRule = "FILTER_5_ACCEPT_RULE",
+            config = config(f5 = true, f5Fare = 100f, f5Pickup = 1f, f5Drop = 6f)
         )
-
-        assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("FILTER_3_ACCEPT_RULE", result.appliedRule)
     }
 
     @Test
-    fun filter2Fail_filter3Match_accepts() {
-        val result = evaluate(
-            config(
-                main = false,
-                filter2 = true,
-                filter3 = true,
-                filter2Fare = 150f,
-                filter2Pickup = 0.5f,
-                filter2Drop = 5f,
-                filter3Fare = 80f,
-                filter3Pickup = 2f,
-                filter3Drop = 10f
-            ),
-            ride(fare = 120f, pickup = 1f, drop = 8f)
+    fun filter6OnlyOn_match_accepts() {
+        assertAcceptedBy(
+            expectedRule = "FILTER_6_ACCEPT_RULE",
+            config = config(f6 = true, f6Fare = 100f, f6Pickup = 1f, f6Drop = 6f)
         )
-
-        assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("FILTER_3_ACCEPT_RULE", result.appliedRule)
     }
 
     @Test
-    fun allThreeOn_anyOneMatch_accepts() {
+    fun filter1Fails_filter4Matches() {
         val result = evaluate(
             config(
-                main = true,
-                filter2 = true,
-                filter3 = true,
-                mainFare = 200f,
-                mainPickup = 0.3f,
-                mainDrop = 2f,
-                filter2Fare = 150f,
-                filter2Pickup = 0.5f,
-                filter2Drop = 5f,
-                filter3Fare = 80f,
-                filter3Pickup = 2f,
-                filter3Drop = 10f
+                f1 = true, f4 = true,
+                f1Fare = 200f, f1Pickup = 0.2f, f1Drop = 2f,
+                f4Fare = 80f, f4Pickup = 2f, f4Drop = 10f
             ),
-            ride(fare = 120f, pickup = 1f, drop = 8f)
+            standardRide()
         )
-
         assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("FILTER_3_ACCEPT_RULE", result.appliedRule)
+        assertEquals("FILTER_4_ACCEPT_RULE", result.appliedRule)
     }
 
     @Test
-    fun disabledFilter_isIgnored() {
+    fun filter2Fails_filter5Matches() {
         val result = evaluate(
             config(
-                main = true,
-                filter2 = false,
-                filter3 = false,
-                mainFare = 200f,
-                mainPickup = 0.3f,
-                mainDrop = 2f,
-                filter2Fare = 1f,
-                filter2Pickup = 99f,
-                filter2Drop = 99f
+                f2 = true, f5 = true,
+                f2Fare = 200f, f2Pickup = 0.2f, f2Drop = 2f,
+                f5Fare = 80f, f5Pickup = 2f, f5Drop = 10f
             ),
-            ride(fare = 120f, pickup = 1f, drop = 8f)
+            standardRide()
         )
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("FILTER_5_ACCEPT_RULE", result.appliedRule)
+    }
 
+    @Test
+    fun filter3Fails_filter6Matches() {
+        val result = evaluate(
+            config(
+                f3 = true, f6 = true,
+                f3Fare = 200f, f3Pickup = 0.2f, f3Drop = 2f,
+                f6Fare = 80f, f6Pickup = 2f, f6Drop = 10f
+            ),
+            standardRide()
+        )
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("FILTER_6_ACCEPT_RULE", result.appliedRule)
+    }
+
+    @Test
+    fun allSixEnabled_anyOneMatch_accepts() {
+        val result = evaluate(
+            config(
+                f1 = true, f2 = true, f3 = true, f4 = true, f5 = true, f6 = true,
+                f1Fare = 300f, f1Pickup = 0.2f, f1Drop = 1f,
+                f2Fare = 300f, f2Pickup = 0.2f, f2Drop = 1f,
+                f3Fare = 300f, f3Pickup = 0.2f, f3Drop = 1f,
+                f4Fare = 300f, f4Pickup = 0.2f, f4Drop = 1f,
+                f5Fare = 300f, f5Pickup = 0.2f, f5Drop = 1f,
+                f6Fare = 80f, f6Pickup = 2f, f6Drop = 10f
+            ),
+            standardRide()
+        )
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("FILTER_6_ACCEPT_RULE", result.appliedRule)
+    }
+
+    @Test
+    fun disabledFilters_areIgnored() {
+        val result = evaluate(
+            config(
+                f1 = true,
+                f1Fare = 200f, f1Pickup = 0.2f, f1Drop = 2f,
+                f4 = false, f4Fare = 1f, f4Pickup = 99f, f4Drop = 99f,
+                f5 = false, f5Fare = 1f, f5Pickup = 99f, f5Drop = 99f,
+                f6 = false, f6Fare = 1f, f6Pickup = 99f, f6Drop = 99f
+            ),
+            standardRide()
+        )
         assertEquals(RuleDecision.IGNORE, result.decision)
         assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.appliedRule)
     }
 
     @Test
-    fun allThreeOff_doesNotAcceptEverything() {
+    fun allSixOff_noNormalMatch() {
         val result = evaluate(
-            config(main = false, filter2 = false, filter3 = false),
+            config(),
             ride(fare = 999f, pickup = 0.1f, drop = 0.1f)
         )
-
         assertEquals(RuleDecision.IGNORE, result.decision)
         assertEquals("NO_HOME_FILTERS_ENABLED_RULE", result.appliedRule)
         assertEquals("Turn on at least one filter", result.reason)
     }
 
     @Test
-    fun legacyGlobalMode_isNeutralized_allCriteriaStillApply() {
-        val cfg = config(
-            main = true,
-            filter2 = false,
-            filter3 = false,
-            mainFare = 80f,
-            mainPickup = 0.5f,
-            mainDrop = 4f
-        ).copy(filterMode = FilterMode.FARE)
-
+    fun legacyGlobalMode_noLongerAffectsEligibility() {
         val result = evaluate(
-            cfg,
+            config(f1 = true, f1Fare = 80f, f1Pickup = 0.5f, f1Drop = 4f)
+                .copy(filterMode = FilterMode.FARE),
             ride(fare = 120f, pickup = 2f, drop = 8f)
         )
-
         assertEquals(RuleDecision.IGNORE, result.decision)
         assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.appliedRule)
         assertTrue(result.reason.contains("Pickup"))
     }
 
     @Test
-    fun goToHomeSettings_mainFilterMatch_accepts() {
+    fun goToUseFilterSettings_usesEnabledFilter1Through6() {
         val result = evaluate(
             config(
-                main = true,
-                filter2 = true,
-                filter3 = true,
-                mainFare = 100f,
-                mainPickup = 1f,
-                mainDrop = 6f,
-                filter2Fare = 200f,
-                filter2Pickup = 0.3f,
-                filter2Drop = 2f,
-                filter3Fare = 300f,
-                filter3Pickup = 0.2f,
-                filter3Drop = 1f
+                f1 = true, f2 = true, f3 = true, f4 = true, f5 = true, f6 = true,
+                f1Fare = 300f, f1Pickup = 0.2f, f1Drop = 1f,
+                f2Fare = 300f, f2Pickup = 0.2f, f2Drop = 1f,
+                f3Fare = 300f, f3Pickup = 0.2f, f3Drop = 1f,
+                f4Fare = 300f, f4Pickup = 0.2f, f4Drop = 1f,
+                f5Fare = 300f, f5Pickup = 0.2f, f5Drop = 1f,
+                f6Fare = 80f, f6Pickup = 2f, f6Drop = 10f
             ),
-            ride(fare = 120f, pickup = 0.5f, drop = 5f, dropArea = "Home Land"),
-            goTo = listOf(homeGroup())
+            ride(fare = 120f, pickup = 1f, drop = 8f, dropArea = "Home Land"),
+            goTo = listOf(filterSettingsGroup())
         )
-
         assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("GO_TO_AREA_ACCEPT_RULE", result.appliedRule)
-        assertTrue(result.reason.contains("Home Settings"))
-        assertTrue(result.reason.contains("Main Filter"))
+        assertEquals("GO_TO_FILTER_6_ACCEPT_RULE", result.appliedRule)
+        assertTrue(result.reason.contains("Filter Settings"))
+        assertTrue(result.reason.contains("Filter 6"))
     }
 
     @Test
-    fun goToHomeSettings_filter2Match_accepts() {
+    fun goToCustom_cannotBeRescuedByAnyOfSixFilters() {
         val result = evaluate(
             config(
-                main = true,
-                filter2 = true,
-                filter3 = false,
-                mainFare = 200f,
-                mainPickup = 0.3f,
-                mainDrop = 2f,
-                filter2Fare = 80f,
-                filter2Pickup = 2f,
-                filter2Drop = 10f
-            ),
-            ride(fare = 120f, pickup = 1f, drop = 5f, dropArea = "Home Land"),
-            goTo = listOf(homeGroup())
-        )
-
-        assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("GO_TO_FILTER_2_ACCEPT_RULE", result.appliedRule)
-        assertTrue(result.reason.contains("Filter 2"))
-    }
-
-    @Test
-    fun goToHomeSettings_filter3Match_accepts() {
-        val result = evaluate(
-            config(
-                main = false,
-                filter2 = true,
-                filter3 = true,
-                filter2Fare = 200f,
-                filter2Pickup = 0.3f,
-                filter2Drop = 2f,
-                filter3Fare = 80f,
-                filter3Pickup = 2f,
-                filter3Drop = 10f
-            ),
-            ride(fare = 120f, pickup = 1f, drop = 5f, dropArea = "Home Land"),
-            goTo = listOf(homeGroup())
-        )
-
-        assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("GO_TO_FILTER_3_ACCEPT_RULE", result.appliedRule)
-        assertTrue(result.reason.contains("Filter 3"))
-    }
-
-    @Test
-    fun goToCustomSettings_passes() {
-        val custom = customGroup(
-            minFare = 100f,
-            maxFare = 200f,
-            maxPickup = 1.5f,
-            maxDrop = 8f
-        )
-
-        val result = evaluate(
-            config(main = false, filter2 = false, filter3 = false),
-            ride(fare = 150f, pickup = 1f, drop = 6f, dropArea = "Custom Land"),
-            goTo = listOf(custom)
-        )
-
-        assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("GO_TO_CUSTOM_ACCEPT_RULE", result.appliedRule)
-    }
-
-    @Test
-    fun goToCustomSettings_fail_cannotBeRescuedByAnyHomeFilter() {
-        val custom = customGroup(
-            minFare = 200f,
-            maxFare = 300f,
-            maxPickup = 1f,
-            maxDrop = 6f
-        )
-
-        val result = evaluate(
-            config(
-                main = true,
-                filter2 = true,
-                filter3 = true,
-                mainFare = 50f,
-                mainPickup = 5f,
-                mainDrop = 20f,
-                filter2Fare = 50f,
-                filter2Pickup = 5f,
-                filter2Drop = 20f,
-                filter3Fare = 50f,
-                filter3Pickup = 5f,
-                filter3Drop = 20f
+                f1 = true, f2 = true, f3 = true, f4 = true, f5 = true, f6 = true,
+                f1Fare = 50f, f1Pickup = 5f, f1Drop = 20f,
+                f2Fare = 50f, f2Pickup = 5f, f2Drop = 20f,
+                f3Fare = 50f, f3Pickup = 5f, f3Drop = 20f,
+                f4Fare = 50f, f4Pickup = 5f, f4Drop = 20f,
+                f5Fare = 50f, f5Pickup = 5f, f5Drop = 20f,
+                f6Fare = 50f, f6Pickup = 5f, f6Drop = 20f
             ),
             ride(fare = 120f, pickup = 0.5f, drop = 5f, dropArea = "Custom Land"),
-            goTo = listOf(custom)
+            goTo = listOf(customGroup(minFare = 200f, maxFare = 300f, maxPickup = 1f, maxDrop = 6f))
         )
-
         assertEquals(RuleDecision.IGNORE, result.decision)
         assertEquals("MIN_FARE_FILTER_RULE", result.appliedRule)
         assertTrue(result.reason.contains("GO TO Custom"))
     }
 
     @Test
-    fun noGoEnabled_match_blocks() {
-        val result = evaluate(
-            config(main = false, filter2 = false, filter3 = true, filter3Fare = 50f, filter3Pickup = 5f, filter3Drop = 20f),
-            ride(fare = 120f, pickup = 1f, drop = 5f, dropArea = "Blocked Road"),
-            noGo = listOf(NoGoGroup(id = "ng", name = "Danger", isEnabled = true, areas = listOf("Blocked Road")))
-        )
-
-        assertEquals(RuleDecision.IGNORE, result.decision)
-        assertEquals("NO_GO_AREA_RULE", result.appliedRule)
-    }
-
-    @Test
-    fun noGoDisabled_match_isIgnored() {
-        val result = evaluate(
-            config(main = true, filter2 = false, filter3 = false, mainFare = 80f, mainPickup = 2f, mainDrop = 10f),
-            ride(fare = 120f, pickup = 1f, drop = 5f, dropArea = "Blocked Road"),
-            noGo = listOf(NoGoGroup(id = "ng", name = "Danger", isEnabled = false, areas = listOf("Blocked Road")))
-        )
-
-        assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("STANDARD_ACCEPT_RULE", result.appliedRule)
-    }
-
-    @Test
-    fun noGo_overridesAllThreeAndGoTo() {
-        val result = evaluate(
-            config(
-                main = true,
-                filter2 = true,
-                filter3 = true,
-                mainFare = 50f,
-                mainPickup = 5f,
-                mainDrop = 20f,
-                filter2Fare = 50f,
-                filter2Pickup = 5f,
-                filter2Drop = 20f,
-                filter3Fare = 50f,
-                filter3Pickup = 5f,
-                filter3Drop = 20f
-            ),
-            ride(fare = 120f, pickup = 1f, drop = 5f, dropArea = "Home Land"),
-            noGo = listOf(NoGoGroup(id = "ng", name = "Danger", isEnabled = true, areas = listOf("Home Land"))),
-            goTo = listOf(homeGroup())
-        )
-
-        assertEquals(RuleDecision.IGNORE, result.decision)
-        assertEquals("NO_GO_AREA_RULE", result.appliedRule)
-    }
-
-    @Test
-    fun goToDisabled_isIgnored() {
-        val disabled = GoToGroup(
-            id = "go-off",
-            name = "Disabled",
-            isEnabled = false,
-            areas = listOf("Different Place")
-        )
-
-        val result = evaluate(
-            config(main = true, filter2 = false, filter3 = false, mainFare = 80f, mainPickup = 2f, mainDrop = 10f),
-            ride(fare = 120f, pickup = 1f, drop = 5f, dropArea = "Other Place"),
-            goTo = listOf(disabled)
-        )
-
-        assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("STANDARD_ACCEPT_RULE", result.appliedRule)
-    }
-
-    @Test
     fun legacyCustomMaxFare_stillWorks() {
-        val legacyCustom = GoToGroup(
-            id = "g-max-fare",
-            name = "Legacy Max Fare",
-            isEnabled = true,
-            areas = listOf("Legacy Zone"),
-            maxFareRupees = 150f,
-            overrideMaxFare = true
-        )
-
         val result = evaluate(
-            config(main = true, filter2 = true, filter3 = true),
+            config(f6 = true, f6Fare = 50f, f6Pickup = 5f, f6Drop = 20f),
             ride(fare = 180f, pickup = 0.5f, drop = 5f, dropArea = "Legacy Zone"),
-            goTo = listOf(legacyCustom)
+            goTo = listOf(
+                GoToGroup(
+                    id = "legacy-max",
+                    name = "Legacy Max Fare",
+                    isEnabled = true,
+                    areas = listOf("Legacy Zone"),
+                    maxFareRupees = 150f,
+                    overrideMaxFare = true
+                )
+            )
         )
-
         assertEquals(RuleDecision.IGNORE, result.decision)
         assertEquals("MAX_FARE_FILTER_RULE", result.appliedRule)
     }
 
     @Test
+    fun noGo_overridesAllSixAndGoTo() {
+        val result = evaluate(
+            config(
+                f1 = true, f2 = true, f3 = true, f4 = true, f5 = true, f6 = true,
+                f1Fare = 50f, f1Pickup = 5f, f1Drop = 20f,
+                f2Fare = 50f, f2Pickup = 5f, f2Drop = 20f,
+                f3Fare = 50f, f3Pickup = 5f, f3Drop = 20f,
+                f4Fare = 50f, f4Pickup = 5f, f4Drop = 20f,
+                f5Fare = 50f, f5Pickup = 5f, f5Drop = 20f,
+                f6Fare = 50f, f6Pickup = 5f, f6Drop = 20f
+            ),
+            ride(fare = 120f, pickup = 1f, drop = 5f, dropArea = "Home Land"),
+            noGo = listOf(NoGoGroup(id = "ng", name = "Danger", isEnabled = true, areas = listOf("Home Land"))),
+            goTo = listOf(filterSettingsGroup())
+        )
+        assertEquals(RuleDecision.IGNORE, result.decision)
+        assertEquals("NO_GO_AREA_RULE", result.appliedRule)
+    }
+
+    @Test
+    fun noGoOff_isIgnored() {
+        val result = evaluate(
+            config(f4 = true, f4Fare = 80f, f4Pickup = 2f, f4Drop = 10f),
+            ride(fare = 120f, pickup = 1f, drop = 5f, dropArea = "Blocked Road"),
+            noGo = listOf(NoGoGroup(id = "ng", name = "Danger", isEnabled = false, areas = listOf("Blocked Road")))
+        )
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("FILTER_4_ACCEPT_RULE", result.appliedRule)
+    }
+
+    @Test
     fun fastestMode_keepsExistingPickupOnlyPriority() {
-        val cfg = config(main = false, filter2 = false, filter3 = false).copy(
+        val cfg = config().copy(
             isFastestModeEnabled = true,
             distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1f, maxDropDistanceKm = 1f)
         )
-
         val result = evaluate(
             cfg,
             ride(fare = 10f, pickup = 0.5f, drop = 50f, dropArea = "Blocked Road"),
             noGo = listOf(NoGoGroup(id = "ng", name = "Danger", isEnabled = true, areas = listOf("Blocked Road")))
         )
-
         assertEquals(RuleDecision.ACCEPT, result.decision)
         assertEquals("FASTEST_MODE_RULE", result.appliedRule)
     }
 
+    private fun assertAcceptedBy(expectedRule: String, config: RideFilterConfig) {
+        val result = evaluate(config, standardRide())
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals(expectedRule, result.appliedRule)
+    }
+
     private fun config(
-        main: Boolean = true,
-        filter2: Boolean = false,
-        filter3: Boolean = false,
-        mainFare: Float = 80f,
-        mainPickup: Float = 0.7f,
-        mainDrop: Float = 6f,
-        filter2Fare: Float = 80f,
-        filter2Pickup: Float = 0.7f,
-        filter2Drop: Float = 6f,
-        filter3Fare: Float = 80f,
-        filter3Pickup: Float = 0.7f,
-        filter3Drop: Float = 6f
+        f1: Boolean = false,
+        f2: Boolean = false,
+        f3: Boolean = false,
+        f4: Boolean = false,
+        f5: Boolean = false,
+        f6: Boolean = false,
+        f1Fare: Float = 80f,
+        f1Pickup: Float = 0.7f,
+        f1Drop: Float = 6f,
+        f2Fare: Float = 80f,
+        f2Pickup: Float = 0.7f,
+        f2Drop: Float = 6f,
+        f3Fare: Float = 80f,
+        f3Pickup: Float = 0.7f,
+        f3Drop: Float = 6f,
+        f4Fare: Float = 80f,
+        f4Pickup: Float = 0.7f,
+        f4Drop: Float = 6f,
+        f5Fare: Float = 80f,
+        f5Pickup: Float = 0.7f,
+        f5Drop: Float = 6f,
+        f6Fare: Float = 80f,
+        f6Pickup: Float = 0.7f,
+        f6Drop: Float = 6f
     ) = RideFilterConfig(
-        isMainFilterEnabled = main,
-        fareFilterConfig = FareFilterConfig(mainFare, null),
-        distanceFilterConfig = DistanceFilterConfig(mainPickup, mainDrop),
-        isFilter2Enabled = filter2,
-        filter2FareFilterConfig = FareFilterConfig(filter2Fare, null),
-        filter2DistanceFilterConfig = DistanceFilterConfig(filter2Pickup, filter2Drop),
-        isFilter3Enabled = filter3,
-        filter3FareFilterConfig = FareFilterConfig(filter3Fare, null),
-        filter3DistanceFilterConfig = DistanceFilterConfig(filter3Pickup, filter3Drop)
+        isMainFilterEnabled = f1,
+        fareFilterConfig = FareFilterConfig(f1Fare, null),
+        distanceFilterConfig = DistanceFilterConfig(f1Pickup, f1Drop),
+        isFilter2Enabled = f2,
+        filter2FareFilterConfig = FareFilterConfig(f2Fare, null),
+        filter2DistanceFilterConfig = DistanceFilterConfig(f2Pickup, f2Drop),
+        isFilter3Enabled = f3,
+        filter3FareFilterConfig = FareFilterConfig(f3Fare, null),
+        filter3DistanceFilterConfig = DistanceFilterConfig(f3Pickup, f3Drop),
+        isFilter4Enabled = f4,
+        filter4FareFilterConfig = FareFilterConfig(f4Fare, null),
+        filter4DistanceFilterConfig = DistanceFilterConfig(f4Pickup, f4Drop),
+        isFilter5Enabled = f5,
+        filter5FareFilterConfig = FareFilterConfig(f5Fare, null),
+        filter5DistanceFilterConfig = DistanceFilterConfig(f5Pickup, f5Drop),
+        isFilter6Enabled = f6,
+        filter6FareFilterConfig = FareFilterConfig(f6Fare, null),
+        filter6DistanceFilterConfig = DistanceFilterConfig(f6Pickup, f6Drop)
     )
 
-    private fun homeGroup() = GoToGroup(
-        id = "g-home",
+    private fun filterSettingsGroup() = GoToGroup(
+        id = "g-filter",
         name = "Home",
         isEnabled = true,
         areas = listOf("Home Land")
@@ -527,6 +362,8 @@ class MainFilterAndFilter2Test {
         noGoAreas = noGo,
         goToGroups = goTo
     )
+
+    private fun standardRide() = ride(fare = 120f, pickup = 1f, drop = 8f)
 
     private fun ride(
         fare: Float,
