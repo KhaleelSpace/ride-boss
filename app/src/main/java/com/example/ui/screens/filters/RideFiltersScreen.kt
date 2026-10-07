@@ -92,41 +92,41 @@ fun RideFiltersScreen(
 ) {
     val context = LocalContext.current
 
-    // Home and Filters edit the same stored RideFilterConfig; there is no duplicate settings source.
-    // Legacy FilterMode is intentionally ignored by the final three-filter architecture.
+    // Filters tab owns independent Filters 4/5/6; Home owns Filters 1/2/3.
+    // Legacy FilterMode is intentionally ignored by the final six-filter architecture.
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
-    var mainEnabled by remember(config) { mutableStateOf(config.isMainFilterEnabled) }
-    var mainMinFareText by remember(config) {
-        mutableStateOf(config.fareFilterConfig.minFareRupees?.displayValue() ?: "")
+    var filter4Enabled by remember(config) { mutableStateOf(config.isFilter4Enabled) }
+    var filter4MinFareText by remember(config) {
+        mutableStateOf(config.filter4FareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
-    var mainMaxPickupText by remember(config) {
-        mutableStateOf(config.distanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
+    var filter4MaxPickupText by remember(config) {
+        mutableStateOf(config.filter4DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
     }
-    var mainMaxDropText by remember(config) {
-        mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
-    }
-
-    var filter2Enabled by remember(config) { mutableStateOf(config.isFilter2Enabled) }
-    var filter2MinFareText by remember(config) {
-        mutableStateOf(config.filter2FareFilterConfig.minFareRupees?.displayValue() ?: "")
-    }
-    var filter2MaxPickupText by remember(config) {
-        mutableStateOf(config.filter2DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
-    }
-    var filter2MaxDropText by remember(config) {
-        mutableStateOf(config.filter2DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
+    var filter4MaxDropText by remember(config) {
+        mutableStateOf(config.filter4DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
 
-    var filter3Enabled by remember(config) { mutableStateOf(config.isFilter3Enabled) }
-    var filter3MinFareText by remember(config) {
-        mutableStateOf(config.filter3FareFilterConfig.minFareRupees?.displayValue() ?: "")
+    var filter5Enabled by remember(config) { mutableStateOf(config.isFilter5Enabled) }
+    var filter5MinFareText by remember(config) {
+        mutableStateOf(config.filter5FareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
-    var filter3MaxPickupText by remember(config) {
-        mutableStateOf(config.filter3DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
+    var filter5MaxPickupText by remember(config) {
+        mutableStateOf(config.filter5DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
     }
-    var filter3MaxDropText by remember(config) {
-        mutableStateOf(config.filter3DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
+    var filter5MaxDropText by remember(config) {
+        mutableStateOf(config.filter5DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
+    }
+
+    var filter6Enabled by remember(config) { mutableStateOf(config.isFilter6Enabled) }
+    var filter6MinFareText by remember(config) {
+        mutableStateOf(config.filter6FareFilterConfig.minFareRupees?.displayValue() ?: "")
+    }
+    var filter6MaxPickupText by remember(config) {
+        mutableStateOf(config.filter6DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
+    }
+    var filter6MaxDropText by remember(config) {
+        mutableStateOf(config.filter6DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
 
     var isFastestMode by remember(config) { mutableStateOf(config.isFastestModeEnabled) }
@@ -140,32 +140,32 @@ fun RideFiltersScreen(
 
     fun saveSettings() {
         val updatedConfig = config.copy(
-            isMainFilterEnabled = mainEnabled,
-            fareFilterConfig = FareFilterConfig(
-                minFareRupees = mainMinFareText.trim().toFloatOrNull(),
+            isFilter4Enabled = filter4Enabled,
+            filter4FareFilterConfig = FareFilterConfig(
+                minFareRupees = filter4MinFareText.trim().toFloatOrNull(),
                 maxFareRupees = null
             ),
-            distanceFilterConfig = DistanceFilterConfig(
-                maxPickupDistanceKm = mainMaxPickupText.trim().toFloatOrNull(),
-                maxDropDistanceKm = mainMaxDropText.trim().toFloatOrNull()
+            filter4DistanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = filter4MaxPickupText.trim().toFloatOrNull(),
+                maxDropDistanceKm = filter4MaxDropText.trim().toFloatOrNull()
             ),
-            isFilter2Enabled = filter2Enabled,
-            filter2FareFilterConfig = FareFilterConfig(
-                minFareRupees = filter2MinFareText.trim().toFloatOrNull(),
+            isFilter5Enabled = filter5Enabled,
+            filter5FareFilterConfig = FareFilterConfig(
+                minFareRupees = filter5MinFareText.trim().toFloatOrNull(),
                 maxFareRupees = null
             ),
-            filter2DistanceFilterConfig = DistanceFilterConfig(
-                maxPickupDistanceKm = filter2MaxPickupText.trim().toFloatOrNull(),
-                maxDropDistanceKm = filter2MaxDropText.trim().toFloatOrNull()
+            filter5DistanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = filter5MaxPickupText.trim().toFloatOrNull(),
+                maxDropDistanceKm = filter5MaxDropText.trim().toFloatOrNull()
             ),
-            isFilter3Enabled = filter3Enabled,
-            filter3FareFilterConfig = FareFilterConfig(
-                minFareRupees = filter3MinFareText.trim().toFloatOrNull(),
+            isFilter6Enabled = filter6Enabled,
+            filter6FareFilterConfig = FareFilterConfig(
+                minFareRupees = filter6MinFareText.trim().toFloatOrNull(),
                 maxFareRupees = null
             ),
-            filter3DistanceFilterConfig = DistanceFilterConfig(
-                maxPickupDistanceKm = filter3MaxPickupText.trim().toFloatOrNull(),
-                maxDropDistanceKm = filter3MaxDropText.trim().toFloatOrNull()
+            filter6DistanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = filter6MaxPickupText.trim().toFloatOrNull(),
+                maxDropDistanceKm = filter6MaxDropText.trim().toFloatOrNull()
             ),
             isFastestModeEnabled = isFastestMode,
             isAutoRejectBadOrdersEnabled = isBadRideFilterEnabled,
@@ -218,7 +218,7 @@ fun RideFiltersScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Main + alternate filter settings",
+                    text = "Filters 4–6 • independent ride options",
                     fontSize = 13.sp,
                     color = Slate600
                 )
@@ -439,7 +439,7 @@ fun RideFiltersScreen(
             }
         }
 
-        // 3. THREE INDEPENDENT FILTERS — same stored values shown on Home.
+        // 3. FILTERS 4–6 — independent from the three Home filters.
         Text(
             text = "RIDE FILTERS",
             fontSize = 13.sp,
@@ -454,51 +454,53 @@ fun RideFiltersScreen(
         )
 
         SettingsFilterCard(
-            badge = "FILTER 1",
-            title = "Main Filter",
-            helper = "Primary ride rules",
-            enabled = mainEnabled,
-            onEnabledChange = { mainEnabled = it },
-            minFare = mainMinFareText,
-            onMinFareChange = { mainMinFareText = it },
-            maxPickup = mainMaxPickupText,
-            onMaxPickupChange = { mainMaxPickupText = it },
-            maxDrop = mainMaxDropText,
-            onMaxDropChange = { mainMaxDropText = it },
-            tagPrefix = "filters_main"
+            badge = "FILTER 4",
+            title = "Filter 4",
+            helper = "Fourth ride option",
+            enabled = filter4Enabled,
+            onEnabledChange = { filter4Enabled = it },
+            minFare = filter4MinFareText,
+            onMinFareChange = { filter4MinFareText = it },
+            maxPickup = filter4MaxPickupText,
+            onMaxPickupChange = { filter4MaxPickupText = it },
+            maxDrop = filter4MaxDropText,
+            onMaxDropChange = { filter4MaxDropText = it },
+            tagPrefix = "filters_filter4"
         )
 
         SettingsFilterCard(
-            badge = "FILTER 2",
-            title = "Filter 2",
-            helper = "Second ride option",
-            enabled = filter2Enabled,
-            onEnabledChange = { filter2Enabled = it },
-            minFare = filter2MinFareText,
-            onMinFareChange = { filter2MinFareText = it },
-            maxPickup = filter2MaxPickupText,
-            onMaxPickupChange = { filter2MaxPickupText = it },
-            maxDrop = filter2MaxDropText,
-            onMaxDropChange = { filter2MaxDropText = it },
-            tagPrefix = "filters_filter2"
+            badge = "FILTER 5",
+            title = "Filter 5",
+            helper = "Fifth ride option",
+            enabled = filter5Enabled,
+            onEnabledChange = { filter5Enabled = it },
+            minFare = filter5MinFareText,
+            onMinFareChange = { filter5MinFareText = it },
+            maxPickup = filter5MaxPickupText,
+            onMaxPickupChange = { filter5MaxPickupText = it },
+            maxDrop = filter5MaxDropText,
+            onMaxDropChange = { filter5MaxDropText = it },
+            tagPrefix = "filters_filter5"
         )
 
         SettingsFilterCard(
-            badge = "FILTER 3",
-            title = "Filter 3",
-            helper = "Third ride option",
-            enabled = filter3Enabled,
-            onEnabledChange = { filter3Enabled = it },
-            minFare = filter3MinFareText,
-            onMinFareChange = { filter3MinFareText = it },
-            maxPickup = filter3MaxPickupText,
-            onMaxPickupChange = { filter3MaxPickupText = it },
-            maxDrop = filter3MaxDropText,
-            onMaxDropChange = { filter3MaxDropText = it },
-            tagPrefix = "filters_filter3"
+            badge = "FILTER 6",
+            title = "Filter 6",
+            helper = "Sixth ride option",
+            enabled = filter6Enabled,
+            onEnabledChange = { filter6Enabled = it },
+            minFare = filter6MinFareText,
+            onMinFareChange = { filter6MinFareText = it },
+            maxPickup = filter6MaxPickupText,
+            onMaxPickupChange = { filter6MaxPickupText = it },
+            maxDrop = filter6MaxDropText,
+            onMaxDropChange = { filter6MaxDropText = it },
+            tagPrefix = "filters_filter6"
         )
 
-        if (!mainEnabled && !filter2Enabled && !filter3Enabled) {
+        if (!config.isMainFilterEnabled && !config.isFilter2Enabled && !config.isFilter3Enabled &&
+            !filter4Enabled && !filter5Enabled && !filter6Enabled
+        ) {
             Surface(
                 color = Color(0xFFFFF3CD),
                 shape = RoundedCornerShape(10.dp),
