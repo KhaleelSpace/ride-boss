@@ -28,7 +28,7 @@ data class DistanceFilterConfig(
 )
 
 data class RideFilterConfig(
-    // Legacy compatibility only. The final 3-filter architecture ignores this value.
+    // Legacy compatibility only. The final 6-filter architecture ignores this value.
     val filterMode: FilterMode = FilterMode.BOTH,
     // Filter 1 / Main Filter.
     val isMainFilterEnabled: Boolean = true,
@@ -56,5 +56,14 @@ data class RideFilterConfig(
     val filter2DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
     val isFilter3Enabled: Boolean = false,
     val filter3FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
-    val filter3DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f)
+    val filter3DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
+    val isFilter4Enabled: Boolean = false,
+    val filter4FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+    val filter4DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
+    val isFilter5Enabled: Boolean = false,
+    val filter5FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+    val filter5DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
+    val isFilter6Enabled: Boolean = false,
+    val filter6FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+    val filter6DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f)
 )
