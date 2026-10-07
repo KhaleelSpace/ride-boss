@@ -363,7 +363,7 @@ class MainFilterAndFilter2Test {
         goToGroups = goTo
     )
 
-    private fun standardRide() = ride(fare = 120f, pickup = 1f, drop = 8f)
+    private fun standardRide() = ride(fare = 120f, pickup = 1f, drop = 5f)
 
     private fun ride(
         fare: Float,
