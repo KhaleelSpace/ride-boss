@@ -304,6 +304,20 @@ private fun ActiveHomeDashboard(
     onNavigateToNativeInfo: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(
+            color = Slate100,
+            shape = RoundedCornerShape(8.dp)
+        ) {
+            Text(
+                text = "RIDE CONTROL",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryForest,
+                letterSpacing = 0.5.sp,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
+
         Text(
             text = "Ride Boss Automation",
             fontSize = 18.sp,
