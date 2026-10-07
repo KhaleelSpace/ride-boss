@@ -88,6 +88,7 @@ import com.example.model.UserProfile
 import com.example.rules.AccessManager
 import com.example.service.MissingPermissionType
 import com.example.ui.components.PlanCard
+import com.example.ui.components.RideFilterSettingsCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.components.StatusBadge
@@ -455,7 +456,7 @@ private fun CompactHomeFilters(
             }
         }
 
-        HomeFilterCard(
+        RideFilterSettingsCard(
             badge = "FILTER 1",
             title = "Main Filter",
             helper = "Primary ride rules",
@@ -470,7 +471,7 @@ private fun CompactHomeFilters(
             tagPrefix = "home_main"
         )
 
-        HomeFilterCard(
+        RideFilterSettingsCard(
             badge = "FILTER 2",
             title = "Filter 2",
             helper = "Second ride option",
@@ -485,7 +486,7 @@ private fun CompactHomeFilters(
             tagPrefix = "home_filter2"
         )
 
-        HomeFilterCard(
+        RideFilterSettingsCard(
             badge = "FILTER 3",
             title = "Filter 3",
             helper = "Third ride option",
@@ -562,143 +563,6 @@ private fun CompactHomeFilters(
             Text("SAVE FILTERS", fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }
-}
-
-@Composable
-private fun HomeFilterCard(
-    badge: String,
-    title: String,
-    helper: String,
-    enabled: Boolean,
-    onEnabledChange: (Boolean) -> Unit,
-    minFare: String,
-    onMinFareChange: (String) -> Unit,
-    maxPickup: String,
-    onMaxPickupChange: (String) -> Unit,
-    maxDrop: String,
-    onMaxDropChange: (String) -> Unit,
-    tagPrefix: String
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(Slate300),
-            width = 1.dp
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Surface(
-                        color = Slate100,
-                        shape = RoundedCornerShape(7.dp)
-                    ) {
-                        Text(
-                            text = badge,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PrimaryForest,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = title,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = helper,
-                        fontSize = 10.sp,
-                        color = Slate600
-                    )
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (enabled) "ON" else "OFF",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (enabled) PrimaryForest else Slate600
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Switch(
-                        checked = enabled,
-                        onCheckedChange = onEnabledChange,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = PrimaryForest
-                        ),
-                        modifier = Modifier
-                            .scale(0.78f)
-                            .testTag("${tagPrefix}_toggle")
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CompactNumberField(
-                    value = minFare,
-                    onValueChange = onMinFareChange,
-                    label = "Min Fare ₹",
-                    testTag = "${tagPrefix}_min_fare",
-                    modifier = Modifier.weight(1f)
-                )
-                CompactNumberField(
-                    value = maxPickup,
-                    onValueChange = onMaxPickupChange,
-                    label = "Max Pickup",
-                    testTag = "${tagPrefix}_max_pickup",
-                    modifier = Modifier.weight(1f)
-                )
-                CompactNumberField(
-                    value = maxDrop,
-                    onValueChange = onMaxDropChange,
-                    label = "Max Drop",
-                    testTag = "${tagPrefix}_max_drop",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactNumberField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { raw ->
-            onValueChange(raw.filter { ch -> ch.isDigit() || ch == '.' })
-        },
-        label = { Text(label, fontSize = 9.sp) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = PrimaryForest,
-            focusedLabelColor = PrimaryForest,
-            cursorColor = PrimaryForest
-        ),
-        modifier = modifier.testTag(testTag)
-    )
 }
 
 @Composable
