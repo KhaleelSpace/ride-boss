@@ -27,6 +27,7 @@ class RidePreferencesRepository(private val context: Context) {
         val RIDE_BOSS_RUNNING = booleanPreferencesKey("ride_boss_running")
 
         val FILTER_MODE = stringPreferencesKey("filter_mode_setting")
+        val MAIN_FILTER_ENABLED = booleanPreferencesKey("main_filter_enabled")
         val FARE_MIN = stringPreferencesKey("fare_min_val")
         val FARE_MAX = stringPreferencesKey("fare_max_val")
         val MAX_PICKUP_KM = stringPreferencesKey("max_pickup_km_val")
@@ -36,6 +37,11 @@ class RidePreferencesRepository(private val context: Context) {
         val FILTER2_FARE_MIN = stringPreferencesKey("filter2_fare_min_val")
         val FILTER2_MAX_PICKUP_KM = stringPreferencesKey("filter2_max_pickup_km_val")
         val FILTER2_MAX_DROP_KM = stringPreferencesKey("filter2_max_drop_km_val")
+
+        val FILTER3_ENABLED = booleanPreferencesKey("filter3_enabled")
+        val FILTER3_FARE_MIN = stringPreferencesKey("filter3_fare_min_val")
+        val FILTER3_MAX_PICKUP_KM = stringPreferencesKey("filter3_max_pickup_km_val")
+        val FILTER3_MAX_DROP_KM = stringPreferencesKey("filter3_max_drop_km_val")
 
         val FASTEST_MODE = booleanPreferencesKey("fastest_mode_enabled")
         val AUTO_REJECT_BAD_ORDERS = booleanPreferencesKey("auto_reject_bad_orders_enabled")
@@ -68,6 +74,8 @@ class RidePreferencesRepository(private val context: Context) {
         } catch (_: Exception) {
             FilterMode.BOTH
         }
+
+        val mainFilterEnabled = prefs[Keys.MAIN_FILTER_ENABLED] ?: true
 
         val hasMinFare = prefs[Keys.FARE_MIN]
         val minFare = when {
@@ -120,6 +128,29 @@ class RidePreferencesRepository(private val context: Context) {
             else -> 6.0f
         }
 
+        val filter3Enabled = prefs[Keys.FILTER3_ENABLED] ?: false
+
+        val rawFilter3MinFare = prefs[Keys.FILTER3_FARE_MIN]
+        val filter3MinFare = when {
+            rawFilter3MinFare == "DISABLED" -> null
+            rawFilter3MinFare != null -> rawFilter3MinFare.toFloatOrNull()
+            else -> 80f
+        }
+
+        val rawFilter3MaxPickup = prefs[Keys.FILTER3_MAX_PICKUP_KM]
+        val filter3MaxPickup = when {
+            rawFilter3MaxPickup == "DISABLED" -> null
+            rawFilter3MaxPickup != null -> rawFilter3MaxPickup.toFloatOrNull()
+            else -> 0.7f
+        }
+
+        val rawFilter3MaxDrop = prefs[Keys.FILTER3_MAX_DROP_KM]
+        val filter3MaxDrop = when {
+            rawFilter3MaxDrop == "DISABLED" -> null
+            rawFilter3MaxDrop != null -> rawFilter3MaxDrop.toFloatOrNull()
+            else -> 6.0f
+        }
+
         val isFastest = prefs[Keys.FASTEST_MODE] ?: false
         val isAutoReject = prefs[Keys.AUTO_REJECT_BAD_ORDERS] ?: false
         val isAutoDecline = prefs[Keys.AUTO_DECLINE_BAD_RIDES] ?: false
@@ -131,6 +162,7 @@ class RidePreferencesRepository(private val context: Context) {
 
         RideFilterConfig(
             filterMode = mode,
+            isMainFilterEnabled = mainFilterEnabled,
             fareFilterConfig = FareFilterConfig(
                 minFareRupees = minFare,
                 maxFareRupees = maxFare
@@ -147,6 +179,15 @@ class RidePreferencesRepository(private val context: Context) {
             filter2DistanceFilterConfig = DistanceFilterConfig(
                 maxPickupDistanceKm = filter2MaxPickup,
                 maxDropDistanceKm = filter2MaxDrop
+            ),
+            isFilter3Enabled = filter3Enabled,
+            filter3FareFilterConfig = FareFilterConfig(
+                minFareRupees = filter3MinFare,
+                maxFareRupees = null
+            ),
+            filter3DistanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = filter3MaxPickup,
+                maxDropDistanceKm = filter3MaxDrop
             ),
             isFastestModeEnabled = isFastest,
             isAutoRejectBadOrdersEnabled = isAutoReject,
@@ -178,7 +219,9 @@ class RidePreferencesRepository(private val context: Context) {
 
     suspend fun updateFilterConfig(config: RideFilterConfig) = withContext(Dispatchers.IO) {
         context.dataStore.edit { prefs ->
+            // Keep the legacy key intact for backward compatibility; the 3-filter rule engine ignores it.
             prefs[Keys.FILTER_MODE] = config.filterMode.name
+            prefs[Keys.MAIN_FILTER_ENABLED] = config.isMainFilterEnabled
 
             if (config.fareFilterConfig.minFareRupees != null) {
                 prefs[Keys.FARE_MIN] = config.fareFilterConfig.minFareRupees.toString()
@@ -209,6 +252,11 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.FILTER2_MAX_PICKUP_KM] = config.filter2DistanceFilterConfig.maxPickupDistanceKm?.toString() ?: "DISABLED"
             prefs[Keys.FILTER2_MAX_DROP_KM] = config.filter2DistanceFilterConfig.maxDropDistanceKm?.toString() ?: "DISABLED"
 
+            prefs[Keys.FILTER3_ENABLED] = config.isFilter3Enabled
+            prefs[Keys.FILTER3_FARE_MIN] = config.filter3FareFilterConfig.minFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER3_MAX_PICKUP_KM] = config.filter3DistanceFilterConfig.maxPickupDistanceKm?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER3_MAX_DROP_KM] = config.filter3DistanceFilterConfig.maxDropDistanceKm?.toString() ?: "DISABLED"
+
             prefs[Keys.FASTEST_MODE] = config.isFastestModeEnabled
             prefs[Keys.AUTO_REJECT_BAD_ORDERS] = config.isAutoRejectBadOrdersEnabled
             prefs[Keys.AUTO_DECLINE_BAD_RIDES] = config.isAutoDeclineBadRidesEnabled
@@ -234,6 +282,7 @@ class RidePreferencesRepository(private val context: Context) {
         UserSettingsBackupDto(
             tutorialCompleted = isTutorialCompleted.first(),
             filterMode = config.filterMode.name,
+            mainFilterEnabled = config.isMainFilterEnabled,
             minFareRupees = config.fareFilterConfig.minFareRupees,
             maxFareRupees = config.fareFilterConfig.maxFareRupees,
             maxPickupDistanceKm = config.distanceFilterConfig.maxPickupDistanceKm,
@@ -242,6 +291,10 @@ class RidePreferencesRepository(private val context: Context) {
             filter2MinFareRupees = config.filter2FareFilterConfig.minFareRupees,
             filter2MaxPickupDistanceKm = config.filter2DistanceFilterConfig.maxPickupDistanceKm,
             filter2MaxDropDistanceKm = config.filter2DistanceFilterConfig.maxDropDistanceKm,
+            filter3Enabled = config.isFilter3Enabled,
+            filter3MinFareRupees = config.filter3FareFilterConfig.minFareRupees,
+            filter3MaxPickupDistanceKm = config.filter3DistanceFilterConfig.maxPickupDistanceKm,
+            filter3MaxDropDistanceKm = config.filter3DistanceFilterConfig.maxDropDistanceKm,
             fastestModeEnabled = config.isFastestModeEnabled,
             autoRejectBadOrdersEnabled = config.isAutoRejectBadOrdersEnabled,
             autoDeclineBadRidesEnabled = config.isAutoDeclineBadRidesEnabled,
@@ -265,6 +318,7 @@ class RidePreferencesRepository(private val context: Context) {
             }
             prefs[Keys.FILTER_MODE] = mode.name
 
+            prefs[Keys.MAIN_FILTER_ENABLED] = snapshot.mainFilterEnabled
             prefs[Keys.FARE_MIN] = snapshot.minFareRupees?.toString() ?: "DISABLED"
             prefs[Keys.FARE_MAX] = snapshot.maxFareRupees?.toString() ?: "DISABLED"
             prefs[Keys.MAX_PICKUP_KM] = snapshot.maxPickupDistanceKm?.toString() ?: "DISABLED"
@@ -274,6 +328,11 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.FILTER2_FARE_MIN] = snapshot.filter2MinFareRupees?.toString() ?: "DISABLED"
             prefs[Keys.FILTER2_MAX_PICKUP_KM] = snapshot.filter2MaxPickupDistanceKm?.toString() ?: "DISABLED"
             prefs[Keys.FILTER2_MAX_DROP_KM] = snapshot.filter2MaxDropDistanceKm?.toString() ?: "DISABLED"
+
+            prefs[Keys.FILTER3_ENABLED] = snapshot.filter3Enabled
+            prefs[Keys.FILTER3_FARE_MIN] = snapshot.filter3MinFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER3_MAX_PICKUP_KM] = snapshot.filter3MaxPickupDistanceKm?.toString() ?: "DISABLED"
+            prefs[Keys.FILTER3_MAX_DROP_KM] = snapshot.filter3MaxDropDistanceKm?.toString() ?: "DISABLED"
 
             prefs[Keys.FASTEST_MODE] = snapshot.fastestModeEnabled
             prefs[Keys.AUTO_REJECT_BAD_ORDERS] = snapshot.autoRejectBadOrdersEnabled
