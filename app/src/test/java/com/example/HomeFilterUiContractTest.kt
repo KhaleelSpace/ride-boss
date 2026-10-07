@@ -34,6 +34,26 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun homeAndFilters_useSameSharedFilterCardStyle() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
+        val common = source("ui/components/CommonComponents.kt")
+
+        assertTrue(home.contains("RideFilterSettingsCard("))
+        assertTrue(filters.contains("RideFilterSettingsCard("))
+        assertFalse(home.contains("private fun HomeFilterCard("))
+        assertFalse(filters.contains("private fun SettingsFilterCard("))
+
+        assertTrue(common.contains("fun RideFilterSettingsCard("))
+        assertTrue(common.contains("containerColor = if (enabled) NaturalSageContainer else MaterialTheme.colorScheme.surface"))
+        assertTrue(common.contains("SolidColor(if (enabled) PrimaryForest else Slate300)"))
+        assertTrue(common.contains("width = if (enabled) 1.5.dp else 1.dp"))
+        assertTrue(common.contains("text = if (enabled) \"ON\" else \"OFF\""))
+        assertTrue(common.contains("checkedTrackColor = PrimaryForest"))
+        assertTrue(common.contains("focusedBorderColor = PrimaryForest"))
+    }
+
+    @Test
     fun filtersPage_ownsIndependentFilters4To6() {
         val source = source("ui/screens/filters/RideFiltersScreen.kt")
 
