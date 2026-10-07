@@ -93,10 +93,10 @@ fun RideFiltersScreen(
     val context = LocalContext.current
 
     // Home and Filters edit the same stored RideFilterConfig; there is no duplicate settings source.
-    val filterMode = config.filterMode
-
+    // Legacy FilterMode is intentionally ignored by the final three-filter architecture.
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
+    var mainEnabled by remember(config) { mutableStateOf(config.isMainFilterEnabled) }
     var mainMinFareText by remember(config) {
         mutableStateOf(config.fareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
@@ -109,19 +109,24 @@ fun RideFiltersScreen(
 
     var filter2Enabled by remember(config) { mutableStateOf(config.isFilter2Enabled) }
     var filter2MinFareText by remember(config) {
-        mutableStateOf(config.filter2FareFilterConfig.minFareRupees?.let {
-            if (it % 1f == 0f) it.toInt().toString() else it.toString()
-        } ?: "")
+        mutableStateOf(config.filter2FareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
     var filter2MaxPickupText by remember(config) {
-        mutableStateOf(config.filter2DistanceFilterConfig.maxPickupDistanceKm?.let {
-            if (it % 1f == 0f) it.toInt().toString() else it.toString()
-        } ?: "")
+        mutableStateOf(config.filter2DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
     }
     var filter2MaxDropText by remember(config) {
-        mutableStateOf(config.filter2DistanceFilterConfig.maxDropDistanceKm?.let {
-            if (it % 1f == 0f) it.toInt().toString() else it.toString()
-        } ?: "")
+        mutableStateOf(config.filter2DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
+    }
+
+    var filter3Enabled by remember(config) { mutableStateOf(config.isFilter3Enabled) }
+    var filter3MinFareText by remember(config) {
+        mutableStateOf(config.filter3FareFilterConfig.minFareRupees?.displayValue() ?: "")
+    }
+    var filter3MaxPickupText by remember(config) {
+        mutableStateOf(config.filter3DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
+    }
+    var filter3MaxDropText by remember(config) {
+        mutableStateOf(config.filter3DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
 
     var isFastestMode by remember(config) { mutableStateOf(config.isFastestModeEnabled) }
@@ -134,11 +139,8 @@ fun RideFiltersScreen(
     var olaEnabled by remember(config) { mutableStateOf(config.olaEnabled) }
 
     fun saveSettings() {
-        val parsedFilter2MinFare = filter2MinFareText.trim().toFloatOrNull()
-        val parsedFilter2MaxPickup = filter2MaxPickupText.trim().toFloatOrNull()
-        val parsedFilter2MaxDrop = filter2MaxDropText.trim().toFloatOrNull()
-
         val updatedConfig = config.copy(
+            isMainFilterEnabled = mainEnabled,
             fareFilterConfig = FareFilterConfig(
                 minFareRupees = mainMinFareText.trim().toFloatOrNull(),
                 maxFareRupees = null
@@ -149,12 +151,21 @@ fun RideFiltersScreen(
             ),
             isFilter2Enabled = filter2Enabled,
             filter2FareFilterConfig = FareFilterConfig(
-                minFareRupees = parsedFilter2MinFare,
+                minFareRupees = filter2MinFareText.trim().toFloatOrNull(),
                 maxFareRupees = null
             ),
             filter2DistanceFilterConfig = DistanceFilterConfig(
-                maxPickupDistanceKm = parsedFilter2MaxPickup,
-                maxDropDistanceKm = parsedFilter2MaxDrop
+                maxPickupDistanceKm = filter2MaxPickupText.trim().toFloatOrNull(),
+                maxDropDistanceKm = filter2MaxDropText.trim().toFloatOrNull()
+            ),
+            isFilter3Enabled = filter3Enabled,
+            filter3FareFilterConfig = FareFilterConfig(
+                minFareRupees = filter3MinFareText.trim().toFloatOrNull(),
+                maxFareRupees = null
+            ),
+            filter3DistanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = filter3MaxPickupText.trim().toFloatOrNull(),
+                maxDropDistanceKm = filter3MaxDropText.trim().toFloatOrNull()
             ),
             isFastestModeEnabled = isFastestMode,
             isAutoRejectBadOrdersEnabled = isBadRideFilterEnabled,
