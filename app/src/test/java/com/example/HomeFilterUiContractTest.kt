@@ -8,84 +8,75 @@ import java.io.File
 class HomeFilterUiContractTest {
 
     @Test
-    fun home_hasCompactAutomation_threeFilters_andProfileLogo() {
+    fun home_keepsCompactAutomation_filters1To3_andProfileLogo() {
         val source = source("ui/screens/home/HomeScreen.kt")
 
         assertTrue(source.contains("RIDE CONTROL"))
         assertTrue(source.contains("Ride Boss Automation"))
         assertTrue(source.contains("START RIDE BOSS"))
         assertTrue(source.contains("RIDE FILTERS"))
-        assertTrue(source.contains("Choose the ride rules that suit you."))
-
         assertTrue(source.contains("FILTER 1"))
         assertTrue(source.contains("Main Filter"))
-        assertTrue(source.contains("Primary ride rules"))
-
         assertTrue(source.contains("FILTER 2"))
         assertTrue(source.contains("Filter 2"))
-        assertTrue(source.contains("Second ride option"))
-
         assertTrue(source.contains("FILTER 3"))
         assertTrue(source.contains("Filter 3"))
-        assertTrue(source.contains("Third ride option"))
-
-        assertTrue(source.contains("Turn on at least one filter"))
         assertTrue(source.contains("home_profile_logo"))
 
+        assertTrue(source.contains("isMainFilterEnabled"))
+        assertTrue(source.contains("isFilter2Enabled"))
+        assertTrue(source.contains("isFilter3Enabled"))
+        assertFalse(source.contains("FILTER 4"))
+        assertFalse(source.contains("FILTER 5"))
+        assertFalse(source.contains("FILTER 6"))
         assertFalse(source.contains("Global Filter Mode"))
         assertFalse(source.contains("Fare Only"))
-        assertFalse(source.contains("DRIVER PROFILE"))
-        assertFalse(source.contains("AUTOMATION CONTROL"))
     }
 
     @Test
-    fun homeAndFilters_editSameThreeFilterConfiguration() {
-        val home = source("ui/screens/home/HomeScreen.kt")
-        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
-
-        for (source in listOf(home, filters)) {
-            assertTrue(source.contains("isMainFilterEnabled"))
-            assertTrue(source.contains("fareFilterConfig = FareFilterConfig"))
-            assertTrue(source.contains("distanceFilterConfig = DistanceFilterConfig"))
-
-            assertTrue(source.contains("isFilter2Enabled"))
-            assertTrue(source.contains("filter2FareFilterConfig = FareFilterConfig"))
-            assertTrue(source.contains("filter2DistanceFilterConfig = DistanceFilterConfig"))
-
-            assertTrue(source.contains("isFilter3Enabled"))
-            assertTrue(source.contains("filter3FareFilterConfig = FareFilterConfig"))
-            assertTrue(source.contains("filter3DistanceFilterConfig = DistanceFilterConfig"))
-
-            assertFalse(source.contains("Global Filter Mode"))
-            assertFalse(source.contains("Fare Only"))
-        }
-    }
-
-    @Test
-    fun filtersPage_hasVisibleOnOffForAllThreeFilters() {
+    fun filtersPage_ownsIndependentFilters4To6() {
         val source = source("ui/screens/filters/RideFiltersScreen.kt")
 
-        assertTrue(source.contains("FILTER 1"))
-        assertTrue(source.contains("FILTER 2"))
-        assertTrue(source.contains("FILTER 3"))
+        assertTrue(source.contains("FILTER 4"))
+        assertTrue(source.contains("Filter 4"))
+        assertTrue(source.contains("isFilter4Enabled"))
+        assertTrue(source.contains("filter4FareFilterConfig = FareFilterConfig"))
+        assertTrue(source.contains("filter4DistanceFilterConfig = DistanceFilterConfig"))
+
+        assertTrue(source.contains("FILTER 5"))
+        assertTrue(source.contains("Filter 5"))
+        assertTrue(source.contains("isFilter5Enabled"))
+        assertTrue(source.contains("filter5FareFilterConfig = FareFilterConfig"))
+        assertTrue(source.contains("filter5DistanceFilterConfig = DistanceFilterConfig"))
+
+        assertTrue(source.contains("FILTER 6"))
+        assertTrue(source.contains("Filter 6"))
+        assertTrue(source.contains("isFilter6Enabled"))
+        assertTrue(source.contains("filter6FareFilterConfig = FareFilterConfig"))
+        assertTrue(source.contains("filter6DistanceFilterConfig = DistanceFilterConfig"))
+
         assertTrue(source.contains("text = if (enabled) \"ON\" else \"OFF\""))
         assertTrue(source.contains("SAVE FILTER SETTINGS"))
+        assertFalse(source.contains("badge = \"FILTER 1\""))
+        assertFalse(source.contains("badge = \"FILTER 2\""))
+        assertFalse(source.contains("badge = \"FILTER 3\""))
+        assertFalse(source.contains("Global Filter Mode"))
     }
 
     @Test
-    fun areaUi_usesHomeAndCustomLanguage_andKeepsMaxFareVisible() {
+    fun areaUi_usesFilterSettingsLanguage_andKeepsCustomMaxFare() {
         val source = source("ui/screens/areas/AreasScreen.kt")
 
-        assertTrue(source.contains("USE HOME SETTINGS"))
+        assertTrue(source.contains("USE FILTER SETTINGS"))
         assertTrue(source.contains("CUSTOM AREA SETTINGS"))
-        assertTrue(source.contains("Use Home settings or set different rules for this area."))
-        assertTrue(source.contains("Settings: Home"))
+        assertTrue(source.contains("Use your filter settings or set different rules for this area."))
+        assertTrue(source.contains("Settings: Filters"))
         assertTrue(source.contains("Settings: Custom"))
         assertTrue(source.contains("Max Fare"))
 
+        assertFalse(source.contains("USE HOME SETTINGS"))
         assertFalse(source.contains("USE MAIN SETTINGS"))
         assertFalse(source.contains("SET AREA SETTINGS"))
-        assertFalse(source.contains("Filters: Global"))
     }
 
     @Test
