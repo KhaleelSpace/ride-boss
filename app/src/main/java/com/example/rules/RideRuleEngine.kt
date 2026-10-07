@@ -182,7 +182,7 @@ class RideRuleEngine {
         }
 
         // A matching GO TO group with Custom Area Settings is authoritative.
-        // Home Filter 1/2/3 must never rescue a ride that fails these custom criteria.
+        // Filter 1/2/3/4/5/6 must never rescue a ride that fails these custom criteria.
         if (matchedGoToGroup != null && matchedGoToUsesCustomSettings) {
             val customFailure = evaluateCustomGoTo(matchedGoToGroup)
             if (customFailure != null) {
@@ -204,7 +204,7 @@ class RideRuleEngine {
             )
         }
 
-        fun evaluateHomeFilterSet(
+        fun evaluateFilterSet(
             label: String,
             fareConfig: com.example.model.FareFilterConfig,
             distanceConfig: com.example.model.DistanceFilterConfig
@@ -214,7 +214,7 @@ class RideRuleEngine {
                 return "$label: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
             }
 
-            // Home filters intentionally do not use Maximum Fare.
+            // Normal filters intentionally do not use Maximum Fare.
             // GO TO custom Max Fare remains supported only inside Custom Area Settings.
             val maxPickup = distanceConfig.maxPickupDistanceKm
             if (maxPickup != null && input.pickupDistanceKm != null && input.pickupDistanceKm > maxPickup) {
@@ -229,7 +229,7 @@ class RideRuleEngine {
             return null
         }
 
-        class HomeFilterCandidate(
+        class FilterCandidate(
             val label: String,
             val enabled: Boolean,
             val fareConfig: com.example.model.FareFilterConfig,
@@ -239,7 +239,7 @@ class RideRuleEngine {
         )
 
         val candidates = listOf(
-            HomeFilterCandidate(
+            FilterCandidate(
                 label = "Main Filter",
                 enabled = filterConfig.isMainFilterEnabled,
                 fareConfig = filterConfig.fareFilterConfig,
@@ -247,7 +247,7 @@ class RideRuleEngine {
                 acceptRule = "STANDARD_ACCEPT_RULE",
                 goToAcceptRule = "GO_TO_AREA_ACCEPT_RULE"
             ),
-            HomeFilterCandidate(
+            FilterCandidate(
                 label = "Filter 2",
                 enabled = filterConfig.isFilter2Enabled,
                 fareConfig = filterConfig.filter2FareFilterConfig,
@@ -255,13 +255,37 @@ class RideRuleEngine {
                 acceptRule = "FILTER_2_ACCEPT_RULE",
                 goToAcceptRule = "GO_TO_FILTER_2_ACCEPT_RULE"
             ),
-            HomeFilterCandidate(
+            FilterCandidate(
                 label = "Filter 3",
                 enabled = filterConfig.isFilter3Enabled,
                 fareConfig = filterConfig.filter3FareFilterConfig,
                 distanceConfig = filterConfig.filter3DistanceFilterConfig,
                 acceptRule = "FILTER_3_ACCEPT_RULE",
                 goToAcceptRule = "GO_TO_FILTER_3_ACCEPT_RULE"
+            ),
+            FilterCandidate(
+                label = "Filter 4",
+                enabled = filterConfig.isFilter4Enabled,
+                fareConfig = filterConfig.filter4FareFilterConfig,
+                distanceConfig = filterConfig.filter4DistanceFilterConfig,
+                acceptRule = "FILTER_4_ACCEPT_RULE",
+                goToAcceptRule = "GO_TO_FILTER_4_ACCEPT_RULE"
+            ),
+            FilterCandidate(
+                label = "Filter 5",
+                enabled = filterConfig.isFilter5Enabled,
+                fareConfig = filterConfig.filter5FareFilterConfig,
+                distanceConfig = filterConfig.filter5DistanceFilterConfig,
+                acceptRule = "FILTER_5_ACCEPT_RULE",
+                goToAcceptRule = "GO_TO_FILTER_5_ACCEPT_RULE"
+            ),
+            FilterCandidate(
+                label = "Filter 6",
+                enabled = filterConfig.isFilter6Enabled,
+                fareConfig = filterConfig.filter6FareFilterConfig,
+                distanceConfig = filterConfig.filter6DistanceFilterConfig,
+                acceptRule = "FILTER_6_ACCEPT_RULE",
+                goToAcceptRule = "GO_TO_FILTER_6_ACCEPT_RULE"
             )
         )
 
@@ -277,7 +301,7 @@ class RideRuleEngine {
         }
 
         val evaluated = enabledCandidates.map { candidate ->
-            candidate to evaluateHomeFilterSet(
+            candidate to evaluateFilterSet(
                 label = candidate.label,
                 fareConfig = candidate.fareConfig,
                 distanceConfig = candidate.distanceConfig
@@ -304,7 +328,7 @@ class RideRuleEngine {
         if (matchedGoToGroup != null) {
             return RideRuleResult(
                 decision = RuleDecision.ACCEPT,
-                reason = "Matched GO TO '${matchedGoToGroup.name}' + Home Settings / ${matchedCandidate.label} ($details)",
+                reason = "Matched GO TO '${matchedGoToGroup.name}' + Filter Settings / ${matchedCandidate.label} ($details)",
                 appliedRule = matchedCandidate.goToAcceptRule,
                 processingTimeMs = System.currentTimeMillis() - startTime,
                 matchedArea = matchedGoToGroup.name
