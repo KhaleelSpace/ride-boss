@@ -229,7 +229,7 @@ class RideRuleEngine {
             return null
         }
 
-        data class HomeFilterCandidate(
+        class HomeFilterCandidate(
             val label: String,
             val enabled: Boolean,
             val fareConfig: com.example.model.FareFilterConfig,
