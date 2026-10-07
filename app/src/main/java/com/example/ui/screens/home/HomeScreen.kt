@@ -500,7 +500,9 @@ private fun CompactHomeFilters(
             tagPrefix = "home_filter3"
         )
 
-        if (!mainEnabled && !filter2Enabled && !filter3Enabled) {
+        if (!mainEnabled && !filter2Enabled && !filter3Enabled &&
+            !config.isFilter4Enabled && !config.isFilter5Enabled && !config.isFilter6Enabled
+        ) {
             Surface(
                 color = Color(0xFFFFF3CD),
                 shape = RoundedCornerShape(9.dp),
