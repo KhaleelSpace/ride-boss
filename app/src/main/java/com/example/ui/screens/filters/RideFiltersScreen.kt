@@ -64,6 +64,7 @@ import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.RideFilterConfig
 import com.example.model.RidePlatform
+import com.example.ui.components.RideFilterSettingsCard
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.CrimsonRed
@@ -453,7 +454,7 @@ fun RideFiltersScreen(
             color = Slate600
         )
 
-        SettingsFilterCard(
+        RideFilterSettingsCard(
             badge = "FILTER 4",
             title = "Filter 4",
             helper = "Fourth ride option",
@@ -468,7 +469,7 @@ fun RideFiltersScreen(
             tagPrefix = "filters_filter4"
         )
 
-        SettingsFilterCard(
+        RideFilterSettingsCard(
             badge = "FILTER 5",
             title = "Filter 5",
             helper = "Fifth ride option",
@@ -483,7 +484,7 @@ fun RideFiltersScreen(
             tagPrefix = "filters_filter5"
         )
 
-        SettingsFilterCard(
+        RideFilterSettingsCard(
             badge = "FILTER 6",
             title = "Filter 6",
             helper = "Sixth ride option",
@@ -595,137 +596,6 @@ fun RideFiltersScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun SettingsFilterCard(
-    badge: String,
-    title: String,
-    helper: String,
-    enabled: Boolean,
-    onEnabledChange: (Boolean) -> Unit,
-    minFare: String,
-    onMinFareChange: (String) -> Unit,
-    maxPickup: String,
-    onMaxPickupChange: (String) -> Unit,
-    maxDrop: String,
-    onMaxDropChange: (String) -> Unit,
-    tagPrefix: String
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (enabled) NaturalSageContainer else MaterialTheme.colorScheme.surface
-        ),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(if (enabled) PrimaryForest else Slate300),
-            width = if (enabled) 1.5.dp else 1.dp
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Surface(
-                        color = Slate100,
-                        shape = RoundedCornerShape(7.dp)
-                    ) {
-                        Text(
-                            text = badge,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PrimaryForest,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = title,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = helper,
-                        fontSize = 10.sp,
-                        color = Slate600
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (enabled) "ON" else "OFF",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (enabled) PrimaryForest else Slate600
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Switch(
-                        checked = enabled,
-                        onCheckedChange = onEnabledChange,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = PrimaryForest
-                        ),
-                        modifier = Modifier
-                            .scale(0.78f)
-                            .testTag("${tagPrefix}_toggle")
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                OutlinedTextField(
-                    value = minFare,
-                    onValueChange = { onMinFareChange(it.filter { ch -> ch.isDigit() || ch == '.' }) },
-                    label = { Text("Min Fare ₹", fontSize = 9.sp) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryForest,
-                        focusedLabelColor = PrimaryForest,
-                        cursorColor = PrimaryForest
-                    ),
-                    modifier = Modifier.weight(1f).testTag("${tagPrefix}_min_fare")
-                )
-                OutlinedTextField(
-                    value = maxPickup,
-                    onValueChange = { onMaxPickupChange(it.filter { ch -> ch.isDigit() || ch == '.' }) },
-                    label = { Text("Max Pickup", fontSize = 9.sp) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryForest,
-                        focusedLabelColor = PrimaryForest,
-                        cursorColor = PrimaryForest
-                    ),
-                    modifier = Modifier.weight(1f).testTag("${tagPrefix}_max_pickup")
-                )
-                OutlinedTextField(
-                    value = maxDrop,
-                    onValueChange = { onMaxDropChange(it.filter { ch -> ch.isDigit() || ch == '.' }) },
-                    label = { Text("Max Drop", fontSize = 9.sp) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = PrimaryForest,
-                        focusedLabelColor = PrimaryForest,
-                        cursorColor = PrimaryForest
-                    ),
-                    modifier = Modifier.weight(1f).testTag("${tagPrefix}_max_drop")
-                )
-            }
-        }
     }
 }
 
