@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Info
@@ -29,18 +30,24 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -660,4 +667,145 @@ fun EmptyStateView(
             }
         }
     }
+}
+
+
+@Composable
+fun RideFilterSettingsCard(
+    badge: String,
+    title: String,
+    helper: String,
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    minFare: String,
+    onMinFareChange: (String) -> Unit,
+    maxPickup: String,
+    onMaxPickupChange: (String) -> Unit,
+    maxDrop: String,
+    onMaxDropChange: (String) -> Unit,
+    tagPrefix: String,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (enabled) NaturalSageContainer else MaterialTheme.colorScheme.surface
+        ),
+        border = CardDefaults.outlinedCardBorder().copy(
+            brush = androidx.compose.ui.graphics.SolidColor(if (enabled) PrimaryForest else Slate300),
+            width = if (enabled) 1.5.dp else 1.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        color = Slate100,
+                        shape = RoundedCornerShape(7.dp)
+                    ) {
+                        Text(
+                            text = badge,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryForest,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = title,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = helper,
+                        fontSize = 10.sp,
+                        color = Slate600
+                    )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (enabled) "ON" else "OFF",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (enabled) PrimaryForest else Slate600
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = onEnabledChange,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = PrimaryForest
+                        ),
+                        modifier = Modifier
+                            .scale(0.78f)
+                            .testTag("${tagPrefix}_toggle")
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                RideFilterNumberField(
+                    value = minFare,
+                    onValueChange = onMinFareChange,
+                    label = "Min Fare ₹",
+                    testTag = "${tagPrefix}_min_fare",
+                    modifier = Modifier.weight(1f)
+                )
+                RideFilterNumberField(
+                    value = maxPickup,
+                    onValueChange = onMaxPickupChange,
+                    label = "Max Pickup",
+                    testTag = "${tagPrefix}_max_pickup",
+                    modifier = Modifier.weight(1f)
+                )
+                RideFilterNumberField(
+                    value = maxDrop,
+                    onValueChange = onMaxDropChange,
+                    label = "Max Drop",
+                    testTag = "${tagPrefix}_max_drop",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RideFilterNumberField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { raw ->
+            onValueChange(raw.filter { ch -> ch.isDigit() || ch == '.' })
+        },
+        label = { Text(label, fontSize = 9.sp) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = PrimaryForest,
+            focusedLabelColor = PrimaryForest,
+            cursorColor = PrimaryForest
+        ),
+        modifier = modifier.testTag(testTag)
+    )
 }
