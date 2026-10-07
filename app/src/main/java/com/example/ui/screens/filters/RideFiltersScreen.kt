@@ -439,297 +439,78 @@ fun RideFiltersScreen(
             }
         }
 
-        // 3. MAIN FILTER — same stored values shown on Home.
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(Slate300),
-                width = 1.dp
-            )
-        ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        // 3. THREE INDEPENDENT FILTERS — same stored values shown on Home.
+        Text(
+            text = "RIDE FILTERS",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = PrimaryForest,
+            letterSpacing = 0.6.sp
+        )
+        Text(
+            text = "Choose the ride rules that suit you.",
+            fontSize = 11.sp,
+            color = Slate600
+        )
+
+        SettingsFilterCard(
+            badge = "FILTER 1",
+            title = "Main Filter",
+            helper = "Primary ride rules",
+            enabled = mainEnabled,
+            onEnabledChange = { mainEnabled = it },
+            minFare = mainMinFareText,
+            onMinFareChange = { mainMinFareText = it },
+            maxPickup = mainMaxPickupText,
+            onMaxPickupChange = { mainMaxPickupText = it },
+            maxDrop = mainMaxDropText,
+            onMaxDropChange = { mainMaxDropText = it },
+            tagPrefix = "filters_main"
+        )
+
+        SettingsFilterCard(
+            badge = "FILTER 2",
+            title = "Filter 2",
+            helper = "Second ride option",
+            enabled = filter2Enabled,
+            onEnabledChange = { filter2Enabled = it },
+            minFare = filter2MinFareText,
+            onMinFareChange = { filter2MinFareText = it },
+            maxPickup = filter2MaxPickupText,
+            onMaxPickupChange = { filter2MaxPickupText = it },
+            maxDrop = filter2MaxDropText,
+            onMaxDropChange = { filter2MaxDropText = it },
+            tagPrefix = "filters_filter2"
+        )
+
+        SettingsFilterCard(
+            badge = "FILTER 3",
+            title = "Filter 3",
+            helper = "Third ride option",
+            enabled = filter3Enabled,
+            onEnabledChange = { filter3Enabled = it },
+            minFare = filter3MinFareText,
+            onMinFareChange = { filter3MinFareText = it },
+            maxPickup = filter3MaxPickupText,
+            onMaxPickupChange = { filter3MaxPickupText = it },
+            maxDrop = filter3MaxDropText,
+            onMaxDropChange = { filter3MaxDropText = it },
+            tagPrefix = "filters_filter3"
+        )
+
+        if (!mainEnabled && !filter2Enabled && !filter3Enabled) {
+            Surface(
+                color = Color(0xFFFFF3CD),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Global Filter Mode: ${filterMode.displayName}",
+                    text = "Turn on at least one filter",
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Slate600
-                )
-
-                Text(
-                    text = "Main Filter",
-                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = Color(0xFF856404),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                 )
-                Text(
-                    text = "Primary ride rules",
-                    fontSize = 11.sp,
-                    color = Slate600
-                )
-
-                if (isFastestMode) {
-                    OutlinedTextField(
-                        value = mainMaxPickupText,
-                        onValueChange = { mainMaxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Max Pickup (km)", fontSize = 10.sp) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PrimaryForest,
-                            focusedLabelColor = PrimaryForest,
-                            cursorColor = PrimaryForest
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("filters_main_max_pickup")
-                    )
-                } else {
-                    when (filterMode) {
-                        FilterMode.FARE -> {
-                            OutlinedTextField(
-                                value = mainMinFareText,
-                                onValueChange = { mainMinFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                                label = { Text("Minimum Fare (₹)", fontSize = 10.sp) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = PrimaryForest,
-                                    focusedLabelColor = PrimaryForest,
-                                    cursorColor = PrimaryForest
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("filters_main_min_fare")
-                            )
-                        }
-                        FilterMode.DISTANCE -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = mainMaxPickupText,
-                                    onValueChange = { mainMaxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                                    label = { Text("Max Pickup (km)", fontSize = 10.sp) },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = PrimaryForest,
-                                        focusedLabelColor = PrimaryForest,
-                                        cursorColor = PrimaryForest
-                                    ),
-                                    modifier = Modifier.weight(1f).testTag("filters_main_max_pickup")
-                                )
-                                OutlinedTextField(
-                                    value = mainMaxDropText,
-                                    onValueChange = { mainMaxDropText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                                    label = { Text("Max Drop (km)", fontSize = 10.sp) },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = PrimaryForest,
-                                        focusedLabelColor = PrimaryForest,
-                                        cursorColor = PrimaryForest
-                                    ),
-                                    modifier = Modifier.weight(1f).testTag("filters_main_max_drop")
-                                )
-                            }
-                        }
-                        FilterMode.BOTH -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = mainMinFareText,
-                                    onValueChange = { mainMinFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                                    label = { Text("Min Fare (₹)", fontSize = 9.sp) },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = PrimaryForest,
-                                        focusedLabelColor = PrimaryForest,
-                                        cursorColor = PrimaryForest
-                                    ),
-                                    modifier = Modifier.weight(1f).testTag("filters_main_min_fare")
-                                )
-                                OutlinedTextField(
-                                    value = mainMaxPickupText,
-                                    onValueChange = { mainMaxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                                    label = { Text("Max Pickup", fontSize = 9.sp) },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = PrimaryForest,
-                                        focusedLabelColor = PrimaryForest,
-                                        cursorColor = PrimaryForest
-                                    ),
-                                    modifier = Modifier.weight(1f).testTag("filters_main_max_pickup")
-                                )
-                                OutlinedTextField(
-                                    value = mainMaxDropText,
-                                    onValueChange = { mainMaxDropText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                                    label = { Text("Max Drop", fontSize = 9.sp) },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = PrimaryForest,
-                                        focusedLabelColor = PrimaryForest,
-                                        cursorColor = PrimaryForest
-                                    ),
-                                    modifier = Modifier.weight(1f).testTag("filters_main_max_drop")
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. FILTER 2 — same stored alternate values shown on Home.
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = if (filter2Enabled) NaturalSageContainer else MaterialTheme.colorScheme.surface
-            ),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(if (filter2Enabled) PrimaryForest else Slate300),
-                width = if (filter2Enabled) 1.5.dp else 1.dp
-            )
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SectionHeader(
-                        title = "Filter 2",
-                        helperText = "Alternate ride rules",
-                        eyebrow = "SECOND FILTER",
-                        icon = Icons.Default.Tune,
-                        style = SectionHeaderStyle.ACCENT_BAR,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Switch(
-                        checked = filter2Enabled,
-                        onCheckedChange = { filter2Enabled = it },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = PrimaryForest
-                        ),
-                        modifier = Modifier
-                            .scale(0.86f)
-                            .testTag("toggle_filter_2")
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Surface(
-                    color = Slate100,
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(
-                        text = "Global mode: ${filterMode.displayName}",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Slate700,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                    )
-                }
-
-                if (isFastestMode) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Fastest Mode ON • normal filters skipped",
-                        fontSize = 11.sp,
-                        color = Slate600,
-                        lineHeight = 15.sp
-                    )
-                } else if (filter2Enabled) {
-                    if (filterMode == FilterMode.FARE || filterMode == FilterMode.BOTH) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Fare",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        OutlinedTextField(
-                            value = filter2MinFareText,
-                            onValueChange = { filter2MinFareText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Minimum Fare (₹)", fontSize = 11.sp) },
-                            placeholder = { Text("80", fontSize = 12.sp) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryForest,
-                                focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("input_filter2_min_fare")
-                        )
-                    }
-
-                    if (filterMode == FilterMode.DISTANCE || filterMode == FilterMode.BOTH) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Distance",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = filter2MaxPickupText,
-                                onValueChange = { filter2MaxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                                label = { Text("Max Pickup (km)", fontSize = 11.sp) },
-                                placeholder = { Text("0.7", fontSize = 12.sp) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = PrimaryForest,
-                                    focusedLabelColor = PrimaryForest,
-                                    cursorColor = PrimaryForest
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("input_filter2_max_pickup")
-                            )
-
-                            OutlinedTextField(
-                                value = filter2MaxDropText,
-                                onValueChange = { filter2MaxDropText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                                label = { Text("Max Drop (km)", fontSize = 11.sp) },
-                                placeholder = { Text("6", fontSize = 12.sp) },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = PrimaryForest,
-                                    focusedLabelColor = PrimaryForest,
-                                    cursorColor = PrimaryForest
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("input_filter2_max_drop")
-                            )
-                        }
-                    }
-                }
             }
         }
 
@@ -814,6 +595,138 @@ fun RideFiltersScreen(
         Spacer(modifier = Modifier.height(16.dp))
     }
 }
+
+@Composable
+private fun SettingsFilterCard(
+    badge: String,
+    title: String,
+    helper: String,
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    minFare: String,
+    onMinFareChange: (String) -> Unit,
+    maxPickup: String,
+    onMaxPickupChange: (String) -> Unit,
+    maxDrop: String,
+    onMaxDropChange: (String) -> Unit,
+    tagPrefix: String
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (enabled) NaturalSageContainer else MaterialTheme.colorScheme.surface
+        ),
+        border = CardDefaults.outlinedCardBorder().copy(
+            brush = androidx.compose.ui.graphics.SolidColor(if (enabled) PrimaryForest else Slate300),
+            width = if (enabled) 1.5.dp else 1.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        color = Slate100,
+                        shape = RoundedCornerShape(7.dp)
+                    ) {
+                        Text(
+                            text = badge,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryForest,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = title,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = helper,
+                        fontSize = 10.sp,
+                        color = Slate600
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (enabled) "ON" else "OFF",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (enabled) PrimaryForest else Slate600
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = onEnabledChange,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = PrimaryForest
+                        ),
+                        modifier = Modifier
+                            .scale(0.78f)
+                            .testTag("${tagPrefix}_toggle")
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedTextField(
+                    value = minFare,
+                    onValueChange = { onMinFareChange(it.filter { ch -> ch.isDigit() || ch == '.' }) },
+                    label = { Text("Min Fare ₹", fontSize = 9.sp) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PrimaryForest,
+                        focusedLabelColor = PrimaryForest,
+                        cursorColor = PrimaryForest
+                    ),
+                    modifier = Modifier.weight(1f).testTag("${tagPrefix}_min_fare")
+                )
+                OutlinedTextField(
+                    value = maxPickup,
+                    onValueChange = { onMaxPickupChange(it.filter { ch -> ch.isDigit() || ch == '.' }) },
+                    label = { Text("Max Pickup", fontSize = 9.sp) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PrimaryForest,
+                        focusedLabelColor = PrimaryForest,
+                        cursorColor = PrimaryForest
+                    ),
+                    modifier = Modifier.weight(1f).testTag("${tagPrefix}_max_pickup")
+                )
+                OutlinedTextField(
+                    value = maxDrop,
+                    onValueChange = { onMaxDropChange(it.filter { ch -> ch.isDigit() || ch == '.' }) },
+                    label = { Text("Max Drop", fontSize = 9.sp) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PrimaryForest,
+                        focusedLabelColor = PrimaryForest,
+                        cursorColor = PrimaryForest
+                    ),
+                    modifier = Modifier.weight(1f).testTag("${tagPrefix}_max_drop")
+                )
+            }
+        }
+    }
+}
+
 
 @Composable
 private fun CompactPlatformItem(
