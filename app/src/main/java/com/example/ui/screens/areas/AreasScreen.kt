@@ -750,7 +750,7 @@ private fun GoToGroupCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             val hasOverride = group.overrideMinFare || group.overrideMaxPickupDistance || group.overrideMaxDropDistance || group.overrideMaxFare
-            val filterStatus = if (hasOverride) "Settings: Custom" else "Settings: Home"
+            val filterStatus = if (hasOverride) "Settings: Custom" else "Settings: Filters"
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1176,7 +1176,7 @@ private fun GoToGroupDialog(
     // Sub-area delete confirmation state
     var subAreaToDelete by remember { mutableStateOf<String?>(null) }
 
-    // Home Settings = all override flags false. Custom Area Settings = existing custom fields/flags.
+    // Filter Settings = all override flags false. Custom Area Settings = existing custom fields/flags.
     var isOverride by remember {
         mutableStateOf(
             initialGroup?.let {
@@ -1301,7 +1301,7 @@ private fun GoToGroupDialog(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Use Home settings or set different rules for this area.",
+                        text = "Use your filter settings or set different rules for this area.",
                         fontSize = 12.sp,
                         color = Slate500
                     )
@@ -1325,7 +1325,7 @@ private fun GoToGroupDialog(
                         )
                     ) {
                         Text(
-                            text = "USE HOME SETTINGS",
+                            text = "USE FILTER SETTINGS",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
