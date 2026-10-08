@@ -170,14 +170,70 @@ fun AreasScreen(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
+                TabRow(
+                    selectedTabIndex = selectedTabIndex,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = PrimaryForest,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, NaturalSageBorder, RoundedCornerShape(12.dp))
+                ) {
+                    Tab(
+                        selected = selectedTabIndex == 0,
+                        onClick = { selectedTabIndex = 0 },
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Place,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = if (selectedTabIndex == 0) PrimaryForest else Slate500
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "GO TO (${goToGroups.size})",
+                                    fontWeight = if (selectedTabIndex == 0) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selectedTabIndex == 0) PrimaryForest else Slate500
+                                )
+                            }
+                        },
+                        modifier = Modifier.testTag("tab_goto")
+                    )
+                    Tab(
+                        selected = selectedTabIndex == 1,
+                        onClick = { selectedTabIndex = 1 },
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.Block,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = if (selectedTabIndex == 1) CrimsonRed else Slate500
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "NO GO (${noGoAreas.size})",
+                                    fontWeight = if (selectedTabIndex == 1) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selectedTabIndex == 1) CrimsonRed else Slate500
+                                )
+                            }
+                        },
+                        modifier = Modifier.testTag("tab_nogo")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
                 OutlinedTextField(
                     value = areaSearchQuery,
                     onValueChange = { areaSearchQuery = it },
                     label = { Text("Find Sub-Area") },
                     placeholder = { Text("e.g. Yakutpura") },
                     singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .testTag("input_area_search")
                 )
 
@@ -243,81 +299,19 @@ fun AreasScreen(
                                             }
                                             .padding(horizontal = 12.dp, vertical = 8.dp)
                                             .testTag("area_search_result_${match.groupId}"),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "$sideLabel · ${match.groupName}",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = sideColor,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Text(
-                                            text = stateLabel,
+                                            text = "$sideLabel · ${match.groupName} · $stateLabel",
                                             fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (match.isEnabled) PrimaryForest else Slate500
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = sideColor
                                         )
                                     }
                                 }
                             }
                         }
                     }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                TabRow(
-                    selectedTabIndex = selectedTabIndex,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = PrimaryForest,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, NaturalSageBorder, RoundedCornerShape(12.dp))
-                ) {
-                    Tab(
-                        selected = selectedTabIndex == 0,
-                        onClick = { selectedTabIndex = 0 },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Place,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = if (selectedTabIndex == 0) PrimaryForest else Slate500
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "GO TO (${goToGroups.size})",
-                                    fontWeight = if (selectedTabIndex == 0) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selectedTabIndex == 0) PrimaryForest else Slate500
-                                )
-                            }
-                        },
-                        modifier = Modifier.testTag("tab_goto")
-                    )
-                    Tab(
-                        selected = selectedTabIndex == 1,
-                        onClick = { selectedTabIndex = 1 },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Default.Block,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                    tint = if (selectedTabIndex == 1) CrimsonRed else Slate500
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "NO GO (${noGoAreas.size})",
-                                    fontWeight = if (selectedTabIndex == 1) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selectedTabIndex == 1) CrimsonRed else Slate500
-                                )
-                            }
-                        },
-                        modifier = Modifier.testTag("tab_nogo")
-                    )
                 }
             }
 
