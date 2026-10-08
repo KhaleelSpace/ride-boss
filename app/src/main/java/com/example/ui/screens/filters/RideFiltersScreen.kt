@@ -599,7 +599,7 @@ fun RideFiltersScreen(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "SAVE FILTER SETTINGS",
+                text = "SAVE FILTERS 4–6",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
