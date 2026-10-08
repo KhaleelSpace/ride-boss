@@ -1176,14 +1176,16 @@ class RapidoLiveActionTest {
         assertEquals("Bad Ride Detected - Ignored", alert?.first)
         assertTrue("Reason must contain 'Bundle Order'", alert?.second?.contains("Bundle Order") == true)
 
-        // History recorded once with IGNORED
+        // History records blocked Bundle Order as SKIPPED.
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
-        assertEquals("IGNORED", history[0].decision)
+        assertEquals("SKIPPED", history[0].decision)
         assertTrue(history[0].decisionReason.contains("Bundle Order"))
 
         val stats = historyRepository.computeStats(history)
         assertEquals(0, stats.accepted)
+        assertEquals(0, stats.filtered)
+        assertEquals(1, stats.skipped)
     }
 
     @Test
@@ -1348,6 +1350,14 @@ class RapidoLiveActionTest {
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
         assertNotNull(overlayManager.lastBadRideAlert)
+
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("SKIPPED", history.first().decision)
+        assertTrue(history.first().decisionReason.contains("Bundle Order"))
+        val stats = historyRepository.computeStats(history)
+        assertEquals(0, stats.filtered)
+        assertEquals(1, stats.skipped)
     }
 
     @Test
