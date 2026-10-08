@@ -142,9 +142,6 @@ fun RideFiltersScreen(
     var isAutoDeclineBadRides by remember(config.isAutoDeclineBadRidesEnabled) { mutableStateOf(config.isAutoDeclineBadRidesEnabled) }
     var isBundleOrdersEnabled by remember(filterDraftKey) { mutableStateOf(config.isBundleOrdersEnabled) }
 
-    var rapidoEnabled by remember(filterDraftKey) { mutableStateOf(config.rapidoEnabled) }
-    var uberEnabled by remember(filterDraftKey) { mutableStateOf(config.uberEnabled) }
-    var olaEnabled by remember(filterDraftKey) { mutableStateOf(config.olaEnabled) }
 
     fun saveSettings() {
         val updatedConfig = config.copy(
@@ -180,7 +177,6 @@ fun RideFiltersScreen(
             isAutoRejectBadOrdersEnabled = isBadRideFilterEnabled,
             isAutoDeclineBadRidesEnabled = isAutoDeclineBadRides,
             isBundleOrdersEnabled = isBundleOrdersEnabled,
-            rapidoEnabled = rapidoEnabled,
             uberEnabled = false,
             olaEnabled = false
         )
@@ -606,125 +602,6 @@ fun RideFiltersScreen(
             )
         }
 
-        // 7. PLATFORM SETTINGS CARD (Compact 1-row, equal card sizes)
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(Slate300),
-                width = 1.dp
-            )
-        ) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Text(
-                    text = "Supported Platforms",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CompactPlatformItem(
-                        name = "Rapido",
-                        isEnabled = rapidoEnabled,
-                        onToggle = { rapidoEnabled = it },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CompactPlatformItem(
-                        name = "Uber — Coming Soon",
-                        statusBadge = "Experimental",
-                        isEnabled = false,
-                        isLocked = true,
-                        onToggle = {
-                            Toast.makeText(context, "Uber live automation is experimental and paused for MVP (Coming Soon)", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CompactPlatformItem(
-                        name = "Ola — Coming Soon",
-                        statusBadge = "Experimental",
-                        isEnabled = false,
-                        isLocked = true,
-                        onToggle = {
-                            Toast.makeText(context, "Ola live automation is experimental and paused for MVP (Coming Soon)", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
     }
 }
 
-
-@Composable
-private fun CompactPlatformItem(
-    name: String,
-    isEnabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    statusBadge: String? = null,
-    isLocked: Boolean = false
-) {
-    Surface(
-        onClick = { onToggle(!isEnabled) },
-        shape = RoundedCornerShape(12.dp),
-        color = if (isEnabled) NaturalSageContainer else Slate100,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (isEnabled) PrimaryForest else Slate300
-        ),
-        modifier = modifier
-            .height(84.dp)
-            .testTag("toggle_platform_${name.lowercase().split(" ")[0].trim()}")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(vertical = 8.dp, horizontal = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = name,
-                fontSize = if (statusBadge != null) 11.sp else 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isEnabled) PrimaryForestDark else Slate700,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                lineHeight = 14.sp,
-                maxLines = 2
-            )
-            if (statusBadge != null) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = statusBadge,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = if (isLocked) Slate500 else PrimaryForestDark,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Switch(
-                checked = isEnabled,
-                onCheckedChange = { if (!isLocked) onToggle(it) else onToggle(!isEnabled) },
-                enabled = !isLocked,
-                modifier = Modifier.scale(0.75f),
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = PrimaryForest,
-                    disabledUncheckedThumbColor = Slate400,
-                    disabledUncheckedTrackColor = Slate200
-                )
-            )
-        }
-    }
-}
