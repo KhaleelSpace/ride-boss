@@ -305,74 +305,152 @@ private fun ActiveHomeDashboard(
     onNavigateToNativeInfo: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Always show this safety reminder before the Home automation controls.
         Surface(
-            color = Slate100,
-            shape = RoundedCornerShape(8.dp)
-        ) {
-            Text(
-                text = "RIDE CONTROL",
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                color = PrimaryForest,
-                letterSpacing = 0.5.sp,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-        }
-
-        Text(
-            text = "Ride Boss Automation",
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-
-        Button(
-            onClick = onToggleRideBoss,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
-                .testTag("toggle_ride_boss_btn"),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (isRideBossRunning) CrimsonRed else PrimaryForest,
-                contentColor = Color.White
-            )
+                .testTag("home_safety_reminder"),
+            color = Color(0xFFF4F6EC),
+            shape = RoundedCornerShape(14.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, NaturalSageBorder)
         ) {
-            Icon(
-                imageVector = if (isRideBossRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = if (isRideBossRunning) "Pause" else "Start",
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = if (requestedRunning) "PAUSE RIDE BOSS" else "START RIDE BOSS",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        if (!isEngineEnabled && !isRideBossRunning) {
-            Surface(
-                color = Color(0xFFFFF3CD),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Icon(
+                    imageVector = Icons.Default.Shield,
+                    contentDescription = null,
+                    tint = PrimaryForest,
+                    modifier = Modifier.size(24.dp)
+                )
                 Text(
-                    text = "Ride Boss Engine is temporarily disabled by Admin.",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF856404),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    text = "Set your Ride Boss preferences before starting your trip. Do not change settings while driving.",
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    color = NaturalTextPrimary
                 )
             }
         }
 
-        if (runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED) {
-            OutlinedButton(
-                onClick = onReconnectAccessibility,
-                modifier = Modifier.fillMaxWidth()
+        // Single top Automation card: replace the older RIDE CONTROL header/button,
+        // reusing the exact existing START / PAUSE action and its permission handling.
+        val automationStatus = when {
+            !requestedRunning -> "OFF"
+            runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> "ON"
+            else -> runtimeHealth.label
+        }
+        val automationStatusColor = when {
+            !requestedRunning -> CrimsonRed
+            runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> PrimaryForest
+            else -> Color(0xFFAD7B30)
+        }
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("home_automation_card"),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Slate300)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Open Accessibility Settings")
+                Text(
+                    text = "Ride Boss Automation",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Slate600,
+                    textAlign = TextAlign.Center
+                )
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(automationStatusColor)
+                    )
+                    Text(
+                        text = automationStatus,
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NaturalTextPrimary,
+                        modifier = Modifier.testTag("home_automation_status")
+                    )
+                }
+
+                Text(
+                    text = when {
+                        !requestedRunning -> "Start Ride Boss to apply your distance, fare & area preferences."
+                        runtimeHealth == com.example.service.RuntimeHealth.HEALTHY ->
+                            "Ride Boss is applying your distance, fare & area preferences."
+                        else -> "Ride Boss is starting or needs attention. Check service status."
+                    },
+                    fontSize = 12.sp,
+                    lineHeight = 20.sp,
+                    color = Slate600,
+                    textAlign = TextAlign.Center
+                )
+
+                Button(
+                    onClick = onToggleRideBoss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("toggle_ride_boss_btn"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isRideBossRunning) CrimsonRed else PrimaryForest,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Icon(
+                        imageVector = if (isRideBossRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (isRideBossRunning) "Pause" else "Start",
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (requestedRunning) "PAUSE RIDE BOSS" else "START RIDE BOSS",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                if (!isEngineEnabled && !isRideBossRunning) {
+                    Surface(
+                        color = Color(0xFFFFF3CD),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Ride Boss Engine is temporarily disabled by Admin.",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF856404),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+
+                if (runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED) {
+                    OutlinedButton(
+                        onClick = onReconnectAccessibility,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Open Accessibility Settings")
+                    }
+                }
             }
         }
 
