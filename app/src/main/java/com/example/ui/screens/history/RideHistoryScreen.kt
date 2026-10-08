@@ -330,12 +330,33 @@ internal fun sanitizeDisplayReason(reason: String): String {
     val hasNoEnabledFilterMatch = parts.any {
         it.equals("No enabled filter matched", ignoreCase = true)
     }
+    val filterFailureRegex = Regex(
+        """^(Main Filter|Filter [2-6]):\s*(.+)$""",
+        RegexOption.IGNORE_CASE
+    )
 
-    return parts
-        .filterNot { part ->
-            hasNoEnabledFilterMatch &&
-                Regex("""^(Main Filter|Filter [2-6]):""", RegexOption.IGNORE_CASE).containsMatchIn(part)
+    val displayParts = if (hasNoEnabledFilterMatch) {
+        val firstFailure = parts.firstNotNullOfOrNull { part ->
+            filterFailureRegex.matchEntire(part)?.groupValues?.get(2)?.trim()
         }
+
+        buildList {
+            add("No enabled filter matched")
+            if (!firstFailure.isNullOrBlank()) {
+                add(firstFailure)
+            }
+            addAll(
+                parts.filter { part ->
+                    !part.equals("No enabled filter matched", ignoreCase = true) &&
+                        !filterFailureRegex.matches(part)
+                }
+            )
+        }
+    } else {
+        parts
+    }
+
+    return displayParts
         .map { part ->
             when {
                 part.contains("Accept not confirmed", ignoreCase = true) ->
