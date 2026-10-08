@@ -281,7 +281,7 @@ class MainFilterAndFilter2Test {
     }
 
     @Test
-    fun legacyCustomMaxFare_stillWorks() {
+    fun legacyMaxFareOnlyGroup_usesSixFiltersAndDoesNotCapFare() {
         val result = evaluate(
             config(f6 = true, f6Fare = 50f, f6Pickup = 5f, f6Drop = 20f),
             ride(fare = 180f, pickup = 0.5f, drop = 5f, dropArea = "Legacy Zone"),
@@ -296,8 +296,28 @@ class MainFilterAndFilter2Test {
                 )
             )
         )
-        assertEquals(RuleDecision.IGNORE, result.decision)
-        assertEquals("MAX_FARE_FILTER_RULE", result.appliedRule)
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("GO_TO_FILTER_6_ACCEPT_RULE", result.appliedRule)
+    }
+
+    @Test
+    fun customGoTo_ignoresSavedMaxFareButEnforcesMinFarePickupAndDrop() {
+        val group = customGroup(minFare = 200f, maxFare = 300f, maxPickup = 1f, maxDrop = 6f)
+        val accepted = evaluate(
+            config(),
+            ride(fare = 950f, pickup = 0.5f, drop = 5f, dropArea = "Custom Land"),
+            goTo = listOf(group)
+        )
+        assertEquals(RuleDecision.ACCEPT, accepted.decision)
+        assertEquals("GO_TO_CUSTOM_ACCEPT_RULE", accepted.appliedRule)
+
+        val rejectedPickup = evaluate(
+            config(),
+            ride(fare = 950f, pickup = 2f, drop = 5f, dropArea = "Custom Land"),
+            goTo = listOf(group)
+        )
+        assertEquals(RuleDecision.IGNORE, rejectedPickup.decision)
+        assertEquals("GO_TO_DISTANCE_MISMATCH_RULE", rejectedPickup.appliedRule)
     }
 
     @Test
