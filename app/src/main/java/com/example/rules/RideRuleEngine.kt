@@ -114,34 +114,33 @@ class RideRuleEngine {
         // When GO TO is enabled and one or more GO TO areas are ON:
         // Ride Boss should ACCEPT only orders whose Drop/Destination area matches one of the enabled GO TO areas.
         // Orders going to other areas are NOT eligible for Accept.
-        // Multiple enabled GO TO areas use OR logic: Charminar OR Falaknuma OR ...
+        // If the same Sub-Area exists in multiple active GO TO groups, evaluate ALL matching groups.
         val enabledGoToGroups = goToGroups.filter { it.isEnabled && (it.name.isNotBlank() || it.areas.isNotEmpty()) }
-        var matchedGoToGroup: GoToGroup? = null
-        if (enabledGoToGroups.isNotEmpty()) {
-            val goToDecision = badRideDecision
-            matchedGoToGroup = findMatchedGoToGroup(input.dropArea, enabledGoToGroups)
-            if (matchedGoToGroup == null) {
-                return RideRuleResult(
-                    decision = goToDecision,
-                    reason = "Drop area '${input.dropArea}' does not match any enabled GO TO area",
-                    appliedRule = "GO_TO_AREA_MISMATCH_RULE",
-                    processingTimeMs = System.currentTimeMillis() - startTime
-                )
-            }
+        val matchedGoToGroups = if (enabledGoToGroups.isEmpty()) {
+            emptyList()
+        } else {
+            findMatchedGoToGroups(input.dropArea, enabledGoToGroups)
+        }
+        if (enabledGoToGroups.isNotEmpty() && matchedGoToGroups.isEmpty()) {
+            return RideRuleResult(
+                decision = badRideDecision,
+                reason = "Drop area '${input.dropArea}' does not match any enabled GO TO area",
+                appliedRule = "GO_TO_AREA_MISMATCH_RULE",
+                processingTimeMs = System.currentTimeMillis() - startTime
+            )
         }
 
         // 5. PRIORITY 3: FILTER CRITERIA EVALUATION
         // Final architecture: each enabled Home filter evaluates its full criteria:
         // Min Fare + Max Pickup + Max Drop. Legacy FilterMode is intentionally ignored.
-        // Custom GO TO settings remain authoritative for a matching custom group.
+        // Repeated GO TO Sub-Areas use OR behavior: ANY matching active group's applicable settings may pass.
         val failDecision = badRideDecision
 
-        val matchedGoToUsesCustomSettings = matchedGoToGroup?.let { group ->
+        fun usesCustomGoToSettings(group: GoToGroup): Boolean =
             group.overrideMinFare ||
                 group.overrideMaxFare ||
                 group.overrideMaxPickupDistance ||
                 group.overrideMaxDropDistance
-        } == true
 
         fun evaluateCustomGoTo(group: GoToGroup): Pair<String, String>? {
             if (group.overrideMinFare) {
@@ -181,26 +180,43 @@ class RideRuleEngine {
             return null
         }
 
-        // A matching GO TO group with Custom Area Settings is authoritative.
-        // Filter 1/2/3/4/5/6 must never rescue a ride that fails these custom criteria.
-        if (matchedGoToGroup != null && matchedGoToUsesCustomSettings) {
-            val customFailure = evaluateCustomGoTo(matchedGoToGroup)
-            if (customFailure != null) {
-                return RideRuleResult(
-                    decision = failDecision,
-                    reason = customFailure.first,
-                    appliedRule = customFailure.second,
-                    processingTimeMs = System.currentTimeMillis() - startTime,
-                    matchedArea = matchedGoToGroup.name
-                )
-            }
+        val customGoToEvaluations = matchedGoToGroups
+            .filter(::usesCustomGoToSettings)
+            .map { group -> group to evaluateCustomGoTo(group) }
 
+        val passingCustomGoToGroup = customGoToEvaluations
+            .filter { (_, failure) -> failure == null }
+            .map { (group, _) -> group }
+            .minWithOrNull(compareBy<GoToGroup>({ it.name.lowercase() }, { it.id }))
+
+        if (passingCustomGoToGroup != null) {
             return RideRuleResult(
                 decision = RuleDecision.ACCEPT,
-                reason = "Matched GO TO '${matchedGoToGroup.name}' + Custom Area Settings",
+                reason = "Matched GO TO '${passingCustomGoToGroup.name}' + Custom Area Settings",
                 appliedRule = "GO_TO_CUSTOM_ACCEPT_RULE",
                 processingTimeMs = System.currentTimeMillis() - startTime,
-                matchedArea = matchedGoToGroup.name
+                matchedArea = passingCustomGoToGroup.name
+            )
+        }
+
+        val matchedFilterSettingsGoToGroups = matchedGoToGroups.filterNot(::usesCustomGoToSettings)
+
+        // If every matching GO TO group uses Custom Area Settings and all of them failed,
+        // filters 1–6 must not rescue the ride. Choose a stable failure independent of list order.
+        if (matchedGoToGroups.isNotEmpty() && matchedFilterSettingsGoToGroups.isEmpty()) {
+            val (failedGroup, failure) = customGoToEvaluations
+                .filter { (_, failure) -> failure != null }
+                .minWithOrNull(compareBy<Pair<GoToGroup, Pair<String, String>?>>(
+                    { it.first.name.lowercase() },
+                    { it.first.id }
+                )) ?: error("Matching custom GO TO groups must produce a result")
+
+            return RideRuleResult(
+                decision = failDecision,
+                reason = failure!!.first,
+                appliedRule = failure.second,
+                processingTimeMs = System.currentTimeMillis() - startTime,
+                matchedArea = failedGroup.name
             )
         }
 
@@ -289,6 +305,9 @@ class RideRuleEngine {
             )
         )
 
+        val matchedFilterSettingsGoToGroup = matchedFilterSettingsGoToGroups
+            .minWithOrNull(compareBy<GoToGroup>({ it.name.lowercase() }, { it.id }))
+
         val enabledCandidates = candidates.filter { it.enabled }
         if (enabledCandidates.isEmpty()) {
             return RideRuleResult(
@@ -296,7 +315,7 @@ class RideRuleEngine {
                 reason = "Turn on at least one filter",
                 appliedRule = "NO_HOME_FILTERS_ENABLED_RULE",
                 processingTimeMs = System.currentTimeMillis() - startTime,
-                matchedArea = matchedGoToGroup?.name
+                matchedArea = matchedFilterSettingsGoToGroup?.name
             )
         }
 
@@ -319,19 +338,19 @@ class RideRuleEngine {
                 reason = reason,
                 appliedRule = "ENABLED_FILTERS_NO_MATCH_RULE",
                 processingTimeMs = System.currentTimeMillis() - startTime,
-                matchedArea = matchedGoToGroup?.name
+                matchedArea = matchedFilterSettingsGoToGroup?.name
             )
         }
 
         val details = "Fare: ₹${input.fareInRupees.toInt()}, Pickup: ${input.pickupDistanceKm?.toString() ?: "unknown"} km, Drop: ${input.dropDistanceKm?.toString() ?: "unknown"} km"
 
-        if (matchedGoToGroup != null) {
+        if (matchedFilterSettingsGoToGroup != null) {
             return RideRuleResult(
                 decision = RuleDecision.ACCEPT,
-                reason = "Matched GO TO '${matchedGoToGroup.name}' + Filter Settings / ${matchedCandidate.label} ($details)",
+                reason = "Matched GO TO '${matchedFilterSettingsGoToGroup.name}' + Filter Settings / ${matchedCandidate.label} ($details)",
                 appliedRule = matchedCandidate.goToAcceptRule,
                 processingTimeMs = System.currentTimeMillis() - startTime,
-                matchedArea = matchedGoToGroup.name
+                matchedArea = matchedFilterSettingsGoToGroup.name
             )
         }
 
@@ -360,17 +379,16 @@ class RideRuleEngine {
         }
     }
 
-    private fun findMatchedGoToGroup(
+    private fun findMatchedGoToGroups(
         dropArea: String,
         goToGroups: List<GoToGroup>
-    ): GoToGroup? {
+    ): List<GoToGroup> {
         val cleanDrop = dropArea.trim().lowercase()
-        if (cleanDrop.isEmpty()) return null
+        if (cleanDrop.isEmpty()) return emptyList()
 
-        return goToGroups.firstOrNull { group ->
-            if (!group.isEnabled) return@firstOrNull false
-            // ONLY Sub-Area Names match! Group Name must NOT match!
-            group.areas.any { areaName ->
+        return goToGroups.filter { group ->
+            group.isEnabled && group.areas.any { areaName ->
+                // ONLY Sub-Area Names match! Group Name must NOT match!
                 val target = areaName.trim().lowercase()
                 target.isNotEmpty() && (cleanDrop.contains(target) || (cleanDrop.length >= 3 && target.contains(cleanDrop)))
             }
