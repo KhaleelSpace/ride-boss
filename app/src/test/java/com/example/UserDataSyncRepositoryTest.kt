@@ -91,7 +91,12 @@ class UserDataSyncRepositoryTest {
                     minFareRupees = 123f,
                     maxFareRupees = 456f
                 ),
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 0.6f,
+                    maxDropDistanceKm = 5.5f
+                ),
                 isFastestModeEnabled = true,
+                fastestModeMaxPickupDistanceKm = 1.2f,
                 isBundleOrdersEnabled = true,
                 isFilter2Enabled = true,
                 filter2FareFilterConfig = FareFilterConfig(
@@ -168,6 +173,9 @@ class UserDataSyncRepositoryTest {
         val seeded = api.lastSavedRequest
         assertNotNull(seeded)
         assertEquals(123f, seeded!!.payload.settings.minFareRupees)
+        assertEquals(0.6f, seeded.payload.settings.maxPickupDistanceKm)
+        assertEquals(true, seeded.payload.settings.fastestModeEnabled)
+        assertEquals(1.2f, seeded.payload.settings.fastestModeMaxPickupDistanceKm)
         assertEquals(false, seeded.payload.settings.mainFilterEnabled)
         assertEquals(true, seeded.payload.settings.filter2Enabled)
         assertEquals(155f, seeded.payload.settings.filter2MinFareRupees)
@@ -217,7 +225,9 @@ class UserDataSyncRepositoryTest {
         assertEquals(false, restoredConfig.isMainFilterEnabled)
         assertEquals(123f, restoredConfig.fareFilterConfig.minFareRupees)
         assertEquals(456f, restoredConfig.fareFilterConfig.maxFareRupees)
+        assertEquals(0.6f, restoredConfig.distanceFilterConfig.maxPickupDistanceKm)
         assertEquals(true, restoredConfig.isFastestModeEnabled)
+        assertEquals(1.2f, restoredConfig.fastestModeMaxPickupDistanceKm)
         assertEquals(true, restoredConfig.isBundleOrdersEnabled)
         assertEquals(true, restoredConfig.isFilter2Enabled)
         assertEquals(155f, restoredConfig.filter2FareFilterConfig.minFareRupees)
