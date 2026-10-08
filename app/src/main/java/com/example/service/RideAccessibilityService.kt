@@ -331,7 +331,7 @@ class RideAccessibilityService : AccessibilityService() {
             flags = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
                     AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             packageNames = SUPPORTED_PACKAGES.toTypedArray()
-            notificationTimeout = 100
+            notificationTimeout = 10
         }
         serviceInfo = info
         coordinator?.clearPopupPause()
