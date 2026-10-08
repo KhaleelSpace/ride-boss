@@ -3,6 +3,7 @@ package com.example.ui.screens.areas
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,8 +91,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AreaAction
+import com.example.model.AreaGroupSearchSide
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
+import com.example.model.findAreaGroupSearchMatches
 import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
 import com.example.model.parseBulkSubAreaNames
@@ -133,6 +136,15 @@ fun AreasScreen(
     var editingGroup by remember { mutableStateOf<GoToGroup?>(null) }
     var editingNoGo by remember { mutableStateOf<NoGoGroup?>(null) }
     var itemToDelete by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var areaSearchQuery by remember { mutableStateOf("") }
+
+    val areaSearchMatches = remember(areaSearchQuery, goToGroups, noGoAreas) {
+        findAreaGroupSearchMatches(
+            query = areaSearchQuery,
+            goToGroups = goToGroups,
+            noGoGroups = noGoAreas
+        )
+    }
 
     Box(
         modifier = modifier
@@ -156,7 +168,105 @@ fun AreasScreen(
                     icon = Icons.Default.Place,
                     style = SectionHeaderStyle.ACCENT_BAR
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                OutlinedTextField(
+                    value = areaSearchQuery,
+                    onValueChange = { areaSearchQuery = it },
+                    label = { Text("Find Sub-Area") },
+                    placeholder = { Text("e.g. Yakutpura") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_area_search")
+                )
+
+                if (areaSearchQuery.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    if (areaSearchMatches.isEmpty()) {
+                        Text(
+                            text = "No matching area found",
+                            fontSize = 11.sp,
+                            color = Slate500,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                .testTag("area_search_empty")
+                        )
+                    } else {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("area_search_results"),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            ),
+                            border = CardDefaults.outlinedCardBorder().copy(
+                                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                                width = 1.dp
+                            )
+                        ) {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 160.dp)
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                items(
+                                    items = areaSearchMatches,
+                                    key = { match -> "${match.side}_${match.groupId}" }
+                                ) { match ->
+                                    val sideLabel = if (match.side == AreaGroupSearchSide.GO_TO) "GO TO" else "NO GO"
+                                    val stateLabel = if (match.isEnabled) "ON" else "OFF"
+                                    val sideColor = if (match.side == AreaGroupSearchSide.GO_TO) PrimaryForest else CrimsonRed
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                when (match.side) {
+                                                    AreaGroupSearchSide.GO_TO -> {
+                                                        goToGroups.firstOrNull { it.id == match.groupId }?.let { group ->
+                                                            selectedTabIndex = 0
+                                                            editingGroup = group
+                                                        }
+                                                    }
+                                                    AreaGroupSearchSide.NO_GO -> {
+                                                        noGoAreas.firstOrNull { it.id == match.groupId }?.let { group ->
+                                                            selectedTabIndex = 1
+                                                            editingNoGo = group
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                            .testTag("area_search_result_${match.groupId}"),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "$sideLabel · ${match.groupName}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = sideColor,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = stateLabel,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (match.isEnabled) PrimaryForest else Slate500
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
 
                 TabRow(
                     selectedTabIndex = selectedTabIndex,
