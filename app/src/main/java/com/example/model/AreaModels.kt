@@ -85,10 +85,10 @@ data class DuplicateSubAreaConflict(
 ) {
     val userMessage: String
         get() = if (groupName.isNullOrBlank()) {
-            location.userMessage
+            "Already added in this group."
         } else {
             val side = if (location == DuplicateConflictLocation.GO_TO) "GO TO" else "NO GO"
-            "Already in $side · $groupName. Turn OFF first to add here."
+            "Already in $side · $groupName. Turn OFF first."
         }
 }
 
