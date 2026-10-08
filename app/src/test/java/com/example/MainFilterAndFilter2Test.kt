@@ -259,9 +259,9 @@ class MainFilterAndFilter2Test {
 
     @Test
     fun fastestMode_keepsExistingPickupOnlyPriority() {
-        val cfg = config().copy(
+        val cfg = config(f1 = true, f1Pickup = 0.2f).copy(
             isFastestModeEnabled = true,
-            distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1f, maxDropDistanceKm = 1f)
+            fastestModeMaxPickupDistanceKm = 1f
         )
         val result = evaluate(
             cfg,
@@ -270,6 +270,20 @@ class MainFilterAndFilter2Test {
         )
         assertEquals(RuleDecision.ACCEPT, result.decision)
         assertEquals("FASTEST_MODE_RULE", result.appliedRule)
+    }
+
+    @Test
+    fun fastestMode_usesDedicatedMaximumPickupDistance() {
+        val cfg = config(f1 = true, f1Pickup = 5f).copy(
+            isFastestModeEnabled = true,
+            fastestModeMaxPickupDistanceKm = 1f
+        )
+        val result = evaluate(
+            cfg,
+            ride(fare = 500f, pickup = 1.2f, drop = 1f, dropArea = "Anywhere")
+        )
+        assertEquals(RuleDecision.IGNORE, result.decision)
+        assertEquals("FASTEST_MODE_MAX_PICKUP_RULE", result.appliedRule)
     }
 
     private fun assertAcceptedBy(expectedRule: String, config: RideFilterConfig) {
