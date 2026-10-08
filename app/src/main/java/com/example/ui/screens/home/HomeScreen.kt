@@ -36,8 +36,10 @@ import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -46,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,6 +74,7 @@ import com.example.model.MembershipStatus
 import com.example.model.RideDashboardStats
 import com.example.model.RidePeriodStats
 import com.example.model.UserProfile
+import com.example.network.model.FreeTrialStatusDto
 import com.example.rules.AccessManager
 import com.example.service.MissingPermissionType
 import com.example.ui.components.PlanCard
@@ -95,12 +99,16 @@ fun HomeScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToNativeInfo: () -> Unit,
     onSelectPlanForPayment: (MembershipPlan) -> Unit,
+    freeTrialStatus: FreeTrialStatusDto? = null,
+    freeTrialStarting: Boolean = false,
+    onStartFreeTrial: () -> Unit = {},
     modifier: Modifier = Modifier,
     runtimeHealth: com.example.service.RuntimeHealth = com.example.service.RuntimeHealth.STOPPED,
     requestedRunning: Boolean = isRideBossRunning
 ) {
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
     var missingPermissionDialog by remember { mutableStateOf<MissingPermissionType?>(null) }
+    var showFreeTrialConfirmation by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -201,9 +209,55 @@ fun HomeScreen(
                 plans = plans,
                 onNavigateToPlans = onNavigateToPlans,
                 onSelectPlanForPayment = onSelectPlanForPayment,
-                onNavigateToContact = onNavigateToContact
+                onNavigateToContact = onNavigateToContact,
+                freeTrialStatus = freeTrialStatus,
+                freeTrialStarting = freeTrialStarting,
+                onStartFreeTrial = { showFreeTrialConfirmation = true }
             )
         }
+    }
+
+    if (showFreeTrialConfirmation) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!freeTrialStarting) showFreeTrialConfirmation = false
+            },
+            title = {
+                Text(
+                    text = "Start your 1-Day Free Trial?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Get full Ride Boss access for the next 24 hours.")
+                    Text(
+                        "No payment required. One free trial per eligible account/device.",
+                        color = Slate600
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showFreeTrialConfirmation = false },
+                    enabled = !freeTrialStarting
+                ) {
+                    Text("CANCEL")
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showFreeTrialConfirmation = false
+                        onStartFreeTrial()
+                    },
+                    enabled = !freeTrialStarting,
+                    modifier = Modifier.testTag("home_free_trial_confirm_button")
+                ) {
+                    Text("START FREE TRIAL")
+                }
+            }
+        )
     }
 
     if (missingPermissionDialog != null) {
@@ -724,7 +778,10 @@ private fun LimitedHomeDashboard(
     plans: List<MembershipPlan>,
     onNavigateToPlans: () -> Unit,
     onSelectPlanForPayment: (MembershipPlan) -> Unit,
-    onNavigateToContact: () -> Unit
+    onNavigateToContact: () -> Unit,
+    freeTrialStatus: FreeTrialStatusDto?,
+    freeTrialStarting: Boolean,
+    onStartFreeTrial: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Membership Required Card
@@ -847,7 +904,8 @@ private fun LimitedHomeDashboard(
             }
         }
 
-        // Membership Plans Direct Selection
+        // Membership options. Free Trial is shown only when the authoritative
+        // backend status says this inactive, non-admin account is still eligible.
         Text(
             text = "Select a Plan to Activate",
             fontSize = 16.sp,
@@ -855,11 +913,106 @@ private fun LimitedHomeDashboard(
             color = MaterialTheme.colorScheme.onBackground
         )
 
+        val showEligibleFreeTrial =
+            user?.adminRole.isNullOrBlank() &&
+                freeTrialStatus?.eligible == true &&
+                freeTrialStatus.claimed == false &&
+                freeTrialStatus.active == false
+
+        if (showEligibleFreeTrial) {
+            HomeFreeTrialCard(
+                isStarting = freeTrialStarting,
+                onStart = onStartFreeTrial
+            )
+        }
+
         plans.forEach { plan ->
             PlanCard(
                 plan = plan,
                 onSelectPlan = onSelectPlanForPayment
             )
+        }
+    }
+}
+
+@Composable
+private fun HomeFreeTrialCard(
+    isStarting: Boolean,
+    onStart: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_free_trial_card"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = CardDefaults.outlinedCardBorder().copy(
+            brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest),
+            width = 1.5.dp
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "1 Day Free Trial",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryForest,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "24 hours full Ride Boss access",
+                        fontSize = 12.5.sp,
+                        color = Slate600,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "₹0",
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Black,
+                    color = PrimaryForest,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = onStart,
+                enabled = !isStarting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(46.dp)
+                    .testTag("home_start_free_trial_button"),
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                if (isStarting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(
+                    text = "START FREE TRIAL",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    maxLines = 1
+                )
+            }
         }
     }
 }

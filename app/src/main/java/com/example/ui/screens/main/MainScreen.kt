@@ -95,6 +95,7 @@ fun MainScreen(
     val isRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val appConfig by appViewModel.appConfig.collectAsState()
+    val freeTrialUiState by appViewModel.freeTrialUiState.collectAsState()
 
     val filterConfig by filtersViewModel.filterConfig.collectAsState()
     val dashboardStats by appViewModel.dashboardStats.collectAsState()
@@ -236,7 +237,10 @@ fun MainScreen(
                         onSelectPlanForPayment = { plan ->
                             appViewModel.selectPlanForPayment(plan)
                             onNavigateToPayment(plan)
-                        }
+                        },
+                        freeTrialStatus = freeTrialUiState.status,
+                        freeTrialStarting = freeTrialUiState.isStarting,
+                        onStartFreeTrial = { appViewModel.startFreeTrial() }
                     )
                 }
 
