@@ -67,7 +67,7 @@ class RideRuleEngine {
                 val decision = badRideDecision
                 return RideRuleResult(
                     decision = decision,
-                    reason = "Fastest Mode: Pickup distance unknown/missing; auto-accept prevented",
+                    reason = "Quick Random Mode: Pickup distance unknown/missing; auto-accept prevented",
                     appliedRule = "FASTEST_MODE_UNKNOWN_PICKUP_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )
@@ -77,7 +77,7 @@ class RideRuleEngine {
                 val decision = badRideDecision
                 return RideRuleResult(
                     decision = decision,
-                    reason = "Fastest Mode: Pickup ${input.pickupDistanceKm} km > Max $fastestMaxPickup km",
+                    reason = "Quick Random Mode: Pickup ${input.pickupDistanceKm} km > Max $fastestMaxPickup km",
                     appliedRule = "FASTEST_MODE_MAX_PICKUP_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )
@@ -85,7 +85,7 @@ class RideRuleEngine {
 
             return RideRuleResult(
                 decision = RuleDecision.ACCEPT,
-                reason = "Fastest Mode: Pickup ${input.pickupDistanceKm} km <= Max ${fastestMaxPickup ?: "unlimited"} km",
+                reason = "Quick Random Mode: Pickup ${input.pickupDistanceKm} km <= Max ${fastestMaxPickup ?: "unlimited"} km",
                 appliedRule = "FASTEST_MODE_RULE",
                 processingTimeMs = System.currentTimeMillis() - startTime
             )
