@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.sp
 import com.example.model.AreaAction
 import com.example.model.AreaGroupSearchSide
 import com.example.model.GoToGroup
+import com.example.model.RideFilterConfig
 import com.example.model.NoGoGroup
 import com.example.model.findAreaGroupSearchMatches
 import com.example.model.isDuplicateSubArea
@@ -107,6 +108,7 @@ import com.example.ui.theme.*
 fun AreasScreen(
     goToGroups: List<GoToGroup>,
     noGoAreas: List<NoGoGroup>,
+    filterConfig: RideFilterConfig,
     onCreateGoToGroup: (
         name: String,
         areas: List<String>,
@@ -414,6 +416,7 @@ fun AreasScreen(
     if (showAddGroupDialog || editingGroup != null) {
         GoToGroupDialog(
             initialGroup = editingGroup,
+            filterConfig = filterConfig,
             onDismiss = {
                 showAddGroupDialog = false
                 editingGroup = null
@@ -429,15 +432,15 @@ fun AreasScreen(
                             maxPickupDistanceKm = maxP,
                             maxDropDistanceKm = maxD,
                             minFareRupees = minF,
-                            maxFareRupees = maxF,
+                            maxFareRupees = null,
                             overrideMaxPickupDistance = oMaxP,
                             overrideMaxDropDistance = oMaxD,
                             overrideMinFare = oMinF,
-                            overrideMaxFare = oMaxF
+                            overrideMaxFare = false
                         )
                     )
                 } else {
-                    onCreateGoToGroup(name, areas, maxP, maxD, minF, maxF, oMaxP, oMaxD, oMinF, oMaxF)
+                    onCreateGoToGroup(name, areas, maxP, maxD, minF, null, oMaxP, oMaxD, oMinF, false)
                 }
                 showAddGroupDialog = false
                 editingGroup = null
@@ -853,7 +856,7 @@ private fun GoToGroupCard(
             HorizontalDivider(color = Slate200, thickness = 1.dp)
             Spacer(modifier = Modifier.height(8.dp))
 
-            val hasOverride = group.overrideMinFare || group.overrideMaxPickupDistance || group.overrideMaxDropDistance || group.overrideMaxFare
+            val hasOverride = group.overrideMinFare || group.overrideMaxPickupDistance || group.overrideMaxDropDistance
             val filterStatus = if (hasOverride) "Settings: Custom" else "Settings: Filters"
 
             Row(
@@ -874,7 +877,6 @@ private fun GoToGroupCard(
                 val minFareDisplay = group.minFareRupees?.let { "₹${it.toInt()}" } ?: "Disabled"
                 val pickupDisplay = group.maxPickupDistanceKm?.let { "$it km" } ?: "Disabled"
                 val dropDisplay = group.maxDropDistanceKm?.let { "$it km" } ?: "Disabled"
-                val maxFareDisplay = group.maxFareRupees?.let { "₹${it.toInt()}" } ?: "No max limit"
 
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
@@ -889,7 +891,6 @@ private fun GoToGroupCard(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(text = "Max Drop: $dropDisplay", fontSize = 11.sp, color = Slate600)
-                        Text(text = "Max Fare: $maxFareDisplay", fontSize = 11.sp, color = Slate600)
                     }
                 }
             }
@@ -1250,6 +1251,7 @@ private fun DraggableSubAreaList(
 @Composable
 private fun GoToGroupDialog(
     initialGroup: GoToGroup?,
+    filterConfig: RideFilterConfig,
     onDismiss: () -> Unit,
     allGoToGroups: List<GoToGroup> = emptyList(),
     allNoGoGroups: List<NoGoGroup> = emptyList(),
@@ -1280,11 +1282,11 @@ private fun GoToGroupDialog(
     // Sub-area delete confirmation state
     var subAreaToDelete by remember { mutableStateOf<String?>(null) }
 
-    // Filter Settings = all override flags false. Custom Area Settings = existing custom fields/flags.
+    // Filter Settings = all active override flags false. Legacy Max Fare no longer selects custom mode.
     var isOverride by remember {
         mutableStateOf(
             initialGroup?.let {
-                it.overrideMinFare || it.overrideMaxPickupDistance || it.overrideMaxDropDistance || it.overrideMaxFare
+                it.overrideMinFare || it.overrideMaxPickupDistance || it.overrideMaxDropDistance
             } ?: false
         )
     }
@@ -1309,14 +1311,6 @@ private fun GoToGroupDialog(
             } ?: ""
         )
     }
-    var maxFareText by remember {
-        mutableStateOf(
-            initialGroup?.maxFareRupees?.let {
-                if (it % 1f == 0f) it.toInt().toString() else it.toString()
-            } ?: ""
-        )
-    }
-
     // Add one or many pasted sub-areas while preserving duplicate/cross-category rules.
     fun handleAddSubArea() {
         val candidates = parseBulkSubAreaNames(areaInput)
@@ -1459,114 +1453,103 @@ private fun GoToGroupDialog(
                     }
                 }
 
-                // 5. Compact 2 x 2 GO TO filter grid
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = minFareText,
-                            onValueChange = { input ->
-                                val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                                if (sanitized.count { it == '.' } <= 1) minFareText = sanitized
-                            },
-                            enabled = isOverride,
-                            label = { Text("Min Fare", fontSize = 11.sp) },
-                            placeholder = { Text("70", fontSize = 12.sp) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryForest,
-                                focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest,
-                                disabledTextColor = Color(0xFFB5B5B5),
-                                disabledLabelColor = Color(0xFFA8A8A8),
-                                disabledPlaceholderColor = Color(0xFFB8B8B8),
-                                disabledBorderColor = Color(0xFFD0D0D0),
-                                disabledContainerColor = Color(0xFFF2F2F2)
-                            ),
-                            modifier = Modifier.weight(1f).testTag("input_area_min_fare")
-                        )
+                // Show the live values of all six enabled/disabled independent filters.
+                // No duplicate editable fields for USE FILTER SETTINGS: the source of truth is Home/Filters.
+                if (!isOverride) {
+                    fun displayFare(value: Float?): String = value?.let { "₹${it.toInt()}" } ?: "—"
+                    fun displayKm(value: Float?): String = value?.let { "${it} km" } ?: "—"
 
-                        OutlinedTextField(
-                            value = maxFareText,
-                            onValueChange = { input ->
-                                val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                                if (sanitized.count { it == '.' } <= 1) maxFareText = sanitized
-                            },
-                            enabled = isOverride,
-                            label = { Text("Max Fare", fontSize = 11.sp) },
-                            placeholder = { Text("500", fontSize = 12.sp) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryForest,
-                                focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest,
-                                disabledTextColor = Color(0xFFB5B5B5),
-                                disabledLabelColor = Color(0xFFA8A8A8),
-                                disabledPlaceholderColor = Color(0xFFB8B8B8),
-                                disabledBorderColor = Color(0xFFD0D0D0),
-                                disabledContainerColor = Color(0xFFF2F2F2)
-                            ),
-                            modifier = Modifier.weight(1f).testTag("input_area_max_fare")
+                    val configuredFilters = listOf(
+                        Triple("Main Filter", filterConfig.isMainFilterEnabled, filterConfig.fareFilterConfig to filterConfig.distanceFilterConfig),
+                        Triple("Filter 2", filterConfig.isFilter2Enabled, filterConfig.filter2FareFilterConfig to filterConfig.filter2DistanceFilterConfig),
+                        Triple("Filter 3", filterConfig.isFilter3Enabled, filterConfig.filter3FareFilterConfig to filterConfig.filter3DistanceFilterConfig),
+                        Triple("Filter 4", filterConfig.isFilter4Enabled, filterConfig.filter4FareFilterConfig to filterConfig.filter4DistanceFilterConfig),
+                        Triple("Filter 5", filterConfig.isFilter5Enabled, filterConfig.filter5FareFilterConfig to filterConfig.filter5DistanceFilterConfig),
+                        Triple("Filter 6", filterConfig.isFilter6Enabled, filterConfig.filter6FareFilterConfig to filterConfig.filter6DistanceFilterConfig)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(NaturalSageContainer, RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Any enabled Filter 1–6 may match (OR). Change values on Home or Filters.",
+                            fontSize = 11.sp,
+                            color = Slate600
                         )
+                        Text(
+                            text = "Min Fare  •  Max Pickup  •  Max Drop",
+                            fontSize = 11.sp,
+                            color = Slate600
+                        )
+                        configuredFilters.forEach { (name, enabled, values) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "$name · ${if (enabled) "ON" else "OFF"}",
+                                    modifier = Modifier.weight(1f),
+                                    fontSize = 11.sp,
+                                    color = if (enabled) PrimaryForest else Slate500
+                                )
+                                Text(
+                                    text = "${displayFare(values.first.minFareRupees)} · ${displayKm(values.second.maxPickupDistanceKm)} · ${displayKm(values.second.maxDropDistanceKm)}",
+                                    fontSize = 11.sp,
+                                    color = if (enabled) NaturalTextPrimary else Slate500
+                                )
+                            }
+                        }
                     }
-
-                    Row(
+                } else {
+                    // CUSTOM AREA SETTINGS: exactly the same three criteria as a normal filter.
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedTextField(
-                            value = maxPickupText,
-                            onValueChange = { input ->
-                                val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
-                                if (sanitized.count { it == '.' } <= 1) maxPickupText = sanitized
-                            },
-                            enabled = isOverride,
-                            label = { Text("Max Pickup", fontSize = 11.sp) },
-                            placeholder = { Text("0.8 km", fontSize = 12.sp) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryForest,
-                                focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest,
-                                disabledTextColor = Color(0xFFB5B5B5),
-                                disabledLabelColor = Color(0xFFA8A8A8),
-                                disabledPlaceholderColor = Color(0xFFB8B8B8),
-                                disabledBorderColor = Color(0xFFD0D0D0),
-                                disabledContainerColor = Color(0xFFF2F2F2)
-                            ),
-                            modifier = Modifier.weight(1f).testTag("input_area_max_pickup")
-                        )
-
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = minFareText,
+                                onValueChange = { input ->
+                                    val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                    if (sanitized.count { it == '.' } <= 1) minFareText = sanitized
+                                },
+                                label = { Text("Min Fare", fontSize = 11.sp) },
+                                placeholder = { Text("70", fontSize = 12.sp) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f).testTag("input_area_min_fare")
+                            )
+                            OutlinedTextField(
+                                value = maxPickupText,
+                                onValueChange = { input ->
+                                    val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
+                                    if (sanitized.count { it == '.' } <= 1) maxPickupText = sanitized
+                                },
+                                label = { Text("Max Pickup", fontSize = 11.sp) },
+                                placeholder = { Text("0.8 km", fontSize = 12.sp) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f).testTag("input_area_max_pickup")
+                            )
+                        }
                         OutlinedTextField(
                             value = maxDropText,
                             onValueChange = { input ->
                                 val sanitized = input.filter { ch -> ch.isDigit() || ch == '.' }
                                 if (sanitized.count { it == '.' } <= 1) maxDropText = sanitized
                             },
-                            enabled = isOverride,
                             label = { Text("Max Drop", fontSize = 11.sp) },
                             placeholder = { Text("5 km", fontSize = 12.sp) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryForest,
-                                focusedLabelColor = PrimaryForest,
-                                cursorColor = PrimaryForest,
-                                disabledTextColor = Color(0xFFB5B5B5),
-                                disabledLabelColor = Color(0xFFA8A8A8),
-                                disabledPlaceholderColor = Color(0xFFB8B8B8),
-                                disabledBorderColor = Color(0xFFD0D0D0),
-                                disabledContainerColor = Color(0xFFF2F2F2)
-                            ),
-                            modifier = Modifier.weight(1f).testTag("input_area_max_drop")
+                            modifier = Modifier.fillMaxWidth().testTag("input_area_max_drop")
                         )
                     }
                 }
@@ -1662,18 +1645,17 @@ private fun GoToGroupDialog(
                         val parsedMaxPickup = maxPickupText.trim().toFloatOrNull()
                         val parsedMaxDrop = maxDropText.trim().toFloatOrNull()
                         val parsedMinFare = minFareText.trim().toFloatOrNull()
-                        val parsedMaxFare = maxFareText.trim().toFloatOrNull()
                         onSave(
                             groupName,
                             areasList,
                             parsedMaxPickup,
                             parsedMaxDrop,
                             parsedMinFare,
-                            parsedMaxFare,
+                            null,
                             isOverride,
                             isOverride,
                             isOverride,
-                            isOverride
+                            false
                         )
                     }
                 },
