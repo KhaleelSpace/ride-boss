@@ -55,6 +55,7 @@ data class UserSettingsBackupDto(
     @Json(name = "filter6MaxPickupDistanceKm") val filter6MaxPickupDistanceKm: Float? = 0.7f,
     @Json(name = "filter6MaxDropDistanceKm") val filter6MaxDropDistanceKm: Float? = 6f,
     @Json(name = "fastestModeEnabled") val fastestModeEnabled: Boolean = false,
+    @Json(name = "fastestModeMaxPickupDistanceKm") val fastestModeMaxPickupDistanceKm: Float? = 3.0f,
     @Json(name = "autoRejectBadOrdersEnabled") val autoRejectBadOrdersEnabled: Boolean = false,
     @Json(name = "autoDeclineBadRidesEnabled") val autoDeclineBadRidesEnabled: Boolean = false,
     @Json(name = "bundleOrdersEnabled") val bundleOrdersEnabled: Boolean = false,
