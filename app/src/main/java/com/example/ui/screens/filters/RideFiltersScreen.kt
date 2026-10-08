@@ -131,6 +131,9 @@ fun RideFiltersScreen(
     }
 
     var isFastestMode by remember(config) { mutableStateOf(config.isFastestModeEnabled) }
+    var fastestMaxPickupText by remember(config) {
+        mutableStateOf(config.fastestModeMaxPickupDistanceKm?.displayValue() ?: "")
+    }
     var isBadRideFilterEnabled by remember(config) { mutableStateOf(config.isAutoRejectBadOrdersEnabled) }
     var isAutoDeclineBadRides by remember(config) { mutableStateOf(config.isAutoDeclineBadRidesEnabled) }
     var isBundleOrdersEnabled by remember(config) { mutableStateOf(config.isBundleOrdersEnabled) }
@@ -169,6 +172,7 @@ fun RideFiltersScreen(
                 maxDropDistanceKm = filter6MaxDropText.trim().toFloatOrNull()
             ),
             isFastestModeEnabled = isFastestMode,
+            fastestModeMaxPickupDistanceKm = fastestMaxPickupText.trim().toFloatOrNull(),
             isAutoRejectBadOrdersEnabled = isBadRideFilterEnabled,
             isAutoDeclineBadRidesEnabled = isAutoDeclineBadRides,
             isBundleOrdersEnabled = isBundleOrdersEnabled,
@@ -276,6 +280,59 @@ fun RideFiltersScreen(
                             checkedTrackColor = PrimaryForest
                         ),
                         modifier = Modifier.testTag("toggle_fastest_mode")
+                    )
+                }
+            }
+        }
+
+        if (isFastestMode) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("fastest_mode_criteria_card"),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = CardDefaults.outlinedCardBorder().copy(
+                    brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest.copy(alpha = 0.6f)),
+                    width = 1.dp
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.NearMe,
+                            contentDescription = "Fastest Mode Criteria",
+                            tint = PrimaryForest,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Fastest Mode Criteria (km)",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedTextField(
+                        value = fastestMaxPickupText,
+                        onValueChange = {
+                            fastestMaxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' }
+                        },
+                        label = { Text("Maximum Pickup Distance (km)", fontSize = 11.sp) },
+                        placeholder = { Text("1.0", fontSize = 12.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PrimaryForest,
+                            focusedLabelColor = PrimaryForest,
+                            cursorColor = PrimaryForest
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("input_fastest_max_pickup")
                     )
                 }
             }
