@@ -65,5 +65,7 @@ data class RideFilterConfig(
     val filter5DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
     val isFilter6Enabled: Boolean = false,
     val filter6FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
-    val filter6DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f)
+    val filter6DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
+    // Dedicated Fastest Mode pickup limit. Kept separate so Filters 1–6 remain independent.
+    val fastestModeMaxPickupDistanceKm: Float? = 3.0f
 )
