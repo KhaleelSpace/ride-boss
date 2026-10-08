@@ -77,7 +77,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
-import com.example.model.checkDuplicateSubAreaConflict
+import com.example.model.findDuplicateSubAreaConflict
 import com.example.model.reorderSubArea
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1227,7 +1227,7 @@ private fun GoToGroupDialog(
         var firstConflictMessage: String? = null
 
         candidates.forEach { candidate ->
-            val conflict = checkDuplicateSubAreaConflict(
+            val conflict = findDuplicateSubAreaConflict(
                 candidate = candidate,
                 currentList = updatedAreas,
                 allGoToGroups = allGoToGroups.filter { it.id != initialGroup?.id },
@@ -1623,7 +1623,7 @@ private fun GoToGroupDialog(
                             Toast.makeText(context, "Please enter an area name", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
-                        val conflict = checkDuplicateSubAreaConflict(
+                        val conflict = findDuplicateSubAreaConflict(
                             candidate = trimmed,
                             currentList = areasList,
                             allGoToGroups = allGoToGroups.filter { it.id != initialGroup?.id },
@@ -1722,7 +1722,7 @@ private fun NoGoGroupDialog(
         var firstConflictMessage: String? = null
 
         candidates.forEach { candidate ->
-            val conflict = checkDuplicateSubAreaConflict(
+            val conflict = findDuplicateSubAreaConflict(
                 candidate = candidate,
                 currentList = updatedAreas,
                 allGoToGroups = allGoToGroups,
@@ -1928,7 +1928,7 @@ private fun NoGoGroupDialog(
                             Toast.makeText(context, "Please enter an area name", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
-                        val conflict = checkDuplicateSubAreaConflict(
+                        val conflict = findDuplicateSubAreaConflict(
                             candidate = trimmed,
                             currentList = areasList,
                             allGoToGroups = allGoToGroups,
