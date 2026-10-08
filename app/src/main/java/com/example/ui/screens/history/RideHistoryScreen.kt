@@ -317,7 +317,7 @@ internal fun sanitizeDisplayReason(reason: String): String {
         RegexOption.IGNORE_CASE
     )
 
-    return reason.split("•")
+    val parts = reason.split("•")
         .map { it.trim() }
         .filter { part ->
             val lower = part.lowercase()
@@ -325,6 +325,16 @@ internal fun sanitizeDisplayReason(reason: String): String {
             !lower.startsWith("clicks") &&
             !lower.contains("latency:") &&
             !lower.contains("clicks:")
+        }
+
+    val hasNoEnabledFilterMatch = parts.any {
+        it.equals("No enabled filter matched", ignoreCase = true)
+    }
+
+    return parts
+        .filterNot { part ->
+            hasNoEnabledFilterMatch &&
+                Regex("""^(Main Filter|Filter [2-6]):""", RegexOption.IGNORE_CASE).containsMatchIn(part)
         }
         .map { part ->
             when {
