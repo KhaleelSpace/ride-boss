@@ -674,7 +674,7 @@ private fun CompactHomeFilters(
                 shape = RoundedCornerShape(9.dp)
             ) {
                 Text(
-                    text = "Fastest Mode ON • pickup-only mode is active",
+                    text = "Quick Random Mode ON • pickup-only mode is active",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = Slate700,
