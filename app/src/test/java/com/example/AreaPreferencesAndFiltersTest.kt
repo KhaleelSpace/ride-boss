@@ -968,7 +968,7 @@ class AreaPreferencesAndFiltersTest {
         assertEquals("Area 1", list[9])
     }
 
-    // Unified GO TO Filters Toggle tests
+    // Unified GO TO Filters Toggle tests (only three active criteria)
     @Test
     fun testUnifiedToggle_legacyMixedOverrideFlags_evaluatesToOverrideOn() {
         val legacyGroup = GoToGroup(
@@ -981,8 +981,7 @@ class AreaPreferencesAndFiltersTest {
         )
         val isOverride = legacyGroup.overrideMinFare ||
                 legacyGroup.overrideMaxPickupDistance ||
-                legacyGroup.overrideMaxDropDistance ||
-                legacyGroup.overrideMaxFare
+                legacyGroup.overrideMaxDropDistance
         assertTrue("If any legacy flag is true, unified toggle shows Override ON", isOverride)
     }
 
@@ -998,13 +997,12 @@ class AreaPreferencesAndFiltersTest {
         )
         val isOverride = allFalseGroup.overrideMinFare ||
                 allFalseGroup.overrideMaxPickupDistance ||
-                allFalseGroup.overrideMaxDropDistance ||
-                allFalseGroup.overrideMaxFare
+                allFalseGroup.overrideMaxDropDistance
         assertFalse("When all flags are false, unified toggle shows Use Global (OFF)", isOverride)
     }
 
     @Test
-    fun testUnifiedToggle_saveSynchronizesAllFourFlags() {
+    fun testUnifiedToggle_saveSynchronizesThreeCriteriaAndClearsLegacyMaxFare() {
         val toggleStateOn = true
         val savedGroupOn = GoToGroup(
             id = "g-save",
@@ -1012,28 +1010,45 @@ class AreaPreferencesAndFiltersTest {
             minFareRupees = 80f,
             maxPickupDistanceKm = 1.5f,
             maxDropDistanceKm = 10f,
-            maxFareRupees = 600f,
+            maxFareRupees = null,
             overrideMinFare = toggleStateOn,
             overrideMaxPickupDistance = toggleStateOn,
             overrideMaxDropDistance = toggleStateOn,
-            overrideMaxFare = toggleStateOn
+            overrideMaxFare = false
         )
         assertTrue(savedGroupOn.overrideMinFare)
         assertTrue(savedGroupOn.overrideMaxPickupDistance)
         assertTrue(savedGroupOn.overrideMaxDropDistance)
-        assertTrue(savedGroupOn.overrideMaxFare)
+        assertFalse(savedGroupOn.overrideMaxFare)
+        assertNull(savedGroupOn.maxFareRupees)
 
         val toggleStateOff = false
         val savedGroupOff = savedGroupOn.copy(
             overrideMinFare = toggleStateOff,
             overrideMaxPickupDistance = toggleStateOff,
             overrideMaxDropDistance = toggleStateOff,
-            overrideMaxFare = toggleStateOff
+            overrideMaxFare = false,
+            maxFareRupees = null
         )
         assertFalse(savedGroupOff.overrideMinFare)
         assertFalse(savedGroupOff.overrideMaxPickupDistance)
         assertFalse(savedGroupOff.overrideMaxDropDistance)
         assertFalse(savedGroupOff.overrideMaxFare)
+        assertNull(savedGroupOff.maxFareRupees)
+    }
+
+    @Test
+    fun testUnifiedToggle_legacyMaxFareAloneDoesNotEnableCustomSettings() {
+        val legacyMaxFareOnly = GoToGroup(
+            id = "old-max-only",
+            name = "Old Max Fare Only",
+            maxFareRupees = 100f,
+            overrideMaxFare = true
+        )
+        val usesCustomSettings = legacyMaxFareOnly.overrideMinFare ||
+                legacyMaxFareOnly.overrideMaxPickupDistance ||
+                legacyMaxFareOnly.overrideMaxDropDistance
+        assertFalse(usesCustomSettings)
     }
 
     // =========================================================================
