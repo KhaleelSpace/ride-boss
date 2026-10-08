@@ -61,7 +61,7 @@ class RideRuleEngine {
         // Must check: Pickup distance <= Fastest Mode Maximum Pickup.
         // Missing/Unknown Pickup distance: do NOT auto-accept; never invent a distance.
         if (filterConfig.isFastestModeEnabled) {
-            val fastestMaxPickup = filterConfig.distanceFilterConfig.maxPickupDistanceKm
+            val fastestMaxPickup = filterConfig.fastestModeMaxPickupDistanceKm
 
             if (input.pickupDistanceKm == null) {
                 val decision = badRideDecision
