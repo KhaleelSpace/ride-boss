@@ -3,11 +3,13 @@ package com.example
 import com.example.database.GoToGroupEntity
 import com.example.database.NoGoGroupEntity
 import com.example.model.AreaAction
+import com.example.model.AreaGroupSearchSide
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.DuplicateConflictLocation
 import com.example.model.checkDuplicateSubAreaConflict
 import com.example.model.findDuplicateSubAreaConflict
+import com.example.model.findAreaGroupSearchMatches
 import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
 import com.example.model.parseBulkSubAreaNames
@@ -832,6 +834,82 @@ class AreaPreferencesAndFiltersTest {
         assertEquals(
             "Already in NO GO · Danger Zone. Turn OFF first.",
             conflict?.userMessage
+        )
+    }
+
+    @Test
+    fun testAreaSearch_returnsAllMatchingGoToAndNoGoGroupsWithStatus() {
+        val matches = findAreaGroupSearchMatches(
+            query = "yakut",
+            goToGroups = listOf(
+                GoToGroup(
+                    id = "g1",
+                    name = "CENTRAL / OLD CITY",
+                    isEnabled = true,
+                    areas = listOf("Yakutpura")
+                ),
+                GoToGroup(
+                    id = "g2",
+                    name = "SOUTH",
+                    isEnabled = false,
+                    areas = listOf("Yakutpura Market")
+                )
+            ),
+            noGoGroups = listOf(
+                NoGoGroup(
+                    id = "n1",
+                    name = "Danger Zone",
+                    isEnabled = true,
+                    areas = listOf("YAKUTPURA")
+                ),
+                NoGoGroup(
+                    id = "n2",
+                    name = "SOUTH-WEST",
+                    isEnabled = false,
+                    areas = listOf("Old Yakutpura")
+                )
+            )
+        )
+
+        assertEquals(4, matches.size)
+        assertEquals(AreaGroupSearchSide.GO_TO, matches[0].side)
+        assertEquals("CENTRAL / OLD CITY", matches[0].groupName)
+        assertTrue(matches[0].isEnabled)
+        assertEquals(AreaGroupSearchSide.GO_TO, matches[1].side)
+        assertEquals("SOUTH", matches[1].groupName)
+        assertFalse(matches[1].isEnabled)
+        assertEquals(AreaGroupSearchSide.NO_GO, matches[2].side)
+        assertEquals("Danger Zone", matches[2].groupName)
+        assertTrue(matches[2].isEnabled)
+        assertEquals(AreaGroupSearchSide.NO_GO, matches[3].side)
+        assertEquals("SOUTH-WEST", matches[3].groupName)
+        assertFalse(matches[3].isEnabled)
+    }
+
+    @Test
+    fun testAreaSearch_isCaseInsensitiveAndBlankQueryReturnsNoResults() {
+        val goTo = listOf(
+            GoToGroup(
+                id = "g1",
+                name = "Home",
+                areas = listOf("Yakutpura")
+            )
+        )
+
+        assertEquals(
+            1,
+            findAreaGroupSearchMatches(
+                query = "YAKUT",
+                goToGroups = goTo,
+                noGoGroups = emptyList()
+            ).size
+        )
+        assertTrue(
+            findAreaGroupSearchMatches(
+                query = "   ",
+                goToGroups = goTo,
+                noGoGroups = emptyList()
+            ).isEmpty()
         )
     }
 
