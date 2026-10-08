@@ -40,6 +40,30 @@ class RideHistoryOutcomeTest {
     }
 
     @Test
+    fun ignoredBundleThatAlsoMatchesNoGo_isSkipped() {
+        assertEquals(
+            RideHistoryOutcome.SKIPPED,
+            classifyRideHistoryOutcome(
+                decision = "IGNORED",
+                reason = "Matched Danger / NO GO Drop Area: CENTRAL / OLD CITY",
+                isBundleOrder = true
+            )
+        )
+    }
+
+    @Test
+    fun actuallyRejectedBundle_withoutBundleSkipMarker_remainsFiltered() {
+        assertEquals(
+            RideHistoryOutcome.FILTERED,
+            classifyRideHistoryOutcome(
+                decision = "REJECTED",
+                reason = "Pickup distance exceeds active filter",
+                isBundleOrder = true
+            )
+        )
+    }
+
+    @Test
     fun skippedAndUnknownIgnored_areSkipped() {
         assertEquals(
             RideHistoryOutcome.SKIPPED,
