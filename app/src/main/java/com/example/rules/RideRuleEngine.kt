@@ -136,9 +136,10 @@ class RideRuleEngine {
         // Repeated GO TO Sub-Areas use OR behavior: ANY matching active group's applicable settings may pass.
         val failDecision = badRideDecision
 
+        // Legacy Max Fare is no longer an active GO TO criterion.
+        // Existing saved values remain readable for backup compatibility.
         fun usesCustomGoToSettings(group: GoToGroup): Boolean =
             group.overrideMinFare ||
-                group.overrideMaxFare ||
                 group.overrideMaxPickupDistance ||
                 group.overrideMaxDropDistance
 
@@ -147,14 +148,6 @@ class RideRuleEngine {
                 val minFare = group.minFareRupees
                 if (minFare != null && input.fareInRupees < minFare) {
                     return "GO TO Custom: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
-                }
-            }
-
-            // Keep legacy/custom Max Fare fully backward-compatible.
-            if (group.overrideMaxFare) {
-                val maxFare = group.maxFareRupees
-                if (maxFare != null && input.fareInRupees > maxFare) {
-                    return "GO TO Custom: Fare ₹${input.fareInRupees.toInt()} exceeds maximum ₹${maxFare.toInt()}" to "MAX_FARE_FILTER_RULE"
                 }
             }
 
@@ -230,8 +223,7 @@ class RideRuleEngine {
                 return "$label: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
             }
 
-            // Normal filters intentionally do not use Maximum Fare.
-            // GO TO custom Max Fare remains supported only inside Custom Area Settings.
+            // Neither normal filters nor GO TO custom settings impose a Maximum Fare limit.
             val maxPickup = distanceConfig.maxPickupDistanceKm
             if (maxPickup != null && input.pickupDistanceKm != null && input.pickupDistanceKm > maxPickup) {
                 return "$label: Pickup ${input.pickupDistanceKm} km exceeds maximum $maxPickup km" to "MAX_PICKUP_DISTANCE_RULE"
