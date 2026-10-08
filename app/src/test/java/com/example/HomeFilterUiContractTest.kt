@@ -21,6 +21,7 @@ class HomeFilterUiContractTest {
         assertTrue(source.indexOf("home_automation_card") < source.indexOf("CompactHomeFilters("))
         assertTrue(source.contains("Ride Boss Automation"))
         assertTrue(source.contains("START RIDE BOSS"))
+        assertTrue(source.contains("SAVE FILTERS 1–3"))
         assertTrue(source.contains("RIDE FILTERS"))
         assertTrue(source.contains("FILTER 1"))
         assertTrue(source.contains("Main Filter"))
@@ -86,7 +87,7 @@ class HomeFilterUiContractTest {
     fun autoRejectToggle_persistsImmediately_withoutDiscardingUnsavedFilterDrafts() {
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
 
-        // The toggle commits only the reject flag, even before SAVE FILTER SETTINGS is pressed.
+        // The toggle commits only the reject flag, even before SAVE FILTERS 4–6 is pressed.
         assertTrue(filters.contains("onApplyChanges(config.copy(isAutoDeclineBadRidesEnabled = enabled))"))
         assertTrue(filters.contains("onCheckedChange = { enabled ->"))
         assertTrue(filters.contains("val filterDraftKey = config.copy(isAutoDeclineBadRidesEnabled = false)"))
