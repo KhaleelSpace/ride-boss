@@ -230,7 +230,7 @@ fun AreasScreen(
                     value = areaSearchQuery,
                     onValueChange = { areaSearchQuery = it },
                     label = { Text("Find Sub-Area") },
-                    placeholder = { Text("e.g. Charminar") },
+                    placeholder = { Text(if (selectedTabIndex == 0) "e.g. Charminar" else "e.g. Golconda") },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier
