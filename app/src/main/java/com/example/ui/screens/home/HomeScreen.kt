@@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -106,7 +107,6 @@ fun HomeScreen(
     onToggleRideBoss: (onMissingPermission: (MissingPermissionType) -> Unit) -> Unit,
     onOpenPermissionSettings: (MissingPermissionType) -> Unit = {},
     onNavigateToPlans: () -> Unit,
-    onNavigateToProfile: () -> Unit,
     onNavigateToFilters: () -> Unit,
     onNavigateToAreas: () -> Unit,
     onNavigateToContact: () -> Unit,
@@ -119,6 +119,7 @@ fun HomeScreen(
 ) {
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
     var missingPermissionDialog by remember { mutableStateOf<MissingPermissionType?>(null) }
+    var showDriverProfileSummary by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -140,7 +141,7 @@ fun HomeScreen(
                         .size(42.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.White)
-                        .clickable(onClick = onNavigateToProfile)
+                        .clickable { showDriverProfileSummary = true }
                         .testTag("home_profile_logo"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -228,6 +229,13 @@ fun HomeScreen(
         }
     }
 
+    if (showDriverProfileSummary && user != null) {
+        DriverProfileSummaryDialog(
+            user = user,
+            onDismiss = { showDriverProfileSummary = false }
+        )
+    }
+
     if (missingPermissionDialog != null) {
         val permissionType = missingPermissionDialog!!
         androidx.compose.material3.AlertDialog(
@@ -284,6 +292,147 @@ fun HomeScreen(
                     Text("Cancel")
                 }
             }
+        )
+    }
+}
+
+
+/**
+ * Compact read-only driver summary opened by the Ride Boss logo on Home.
+ * Editing stays exclusively in More -> My Profile.
+ */
+@Composable
+private fun DriverProfileSummaryDialog(
+    user: UserProfile,
+    onDismiss: () -> Unit
+) {
+    val isAdmin = user.isAdminAccount()
+    val badgeLabel = when {
+        isAdmin -> "ADMIN"
+        user.isLifetimeFree -> "FREE USER"
+        user.membershipStatus == MembershipStatus.EXPIRED -> "EXPIRED"
+        user.membershipSource.equals("FREE_TRIAL", ignoreCase = true) &&
+            user.membershipStatus == MembershipStatus.ACTIVE -> "FREE TRIAL"
+        user.membershipStatus == MembershipStatus.ACTIVE -> "ACTIVE"
+        else -> "FREE USER"
+    }
+    val planName = when {
+        isAdmin -> user.currentPlanName?.takeIf { it.isNotBlank() } ?: "Ride Boss Admin"
+        user.isLifetimeFree -> user.currentPlanName?.takeIf { it.isNotBlank() } ?: "Free User"
+        else -> user.currentPlanName?.takeIf { it.isNotBlank() } ?: "No Active Plan"
+    }
+    val remaining = when {
+        isAdmin || user.isLifetimeFree -> "No Expiry"
+        user.membershipStatus == MembershipStatus.EXPIRED -> "Expired"
+        user.membershipStatus == MembershipStatus.ACTIVE &&
+            (user.expiryDate != null || user.membershipSource.equals("FREE_TRIAL", ignoreCase = true)) -> {
+            val days = user.remainingDays
+            if (days > 0) "$days ${if (days == 1) "Day" else "Days"}" else "Expired"
+        }
+        else -> "—"
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("home_driver_profile_summary"),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = PrimaryForest)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = user.displayName.ifBlank { "Driver" },
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = user.email.ifBlank { "Email not available" },
+                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Surface(
+                        color = Color(0xFF0C3B25),
+                        shape = RoundedCornerShape(30.dp)
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+
+                HorizontalDivider(
+                    color = Color.White.copy(alpha = 0.2f),
+                    thickness = 1.dp
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DriverProfileSummaryValue(
+                        title = "Current Plan",
+                        value = planName,
+                        modifier = Modifier.weight(1.4f)
+                    )
+                    DriverProfileSummaryValue(
+                        title = "Remaining",
+                        value = remaining,
+                        modifier = Modifier.weight(1f)
+                    )
+                    DriverProfileSummaryValue(
+                        title = "Vehicle",
+                        value = user.vehicleType.displayName,
+                        modifier = Modifier.weight(1.2f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DriverProfileSummaryValue(
+    title: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title,
+            fontSize = 11.sp,
+            color = Color.White.copy(alpha = 0.74f),
+            maxLines = 1
+        )
+        Text(
+            text = value,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
