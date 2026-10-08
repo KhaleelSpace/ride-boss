@@ -119,7 +119,8 @@ class HomeFilterUiContractTest {
         assertTrue(source.contains("filter6DistanceFilterConfig = DistanceFilterConfig"))
 
         assertTrue(source.contains("RideFilterSettingsCard("))
-        assertTrue(source.contains("SAVE FILTER SETTINGS"))
+        assertTrue(source.contains("SAVE FILTERS 4–6"))
+        assertTrue(source.contains("saveSettings()"))
         assertFalse(source.contains("badge = \"FILTER 1\""))
         assertFalse(source.contains("badge = \"FILTER 2\""))
         assertFalse(source.contains("badge = \"FILTER 3\""))
