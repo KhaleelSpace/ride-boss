@@ -1,6 +1,7 @@
 package com.example.ui.screens.home
 
 import android.view.Gravity
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,6 +73,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -232,6 +234,14 @@ fun HomeScreen(
                 onNavigateToContact = onNavigateToContact
             )
         }
+
+        // Bottom of Home (for all account types), independent of both filter save buttons.
+        SupportedPlatformsCard(
+            config = filterConfig,
+            onRapidoToggle = { enabled ->
+                onApplyMainFilter(filterConfig.copy(rapidoEnabled = enabled))
+            }
+        )
     }
 
     if (showDriverProfileSummary && user != null) {
@@ -449,6 +459,132 @@ private fun DriverProfileSummaryValue(
 }
 
 @Composable
+private fun SupportedPlatformsCard(
+    config: RideFilterConfig,
+    onRapidoToggle: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    Card(
+        modifier = Modifier.fillMaxWidth().testTag("home_supported_platforms"),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = CardDefaults.outlinedCardBorder().copy(
+            brush = androidx.compose.ui.graphics.SolidColor(Slate300),
+            width = 1.dp
+        )
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = "Supported Platforms",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CompactPlatformItem(
+                    name = "Rapido",
+                    isEnabled = config.rapidoEnabled,
+                    onToggle = onRapidoToggle,
+                    modifier = Modifier.weight(1f)
+                )
+                CompactPlatformItem(
+                    name = "Uber — Coming Soon",
+                    statusBadge = "Experimental",
+                    isEnabled = false,
+                    isLocked = true,
+                    onToggle = {
+                        Toast.makeText(context, "Uber live automation is experimental and paused for MVP (Coming Soon)", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                CompactPlatformItem(
+                    name = "Ola — Coming Soon",
+                    statusBadge = "Experimental",
+                    isEnabled = false,
+                    isLocked = true,
+                    onToggle = {
+                        Toast.makeText(context, "Ola live automation is experimental and paused for MVP (Coming Soon)", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+
+
+}
+
+@Composable
+private fun CompactPlatformItem(
+    name: String,
+    isEnabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    statusBadge: String? = null,
+    isLocked: Boolean = false
+) {
+    Surface(
+        onClick = { onToggle(!isEnabled) },
+        shape = RoundedCornerShape(12.dp),
+        color = if (isEnabled) NaturalSageContainer else Slate100,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (isEnabled) PrimaryForest else Slate300
+        ),
+        modifier = modifier
+            .height(84.dp)
+            .testTag("toggle_platform_${name.lowercase().split(" ")[0].trim()}")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(vertical = 8.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = name,
+                fontSize = if (statusBadge != null) 11.sp else 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isEnabled) PrimaryForestDark else Slate700,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                lineHeight = 14.sp,
+                maxLines = 2
+            )
+            if (statusBadge != null) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = statusBadge,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (isLocked) Slate500 else PrimaryForestDark,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Switch(
+                checked = isEnabled,
+                onCheckedChange = { if (!isLocked) onToggle(it) else onToggle(!isEnabled) },
+                enabled = !isLocked,
+                modifier = Modifier.scale(0.75f),
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = PrimaryForest,
+                    disabledUncheckedThumbColor = Slate400,
+                    disabledUncheckedTrackColor = Slate200
+                )
+            )
+        }
+    }
+}
+
+@Composable
 private fun ActiveHomeDashboard(
     user: UserProfile,
     isRideBossRunning: Boolean,
@@ -629,36 +765,39 @@ private fun CompactHomeFilters(
 ) {
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
-    var mainEnabled by remember(config) { mutableStateOf(config.isMainFilterEnabled) }
-    var mainMinFare by remember(config) {
+    // Changes to Rapido platform must not reset unsaved Home Filters 1–3 edits.
+    val homeFilterDraftKey = config.copy(rapidoEnabled = false)
+
+    var mainEnabled by remember(homeFilterDraftKey) { mutableStateOf(config.isMainFilterEnabled) }
+    var mainMinFare by remember(homeFilterDraftKey) {
         mutableStateOf(config.fareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
-    var mainMaxPickup by remember(config) {
+    var mainMaxPickup by remember(homeFilterDraftKey) {
         mutableStateOf(config.distanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
     }
-    var mainMaxDrop by remember(config) {
+    var mainMaxDrop by remember(homeFilterDraftKey) {
         mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
 
-    var filter2Enabled by remember(config) { mutableStateOf(config.isFilter2Enabled) }
-    var filter2MinFare by remember(config) {
+    var filter2Enabled by remember(homeFilterDraftKey) { mutableStateOf(config.isFilter2Enabled) }
+    var filter2MinFare by remember(homeFilterDraftKey) {
         mutableStateOf(config.filter2FareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
-    var filter2MaxPickup by remember(config) {
+    var filter2MaxPickup by remember(homeFilterDraftKey) {
         mutableStateOf(config.filter2DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
     }
-    var filter2MaxDrop by remember(config) {
+    var filter2MaxDrop by remember(homeFilterDraftKey) {
         mutableStateOf(config.filter2DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
 
-    var filter3Enabled by remember(config) { mutableStateOf(config.isFilter3Enabled) }
-    var filter3MinFare by remember(config) {
+    var filter3Enabled by remember(homeFilterDraftKey) { mutableStateOf(config.isFilter3Enabled) }
+    var filter3MinFare by remember(homeFilterDraftKey) {
         mutableStateOf(config.filter3FareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
-    var filter3MaxPickup by remember(config) {
+    var filter3MaxPickup by remember(homeFilterDraftKey) {
         mutableStateOf(config.filter3DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
     }
-    var filter3MaxDrop by remember(config) {
+    var filter3MaxDrop by remember(homeFilterDraftKey) {
         mutableStateOf(config.filter3DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
 
