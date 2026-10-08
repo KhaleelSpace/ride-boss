@@ -84,6 +84,16 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun filtersPage_restoresFastestModePickupCriteria() {
+        val source = source("ui/screens/filters/RideFiltersScreen.kt")
+
+        assertTrue(source.contains("Fastest Mode Criteria (km)"))
+        assertTrue(source.contains("Maximum Pickup Distance (km)"))
+        assertTrue(source.contains("fastestModeMaxPickupDistanceKm"))
+        assertTrue(source.contains("input_fastest_max_pickup"))
+    }
+
+    @Test
     fun areaUi_usesFilterSettingsLanguage_andKeepsCustomMaxFare() {
         val source = source("ui/screens/areas/AreasScreen.kt")
 
