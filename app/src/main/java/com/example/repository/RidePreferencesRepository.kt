@@ -59,6 +59,7 @@ class RidePreferencesRepository(private val context: Context) {
         val FILTER6_MAX_DROP_KM = stringPreferencesKey("filter6_max_drop_km_val")
 
         val FASTEST_MODE = booleanPreferencesKey("fastest_mode_enabled")
+        val FASTEST_MAX_PICKUP_KM = stringPreferencesKey("fastest_mode_max_pickup_km_val")
         val AUTO_REJECT_BAD_ORDERS = booleanPreferencesKey("auto_reject_bad_orders_enabled")
         val AUTO_DECLINE_BAD_RIDES = booleanPreferencesKey("auto_decline_bad_rides_enabled")
         val BUNDLE_ORDERS_ENABLED = booleanPreferencesKey("bundle_orders_enabled")
@@ -227,6 +228,14 @@ class RidePreferencesRepository(private val context: Context) {
         }
 
         val isFastest = prefs[Keys.FASTEST_MODE] ?: false
+        val rawFastestMaxPickup = prefs[Keys.FASTEST_MAX_PICKUP_KM]
+        val fastestMaxPickup = when {
+            rawFastestMaxPickup == "DISABLED" -> null
+            rawFastestMaxPickup != null -> rawFastestMaxPickup.toFloatOrNull()
+            // Legacy Fastest Mode stored its pickup limit in MAX_PICKUP_KM.
+            // Use it only as a one-time fallback until the dedicated value is saved.
+            else -> maxPickup ?: 3.0f
+        }
         val isAutoReject = prefs[Keys.AUTO_REJECT_BAD_ORDERS] ?: false
         val isAutoDecline = prefs[Keys.AUTO_DECLINE_BAD_RIDES] ?: false
         val isBundleOrdersEnabled = prefs[Keys.BUNDLE_ORDERS_ENABLED] ?: false
@@ -292,6 +301,7 @@ class RidePreferencesRepository(private val context: Context) {
                 maxDropDistanceKm = filter6MaxDrop
             ),
             isFastestModeEnabled = isFastest,
+            fastestModeMaxPickupDistanceKm = fastestMaxPickup,
             isAutoRejectBadOrdersEnabled = isAutoReject,
             isAutoDeclineBadRidesEnabled = isAutoDecline,
             isBundleOrdersEnabled = isBundleOrdersEnabled,
@@ -375,6 +385,7 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.FILTER6_MAX_DROP_KM] = config.filter6DistanceFilterConfig.maxDropDistanceKm?.toString() ?: "DISABLED"
 
             prefs[Keys.FASTEST_MODE] = config.isFastestModeEnabled
+            prefs[Keys.FASTEST_MAX_PICKUP_KM] = config.fastestModeMaxPickupDistanceKm?.toString() ?: "DISABLED"
             prefs[Keys.AUTO_REJECT_BAD_ORDERS] = config.isAutoRejectBadOrdersEnabled
             prefs[Keys.AUTO_DECLINE_BAD_RIDES] = config.isAutoDeclineBadRidesEnabled
             prefs[Keys.BUNDLE_ORDERS_ENABLED] = config.isBundleOrdersEnabled
@@ -425,6 +436,7 @@ class RidePreferencesRepository(private val context: Context) {
             filter6MaxPickupDistanceKm = config.filter6DistanceFilterConfig.maxPickupDistanceKm,
             filter6MaxDropDistanceKm = config.filter6DistanceFilterConfig.maxDropDistanceKm,
             fastestModeEnabled = config.isFastestModeEnabled,
+            fastestModeMaxPickupDistanceKm = config.fastestModeMaxPickupDistanceKm,
             autoRejectBadOrdersEnabled = config.isAutoRejectBadOrdersEnabled,
             autoDeclineBadRidesEnabled = config.isAutoDeclineBadRidesEnabled,
             bundleOrdersEnabled = config.isBundleOrdersEnabled,
@@ -479,6 +491,7 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.FILTER6_MAX_DROP_KM] = snapshot.filter6MaxDropDistanceKm?.toString() ?: "DISABLED"
 
             prefs[Keys.FASTEST_MODE] = snapshot.fastestModeEnabled
+            prefs[Keys.FASTEST_MAX_PICKUP_KM] = snapshot.fastestModeMaxPickupDistanceKm?.toString() ?: "DISABLED"
             prefs[Keys.AUTO_REJECT_BAD_ORDERS] = snapshot.autoRejectBadOrdersEnabled
             prefs[Keys.AUTO_DECLINE_BAD_RIDES] = snapshot.autoDeclineBadRidesEnabled
             prefs[Keys.BUNDLE_ORDERS_ENABLED] = snapshot.bundleOrdersEnabled
