@@ -787,7 +787,7 @@ private fun CompactHomeFilters(
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
         ) {
-            Text("SAVE FILTERS", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("SAVE FILTERS 1–3", fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
