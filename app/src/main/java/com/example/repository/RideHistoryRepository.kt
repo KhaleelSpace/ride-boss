@@ -32,6 +32,11 @@ class RideHistoryRepository(
             reason.contains("does not match any enabled GO TO area", ignoreCase = true)
     }
 
+    private fun RideHistoryEntity.isBundleOrderHistory(): Boolean =
+        decisionReason.contains("Bundle Order", ignoreCase = true) ||
+            pickupArea.contains("Bundle Order", ignoreCase = true) ||
+            dropArea.contains("Bundle Order", ignoreCase = true)
+
     val historyList: Flow<List<RideHistoryEntity>> = rideHistoryDao.getAllHistory()
 
     val dashboardStats: Flow<RideDashboardStats> = historyList.map { records ->
@@ -113,7 +118,8 @@ class RideHistoryRepository(
         val outcomes = records.map {
             classifyRideHistoryOutcome(
                 decision = it.decision,
-                reason = it.decisionReason
+                reason = it.decisionReason,
+                isBundleOrder = it.isBundleOrderHistory()
             )
         }
 
@@ -147,7 +153,11 @@ class RideHistoryRepository(
         val ignored = records.count { it.decision.startsWith("IGNORE", ignoreCase = true) }
 
         val acceptedList = records.filter {
-            classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.ACCEPTED
+            classifyRideHistoryOutcome(
+                it.decision,
+                it.decisionReason,
+                isBundleOrder = it.isBundleOrderHistory()
+            ) == RideHistoryOutcome.ACCEPTED
         }
         val rate = if (total > 0) (accepted.toFloat() / total) * 100f else 0f
         val totalFare = acceptedList.sumOf { it.fare.toDouble() }.toFloat()
