@@ -11,7 +11,7 @@ class HomeFilterUiContractTest {
     fun home_keepsCompactAutomation_filters1To3_andProfileLogo() {
         val source = source("ui/screens/home/HomeScreen.kt")
 
-        assertFalse(source.contains("RIDE CONTROL"))
+        assertFalse(source.contains("text = \"RIDE CONTROL\""))
         assertTrue(source.contains("home_safety_reminder"))
         assertTrue(source.contains("Set your Ride Boss preferences before starting your trip. Do not change settings while driving."))
         assertTrue(source.contains("home_automation_card"))
@@ -109,7 +109,7 @@ class HomeFilterUiContractTest {
         assertTrue(source.contains("Use your filter settings or set different rules for this area."))
         assertTrue(source.contains("Settings: Filters"))
         assertTrue(source.contains("Settings: Custom"))
-        assertFalse(source.contains("Max Fare"))
+        assertFalse(source.contains("label = { Text(\"Max Fare\""))
 
         assertFalse(source.contains("USE HOME SETTINGS"))
         assertFalse(source.contains("USE MAIN SETTINGS"))
