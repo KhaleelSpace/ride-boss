@@ -83,6 +83,20 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun autoRejectToggle_persistsImmediately_withoutDiscardingUnsavedFilterDrafts() {
+        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
+
+        // The toggle commits only the reject flag, even before SAVE FILTER SETTINGS is pressed.
+        assertTrue(filters.contains("onApplyChanges(config.copy(isAutoDeclineBadRidesEnabled = enabled))"))
+        assertTrue(filters.contains("onCheckedChange = { enabled ->"))
+        assertTrue(filters.contains("val filterDraftKey = config.copy(isAutoDeclineBadRidesEnabled = false)"))
+        assertTrue(filters.contains("remember(filterDraftKey)"))
+        assertTrue(filters.contains("remember(config.isAutoDeclineBadRidesEnabled)"))
+        assertTrue(filters.contains("isAutoDeclineBadRidesEnabled = isAutoDeclineBadRides"))
+        assertTrue(filters.contains("toggle_auto_reject"))
+    }
+
+    @Test
     fun filtersPage_ownsIndependentFilters4To6() {
         val source = source("ui/screens/filters/RideFiltersScreen.kt")
 
