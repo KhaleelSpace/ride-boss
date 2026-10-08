@@ -337,27 +337,6 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         return res is RapidoAcceptResult.Confirmed || res is RapidoAcceptResult.PendingConfirmation
     }
 
-    /**
-     * Permit a fallback gesture only on a small, separate decline control,
-     * left of the verified Accept CTA in the same visible order card.
-     * Pure geometry also allows a regression test without live Rapido.
-     */
-    internal fun isSafeRejectGestureBounds(
-        rejectBounds: Rect,
-        acceptBounds: Rect,
-        cardBounds: Rect?
-    ): Boolean {
-        if (rejectBounds.isEmpty || acceptBounds.isEmpty) return false
-        if (rejectBounds.width() !in 24..350 || rejectBounds.height() !in 24..250) return false
-        if (rejectBounds.left >= acceptBounds.left || rejectBounds.centerX() >= acceptBounds.centerX()) return false
-        if (rejectBounds.right > acceptBounds.left + 8) return false
-        val overlap = Math.min(rejectBounds.bottom, acceptBounds.bottom) -
-            Math.max(rejectBounds.top, acceptBounds.top)
-        if (overlap <= 0) return false
-        if (cardBounds != null && !cardBounds.isEmpty && !cardBounds.contains(rejectBounds)) return false
-        return true
-    }
-
     override fun performReject(rootNode: Any?, bookingId: String?): Boolean {
         if (RideAccessibilityService.isRapidoLiveContextSafe() == false) {
             Log.w(REJECT_DIAG_TAG, "[REJECT BLOCKED] Rapido Captain is not the foreground app bookingId=$bookingId")
@@ -399,12 +378,8 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
 
             val actionable = resolveActionableRejectTarget(rejectNode, cardContainer)
-            if (actionable == null ||
-                actionable == acceptNode ||
-                isDescendantOf(actionable ?: return false, acceptNode) ||
-                isDescendantOf(acceptNode, actionable)
-            ) {
-                Log.w(REJECT_DIAG_TAG, "[REJECT FAILED] candidate not safely separate from Accept bookingId=$bookingId attempt=$attemptLabel")
+            if (actionable == null) {
+                Log.w(REJECT_DIAG_TAG, "[REJECT FAILED] candidate not actionable bookingId=$bookingId attempt=$attemptLabel")
                 return false
             }
 
@@ -424,23 +399,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 false
             }
             Log.i(REJECT_DIAG_TAG, "[REJECT CLICK RESULT] bookingId=$bookingId attempt=$attemptLabel success=$clicked")
-            if (clicked) return true
-
-            // Only after the bounded fresh-root ACTION_CLICK retry fails.
-            // Never blindly tap guessed coordinates or the Accept side of the card.
-            if (attemptLabel == "fresh" && actionable.isEnabled && actionable.isVisibleToUser) {
-                val cardBounds = cardContainer?.let { Rect().also(it::getBoundsInScreen) }
-                if (isSafeRejectGestureBounds(rejectBounds, acceptBounds, cardBounds)) {
-                    val dispatched = RideAccessibilityService.dispatchLastResortTap(
-                        rejectBounds.exactCenterX(), rejectBounds.exactCenterY()
-                    )
-                    Log.i(REJECT_DIAG_TAG, "[REJECT VERIFIED GESTURE] bookingId=$bookingId dispatched=$dispatched")
-                    if (dispatched) return true
-                } else {
-                    Log.w(REJECT_DIAG_TAG, "[REJECT GESTURE BLOCKED] unsafe bounds bookingId=$bookingId bounds=$rejectBounds")
-                }
-            }
-            return false
+            return clicked
         }
 
         try {
