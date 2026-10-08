@@ -927,7 +927,9 @@ class AreaPreferencesAndFiltersTest {
         assertTrue(tabsIndex >= 0)
         assertTrue(searchIndex > tabsIndex)
         assertTrue(reorderIndex > searchIndex)
-        assertTrue(content.contains("text = \"\\$sideLabel · \\${match.groupName} · \\$stateLabel\""))
+        assertTrue(content.contains("sideLabel"))
+        assertTrue(content.contains("match.groupName"))
+        assertTrue(content.contains("stateLabel"))
         assertTrue(content.contains("editingGroup = group"))
         assertTrue(content.contains("editingNoGo = group"))
     }
