@@ -253,7 +253,7 @@ fun RideFiltersScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SectionHeader(
-                        title = "Fastest Mode",
+                        title = "Quick Random Mode",
                         helperText = "Uses pickup distance only. Fare, drop and area filters are skipped.",
                         eyebrow = "SPEED MODE",
                         icon = Icons.Default.Bolt,
@@ -305,13 +305,13 @@ fun RideFiltersScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.NearMe,
-                            contentDescription = "Fastest Mode Criteria",
+                            contentDescription = "Pickup Only Mode Criteria",
                             tint = PrimaryForest,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Fastest Mode Criteria (km)",
+                            text = "Pickup Only Mode Criteria (km)",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
