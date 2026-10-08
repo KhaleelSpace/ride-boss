@@ -207,6 +207,80 @@ class MainFilterAndFilter2Test {
     }
 
     @Test
+    fun repeatedGoToArea_anyPassingCustomGroupAccepts() {
+        val strict = GoToGroup(
+            id = "strict",
+            name = "A Strict",
+            isEnabled = true,
+            areas = listOf("Yakutpura"),
+            minFareRupees = 200f,
+            overrideMinFare = true
+        )
+        val passing = GoToGroup(
+            id = "passing",
+            name = "B Passing",
+            isEnabled = true,
+            areas = listOf("Yakutpura"),
+            minFareRupees = 50f,
+            overrideMinFare = true
+        )
+
+        val result = evaluate(
+            config(),
+            ride(fare = 100f, pickup = 0.5f, drop = 5f, dropArea = "Yakutpura Main Road"),
+            goTo = listOf(strict, passing)
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("GO_TO_CUSTOM_ACCEPT_RULE", result.appliedRule)
+        assertEquals("B Passing", result.matchedArea)
+    }
+
+    @Test
+    fun repeatedGoToArea_filterSettingsSiblingCanPassWhenCustomSiblingFails() {
+        val strict = GoToGroup(
+            id = "strict",
+            name = "Strict Custom",
+            isEnabled = true,
+            areas = listOf("Yakutpura"),
+            minFareRupees = 200f,
+            overrideMinFare = true
+        )
+        val filterSettings = GoToGroup(
+            id = "filter",
+            name = "Filter Group",
+            isEnabled = true,
+            areas = listOf("Yakutpura")
+        )
+
+        val result = evaluate(
+            config(f1 = true, f1Fare = 50f, f1Pickup = 5f, f1Drop = 20f),
+            ride(fare = 100f, pickup = 0.5f, drop = 5f, dropArea = "Yakutpura Main Road"),
+            goTo = listOf(strict, filterSettings)
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("GO_TO_AREA_ACCEPT_RULE", result.appliedRule)
+        assertEquals("Filter Group", result.matchedArea)
+    }
+
+    @Test
+    fun repeatedNoGoArea_anyActiveMatchingGroupBlocks() {
+        val result = evaluate(
+            config(f1 = true, f1Fare = 50f, f1Pickup = 5f, f1Drop = 20f),
+            ride(fare = 100f, pickup = 0.5f, drop = 5f, dropArea = "Yakutpura Main Road"),
+            noGo = listOf(
+                NoGoGroup(id = "off", name = "Old Block", isEnabled = false, areas = listOf("Yakutpura")),
+                NoGoGroup(id = "on", name = "Danger Zone", isEnabled = true, areas = listOf("Yakutpura"))
+            )
+        )
+
+        assertEquals(RuleDecision.IGNORE, result.decision)
+        assertEquals("NO_GO_AREA_RULE", result.appliedRule)
+        assertEquals("Danger Zone", result.matchedArea)
+    }
+
+    @Test
     fun legacyCustomMaxFare_stillWorks() {
         val result = evaluate(
             config(f6 = true, f6Fare = 50f, f6Pickup = 5f, f6Drop = 20f),
