@@ -740,6 +740,23 @@ class AreaPreferencesAndFiltersTest {
     }
 
     @Test
+    fun testDuplicateConflict_sameCurrentGroupUsesShortMessage() {
+        val goToConflict = findDuplicateSubAreaConflict(
+            candidate = "Yakutpura",
+            currentList = listOf("Yakutpura"),
+            isCandidateGoTo = true
+        )
+        val noGoConflict = findDuplicateSubAreaConflict(
+            candidate = "Yakutpura",
+            currentList = listOf("Yakutpura"),
+            isCandidateGoTo = false
+        )
+
+        assertEquals("Already added in this group.", goToConflict?.userMessage)
+        assertEquals("Already added in this group.", noGoConflict?.userMessage)
+    }
+
+    @Test
     fun testDuplicateConflict_activeOppositeGroupShowsGroupNameAndRequiresOff() {
         val activeGoTo = GoToGroup(
             id = "g-active",
@@ -757,7 +774,7 @@ class AreaPreferencesAndFiltersTest {
 
         assertEquals(DuplicateConflictLocation.GO_TO, conflict?.location)
         assertEquals(
-            "Already in GO TO · CENTRAL/OLD CITY. Turn OFF first to add here.",
+            "Already in GO TO · CENTRAL/OLD CITY. Turn OFF first.",
             conflict?.userMessage
         )
     }
@@ -813,7 +830,7 @@ class AreaPreferencesAndFiltersTest {
 
         assertEquals(DuplicateConflictLocation.NO_GO, conflict?.location)
         assertEquals(
-            "Already in NO GO · Danger Zone. Turn OFF first to add here.",
+            "Already in NO GO · Danger Zone. Turn OFF first.",
             conflict?.userMessage
         )
     }
