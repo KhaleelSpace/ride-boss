@@ -398,7 +398,13 @@ private fun RideHistoryItemCard(
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    StatusBadge(decision = item.decision, reason = item.decisionReason)
+                    StatusBadge(
+                        decision = item.decision,
+                        reason = item.decisionReason,
+                        isBundleOrder = item.decisionReason.contains("Bundle Order", ignoreCase = true) ||
+                            item.pickupArea.contains("Bundle Order", ignoreCase = true) ||
+                            item.dropArea.contains("Bundle Order", ignoreCase = true)
+                    )
                 }
             }
 
@@ -567,8 +573,12 @@ private fun RideHistoryItemCard(
 }
 
 @Composable
-private fun StatusBadge(decision: String, reason: String = "") {
-    val outcome = classifyRideHistoryOutcome(decision, reason)
+private fun StatusBadge(
+    decision: String,
+    reason: String = "",
+    isBundleOrder: Boolean = false
+) {
+    val outcome = classifyRideHistoryOutcome(decision, reason, isBundleOrder)
 
     val (label, containerColor, textColor) = when (outcome) {
         RideHistoryOutcome.ACCEPTED ->
