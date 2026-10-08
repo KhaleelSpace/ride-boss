@@ -311,7 +311,12 @@ fun RideHistoryScreen(
     }
 }
 
-private fun sanitizeDisplayReason(reason: String): String {
+internal fun sanitizeDisplayReason(reason: String): String {
+    val goToMismatchRegex = Regex(
+        """^Drop area '(.+)' does not match any enabled GO TO area$""",
+        RegexOption.IGNORE_CASE
+    )
+
     return reason.split("•")
         .map { it.trim() }
         .filter { part ->
@@ -322,10 +327,25 @@ private fun sanitizeDisplayReason(reason: String): String {
             !lower.contains("clicks:")
         }
         .map { part ->
-            if (part.contains("Accept not confirmed", ignoreCase = true)) {
-                "Accept attempted — final result not confirmed"
-            } else {
-                part
+            when {
+                part.contains("Accept not confirmed", ignoreCase = true) ->
+                    "Accept attempted — final result not confirmed"
+
+                else -> {
+                    val goToMismatch = goToMismatchRegex.matchEntire(part)
+                    if (goToMismatch != null) {
+                        val fullDropArea = goToMismatch.groupValues[1].trim()
+                        val shortDropArea = fullDropArea
+                            .substringBefore(" - ")
+                            .substringBefore(",")
+                            .trim()
+                            .ifBlank { fullDropArea }
+
+                        "Drop area '$shortDropArea' does not match any enabled GO TO area"
+                    } else {
+                        part
+                    }
+                }
             }
         }
         .joinToString(" • ")
