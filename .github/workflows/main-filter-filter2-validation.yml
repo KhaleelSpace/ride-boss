@@ -50,7 +50,7 @@ jobs:
             app/src/main/java/com/example/service/RideProcessingCoordinator.kt
 
       - name: Six filter regression tests
-        run: ./gradlew :app:testDebugUnitTest --tests com.example.MainFilterAndFilter2Test --tests com.example.UserDataSyncRepositoryTest --tests com.example.HomeFilterUiContractTest --tests com.example.RideHistoryOutcomeTest --tests com.example.RapidoLiveActionTest.testB_BundleOrderDetectedShowsBadRideOverlayAndBlocked --tests com.example.RapidoLiveActionTest.testBundleOrdersOnBadRideFilterCanAlertWithoutAutoReject
+        run: ./gradlew :app:testDebugUnitTest --tests com.example.MainFilterAndFilter2Test --tests com.example.UserDataSyncRepositoryTest --tests com.example.HomeFilterUiContractTest --tests com.example.RideHistoryOutcomeTest --tests com.example.RideHistoryDisplayReasonTest --tests com.example.RapidoLiveActionTest.testB_BundleOrderDetectedShowsBadRideOverlayAndBlocked --tests com.example.RapidoLiveActionTest.testBundleOrdersOnBadRideFilterCanAlertWithoutAutoReject
 
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug
