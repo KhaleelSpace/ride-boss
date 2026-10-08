@@ -223,7 +223,11 @@ class RideHistoryHook(
 
         val isAreaFiltered = result.appliedRule == "NO_GO_AREA_RULE" ||
             result.appliedRule == "GO_TO_AREA_MISMATCH_RULE"
+        val bundleSkippedWithoutAction = input.isBundleOrder &&
+            !actionExecuted &&
+            result.decision != com.example.model.RuleDecision.ACCEPT
         val decisionLabel = when {
+            bundleSkippedWithoutAction -> "SKIPPED"
             truthfulDecision != null -> if (
                 truthfulDecision == "REJECT FAILED" ||
                 truthfulDecision == "REJECT DECISION" ||
@@ -244,6 +248,9 @@ class RideHistoryHook(
         } else null
 
         val detailsList = mutableListOf<String>()
+        if (bundleSkippedWithoutAction && !result.reason.contains("Bundle Order", ignoreCase = true)) {
+            detailsList.add("Bundle Order")
+        }
         detailsList.add(result.reason)
         if (fareDetail != null) {
             detailsList.add(fareDetail)
