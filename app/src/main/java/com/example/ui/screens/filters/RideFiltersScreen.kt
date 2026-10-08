@@ -97,50 +97,54 @@ fun RideFiltersScreen(
     // Legacy FilterMode is intentionally ignored by the final six-filter architecture.
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
-    var filter4Enabled by remember(config) { mutableStateOf(config.isFilter4Enabled) }
-    var filter4MinFareText by remember(config) {
+    // Auto Reject is saved immediately. Exclude only that flag from the form's
+    // remember keys so changing it never discards unsaved Filter 4–6 or Fastest Mode edits.
+    val filterDraftKey = config.copy(isAutoDeclineBadRidesEnabled = false)
+
+    var filter4Enabled by remember(filterDraftKey) { mutableStateOf(config.isFilter4Enabled) }
+    var filter4MinFareText by remember(filterDraftKey) {
         mutableStateOf(config.filter4FareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
-    var filter4MaxPickupText by remember(config) {
+    var filter4MaxPickupText by remember(filterDraftKey) {
         mutableStateOf(config.filter4DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
     }
-    var filter4MaxDropText by remember(config) {
+    var filter4MaxDropText by remember(filterDraftKey) {
         mutableStateOf(config.filter4DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
 
-    var filter5Enabled by remember(config) { mutableStateOf(config.isFilter5Enabled) }
-    var filter5MinFareText by remember(config) {
+    var filter5Enabled by remember(filterDraftKey) { mutableStateOf(config.isFilter5Enabled) }
+    var filter5MinFareText by remember(filterDraftKey) {
         mutableStateOf(config.filter5FareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
-    var filter5MaxPickupText by remember(config) {
+    var filter5MaxPickupText by remember(filterDraftKey) {
         mutableStateOf(config.filter5DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
     }
-    var filter5MaxDropText by remember(config) {
+    var filter5MaxDropText by remember(filterDraftKey) {
         mutableStateOf(config.filter5DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
 
-    var filter6Enabled by remember(config) { mutableStateOf(config.isFilter6Enabled) }
-    var filter6MinFareText by remember(config) {
+    var filter6Enabled by remember(filterDraftKey) { mutableStateOf(config.isFilter6Enabled) }
+    var filter6MinFareText by remember(filterDraftKey) {
         mutableStateOf(config.filter6FareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
-    var filter6MaxPickupText by remember(config) {
+    var filter6MaxPickupText by remember(filterDraftKey) {
         mutableStateOf(config.filter6DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
     }
-    var filter6MaxDropText by remember(config) {
+    var filter6MaxDropText by remember(filterDraftKey) {
         mutableStateOf(config.filter6DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
 
-    var isFastestMode by remember(config) { mutableStateOf(config.isFastestModeEnabled) }
-    var fastestMaxPickupText by remember(config) {
+    var isFastestMode by remember(filterDraftKey) { mutableStateOf(config.isFastestModeEnabled) }
+    var fastestMaxPickupText by remember(filterDraftKey) {
         mutableStateOf(config.fastestModeMaxPickupDistanceKm?.displayValue() ?: "")
     }
-    var isBadRideFilterEnabled by remember(config) { mutableStateOf(config.isAutoRejectBadOrdersEnabled) }
-    var isAutoDeclineBadRides by remember(config) { mutableStateOf(config.isAutoDeclineBadRidesEnabled) }
-    var isBundleOrdersEnabled by remember(config) { mutableStateOf(config.isBundleOrdersEnabled) }
+    var isBadRideFilterEnabled by remember(filterDraftKey) { mutableStateOf(config.isAutoRejectBadOrdersEnabled) }
+    var isAutoDeclineBadRides by remember(config.isAutoDeclineBadRidesEnabled) { mutableStateOf(config.isAutoDeclineBadRidesEnabled) }
+    var isBundleOrdersEnabled by remember(filterDraftKey) { mutableStateOf(config.isBundleOrdersEnabled) }
 
-    var rapidoEnabled by remember(config) { mutableStateOf(config.rapidoEnabled) }
-    var uberEnabled by remember(config) { mutableStateOf(config.uberEnabled) }
-    var olaEnabled by remember(config) { mutableStateOf(config.olaEnabled) }
+    var rapidoEnabled by remember(filterDraftKey) { mutableStateOf(config.rapidoEnabled) }
+    var uberEnabled by remember(filterDraftKey) { mutableStateOf(config.uberEnabled) }
+    var olaEnabled by remember(filterDraftKey) { mutableStateOf(config.olaEnabled) }
 
     fun saveSettings() {
         val updatedConfig = config.copy(
@@ -429,7 +433,7 @@ fun RideFiltersScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Rejects rides that don’t match your settings.",
+                                text = "Rejects non-matching Rapido rides. Applies immediately.",
                                 fontSize = 11.sp,
                                 color = Slate600,
                                 lineHeight = 14.sp
@@ -438,7 +442,11 @@ fun RideFiltersScreen(
                     }
                     Switch(
                         checked = isAutoDeclineBadRides,
-                        onCheckedChange = { isAutoDeclineBadRides = it },
+                        onCheckedChange = { enabled ->
+                            isAutoDeclineBadRides = enabled
+                            // Save this action toggle now; do not save or modify draft filter values.
+                            onApplyChanges(config.copy(isAutoDeclineBadRidesEnabled = enabled))
+                        },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = CrimsonRed
