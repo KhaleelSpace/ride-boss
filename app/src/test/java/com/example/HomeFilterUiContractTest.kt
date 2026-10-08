@@ -11,7 +11,14 @@ class HomeFilterUiContractTest {
     fun home_keepsCompactAutomation_filters1To3_andProfileLogo() {
         val source = source("ui/screens/home/HomeScreen.kt")
 
-        assertTrue(source.contains("RIDE CONTROL"))
+        assertFalse(source.contains("RIDE CONTROL"))
+        assertTrue(source.contains("home_safety_reminder"))
+        assertTrue(source.contains("Set your Ride Boss preferences before starting your trip. Do not change settings while driving."))
+        assertTrue(source.contains("home_automation_card"))
+        assertTrue(source.contains("home_automation_status"))
+        assertTrue(source.contains("toggle_ride_boss_btn"))
+        assertTrue(source.indexOf("home_safety_reminder") < source.indexOf("home_automation_card"))
+        assertTrue(source.indexOf("home_automation_card") < source.indexOf("CompactHomeFilters("))
         assertTrue(source.contains("Ride Boss Automation"))
         assertTrue(source.contains("START RIDE BOSS"))
         assertTrue(source.contains("RIDE FILTERS"))
@@ -94,7 +101,7 @@ class HomeFilterUiContractTest {
     }
 
     @Test
-    fun areaUi_usesFilterSettingsLanguage_andKeepsCustomMaxFare() {
+    fun areaUi_usesFilterSettingsLanguage_withoutMaxFare() {
         val source = source("ui/screens/areas/AreasScreen.kt")
 
         assertTrue(source.contains("USE FILTER SETTINGS"))
@@ -102,7 +109,7 @@ class HomeFilterUiContractTest {
         assertTrue(source.contains("Use your filter settings or set different rules for this area."))
         assertTrue(source.contains("Settings: Filters"))
         assertTrue(source.contains("Settings: Custom"))
-        assertTrue(source.contains("Max Fare"))
+        assertFalse(source.contains("Max Fare"))
 
         assertFalse(source.contains("USE HOME SETTINGS"))
         assertFalse(source.contains("USE MAIN SETTINGS"))
