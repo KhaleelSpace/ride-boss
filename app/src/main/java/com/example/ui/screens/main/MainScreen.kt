@@ -260,6 +260,7 @@ fun MainScreen(
                     AreasScreen(
                         goToGroups = goToGroups,
                         noGoAreas = noGoAreas,
+                        filterConfig = filterConfig,
                         onCreateGoToGroup = { name, areas, maxP, maxD, minF, maxF, oMaxP, oMaxD, oMinF, oMaxF ->
                             areasViewModel.createGoToGroup(
                                 name = name,
