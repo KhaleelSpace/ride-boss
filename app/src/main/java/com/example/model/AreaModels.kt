@@ -41,6 +41,59 @@ data class NoGoGroup(
 
 typealias NoGoArea = NoGoGroup
 
+enum class AreaGroupSearchSide {
+    GO_TO,
+    NO_GO
+}
+
+data class AreaGroupSearchMatch(
+    val side: AreaGroupSearchSide,
+    val groupId: String,
+    val groupName: String,
+    val isEnabled: Boolean
+)
+
+fun findAreaGroupSearchMatches(
+    query: String,
+    goToGroups: List<GoToGroup>,
+    noGoGroups: List<NoGoGroup>
+): List<AreaGroupSearchMatch> {
+    val normalizedQuery = normalizeAreaNameCrossCategory(query)
+    if (normalizedQuery.isEmpty()) return emptyList()
+
+    val goToMatches = goToGroups
+        .filter { group ->
+            group.areas.any { area ->
+                normalizeAreaNameCrossCategory(area).contains(normalizedQuery)
+            }
+        }
+        .map { group ->
+            AreaGroupSearchMatch(
+                side = AreaGroupSearchSide.GO_TO,
+                groupId = group.id,
+                groupName = group.name,
+                isEnabled = group.isEnabled
+            )
+        }
+
+    val noGoMatches = noGoGroups
+        .filter { group ->
+            group.areas.any { area ->
+                normalizeAreaNameCrossCategory(area).contains(normalizedQuery)
+            }
+        }
+        .map { group ->
+            AreaGroupSearchMatch(
+                side = AreaGroupSearchSide.NO_GO,
+                groupId = group.id,
+                groupName = group.name,
+                isEnabled = group.isEnabled
+            )
+        }
+
+    return goToMatches + noGoMatches
+}
+
 fun normalizeAreaName(name: String): String {
     return name.trim().lowercase().replace("\\s+".toRegex(), " ")
 }
