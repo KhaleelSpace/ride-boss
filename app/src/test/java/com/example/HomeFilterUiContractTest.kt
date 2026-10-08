@@ -41,6 +41,28 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun homeLogo_opensReadOnlyDriverSummary_notEditableMyProfile() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val main = source("ui/screens/main/MainScreen.kt")
+        val editableProfile = source("ui/screens/account/ReadOnlyProfileScreen.kt")
+
+        assertTrue(home.contains("home_profile_logo"))
+        assertTrue(home.contains(".clickable { showDriverProfileSummary = true }"))
+        assertTrue(home.contains("DriverProfileSummaryDialog("))
+        assertTrue(home.contains("home_driver_profile_summary"))
+        assertTrue(home.contains("user.displayName"))
+        assertTrue(home.contains("user.email"))
+        assertTrue(home.contains("user.currentPlanName"))
+        assertTrue(home.contains("user.remainingDays"))
+        assertTrue(home.contains("user.vehicleType.displayName"))
+        assertTrue(home.contains("isAdmin = user.isAdminAccount()"))
+        assertFalse(home.contains("onNavigateToProfile"))
+        assertFalse(main.contains("onNavigateToProfile = onNavigateToAccount"))
+        assertTrue(main.contains("onNavigateToAccount = onNavigateToAccount"))
+        assertTrue(editableProfile.contains("Save Profile Changes"))
+    }
+
+    @Test
     fun homeAndFilters_useSameSharedFilterCardStyle() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
