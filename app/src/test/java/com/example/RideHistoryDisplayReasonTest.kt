@@ -18,12 +18,12 @@ class RideHistoryDisplayReasonTest {
     }
 
     @Test
-    fun noEnabledFilterMatch_hidesPerFilterFailureDetailsAndKeepsFareBreakdown() {
+    fun noEnabledFilterMatch_keepsFirstFailureOnlyAndFareBreakdown() {
         val reason =
             "No enabled filter matched • Main Filter: Pickup 2.6 km exceeds maximum 0.6 km • Filter 2: Pickup 2.6 km exceeds maximum 0.7 km • Filter 3: Fare ₹92 is below minimum ₹95 • Filter 4: Fare ₹92 is below minimum ₹118 • Filter 5: Fare ₹92 is below minimum ₹136 • Filter 6: Fare ₹92 is below minimum ₹157 • Base ₹89 + Tip ₹3"
 
         assertEquals(
-            "No enabled filter matched • Base ₹89 + Tip ₹3",
+            "No enabled filter matched • Pickup 2.6 km exceeds maximum 0.6 km • Base ₹89 + Tip ₹3",
             sanitizeDisplayReason(reason)
         )
     }
