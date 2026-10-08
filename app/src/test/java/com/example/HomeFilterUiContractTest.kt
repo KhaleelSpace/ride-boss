@@ -127,10 +127,12 @@ class HomeFilterUiContractTest {
     }
 
     @Test
-    fun filtersPage_restoresFastestModePickupCriteria() {
+    fun filtersPage_showsQuickRandomModeWithPickupOnlyCriteria() {
         val source = source("ui/screens/filters/RideFiltersScreen.kt")
 
-        assertTrue(source.contains("Fastest Mode Criteria (km)"))
+        assertTrue(source.contains("Quick Random Mode"))
+        assertTrue(source.contains("Pickup Only Mode Criteria (km)"))
+        assertFalse(source.contains("text = \"Fastest Mode Criteria (km)\""))
         assertTrue(source.contains("Maximum Pickup Distance (km)"))
         assertTrue(source.contains("fastestModeMaxPickupDistanceKm"))
         assertTrue(source.contains("input_fastest_max_pickup"))
