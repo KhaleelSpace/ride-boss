@@ -90,6 +90,29 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun supportedPlatforms_liveAtBottomOfHome_andRemainIndependentOfFilterSaveButtons() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
+
+        assertTrue(home.contains("home_supported_platforms"))
+        assertTrue(home.contains("Supported Platforms"))
+        assertTrue(home.contains("name = \"Rapido\""))
+        assertTrue(home.contains("name = \"Uber — Coming Soon\""))
+        assertTrue(home.contains("name = \"Ola — Coming Soon\""))
+        assertTrue(home.contains("statusBadge = \"Experimental\""))
+        assertTrue(home.contains("isLocked = true"))
+        assertTrue(home.contains("onApplyMainFilter(filterConfig.copy(rapidoEnabled = enabled))"))
+        assertTrue(home.contains("val homeFilterDraftKey = config.copy(rapidoEnabled = false)"))
+        assertTrue(home.contains("remember(homeFilterDraftKey)"))
+        assertTrue(home.indexOf("SupportedPlatformsCard(\n            config = filterConfig") > home.indexOf("LimitedHomeDashboard("))
+        assertFalse(filters.contains("Supported Platforms"))
+        assertFalse(filters.contains("CompactPlatformItem("))
+        assertFalse(filters.contains("rapidoEnabled = rapidoEnabled"))
+        assertTrue(filters.contains("SAVE FILTERS 4–6"))
+        assertTrue(home.contains("SAVE FILTERS 1–3"))
+    }
+
+    @Test
     fun autoRejectToggle_persistsImmediately_withoutDiscardingUnsavedFilterDrafts() {
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
 
