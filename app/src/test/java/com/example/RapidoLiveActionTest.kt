@@ -1347,7 +1347,8 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertEquals("MAX_PICKUP_DISTANCE_RULE", result.ruleResult.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.ruleResult.reason.contains("Pickup"))
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
         assertNotNull(overlayManager.lastBadRideAlert)
