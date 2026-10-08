@@ -7,6 +7,7 @@ import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.DuplicateConflictLocation
 import com.example.model.checkDuplicateSubAreaConflict
+import com.example.model.findDuplicateSubAreaConflict
 import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
 import com.example.model.parseBulkSubAreaNames
@@ -736,6 +737,85 @@ class AreaPreferencesAndFiltersTest {
             isCandidateGoTo = true
         )
         assertNull(noConflict)
+    }
+
+    @Test
+    fun testDuplicateConflict_activeOppositeGroupShowsGroupNameAndRequiresOff() {
+        val activeGoTo = GoToGroup(
+            id = "g-active",
+            name = "CENTRAL/OLD CITY",
+            isEnabled = true,
+            areas = listOf("Yakutpura")
+        )
+
+        val conflict = findDuplicateSubAreaConflict(
+            candidate = "Yakutpura",
+            currentList = emptyList(),
+            allGoToGroups = listOf(activeGoTo),
+            isCandidateGoTo = false
+        )
+
+        assertEquals(DuplicateConflictLocation.GO_TO, conflict?.location)
+        assertEquals(
+            "Already in GO TO · CENTRAL/OLD CITY. Turn OFF first to add here.",
+            conflict?.userMessage
+        )
+    }
+
+    @Test
+    fun testDuplicateConflict_offOppositeGroupAllowsReuse() {
+        val disabledGoTo = GoToGroup(
+            id = "g-off",
+            name = "CENTRAL/OLD CITY",
+            isEnabled = false,
+            areas = listOf("Yakutpura")
+        )
+        val disabledNoGo = NoGoGroup(
+            id = "ng-off",
+            name = "Danger Zone",
+            isEnabled = false,
+            areas = listOf("Shahran")
+        )
+
+        assertNull(
+            findDuplicateSubAreaConflict(
+                candidate = "Yakutpura",
+                currentList = emptyList(),
+                allGoToGroups = listOf(disabledGoTo),
+                isCandidateGoTo = false
+            )
+        )
+        assertNull(
+            findDuplicateSubAreaConflict(
+                candidate = "Shahran",
+                currentList = emptyList(),
+                allNoGoGroups = listOf(disabledNoGo),
+                isCandidateGoTo = true
+            )
+        )
+    }
+
+    @Test
+    fun testDuplicateConflict_activeNoGoShowsGroupName() {
+        val activeNoGo = NoGoGroup(
+            id = "ng-active",
+            name = "Danger Zone",
+            isEnabled = true,
+            areas = listOf("Shahran")
+        )
+
+        val conflict = findDuplicateSubAreaConflict(
+            candidate = "Shahran",
+            currentList = emptyList(),
+            allNoGoGroups = listOf(activeNoGo),
+            isCandidateGoTo = true
+        )
+
+        assertEquals(DuplicateConflictLocation.NO_GO, conflict?.location)
+        assertEquals(
+            "Already in NO GO · Danger Zone. Turn OFF first to add here.",
+            conflict?.userMessage
+        )
     }
 
     // Test L: Long-distance multi-step reordering bottom to top in single continuous sequence
