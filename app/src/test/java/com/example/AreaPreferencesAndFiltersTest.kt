@@ -913,6 +913,25 @@ class AreaPreferencesAndFiltersTest {
         )
     }
 
+    @Test
+    fun testAreaSearch_uiIsBelowTabsAboveReorderHelper_andResultsOpenExactGroup() {
+        val screenFile = java.io.File("src/main/java/com/example/ui/screens/areas/AreasScreen.kt")
+        val content = if (screenFile.exists()) screenFile.readText() else {
+            java.io.File("app/src/main/java/com/example/ui/screens/areas/AreasScreen.kt").readText()
+        }
+
+        val tabsIndex = content.indexOf("tab_nogo")
+        val searchIndex = content.indexOf("input_area_search")
+        val reorderIndex = content.indexOf("area_group_reorder_helper")
+
+        assertTrue(tabsIndex >= 0)
+        assertTrue(searchIndex > tabsIndex)
+        assertTrue(reorderIndex > searchIndex)
+        assertTrue(content.contains("""text = "$sideLabel · ${match.groupName} · $stateLabel""""))
+        assertTrue(content.contains("editingGroup = group"))
+        assertTrue(content.contains("editingNoGo = group"))
+    }
+
     // Test L: Long-distance multi-step reordering bottom to top in single continuous sequence
     @Test
     fun testReorder_longDistanceContinuousBottomToTop() {
