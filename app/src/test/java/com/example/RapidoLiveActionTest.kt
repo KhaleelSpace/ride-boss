@@ -1320,6 +1320,7 @@ class RapidoLiveActionTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 filterMode = FilterMode.DISTANCE,
+                isMainFilterEnabled = true,
                 distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1f, maxDropDistanceKm = 5f),
                 isAutoRejectBadOrdersEnabled = true,
                 isAutoDeclineBadRidesEnabled = false,
