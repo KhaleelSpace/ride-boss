@@ -152,9 +152,11 @@ fun MainScreen(
                                 Icon(
                                     painter = painterResource(id = iconRes),
                                     contentDescription = label,
-                                    // Selected tabs show detailed green artwork; inactive
-                                    // tabs remain neutral grey, including locked tabs.
-                                    tint = if (isSelected) Color.Unspecified else if (isLocked) Slate400 else Slate500,
+                                    // Preserve the layered colors of all five premium vectors
+                                    // even when a tab is not selected. A grey tint flattens
+                                    // each detailed icon into a faint single-color silhouette.
+                                    // The selection pill and text still distinguish the active tab.
+                                    tint = Color.Unspecified,
                                     modifier = Modifier.size(28.dp)
                                 )
                                 if (isLocked) {
