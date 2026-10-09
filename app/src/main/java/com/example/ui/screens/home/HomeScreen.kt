@@ -637,10 +637,11 @@ private fun ActiveHomeDashboard(
             runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> "ON"
             else -> runtimeHealth.label
         }
+        // Bright status indicators remain visible against the Driver Profile green.
         val automationStatusColor = when {
-            !requestedRunning -> CrimsonRed
-            runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> PrimaryForest
-            else -> Color(0xFFAD7B30)
+            !requestedRunning -> Color(0xFFFFB4AB)
+            runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> Color(0xFFB8E6C8)
+            else -> Color(0xFFFFD28A)
         }
 
         Card(
@@ -648,8 +649,9 @@ private fun ActiveHomeDashboard(
                 .fillMaxWidth()
                 .testTag("home_automation_card"),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Slate300)
+            // Match the read-only Driver Profile card without changing runtime state.
+            colors = CardDefaults.cardColors(containerColor = PrimaryForest),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
         ) {
             Column(
                 modifier = Modifier
@@ -662,7 +664,7 @@ private fun ActiveHomeDashboard(
                     text = "Ride Boss Automation",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Slate600,
+                    color = Color.White,
                     textAlign = TextAlign.Center
                 )
 
@@ -680,7 +682,7 @@ private fun ActiveHomeDashboard(
                         text = automationStatus,
                         fontSize = 23.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NaturalTextPrimary,
+                        color = Color.White,
                         modifier = Modifier.testTag("home_automation_status")
                     )
                 }
@@ -694,7 +696,7 @@ private fun ActiveHomeDashboard(
                     },
                     fontSize = 12.sp,
                     lineHeight = 20.sp,
-                    color = Slate600,
+                    color = Color.White.copy(alpha = 0.88f),
                     textAlign = TextAlign.Center
                 )
 
@@ -706,7 +708,7 @@ private fun ActiveHomeDashboard(
                         .testTag("toggle_ride_boss_btn"),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isRideBossRunning) CrimsonRed else PrimaryForest,
+                        containerColor = if (isRideBossRunning) CrimsonRed else Color(0xFF0C3B25),
                         contentColor = Color.White
                     )
                 ) {
@@ -742,7 +744,9 @@ private fun ActiveHomeDashboard(
                 if (runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED) {
                     OutlinedButton(
                         onClick = onReconnectAccessibility,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.8f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
                     ) {
                         Text("Open Accessibility Settings")
                     }
