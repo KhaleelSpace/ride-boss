@@ -74,7 +74,9 @@ class HomeFilterUiContractTest {
         assertTrue(main.contains("Active membership required."))
         assertTrue(main.contains("navigateToTab(tab)"))
         assertTrue(main.contains("tabHistory"))
-        assertTrue(main.contains("if (isSelected) Color.Unspecified else if (isLocked) Slate400 else Slate500"))
+        // Every detailed vector must remain full-color, including inactive tabs.
+        assertTrue(main.contains("tint = Color.Unspecified,"))
+        assertFalse(main.contains("tint = if (isSelected) Color.Unspecified else if (isLocked) Slate400 else Slate500"))
         assertTrue(main.contains("indicatorColor = ForestSubtle"))
 
         val names = listOf("home", "filters", "areas", "history", "more")
