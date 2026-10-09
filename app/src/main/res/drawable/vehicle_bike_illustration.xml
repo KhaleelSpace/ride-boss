@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp" android:height="68dp"
+    android:viewportWidth="96" android:viewportHeight="68">
+    <path android:fillColor="#D6E1D4" android:pathData="M6,59 C21,63 73,63 90,59 L90,62 L6,62 Z"/>
+    <!-- Wheels -->
+    <path android:fillColor="#27353C" android:pathData="M26,38 C36,38 43,45 43,54 C43,63 36,68 26,68 C16,68 9,63 9,54 C9,45 16,38 26,38 Z"/>
+    <path android:fillColor="#D1DFE0" android:pathData="M26,45 C32,45 36,49 36,54 C36,59 32,62 26,62 C20,62 16,59 16,54 C16,49 20,45 26,45 Z"/>
+    <path android:fillColor="#27353C" android:pathData="M76,38 C86,38 93,45 93,54 C93,63 86,68 76,68 C66,68 59,63 59,54 C59,45 66,38 76,38 Z"/>
+    <path android:fillColor="#D1DFE0" android:pathData="M76,45 C82,45 86,49 86,54 C86,59 82,62 76,62 C70,62 66,59 66,54 C66,49 70,45 76,45 Z"/>
+    <!-- Engine, chassis and sporty blue body -->
+    <path android:fillColor="#314F62" android:pathData="M27,54 L44,32 L62,40 L76,54 L70,56 L59,45 L47,53 Z"/>
+    <path android:fillColor="#19769B" android:pathData="M31,36 L41,26 L62,27 L70,36 L57,46 L42,44 Z"/>
+    <path android:fillColor="#2596B5" android:pathData="M43,28 L61,29 L67,35 L49,35 Z"/>
+    <path android:fillColor="#263B44" android:pathData="M39,23 L56,23 C59,23 61,24 62,26 L62,28 L40,28 Z"/>
+    <path android:fillColor="#404B52" android:pathData="M42,43 L58,43 L62,54 L44,54 Z"/>
+    <path android:fillColor="#C0CDD0" android:pathData="M47,47 L56,47 L56,52 L47,52 Z"/>
+    <!-- Front fork and handlebars -->
+    <path android:fillColor="#324F5B" android:pathData="M67,23 L72,23 L79,52 L75,54 Z"/>
+    <path android:fillColor="#324F5B" android:pathData="M62,21 L75,21 L75,24 L62,24 Z"/>
+    <path android:fillColor="#324F5B" android:pathData="M71,18 L76,18 L77,22 L72,22 Z"/>
+    <path android:fillColor="#F0D277" android:pathData="M69,29 L76,29 L77,33 L71,33 Z"/>
+    <!-- Back seat and tail -->
+    <path android:fillColor="#333F47" android:pathData="M27,27 L41,24 L44,27 L40,30 L29,30 Z"/>
+    <path android:fillColor="#D4524D" android:pathData="M24,29 L29,29 L29,33 L23,33 Z"/>
+</vector>
