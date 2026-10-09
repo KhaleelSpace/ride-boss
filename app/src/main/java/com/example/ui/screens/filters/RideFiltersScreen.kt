@@ -656,37 +656,37 @@ private fun VehicleTypeInfoCard(
 ) {
     Surface(
         modifier = modifier
-            .height(148.dp)
+            .height(84.dp)
             .testTag("vehicle_type_${title.lowercase().replace(" ", "_")}"),
         shape = RoundedCornerShape(14.dp),
         color = NaturalSageContainer,
         border = androidx.compose.foundation.BorderStroke(1.dp, NaturalSageBorder)
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
         ) {
             Image(
                 painter = painterResource(id = illustrationRes),
                 contentDescription = title,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().height(60.dp)
+                modifier = Modifier.fillMaxWidth().height(38.dp)
             )
             Text(
                 text = title,
                 color = PrimaryForestDark,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                maxLines = 2,
-                lineHeight = 13.sp,
+                fontSize = 10.sp,
+                maxLines = 1,
+                lineHeight = 11.sp,
                 textAlign = TextAlign.Center
             )
             Text(
                 text = note,
                 color = Slate600,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
                 maxLines = 2,
                 textAlign = TextAlign.Center
             )
