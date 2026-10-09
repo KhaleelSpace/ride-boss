@@ -173,13 +173,20 @@ class HomeFilterUiContractTest {
         assertTrue(filters.contains("R.drawable.vehicle_bike_illustration"))
         assertTrue(filters.contains("private fun VehicleTypeInfoCard("))
         assertTrue(filters.contains("contentScale = ContentScale.Fit"))
+        assertTrue(filters.contains(".height(84.dp)"))
+        assertFalse(filters.contains(".height(148.dp)"))
+        assertTrue(filters.contains("modifier = Modifier.fillMaxWidth().height(38.dp)"))
 
         for (name in listOf("auto", "car", "bike")) {
             val path = "src/main/res/drawable/vehicle_${name}_illustration.xml"
             val asset = File(path).takeIf { it.exists() }
                 ?: File("app/$path")
             assertTrue("Missing vehicle illustration: $name", asset.exists())
-            assertTrue(asset.readText().contains("<vector"))
+            val xml = asset.readText()
+            assertTrue(xml.contains("<vector"))
+            assertTrue(xml.contains("android:viewportWidth=\"128\""))
+            assertTrue(xml.contains("android:viewportHeight=\"80\""))
+            assertTrue("Vehicle art should have layered details: $name", xml.split("<path ").size > 35)
         }
     }
 
