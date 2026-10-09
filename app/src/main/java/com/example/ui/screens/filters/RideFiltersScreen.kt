@@ -1,6 +1,7 @@
 package com.example.ui.screens.filters
 
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,15 +49,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
 import com.example.model.FilterMode
@@ -602,6 +607,89 @@ fun RideFiltersScreen(
             )
         }
 
+        // Informational cards only: no new vehicle-selection controls or ride rules.
+        Column(
+            modifier = Modifier.fillMaxWidth().testTag("supported_vehicle_types"),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Supported Vehicle Types",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                VehicleTypeInfoCard(
+                    title = "Auto Rickshaw",
+                    note = "Smart City Rides",
+                    illustrationRes = R.drawable.vehicle_auto_illustration,
+                    modifier = Modifier.weight(1f)
+                )
+                VehicleTypeInfoCard(
+                    title = "Car",
+                    note = "Comfortable Trips",
+                    illustrationRes = R.drawable.vehicle_car_illustration,
+                    modifier = Modifier.weight(1f)
+                )
+                VehicleTypeInfoCard(
+                    title = "Bike",
+                    note = "Quick City Trips",
+                    illustrationRes = R.drawable.vehicle_bike_illustration,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
     }
 }
 
+@Composable
+private fun VehicleTypeInfoCard(
+    title: String,
+    note: String,
+    illustrationRes: Int,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .height(148.dp)
+            .testTag("vehicle_type_${title.lowercase().replace(" ", "_")}"),
+        shape = RoundedCornerShape(14.dp),
+        color = NaturalSageContainer,
+        border = androidx.compose.foundation.BorderStroke(1.dp, NaturalSageBorder)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
+        ) {
+            Image(
+                painter = painterResource(id = illustrationRes),
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().height(60.dp)
+            )
+            Text(
+                text = title,
+                color = PrimaryForestDark,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                maxLines = 2,
+                lineHeight = 13.sp,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = note,
+                color = Slate600,
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                maxLines = 2,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
