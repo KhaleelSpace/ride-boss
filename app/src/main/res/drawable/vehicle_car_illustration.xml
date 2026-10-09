@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp" android:height="68dp"
+    android:viewportWidth="96" android:viewportHeight="68">
+    <path android:fillColor="#D6E1D4" android:pathData="M5,58 C20,62 78,62 92,58 L92,61 L5,61 Z"/>
+    <!-- White/silver city sedan with blue glass -->
+    <path android:fillColor="#3C5962" android:pathData="M19,35 L30,19 C33,15 39,14 44,14 L63,14 C69,14 72,17 76,22 L84,35 Z"/>
+    <path android:fillColor="#A6C8D6" android:pathData="M31,34 L39,20 L52,20 L52,34 Z"/>
+    <path android:fillColor="#C2E4EC" android:pathData="M56,20 L64,20 C68,20 70,23 73,27 L77,34 L56,34 Z"/>
+    <path android:fillColor="#F7F9F8" android:pathData="M11,34 L82,34 C88,34 91,38 92,44 L92,53 L7,53 L7,42 C7,38 9,35 11,34 Z"/>
+    <path android:fillColor="#E0E8E6" android:pathData="M8,43 L91,43 L91,50 L8,50 Z"/>
+    <path android:fillColor="#55757A" android:pathData="M53,19 L56,19 L56,44 L53,44 Z"/>
+    <path android:fillColor="#A5BEBB" android:pathData="M45,39 L51,39 L51,41 L45,41 Z"/>
+    <path android:fillColor="#A5BEBB" android:pathData="M65,39 L71,39 L71,41 L65,41 Z"/>
+    <!-- Head/tail lamps and lower trim -->
+    <path android:fillColor="#F1CC58" android:pathData="M84,38 L90,40 L90,44 L84,44 Z"/>
+    <path android:fillColor="#CB5552" android:pathData="M7,40 L13,39 L13,44 L7,44 Z"/>
+    <path android:fillColor="#4F6670" android:pathData="M9,52 L91,52 L91,55 L9,55 Z"/>
+    <!-- Wheels -->
+    <path android:fillColor="#26333B" android:pathData="M26,46 C33,46 38,51 38,57 C38,63 33,66 26,66 C19,66 14,63 14,57 C14,51 19,46 26,46 Z"/>
+    <path android:fillColor="#CED9DA" android:pathData="M26,52 C30,52 32,54 32,57 C32,60 30,62 26,62 C23,62 20,60 20,57 C20,54 23,52 26,52 Z"/>
+    <path android:fillColor="#26333B" android:pathData="M73,46 C80,46 85,51 85,57 C85,63 80,66 73,66 C66,66 61,63 61,57 C61,51 66,46 73,46 Z"/>
+    <path android:fillColor="#CED9DA" android:pathData="M73,52 C77,52 79,54 79,57 C79,60 77,62 73,62 C70,62 67,60 67,57 C67,54 70,52 73,52 Z"/>
+</vector>
