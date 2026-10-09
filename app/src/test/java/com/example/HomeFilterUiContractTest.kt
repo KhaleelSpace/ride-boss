@@ -158,6 +158,32 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun filtersPage_vehicleIllustrationsAppearOnlyBelowSaveButton() {
+        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
+        assertTrue(filters.contains("SAVE FILTERS 4–6"))
+        assertTrue(filters.contains("Supported Vehicle Types"))
+        assertTrue(filters.indexOf("Supported Vehicle Types") > filters.indexOf("SAVE FILTERS 4–6"))
+        assertTrue(filters.contains("vehicle_type_"))
+        assertTrue(filters.contains("Auto Rickshaw"))
+        assertTrue(filters.contains("Smart City Rides"))
+        assertTrue(filters.contains("Comfortable Trips"))
+        assertTrue(filters.contains("Quick City Trips"))
+        assertTrue(filters.contains("R.drawable.vehicle_auto_illustration"))
+        assertTrue(filters.contains("R.drawable.vehicle_car_illustration"))
+        assertTrue(filters.contains("R.drawable.vehicle_bike_illustration"))
+        assertTrue(filters.contains("private fun VehicleTypeInfoCard("))
+        assertTrue(filters.contains("contentScale = ContentScale.Fit"))
+
+        for (name in listOf("auto", "car", "bike")) {
+            val path = "src/main/res/drawable/vehicle_${name}_illustration.xml"
+            val asset = File(path).takeIf { it.exists() }
+                ?: File("app/$path")
+            assertTrue("Missing vehicle illustration: $name", asset.exists())
+            assertTrue(asset.readText().contains("<vector"))
+        }
+    }
+
+    @Test
     fun filtersPage_showsQuickRandomModeWithPickupOnlyCriteria() {
         val source = source("ui/screens/filters/RideFiltersScreen.kt")
 
