@@ -43,6 +43,27 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun homeAutomation_usesDriverProfileGreenWithReadableOnOffStates() {
+        val source = source("ui/screens/home/HomeScreen.kt")
+        val automation = source.substringAfter("// Single top Automation card:")
+            .substringBefore("CompactHomeFilters(")
+        val summary = source.substringAfter("private fun DriverProfileSummaryDialog(")
+            .substringBefore("private fun DriverProfileSummaryValue(")
+
+        assertTrue(summary.contains("containerColor = PrimaryForest"))
+        assertTrue(automation.contains("containerColor = PrimaryForest"))
+        assertTrue(automation.contains("color = Color.White"))
+        assertTrue(automation.contains("color = Color.White.copy(alpha = 0.88f)"))
+        assertTrue(automation.contains("!requestedRunning -> Color(0xFFFFB4AB)"))
+        assertTrue(automation.contains("runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> Color(0xFFB8E6C8)"))
+        assertTrue(automation.contains("containerColor = if (isRideBossRunning) CrimsonRed else Color(0xFF0C3B25)"))
+        assertTrue(automation.contains("onClick = onToggleRideBoss"))
+        assertTrue(automation.contains("onClick = onReconnectAccessibility"))
+        assertTrue(source.contains("home_safety_reminder"))
+        assertTrue(source.contains("Set your Ride Boss preferences before starting your trip. Do not change settings while driving."))
+    }
+
+    @Test
     fun homeLogo_opensReadOnlyDriverSummary_notEditableMyProfile() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val main = source("ui/screens/main/MainScreen.kt")
