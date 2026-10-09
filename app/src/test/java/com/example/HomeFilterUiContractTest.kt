@@ -64,6 +64,42 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun bottomNavigation_usesPremiumDetailedIcons_withoutChangingTabsOrLocks() {
+        val main = source("ui/screens/main/MainScreen.kt")
+
+        assertTrue(main.contains("BottomTab.entries.forEach { tab ->"))
+        assertTrue(main.contains("NavigationBarItem("))
+        assertTrue(main.contains("selected = isSelected"))
+        assertTrue(main.contains("if (isLocked)"))
+        assertTrue(main.contains("Active membership required."))
+        assertTrue(main.contains("navigateToTab(tab)"))
+        assertTrue(main.contains("tabHistory"))
+        assertTrue(main.contains("if (isSelected) Color.Unspecified else if (isLocked) Slate400 else Slate500"))
+        assertTrue(main.contains("indicatorColor = ForestSubtle"))
+
+        val names = listOf("home", "filters", "areas", "history", "more")
+        for (name in names) {
+            assertTrue(main.contains("R.drawable.nav_premium_$name"))
+            assertTrue(main.contains("bottom_nav_${tab.name.lowercase()}"))
+
+            val relative = "src/main/res/drawable/nav_premium_$name.xml"
+            val asset = File(relative).takeIf { it.exists() } ?: File("app/$relative")
+            assertTrue("Missing premium navigation icon: $name", asset.exists())
+            val xml = asset.readText()
+            assertTrue(xml.contains("<vector"))
+            assertTrue(xml.contains("android:viewportWidth=\"40\""))
+            assertTrue(xml.contains("android:viewportHeight=\"40\""))
+            assertTrue("Premium icon must have layered detail: $name", xml.split("<path ").size > 8)
+        }
+
+        for (label in listOf("Home", "Filters", "Areas", "History", "More")) {
+            assertTrue(main.contains("\"$label\""))
+        }
+        assertTrue(main.contains("imageVector = Icons.Default.Lock"))
+        assertTrue(main.contains("contentDescription = label"))
+    }
+
+    @Test
     fun homeLogo_opensReadOnlyDriverSummary_notEditableMyProfile() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val main = source("ui/screens/main/MainScreen.kt")
