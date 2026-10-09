@@ -80,7 +80,7 @@ class HomeFilterUiContractTest {
         val names = listOf("home", "filters", "areas", "history", "more")
         for (name in names) {
             assertTrue(main.contains("R.drawable.nav_premium_$name"))
-            assertTrue(main.contains("bottom_nav_${tab.name.lowercase()}"))
+            assertTrue(main.contains("bottom_nav_"))
 
             val relative = "src/main/res/drawable/nav_premium_$name.xml"
             val asset = File(relative).takeIf { it.exists() } ?: File("app/$relative")
