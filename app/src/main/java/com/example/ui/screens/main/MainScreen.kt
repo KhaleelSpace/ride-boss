@@ -9,12 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -32,12 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.model.MembershipPlan
 import com.example.rules.AccessManager
 import com.example.ui.navigation.BottomTab
@@ -130,12 +126,14 @@ fun MainScreen(
                     val isSelected = selectedTab == tab
                     val isLocked = !isPremiumAllowed && (tab == BottomTab.FILTERS || tab == BottomTab.AREAS || tab == BottomTab.HISTORY)
 
-                    val (icon, label) = when (tab) {
-                        BottomTab.HOME -> Pair(Icons.Default.Home, "Home")
-                        BottomTab.FILTERS -> Pair(Icons.Default.Tune, "Filters")
-                        BottomTab.AREAS -> Pair(Icons.Default.LocationOn, "Areas")
-                        BottomTab.HISTORY -> Pair(Icons.Default.History, "History")
-                        BottomTab.MORE -> Pair(Icons.Default.Menu, "More")
+                    // Option C: locally bundled detailed vectors, with the existing
+                    // selection, membership locks, labels and navigation behavior.
+                    val (iconRes, label) = when (tab) {
+                        BottomTab.HOME -> Pair(R.drawable.nav_premium_home, "Home")
+                        BottomTab.FILTERS -> Pair(R.drawable.nav_premium_filters, "Filters")
+                        BottomTab.AREAS -> Pair(R.drawable.nav_premium_areas, "Areas")
+                        BottomTab.HISTORY -> Pair(R.drawable.nav_premium_history, "History")
+                        BottomTab.MORE -> Pair(R.drawable.nav_premium_more, "More")
                     }
 
                     NavigationBarItem(
@@ -152,9 +150,12 @@ fun MainScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = icon,
+                                    painter = painterResource(id = iconRes),
                                     contentDescription = label,
-                                    modifier = Modifier.size(24.dp)
+                                    // Selected tabs show detailed green artwork; inactive
+                                    // tabs remain neutral grey, including locked tabs.
+                                    tint = if (isSelected) Color.Unspecified else if (isLocked) Slate400 else Slate500,
+                                    modifier = Modifier.size(28.dp)
                                 )
                                 if (isLocked) {
                                     Box(
