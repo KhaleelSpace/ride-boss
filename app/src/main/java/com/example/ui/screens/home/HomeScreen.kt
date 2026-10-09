@@ -3,6 +3,7 @@ package com.example.ui.screens.home
 import android.view.Gravity
 import android.widget.Toast
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +71,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
@@ -705,10 +708,36 @@ private fun ActiveHomeDashboard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
+                        // Only START gets the approved gradient/glow. PAUSE stays unchanged.
+                        .then(
+                            if (isRideBossRunning) Modifier
+                            else Modifier
+                                .shadow(
+                                    elevation = 5.dp,
+                                    shape = RoundedCornerShape(12.dp),
+                                    ambientColor = Color(0xFF00E676).copy(alpha = 0.22f),
+                                    spotColor = Color(0xFF00E676).copy(alpha = 0.32f)
+                                )
+                                .background(
+                                    brush = Brush.horizontalGradient(
+                                        listOf(
+                                            Color(0xFF00C853),
+                                            Color(0xFF00E676),
+                                            Color(0xFF00D4A3)
+                                        )
+                                    ),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = Color(0xFF39FFB6).copy(alpha = 0.72f),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                        )
                         .testTag("toggle_ride_boss_btn"),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isRideBossRunning) CrimsonRed else Color(0xFF0C3B25),
+                        containerColor = if (isRideBossRunning) CrimsonRed else Color.Transparent,
                         contentColor = Color.White
                     )
                 ) {
