@@ -146,6 +146,7 @@ fun RideFiltersScreen(
     var isBadRideFilterEnabled by remember(filterDraftKey) { mutableStateOf(config.isAutoRejectBadOrdersEnabled) }
     var isAutoDeclineBadRides by remember(config.isAutoDeclineBadRidesEnabled) { mutableStateOf(config.isAutoDeclineBadRidesEnabled) }
     var isBundleOrdersEnabled by remember(filterDraftKey) { mutableStateOf(config.isBundleOrdersEnabled) }
+    var isMultiStopOrdersEnabled by remember(filterDraftKey) { mutableStateOf(config.isMultiStopOrdersEnabled) }
 
 
     fun saveSettings() {
@@ -182,6 +183,7 @@ fun RideFiltersScreen(
             isAutoRejectBadOrdersEnabled = isBadRideFilterEnabled,
             isAutoDeclineBadRidesEnabled = isAutoDeclineBadRides,
             isBundleOrdersEnabled = isBundleOrdersEnabled,
+            isMultiStopOrdersEnabled = isMultiStopOrdersEnabled,
             uberEnabled = false,
             olaEnabled = false
         )
@@ -356,7 +358,7 @@ fun RideFiltersScreen(
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 SectionHeader(
                     title = "Ride Actions",
-                    helperText = "Alerts, Auto Reject and Bundle / 1 Stop.",
+                    helperText = "Alerts, Auto Reject, Bundle and Multi-Stop Orders.",
                     eyebrow = "RIDE CONTROLS",
                     icon = Icons.Default.DirectionsCar,
                     style = SectionHeaderStyle.MINIMAL
@@ -471,20 +473,20 @@ fun RideFiltersScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.DirectionsCar,
-                            contentDescription = "Bundle / 1 Stop",
+                            contentDescription = "Bundle Orders",
                             tint = if (isBundleOrdersEnabled) PrimaryForest else Slate500,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Bundle / 1 Stop",
+                                text = "Bundle Orders",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Use filters and areas for bundle / 1 Stop rides.",
+                                text = "When ON, apply filters and areas to bundle rides.",
                                 fontSize = 11.sp,
                                 color = Slate600,
                                 lineHeight = 14.sp
@@ -501,6 +503,52 @@ fun RideFiltersScreen(
                         modifier = Modifier
                             .scale(0.86f)
                             .testTag("toggle_bundle_orders")
+                    )
+                }
+
+                Divider(color = Slate200)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.NearMe,
+                            contentDescription = "Multi-Stop Orders",
+                            tint = if (isMultiStopOrdersEnabled) PrimaryForest else Slate500,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Multi-Stop Orders",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "1 Stop, 2 Stops or more. When ON, use filters and areas.",
+                                fontSize = 11.sp,
+                                color = Slate600,
+                                lineHeight = 14.sp
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = isMultiStopOrdersEnabled,
+                        onCheckedChange = { isMultiStopOrdersEnabled = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = PrimaryForest
+                        ),
+                        modifier = Modifier
+                            .scale(0.86f)
+                            .testTag("toggle_multi_stop_orders")
                     )
                 }
             }
