@@ -14,6 +14,8 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.example.MainActivity
+import com.example.repository.AppUpdatePolicyRepository
+import com.example.repository.UpdateEligibility
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancel
 
@@ -41,6 +43,8 @@ class RideBossForegroundService : Service() {
         }
 
         fun startMonitoring(context: Context): Boolean {
+            val eligibility = AppUpdatePolicyRepository.getInstance(context).current()
+            if (eligibility != UpdateEligibility.SUPPORTED && eligibility != UpdateEligibility.OPTIONAL) return false
             RideOverlayManager.getInstance().attachContext(context.applicationContext)
             val intent = Intent(context, RideBossForegroundService::class.java).apply {
                 action = ACTION_START
@@ -102,19 +106,30 @@ class RideBossForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         RideOverlayManager.getInstance().attachContext(applicationContext)
+        AppUpdatePolicyRepository.getInstance(applicationContext).current()
         createNotificationChannel(this)
         runtimeScope.launch {
             com.example.repository.RidePreferencesRepository(applicationContext).isRideBossRunning
                 .recoverRuntimeFlow { RideRuntime.health.recovering() }
                 .collect { enabled ->
-                    RideRuntime.health.request(enabled)
-                    com.example.repository.RidePreferencesRepository.isRideBossRunningFast = enabled
-                    if (!enabled) stopSelf()
+                    val allowed = AppUpdatePolicyRepository.getInstance(applicationContext).current()
+                    val canRun = enabled && (allowed == UpdateEligibility.SUPPORTED || allowed == UpdateEligibility.OPTIONAL)
+                    RideRuntime.health.request(canRun)
+                    com.example.repository.RidePreferencesRepository.isRideBossRunningFast = canRun
+                    if (!canRun) stopSelf()
                 }
         }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val eligibility = AppUpdatePolicyRepository.getInstance(applicationContext).current()
+        if (eligibility != UpdateEligibility.SUPPORTED && eligibility != UpdateEligibility.OPTIONAL) {
+            isRunning = false
+            RideRuntime.health.request(false)
+            RideRuntime.health.foreground(false)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_STOP -> {
                 isRunning = false
@@ -155,6 +170,19 @@ class RideBossForegroundService : Service() {
                         stopSelf()
                     } catch (_: Exception) {}
                     return START_NOT_STICKY
+                }
+            }
+        }
+        runtimeScope.launch {
+            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                kotlinx.coroutines.delay(60_000L)
+                val state = AppUpdatePolicyRepository.getInstance(applicationContext).current()
+                if (state != UpdateEligibility.SUPPORTED && state != UpdateEligibility.OPTIONAL) {
+                    RideRuntime.health.request(false)
+                    com.example.repository.RidePreferencesRepository.isRideBossRunningFast = false
+                    try { com.example.repository.RidePreferencesRepository(applicationContext).setRideBossRunning(false) } catch (_: Exception) {}
+                    stopMonitoring(applicationContext)
+                    break
                 }
             }
         }
