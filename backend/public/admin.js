@@ -497,10 +497,7 @@ function App() {
   useEffect(() => {
     if (!token) return;
     if (activeTab === 'dashboard') loadDashboard();
-    if (activeTab === 'users') {
-      loadUsers();
-      if (admin?.role === 'SUPER_ADMIN' || admin?.role === 'ADMIN') loadCustomerVersions();
-    }
+    if (activeTab === 'users') loadUsers();
     if (activeTab === 'plans') loadPlans();
     if (activeTab === 'payments') {
       loadPayments();
@@ -509,7 +506,12 @@ function App() {
     if (activeTab === 'config') loadConfig();
     if (activeTab === 'announcements') loadAnnouncements();
     if (activeTab === 'audit') loadAuditLogs();
-  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, paymentSearch, showArchivedPayments, paymentPage, auditPage, token, admin?.role, showOldVersionUsers, versionStatusFilter, versionSearch, versionPage]);
+  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, paymentSearch, showArchivedPayments, paymentPage, auditPage, token]);
+
+  useEffect(() => {
+    if (!token || activeTab !== 'users') return;
+    if (admin?.role === 'SUPER_ADMIN' || admin?.role === 'ADMIN') loadCustomerVersions();
+  }, [token, activeTab, admin?.role, showOldVersionUsers, versionStatusFilter, versionSearch, versionPage]);
 
   // Handle Login
   const handleLogin = async (e) => {
