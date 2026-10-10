@@ -58,8 +58,8 @@ class AppUpdatePolicyRepository private constructor(private val context: Context
         fun cacheEligibility(
             installed: Long, min: Long, latest: Long, verifiedAt: Long, now: Long
         ): UpdateEligibility {
+            if (min >= 1 && installed < min) return UpdateEligibility.MANDATORY
             if (min < 1 || latest < min || verifiedAt <= 0 || now < verifiedAt) return UpdateEligibility.VERIFY_REQUIRED
-            if (installed < min) return UpdateEligibility.MANDATORY
             if (now - verifiedAt > GRACE_MS) return UpdateEligibility.VERIFY_REQUIRED
             return classify(installed, min, latest)
         }
