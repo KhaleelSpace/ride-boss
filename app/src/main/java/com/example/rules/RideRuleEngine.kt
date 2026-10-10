@@ -354,19 +354,38 @@ class RideRuleEngine {
         )
     }
 
+    // Only a full, distinguishing sub-area name can block a destination. Standalone
+    // address words like "Station" or "Colony" do not identify a NO GO location.
+    private val genericAddressWords = setOf(
+        "station", "road", "colony", "street", "lane", "nagar", "city",
+        "metro", "bus", "stop", "junction", "circle", "building",
+        "apartment", "apartments", "hotel", "market"
+    )
+
+    private fun normalizeAddressForNoGo(text: String): String =
+        text.lowercase()
+            .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
+            .trim()
+            .replace(Regex("""\s+"""), " ")
+
     private fun findMatchedNoGoArea(
         dropArea: String,
         noGoAreas: List<NoGoArea>
     ): NoGoArea? {
-        val cleanDrop = dropArea.trim().lowercase()
+        // Only the DROP is examined, never the pickup.
+        val cleanDrop = normalizeAddressForNoGo(dropArea)
         if (cleanDrop.isEmpty()) return null
+        val paddedDrop = " $cleanDrop "
 
         return noGoAreas.firstOrNull { group ->
             if (!group.isEnabled) return@firstOrNull false
-            // ONLY Sub-Area Names match! Group Name must NOT match!
+            // Group headings never match. Require an entire sub-area phrase,
+            // on word boundaries, even within a longer drop address.
             group.areas.any { areaName ->
-                val target = areaName.trim().lowercase()
-                target.isNotEmpty() && (cleanDrop.contains(target) || (cleanDrop.length >= 3 && target.contains(cleanDrop)))
+                val target = normalizeAddressForNoGo(areaName)
+                target.isNotEmpty() &&
+                    target.split(' ').any { it !in genericAddressWords } &&
+                    paddedDrop.contains(" $target ")
             }
         }
     }
