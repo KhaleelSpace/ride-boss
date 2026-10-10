@@ -219,6 +219,7 @@ export async function registerRoutes(app: FastifyInstance) {
     // Protected Admin Routes
     api.get('/admin/dashboard', { preHandler: [verifyAdminAuth()] }, AdminController.getDashboardMetrics);
     api.get('/admin/users', { preHandler: [verifyAdminAuth()] }, AdminController.getUsers);
+    api.get('/admin/customer-app-versions', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN])] }, AdminController.getCustomerAppVersions);
     api.get('/admin/users/:userId', { preHandler: [verifyAdminAuth()] }, AdminController.getUserDetails);
     api.patch('/admin/users/:userId/status', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN])] }, AdminController.updateUserStatus);
     api.post('/admin/users/:userId/reset-device', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN])] }, AdminController.resetUserDevice);
