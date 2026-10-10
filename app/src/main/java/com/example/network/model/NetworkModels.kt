@@ -49,6 +49,19 @@ data class VersionPolicyDto(
     @Json(name = "updateMessage") val updateMessage: String? = null
 )
 
+// Stage A: informational version report, bound to the authenticated server-side Device.
+@JsonClass(generateAdapter = true)
+data class DeviceAppVersionRequest(
+    @Json(name = "versionCode") val versionCode: Long,
+    @Json(name = "versionName") val versionName: String
+)
+
+@JsonClass(generateAdapter = true)
+data class DeviceAppVersionResponse(
+    @Json(name = "recorded") val recorded: Boolean = false,
+    @Json(name = "reason") val reason: String? = null
+)
+
 // --- Plans ---
 @JsonClass(generateAdapter = true)
 data class PlanDto(
