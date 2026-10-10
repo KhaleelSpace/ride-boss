@@ -569,6 +569,33 @@ class MainFilterAndFilter2Test {
         assertEquals(RuleDecision.ACCEPT, disabled.decision)
     }
 
+    @Test
+    fun noGo_genericGunjBazarBazaarHillsNagarDoNotBlockOtherNamedDrops() {
+        val differentLocations = listOf(
+            "Maharaj Gunj" to "Afzal Gunj Station, Hyderabad",
+            "Sultan Bazar" to "Nizam Bazar, Hyderabad",
+            "Begum Bazaar" to "Sultan Bazaar, Hyderabad",
+            "Banjara Hills" to "Jubilee Hills, Hyderabad",
+            "Vattepally Nagar" to "Humayun Nagar, Hyderabad"
+        )
+        differentLocations.forEach { (savedSubArea, otherDrop) ->
+            val result = engine.evaluateRide(
+                input = RideRuleInput(
+                    platform = RidePlatform.RAPIDO, fareInRupees = 150f,
+                    pickupDistanceKm = 1f, dropDistanceKm = 3f,
+                    pickupArea = savedSubArea, dropArea = otherDrop
+                ),
+                filterConfig = noGoMatchingTestConfig(),
+                noGoAreas = listOf(NoGoGroup(
+                    id = "no-go-name", name = "NO GO",
+                    isEnabled = true, areas = listOf(savedSubArea)
+                ))
+            )
+            assertEquals("Different drop must not match NO GO '$savedSubArea'",
+                RuleDecision.ACCEPT, result.decision)
+        }
+    }
+
     // Regression: generic address words must not reject unrelated destinations.
     @Test
     fun noGo_ignoresStationAndRoadFromDifferentNamedLocation() {
