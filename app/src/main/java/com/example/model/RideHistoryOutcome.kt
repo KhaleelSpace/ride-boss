@@ -46,7 +46,6 @@ fun classifyRideHistoryOutcome(
         r.contains("BUNDLE ORDER") ||
         r.contains("BUNDLE / 1 STOP") || // Legacy combined records remain readable.
         r.contains("MULTI-STOP ORDERS OFF") ||
-        (isBundleOrder && d.startsWith("IGNORE")) ||
         r.contains("UNSUPPORTED") ||
         r.contains("NOT SUPPORTED") ||
         r.contains("PLATFORM DISABLED") ||
