@@ -58,7 +58,9 @@ jobs:
         run: npm run seed
       - name: TypeScript build
         run: npm run build
-      - name: Backend regression and Stage A tests
+      - name: Stage A pure validation and classification tests
+        run: npx tsx --test src/tests/device-version.test.ts
+      - name: Backend regression and Stage A integration tests
         run: npm test
 
   android:
