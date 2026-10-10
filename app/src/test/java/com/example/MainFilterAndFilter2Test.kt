@@ -854,9 +854,13 @@ class MainFilterAndFilter2Test {
 
     @Test
     fun floatingRootAndFailedReadDiagnostics_areCovered() {
-        val parser = source("platform/PlatformAdapters.kt")
-        val service = source("service/RideAccessibilityService.kt")
-        val hook = source("service/ScreenshotHistoryHook.kt")
+        fun readMainSource(relativePath: String): String {
+            val direct = File("src/main/java/com/example/$relativePath")
+            return (if (direct.exists()) direct else File("app/src/main/java/com/example/$relativePath")).readText()
+        }
+        val parser = readMainSource("platform/PlatformAdapters.kt")
+        val service = readMainSource("service/RideAccessibilityService.kt")
+        val hook = readMainSource("service/ScreenshotHistoryHook.kt")
         assertTrue(parser.contains("while (current != null && depth <= 8)"))
         assertTrue(parser.contains("if (current == rootNode) break"))
         assertTrue(service.contains("RAPIDO_RETRY_EXHAUSTED_ROOT"))
