@@ -221,6 +221,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             appConfigRepository.fetchAppConfig()
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()
+                appVersionReporter.reportIfDue()
                 userDataSyncRepository.restoreOrSeedCurrentUser()
                     .onFailure { Log.w("RideBossViewModel", "User data sync unavailable on foreground", it) }
                 refreshFreeTrialStatusInternal()
