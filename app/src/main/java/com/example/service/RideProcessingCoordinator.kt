@@ -888,7 +888,7 @@ class RideProcessingCoordinator(
                         } else {
                             "Bad Ride Detected - Ignored"
                         },
-                        reason = if (isBlockedBundle) "Bundle / 1 Stop" else ruleResult.reason
+                        reason = if (isBlockedBundle) "Bundle Order" else ruleResult.reason
                     )
                 }
 
