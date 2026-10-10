@@ -456,7 +456,7 @@ class RideAccessibilityService : AccessibilityService() {
         val accept = stopMarkerAcceptFinder.findAcceptNode(root) ?: return false
         var ancestor = accept.parent
         var ancestorDepth = 0
-        while (ancestor != null && ancestor != root && ancestorDepth < 7) {
+        while (ancestor != null && ancestorDepth < 8) {
             val labels = mutableListOf<String>()
             var visited = 0
             fun collect(node: AccessibilityNodeInfo, depth: Int) {
