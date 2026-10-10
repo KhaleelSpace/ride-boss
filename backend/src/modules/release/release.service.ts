@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { prisma } from '../../db/prisma.js';
 import { AdminService } from '../admin/admin.service.js';
 
@@ -76,6 +76,16 @@ export class ReleaseService {
     const apkSha256 = raw?.apkSha256?.toLowerCase();
     const signingSha256 = raw?.signingSha256?.toLowerCase().replace(/:/g, '');
     const apkBytes = Number(raw?.apkBytes);
+    // HMAC attestation must be emitted by trusted offline APK verifier after
+    // apksigner checks package, version, and original Release signing certificate.
+    const proofKey = process.env.APK_RELEASE_MANIFEST_KEY || '';
+    const givenProof = String(raw?.verificationProof || '').toLowerCase();
+    const proofPayload = [versionCode, versionName, apkSha256, apkBytes, signingSha256].join(':');
+    const expectedProof = proofKey.length >= 32
+      ? createHmac('sha256', proofKey).update(proofPayload).digest('hex') : '';
+    const proofValid = /^[a-f0-9]{64}$/.test(givenProof) && !!expectedProof &&
+      timingSafeEqual(Buffer.from(givenProof, 'hex'), Buffer.from(expectedProof, 'hex'));
+    if (!proofValid) throw new Error('Trusted signed APK verification proof is missing or invalid');
     if (!Number.isSafeInteger(versionCode) || versionCode <= 1 ||
       typeof versionName !== 'string' || !/^\d+\.\d+$/.test(versionName) ||
       typeof url !== 'string' || !/^https:\/\//.test(url) ||
