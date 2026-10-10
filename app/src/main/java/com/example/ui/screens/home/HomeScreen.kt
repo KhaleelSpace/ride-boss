@@ -70,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -618,12 +619,43 @@ private fun ActiveHomeDashboard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Default.Shield,
-                    contentDescription = null,
-                    tint = PrimaryForest,
-                    modifier = Modifier.size(24.dp)
-                )
+                // Traffic-safety amber/black badge replaces only the reminder icon.
+                Box(
+                    modifier = Modifier
+                        .size(width = 34.dp, height = 28.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFFFFA627), Color(0xFFFFD452), Color(0xFFFFA627))
+                            )
+                        )
+                        .border(1.dp, Color(0xFF202420), RoundedCornerShape(6.dp))
+                        .testTag("home_traffic_safety_badge"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 3.dp)
+                            .size(width = 3.dp, height = 28.dp)
+                            .rotate(28f)
+                            .background(Color(0xFF202420))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 3.dp)
+                            .size(width = 3.dp, height = 28.dp)
+                            .rotate(28f)
+                            .background(Color(0xFF202420))
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = Color(0xFF202420),
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
                 Text(
                     text = "Set your Ride Boss preferences before starting your trip. Do not change settings while driving.",
                     fontSize = 12.sp,
@@ -708,29 +740,29 @@ private fun ActiveHomeDashboard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        // Only START gets the approved gradient/glow. PAUSE stays unchanged.
+                        // Only START gets the light mint finish. PAUSE stays unchanged.
                         .then(
                             if (isRideBossRunning) Modifier
                             else Modifier
                                 .shadow(
                                     elevation = 5.dp,
                                     shape = RoundedCornerShape(12.dp),
-                                    ambientColor = Color(0xFF00E676).copy(alpha = 0.22f),
-                                    spotColor = Color(0xFF00E676).copy(alpha = 0.32f)
+                                    ambientColor = Color(0xFFA8F5BA).copy(alpha = 0.18f),
+                                    spotColor = Color(0xFFA8F5BA).copy(alpha = 0.24f)
                                 )
                                 .background(
                                     brush = Brush.horizontalGradient(
                                         listOf(
-                                            Color(0xFF00C853),
-                                            Color(0xFF00E676),
-                                            Color(0xFF00D4A3)
+                                            Color(0xFFBFFFCB),
+                                            Color(0xFFB0FBC0),
+                                            Color(0xFFA4F0B9)
                                         )
                                     ),
                                     shape = RoundedCornerShape(12.dp)
                                 )
                                 .border(
                                     width = 1.dp,
-                                    color = Color(0xFF39FFB6).copy(alpha = 0.72f),
+                                    color = Color(0xFFD6FFE0).copy(alpha = 0.82f),
                                     shape = RoundedCornerShape(12.dp)
                                 )
                         )
@@ -738,7 +770,7 @@ private fun ActiveHomeDashboard(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isRideBossRunning) CrimsonRed else Color.Transparent,
-                        contentColor = Color.White
+                        contentColor = if (isRideBossRunning) Color.White else Color(0xFF093921)
                     )
                 ) {
                     Icon(
