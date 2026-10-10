@@ -176,12 +176,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return RapidoConfirmationObservation(RapidoObservationStatus.NONE)
         }
 
-        // "1 Stop" / "2 Stops" are multi-stop offers and share the saved Bundle toggle.
-        // Require an entire short label: never classify an address such as "1 Stop Road".
-        private val stopCountLabel = Regex("""(?i)^\s*(?:\+\s*)?[1-9]\d*\s*[-–]?\s*stops?\s*$""")
-
         fun isRapidoBundleOrder(rootNode: AccessibilityNodeInfo?, cardTexts: List<String> = emptyList()): Boolean {
-            if (cardTexts.any { stopCountLabel.matches(it.trim()) }) return true
             val combined = cardTexts.joinToString(" ").lowercase()
             if (combined.contains("bundle order") || combined.contains("bundled order")) {
                 return true
@@ -194,7 +189,6 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             if (rootNode != null) {
                 val windowTexts = mutableListOf<String>()
                 extractNodeTextsBounded(rootNode, windowTexts, maxDepth = 4)
-                if (windowTexts.any { stopCountLabel.matches(it.trim()) }) return true
                 val combinedWindow = windowTexts.joinToString(" ").lowercase()
                 if (combinedWindow.contains("bundle order") || combinedWindow.contains("bundled order")) {
                     return true
