@@ -17,16 +17,43 @@ class RideRuleEngine {
         noGoAreas: List<NoGoArea> = emptyList(),
         goToGroups: List<GoToGroup> = emptyList()
     ): RideRuleResult {
+        val result = evaluateRideRules(input, filterConfig, noGoAreas, goToGroups)
+        // Keep the exact OFF reason for History and alerts. When enabled, expose each
+        // offer type in History without changing any existing fare/area/filter decisions.
+        if (result.appliedRule == "RAPIDO_BUNDLE_IGNORED" ||
+            result.appliedRule == "RAPIDO_MULTI_STOP_IGNORED") return result
+        val types = buildList {
+            if (input.isBundleOrder) add("Bundle ride")
+            if (input.isMultiStopOrder) add("Multi-Stop ride")
+        }
+        return if (types.isEmpty()) result else result.copy(
+            reason = types.joinToString(" + ") + " • " + result.reason
+        )
+    }
+
+    private fun evaluateRideRules(
+        input: RideRuleInput,
+        filterConfig: RideFilterConfig,
+        noGoAreas: List<NoGoArea>,
+        goToGroups: List<GoToGroup>
+    ): RideRuleResult {
         val startTime = System.currentTimeMillis()
 
-        // 0. BUNDLE / 1 STOP (uses the existing persisted Bundle setting)
-        // OFF = ignore bundle and 1 Stop / multi-stop offers.
-        // ON = evaluate them exactly like other Rapido offers through Filters + Area Preferences.
+        // Each setting is an independent OFF gate. If both types are present,
+        // either disabled setting prevents processing. Never issue an Accept.
         if (input.isBundleOrder && !filterConfig.isBundleOrdersEnabled) {
             return RideRuleResult(
                 decision = RuleDecision.IGNORE,
-                reason = "Bundle / 1 Stop disabled",
+                reason = "Bundle Orders OFF",
                 appliedRule = "RAPIDO_BUNDLE_IGNORED",
+                processingTimeMs = System.currentTimeMillis() - startTime
+            )
+        }
+        if (input.isMultiStopOrder && !filterConfig.isMultiStopOrdersEnabled) {
+            return RideRuleResult(
+                decision = RuleDecision.IGNORE,
+                reason = "Multi-Stop Orders OFF",
+                appliedRule = "RAPIDO_MULTI_STOP_IGNORED",
                 processingTimeMs = System.currentTimeMillis() - startTime
             )
         }
