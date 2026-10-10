@@ -188,6 +188,7 @@ function App() {
   const [showArchivedPayments, setShowArchivedPayments] = useState(false);
   const [paymentPage, setPaymentPage] = useState(1);
   const [appConfig, setAppConfig] = useState(null);
+  const [releaseOverview, setReleaseOverview] = useState(null);
   const [customerVersionData, setCustomerVersionData] = useState(null);
   const [showOldVersionUsers, setShowOldVersionUsers] = useState(false);
   const [versionStatusFilter, setVersionStatusFilter] = useState('UPDATE_NEEDED');
@@ -420,6 +421,39 @@ function App() {
     }
   };
 
+  const loadReleaseOverview = async () => {
+    if (admin?.role !== 'SUPER_ADMIN') return;
+    try {
+      setReleaseOverview(await apiCall('/admin/releases'));
+    } catch { setReleaseOverview(null); }
+  };
+
+  const publishPreparedRelease = async () => {
+    const code = releaseOverview?.preparedVersionCode;
+    if (!code) { setWarningMsg('No verified prepared APK available. Prepare and verify a signed Release APK first.'); return; }
+    if (!window.confirm(`Publish prepared Ride Boss Version ${code}? This does NOT make it mandatory.`)) return;
+    try {
+      await apiCall('/admin/releases/publish', {
+        method: 'POST', body: JSON.stringify({ versionCode: code })
+      });
+      setSuccessMsg(`Version ${code} published. Older supported versions remain allowed.`);
+      await loadReleaseOverview();
+    } catch {}
+  };
+
+  const makeLatestMandatory = async () => {
+    const code = releaseOverview?.latestVersionCode;
+    if (!code) { setWarningMsg('Publish and verify the latest APK before making it mandatory.'); return; }
+    if (!window.confirm(`Make Version ${code} mandatory for all Ride Boss users?`)) return;
+    try {
+      await apiCall('/admin/releases/mandatory', {
+        method: 'POST', body: JSON.stringify({ versionCode: code })
+      });
+      setSuccessMsg(`Version ${code} is mandatory.`);
+      await loadReleaseOverview();
+    } catch {}
+  };
+
   // Load Plans
   const loadPlans = async () => {
     try {
@@ -496,7 +530,7 @@ function App() {
   // Switch Tabs
   useEffect(() => {
     if (!token) return;
-    if (activeTab === 'dashboard') loadDashboard();
+    if (activeTab === 'dashboard') { loadDashboard(); if (admin?.role === 'SUPER_ADMIN') loadReleaseOverview(); }
     if (activeTab === 'users') loadUsers();
     if (activeTab === 'plans') loadPlans();
     if (activeTab === 'payments') {
@@ -1304,6 +1338,38 @@ function App() {
           {/* TAB: DASHBOARD */}
           {activeTab === 'dashboard' && metrics && (
             <div className="space-y-6">
+              {admin?.role === 'SUPER_ADMIN' && (
+                <section className="bg-white border border-sageBorder rounded-2xl p-4 sm:p-5 space-y-3">
+                  <h3 className="text-xl font-black text-darkForest">Ride Boss APK</h3>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="bg-lightSage rounded-xl p-3">
+                      <p className="text-[11px] font-semibold text-mutedText">Latest Version</p>
+                      <p className="text-xl font-bold text-darkForest">{releaseOverview?.latestVersionName ?? '—'}</p>
+                    </div>
+                    <div className="bg-lightSage rounded-xl p-3">
+                      <p className="text-[11px] font-semibold text-mutedText">Build</p>
+                      <p className="text-xl font-bold text-darkForest">{releaseOverview?.latestVersionCode ?? '—'}</p>
+                    </div>
+                    <div className="bg-lightSage rounded-xl p-3">
+                      <p className="text-[11px] font-semibold text-mutedText">Status</p>
+                      <p className="text-sm font-bold text-darkForest">
+                        {releaseOverview?.latestVersionCode
+                          ? (releaseOverview.isMandatory ? 'Mandatory' : 'Latest')
+                          : 'Not published'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <a href="/download" className="bg-darkForest text-warmIvory rounded-xl text-center font-bold p-3 text-sm" download>DOWNLOAD LATEST APK</a>
+                    <button onClick={copyCustomerDownloadLink} className="bg-lightSage rounded-xl font-bold p-3 text-sm">COPY DOWNLOAD LINK</button>
+                    <button onClick={publishPreparedRelease} className="bg-lightSage rounded-xl font-bold p-3 text-sm">PUBLISH NEW APK</button>
+                    <button onClick={makeLatestMandatory} disabled={!releaseOverview?.latestVersionCode || releaseOverview?.isMandatory}
+                      className="border border-sageBorder rounded-xl font-bold p-3 text-sm disabled:opacity-50">MAKE LATEST MANDATORY</button>
+                  </div>
+                  <a href="/release" target="_blank" rel="noopener noreferrer" className="text-xs underline text-forest">Open public download page</a>
+                  <p className="text-[11px] text-mutedText">Publishing never makes an APK mandatory. Technical verification runs automatically before server approval.</p>
+                </section>
+              )}
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="text-2xl font-black text-darkForest">System Overview</h2>
