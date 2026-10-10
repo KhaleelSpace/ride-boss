@@ -688,7 +688,7 @@ class MainFilterAndFilter2Test {
         assertTrue(service.contains("AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS"))
         assertTrue(service.contains("RAPIDO_WINDOW_ROOT_UNAVAILABLE"))
         assertTrue(service.contains("RAPIDO_ROOT_PRESENT_OFFER_NOT_PARSED"))
-        assertTrue(service.contains("delay(25L)"))
+        assertTrue(service.contains("longArrayOf(25L, 60L, 120L)"))
         assertTrue(service.contains("longArrayOf(35L, 75L, 150L)"))
         // Live forwarding stays on the original verified offer and foreground gates.
         assertTrue(service.contains("if (detectedOffer != null && detectedOffer.platform == RidePlatform.RAPIDO)"))
