@@ -74,4 +74,24 @@ class RideHistoryOutcomeTest {
             classifyRideHistoryOutcome("IGNORED", "No supported action was taken")
         )
     }
+
+    @Test
+    fun distinctBundleAndMultiStopDisabledReasons_areSkipped() {
+        assertEquals(RideHistoryOutcome.SKIPPED,
+            classifyRideHistoryOutcome("IGNORED", "Bundle Orders OFF"))
+        assertEquals(RideHistoryOutcome.SKIPPED,
+            classifyRideHistoryOutcome("IGNORED", "Multi-Stop Orders OFF"))
+        assertEquals(RideHistoryOutcome.SKIPPED,
+            classifyRideHistoryOutcome("IGNORED", "Bundle / 1 Stop disabled"))
+    }
+
+    @Test
+    fun enabledMultiStopFareFailures_areFiltered_notSkipped() {
+        assertEquals(RideHistoryOutcome.FILTERED,
+            classifyRideHistoryOutcome("IGNORED", "Multi-Stop ride • Fare below minimum"))
+        assertEquals(RideHistoryOutcome.NOT_CONFIRMED,
+            classifyRideHistoryOutcome("ACCEPT DECISION", "Multi-Stop ride • matching order"))
+        assertEquals(RideHistoryOutcome.ACCEPTED,
+            classifyRideHistoryOutcome("SUCCESS-ACCEPTED", "Bundle ride + Multi-Stop ride • matched filter"))
+    }
 }
