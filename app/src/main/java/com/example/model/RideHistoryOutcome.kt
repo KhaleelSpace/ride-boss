@@ -44,6 +44,7 @@ fun classifyRideHistoryOutcome(
     if (
         d.startsWith("SKIP") ||
         r.contains("BUNDLE ORDER") ||
+        r.contains("BUNDLE / 1 STOP") ||
         (isBundleOrder && d.startsWith("IGNORE")) ||
         r.contains("UNSUPPORTED") ||
         r.contains("NOT SUPPORTED") ||
