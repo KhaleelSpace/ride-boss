@@ -8,6 +8,14 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: base
+            revision: b02f1b61e8d7515b2b0a8303f4a58ff07572f8e2
+          - label: stage-a
+            revision: 5642c7ab227875c891572bb7008039cf4f9fb3b5
     steps:
       - uses: actions/checkout@v4
       - run: echo Historical suite comparison setup
