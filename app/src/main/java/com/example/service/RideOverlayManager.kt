@@ -634,6 +634,8 @@ class RideOverlayManager(
     }
 
     fun showBadRideAlert(orderId: String? = null, title: String, reason: String) {
+        // Translate the legacy Bundle-only alert text without touching its action path.
+        val displayReason = if (reason == "Bundle Order") "Bundle Orders OFF" else reason
         val stableKey = orderId?.takeIf { it.isNotBlank() } ?: "$title|$reason"
         val now = System.currentTimeMillis()
 
@@ -651,18 +653,18 @@ class RideOverlayManager(
                 return
             }
             badRideAlertCache[stableKey] = now
-            lastBadRideAlert = Pair(title, reason)
+            lastBadRideAlert = Pair(title, displayReason)
             badRideAlertCount++
         }
 
-        Log.i("RideOverlayManager", "[BAD RIDE ALERT] Displaying silent top alert for key=$stableKey: $title - $reason")
+        Log.i("RideOverlayManager", "[BAD RIDE ALERT] Displaying silent top alert for key=$stableKey: $title - $displayReason")
 
         val ctx = appContext ?: return
         // Bad ride alert is completely silent: NO toast, NO chime, NO sound, NO vibration.
         // DO NOT show duplicate lower grey alert/toast. Only ONE top alert banner.
         scope.launch(Dispatchers.Main) {
             if (floatingView == null && PermissionUtils.isOverlayPermissionGranted(ctx)) {
-                showBadRideBanner(ctx, title, reason)
+                showBadRideBanner(ctx, title, displayReason)
             }
         }
     }
