@@ -4,7 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.content.pm.PackageManager
 import android.util.Log
-import com.example.network.RideBossApi
+import com.example.network.DeviceVersionApi
 import com.example.network.SessionManager
 import com.example.network.model.DeviceAppVersionRequest
 import kotlinx.coroutines.sync.Mutex
@@ -16,7 +16,7 @@ import kotlinx.coroutines.sync.withLock
  */
 class AppVersionReporter(
     context: Context,
-    private val api: RideBossApi,
+    private val api: DeviceVersionApi,
     private val sessionManager: SessionManager,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
