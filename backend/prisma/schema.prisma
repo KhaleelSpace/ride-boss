@@ -294,4 +294,10 @@ model AppVersion {
   isCurrent   Boolean  @default(false)
   releaseNotes String?
   releaseDate DateTime @default(now())
+  artifactUrl String?
+  apkSha256 String?
+  signingSha256 String?
+  apkBytes Int?
+  verifiedAt DateTime?
+  publishedAt DateTime?
 }
