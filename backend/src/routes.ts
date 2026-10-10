@@ -78,7 +78,7 @@ export async function registerRoutes(app: FastifyInstance) {
     const published = await ReleaseService.getPublicRelease();
     const release = published ? {
       appName: 'Ride Boss', versionCode: published.versionCode,
-      versionName: published.versionName, releaseDate: published.publishedAt?.toISOString() || '',
+      versionName: published.versionName, releaseDate: published.publishedAt?.toISOString().slice(0, 10) || '',
       fileName: 'RideBoss.apk',
     } : getRideBossReleaseInfo();
     return {
@@ -92,7 +92,7 @@ export async function registerRoutes(app: FastifyInstance) {
     const published = await ReleaseService.getPublicRelease();
     const release = published ? {
       appName: 'Ride Boss', versionCode: published.versionCode,
-      versionName: published.versionName, releaseDate: published.publishedAt?.toISOString() || '',
+      versionName: published.versionName, releaseDate: published.publishedAt?.toISOString().slice(0, 10) || '',
       fileName: 'RideBoss.apk',
     } : getRideBossReleaseInfo();
     const formattedDate = release.releaseDate
