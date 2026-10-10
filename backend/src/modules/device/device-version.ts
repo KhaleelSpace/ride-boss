@@ -5,7 +5,7 @@ export function validateDeviceVersionReport(body: unknown): { versionCode: numbe
   const input = body as Record<string, unknown> | null;
   const versionCode = input?.versionCode;
   const versionName = input?.versionName;
-  if (!Number.isSafeInteger(versionCode) || (versionCode as number) < 1 || (versionCode as number) > 2100000000) {
+  if (typeof versionCode !== 'number' || !Number.isSafeInteger(versionCode) || (versionCode as number) < 1 || (versionCode as number) > 2100000000) {
     throw new Error('versionCode must be a positive Android version integer');
   }
   if (typeof versionName !== 'string' || versionName.length < 1 || versionName.length > 64 ||
@@ -19,7 +19,7 @@ export function classifyCustomerVersion(
   installedCode: number | null | undefined,
   latestPublishedCode: number | null | undefined,
 ): CustomerVersionStatus {
-  if (!Number.isSafeInteger(installedCode) || !Number.isSafeInteger(latestPublishedCode) ||
+  if (typeof installedCode !== 'number' || typeof latestPublishedCode !== 'number' || !Number.isSafeInteger(installedCode) || !Number.isSafeInteger(latestPublishedCode) ||
       (installedCode ?? 0) < 1 || (latestPublishedCode ?? 0) < 1) return 'UNKNOWN_LEGACY';
   if (installedCode === latestPublishedCode) return 'LATEST';
   return (installedCode as number) < (latestPublishedCode as number) ? 'UPDATE_NEEDED' : 'UNRECOGNIZED';
