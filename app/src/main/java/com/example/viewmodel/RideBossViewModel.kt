@@ -682,6 +682,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun stopRideBossService(context: Context, customMessage: String? = null) {
+        if (!AppUpdatePolicyRepository.isAutomationAllowedFast()) {
+            com.example.service.RideAccessibilityService.suspendPendingAutomationForUpdate()
+        }
         com.example.service.RideRuntime.health.request(false)
         engineMonitoringJob?.cancel()
         engineMonitoringJob = null
