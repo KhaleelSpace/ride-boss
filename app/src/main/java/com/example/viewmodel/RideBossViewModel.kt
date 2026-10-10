@@ -77,7 +77,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     val apiService = NetworkClient.getApiService(sessionManager)
 
     val appConfigRepository = AppConfigRepository(apiService)
-    private val appVersionReporter = AppVersionReporter(application.applicationContext, apiService, sessionManager)
+    private val appVersionReporter = AppVersionReporter(application.applicationContext, NetworkClient.getDeviceVersionApi(sessionManager), sessionManager)
     val planRepository = PlanRepository(apiService)
     val authRepository = AuthRepository.getInstance(application.applicationContext)
     val preferencesRepository = RidePreferencesRepository(application.applicationContext)
