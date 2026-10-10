@@ -188,6 +188,11 @@ function App() {
   const [showArchivedPayments, setShowArchivedPayments] = useState(false);
   const [paymentPage, setPaymentPage] = useState(1);
   const [appConfig, setAppConfig] = useState(null);
+  const [customerVersionData, setCustomerVersionData] = useState(null);
+  const [showOldVersionUsers, setShowOldVersionUsers] = useState(false);
+  const [versionStatusFilter, setVersionStatusFilter] = useState('UPDATE_NEEDED');
+  const [versionSearch, setVersionSearch] = useState('');
+  const [versionPage, setVersionPage] = useState(1);
   const [featureFlags, setFeatureFlags] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
   const [auditLogs, setAuditLogs] = useState({ logs: [], total: 0, page: 1, totalPages: 1, limit: 25 });
@@ -390,6 +395,31 @@ function App() {
     } catch (e) {}
   };
 
+  const loadCustomerVersions = async () => {
+    try {
+      const q = new URLSearchParams({
+        page: String(versionPage), limit: '25',
+        ...(showOldVersionUsers && versionStatusFilter ? { status: versionStatusFilter } : {}),
+        ...(showOldVersionUsers && versionSearch.trim() ? { search: versionSearch.trim() } : {}),
+      });
+      const data = await apiCall(`/admin/customer-app-versions?${q.toString()}`);
+      setCustomerVersionData(data);
+    } catch (e) {
+      // The Admin API already displays its error; never display guessed version counts.
+      setCustomerVersionData(null);
+    }
+  };
+
+  const copyCustomerDownloadLink = async () => {
+    const link = `${window.location.origin}/download`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setSuccessMsg('Permanent Ride Boss download link copied');
+    } catch {
+      window.prompt('Copy Ride Boss download link:', link);
+    }
+  };
+
   // Load Plans
   const loadPlans = async () => {
     try {
@@ -467,7 +497,10 @@ function App() {
   useEffect(() => {
     if (!token) return;
     if (activeTab === 'dashboard') loadDashboard();
-    if (activeTab === 'users') loadUsers();
+    if (activeTab === 'users') {
+      loadUsers();
+      if (admin?.role === 'SUPER_ADMIN' || admin?.role === 'ADMIN') loadCustomerVersions();
+    }
     if (activeTab === 'plans') loadPlans();
     if (activeTab === 'payments') {
       loadPayments();
@@ -476,7 +509,7 @@ function App() {
     if (activeTab === 'config') loadConfig();
     if (activeTab === 'announcements') loadAnnouncements();
     if (activeTab === 'audit') loadAuditLogs();
-  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, paymentSearch, showArchivedPayments, paymentPage, auditPage, token]);
+  }, [activeTab, userPage, userSearch, userStatusFilter, paymentStatusFilter, paymentSearch, showArchivedPayments, paymentPage, auditPage, token, admin?.role, showOldVersionUsers, versionStatusFilter, versionSearch, versionPage]);
 
   // Handle Login
   const handleLogin = async (e) => {
@@ -1425,6 +1458,96 @@ function App() {
                   </div>
                 </div>
               </div>
+
+              {/* Stage A: simple per-customer Device app-version overview. */}
+              {(admin?.role === 'SUPER_ADMIN' || admin?.role === 'ADMIN') && (
+                <section className="bg-white rounded-2xl border border-sageBorder shadow-sm p-4 sm:p-5 space-y-4">
+                  <h3 className="text-lg font-black text-darkForest">Customer App Versions</h3>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      ['Latest Version Users', customerVersionData?.summary?.latestVersionUsers],
+                      ['Update Needed', customerVersionData?.summary?.updateNeeded],
+                      ['Unknown / Legacy', customerVersionData?.summary?.unknownLegacy],
+                    ].map(([label, count]) => (
+                      <div key={label} className="bg-lightSage rounded-xl px-2 py-3 text-center">
+                        <div className="text-xl font-black text-darkForest">{count ?? '—'}</div>
+                        <div className="text-[10px] sm:text-xs text-mutedText font-semibold">{label}</div>
+                      </div>
+                    ))}
+                  </div>
+                  {!customerVersionData?.latestVersionCode && (
+                    <p className="text-xs text-amber-800">Published APK version not verified yet; customer version statuses remain unknown.</p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowOldVersionUsers((prev) => !prev)}
+                    className="px-4 py-2.5 bg-darkForest text-warmIvory font-bold text-xs sm:text-sm rounded-xl"
+                  >
+                    {showOldVersionUsers ? 'HIDE OLD VERSION USERS' : 'VIEW OLD VERSION USERS'}
+                  </button>
+
+                  {showOldVersionUsers && (
+                    <div className="space-y-3">
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="search"
+                          value={versionSearch}
+                          onChange={(e) => { setVersionSearch(e.target.value); setVersionPage(1); }}
+                          placeholder="Search customer name or account"
+                          aria-label="Search customer app versions"
+                          className="flex-1 min-w-0 px-3 py-2 border border-sageBorder rounded-xl text-sm"
+                        />
+                        <select
+                          value={versionStatusFilter}
+                          onChange={(e) => { setVersionStatusFilter(e.target.value); setVersionPage(1); }}
+                          className="px-3 py-2 border border-sageBorder rounded-xl text-sm"
+                          aria-label="Filter customer app version status"
+                        >
+                          <option value="UPDATE_NEEDED">UPDATE NEEDED</option>
+                          <option value="UNKNOWN_LEGACY">UNKNOWN / LEGACY</option>
+                          <option value="UNRECOGNIZED">UNRECOGNIZED</option>
+                          <option value="">ALL</option>
+                        </select>
+                      </div>
+                      <div className="overflow-x-auto rounded-xl border border-sageBorder">
+                        <table className="w-full min-w-[630px] text-xs">
+                          <thead className="bg-lightSage text-darkForest text-left">
+                            <tr>
+                              <th className="px-3 py-2">Customer</th>
+                              <th className="px-3 py-2">Installed Version</th>
+                              <th className="px-3 py-2">Status</th>
+                              <th className="px-3 py-2">Last Seen</th>
+                              <th className="px-3 py-2">Download Link</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-sageBorder">
+                            {(customerVersionData?.users || []).map((u) => (
+                              <tr key={u.id}>
+                                <td className="px-3 py-2 font-semibold">{u.name}<div className="font-normal text-mutedText">{u.email}</div></td>
+                                <td className="px-3 py-2">{u.installedVersionName ? `v${u.installedVersionName} (${u.installedVersionCode})` : 'Unknown'}</td>
+                                <td className="px-3 py-2">{u.status === 'UNKNOWN_LEGACY' ? 'UNKNOWN / LEGACY' : u.status.replace('_', ' ')}</td>
+                                <td className="px-3 py-2">{u.lastSeenAt ? formatAdminDateTime(u.lastSeenAt) : '—'}</td>
+                                <td className="px-3 py-2"><button type="button" onClick={copyCustomerDownloadLink} className="font-bold text-forest underline">COPY DOWNLOAD LINK</button></td>
+                              </tr>
+                            ))}
+                            {(!customerVersionData?.users || customerVersionData.users.length === 0) && (
+                              <tr><td colSpan="5" className="px-3 py-5 text-center text-mutedText">No matching customers</td></tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="flex items-center justify-between text-xs">
+                        <span>{customerVersionData?.total ?? 0} matching customers</span>
+                        <div className="flex items-center gap-2">
+                          <button disabled={versionPage <= 1} onClick={() => setVersionPage((p) => Math.max(1, p - 1))} className="px-2 py-1 border border-sageBorder rounded disabled:opacity-40">Previous</button>
+                          <span>Page {customerVersionData?.page || versionPage} / {customerVersionData?.totalPages || 1}</span>
+                          <button disabled={versionPage >= (customerVersionData?.totalPages || 1)} onClick={() => setVersionPage((p) => p + 1)} className="px-2 py-1 border border-sageBorder rounded disabled:opacity-40">Next</button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              )}
 
               <div className="flex items-center justify-between text-xs text-mutedText">
                 <span>
