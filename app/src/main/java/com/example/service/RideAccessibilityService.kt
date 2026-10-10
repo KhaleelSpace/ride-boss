@@ -53,6 +53,18 @@ class RideAccessibilityService : AccessibilityService() {
     // Duplicate detection cache: maps offer signature to timestamp (millis)
     private val recentOffersCache = LinkedHashMap<String, Long>()
     private val cacheLock = Any()
+    // Rate-limit diagnostics on failed scans without logging order content or addresses.
+    private val diagnosticTimes = mutableMapOf<String, Long>()
+    private val diagnosticLock = Any()
+
+    private fun reportDetectionState(reason: String) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        synchronized(diagnosticLock) {
+            if (now - (diagnosticTimes[reason] ?: -3000L) < 3000L) return
+            diagnosticTimes[reason] = now
+        }
+        Log.i("RideBossDetection", reason)
+    }
 
     // Single-flight processing guard & coalescing state
     private val isProcessingJobActive = AtomicBoolean(false)
@@ -326,12 +338,15 @@ class RideAccessibilityService : AccessibilityService() {
 
         val info = AccessibilityServiceInfo().apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-                    AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                    AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
+                    AccessibilityEvent.TYPE_WINDOWS_CHANGED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
             flags = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
-                    AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                    AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
+                    AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
             packageNames = SUPPORTED_PACKAGES.toTypedArray()
-            notificationTimeout = 10
+            // Experiment: lower event coalescing delay, not click delay or a 1ms acceptance guarantee.
+            notificationTimeout = 1
         }
         serviceInfo = info
         coordinator?.clearPopupPause()
@@ -424,10 +439,12 @@ class RideAccessibilityService : AccessibilityService() {
             return
         }
         RideRuntime.health.event()
+        reportDetectionState("RAPIDO_EVENT_RECEIVED")
 
         // 1. Gating: 5-minute popup pause check
         val currentCoordinator = getCoordinator()
         if (currentCoordinator.isPopupPauseActive()) {
+            reportDetectionState("OFFER_SCAN_PAUSED_BY_POPUP")
             return
         }
 
@@ -504,7 +521,10 @@ class RideAccessibilityService : AccessibilityService() {
     private suspend fun processPlatformHierarchy(targetPackage: String, coordinator: RideProcessingCoordinator) {
         currentCoroutineContext().ensureActive()
         if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
-        if (!coordinator.isRuntimeReady()) return
+        if (!coordinator.isRuntimeReady()) {
+            reportDetectionState("OFFER_SCAN_WAITING_FOR_RULES")
+            return
+        }
 
         // Defense in depth: the live worker is Rapido-only, regardless of any future UI/model changes.
         if (!targetPackage.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return
@@ -518,18 +538,42 @@ class RideAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Resolve a fresh Rapido root only.
-        val platformRootNode = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE) ?: return
-        val rootNodePkg = platformRootNode.packageName?.toString()
-        if (!rootNodePkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return
+        // Resolve only a fresh exact-package Rapido window.
+        // Initial transient null roots occur while Android is attaching a new offer window.
+        // Recovery is bounded to failed reads: already-readable offers incur zero delay.
+        var platformRootNode = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+        if (platformRootNode == null) {
+            reportDetectionState("RAPIDO_WINDOW_ROOT_UNAVAILABLE")
+            delay(25L)
+            currentCoroutineContext().ensureActive()
+            if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast ||
+                !RideBossForegroundService.isRunning) return
+            platformRootNode = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+        }
+        var verifiedRoot = platformRootNode ?: return
+        if (!verifiedRoot.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return
 
         // Fast state check for Rapido pending confirmation observers.
         if (coordinator.hasPendingConfirmations()) {
-            coordinator.checkPendingConfirmations(platformRootNode)
+            coordinator.checkPendingConfirmations(verifiedRoot)
         }
 
-        // Parse only the verified Rapido hierarchy. No generic fallback for another app.
-        val detectedOffer = matchingAdapter.parseNodeHierarchy(platformRootNode)
+        // Parse only the verified Rapido hierarchy; never fall back to another app.
+        var detectedOffer = matchingAdapter.parseNodeHierarchy(verifiedRoot)
+        if (detectedOffer == null) {
+            reportDetectionState("RAPIDO_ROOT_PRESENT_OFFER_NOT_PARSED")
+            // Some offer cards populate details after the first window event.
+            // Retry only a failed read, not the successful Accept critical path.
+            delay(35L)
+            currentCoroutineContext().ensureActive()
+            if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast ||
+                !RideBossForegroundService.isRunning) return
+            val freshRoot = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+            if (freshRoot?.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) {
+                verifiedRoot = freshRoot!!
+                detectedOffer = matchingAdapter.parseNodeHierarchy(verifiedRoot)
+            }
+        }
 
         if (detectedOffer != null && detectedOffer.platform == RidePlatform.RAPIDO) {
             // Re-check after parsing: an OFF action can happen while the hierarchy is being inspected.
@@ -541,7 +585,7 @@ class RideAccessibilityService : AccessibilityService() {
                 // 1. Process offer on the critical path immediately without waiting for screenshot IO
                 coordinator.processOffer(
                     offer = detectedOffer,
-                    rootNode = platformRootNode,
+                    rootNode = verifiedRoot,
                     liveRuntime = true
                 )
 
