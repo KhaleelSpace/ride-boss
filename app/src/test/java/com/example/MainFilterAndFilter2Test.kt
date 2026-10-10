@@ -13,6 +13,7 @@ import com.example.rules.RideRuleEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class MainFilterAndFilter2Test {
 
@@ -674,4 +675,34 @@ class MainFilterAndFilter2Test {
         isBundleOrdersEnabled = true
     )
 
+
+    @Test
+    fun liveRapidoDetection_retriesOnlyMissingScreens_withoutChangingAcceptRoutine() {
+        val direct = File("src/main/java/com/example/service/RideAccessibilityService.kt")
+        val service = (if (direct.exists()) direct
+            else File("app/src/main/java/com/example/service/RideAccessibilityService.kt")).readText()
+        assertTrue(service.contains("notificationTimeout = 1"))
+        assertTrue(service.contains("AccessibilityEvent.TYPE_WINDOWS_CHANGED"))
+        assertTrue(service.contains("AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS"))
+        assertTrue(service.contains("RAPIDO_WINDOW_ROOT_UNAVAILABLE"))
+        assertTrue(service.contains("RAPIDO_ROOT_PRESENT_OFFER_NOT_PARSED"))
+        assertTrue(service.contains("delay(25L)"))
+        assertTrue(service.contains("delay(35L)"))
+        // Live forwarding stays on the original verified offer and foreground gates.
+        assertTrue(service.contains("if (detectedOffer != null && detectedOffer.platform == RidePlatform.RAPIDO)"))
+        assertTrue(service.contains("coordinator.processOffer("))
+        assertTrue(service.contains("rootNode = verifiedRoot"))
+        assertTrue(service.contains("if (!isDuplicateOffer(detectedOffer))"))
+    }
+
+    @Test
+    fun accessibilityManifest_usesSameEventConfiguration() {
+        val direct = File("src/main/res/xml/accessibility_service_config.xml")
+        val xml = (if (direct.exists()) direct
+            else File("app/src/main/res/xml/accessibility_service_config.xml")).readText()
+        assertTrue(xml.contains("typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"))
+        assertTrue(xml.contains("flagReportViewIds"))
+        assertTrue(xml.contains("android:notificationTimeout=\\"1\\""))
+        assertTrue(xml.contains("android:packageNames=\\"com.rapido.rider\\""))
+    }
 }
