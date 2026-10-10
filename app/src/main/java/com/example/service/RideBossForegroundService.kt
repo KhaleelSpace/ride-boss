@@ -175,9 +175,25 @@ class RideBossForegroundService : Service() {
             }
         }
         runtimeScope.launch {
+            val updatePolicy = AppUpdatePolicyRepository.getInstance(applicationContext)
+            var nextRemoteCheck = System.currentTimeMillis() + 15L * 60_000L
             while (kotlinx.coroutines.currentCoroutineContext().isActive) {
                 kotlinx.coroutines.delay(60_000L)
-                val state = AppUpdatePolicyRepository.getInstance(applicationContext).current()
+                // Low-frequency refresh works even if the Activity/ViewModel is gone.
+                // Never fetch from an Accessibility event, detection or Accept path.
+                if (System.currentTimeMillis() >= nextRemoteCheck) {
+                    nextRemoteCheck = System.currentTimeMillis() + 15L * 60_000L
+                    try {
+                        val session = com.example.network.SessionManager(applicationContext)
+                        val api = com.example.network.NetworkClient.getApiService(session)
+                        val result = com.example.repository.AppConfigRepository(api).fetchAppConfig()
+                        val policy = result.getOrNull()?.versionPolicy
+                        if (policy != null && policy.latestVersionCode > 0) updatePolicy.acceptVerified(policy)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Background update-policy refresh unavailable", e)
+                    }
+                }
+                val state = updatePolicy.current()
                 if (state != UpdateEligibility.SUPPORTED && state != UpdateEligibility.OPTIONAL) {
                     RideRuntime.health.request(false)
                     RideAccessibilityService.suspendPendingAutomationForUpdate()
