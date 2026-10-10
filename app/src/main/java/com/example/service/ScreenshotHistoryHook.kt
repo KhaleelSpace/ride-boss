@@ -223,11 +223,10 @@ class RideHistoryHook(
 
         val isAreaFiltered = result.appliedRule == "NO_GO_AREA_RULE" ||
             result.appliedRule == "GO_TO_AREA_MISMATCH_RULE"
-        val bundleSkippedWithoutAction = input.isBundleOrder &&
-            !actionExecuted &&
-            result.decision != com.example.model.RuleDecision.ACCEPT
+        val bundleSkippedWithoutAction = result.appliedRule == "RAPIDO_BUNDLE_IGNORED"
+        val multiStopSkippedWithoutAction = result.appliedRule == "RAPIDO_MULTI_STOP_IGNORED"
         val decisionLabel = when {
-            bundleSkippedWithoutAction -> "SKIPPED"
+            bundleSkippedWithoutAction || multiStopSkippedWithoutAction -> "SKIPPED"
             truthfulDecision != null -> if (
                 truthfulDecision == "REJECT FAILED" ||
                 truthfulDecision == "REJECT DECISION" ||
@@ -281,6 +280,7 @@ class RideHistoryHook(
         )
 
         historyRepository.recordRideHistory(entity)
+        Log.i("RideBossDetection", "RAPIDO_HISTORY_WRITE_SUCCESS")
         return entity
     }
 }
