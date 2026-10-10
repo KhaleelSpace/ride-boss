@@ -3,6 +3,8 @@ package com.example.network
 import com.example.network.model.AnnouncementDto
 import com.example.network.model.ApiResponse
 import com.example.network.model.AppConfigDto
+import com.example.network.model.DeviceAppVersionRequest
+import com.example.network.model.DeviceAppVersionResponse
 import com.example.network.model.AuthResponseDto
 import com.example.network.model.CreateOrderRequest
 import com.example.network.model.CreateOrderResponseDto
@@ -32,6 +34,12 @@ interface RideBossApi {
 
     @GET("announcements")
     suspend fun getAnnouncements(): Response<ApiResponse<List<AnnouncementDto>>>
+
+    @POST("device/app-version")
+    suspend fun reportDeviceAppVersion(
+        @Header("Authorization") bearerToken: String,
+        @Body report: DeviceAppVersionRequest
+    ): Response<ApiResponse<DeviceAppVersionResponse>>
 
     // --- 2. Authentication & Sessions ---
     @POST("auth/google")
