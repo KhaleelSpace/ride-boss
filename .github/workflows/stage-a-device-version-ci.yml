@@ -1,0 +1,92 @@
+name: Stage A Device Version Tracking
+
+on:
+  push:
+    branches:
+      - feature/updater-release-management
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'app/**'
+      - '.github/workflows/stage-a-device-version-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend build and regression tests (isolated PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: stagea
+          POSTGRES_PASSWORD: stagea_test_only
+          POSTGRES_DB: rideboss_stagea
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stagea -d rideboss_stagea"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://stagea:stagea_test_only@localhost:5432/rideboss_stagea?schema=public
+      JWT_ACCESS_SECRET: stage-a-ci-only-access-secret-123456789
+      JWT_REFRESH_SECRET: stage-a-ci-only-refresh-secret-123456789
+      ADMIN_SESSION_SECRET: stage-a-ci-only-admin-secret-123456789
+      ADMIN_INITIAL_EMAIL: admin@rideboss.app
+      ADMIN_INITIAL_PASSWORD: ChangeMeImmediately123!
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Generate test Prisma client
+        run: npx prisma generate
+      - name: Prepare disposable CI database only (never Neon)
+        run: npx prisma db push --skip-generate
+      - name: Seed disposable CI database
+        run: npm run seed
+      - name: TypeScript build
+        run: npm run build
+      - name: Backend regression and Stage A tests
+        run: npm test
+
+  android:
+    name: Android Stage A and existing filter regression tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare runner Gradle wrapper (no source change)
+        run: |
+          gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+          chmod +x ./gradlew
+      - name: Create disposable debug-only keystore (never Release signing)
+        run: |
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug,O=Android,C=US" -noprompt
+      - name: Verify protected files and public version are unchanged
+        run: |
+          git diff --exit-code b02f1b61e8d7515b2b0a8303f4a58ff07572f8e2 HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/build.gradle.kts release-version.properties
+          grep -q '^VERSION_CODE=1$' release-version.properties
+          grep -q '^VERSION_NAME=1.0$' release-version.properties
+      - name: Android new reporter and protected regression tests
+        run: |
+          ./gradlew :app:testDebugUnitTest --tests com.example.repository.AppVersionReporterTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest
+      - name: Compile debug APK (never sign a Release APK)
+        run: ./gradlew :app:assembleDebug
