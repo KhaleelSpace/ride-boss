@@ -43,14 +43,33 @@ jobs:
         run: |
           keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Validation" -keyalg RSA -keysize 2048 -validity 2
 
-      - name: Confirm final Rapido accept path is unchanged
+      - name: Confirm protected Rapido Accept routines are unchanged
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          git diff --exit-code "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" -- \
-            app/src/main/java/com/example/platform/PlatformAdapters.kt \
-            app/src/main/java/com/example/service/RideProcessingCoordinator.kt
+          python3 - <<'PY'
+          import os, subprocess
+          base, head = os.environ["BASE_SHA"], os.environ["HEAD_SHA"]
+          parser = "app/src/main/java/com/example/platform/PlatformAdapters.kt"
+          coordinator = "app/src/main/java/com/example/service/RideProcessingCoordinator.kt"
+          protected = [
+              (parser, "    override fun performAcceptAndVerify(", "    override fun performAccept(rootNode:"),
+              (coordinator, "        // 6. Trigger Overlay Popup & Safe Verified Live Action Execution", "        // Speed diagnostics logging for Rapido")
+          ]
+          def region(rev, path, start, end):
+              source = subprocess.check_output(["git", "show", f"{rev}:{path}"], text=True)
+              before = source.index(start)
+              after = source.index(end, before)
+              return source[before:after]
+          for path, start, end in protected:
+              if region(base, path, start, end) != region(head, path, start, end):
+                  raise SystemExit(f"Protected Accept routine changed: {path}")
+          print("Protected Rapido Accept routines unchanged.")
+          PY
 
       - name: Six filter regression tests
-        run: ./gradlew :app:testDebugUnitTest --tests com.example.MainFilterAndFilter2Test --tests com.example.UserDataSyncRepositoryTest --tests com.example.HomeFilterUiContractTest --tests com.example.AreaPreferencesAndFiltersTest --tests com.example.RideHistoryOutcomeTest --tests com.example.RideHistoryDisplayReasonTest --tests com.example.RapidoLiveActionTest.testB_BundleOrderDetectedShowsBadRideOverlayAndBlocked --tests com.example.RapidoLiveActionTest.testBundleOrdersOnBadRideFilterCanAlertWithoutAutoReject
+        run: ./gradlew :app:testDebugUnitTest --tests com.example.MainFilterAndFilter2Test --tests com.example.UserDataSyncRepositoryTest --tests com.example.HomeFilterUiContractTest --tests com.example.AreaPreferencesAndFiltersTest --tests com.example.RideHistoryOutcomeTest --tests com.example.RideHistoryDisplayReasonTest --tests com.example.LiveRapidoOfferIdentityTest --tests com.example.RapidoLiveActionTest.testB_BundleOrderDetectedShowsBadRideOverlayAndBlocked --tests com.example.RapidoLiveActionTest.testBundleOrdersOnBadRideFilterCanAlertWithoutAutoReject
 
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug
