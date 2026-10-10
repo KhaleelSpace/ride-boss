@@ -1355,11 +1355,11 @@ class RapidoLiveActionTest {
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
-        assertEquals("SKIPPED", history.first().decision)
-        assertTrue(history.first().decisionReason.contains("Bundle Order"))
+        assertEquals("IGNORED", history.first().decision)
+        assertTrue(history.first().decisionReason.contains("Bundle ride"))
         val stats = historyRepository.computeStats(history)
-        assertEquals(0, stats.filtered)
-        assertEquals(1, stats.skipped)
+        assertEquals(1, stats.filtered)
+        assertEquals(0, stats.skipped)
     }
 
     @Test
