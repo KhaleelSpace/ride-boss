@@ -12,6 +12,7 @@ import com.example.model.RideRuleInput
 import com.example.network.NetworkClient
 import com.example.network.SessionManager
 import com.example.platform.RideOfferDetector
+import com.example.platform.DefaultRapidoActionExecutor
 import com.example.repository.AreaRepository
 import com.example.repository.AuthRepository
 import com.example.repository.RideHistoryRepository
@@ -45,6 +46,7 @@ class RideAccessibilityService : AccessibilityService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val offerDetector = RideOfferDetector()
+    private val stopMarkerAcceptFinder = DefaultRapidoActionExecutor()
     private var coordinator: RideProcessingCoordinator? = null
     private var watchdogJob: Job? = null
     private var requestJob: Job? = null
@@ -101,6 +103,10 @@ class RideAccessibilityService : AccessibilityService() {
             "com.sec.android.app.launcher", "com.android.systemui"
         )
         val ACCESSIBILITY_EVENT_PACKAGES = SUPPORTED_PACKAGES + FLOATING_WINDOW_EVENT_PACKAGES
+
+        // Whole-label match prevents '1 Stop Road' or addresses from becoming multi-stop rides.
+        private val STOP_BADGE_REGEX = Regex("""(?i)^\s*(?:\+\s*)?[1-9]\d*\s*[-–]?\s*stops?\s*$""")
+        fun isStopCountBadgeText(text: String): Boolean = STOP_BADGE_REGEX.matches(text.trim())
 
         /**
          * null = no live AccessibilityService instance (unit tests/non-live callers).
@@ -435,6 +441,38 @@ class RideAccessibilityService : AccessibilityService() {
         clearDuplicateCache()
     }
 
+    /**
+     * Detect a visible multi-stop marker only in the currently selected Rapido offer card.
+     * Never inspect an unrelated app, and never treat matching address fragments as markers.
+     * If multiple Accept cards share an ancestor, fail closed rather than label the wrong ride.
+     */
+    private fun hasStopBadgeOnVerifiedOffer(root: AccessibilityNodeInfo): Boolean {
+        val accept = stopMarkerAcceptFinder.findAcceptNode(root) ?: return false
+        var ancestor = accept.parent
+        var ancestorDepth = 0
+        while (ancestor != null && ancestor != root && ancestorDepth < 7) {
+            val labels = mutableListOf<String>()
+            var visited = 0
+            fun collect(node: AccessibilityNodeInfo, depth: Int) {
+                if (depth > 7 || visited++ >= 120) return
+                val nodeText = node.text?.toString()?.trim().orEmpty()
+                val description = node.contentDescription?.toString()?.trim().orEmpty()
+                if (nodeText.isNotEmpty()) labels.add(nodeText)
+                if (description.isNotEmpty() && description != nodeText) labels.add(description)
+                for (i in 0 until node.childCount) {
+                    val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
+                    collect(child, depth + 1)
+                }
+            }
+            collect(ancestor, 0)
+            if (labels.count { it.equals("Accept", ignoreCase = true) } > 1) return false
+            if (labels.any { isStopCountBadgeText(it) }) return true
+            ancestor = ancestor.parent
+            ancestorDepth++
+        }
+        return false
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
         val pkg = event.packageName?.toString()
@@ -599,13 +637,19 @@ class RideAccessibilityService : AccessibilityService() {
         if (detectedOffer != null && detectedOffer.platform == RidePlatform.RAPIDO) {
             // Re-check after parsing: an OFF action can happen while the hierarchy is being inspected.
             if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
-            if (!isDuplicateOffer(detectedOffer)) {
-                Log.i("RideAccessibilityService", "Forwarding verified offer to RuleEngine: $detectedOffer")
-                val bookingId = detectedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
+            // Reuse the existing Bundle ON/OFF preference and RuleEngine for '1 Stop'.
+            // No modifications to Rapido Accept/click or the processing coordinator.
+            val classifiedOffer = if (!detectedOffer.isBundleOrder && hasStopBadgeOnVerifiedOffer(verifiedRoot)) {
+                reportDetectionState("RAPIDO_STOP_OFFER_CLASSIFIED")
+                detectedOffer.copy(isBundleOrder = true)
+            } else detectedOffer
+            if (!isDuplicateOffer(classifiedOffer)) {
+                Log.i("RideAccessibilityService", "Forwarding verified offer to RuleEngine: $classifiedOffer")
+                val bookingId = classifiedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
 
                 // 1. Process offer on the critical path immediately without waiting for screenshot IO
                 coordinator.processOffer(
-                    offer = detectedOffer,
+                    offer = classifiedOffer,
                     rootNode = verifiedRoot,
                     liveRuntime = true
                 )
