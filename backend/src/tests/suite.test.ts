@@ -6,6 +6,7 @@ import { prisma } from '../db/prisma.js';
 import { CryptoUtils } from '../utils/crypto.js';
 import { PaymentService } from '../modules/payment/payment.service.js';
 import { AuthService } from '../modules/auth/auth.service.js';
+import { DeviceService } from '../modules/device/device.service.js';
 import { AdminService } from '../modules/admin/admin.service.js';
 import { phonePeProvider } from '../modules/payment/phonepe.provider.js';
 import { AccountStatus, DeviceStatus, GrantSource, PaymentStatus } from '../types/index.js';
@@ -145,6 +146,61 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
 
       userTokens = json.data.tokens;
       registeredUser = json.data.user;
+    });
+
+    it('Stage A: reports the installed version to the authenticated authorized Device only', async () => {
+      const headers = { Authorization: `Bearer ${userTokens.accessToken}` };
+      const unauthorized = await app.inject({
+        method: 'POST', url: '/api/v1/device/app-version',
+        payload: { versionCode: 1, versionName: '1.0' },
+      });
+      assert.equal(unauthorized.statusCode, 401);
+
+      const invalid = await app.inject({
+        method: 'POST', url: '/api/v1/device/app-version', headers,
+        payload: { versionCode: '1', versionName: '1.0' },
+      });
+      assert.equal(invalid.statusCode, 400);
+
+      const res = await app.inject({
+        method: 'POST', url: '/api/v1/device/app-version', headers,
+        payload: { versionCode: 1, versionName: '1.0', userId: 'untrusted', deviceId: 'untrusted' },
+      });
+      assert.equal(res.statusCode, 200);
+      assert.equal(JSON.parse(res.payload).data.recorded, true);
+      const device = await prisma.device.findFirst({
+        where: { userId: registeredUser.id, status: 'AUTHORIZED' },
+      });
+      assert.equal(device?.lastSeenVersionCode, 1);
+      assert.equal(device?.lastSeenVersionName, '1.0');
+      assert.ok(device?.versionReportedAt);
+    });
+
+    it('Stage A: Admin Test Device telemetry never overwrites a customer authorized device', async () => {
+      const normalDevice = await prisma.device.findFirst({
+        where: { userId: registeredUser.id, status: 'AUTHORIZED' },
+      });
+      assert.ok(normalDevice);
+      const testDevice = await prisma.device.create({
+        data: {
+          userId: registeredUser.id, installationUuid: 'isolated-test-device-uuid',
+          status: 'ADMIN_TEST_DEVICE',
+        },
+      });
+      try {
+        const response = await DeviceService.reportAppVersion(
+          { sub: 'another-customer-id', deviceId: testDevice.id },
+          { id: testDevice.id, userId: registeredUser.id, status: 'ADMIN_TEST_DEVICE' },
+          { versionCode: 9, versionName: '9.0' },
+        );
+        assert.equal(response.recorded, false);
+        const unchanged = await prisma.device.findUnique({ where: { id: normalDevice!.id } });
+        assert.equal(unchanged?.lastSeenVersionCode, 1);
+        const testerUnchanged = await prisma.device.findUnique({ where: { id: testDevice.id } });
+        assert.equal(testerUnchanged?.lastSeenVersionCode, null);
+      } finally {
+        await prisma.device.delete({ where: { id: testDevice.id } });
+      }
     });
 
     it('should allow subsequent login from the SAME authorized device', async () => {
