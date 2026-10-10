@@ -44,7 +44,8 @@ fun classifyRideHistoryOutcome(
     if (
         d.startsWith("SKIP") ||
         r.contains("BUNDLE ORDER") ||
-        r.contains("BUNDLE / 1 STOP") ||
+        r.contains("BUNDLE / 1 STOP") || // Legacy combined records remain readable.
+        r.contains("MULTI-STOP ORDERS OFF") ||
         (isBundleOrder && d.startsWith("IGNORE")) ||
         r.contains("UNSUPPORTED") ||
         r.contains("NOT SUPPORTED") ||
