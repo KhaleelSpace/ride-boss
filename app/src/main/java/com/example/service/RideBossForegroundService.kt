@@ -18,6 +18,7 @@ import com.example.repository.AppUpdatePolicyRepository
 import com.example.repository.UpdateEligibility
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 
 /**
  * Native Android Foreground Service for continuous, battery-optimized ride rule processing.
