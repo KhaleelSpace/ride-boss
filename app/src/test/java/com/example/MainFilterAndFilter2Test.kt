@@ -486,6 +486,89 @@ class MainFilterAndFilter2Test {
         dropArea = dropArea
     )
 
+    // GO TO uses the same complete sub-area boundaries as NO GO, never partial words.
+    @Test
+    fun goTo_differentNamedLocationsDoNotMatchGenericAddressWords() {
+        val differentLocations = listOf(
+            "Uppuguda Station Road" to "Kacheguda Station Road, Hyderabad",
+            "Saleheen Colony" to "Royal Colony, Hyderabad",
+            "Vattepally Nagar" to "Humayun Nagar, Hyderabad",
+            "Afzal Gunj" to "Maharaj Gunj, Hyderabad",
+            "Sultan Bazar" to "Nizam Bazar, Hyderabad",
+            "Begum Bazaar" to "Sultan Bazaar, Hyderabad",
+            "Banjara Hills" to "Jubilee Hills, Hyderabad"
+        )
+        differentLocations.forEach { (savedSubArea, otherDrop) ->
+            val goTo = GoToGroup(
+                id = "go-to-name", name = "My destination group",
+                isEnabled = true, areas = listOf(savedSubArea)
+            )
+            val result = engine.evaluateRide(
+                input = RideRuleInput(
+                    platform = RidePlatform.RAPIDO, fareInRupees = 150f,
+                    pickupDistanceKm = 1f, dropDistanceKm = 3f,
+                    pickupArea = savedSubArea, dropArea = otherDrop
+                ),
+                filterConfig = noGoMatchingTestConfig(),
+                goToGroups = listOf(goTo)
+            )
+            assertEquals("Different drop must not match GO TO '$savedSubArea'",
+                "GO_TO_AREA_MISMATCH_RULE", result.appliedRule)
+        }
+    }
+
+    @Test
+    fun goTo_fullSavedSubAreaMatchesWithinLongDropAddress() {
+        val matchingNames = listOf(
+            "Uppuguda Station Road" to "Near UPPUGUDA STATION ROAD, Hyderabad",
+            "Saleheen Colony" to "SALEHEEN-COLONY, Hyderabad",
+            "Banjara Hills" to "Banjara Hills Road No 12, Hyderabad",
+            "Afzal Gunj" to "Afzal Gunj Bus Stop, Hyderabad",
+            "Sultan Bazar" to "Sultan Bazar Shopping Street, Hyderabad",
+            "Begum Bazaar" to "Begum Bazaar, Hyderabad"
+        )
+        matchingNames.forEach { (savedSubArea, validDrop) ->
+            val result = engine.evaluateRide(
+                input = RideRuleInput(
+                    platform = RidePlatform.RAPIDO, fareInRupees = 150f,
+                    pickupDistanceKm = 1f, dropDistanceKm = 3f, dropArea = validDrop
+                ),
+                filterConfig = noGoMatchingTestConfig(),
+                goToGroups = listOf(GoToGroup(
+                    id = "go-to-complete", name = "Any group heading",
+                    isEnabled = true, areas = listOf(savedSubArea)
+                ))
+            )
+            assertEquals("Full GO TO '$savedSubArea' should match",
+                "GO_TO_AREA_ACCEPT_RULE", result.appliedRule)
+            assertEquals(RuleDecision.ACCEPT, result.decision)
+        }
+    }
+
+    @Test
+    fun goTo_genericOnlyNamesCannotMatch_andDisabledGroupIsIgnored() {
+        val genericWords = listOf(
+            "Station", "Road", "Colony", "Nagar", "Gunj",
+            "Bazar", "Bazaar", "Hills"
+        )
+        val ride = RideRuleInput(
+            platform = RidePlatform.RAPIDO, fareInRupees = 150f,
+            pickupDistanceKm = 1f, dropDistanceKm = 3f,
+            dropArea = "Jubilee Hills, Afzal Gunj Station Road, Hyderabad"
+        )
+        val group = GoToGroup(
+            id = "generic", name = "Jubilee Hills", isEnabled = true,
+            areas = genericWords
+        )
+        val config = noGoMatchingTestConfig()
+        val blocked = engine.evaluateRide(ride, config, goToGroups = listOf(group))
+        assertEquals("GO_TO_AREA_MISMATCH_RULE", blocked.appliedRule)
+        val disabled = engine.evaluateRide(
+            ride, config, goToGroups = listOf(group.copy(isEnabled = false))
+        )
+        assertEquals(RuleDecision.ACCEPT, disabled.decision)
+    }
+
     // Regression: generic address words must not reject unrelated destinations.
     @Test
     fun noGo_ignoresStationAndRoadFromDifferentNamedLocation() {
