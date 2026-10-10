@@ -19,13 +19,13 @@ class RideRuleEngine {
     ): RideRuleResult {
         val startTime = System.currentTimeMillis()
 
-        // 0. BUNDLE ORDERS
-        // OFF = preserve existing behavior and ignore Bundle Orders.
+        // 0. BUNDLE / 1 STOP (uses the existing persisted Bundle setting)
+        // OFF = ignore bundle and 1 Stop / multi-stop offers.
         // ON = evaluate them exactly like other Rapido offers through Filters + Area Preferences.
         if (input.isBundleOrder && !filterConfig.isBundleOrdersEnabled) {
             return RideRuleResult(
                 decision = RuleDecision.IGNORE,
-                reason = "Bundle Order disabled",
+                reason = "Bundle / 1 Stop disabled",
                 appliedRule = "RAPIDO_BUNDLE_IGNORED",
                 processingTimeMs = System.currentTimeMillis() - startTime
             )
