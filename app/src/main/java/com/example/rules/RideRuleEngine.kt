@@ -362,11 +362,15 @@ class RideRuleEngine {
         "apartment", "apartments", "hotel", "market"
     )
 
+    // Compile patterns once: a ride can be checked against hundreds of sub-areas.
+    private val noGoAddressSeparators = Regex("""[^\p{L}\p{N}]+""")
+    private val noGoRepeatedSpaces = Regex("""\s+""")
+
     private fun normalizeAddressForNoGo(text: String): String =
         text.lowercase()
-            .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
+            .replace(noGoAddressSeparators, " ")
             .trim()
-            .replace(Regex("""\s+"""), " ")
+            .replace(noGoRepeatedSpaces, " ")
 
     private fun findMatchedNoGoArea(
         dropArea: String,
