@@ -59,13 +59,13 @@ data class UserSettingsBackupDto(
     @Json(name = "autoRejectBadOrdersEnabled") val autoRejectBadOrdersEnabled: Boolean = false,
     @Json(name = "autoDeclineBadRidesEnabled") val autoDeclineBadRidesEnabled: Boolean = false,
     @Json(name = "bundleOrdersEnabled") val bundleOrdersEnabled: Boolean = false,
-    // Optional in legacy backups; absent means OFF, with no migration or existing setting reset.
-    @Json(name = "multiStopOrdersEnabled") val multiStopOrdersEnabled: Boolean = false,
     @Json(name = "rapidoEnabled") val rapidoEnabled: Boolean = true,
     @Json(name = "uberEnabled") val uberEnabled: Boolean = true,
     @Json(name = "olaEnabled") val olaEnabled: Boolean = true,
     @Json(name = "autoAcceptEnabled") val autoAcceptEnabled: Boolean = true,
-    @Json(name = "soundAlertsEnabled") val soundAlertsEnabled: Boolean = true
+    @Json(name = "soundAlertsEnabled") val soundAlertsEnabled: Boolean = true,
+    // Absent in older snapshots: OFF. Existing Bundle value is preserved.
+    @Json(name = "multiStopOrdersEnabled") val multiStopOrdersEnabled: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
