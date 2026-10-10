@@ -180,6 +180,7 @@ class RideBossForegroundService : Service() {
                 val state = AppUpdatePolicyRepository.getInstance(applicationContext).current()
                 if (state != UpdateEligibility.SUPPORTED && state != UpdateEligibility.OPTIONAL) {
                     RideRuntime.health.request(false)
+                    RideAccessibilityService.suspendPendingAutomationForUpdate()
                     com.example.repository.RidePreferencesRepository.isRideBossRunningFast = false
                     try { com.example.repository.RidePreferencesRepository(applicationContext).setRideBossRunning(false) } catch (_: Exception) {}
                     stopMonitoring(applicationContext)
