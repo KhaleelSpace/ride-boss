@@ -1,0 +1,13 @@
+name: Full Historical Backend Comparison
+on:
+  push:
+    branches:
+      - ci/stage-a-full-suite-comparison-20261010
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo Historical suite comparison setup
