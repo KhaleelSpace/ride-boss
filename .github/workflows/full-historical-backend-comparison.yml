@@ -16,6 +16,20 @@ jobs:
             revision: b02f1b61e8d7515b2b0a8303f4a58ff07572f8e2
           - label: stage-a
             revision: 5642c7ab227875c891572bb7008039cf4f9fb3b5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: stagea
+          POSTGRES_PASSWORD: stagea_test_only
+          POSTGRES_DB: rideboss_stagea
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stagea -d rideboss_stagea"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
         with:
