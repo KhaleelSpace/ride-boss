@@ -608,11 +608,14 @@ class RideAccessibilityService : AccessibilityService() {
         var platformRootNode = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
         if (platformRootNode == null) {
             reportDetectionState("RAPIDO_WINDOW_ROOT_UNAVAILABLE")
-            delay(25L)
-            currentCoroutineContext().ensureActive()
-            if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast ||
-                !RideBossForegroundService.isRunning) return
-            platformRootNode = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+            for (waitMs in longArrayOf(25L, 60L, 120L)) {
+                delay(waitMs)
+                currentCoroutineContext().ensureActive()
+                if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast ||
+                    !RideBossForegroundService.isRunning) return
+                platformRootNode = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+                if (platformRootNode != null) break
+            }
         }
         var verifiedRoot = platformRootNode ?: run {
             reportDetectionState("RAPIDO_RETRY_EXHAUSTED_ROOT")
