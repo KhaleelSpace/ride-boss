@@ -702,7 +702,7 @@ class MainFilterAndFilter2Test {
             else File("app/src/main/res/xml/accessibility_service_config.xml")).readText()
         assertTrue(xml.contains("typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"))
         assertTrue(xml.contains("flagReportViewIds"))
-        assertTrue(xml.contains("android:notificationTimeout=\\"1\\""))
-        assertTrue(xml.contains("android:packageNames=\\"com.rapido.rider\\""))
+        assertTrue(xml.contains("android:notificationTimeout=\"1\""))
+        assertTrue(xml.contains("android:packageNames=\"com.rapido.rider\""))
     }
 }
