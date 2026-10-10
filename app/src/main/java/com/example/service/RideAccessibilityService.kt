@@ -643,22 +643,33 @@ class RideAccessibilityService : AccessibilityService() {
         if (detectedOffer != null && detectedOffer.platform == RidePlatform.RAPIDO) {
             // Re-check after parsing: an OFF action can happen while the hierarchy is being inspected.
             if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
-            // Reuse the existing Bundle ON/OFF preference and RuleEngine for '1 Stop'.
-            // No modifications to Rapido Accept/click or the processing coordinator.
-            val classifiedOffer = if (!detectedOffer.isBundleOrder && hasStopBadgeOnVerifiedOffer(verifiedRoot)) {
+            // Classify standalone 1 Stop / 2 Stops / higher-stop labels independently.
+            // Genuine Bundle offers can also be Multi-Stop; do not overwrite isBundleOrder.
+            // Keep the verified floating-window gate and the Accept executor untouched.
+            val classifiedOffer = if (hasStopBadgeOnVerifiedOffer(verifiedRoot)) {
                 reportDetectionState("RAPIDO_STOP_OFFER_CLASSIFIED")
-                detectedOffer.copy(isBundleOrder = true)
+                detectedOffer.copy(isMultiStopOrder = true)
             } else detectedOffer
             if (!isDuplicateOffer(classifiedOffer)) {
                 Log.i("RideAccessibilityService", "Forwarding verified offer to RuleEngine: $classifiedOffer")
                 val bookingId = classifiedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
 
                 // 1. Process offer on the critical path immediately without waiting for screenshot IO
-                coordinator.processOffer(
+                val processed = coordinator.processOffer(
                     offer = classifiedOffer,
                     rootNode = verifiedRoot,
                     liveRuntime = true
                 )
+                // The protected coordinator already alerts for Bundle OFF. Multi-Stop OFF
+                // has its own non-clicking skip rule; display its distinct skipped alert.
+                if (processed.isAccessAllowed &&
+                    processed.ruleResult.appliedRule == "RAPIDO_MULTI_STOP_IGNORED") {
+                    coordinator.getOverlayManager().showBadRideAlert(
+                        orderId = bookingId,
+                        title = "Order Skipped",
+                        reason = "Multi-Stop Orders OFF"
+                    )
+                }
 
                 // 2. Offload non-critical screenshot capture asynchronously off the accept critical path
                 serviceScope.launch(Dispatchers.IO) {
