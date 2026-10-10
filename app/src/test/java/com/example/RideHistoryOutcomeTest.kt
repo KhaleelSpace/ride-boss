@@ -40,9 +40,9 @@ class RideHistoryOutcomeTest {
     }
 
     @Test
-    fun ignoredBundleThatAlsoMatchesNoGo_isSkipped() {
+    fun enabledBundleThatFailsNoGo_isFiltered() {
         assertEquals(
-            RideHistoryOutcome.SKIPPED,
+            RideHistoryOutcome.FILTERED,
             classifyRideHistoryOutcome(
                 decision = "IGNORED",
                 reason = "Matched Danger / NO GO Drop Area: CENTRAL / OLD CITY",
