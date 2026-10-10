@@ -45,7 +45,8 @@ if (!/^\d+\.\d+$/.test(versionName) || (Number(versionName.split('.')[0]) !== ma
   throw new Error('Version name invalid or major release not explicitly approved');
 }
 const next = raw.replace(/^VERSION_CODE=.*$/m, `VERSION_CODE=${nextCode}`)
-  .replace(/^VERSION_NAME=.*$/m, `VERSION_NAME=${versionName}`);
+  .replace(/^VERSION_NAME=.*$/m, `VERSION_NAME=${versionName}`)
+  .replace(/^RELEASE_DATE=.*$/m, `RELEASE_DATE=${new Date().toISOString().slice(0, 10)}`);
 if (has('--dry-run')) {
   console.log({ nextCode, versionName, dryRun: true });
   process.exit(0);
