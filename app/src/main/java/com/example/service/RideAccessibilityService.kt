@@ -356,6 +356,7 @@ class RideAccessibilityService : AccessibilityService() {
         isServiceConnected = true
         serviceInstanceRef = WeakReference(this)
         RideOverlayManager.getInstance().attachContext(applicationContext)
+        com.example.repository.AppUpdatePolicyRepository.getInstance(applicationContext).current()
 
         val info = AccessibilityServiceInfo().apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
@@ -378,9 +379,10 @@ class RideAccessibilityService : AccessibilityService() {
             RidePreferencesRepository(applicationContext).isRideBossRunning
                 .recoverRuntimeFlow { RideRuntime.health.recovering() }
                 .collect {
-                    RideRuntime.health.request(it)
-                    RidePreferencesRepository.isRideBossRunningFast = it
-                    if (it) {
+                    val allowed = com.example.repository.AppUpdatePolicyRepository.isAutomationAllowedFast()
+                    RideRuntime.health.request(it && allowed)
+                    RidePreferencesRepository.isRideBossRunningFast = it && allowed
+                    if (it && allowed) {
                         // Do not wait for the 10-second watchdog tick to prove readiness.
                         // The watchdog remains as a recovery fallback; startup gets an immediate real probe.
                         RideRuntime.health.probe(getCoordinator().isRuntimeReady())
@@ -481,6 +483,7 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (!com.example.repository.AppUpdatePolicyRepository.isAutomationAllowedFast()) return
         if (event == null) return
         val pkg = event.packageName?.toString()
         val isRapidoEvent = pkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
