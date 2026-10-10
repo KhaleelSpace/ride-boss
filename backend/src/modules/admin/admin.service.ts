@@ -1765,6 +1765,13 @@ export class AdminService {
     }
 
     const existing = await prisma.appConfig.findUnique({ where: { id: 'singleton_config' } });
+    // Version enforcement must use its dedicated verified Super Admin action.
+    if ((updateFields.minAppVersion !== undefined && updateFields.minAppVersion !== (existing?.minAppVersion ?? 1)) ||
+        (updateFields.forceUpdate !== undefined && updateFields.forceUpdate !== (existing?.forceUpdate ?? false))) {
+      throw new Error('Use Make Latest Mandatory; general app settings cannot change version enforcement');
+    }
+    delete updateFields.minAppVersion;
+    delete updateFields.forceUpdate;
 
     const updated = await prisma.appConfig.upsert({
       where: { id: 'singleton_config' },
