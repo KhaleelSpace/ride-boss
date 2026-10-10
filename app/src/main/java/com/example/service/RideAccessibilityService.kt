@@ -46,6 +46,7 @@ class RideAccessibilityService : AccessibilityService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val offerDetector = RideOfferDetector()
+    private val liveOfferIdentity = LiveRapidoOfferIdentity()
     private val stopMarkerAcceptFinder = DefaultRapidoActionExecutor()
     private var coordinator: RideProcessingCoordinator? = null
     private var watchdogJob: Job? = null
@@ -316,23 +317,22 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     fun isDuplicateOffer(offer: RideRuleInput, now: Long = System.currentTimeMillis()): Boolean {
-        val pDist = offer.pickupDistanceKm?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "null"
-        val dDist = offer.dropDistanceKm?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "null"
-        val fare = offer.fareInRupees.toInt()
-        val pArea = offer.pickupArea.lowercase().trim()
-        val dArea = offer.dropArea.lowercase().trim()
-        val signature = "${offer.platform.name}|$fare|$pDist|$dDist|$pArea|$dArea"
+        // The live observation ID is unique to a visible card, not a fare/distance hash.
+        // Type changes may be re-evaluated without repeatedly clicking the same card.
+        val fallbackKey = listOf(
+            offer.platform.name, offer.fareInRupees.toString(),
+            offer.pickupDistanceKm?.toString(), offer.dropDistanceKm?.toString(),
+            offer.pickupArea.trim().lowercase(), offer.dropArea.trim().lowercase()
+        ).joinToString("|")
+        val signature = "${offer.bookingId ?: fallbackKey}|${offer.isBundleOrder}|${offer.isMultiStopOrder}"
         synchronized(cacheLock) {
             val iterator = recentOffersCache.entries.iterator()
             while (iterator.hasNext()) {
-                val entry = iterator.next()
-                if (now - entry.value > 60_000L) {
-                    iterator.remove()
-                }
+                if (now - iterator.next().value > 60_000L) iterator.remove()
             }
-
             val lastTime = recentOffersCache[signature]
-            if (lastTime != null && (now - lastTime) < DUPLICATE_COOLDOWN_MS) {
+            if (lastTime != null && now - lastTime < DUPLICATE_COOLDOWN_MS) {
+                reportDetectionState("RAPIDO_DUPLICATE_SUPPRESSED_SERVICE")
                 return true
             }
             recentOffersCache[signature] = now
@@ -344,6 +344,7 @@ class RideAccessibilityService : AccessibilityService() {
         synchronized(cacheLock) {
             recentOffersCache.clear()
         }
+        liveOfferIdentity.onOfferAbsent()
     }
 
     fun clearDuplicateCacheForTesting() {
@@ -603,9 +604,7 @@ class RideAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Resolve only a fresh exact-package Rapido window.
-        // Initial transient null roots occur while Android is attaching a new offer window.
-        // Recovery is bounded to failed reads: already-readable offers incur zero delay.
+        // Resolve a fresh exact-package Rapido window. Only failed reads wait for retries.
         var platformRootNode = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
         if (platformRootNode == null) {
             reportDetectionState("RAPIDO_WINDOW_ROOT_UNAVAILABLE")
@@ -615,29 +614,44 @@ class RideAccessibilityService : AccessibilityService() {
                 !RideBossForegroundService.isRunning) return
             platformRootNode = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
         }
-        var verifiedRoot = platformRootNode ?: return
+        var verifiedRoot = platformRootNode ?: run {
+            reportDetectionState("RAPIDO_RETRY_EXHAUSTED_ROOT")
+            return
+        }
         if (!verifiedRoot.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return
 
-        // Fast state check for Rapido pending confirmation observers.
-        if (coordinator.hasPendingConfirmations()) {
-            coordinator.checkPendingConfirmations(verifiedRoot)
+        if (coordinator.hasPendingConfirmations()) coordinator.checkPendingConfirmations(verifiedRoot)
+
+        var detectedOffer = matchingAdapter.parseNodeHierarchy(verifiedRoot)
+        if (detectedOffer == null) reportDetectionState("RAPIDO_ROOT_PRESENT_OFFER_NOT_PARSED")
+        else if (com.example.rules.RideRuleEngine.isLiveOfferIncomplete(detectedOffer, filterConfig)) {
+            reportDetectionState("RAPIDO_OFFER_INCOMPLETE")
         }
 
-        // Parse only the verified Rapido hierarchy; never fall back to another app.
-        var detectedOffer = matchingAdapter.parseNodeHierarchy(verifiedRoot)
-        if (detectedOffer == null) {
-            reportDetectionState("RAPIDO_ROOT_PRESENT_OFFER_NOT_PARSED")
-            // Some offer cards populate details after the first window event.
-            // Retry only a failed read, not the successful Accept critical path.
-            delay(35L)
+        // Bounded 35 + 75 + 150 ms retries only for missing or incomplete card data.
+        // Fully parsed offers bypass this loop and continue to Accept without delay.
+        for (waitMs in longArrayOf(35L, 75L, 150L)) {
+            if (detectedOffer != null &&
+                !com.example.rules.RideRuleEngine.isLiveOfferIncomplete(detectedOffer, filterConfig)) break
+            reportDetectionState("RAPIDO_OFFER_RETRY_STARTED")
+            delay(waitMs)
             currentCoroutineContext().ensureActive()
             if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast ||
                 !RideBossForegroundService.isRunning) return
             val freshRoot = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
-            if (freshRoot?.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) {
-                verifiedRoot = freshRoot!!
-                detectedOffer = matchingAdapter.parseNodeHierarchy(verifiedRoot)
-            }
+            if (!freshRoot?.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) continue
+            verifiedRoot = freshRoot!!
+            detectedOffer = matchingAdapter.parseNodeHierarchy(verifiedRoot)
+        }
+        if (detectedOffer == null) {
+            reportDetectionState("RAPIDO_RETRY_EXHAUSTED_PARSER")
+            // Only clear a visible-card identity when no Accept action remains in this root.
+            if (stopMarkerAcceptFinder.findAcceptNode(verifiedRoot) == null) clearDuplicateCache()
+            return
+        }
+        if (com.example.rules.RideRuleEngine.isLiveOfferIncomplete(detectedOffer, filterConfig)) {
+            reportDetectionState("RAPIDO_RETRY_EXHAUSTED_INCOMPLETE")
+            return
         }
 
         if (detectedOffer != null && detectedOffer.platform == RidePlatform.RAPIDO) {
@@ -646,12 +660,13 @@ class RideAccessibilityService : AccessibilityService() {
             // Classify standalone 1 Stop / 2 Stops / higher-stop labels independently.
             // Genuine Bundle offers can also be Multi-Stop; do not overwrite isBundleOrder.
             // Keep the verified floating-window gate and the Accept executor untouched.
-            val classifiedOffer = if (hasStopBadgeOnVerifiedOffer(verifiedRoot)) {
+            val parsedWithStop = if (hasStopBadgeOnVerifiedOffer(verifiedRoot)) {
                 reportDetectionState("RAPIDO_STOP_OFFER_CLASSIFIED")
                 detectedOffer.copy(isMultiStopOrder = true)
             } else detectedOffer
+            val classifiedOffer = liveOfferIdentity.observe(parsedWithStop, verifiedRoot.windowId)
             if (!isDuplicateOffer(classifiedOffer)) {
-                Log.i("RideAccessibilityService", "Forwarding verified offer to RuleEngine: $classifiedOffer")
+                reportDetectionState("RAPIDO_VERIFIED_OFFER_FORWARDED")
                 val bookingId = classifiedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
 
                 // 1. Process offer on the critical path immediately without waiting for screenshot IO
@@ -683,7 +698,7 @@ class RideAccessibilityService : AccessibilityService() {
                     }
                 }
             } else {
-                Log.d("RideAccessibilityService", "Duplicate offer ignored: ${detectedOffer.bookingId}")
+                reportDetectionState("RAPIDO_VERIFIED_OFFER_DUPLICATE")
             }
         }
     }
