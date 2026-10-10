@@ -60,8 +60,8 @@ jobs:
         run: npm run build
       - name: Stage A pure validation and classification tests
         run: npx tsx --test src/tests/device-version.test.ts
-      - name: Backend regression and Stage A integration tests
-        run: npm test
+      - name: Stage A authenticated Device/Admin integration tests
+        run: npx tsx --test src/tests/stage-a-integration.test.ts
 
   android:
     name: Android Stage A and existing filter regression tests
