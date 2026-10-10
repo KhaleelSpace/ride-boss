@@ -52,7 +52,7 @@ export class DeviceController {
       return reply.send({ success: true, data });
     } catch (err: any) {
       const unauthorized = err.code === ErrorCodes.DEVICE_NOT_AUTHORIZED;
-      const validation = err instanceof Error && !err.code;
+      const validation = err instanceof Error && !(err as any).code;
       return reply.status(unauthorized ? 403 : validation ? 400 : 500).send({
         success: false,
         error: {
