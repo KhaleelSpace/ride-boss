@@ -1,8 +1,8 @@
 name: Full Historical Backend Comparison
 on:
-  push:
+  pull_request:
     branches:
-      - ci/stage-a-full-suite-comparison-20261010
+      - feature/updater-release-management
 permissions:
   contents: read
 jobs:
