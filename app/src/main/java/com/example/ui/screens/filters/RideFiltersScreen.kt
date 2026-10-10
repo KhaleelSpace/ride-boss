@@ -356,7 +356,7 @@ fun RideFiltersScreen(
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 SectionHeader(
                     title = "Ride Actions",
-                    helperText = "Alerts, Auto Reject and Bundle Orders.",
+                    helperText = "Alerts, Auto Reject and Bundle / 1 Stop.",
                     eyebrow = "RIDE CONTROLS",
                     icon = Icons.Default.DirectionsCar,
                     style = SectionHeaderStyle.MINIMAL
@@ -471,20 +471,20 @@ fun RideFiltersScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.DirectionsCar,
-                            contentDescription = "Bundle Orders",
+                            contentDescription = "Bundle / 1 Stop",
                             tint = if (isBundleOrdersEnabled) PrimaryForest else Slate500,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
-                                text = "Bundle Orders",
+                                text = "Bundle / 1 Stop",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Use my settings for bundle rides.",
+                                text = "Use filters and areas for bundle / 1 Stop rides.",
                                 fontSize = 11.sp,
                                 color = Slate600,
                                 lineHeight = 14.sp
