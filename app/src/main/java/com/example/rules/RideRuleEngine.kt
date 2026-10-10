@@ -10,6 +10,16 @@ import com.example.model.RideRuleResult
 import com.example.model.RuleDecision
 
 class RideRuleEngine {
+    companion object {
+        /** In live Rapido, do not act on incomplete card data. Quick Random is pickup-only. */
+        fun isLiveOfferIncomplete(input: RideRuleInput, config: RideFilterConfig): Boolean {
+            if (config.isFastestModeEnabled) return input.pickupDistanceKm == null
+            return input.pickupDistanceKm == null ||
+                input.dropDistanceKm == null ||
+                input.pickupArea.isBlank() || input.pickupArea == "Not available" ||
+                input.dropArea.isBlank() || input.dropArea == "Not available"
+        }
+    }
 
     fun evaluateRide(
         input: RideRuleInput,
@@ -192,7 +202,10 @@ class RideRuleEngine {
 
             if (group.overrideMaxDropDistance) {
                 val maxDrop = group.maxDropDistanceKm
-                if (maxDrop != null && input.dropDistanceKm != null && input.dropDistanceKm > maxDrop) {
+                if (maxDrop != null && input.dropDistanceKm == null) {
+                    return "GO TO Custom: Drop distance missing (max $maxDrop km)" to "GO_TO_DISTANCE_MISMATCH_RULE"
+                }
+                if (maxDrop != null && input.dropDistanceKm > maxDrop) {
                     return "GO TO Custom: Drop ${input.dropDistanceKm} km exceeds maximum $maxDrop km" to "GO_TO_DISTANCE_MISMATCH_RULE"
                 }
             }
@@ -252,12 +265,18 @@ class RideRuleEngine {
 
             // Neither normal filters nor GO TO custom settings impose a Maximum Fare limit.
             val maxPickup = distanceConfig.maxPickupDistanceKm
-            if (maxPickup != null && input.pickupDistanceKm != null && input.pickupDistanceKm > maxPickup) {
+            if (maxPickup != null && input.pickupDistanceKm == null) {
+                return "$label: Pickup distance missing; no automatic accept" to "MISSING_PICKUP_DISTANCE_RULE"
+            }
+            if (maxPickup != null && input.pickupDistanceKm > maxPickup) {
                 return "$label: Pickup ${input.pickupDistanceKm} km exceeds maximum $maxPickup km" to "MAX_PICKUP_DISTANCE_RULE"
             }
 
             val maxDrop = distanceConfig.maxDropDistanceKm
-            if (maxDrop != null && input.dropDistanceKm != null && input.dropDistanceKm > maxDrop) {
+            if (maxDrop != null && input.dropDistanceKm == null) {
+                return "$label: Drop distance missing; no automatic accept" to "MISSING_DROP_DISTANCE_RULE"
+            }
+            if (maxDrop != null && input.dropDistanceKm > maxDrop) {
                 return "$label: Drop ${input.dropDistanceKm} km exceeds maximum $maxDrop km" to "MAX_DROP_DISTANCE_RULE"
             }
 
