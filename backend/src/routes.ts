@@ -183,6 +183,7 @@ export async function registerRoutes(app: FastifyInstance) {
     // -------------------------------------------------------------
     api.post('/device/register', { preHandler: [verifyUserAuth] }, DeviceController.registerDevice);
     api.get('/device/status', { preHandler: [verifyUserAuth] }, DeviceController.getDeviceStatus);
+    api.post('/device/app-version', { preHandler: [verifyUserAuth] }, DeviceController.reportAppVersion);
 
     // -------------------------------------------------------------
     // Membership
