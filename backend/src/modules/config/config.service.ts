@@ -28,6 +28,11 @@ export class ConfigService {
       });
     }
 
+    const latest = await prisma.appVersion.findFirst({
+      where: { isCurrent: true, publishedAt: { not: null }, artifactUrl: { not: null } },
+      orderBy: { versionCode: 'desc' },
+    });
+
     // Fetch feature flags
     const featureFlags = await prisma.featureFlag.findMany();
     const flagsMap: Record<string, boolean> = {};
@@ -53,6 +58,10 @@ export class ConfigService {
       },
       versionPolicy: {
         minSupportedVersion: configRecord.minAppVersion,
+        latestVersionCode: latest?.versionCode ?? Math.max(1, configRecord.minAppVersion),
+        latestVersionName: latest?.versionName ?? '1.0',
+        policyRevision: configRecord.updatedAt.toISOString(),
+        downloadUrl: '/download',
         forceUpdate: configRecord.forceUpdate,
         updateMessage: configRecord.updateMessage,
       },

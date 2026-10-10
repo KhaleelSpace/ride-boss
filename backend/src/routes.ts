@@ -14,6 +14,8 @@ import { verifyUserAuth } from './middleware/auth.middleware.js';
 import { verifyAdminAuth } from './middleware/admin.middleware.js';
 import { AdminRole } from './types/index.js';
 import { config } from './config/env.js';
+import { ReleaseService } from './modules/release/release.service.js';
+import { ReleaseController } from './modules/release/release.controller.js';
 
 
 function getRideBossReleaseInfo() {
@@ -57,7 +59,8 @@ export async function registerRoutes(app: FastifyInstance) {
   app.get('/health', async () => ({ status: 'ok' }));
 
   app.get('/download', async (_req, reply) => {
-    const apkUrl = config.APK_DOWNLOAD_URL.trim();
+    const published = await ReleaseService.getPublicRelease();
+    const apkUrl = published?.artifactUrl || config.APK_DOWNLOAD_URL.trim();
     if (!apkUrl) {
       return reply.status(503).send({ success: false, message: 'Ride Boss APK download is not configured yet.' });
     }
@@ -72,7 +75,12 @@ export async function registerRoutes(app: FastifyInstance) {
 
 
   app.get('/release-info', async () => {
-    const release = getRideBossReleaseInfo();
+    const published = await ReleaseService.getPublicRelease();
+    const release = published ? {
+      appName: 'Ride Boss', versionCode: published.versionCode,
+      versionName: published.versionName, releaseDate: published.publishedAt?.toISOString().slice(0, 10) || '',
+      fileName: 'RideBoss.apk',
+    } : getRideBossReleaseInfo();
     return {
       ...release,
       downloadUrl: '/download',
@@ -81,7 +89,12 @@ export async function registerRoutes(app: FastifyInstance) {
   });
 
   app.get('/release', async (_req, reply) => {
-    const release = getRideBossReleaseInfo();
+    const published = await ReleaseService.getPublicRelease();
+    const release = published ? {
+      appName: 'Ride Boss', versionCode: published.versionCode,
+      versionName: published.versionName, releaseDate: published.publishedAt?.toISOString().slice(0, 10) || '',
+      fileName: 'RideBoss.apk',
+    } : getRideBossReleaseInfo();
     const formattedDate = release.releaseDate
       ? new Date(`${release.releaseDate}T00:00:00Z`).toLocaleDateString('en-IN', {
           day: '2-digit',
@@ -218,6 +231,10 @@ export async function registerRoutes(app: FastifyInstance) {
 
     // Protected Admin Routes
     api.get('/admin/dashboard', { preHandler: [verifyAdminAuth()] }, AdminController.getDashboardMetrics);
+    api.get('/admin/releases', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN])] }, ReleaseController.overview);
+    api.post('/admin/releases/prepare', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN])] }, ReleaseController.prepare);
+    api.post('/admin/releases/publish', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN])] }, ReleaseController.publish);
+    api.post('/admin/releases/mandatory', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN])] }, ReleaseController.mandatory);
     api.get('/admin/users', { preHandler: [verifyAdminAuth()] }, AdminController.getUsers);
     api.get('/admin/customer-app-versions', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN, AdminRole.ADMIN])] }, AdminController.getCustomerAppVersions);
     api.get('/admin/users/:userId', { preHandler: [verifyAdminAuth()] }, AdminController.getUserDetails);

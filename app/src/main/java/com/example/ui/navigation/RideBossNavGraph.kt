@@ -34,6 +34,8 @@ import com.example.viewmodel.AreasViewModel
 import com.example.viewmodel.FiltersViewModel
 import com.example.viewmodel.HistoryViewModel
 import com.example.viewmodel.RideBossViewModel
+import com.example.repository.UpdateEligibility
+import com.example.ui.screens.update.UpdateRequiredScreen
 import kotlinx.coroutines.flow.collectLatest
 
 @Composable
@@ -57,6 +59,13 @@ fun RideBossNavGraph(
     val mockOrderSimulation by appViewModel.mockOrderSimulation.collectAsState()
     val isRideBossRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
+    val updateEligibility by appViewModel.updateEligibility.collectAsState()
+
+    // Full-screen eligibility gate; leave update and support accessible without login loops.
+    if (updateEligibility == UpdateEligibility.MANDATORY || updateEligibility == UpdateEligibility.VERIFY_REQUIRED) {
+        UpdateRequiredScreen(updateEligibility, onRetry = { appViewModel.refreshUpdatePolicy() })
+        return
+    }
 
     // Global Toast listener
     LaunchedEffect(Unit) {

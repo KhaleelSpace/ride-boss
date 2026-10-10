@@ -26,6 +26,8 @@ import com.example.network.model.AppConfigDto
 import com.example.network.model.FreeTrialStatusDto
 import com.example.repository.AppConfigRepository
 import com.example.repository.AppVersionReporter
+import com.example.repository.AppUpdatePolicyRepository
+import com.example.repository.UpdateEligibility
 import com.example.repository.AreaRepository
 import com.example.repository.AuthState
 import com.example.repository.AuthRepository
@@ -77,6 +79,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     val apiService = NetworkClient.getApiService(sessionManager)
 
     val appConfigRepository = AppConfigRepository(apiService)
+    private val updatePolicy = AppUpdatePolicyRepository.getInstance(application.applicationContext)
+    val updateEligibility = updatePolicy.state
     private val appVersionReporter = AppVersionReporter(application.applicationContext, NetworkClient.getDeviceVersionApi(sessionManager), sessionManager)
     val planRepository = PlanRepository(apiService)
     val authRepository = AuthRepository.getInstance(application.applicationContext)
@@ -160,7 +164,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
         // Synchronize remote config, plans, and session on launch
         viewModelScope.launch {
-            appConfigRepository.fetchAppConfig()
+            refreshUpdatePolicy()
             appConfigRepository.fetchAnnouncements()
             planRepository.fetchPlansFromBackend()
 
@@ -215,10 +219,29 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun refreshUpdatePolicy() {
+        viewModelScope.launch { verifyUpdatePolicy() }
+    }
+
+    private suspend fun verifyUpdatePolicy() {
+        val response = appConfigRepository.fetchAppConfig()
+        if (response.isSuccess) {
+            val policy = response.getOrNull()?.versionPolicy
+            if (policy != null && policy.latestVersionCode > 0) updatePolicy.acceptVerified(policy)
+        }
+        val eligibility = updatePolicy.current()
+        if (eligibility == UpdateEligibility.MANDATORY || eligibility == UpdateEligibility.VERIFY_REQUIRED) {
+            if (isRideBossRunning.value || RideBossForegroundService.isRunning) {
+                stopRideBossService(getApplication(), if (eligibility == UpdateEligibility.MANDATORY)
+                    "Ride Boss Update Required" else "Reconnect to verify Ride Boss version")
+            }
+        }
+    }
+
     fun onAppForegrounded() {
         viewModelScope.launch {
             historyRepository.purgeRecordsOlderThanToday(getApplication())
-            appConfigRepository.fetchAppConfig()
+            refreshUpdatePolicy()
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()
                 appVersionReporter.reportIfDue()
@@ -598,6 +621,13 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         context: Context,
         onMissingPermission: (MissingPermissionType) -> Unit
     ): Boolean {
+        // Cached eligibility gate only; never contact server during Rapido Accept.
+        if (updatePolicy.current() != UpdateEligibility.SUPPORTED &&
+            updatePolicy.current() != UpdateEligibility.OPTIONAL) {
+            refreshUpdatePolicy()
+            viewModelScope.launch { _uiToastEvent.emit("Verify or update Ride Boss before starting automation") }
+            return false
+        }
         // 1. Authenticated user & membership check
         val user = getCurrentUser()
         if (user == null || !AccessManager.isPremiumAccessAllowed(user)) {
@@ -625,6 +655,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         return try {
             viewModelScope.launch {
                 try {
+                    if (updatePolicy.current() != UpdateEligibility.SUPPORTED &&
+                        updatePolicy.current() != UpdateEligibility.OPTIONAL) return@launch
                     preferencesRepository.setRideBossRunning(true)
                     if (RideBossForegroundService.startMonitoring(context)) {
                         _uiToastEvent.emit("Starting Ride Boss")
@@ -650,6 +682,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun stopRideBossService(context: Context, customMessage: String? = null) {
+        if (!AppUpdatePolicyRepository.isAutomationAllowedFast()) {
+            com.example.service.RideAccessibilityService.suspendPendingAutomationForUpdate()
+        }
         com.example.service.RideRuntime.health.request(false)
         engineMonitoringJob?.cancel()
         engineMonitoringJob = null
@@ -672,9 +707,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             stopRideBossService(context)
         } else {
             // Trigger remote config sync asynchronously without blocking UI
-            viewModelScope.launch {
-                appConfigRepository.fetchAppConfig()
-            }
+            refreshUpdatePolicy()
             startRideBossService(context, onMissingPermission)
         }
     }
@@ -685,7 +718,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             while (isActive && (isRideBossRunning.value || RideBossForegroundService.isRunning)) {
                 delay(30_000L) // 30 seconds low-frequency check
                 try {
-                    val result = appConfigRepository.fetchAppConfig()
+                    verifyUpdatePolicy()
+                    val result = Result.success(appConfig.value)
                     if (result.isSuccess) {
                         val config = result.getOrNull()
                         if (config != null && !config.engineEnabled) {
