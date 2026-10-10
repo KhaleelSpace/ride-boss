@@ -1,5 +1,6 @@
 import { prisma } from '../../db/prisma.js';
 import { DeviceStatus, ErrorCodes } from '../../types/index.js';
+import { validateDeviceVersionReport } from './device-version.js';
 
 export interface DeviceRegisterInput {
   userId: string;
@@ -87,6 +88,43 @@ export class DeviceService {
     }
 
     return device;
+  }
+
+  /**
+   * Device telemetry is bound exclusively to the already-verified access session.
+   * Never accept userId/deviceId from the request body. Trusted Admin Test Device
+   * sessions can cross accounts: do not write their telemetry to customer records.
+   */
+  static async reportAppVersion(
+    session: { sub: string; deviceId: string },
+    device: { id: string; userId: string; status: string },
+    body: unknown,
+  ) {
+    const { versionCode, versionName } = validateDeviceVersionReport(body);
+    if (!session || !device || device.id !== session.deviceId) {
+      throw { code: ErrorCodes.DEVICE_NOT_AUTHORIZED, message: 'Verified device session required' };
+    }
+    if (device.status === DeviceStatus.ADMIN_TEST_DEVICE) {
+      return { recorded: false, reason: 'ADMIN_TEST_DEVICE_EXCLUDED' };
+    }
+    if (device.status !== DeviceStatus.AUTHORIZED || device.userId !== session.sub) {
+      throw { code: ErrorCodes.DEVICE_NOT_AUTHORIZED, message: 'Device does not belong to this session' };
+    }
+
+    const now = new Date();
+    const result = await prisma.device.updateMany({
+      where: { id: session.deviceId, userId: session.sub, status: DeviceStatus.AUTHORIZED },
+      data: {
+        lastSeenVersionCode: versionCode,
+        lastSeenVersionName: versionName,
+        versionReportedAt: now,
+        lastSeenAt: now,
+      },
+    });
+    if (result.count !== 1) {
+      throw { code: ErrorCodes.DEVICE_NOT_AUTHORIZED, message: 'Authorized device no longer available' };
+    }
+    return { recorded: true, versionCode, versionName, versionReportedAt: now };
   }
 
   /**
