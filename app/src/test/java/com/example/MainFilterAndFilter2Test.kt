@@ -10,7 +10,9 @@ import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
 import com.example.model.RuleDecision
 import com.example.rules.RideRuleEngine
+import com.example.platform.DefaultRapidoActionExecutor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -703,6 +705,46 @@ class MainFilterAndFilter2Test {
         assertTrue(xml.contains("typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged"))
         assertTrue(xml.contains("flagReportViewIds"))
         assertTrue(xml.contains("android:notificationTimeout=\"1\""))
-        assertTrue(xml.contains("android:packageNames=\"com.rapido.rider\""))
+        assertTrue(xml.contains("android:packageNames=\"com.rapido.rider,com.sec.android.app.launcher,com.android.systemui\""))
+    }
+
+    @Test
+    fun bundleOrStopLabels_useOneSharedDetection_andIgnoreUnrelatedAddresses() {
+        val valid = listOf("Bundle Order", "Bundled Order", "1 Stop", "+ 1 Stop", "2 Stops")
+        valid.forEach { label ->
+            assertTrue("Expected special-offer label: $label",
+                DefaultRapidoActionExecutor.isRapidoBundleOrder(null, listOf(label)))
+        }
+        val ordinary = listOf("1 Stop Road", "1 Stop Station Road", "Road", "Station",
+            "Royal Colony", "Order 1", "10 Stops Avenue")
+        ordinary.forEach { label ->
+            assertFalse("Must not treat unrelated text as multi-stop: $label",
+                DefaultRapidoActionExecutor.isRapidoBundleOrder(null, listOf(label)))
+        }
+    }
+
+    @Test
+    fun oneStop_usesSavedBundleToggle_forSkipOrSixFilterMatch() {
+        val oneStopOffer = standardRide().copy(isBundleOrder = true)
+        val matchedFilter = config(f1 = true, f1Fare = 80f, f1Pickup = 2f, f1Drop = 10f)
+        val disabled = evaluate(matchedFilter.copy(isBundleOrdersEnabled = false), oneStopOffer)
+        assertEquals(RuleDecision.IGNORE, disabled.decision)
+        assertEquals("RAPIDO_BUNDLE_IGNORED", disabled.appliedRule)
+        val enabled = evaluate(matchedFilter.copy(isBundleOrdersEnabled = true), oneStopOffer)
+        assertEquals(RuleDecision.ACCEPT, enabled.decision)
+    }
+
+    @Test
+    fun floatingRapidoWindows_onlyAllowVerifiedPlatformWindowEvents() {
+        val direct = File("src/main/java/com/example/service/RideAccessibilityService.kt")
+        val service = (if (direct.exists()) direct
+            else File("app/src/main/java/com/example/service/RideAccessibilityService.kt")).readText()
+        assertTrue(service.contains("FLOATING_WINDOW_EVENT_PACKAGES"))
+        assertTrue(service.contains("if (!isRapidoEvent && (!isWindowTransition || pkg !in FLOATING_WINDOW_EVENT_PACKAGES)) return"))
+        assertTrue(service.contains("findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE) == null"))
+        assertTrue(service.contains("pendingPackageName = RAPIDO_CAPTAIN_PACKAGE"))
+        assertTrue(service.contains("windowList.firstOrNull"))
+        assertTrue(service.contains("window.layer < topApplicationLayer"))
+        assertTrue(service.contains("isMatchingPlatformPackage(winPkg, targetPackage)"))
     }
 }
