@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 const root = resolve(import.meta.dirname, '../..');
 const props = readFileSync(resolve(root, 'release-version.properties'), 'utf8');
 const get = key => props.match(new RegExp('^' + key + '=(.*)$', 'm'))?.[1];
@@ -26,4 +26,9 @@ const manifest = {
   packageId: pack[1], apkSha256: createHash('sha256').update(bytes).digest('hex'),
   apkBytes: bytes.length, signingSha256: cert,
 };
+const proofKey = process.env.APK_RELEASE_MANIFEST_KEY || '';
+if (proofKey.length < 32) throw new Error('Trusted CI release manifest key must be configured');
+const proof = [manifest.versionCode, manifest.versionName, manifest.apkSha256,
+  manifest.apkBytes, manifest.signingSha256].join(':');
+manifest.verificationProof = createHmac('sha256', proofKey).update(proof).digest('hex');
 console.log(JSON.stringify(manifest, null, 2));
