@@ -42,6 +42,28 @@ export class DeviceController {
     }
   }
 
+  static async reportAppVersion(req: FastifyRequest, reply: FastifyReply) {
+    try {
+      const data = await DeviceService.reportAppVersion(
+        (req as any).userSession,
+        (req as any).currentDevice,
+        req.body,
+      );
+      return reply.send({ success: true, data });
+    } catch (err: any) {
+      const unauthorized = err.code === ErrorCodes.DEVICE_NOT_AUTHORIZED;
+      const validation = err instanceof Error && !err.code;
+      return reply.status(unauthorized ? 403 : validation ? 400 : 500).send({
+        success: false,
+        error: {
+          code: unauthorized ? ErrorCodes.DEVICE_NOT_AUTHORIZED :
+            validation ? ErrorCodes.VALIDATION_ERROR : ErrorCodes.INTERNAL_ERROR,
+          message: unauthorized || validation ? err.message : 'Unable to save version report',
+        },
+      });
+    }
+  }
+
   static async getDeviceStatus(req: FastifyRequest, reply: FastifyReply) {
     const session = (req as any).userSession;
     try {
