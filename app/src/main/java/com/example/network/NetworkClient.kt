@@ -56,6 +56,10 @@ object NetworkClient {
         return apiServiceInstance!!
     }
 
+    fun getDeviceVersionApi(sessionManager: SessionManager): DeviceVersionApi {
+        return getRetrofit(sessionManager).create(DeviceVersionApi::class.java)
+    }
+
     fun getUserDataApi(sessionManager: SessionManager): UserDataApi {
         if (userDataApiServiceInstance == null) {
             val retrofit = getRetrofit(sessionManager)

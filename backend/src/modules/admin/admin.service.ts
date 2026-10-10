@@ -1,4 +1,5 @@
 import { prisma } from '../../db/prisma.js';
+import { classifyCustomerVersion } from '../device/device-version.js';
 import { CryptoUtils } from '../../utils/crypto.js';
 import { config } from '../../config/env.js';
 import { buildCurrentMembershipPresentation } from '../../utils/membership-presentation.js';
@@ -345,6 +346,73 @@ export class AdminService {
         upiId: (appConfig as any)?.upiId ?? appConfig?.merchantDisplayRef ?? 'BHARATPE2U0J0T1J8G45363@unitype',
         paymentMode: (appConfig as any)?.paymentMode ?? 'UPI_MANUAL',
       },
+    };
+  }
+
+  /**
+   * Stage A: version reports belong to normal authorized customer Devices.
+   * Never infer a version from Android OS, user account, or an Admin Test Device.
+   * A published AppVersion record is required; absent publication metadata means unknown.
+   */
+  static async getCustomerAppVersions(params: {
+    search?: string; status?: string; page?: number; limit?: number;
+  }) {
+    const latest = await prisma.appVersion.findFirst({
+      where: { isCurrent: true },
+      orderBy: { versionCode: 'desc' },
+      select: { versionCode: true, versionName: true },
+    });
+    const accounts = await prisma.user.findMany({
+      select: {
+        id: true, name: true, email: true,
+        devices: {
+          where: { status: DeviceStatus.AUTHORIZED },
+          orderBy: { lastSeenAt: 'desc' },
+          take: 1,
+          select: {
+            lastSeenVersionCode: true, lastSeenVersionName: true,
+            versionReportedAt: true, lastSeenAt: true,
+          },
+        },
+      },
+    });
+    const rows = accounts.map((account) => {
+      const device = account.devices[0];
+      const installedCode = device?.versionReportedAt ? device.lastSeenVersionCode : null;
+      return {
+        id: account.id,
+        name: account.name,
+        email: account.email,
+        installedVersionCode: installedCode ?? null,
+        installedVersionName: device?.versionReportedAt ? device.lastSeenVersionName : null,
+        status: classifyCustomerVersion(installedCode, latest?.versionCode),
+        lastSeenAt: device?.versionReportedAt ?? device?.lastSeenAt ?? null,
+      };
+    });
+
+    const summary = {
+      latestVersionUsers: rows.filter((row) => row.status === 'LATEST').length,
+      updateNeeded: rows.filter((row) => row.status === 'UPDATE_NEEDED').length,
+      unknownLegacy: rows.filter((row) =>
+        row.status === 'UNKNOWN_LEGACY' || row.status === 'UNRECOGNIZED').length,
+    };
+    const search = (params.search || '').trim().toLowerCase().slice(0, 100);
+    const status = ['LATEST', 'UPDATE_NEEDED', 'UNKNOWN_LEGACY', 'UNRECOGNIZED']
+      .includes(params.status || '') ? params.status : '';
+    const filtered = rows.filter((row) =>
+      (!status || row.status === status) &&
+      (!search || row.name.toLowerCase().includes(search) || row.email.toLowerCase().includes(search))
+    );
+    const page = Math.max(1, Math.floor(params.page || 1));
+    const limit = Math.min(100, Math.max(1, Math.floor(params.limit || 25)));
+    return {
+      latestVersionCode: latest?.versionCode ?? null,
+      latestVersionName: latest?.versionName ?? null,
+      summary,
+      total: filtered.length,
+      page, limit,
+      totalPages: Math.max(1, Math.ceil(filtered.length / limit)),
+      users: filtered.slice((page - 1) * limit, page * limit),
     };
   }
 

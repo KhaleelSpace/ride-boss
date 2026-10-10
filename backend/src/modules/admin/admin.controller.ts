@@ -92,6 +92,17 @@ export class AdminController {
     return reply.send({ success: true, data: users });
   }
 
+  static async getCustomerAppVersions(req: FastifyRequest, reply: FastifyReply) {
+    const query = req.query as any;
+    const data = await AdminService.getCustomerAppVersions({
+      search: typeof query.search === 'string' ? query.search : '',
+      status: typeof query.status === 'string' ? query.status : '',
+      page: Number(query.page) || 1,
+      limit: Number(query.limit) || 25,
+    });
+    return reply.send({ success: true, data });
+  }
+
   static async getUserDetails(req: FastifyRequest, reply: FastifyReply) {
     const { userId } = req.params as { userId: string };
     try {

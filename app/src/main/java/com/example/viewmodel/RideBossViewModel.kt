@@ -25,6 +25,7 @@ import com.example.network.model.AnnouncementDto
 import com.example.network.model.AppConfigDto
 import com.example.network.model.FreeTrialStatusDto
 import com.example.repository.AppConfigRepository
+import com.example.repository.AppVersionReporter
 import com.example.repository.AreaRepository
 import com.example.repository.AuthState
 import com.example.repository.AuthRepository
@@ -76,6 +77,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     val apiService = NetworkClient.getApiService(sessionManager)
 
     val appConfigRepository = AppConfigRepository(apiService)
+    private val appVersionReporter = AppVersionReporter(application.applicationContext, NetworkClient.getDeviceVersionApi(sessionManager), sessionManager)
     val planRepository = PlanRepository(apiService)
     val authRepository = AuthRepository.getInstance(application.applicationContext)
     val preferencesRepository = RidePreferencesRepository(application.applicationContext)
@@ -164,6 +166,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()
+                appVersionReporter.reportIfDue()
                 userDataSyncRepository.restoreOrSeedCurrentUser()
                     .onFailure { Log.w("RideBossViewModel", "User data sync unavailable on launch", it) }
                 refreshFreeTrialStatusInternal()
@@ -218,6 +221,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             appConfigRepository.fetchAppConfig()
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()
+                appVersionReporter.reportIfDue()
                 userDataSyncRepository.restoreOrSeedCurrentUser()
                     .onFailure { Log.w("RideBossViewModel", "User data sync unavailable on foreground", it) }
                 refreshFreeTrialStatusInternal()
@@ -261,6 +265,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             val result = authRepository.signInWithGoogle(context, devMockToken)
             if (result.isSuccess) {
                 val profile = result.getOrNull()
+                appVersionReporter.reportIfDue()
                 userDataSyncRepository.restoreOrSeedCurrentUser()
                     .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after sign-in", it) }
                 refreshFreeTrialStatusInternal()
