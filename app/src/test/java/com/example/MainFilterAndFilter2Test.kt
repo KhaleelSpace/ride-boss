@@ -689,7 +689,7 @@ class MainFilterAndFilter2Test {
         assertTrue(service.contains("RAPIDO_WINDOW_ROOT_UNAVAILABLE"))
         assertTrue(service.contains("RAPIDO_ROOT_PRESENT_OFFER_NOT_PARSED"))
         assertTrue(service.contains("delay(25L)"))
-        assertTrue(service.contains("delay(35L)"))
+        assertTrue(service.contains("longArrayOf(35L, 75L, 150L)"))
         // Live forwarding stays on the original verified offer and foreground gates.
         assertTrue(service.contains("if (detectedOffer != null && detectedOffer.platform == RidePlatform.RAPIDO)"))
         assertTrue(service.contains("coordinator.processOffer("))
@@ -815,4 +815,57 @@ class MainFilterAndFilter2Test {
         assertTrue(service.contains("window.layer < topApplicationLayer"))
         assertTrue(service.contains("isMatchingPlatformPackage(winPkg, targetPackage)"))
     }
+    @Test
+    fun incompleteLiveOffers_waitUntilRequiredFieldsExist() {
+        val complete = RideRuleInput(
+            platform = RidePlatform.RAPIDO, fareInRupees = 109f,
+            pickupDistanceKm = 1.2f, dropDistanceKm = 5.0f,
+            pickupArea = "Shalibanda", dropArea = "Abids"
+        )
+        val config = RideFilterConfig()
+        assertFalse(RideRuleEngine.isLiveOfferIncomplete(complete, config))
+        assertTrue(RideRuleEngine.isLiveOfferIncomplete(complete.copy(pickupDistanceKm = null), config))
+        assertTrue(RideRuleEngine.isLiveOfferIncomplete(complete.copy(dropDistanceKm = null), config))
+        assertTrue(RideRuleEngine.isLiveOfferIncomplete(complete.copy(dropArea = "Not available"), config))
+        assertFalse(RideRuleEngine.isLiveOfferIncomplete(
+            complete.copy(dropDistanceKm = null, dropArea = ""),
+            config.copy(isFastestModeEnabled = true)
+        ))
+    }
+
+    @Test
+    fun missingDistance_cannotPassEnabledMaxPickupOrMaxDrop() {
+        val config = RideFilterConfig(
+            fareFilterConfig = FareFilterConfig(minFareRupees = 50f),
+            distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 2f, maxDropDistanceKm = 8f)
+        )
+        val ride = RideRuleInput(
+            platform = RidePlatform.RAPIDO, fareInRupees = 120f,
+            pickupDistanceKm = 1f, dropDistanceKm = 6f,
+            pickupArea = "Shalibanda", dropArea = "Abids"
+        )
+        val noPickup = engine.evaluateRide(ride.copy(pickupDistanceKm = null), config)
+        val noDrop = engine.evaluateRide(ride.copy(dropDistanceKm = null), config)
+        assertEquals(RuleDecision.IGNORE, noPickup.decision)
+        assertEquals(RuleDecision.IGNORE, noDrop.decision)
+        assertTrue(noPickup.reason.contains("Pickup distance missing"))
+        assertTrue(noDrop.reason.contains("Drop distance missing"))
+    }
+
+    @Test
+    fun floatingRootAndFailedReadDiagnostics_areCovered() {
+        val parser = source("platform/PlatformAdapters.kt")
+        val service = source("service/RideAccessibilityService.kt")
+        val hook = source("service/ScreenshotHistoryHook.kt")
+        assertTrue(parser.contains("while (current != null && depth <= 8)"))
+        assertTrue(parser.contains("if (current == rootNode) break"))
+        assertTrue(service.contains("RAPIDO_RETRY_EXHAUSTED_ROOT"))
+        assertTrue(service.contains("RAPIDO_RETRY_EXHAUSTED_PARSER"))
+        assertTrue(service.contains("RAPIDO_RETRY_EXHAUSTED_INCOMPLETE"))
+        assertTrue(service.contains("RAPIDO_DUPLICATE_SUPPRESSED_SERVICE"))
+        assertTrue(service.contains("liveOfferIdentity.observe(parsedWithStop, verifiedRoot.windowId)"))
+        assertTrue(hook.contains("result.appliedRule == \"RAPIDO_BUNDLE_IGNORED\""))
+        assertTrue(hook.contains("RAPIDO_HISTORY_WRITE_SUCCESS"))
+    }
+
 }
