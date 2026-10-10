@@ -450,6 +450,84 @@ class GoToAreaGroupFilterTest {
         assertEquals("NO_GO_AREA_RULE", result.appliedRule)
     }
 
+    // Regression: generic address words must not reject unrelated destinations.
+    @Test
+    fun noGo_ignoresStationAndRoadFromDifferentNamedLocation() {
+        val noGo = NoGoGroup(
+            id = "station-road", name = "SOUTH-CENTRAL / OLD CITY", isEnabled = true,
+            areas = listOf("Uppuguda Station Road", "Station", "Road")
+        )
+        val result = engine.evaluateRide(
+            input = RideRuleInput(
+                platform = RidePlatform.RAPIDO, fareInRupees = 103f,
+                pickupDistanceKm = 1.4f, pickupArea = "Uppuguda Station Road",
+                dropDistanceKm = 3.6f,
+                dropArea = "Kachiguda - Kacheguda Station, Nimboliadda, Hyderabad"
+            ),
+            filterConfig = noGoMatchingTestConfig(),
+            noGoAreas = listOf(noGo)
+        )
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+    }
+
+    @Test
+    fun noGo_ignoresColonyFromDifferentNamedColony_evenForBundle() {
+        val noGo = NoGoGroup(
+            id = "colony", name = "CONGESTED/ROUGH", isEnabled = true,
+            areas = listOf("Saleheen Colony", "Colony")
+        )
+        val result = engine.evaluateRide(
+            input = RideRuleInput(
+                platform = RidePlatform.RAPIDO, fareInRupees = 94f,
+                pickupDistanceKm = 1.6f, pickupArea = "Saleheen Colony",
+                dropDistanceKm = 3f, isBundleOrder = true,
+                dropArea = "Mehdipatnam Road, Royal Colony, Humayun Nagar, Hyderabad"
+            ),
+            filterConfig = noGoMatchingTestConfig(),
+            noGoAreas = listOf(noGo)
+        )
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+    }
+
+    @Test
+    fun noGo_blocksCompleteNamedDropButAllowsPickup_andHonorsDisabledGroup() {
+        val noGo = NoGoGroup(
+            id = "named-no-go", name = "NO GO", isEnabled = true,
+            areas = listOf("Uppuguda Station Road", "Saleheen Colony")
+        )
+        val ride = RideRuleInput(
+            platform = RidePlatform.RAPIDO, fareInRupees = 125f,
+            pickupDistanceKm = 1f, pickupArea = "Kachiguda Station",
+            dropDistanceKm = 3f, dropArea = "Near UPPUGUDA STATION ROAD, Hyderabad"
+        )
+        val config = noGoMatchingTestConfig()
+        val blocked = engine.evaluateRide(ride, config, noGoAreas = listOf(noGo))
+        assertEquals(RuleDecision.REJECT, blocked.decision)
+        assertEquals("NO_GO_AREA_RULE", blocked.appliedRule)
+
+        val punctuation = engine.evaluateRide(
+            ride.copy(dropArea = "SALEHEEN-COLONY, Hyderabad"),
+            config, noGoAreas = listOf(noGo)
+        )
+        assertEquals("NO_GO_AREA_RULE", punctuation.appliedRule)
+        assertEquals(RuleDecision.ACCEPT, engine.evaluateRide(
+            ride.copy(dropArea = "Other area", pickupArea = "Uppuguda Station Road"),
+            config, noGoAreas = listOf(noGo)
+        ).decision)
+        assertEquals(RuleDecision.ACCEPT, engine.evaluateRide(
+            ride, config, noGoAreas = listOf(noGo.copy(isEnabled = false))
+        ).decision)
+    }
+
+    private fun noGoMatchingTestConfig() = RideFilterConfig(
+        fareFilterConfig = FareFilterConfig(minFareRupees = 50f),
+        distanceFilterConfig = DistanceFilterConfig(
+            maxPickupDistanceKm = 5f, maxDropDistanceKm = 30f
+        ),
+        isAutoRejectBadOrdersEnabled = true,
+        isBundleOrdersEnabled = true
+    )
+
     // Test 13: Database migration preserved existing GO TO and NO GO data without data loss (non-destructive migration).
     @Test
     fun test13_databaseMigration_preservesExistingData() {
