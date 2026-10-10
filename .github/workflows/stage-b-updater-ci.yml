@@ -1,0 +1,97 @@
+name: Stage B Updater Enforcement
+on:
+  push:
+    branches:
+      - feature/updater-enforcement
+  pull_request:
+    paths:
+      - 'app/**'
+      - 'backend/**'
+      - 'scripts/release/**'
+      - 'releases/**'
+      - '.github/workflows/stage-b-updater-ci.yml'
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: updater
+          POSTGRES_PASSWORD: updater_test_only
+          POSTGRES_DB: updater_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U updater -d updater_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://updater:updater_test_only@localhost:5432/updater_ci?schema=public
+      JWT_ACCESS_SECRET: updater-only-access-secret-123456789
+      JWT_REFRESH_SECRET: updater-only-refresh-secret-123456789
+      ADMIN_SESSION_SECRET: updater-only-admin-secret-123456789
+      ADMIN_INITIAL_EMAIL: admin@rideboss.app
+      ADMIN_INITIAL_PASSWORD: ChangeMeImmediately123!
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Verify automatic version helper does not bump without approval
+        run: |
+          node scripts/release/prepare-release.mjs --verify-only
+          node scripts/release/prepare-release.mjs --approve-public-release --verified-max-code 1 --dry-run
+          grep -qx 'VERSION_CODE=1' release-version.properties
+          grep -qx 'VERSION_NAME=1.0' release-version.properties
+          node --check scripts/release/verify-apk.mjs
+      - name: Install dependencies
+        run: cd backend && npm ci
+      - name: Prepare disposable CI database (never production Neon)
+        run: cd backend && npx prisma generate && npx prisma db push --skip-generate && npm run seed
+      - name: Backend TypeScript build
+        run: cd backend && npm run build
+      - name: Test Stage A and Stage B backend without historic flaky suite
+        run: |
+          cd backend
+          npx tsx --test src/tests/device-version.test.ts
+          npx tsx --test src/tests/stage-a-integration.test.ts
+          npx tsx --test src/tests/stage-b-updater.test.ts
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Prepare CI Gradle wrapper
+        run: |
+          gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+          chmod +x ./gradlew
+      - name: Disposable debug keystore (never release signing)
+        run: |
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug,O=Android,C=US" -noprompt
+      - name: Prevent protected Rapido changes and public version changes
+        run: |
+          git diff --exit-code 5642c7ab227875c891572bb7008039cf4f9fb3b5 HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/build.gradle.kts release-version.properties
+          grep -qx 'VERSION_CODE=1' release-version.properties
+          grep -qx 'VERSION_NAME=1.0' release-version.properties
+      - name: New updater + existing Stage A and Rapido regression tests
+        run: |
+          ./gradlew :app:testDebugUnitTest --tests com.example.repository.AppUpdatePolicyRepositoryTest --tests com.example.repository.AppVersionReporterTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest
+      - name: Compile disposable debug only
+        run: ./gradlew :app:assembleDebug
