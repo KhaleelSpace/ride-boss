@@ -10,7 +10,7 @@ import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
 import com.example.model.RuleDecision
 import com.example.rules.RideRuleEngine
-import com.example.platform.DefaultRapidoActionExecutor
+import com.example.service.RideAccessibilityService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -694,7 +694,7 @@ class MainFilterAndFilter2Test {
         assertTrue(service.contains("if (detectedOffer != null && detectedOffer.platform == RidePlatform.RAPIDO)"))
         assertTrue(service.contains("coordinator.processOffer("))
         assertTrue(service.contains("rootNode = verifiedRoot"))
-        assertTrue(service.contains("if (!isDuplicateOffer(detectedOffer))"))
+        assertTrue(service.contains("if (!isDuplicateOffer(classifiedOffer))"))
     }
 
     @Test
@@ -710,16 +710,16 @@ class MainFilterAndFilter2Test {
 
     @Test
     fun bundleOrStopLabels_useOneSharedDetection_andIgnoreUnrelatedAddresses() {
-        val valid = listOf("Bundle Order", "Bundled Order", "1 Stop", "+ 1 Stop", "2 Stops")
+        val valid = listOf("1 Stop", "+ 1 Stop", "2 Stops")
         valid.forEach { label ->
             assertTrue("Expected special-offer label: $label",
-                DefaultRapidoActionExecutor.isRapidoBundleOrder(null, listOf(label)))
+                RideAccessibilityService.isStopCountBadgeText(label))
         }
         val ordinary = listOf("1 Stop Road", "1 Stop Station Road", "Road", "Station",
             "Royal Colony", "Order 1", "10 Stops Avenue")
         ordinary.forEach { label ->
             assertFalse("Must not treat unrelated text as multi-stop: $label",
-                DefaultRapidoActionExecutor.isRapidoBundleOrder(null, listOf(label)))
+                RideAccessibilityService.isStopCountBadgeText(label))
         }
     }
 
@@ -743,6 +743,8 @@ class MainFilterAndFilter2Test {
         assertTrue(service.contains("if (!isRapidoEvent && (!isWindowTransition || pkg !in FLOATING_WINDOW_EVENT_PACKAGES)) return"))
         assertTrue(service.contains("findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE) == null"))
         assertTrue(service.contains("pendingPackageName = RAPIDO_CAPTAIN_PACKAGE"))
+        assertTrue(service.contains("offer = classifiedOffer"))
+        assertTrue(service.contains("hasStopBadgeOnVerifiedOffer(verifiedRoot)"))
         assertTrue(service.contains("windowList.firstOrNull"))
         assertTrue(service.contains("window.layer < topApplicationLayer"))
         assertTrue(service.contains("isMatchingPlatformPackage(winPkg, targetPackage)"))
