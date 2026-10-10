@@ -183,14 +183,18 @@ class RideProcessingCoordinator(
         }
 
         fun generateOfferFingerprint(offer: RideRuleInput): String {
-            val bId = offer.bookingId?.takeIf { it.isNotBlank() } ?: ""
-            val pDist = offer.pickupDistanceKm?.let { String.format(Locale.US, "%.1f", it) } ?: "null"
-            val dDist = offer.dropDistanceKm?.let { String.format(Locale.US, "%.1f", it) } ?: "null"
-            val fare = offer.fareInRupees.toInt()
-            val isBundle = offer.isBundleOrder
-            val pArea = sanitizeLocation(offer.pickupArea).lowercase().replace(Regex("""[^a-z0-9]"""), " ").trim().replace(Regex("""\s+"""), " ").take(25)
-            val dArea = sanitizeLocation(offer.dropArea).lowercase().replace(Regex("""[^a-z0-9]"""), " ").trim().replace(Regex("""\s+"""), " ").take(25)
-            return "${offer.platform.name}|$isBundle|$fare|$pDist|$dDist|$pArea|$dArea|$bId"
+            // Full normalized locations and both type flags avoid truncated-signature collisions.
+            // Live callers supply a stable, per-visible-card booking ID, not a fare-derived ID.
+            fun normalized(value: String) = sanitizeLocation(value).lowercase()
+                .replace(Regex("""[^a-z0-9]"""), " ").trim().replace(Regex("""\s+"""), " ")
+            return listOf(
+                offer.platform.name, offer.isBundleOrder.toString(),
+                offer.isMultiStopOrder.toString(), offer.fareInRupees.toString(),
+                offer.pickupDistanceKm?.toString() ?: "?",
+                offer.dropDistanceKm?.toString() ?: "?",
+                normalized(offer.pickupArea), normalized(offer.dropArea),
+                offer.bookingId.orEmpty()
+            ).joinToString("|")
         }
     }
 
@@ -732,9 +736,15 @@ class RideProcessingCoordinator(
 
         // 5. Evaluate Rule Engine Deterministically (Fastest Mode, Filters, Areas)
         val offerFingerprint = generateOfferFingerprint(offer)
-        val alreadyProcessed = hasRecentlyProcessedOffer(offerFingerprint) || hasRecentlyExecutedAction(offer.bookingId) || hasPendingConfirmationForBooking(offer.bookingId)
+        val duplicateReason = when {
+            hasPendingConfirmationForBooking(offer.bookingId) -> "PENDING_CONFIRMATION"
+            hasRecentlyExecutedAction(offer.bookingId) -> "ACTION_ALREADY_EXECUTED"
+            hasRecentlyProcessedOffer(offerFingerprint) -> "PROCESSED_FINGERPRINT_25S"
+            else -> null
+        }
+        val alreadyProcessed = duplicateReason != null
         if (alreadyProcessed) {
-            Log.i("RideProcessingCoordinator", "Duplicate offer event suppressed: fingerprint=$offerFingerprint, bookingId=${offer.bookingId}")
+            Log.i("RideBossDetection", "RAPIDO_DUPLICATE_SUPPRESSED_COORDINATOR: $duplicateReason")
             val cachedRuleResult = ruleEngine.evaluateRide(
                 input = offer,
                 filterConfig = filterConfig,
