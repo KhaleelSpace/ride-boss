@@ -709,8 +709,8 @@ class MainFilterAndFilter2Test {
     }
 
     @Test
-    fun bundleOrStopLabels_useOneSharedDetection_andIgnoreUnrelatedAddresses() {
-        val valid = listOf("1 Stop", "+ 1 Stop", "2 Stops")
+    fun multiStopLabels_areStandalone_andIgnoreUnrelatedAddresses() {
+        val valid = listOf("1 Stop", "+ 1 Stop", "2 Stops", "3 Stops", "4 Stops", "12 Stops")
         valid.forEach { label ->
             assertTrue("Expected special-offer label: $label",
                 RideAccessibilityService.isStopCountBadgeText(label))
@@ -724,14 +724,80 @@ class MainFilterAndFilter2Test {
     }
 
     @Test
-    fun oneStop_usesSavedBundleToggle_forSkipOrSixFilterMatch() {
-        val oneStopOffer = standardRide().copy(isBundleOrder = true)
-        val matchedFilter = config(f1 = true, f1Fare = 80f, f1Pickup = 2f, f1Drop = 10f)
-        val disabled = evaluate(matchedFilter.copy(isBundleOrdersEnabled = false), oneStopOffer)
-        assertEquals(RuleDecision.IGNORE, disabled.decision)
-        assertEquals("RAPIDO_BUNDLE_IGNORED", disabled.appliedRule)
-        val enabled = evaluate(matchedFilter.copy(isBundleOrdersEnabled = true), oneStopOffer)
-        assertEquals(RuleDecision.ACCEPT, enabled.decision)
+    fun independentBundleAndMultiStopSettings_gateOnlyTheirOwnType() {
+        val normal = standardRide()
+        val bundle = normal.copy(isBundleOrder = true)
+        val multiStop = normal.copy(isMultiStopOrder = true)
+        val matched = config(f1 = true, f1Fare = 80f, f1Pickup = 2f, f1Drop = 10f)
+
+        // New installations and upgrades default to safe OFF, independently.
+        assertFalse(RideFilterConfig().isMultiStopOrdersEnabled)
+        assertEquals("RAPIDO_BUNDLE_IGNORED",
+            evaluate(matched.copy(isBundleOrdersEnabled = false, isMultiStopOrdersEnabled = true), bundle).appliedRule)
+        assertEquals("Bundle Orders OFF",
+            evaluate(matched.copy(isBundleOrdersEnabled = false, isMultiStopOrdersEnabled = true), bundle).reason)
+        assertEquals("RAPIDO_MULTI_STOP_IGNORED",
+            evaluate(matched.copy(isBundleOrdersEnabled = true, isMultiStopOrdersEnabled = false), multiStop).appliedRule)
+        assertEquals("Multi-Stop Orders OFF",
+            evaluate(matched.copy(isBundleOrdersEnabled = true, isMultiStopOrdersEnabled = false), multiStop).reason)
+
+        assertEquals(RuleDecision.ACCEPT,
+            evaluate(matched.copy(isBundleOrdersEnabled = true, isMultiStopOrdersEnabled = false), bundle).decision)
+        assertEquals(RuleDecision.ACCEPT,
+            evaluate(matched.copy(isBundleOrdersEnabled = false, isMultiStopOrdersEnabled = true), multiStop).decision)
+        assertEquals(RuleDecision.ACCEPT,
+            evaluate(matched.copy(isBundleOrdersEnabled = false, isMultiStopOrdersEnabled = false), normal).decision)
+
+        val both = normal.copy(isBundleOrder = true, isMultiStopOrder = true)
+        assertEquals("RAPIDO_BUNDLE_IGNORED",
+            evaluate(matched.copy(isBundleOrdersEnabled = false, isMultiStopOrdersEnabled = true), both).appliedRule)
+        assertEquals("RAPIDO_MULTI_STOP_IGNORED",
+            evaluate(matched.copy(isBundleOrdersEnabled = true, isMultiStopOrdersEnabled = false), both).appliedRule)
+        val bothOn = evaluate(matched.copy(isBundleOrdersEnabled = true, isMultiStopOrdersEnabled = true), both)
+        assertEquals(RuleDecision.ACCEPT, bothOn.decision)
+        assertTrue(bothOn.reason.contains("Bundle ride"))
+        assertTrue(bothOn.reason.contains("Multi-Stop ride"))
+    }
+
+    @Test
+    fun multiStopEnabled_stillHonorsFareDistanceAndNoGoRules() {
+        val multiStop = standardRide().copy(isMultiStopOrder = true)
+        val base = config(f1 = true, f1Fare = 80f, f1Pickup = 2f, f1Drop = 10f)
+            .copy(isMultiStopOrdersEnabled = true, isBundleOrdersEnabled = false)
+        val fareFailure = evaluate(base.copy(
+            fareFilterConfig = FareFilterConfig(minFareRupees = 500f)), multiStop)
+        assertEquals(RuleDecision.IGNORE, fareFailure.decision)
+        assertTrue(fareFailure.appliedRule != "RAPIDO_MULTI_STOP_IGNORED")
+        assertTrue(fareFailure.reason.contains("Multi-Stop ride"))
+    }
+
+    @Test
+    fun independentSettings_saveLoadBackupAndUiContracts() {
+        fun source(path: String): String {
+            val direct = File("src/main/java/com/example/" + path)
+            return (if (direct.exists()) direct else File("app/src/main/java/com/example/" + path)).readText()
+        }
+        val prefs = source("repository/RidePreferencesRepository.kt")
+        val backup = source("network/model/UserDataBackupModels.kt")
+        val ui = source("ui/screens/filters/RideFiltersScreen.kt")
+        val service = source("service/RideAccessibilityService.kt")
+        val rule = source("rules/RideRuleEngine.kt")
+        assertTrue(prefs.contains("booleanPreferencesKey(\"bundle_orders_enabled\")"))
+        assertTrue(prefs.contains("booleanPreferencesKey(\"multi_stop_orders_enabled\")"))
+        assertTrue(prefs.contains("prefs[Keys.MULTI_STOP_ORDERS_ENABLED] ?: false"))
+        assertTrue(prefs.contains("prefs[Keys.MULTI_STOP_ORDERS_ENABLED] = config.isMultiStopOrdersEnabled"))
+        assertTrue(prefs.contains("prefs[Keys.MULTI_STOP_ORDERS_ENABLED] = snapshot.multiStopOrdersEnabled"))
+        assertTrue(prefs.contains("multiStopOrdersEnabled = config.isMultiStopOrdersEnabled"))
+        assertTrue(backup.contains("@Json(name = \"multiStopOrdersEnabled\") val multiStopOrdersEnabled: Boolean = false"))
+        assertTrue(ui.contains("text = \"Bundle Orders\""))
+        assertTrue(ui.contains("text = \"Multi-Stop Orders\""))
+        assertTrue(ui.contains("testTag(\"toggle_bundle_orders\")"))
+        assertTrue(ui.contains("testTag(\"toggle_multi_stop_orders\")"))
+        assertTrue(service.contains("detectedOffer.copy(isMultiStopOrder = true)"))
+        assertFalse(service.contains("detectedOffer.copy(isBundleOrder = true)"))
+        assertTrue(service.contains("RAPIDO_MULTI_STOP_IGNORED"))
+        assertTrue(rule.contains("reason = \"Bundle Orders OFF\""))
+        assertTrue(rule.contains("reason = \"Multi-Stop Orders OFF\""))
     }
 
     @Test
