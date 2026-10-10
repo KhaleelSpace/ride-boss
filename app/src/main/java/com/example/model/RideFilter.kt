@@ -42,8 +42,6 @@ data class RideFilterConfig(
     // OFF preserves the current behavior: Rapido Bundle Orders are ignored.
     // ON sends Bundle Orders through the same Filters and Area Preferences pipeline.
     val isBundleOrdersEnabled: Boolean = false,
-    // Independent, safe-by-default choice for 1 Stop / 2 Stops / higher-stop offers.
-    val isMultiStopOrdersEnabled: Boolean = false,
     val rapidoEnabled: Boolean = true,
     val uberEnabled: Boolean = true, // Live automation gated by UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED for MVP
     val olaEnabled: Boolean = true, // Live automation gated by OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED for MVP
@@ -69,5 +67,7 @@ data class RideFilterConfig(
     val filter6FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
     val filter6DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
     // Dedicated Fastest Mode pickup limit. Kept separate so Filters 1–6 remain independent.
-    val fastestModeMaxPickupDistanceKm: Float? = 3.0f
+    val fastestModeMaxPickupDistanceKm: Float? = 3.0f,
+    // Independent, safe-by-default choice for 1 Stop / 2 Stops / higher-stop offers.
+    val isMultiStopOrdersEnabled: Boolean = false
 )
