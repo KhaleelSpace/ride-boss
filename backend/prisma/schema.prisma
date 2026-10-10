@@ -59,6 +59,9 @@ model Device {
   status            String   @default("AUTHORIZED")
   registeredAt      DateTime @default(now())
   lastSeenAt        DateTime @default(now())
+  lastSeenVersionCode Int?
+  lastSeenVersionName String?
+  versionReportedAt   DateTime?
 
   sessions Session[]
 
