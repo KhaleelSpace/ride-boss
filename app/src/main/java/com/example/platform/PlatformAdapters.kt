@@ -178,7 +178,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
         // "1 Stop" / "2 Stops" are multi-stop offers and share the saved Bundle toggle.
         // Require an entire short label: never classify an address such as "1 Stop Road".
-        private val stopCountLabel = Regex("""(?i)^\\s*(?:\\+\\s*)?[1-9]\\d*\\s*[-–]?\\s*stops?\\s*$""")
+        private val stopCountLabel = Regex("""(?i)^\s*(?:\+\s*)?[1-9]\d*\s*[-–]?\s*stops?\s*$""")
 
         fun isRapidoBundleOrder(rootNode: AccessibilityNodeInfo?, cardTexts: List<String> = emptyList()): Boolean {
             if (cardTexts.any { stopCountLabel.matches(it.trim()) }) return true
