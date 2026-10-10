@@ -50,4 +50,14 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: backend/package-lock.json
-      - run: echo Historical suite comparison setup
+      - name: Verify exact checked-out commit
+        run: |
+          test "$(git rev-parse HEAD)" = "${{ matrix.revision }}"
+          echo "TEST_REVISION=${{ matrix.revision }}"
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma db push --skip-generate
+      - run: npm run seed
+      - run: npm run build
+      - name: Run full historical backend suite unchanged
+        run: npm test
