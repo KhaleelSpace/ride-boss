@@ -18,4 +18,11 @@ jobs:
             revision: 5642c7ab227875c891572bb7008039cf4f9fb3b5
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
       - run: echo Historical suite comparison setup
