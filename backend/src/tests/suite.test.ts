@@ -693,6 +693,26 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(json.data.system.merchantDisplayRef, 'BHARATPE2U0J0T1J8G45363@unitype');
     });
 
+    it('Stage A: customer version list is protected and excludes Admin/Test devices', async () => {
+      const noAuth = await app.inject({ method: 'GET', url: '/api/v1/admin/customer-app-versions' });
+      assert.equal(noAuth.statusCode, 401);
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/v1/admin/customer-app-versions?status=UPDATE_NEEDED&limit=25',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      assert.equal(res.statusCode, 200);
+      const data = JSON.parse(res.payload).data;
+      assert.equal(typeof data.summary.latestVersionUsers, 'number');
+      assert.equal(typeof data.summary.updateNeeded, 'number');
+      assert.equal(typeof data.summary.unknownLegacy, 'number');
+      assert.ok(Array.isArray(data.users));
+      assert.ok(data.users.every((user: any) => user.status === 'UPDATE_NEEDED'));
+      assert.ok(data.users.every((user: any) =>
+        !('installationUuid' in user) && !('deviceFingerprint' in user)));
+    });
+
     it('Admin can grant manual membership extension with source=ADMIN and audit reason', async () => {
       targetUser = await prisma.user.findFirst({ where: { email: 'paymentdriver@gmail.com' } });
       assert.ok(targetUser);
