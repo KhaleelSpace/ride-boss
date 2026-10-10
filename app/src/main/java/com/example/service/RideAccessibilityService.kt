@@ -81,6 +81,17 @@ class RideAccessibilityService : AccessibilityService() {
         var coordinatorOverride: RideProcessingCoordinator? = null
         private var serviceInstanceRef: WeakReference<RideAccessibilityService>? = null
 
+        /** Update-only lifecycle cancellation; Accessibility permission remains enabled. */
+        fun suspendPendingAutomationForUpdate() {
+            serviceInstanceRef?.get()?.apply {
+                workerJob?.cancel()
+                workerJob = null
+                isRecheckPending.set(false)
+                pendingPackageName = null
+                currentCoordinatorCleanup()
+            }
+        }
+
         fun setServiceConnectedForTesting(connected: Boolean) {
             isServiceConnected = connected
         }
