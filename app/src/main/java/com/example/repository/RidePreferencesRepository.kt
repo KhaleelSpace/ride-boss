@@ -63,6 +63,7 @@ class RidePreferencesRepository(private val context: Context) {
         val AUTO_REJECT_BAD_ORDERS = booleanPreferencesKey("auto_reject_bad_orders_enabled")
         val AUTO_DECLINE_BAD_RIDES = booleanPreferencesKey("auto_decline_bad_rides_enabled")
         val BUNDLE_ORDERS_ENABLED = booleanPreferencesKey("bundle_orders_enabled")
+        val MULTI_STOP_ORDERS_ENABLED = booleanPreferencesKey("multi_stop_orders_enabled")
 
         val RAPIDO_ENABLED = booleanPreferencesKey("rapido_enabled")
         val UBER_ENABLED = booleanPreferencesKey("uber_enabled")
@@ -239,6 +240,7 @@ class RidePreferencesRepository(private val context: Context) {
         val isAutoReject = prefs[Keys.AUTO_REJECT_BAD_ORDERS] ?: false
         val isAutoDecline = prefs[Keys.AUTO_DECLINE_BAD_RIDES] ?: false
         val isBundleOrdersEnabled = prefs[Keys.BUNDLE_ORDERS_ENABLED] ?: false
+        val isMultiStopOrdersEnabled = prefs[Keys.MULTI_STOP_ORDERS_ENABLED] ?: false
         val rapido = prefs[Keys.RAPIDO_ENABLED] ?: true
         val uber = prefs[Keys.UBER_ENABLED] ?: true // Live automation gated by UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
         val ola = prefs[Keys.OLA_ENABLED] ?: true // Live automation gated by OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
@@ -305,6 +307,7 @@ class RidePreferencesRepository(private val context: Context) {
             isAutoRejectBadOrdersEnabled = isAutoReject,
             isAutoDeclineBadRidesEnabled = isAutoDecline,
             isBundleOrdersEnabled = isBundleOrdersEnabled,
+            isMultiStopOrdersEnabled = isMultiStopOrdersEnabled,
             rapidoEnabled = rapido,
             uberEnabled = uber,
             olaEnabled = ola,
@@ -389,6 +392,7 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.AUTO_REJECT_BAD_ORDERS] = config.isAutoRejectBadOrdersEnabled
             prefs[Keys.AUTO_DECLINE_BAD_RIDES] = config.isAutoDeclineBadRidesEnabled
             prefs[Keys.BUNDLE_ORDERS_ENABLED] = config.isBundleOrdersEnabled
+            prefs[Keys.MULTI_STOP_ORDERS_ENABLED] = config.isMultiStopOrdersEnabled
             prefs[Keys.RAPIDO_ENABLED] = config.rapidoEnabled
             prefs[Keys.UBER_ENABLED] = config.uberEnabled
             prefs[Keys.OLA_ENABLED] = config.olaEnabled
@@ -440,6 +444,7 @@ class RidePreferencesRepository(private val context: Context) {
             autoRejectBadOrdersEnabled = config.isAutoRejectBadOrdersEnabled,
             autoDeclineBadRidesEnabled = config.isAutoDeclineBadRidesEnabled,
             bundleOrdersEnabled = config.isBundleOrdersEnabled,
+            multiStopOrdersEnabled = config.isMultiStopOrdersEnabled,
             rapidoEnabled = config.rapidoEnabled,
             uberEnabled = config.uberEnabled,
             olaEnabled = config.olaEnabled,
@@ -495,6 +500,7 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.AUTO_REJECT_BAD_ORDERS] = snapshot.autoRejectBadOrdersEnabled
             prefs[Keys.AUTO_DECLINE_BAD_RIDES] = snapshot.autoDeclineBadRidesEnabled
             prefs[Keys.BUNDLE_ORDERS_ENABLED] = snapshot.bundleOrdersEnabled
+            prefs[Keys.MULTI_STOP_ORDERS_ENABLED] = snapshot.multiStopOrdersEnabled
             prefs[Keys.RAPIDO_ENABLED] = snapshot.rapidoEnabled
             prefs[Keys.UBER_ENABLED] = snapshot.uberEnabled
             prefs[Keys.OLA_ENABLED] = snapshot.olaEnabled
