@@ -1467,7 +1467,7 @@ class RapidoAdapter(
         var bestCandidate: AccessibilityNodeInfo? = null
 
         var depth = 0
-        while (current != null && depth < 8 && current != rootNode) {
+        while (current != null && depth <= 8) {
             val texts = mutableListOf<String>()
             extractContainerTexts(current, texts)
 
@@ -1498,6 +1498,8 @@ class RapidoAdapter(
                 bestCandidate = current
             }
 
+            // A floating Rapido card can be the supplied root itself. Never climb outside it.
+            if (current == rootNode) break
             current = current.parent
             depth++
         }
