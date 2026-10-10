@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.example.database.RideBossDatabase
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
@@ -94,6 +95,12 @@ class RideAccessibilityService : AccessibilityService() {
 
         // Production accessibility is intentionally restricted to the Rapido Captain app only.
         val SUPPORTED_PACKAGES = setOf(RAPIDO_CAPTAIN_PACKAGE)
+        // Listen for Samsung Home/System UI window transitions only to recover visible Rapido
+        // floating offers. These packages are never treated as ride platforms.
+        private val FLOATING_WINDOW_EVENT_PACKAGES = setOf(
+            "com.sec.android.app.launcher", "com.android.systemui"
+        )
+        val ACCESSIBILITY_EVENT_PACKAGES = SUPPORTED_PACKAGES + FLOATING_WINDOW_EVENT_PACKAGES
 
         /**
          * null = no live AccessibilityService instance (unit tests/non-live callers).
@@ -241,8 +248,15 @@ class RideAccessibilityService : AccessibilityService() {
     fun findPlatformRootNodeForPackage(targetPackage: String): AccessibilityNodeInfo? {
         // 1. Try window tree from getWindows()
         try {
-            val windowList = windows
+            // Highest visible window first: a Rapido offer can float over Samsung Home,
+            // while the Rapido activity window remains in the background.
+            val windowList = windows.sortedByDescending { it.layer }
+            val topApplicationLayer = windowList.firstOrNull {
+                it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+            }?.layer
             for (window in windowList) {
+                // Never read a background Rapido activity obscured by a different app.
+                if (topApplicationLayer != null && window.layer < topApplicationLayer) break
                 val root = window.root ?: continue
                 val winPkg = root.packageName?.toString() ?: ""
                 if (isMatchingPlatformPackage(winPkg, targetPackage) && !isRideBossPackage(winPkg)) {
@@ -344,7 +358,7 @@ class RideAccessibilityService : AccessibilityService() {
             flags = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
                     AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
                     AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
-            packageNames = SUPPORTED_PACKAGES.toTypedArray()
+            packageNames = ACCESSIBILITY_EVENT_PACKAGES.toTypedArray()
             // Experiment: lower event coalescing delay, not click delay or a 1ms acceptance guarantee.
             notificationTimeout = 1
         }
@@ -423,11 +437,13 @@ class RideAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        val pkg = event.packageName?.toString() ?: return
-
-        // Absolute package isolation: ignore every event outside the exact Rapido Captain package
-        // before touching runtime health, queues, parsing, screenshots, History, or actions.
-        if (!pkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return
+        val pkg = event.packageName?.toString()
+        val isRapidoEvent = pkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
+        val isWindowTransition = event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        // Other packages cannot provide ride data. Samsung Home/System UI transitions may
+        // only trigger a rescan of a currently visible, exact-package Rapido offer window.
+        if (!isRapidoEvent && (!isWindowTransition || pkg !in FLOATING_WINDOW_EVENT_PACKAGES)) return
 
         // 0. Strict OFF gate: saved intent AND the foreground runtime must both be active.
         // Never parse, queue, record runtime activity, write History, or click while Ride Boss is OFF.
@@ -437,6 +453,11 @@ class RideAccessibilityService : AccessibilityService() {
             getCoordinator().clearPopupPause()
             clearDuplicateCache()
             return
+        }
+        if (!isRapidoEvent) {
+            // Do not inspect launcher/system UI nodes or accept an obscured Rapido window.
+            if (findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE) == null) return
+            reportDetectionState("RAPIDO_FLOATING_WINDOW_TRANSITION")
         }
         RideRuntime.health.event()
         reportDetectionState("RAPIDO_EVENT_RECEIVED")
@@ -452,11 +473,11 @@ class RideAccessibilityService : AccessibilityService() {
         if (isRideBossPackage(pkg)) return
 
         // 3. Ensure the exact Rapido Captain package has the only registered live adapter.
-        val liveAdapter = offerDetector.getAdapterForPackage(pkg) ?: return
+        val liveAdapter = offerDetector.getAdapterForPackage(RAPIDO_CAPTAIN_PACKAGE) ?: return
         if (liveAdapter.platform != RidePlatform.RAPIDO) return
 
         // 4. Single-flight processing: coalesced background execution
-        pendingPackageName = pkg
+        pendingPackageName = RAPIDO_CAPTAIN_PACKAGE
         if (isProcessingJobActive.compareAndSet(false, true)) {
             // First relevant event starts processing immediately on background serviceScope
             workerJob = serviceScope.launch {
