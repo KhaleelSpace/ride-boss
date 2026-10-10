@@ -447,6 +447,12 @@ class RideAccessibilityService : AccessibilityService() {
      * If multiple Accept cards share an ancestor, fail closed rather than label the wrong ride.
      */
     private fun hasStopBadgeOnVerifiedOffer(root: AccessibilityNodeInfo): Boolean {
+        // Cheap native text lookup: ordinary single-stop-free offers keep the fast accept path.
+        val stopCandidates = try { root.findAccessibilityNodeInfosByText("Stop") } catch (_: Exception) { null }
+        if (stopCandidates.isNullOrEmpty() || stopCandidates.none {
+                isStopCountBadgeText(it.text?.toString().orEmpty()) ||
+                    isStopCountBadgeText(it.contentDescription?.toString().orEmpty())
+            }) return false
         val accept = stopMarkerAcceptFinder.findAcceptNode(root) ?: return false
         var ancestor = accept.parent
         var ancestorDepth = 0
