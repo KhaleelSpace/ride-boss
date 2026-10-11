@@ -28,9 +28,12 @@ data class DistanceFilterConfig(
 )
 
 data class RideFilterConfig(
+    // Legacy compatibility only. The final 6-filter architecture ignores this value.
     val filterMode: FilterMode = FilterMode.BOTH,
-    val fareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 70f, maxFareRupees = 999f),
-    val distanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 3.0f, maxDropDistanceKm = 15.0f),
+    // Filter 1 / Main Filter.
+    val isMainFilterEnabled: Boolean = true,
+    val fareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+    val distanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
     val isFastestModeEnabled: Boolean = false,
     // Legacy storage/property name retained for compatibility: this powers the Bad Ride Alert toggle.
     val isAutoRejectBadOrdersEnabled: Boolean = false,
@@ -46,5 +49,25 @@ data class RideFilterConfig(
     // Tracks whether distance values came from saved driver preferences.
     // This lets the Filters UI show new defaults without overwriting existing custom values.
     val hasSavedMaxPickupDistance: Boolean = false,
-    val hasSavedMaxDropDistance: Boolean = false
+    val hasSavedMaxDropDistance: Boolean = false,
+    // Independent alternate filters. Kept at the end for constructor compatibility.
+    val isFilter2Enabled: Boolean = false,
+    val filter2FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+    val filter2DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
+    val isFilter3Enabled: Boolean = false,
+    val filter3FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+    val filter3DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
+    val isFilter4Enabled: Boolean = false,
+    val filter4FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+    val filter4DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
+    val isFilter5Enabled: Boolean = false,
+    val filter5FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+    val filter5DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
+    val isFilter6Enabled: Boolean = false,
+    val filter6FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
+    val filter6DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
+    // Dedicated Fastest Mode pickup limit. Kept separate so Filters 1–6 remain independent.
+    val fastestModeMaxPickupDistanceKm: Float? = 3.0f,
+    // Independent, safe-by-default choice for 1 Stop / 2 Stops / higher-stop offers.
+    val isMultiStopOrdersEnabled: Boolean = false
 )

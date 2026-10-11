@@ -140,7 +140,7 @@ fun RideHistoryScreen(
         ) {
             SectionHeader(
                 title = "Ride History",
-                helperText = "Review past ride outcomes and decisions.",
+                helperText = "Your processed rides.",
                 eyebrow = "RIDE RECORDS",
                 icon = Icons.Default.History,
                 style = SectionHeaderStyle.ICON_TILE,
@@ -311,8 +311,13 @@ fun RideHistoryScreen(
     }
 }
 
-private fun sanitizeDisplayReason(reason: String): String {
-    return reason.split("•")
+internal fun sanitizeDisplayReason(reason: String): String {
+    val goToMismatchRegex = Regex(
+        """^Drop area '(.+)' does not match any enabled GO TO area$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    val parts = reason.split("•")
         .map { it.trim() }
         .filter { part ->
             val lower = part.lowercase()
@@ -321,11 +326,57 @@ private fun sanitizeDisplayReason(reason: String): String {
             !lower.contains("latency:") &&
             !lower.contains("clicks:")
         }
+
+    val hasNoEnabledFilterMatch = parts.any {
+        it.equals("No enabled filter matched", ignoreCase = true)
+    }
+    val filterFailureRegex = Regex(
+        """^(Main Filter|Filter [2-6]):\s*(.+)$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    val displayParts = if (hasNoEnabledFilterMatch) {
+        val firstFailure = parts.firstNotNullOfOrNull { part ->
+            filterFailureRegex.matchEntire(part)?.groupValues?.get(2)?.trim()
+        }
+
+        buildList {
+            add("No enabled filter matched")
+            if (!firstFailure.isNullOrBlank()) {
+                add(firstFailure)
+            }
+            addAll(
+                parts.filter { part ->
+                    !part.equals("No enabled filter matched", ignoreCase = true) &&
+                        !filterFailureRegex.matches(part)
+                }
+            )
+        }
+    } else {
+        parts
+    }
+
+    return displayParts
         .map { part ->
-            if (part.contains("Accept not confirmed", ignoreCase = true)) {
-                "Accept attempted — final result not confirmed"
-            } else {
-                part
+            when {
+                part.contains("Accept not confirmed", ignoreCase = true) ->
+                    "Accept attempted — final result not confirmed"
+
+                else -> {
+                    val goToMismatch = goToMismatchRegex.matchEntire(part)
+                    if (goToMismatch != null) {
+                        val fullDropArea = goToMismatch.groupValues[1].trim()
+                        val shortDropArea = fullDropArea
+                            .substringBefore(" - ")
+                            .substringBefore(",")
+                            .trim()
+                            .ifBlank { fullDropArea }
+
+                        "Drop area '$shortDropArea' does not match any enabled GO TO area"
+                    } else {
+                        part
+                    }
+                }
             }
         }
         .joinToString(" • ")
@@ -398,7 +449,13 @@ private fun RideHistoryItemCard(
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    StatusBadge(decision = item.decision, reason = item.decisionReason)
+                    StatusBadge(
+                        decision = item.decision,
+                        reason = item.decisionReason,
+                        isBundleOrder = item.decisionReason.contains("Bundle Order", ignoreCase = true) ||
+                            item.pickupArea.contains("Bundle Order", ignoreCase = true) ||
+                            item.dropArea.contains("Bundle Order", ignoreCase = true)
+                    )
                 }
             }
 
@@ -567,8 +624,12 @@ private fun RideHistoryItemCard(
 }
 
 @Composable
-private fun StatusBadge(decision: String, reason: String = "") {
-    val outcome = classifyRideHistoryOutcome(decision, reason)
+private fun StatusBadge(
+    decision: String,
+    reason: String = "",
+    isBundleOrder: Boolean = false
+) {
+    val outcome = classifyRideHistoryOutcome(decision, reason, isBundleOrder)
 
     val (label, containerColor, textColor) = when (outcome) {
         RideHistoryOutcome.ACCEPTED ->

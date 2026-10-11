@@ -27,7 +27,8 @@ data class RideRuleInput(
     val detectedTimestamp: Long = System.currentTimeMillis(),
     val baseFareInRupees: Float? = null,
     val tipFareInRupees: Float? = null,
-    val isBundleOrder: Boolean = false
+    val isBundleOrder: Boolean = false,
+    val isMultiStopOrder: Boolean = false
 )
 
 data class RideRuleResult(

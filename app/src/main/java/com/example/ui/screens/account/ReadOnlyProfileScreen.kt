@@ -19,6 +19,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.CardMembership
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.LocationOn
@@ -328,6 +331,49 @@ fun ReadOnlyProfileScreen(
                     Icon(Icons.Default.Save, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Save Profile Changes", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = "Membership",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NaturalTextPrimary
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+
+                val planName = when {
+                    user?.isAdminAccount() == true -> user.currentPlanName ?: "Ride Boss Admin"
+                    user?.isLifetimeFree == true -> user.currentPlanName ?: "Free User"
+                    else -> user?.currentPlanName ?: "No Active Plan"
+                }
+
+                ReadOnlyProfileRow("Current Plan", planName, Icons.Default.CardMembership)
+                HorizontalDivider(color = Slate200)
+                ReadOnlyProfileRow(
+                    "Membership",
+                    if (user?.isAdminAccount() == true) "Admin Access" else user?.membershipStatus?.displayName ?: "No Active Plan",
+                    Icons.Default.VerifiedUser
+                )
+
+                if (user?.isAdminAccount() == true) {
+                    HorizontalDivider(color = Slate200)
+                    ReadOnlyProfileRow(
+                        "Admin Role",
+                        user.adminRole?.trim()?.uppercase() ?: "ADMIN",
+                        Icons.Default.AdminPanelSettings
+                    )
                 }
             }
         }

@@ -9,7 +9,8 @@ enum class RideHistoryOutcome(val label: String) {
 
 fun classifyRideHistoryOutcome(
     decision: String,
-    reason: String = ""
+    reason: String = "",
+    isBundleOrder: Boolean = false
 ): RideHistoryOutcome {
     val d = decision.trim().uppercase()
     val r = reason.trim().uppercase()
@@ -43,6 +44,8 @@ fun classifyRideHistoryOutcome(
     if (
         d.startsWith("SKIP") ||
         r.contains("BUNDLE ORDER") ||
+        r.contains("BUNDLE / 1 STOP") || // Legacy combined records remain readable.
+        r.contains("MULTI-STOP ORDERS OFF") ||
         r.contains("UNSUPPORTED") ||
         r.contains("NOT SUPPORTED") ||
         r.contains("PLATFORM DISABLED") ||

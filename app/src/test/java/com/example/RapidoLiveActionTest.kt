@@ -1176,14 +1176,16 @@ class RapidoLiveActionTest {
         assertEquals("Bad Ride Detected - Ignored", alert?.first)
         assertTrue("Reason must contain 'Bundle Order'", alert?.second?.contains("Bundle Order") == true)
 
-        // History recorded once with IGNORED
+        // History records blocked Bundle Order as SKIPPED.
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
-        assertEquals("IGNORED", history[0].decision)
+        assertEquals("SKIPPED", history[0].decision)
         assertTrue(history[0].decisionReason.contains("Bundle Order"))
 
         val stats = historyRepository.computeStats(history)
         assertEquals(0, stats.accepted)
+        assertEquals(0, stats.filtered)
+        assertEquals(1, stats.skipped)
     }
 
     @Test
@@ -1318,6 +1320,7 @@ class RapidoLiveActionTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 filterMode = FilterMode.DISTANCE,
+                isMainFilterEnabled = true,
                 distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1f, maxDropDistanceKm = 5f),
                 isAutoRejectBadOrdersEnabled = true,
                 isAutoDeclineBadRidesEnabled = false,
@@ -1344,10 +1347,19 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertEquals("MAX_PICKUP_DISTANCE_RULE", result.ruleResult.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.ruleResult.reason.contains("Pickup"))
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
         assertNotNull(overlayManager.lastBadRideAlert)
+
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("IGNORED", history.first().decision)
+        assertTrue(history.first().decisionReason.contains("Bundle ride"))
+        val stats = historyRepository.computeStats(history)
+        assertEquals(1, stats.filtered)
+        assertEquals(0, stats.skipped)
     }
 
     @Test

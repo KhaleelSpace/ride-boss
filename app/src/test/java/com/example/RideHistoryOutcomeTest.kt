@@ -40,6 +40,30 @@ class RideHistoryOutcomeTest {
     }
 
     @Test
+    fun enabledBundleThatFailsNoGo_isFiltered() {
+        assertEquals(
+            RideHistoryOutcome.FILTERED,
+            classifyRideHistoryOutcome(
+                decision = "IGNORED",
+                reason = "Matched Danger / NO GO Drop Area: CENTRAL / OLD CITY",
+                isBundleOrder = true
+            )
+        )
+    }
+
+    @Test
+    fun actuallyRejectedBundle_withoutBundleSkipMarker_remainsFiltered() {
+        assertEquals(
+            RideHistoryOutcome.FILTERED,
+            classifyRideHistoryOutcome(
+                decision = "REJECTED",
+                reason = "Pickup distance exceeds active filter",
+                isBundleOrder = true
+            )
+        )
+    }
+
+    @Test
     fun skippedAndUnknownIgnored_areSkipped() {
         assertEquals(
             RideHistoryOutcome.SKIPPED,
@@ -49,5 +73,25 @@ class RideHistoryOutcomeTest {
             RideHistoryOutcome.SKIPPED,
             classifyRideHistoryOutcome("IGNORED", "No supported action was taken")
         )
+    }
+
+    @Test
+    fun distinctBundleAndMultiStopDisabledReasons_areSkipped() {
+        assertEquals(RideHistoryOutcome.SKIPPED,
+            classifyRideHistoryOutcome("IGNORED", "Bundle Orders OFF"))
+        assertEquals(RideHistoryOutcome.SKIPPED,
+            classifyRideHistoryOutcome("IGNORED", "Multi-Stop Orders OFF"))
+        assertEquals(RideHistoryOutcome.SKIPPED,
+            classifyRideHistoryOutcome("IGNORED", "Bundle / 1 Stop disabled"))
+    }
+
+    @Test
+    fun enabledMultiStopFareFailures_areFiltered_notSkipped() {
+        assertEquals(RideHistoryOutcome.FILTERED,
+            classifyRideHistoryOutcome("IGNORED", "Multi-Stop ride • Fare below minimum"))
+        assertEquals(RideHistoryOutcome.NOT_CONFIRMED,
+            classifyRideHistoryOutcome("ACCEPT DECISION", "Multi-Stop ride • matching order"))
+        assertEquals(RideHistoryOutcome.ACCEPTED,
+            classifyRideHistoryOutcome("SUCCESS-ACCEPTED", "Bundle ride + Multi-Stop ride • matched filter"))
     }
 }

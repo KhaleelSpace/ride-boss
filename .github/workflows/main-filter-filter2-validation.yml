@@ -1,0 +1,75 @@
+name: Six Filter validation
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.head_ref == 'feature-main-filter-and-filter2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Read project Gradle version
+        run: |
+          GRADLE_VERSION=$(sed -n 's#.*gradle-\([0-9.]*\)-\(bin\|all\)\.zip.*#\1#p' gradle/wrapper/gradle-wrapper.properties)
+          echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          cache-read-only: true
+
+      - name: Generate wrapper in runner
+        run: |
+          gradle wrapper --gradle-version "$GRADLE_VERSION" --distribution-type bin
+          chmod +x ./gradlew
+
+      - name: Create disposable debug keystore
+        run: |
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Validation" -keyalg RSA -keysize 2048 -validity 2
+
+      - name: Confirm protected Rapido Accept routines are unchanged
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          base, head = os.environ["BASE_SHA"], os.environ["HEAD_SHA"]
+          parser = "app/src/main/java/com/example/platform/PlatformAdapters.kt"
+          coordinator = "app/src/main/java/com/example/service/RideProcessingCoordinator.kt"
+          protected = [
+              (parser, "    override fun performAcceptAndVerify(", "    override fun performAccept(rootNode:"),
+              (coordinator, "        // 6. Trigger Overlay Popup & Safe Verified Live Action Execution", "        // Speed diagnostics logging for Rapido")
+          ]
+          def region(rev, path, start, end):
+              source = subprocess.check_output(["git", "show", f"{rev}:{path}"], text=True)
+              before = source.index(start)
+              after = source.index(end, before)
+              return source[before:after]
+          for path, start, end in protected:
+              if region(base, path, start, end) != region(head, path, start, end):
+                  raise SystemExit(f"Protected Accept routine changed: {path}")
+          print("Protected Rapido Accept routines unchanged.")
+          PY
+
+      - name: Six filter regression tests
+        run: ./gradlew :app:testDebugUnitTest --tests com.example.MainFilterAndFilter2Test --tests com.example.UserDataSyncRepositoryTest --tests com.example.HomeFilterUiContractTest --tests com.example.AreaPreferencesAndFiltersTest --tests com.example.RideHistoryOutcomeTest --tests com.example.RideHistoryDisplayReasonTest --tests com.example.LiveRapidoOfferIdentityTest --tests com.example.RapidoLiveActionTest.testB_BundleOrderDetectedShowsBadRideOverlayAndBlocked --tests com.example.RapidoLiveActionTest.testBundleOrdersOnBadRideFilterCanAlertWithoutAutoReject
+
+      - name: Assemble debug APK
+        run: ./gradlew :app:assembleDebug

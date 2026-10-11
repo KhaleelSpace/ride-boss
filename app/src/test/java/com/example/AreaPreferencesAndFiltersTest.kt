@@ -3,10 +3,13 @@ package com.example
 import com.example.database.GoToGroupEntity
 import com.example.database.NoGoGroupEntity
 import com.example.model.AreaAction
+import com.example.model.AreaGroupSearchSide
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.DuplicateConflictLocation
 import com.example.model.checkDuplicateSubAreaConflict
+import com.example.model.findDuplicateSubAreaConflict
+import com.example.model.findAreaGroupSearchMatches
 import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
 import com.example.model.parseBulkSubAreaNames
@@ -738,6 +741,199 @@ class AreaPreferencesAndFiltersTest {
         assertNull(noConflict)
     }
 
+    @Test
+    fun testDuplicateConflict_sameCurrentGroupUsesShortMessage() {
+        val goToConflict = findDuplicateSubAreaConflict(
+            candidate = "Yakutpura",
+            currentList = listOf("Yakutpura"),
+            isCandidateGoTo = true
+        )
+        val noGoConflict = findDuplicateSubAreaConflict(
+            candidate = "Yakutpura",
+            currentList = listOf("Yakutpura"),
+            isCandidateGoTo = false
+        )
+
+        assertEquals("Already added in this group.", goToConflict?.userMessage)
+        assertEquals("Already added in this group.", noGoConflict?.userMessage)
+    }
+
+    @Test
+    fun testDuplicateConflict_activeOppositeGroupShowsGroupNameAndRequiresOff() {
+        val activeGoTo = GoToGroup(
+            id = "g-active",
+            name = "CENTRAL/OLD CITY",
+            isEnabled = true,
+            areas = listOf("Yakutpura")
+        )
+
+        val conflict = findDuplicateSubAreaConflict(
+            candidate = "Yakutpura",
+            currentList = emptyList(),
+            allGoToGroups = listOf(activeGoTo),
+            isCandidateGoTo = false
+        )
+
+        assertEquals(DuplicateConflictLocation.GO_TO, conflict?.location)
+        assertEquals(
+            "Already in GO TO · CENTRAL/OLD CITY. Turn OFF first.",
+            conflict?.userMessage
+        )
+    }
+
+    @Test
+    fun testDuplicateConflict_offOppositeGroupAllowsReuse() {
+        val disabledGoTo = GoToGroup(
+            id = "g-off",
+            name = "CENTRAL/OLD CITY",
+            isEnabled = false,
+            areas = listOf("Yakutpura")
+        )
+        val disabledNoGo = NoGoGroup(
+            id = "ng-off",
+            name = "Danger Zone",
+            isEnabled = false,
+            areas = listOf("Shahran")
+        )
+
+        assertNull(
+            findDuplicateSubAreaConflict(
+                candidate = "Yakutpura",
+                currentList = emptyList(),
+                allGoToGroups = listOf(disabledGoTo),
+                isCandidateGoTo = false
+            )
+        )
+        assertNull(
+            findDuplicateSubAreaConflict(
+                candidate = "Shahran",
+                currentList = emptyList(),
+                allNoGoGroups = listOf(disabledNoGo),
+                isCandidateGoTo = true
+            )
+        )
+    }
+
+    @Test
+    fun testDuplicateConflict_activeNoGoShowsGroupName() {
+        val activeNoGo = NoGoGroup(
+            id = "ng-active",
+            name = "Danger Zone",
+            isEnabled = true,
+            areas = listOf("Shahran")
+        )
+
+        val conflict = findDuplicateSubAreaConflict(
+            candidate = "Shahran",
+            currentList = emptyList(),
+            allNoGoGroups = listOf(activeNoGo),
+            isCandidateGoTo = true
+        )
+
+        assertEquals(DuplicateConflictLocation.NO_GO, conflict?.location)
+        assertEquals(
+            "Already in NO GO · Danger Zone. Turn OFF first.",
+            conflict?.userMessage
+        )
+    }
+
+    @Test
+    fun testAreaSearch_returnsAllMatchingGoToAndNoGoGroupsWithStatus() {
+        val matches = findAreaGroupSearchMatches(
+            query = "yakut",
+            goToGroups = listOf(
+                GoToGroup(
+                    id = "g1",
+                    name = "CENTRAL / OLD CITY",
+                    isEnabled = true,
+                    areas = listOf("Yakutpura")
+                ),
+                GoToGroup(
+                    id = "g2",
+                    name = "SOUTH",
+                    isEnabled = false,
+                    areas = listOf("Yakutpura Market")
+                )
+            ),
+            noGoGroups = listOf(
+                NoGoGroup(
+                    id = "n1",
+                    name = "Danger Zone",
+                    isEnabled = true,
+                    areas = listOf("YAKUTPURA")
+                ),
+                NoGoGroup(
+                    id = "n2",
+                    name = "SOUTH-WEST",
+                    isEnabled = false,
+                    areas = listOf("Old Yakutpura")
+                )
+            )
+        )
+
+        assertEquals(4, matches.size)
+        assertEquals(AreaGroupSearchSide.GO_TO, matches[0].side)
+        assertEquals("CENTRAL / OLD CITY", matches[0].groupName)
+        assertTrue(matches[0].isEnabled)
+        assertEquals(AreaGroupSearchSide.GO_TO, matches[1].side)
+        assertEquals("SOUTH", matches[1].groupName)
+        assertFalse(matches[1].isEnabled)
+        assertEquals(AreaGroupSearchSide.NO_GO, matches[2].side)
+        assertEquals("Danger Zone", matches[2].groupName)
+        assertTrue(matches[2].isEnabled)
+        assertEquals(AreaGroupSearchSide.NO_GO, matches[3].side)
+        assertEquals("SOUTH-WEST", matches[3].groupName)
+        assertFalse(matches[3].isEnabled)
+    }
+
+    @Test
+    fun testAreaSearch_isCaseInsensitiveAndBlankQueryReturnsNoResults() {
+        val goTo = listOf(
+            GoToGroup(
+                id = "g1",
+                name = "Home",
+                areas = listOf("Yakutpura")
+            )
+        )
+
+        assertEquals(
+            1,
+            findAreaGroupSearchMatches(
+                query = "YAKUT",
+                goToGroups = goTo,
+                noGoGroups = emptyList()
+            ).size
+        )
+        assertTrue(
+            findAreaGroupSearchMatches(
+                query = "   ",
+                goToGroups = goTo,
+                noGoGroups = emptyList()
+            ).isEmpty()
+        )
+    }
+
+    @Test
+    fun testAreaSearch_uiIsBelowTabsAboveReorderHelper_andResultsOpenExactGroup() {
+        val screenFile = java.io.File("src/main/java/com/example/ui/screens/areas/AreasScreen.kt")
+        val content = if (screenFile.exists()) screenFile.readText() else {
+            java.io.File("app/src/main/java/com/example/ui/screens/areas/AreasScreen.kt").readText()
+        }
+
+        val tabsIndex = content.indexOf("tab_nogo")
+        val searchIndex = content.indexOf("input_area_search")
+        val reorderIndex = content.indexOf("area_group_reorder_helper")
+
+        assertTrue(tabsIndex >= 0)
+        assertTrue(searchIndex > tabsIndex)
+        assertTrue(reorderIndex > searchIndex)
+        assertTrue(content.contains("sideLabel"))
+        assertTrue(content.contains("match.groupName"))
+        assertTrue(content.contains("stateLabel"))
+        assertTrue(content.contains("editingGroup = group"))
+        assertTrue(content.contains("editingNoGo = group"))
+    }
+
     // Test L: Long-distance multi-step reordering bottom to top in single continuous sequence
     @Test
     fun testReorder_longDistanceContinuousBottomToTop() {
@@ -772,7 +968,7 @@ class AreaPreferencesAndFiltersTest {
         assertEquals("Area 1", list[9])
     }
 
-    // Unified GO TO Filters Toggle tests
+    // Unified GO TO Filters Toggle tests (only three active criteria)
     @Test
     fun testUnifiedToggle_legacyMixedOverrideFlags_evaluatesToOverrideOn() {
         val legacyGroup = GoToGroup(
@@ -785,8 +981,7 @@ class AreaPreferencesAndFiltersTest {
         )
         val isOverride = legacyGroup.overrideMinFare ||
                 legacyGroup.overrideMaxPickupDistance ||
-                legacyGroup.overrideMaxDropDistance ||
-                legacyGroup.overrideMaxFare
+                legacyGroup.overrideMaxDropDistance
         assertTrue("If any legacy flag is true, unified toggle shows Override ON", isOverride)
     }
 
@@ -802,13 +997,12 @@ class AreaPreferencesAndFiltersTest {
         )
         val isOverride = allFalseGroup.overrideMinFare ||
                 allFalseGroup.overrideMaxPickupDistance ||
-                allFalseGroup.overrideMaxDropDistance ||
-                allFalseGroup.overrideMaxFare
+                allFalseGroup.overrideMaxDropDistance
         assertFalse("When all flags are false, unified toggle shows Use Global (OFF)", isOverride)
     }
 
     @Test
-    fun testUnifiedToggle_saveSynchronizesAllFourFlags() {
+    fun testUnifiedToggle_saveSynchronizesThreeCriteriaAndClearsLegacyMaxFare() {
         val toggleStateOn = true
         val savedGroupOn = GoToGroup(
             id = "g-save",
@@ -816,28 +1010,45 @@ class AreaPreferencesAndFiltersTest {
             minFareRupees = 80f,
             maxPickupDistanceKm = 1.5f,
             maxDropDistanceKm = 10f,
-            maxFareRupees = 600f,
+            maxFareRupees = null,
             overrideMinFare = toggleStateOn,
             overrideMaxPickupDistance = toggleStateOn,
             overrideMaxDropDistance = toggleStateOn,
-            overrideMaxFare = toggleStateOn
+            overrideMaxFare = false
         )
         assertTrue(savedGroupOn.overrideMinFare)
         assertTrue(savedGroupOn.overrideMaxPickupDistance)
         assertTrue(savedGroupOn.overrideMaxDropDistance)
-        assertTrue(savedGroupOn.overrideMaxFare)
+        assertFalse(savedGroupOn.overrideMaxFare)
+        assertNull(savedGroupOn.maxFareRupees)
 
         val toggleStateOff = false
         val savedGroupOff = savedGroupOn.copy(
             overrideMinFare = toggleStateOff,
             overrideMaxPickupDistance = toggleStateOff,
             overrideMaxDropDistance = toggleStateOff,
-            overrideMaxFare = toggleStateOff
+            overrideMaxFare = false,
+            maxFareRupees = null
         )
         assertFalse(savedGroupOff.overrideMinFare)
         assertFalse(savedGroupOff.overrideMaxPickupDistance)
         assertFalse(savedGroupOff.overrideMaxDropDistance)
         assertFalse(savedGroupOff.overrideMaxFare)
+        assertNull(savedGroupOff.maxFareRupees)
+    }
+
+    @Test
+    fun testUnifiedToggle_legacyMaxFareAloneDoesNotEnableCustomSettings() {
+        val legacyMaxFareOnly = GoToGroup(
+            id = "old-max-only",
+            name = "Old Max Fare Only",
+            maxFareRupees = 100f,
+            overrideMaxFare = true
+        )
+        val usesCustomSettings = legacyMaxFareOnly.overrideMinFare ||
+                legacyMaxFareOnly.overrideMaxPickupDistance ||
+                legacyMaxFareOnly.overrideMaxDropDistance
+        assertFalse(usesCustomSettings)
     }
 
     // =========================================================================

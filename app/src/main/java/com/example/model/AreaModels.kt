@@ -41,6 +41,59 @@ data class NoGoGroup(
 
 typealias NoGoArea = NoGoGroup
 
+enum class AreaGroupSearchSide {
+    GO_TO,
+    NO_GO
+}
+
+data class AreaGroupSearchMatch(
+    val side: AreaGroupSearchSide,
+    val groupId: String,
+    val groupName: String,
+    val isEnabled: Boolean
+)
+
+fun findAreaGroupSearchMatches(
+    query: String,
+    goToGroups: List<GoToGroup>,
+    noGoGroups: List<NoGoGroup>
+): List<AreaGroupSearchMatch> {
+    val normalizedQuery = normalizeAreaNameCrossCategory(query)
+    if (normalizedQuery.isEmpty()) return emptyList()
+
+    val goToMatches = goToGroups
+        .filter { group ->
+            group.areas.any { area ->
+                normalizeAreaNameCrossCategory(area).contains(normalizedQuery)
+            }
+        }
+        .map { group ->
+            AreaGroupSearchMatch(
+                side = AreaGroupSearchSide.GO_TO,
+                groupId = group.id,
+                groupName = group.name,
+                isEnabled = group.isEnabled
+            )
+        }
+
+    val noGoMatches = noGoGroups
+        .filter { group ->
+            group.areas.any { area ->
+                normalizeAreaNameCrossCategory(area).contains(normalizedQuery)
+            }
+        }
+        .map { group ->
+            AreaGroupSearchMatch(
+                side = AreaGroupSearchSide.NO_GO,
+                groupId = group.id,
+                groupName = group.name,
+                isEnabled = group.isEnabled
+            )
+        }
+
+    return goToMatches + noGoMatches
+}
+
 fun normalizeAreaName(name: String): String {
     return name.trim().lowercase().replace("\\s+".toRegex(), " ")
 }
@@ -79,14 +132,27 @@ enum class DuplicateConflictLocation(val userMessage: String) {
     NO_GO("This area already exists in NO GO")
 }
 
-fun checkDuplicateSubAreaConflict(
+data class DuplicateSubAreaConflict(
+    val location: DuplicateConflictLocation,
+    val groupName: String? = null
+) {
+    val userMessage: String
+        get() = if (groupName.isNullOrBlank()) {
+            "Already added in this group."
+        } else {
+            val side = if (location == DuplicateConflictLocation.GO_TO) "GO TO" else "NO GO"
+            "Already in $side · $groupName. Turn OFF first."
+        }
+}
+
+fun findDuplicateSubAreaConflict(
     candidate: String,
     currentList: List<String>,
     allGoToGroups: List<GoToGroup> = emptyList(),
     allNoGoGroups: List<NoGoGroup> = emptyList(),
     excludeOriginalName: String? = null,
     isCandidateGoTo: Boolean? = null
-): DuplicateConflictLocation? {
+): DuplicateSubAreaConflict? {
     val candidateIsGoTo = isCandidateGoTo ?: (allNoGoGroups.isEmpty() || allGoToGroups.isNotEmpty())
     val normCandidateSame = normalizeAreaName(candidate)
     val normCandidateCross = normalizeAreaNameCrossCategory(candidate)
@@ -95,39 +161,64 @@ fun checkDuplicateSubAreaConflict(
     val normExcludeSame = excludeOriginalName?.let { normalizeAreaName(it) }
     val normExcludeCross = excludeOriginalName?.let { normalizeAreaNameCrossCategory(it) }
 
-    // 1. Check in current local list (same category as candidate)
+    // 1. The exact same Sub-Area cannot be duplicated inside the current group.
     for (area in currentList) {
         val norm = normalizeAreaName(area)
         if (norm == normCandidateSame && norm != normExcludeSame) {
-            return if (candidateIsGoTo) DuplicateConflictLocation.GO_TO else DuplicateConflictLocation.NO_GO
+            val location = if (candidateIsGoTo) DuplicateConflictLocation.GO_TO else DuplicateConflictLocation.NO_GO
+            return DuplicateSubAreaConflict(location = location)
         }
     }
 
-    // 2. Same-side duplicates in OTHER groups are allowed.
-    // Only the currentList check above prevents duplicates inside the exact same group.
+    // 2. Same-side reuse in OTHER groups is allowed.
 
-    // 3. Opposite-category duplicates remain blocked across every group.
+    // 3. Cross-category reuse is blocked only while the opposite group is ON.
+    // If that opposite group is OFF, the same Sub-Area may be added here.
     if (candidateIsGoTo) {
-        for (group in allNoGoGroups) {
+        for (group in allNoGoGroups.filter { it.isEnabled }) {
             for (area in group.areas) {
                 val normCross = normalizeAreaNameCrossCategory(area)
                 if (normCross == normCandidateCross && normCross != normExcludeCross) {
-                    return DuplicateConflictLocation.NO_GO
+                    return DuplicateSubAreaConflict(
+                        location = DuplicateConflictLocation.NO_GO,
+                        groupName = group.name.trim().ifBlank { "Unnamed group" }
+                    )
                 }
             }
         }
     } else {
-        for (group in allGoToGroups) {
+        for (group in allGoToGroups.filter { it.isEnabled }) {
             for (area in group.areas) {
                 val normCross = normalizeAreaNameCrossCategory(area)
                 if (normCross == normCandidateCross && normCross != normExcludeCross) {
-                    return DuplicateConflictLocation.GO_TO
+                    return DuplicateSubAreaConflict(
+                        location = DuplicateConflictLocation.GO_TO,
+                        groupName = group.name.trim().ifBlank { "Unnamed group" }
+                    )
                 }
             }
         }
     }
 
     return null
+}
+
+fun checkDuplicateSubAreaConflict(
+    candidate: String,
+    currentList: List<String>,
+    allGoToGroups: List<GoToGroup> = emptyList(),
+    allNoGoGroups: List<NoGoGroup> = emptyList(),
+    excludeOriginalName: String? = null,
+    isCandidateGoTo: Boolean? = null
+): DuplicateConflictLocation? {
+    return findDuplicateSubAreaConflict(
+        candidate = candidate,
+        currentList = currentList,
+        allGoToGroups = allGoToGroups,
+        allNoGoGroups = allNoGoGroups,
+        excludeOriginalName = excludeOriginalName,
+        isCandidateGoTo = isCandidateGoTo
+    )?.location
 }
 
 fun isDuplicateSubArea(
