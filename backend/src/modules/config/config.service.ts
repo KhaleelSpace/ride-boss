@@ -28,6 +28,14 @@ export class ConfigService {
       });
     }
 
+    // Telegram Update Bridge: report the latest explicitly current release only.
+    // No schema change, version tracking, hosting or mandatory enforcement.
+    const currentVersion = await prisma.appVersion.findFirst({
+      where: { isCurrent: true },
+      orderBy: { versionCode: 'desc' },
+      select: { versionCode: true },
+    });
+
     // Fetch feature flags
     const featureFlags = await prisma.featureFlag.findMany();
     const flagsMap: Record<string, boolean> = {};
@@ -52,6 +60,7 @@ export class ConfigService {
         message: configRecord.maintenanceMessage,
       },
       versionPolicy: {
+        latestVersionCode: currentVersion?.versionCode ?? 0,
         minSupportedVersion: configRecord.minAppVersion,
         forceUpdate: configRecord.forceUpdate,
         updateMessage: configRecord.updateMessage,
