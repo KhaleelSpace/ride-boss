@@ -133,6 +133,7 @@ fun HomeScreen(
     runtimeHealth: com.example.service.RuntimeHealth = com.example.service.RuntimeHealth.STOPPED,
     requestedRunning: Boolean = isRideBossRunning
 ) {
+    val context = LocalContext.current
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
     var missingPermissionDialog by remember { mutableStateOf<MissingPermissionType?>(null) }
     var showDriverProfileSummary by remember { mutableStateOf(false) }
