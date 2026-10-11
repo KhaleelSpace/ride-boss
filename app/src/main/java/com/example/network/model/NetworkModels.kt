@@ -46,8 +46,12 @@ data class MaintenanceDto(
 data class VersionPolicyDto(
     @Json(name = "minSupportedVersion") val minSupportedVersion: Int = 1,
     @Json(name = "forceUpdate") val forceUpdate: Boolean = false,
-    @Json(name = "updateMessage") val updateMessage: String? = null
-)
+    @Json(name = "updateMessage") val updateMessage: String? = null,
+    @Json(name = "latestVersionCode") val latestVersionCode: Int = 0
+) {
+    fun isUpdateAvailable(installedVersionCode: Int): Boolean =
+        latestVersionCode > installedVersionCode
+}
 
 // --- Plans ---
 @JsonClass(generateAdapter = true)

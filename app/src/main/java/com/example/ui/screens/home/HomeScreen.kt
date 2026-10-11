@@ -1,6 +1,8 @@
 package com.example.ui.screens.home
 
 import android.view.Gravity
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -106,6 +108,8 @@ import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
 
+const val OFFICIAL_UPDATE_TELEGRAM_URL = "https://t.me/RideBossOfficial"
+
 @Composable
 fun HomeScreen(
     user: UserProfile?,
@@ -114,6 +118,7 @@ fun HomeScreen(
     filterConfig: RideFilterConfig,
     onApplyMainFilter: (RideFilterConfig) -> Unit,
     isEngineEnabled: Boolean = true,
+    updateAvailable: Boolean = false,
     dashboardStats: RideDashboardStats = RideDashboardStats(),
     onToggleRideBoss: (onMissingPermission: (MissingPermissionType) -> Unit) -> Unit,
     onOpenPermissionSettings: (MissingPermissionType) -> Unit = {},
@@ -128,6 +133,7 @@ fun HomeScreen(
     runtimeHealth: com.example.service.RuntimeHealth = com.example.service.RuntimeHealth.STOPPED,
     requestedRunning: Boolean = isRideBossRunning
 ) {
+    val context = LocalContext.current
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
     var missingPermissionDialog by remember { mutableStateOf<MissingPermissionType?>(null) }
     var showDriverProfileSummary by remember { mutableStateOf(false) }
@@ -186,6 +192,41 @@ fun HomeScreen(
                     isLifetimeFree = user.isLifetimeFree,
                     adminRole = user.adminRole
                 )
+            }
+        }
+
+        // Optional Telegram update notice. Existing app-config is fetched on launch/foreground;
+        // no additional request, service stop, or Rapido event-path work is involved.
+        if (updateAvailable) {
+            Card(
+                modifier = Modifier.fillMaxWidth().testTag("home_update_notice"),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "New Ride Boss Update Available",
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryForestDark
+                    )
+                    Text(
+                        text = "Please update to the latest version.",
+                        color = Slate600
+                    )
+                    Button(
+                        onClick = {
+                            val telegram = Intent(Intent.ACTION_VIEW, Uri.parse(OFFICIAL_UPDATE_TELEGRAM_URL))
+                            runCatching { context.startActivity(telegram) }
+                                .onFailure { Toast.makeText(context, "Could not open Telegram channel.", Toast.LENGTH_SHORT).show() }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("home_update_app_btn")
+                    ) {
+                        Text("UPDATE APP")
+                    }
+                }
             }
         }
 

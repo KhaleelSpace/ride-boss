@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.BuildConfig
 import com.example.model.MembershipPlan
 import com.example.rules.AccessManager
 import com.example.ui.navigation.BottomTab
@@ -215,6 +216,7 @@ fun MainScreen(
                         runtimeHealth = runtimeHealth,
                         requestedRunning = isRunning,
                         isEngineEnabled = appConfig.engineEnabled,
+                        updateAvailable = appConfig.versionPolicy.isUpdateAvailable(BuildConfig.VERSION_CODE),
                         dashboardStats = dashboardStats,
                         onToggleRideBoss = { onMissingPermission ->
                             appViewModel.toggleRideBoss(context, onMissingPermission)
