@@ -1635,7 +1635,9 @@ class RapidoAdapter(
 
     private fun isUnrelatedFareContext(text: String): Boolean {
         val lower = text.lowercase().trim()
-        return lower.contains("today's earnings") ||
+        return lower.contains("customer added") ||
+                lower.contains("extra from customer") ||
+                lower.contains("today's earnings") ||
                 lower.contains("todays earnings") ||
                 lower.contains("today earnings") ||
                 lower.contains("earnings") ||
