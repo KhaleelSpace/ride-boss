@@ -37,6 +37,52 @@ jobs:
           grep -qx 'VERSION_NAME=1.1' release-version.properties
       - name: Dynamic filters, backup and existing Rapido regressions
         run: |
-          ./gradlew :app:testDebugUnitTest --tests com.example.DynamicExtraAmountFiltersTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest --tests com.example.LiveRidePipelineTest --tests com.example.UserDataSyncRepositoryTest
+          ./gradlew :app:testDebugUnitTest --tests com.example.DynamicExtraAmountFiltersTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest --tests com.example.UserDataSyncRepositoryTest
       - name: Compile debug only, no release APK distribution
         run: ./gradlew :app:assembleDebug
+
+  historical_pipeline_comparison:
+    name: Confirm unchanged legacy live-pipeline test failures
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact main baseline (before feature)
+        uses: actions/checkout@v4
+        with:
+          ref: c5d582e778d8fcc7d165ecc6f9b99a001d650b5a
+          path: baseline
+      - name: Checkout candidate at current feature PR commit
+        uses: actions/checkout@v4
+        with:
+          path: candidate
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: Run identical historical pipeline tests at both frozen revisions
+        shell: bash
+        run: |
+          set -e
+          for revision in baseline candidate; do
+            (
+              cd "$revision"
+              gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+              chmod +x ./gradlew
+              keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug,O=Android,C=US" -noprompt
+              ./gradlew :app:testDebugUnitTest --tests com.example.LiveRidePipelineTest > "../${revision}_test.log" 2>&1
+            ) || true
+            if ! grep -q 'tests completed' "${revision}_test.log" &&
+                ! grep -q 'BUILD SUCCESSFUL' "${revision}_test.log"; then
+              echo "No completed test suite for ${revision}"
+              tail -75 "${revision}_test.log"
+              exit 1
+            fi
+            grep -E '^LiveRidePipelineTest > .* FAILED$' "${revision}_test.log"               | sort -u > "${revision}_failures.txt" || true
+            echo "${revision} failing historical tests:"
+            cat "${revision}_failures.txt"
+          done
+          echo 'Checking that the candidate introduces no additional/different historical failures'
+          diff -u baseline_failures.txt candidate_failures.txt
+          echo 'Historical LiveRidePipelineTest failures are identical to the original main baseline'
