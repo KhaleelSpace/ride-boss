@@ -96,6 +96,7 @@ import com.example.model.RideDashboardStats
 import com.example.model.RideFilterConfig
 import com.example.model.FareFilterConfig
 import com.example.model.DistanceFilterConfig
+import com.example.ui.components.DynamicFilterSection
 import com.example.model.FilterMode
 import com.example.model.RidePeriodStats
 import com.example.model.UserProfile
@@ -885,27 +886,6 @@ private fun CompactHomeFilters(
         mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
 
-    var filter2Enabled by remember(homeFilterDraftKey) { mutableStateOf(config.isFilter2Enabled) }
-    var filter2MinFare by remember(homeFilterDraftKey) {
-        mutableStateOf(config.filter2FareFilterConfig.minFareRupees?.displayValue() ?: "")
-    }
-    var filter2MaxPickup by remember(homeFilterDraftKey) {
-        mutableStateOf(config.filter2DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
-    }
-    var filter2MaxDrop by remember(homeFilterDraftKey) {
-        mutableStateOf(config.filter2DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
-    }
-
-    var filter3Enabled by remember(homeFilterDraftKey) { mutableStateOf(config.isFilter3Enabled) }
-    var filter3MinFare by remember(homeFilterDraftKey) {
-        mutableStateOf(config.filter3FareFilterConfig.minFareRupees?.displayValue() ?: "")
-    }
-    var filter3MaxPickup by remember(homeFilterDraftKey) {
-        mutableStateOf(config.filter3DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
-    }
-    var filter3MaxDrop by remember(homeFilterDraftKey) {
-        mutableStateOf(config.filter3DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
-    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -954,38 +934,22 @@ private fun CompactHomeFilters(
             tagPrefix = "home_main"
         )
 
-        RideFilterSettingsCard(
-            badge = "FILTER 2",
-            title = "Filter 2",
-            helper = "Second ride option",
-            enabled = filter2Enabled,
-            onEnabledChange = { filter2Enabled = it },
-            minFare = filter2MinFare,
-            onMinFareChange = { filter2MinFare = it },
-            maxPickup = filter2MaxPickup,
-            onMaxPickupChange = { filter2MaxPickup = it },
-            maxDrop = filter2MaxDrop,
-            onMaxDropChange = { filter2MaxDrop = it },
-            tagPrefix = "home_filter2"
+        DynamicFilterSection(
+            title = "Multiple Ride Filters",
+            helper = "Additional independent normal fare/pickup/drop choices.",
+            extra = false,
+            rules = config.effectiveNormalFilters(),
+            peerRules = emptyList(),
+            onSave = { updated ->
+                onApplyChanges(config.copy(additionalNormalFilters = updated))
+            },
+            modifier = Modifier.testTag("home_multiple_ride_filters")
         )
 
-        RideFilterSettingsCard(
-            badge = "FILTER 3",
-            title = "Filter 3",
-            helper = "Third ride option",
-            enabled = filter3Enabled,
-            onEnabledChange = { filter3Enabled = it },
-            minFare = filter3MinFare,
-            onMinFareChange = { filter3MinFare = it },
-            maxPickup = filter3MaxPickup,
-            onMaxPickupChange = { filter3MaxPickup = it },
-            maxDrop = filter3MaxDrop,
-            onMaxDropChange = { filter3MaxDrop = it },
-            tagPrefix = "home_filter3"
-        )
+        if (!mainEnabled &&
+            config.effectiveNormalFilters().none { it.enabled } &&
+            config.extraAmountFilters.none { it.enabled }
 
-        if (!mainEnabled && !filter2Enabled && !filter3Enabled &&
-            !config.isFilter4Enabled && !config.isFilter5Enabled && !config.isFilter6Enabled
         ) {
             Surface(
                 color = Color(0xFFFFF3CD),
@@ -1015,24 +979,7 @@ private fun CompactHomeFilters(
                             maxPickupDistanceKm = mainMaxPickup.trim().toFloatOrNull(),
                             maxDropDistanceKm = mainMaxDrop.trim().toFloatOrNull()
                         ),
-                        isFilter2Enabled = filter2Enabled,
-                        filter2FareFilterConfig = FareFilterConfig(
-                            minFareRupees = filter2MinFare.trim().toFloatOrNull(),
-                            maxFareRupees = null
-                        ),
-                        filter2DistanceFilterConfig = DistanceFilterConfig(
-                            maxPickupDistanceKm = filter2MaxPickup.trim().toFloatOrNull(),
-                            maxDropDistanceKm = filter2MaxDrop.trim().toFloatOrNull()
-                        ),
-                        isFilter3Enabled = filter3Enabled,
-                        filter3FareFilterConfig = FareFilterConfig(
-                            minFareRupees = filter3MinFare.trim().toFloatOrNull(),
-                            maxFareRupees = null
-                        ),
-                        filter3DistanceFilterConfig = DistanceFilterConfig(
-                            maxPickupDistanceKm = filter3MaxPickup.trim().toFloatOrNull(),
-                            maxDropDistanceKm = filter3MaxDrop.trim().toFloatOrNull()
-                        )
+
                     )
                 )
             },
@@ -1049,7 +996,7 @@ private fun CompactHomeFilters(
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("SAVE FILTERS 1–3", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("SAVE MAIN FILTER", fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
