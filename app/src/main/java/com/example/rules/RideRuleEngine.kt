@@ -260,12 +260,16 @@ class RideRuleEngine {
             extraOnly: Boolean = false
         ): Pair<String, String>? {
             val minFare = fareConfig.minFareRupees
-            if (extraOnly && minFare != null) {
+            if (extraOnly) {
+                // Extra rules never rescue an ordinary order without a verified +₹ header.
                 val extra = if (input.platform == RidePlatform.RAPIDO) input.extraAmountInRupees else null
-                if (extra == null || extra < minFare) {
-                    return "$label: Header extra ₹${extra?.toInt() ?: "missing"} is below minimum ₹${minFare.toInt()}" to "MIN_EXTRA_AMOUNT_FILTER_RULE"
+                if (extra == null) {
+                    return "$label: No verified +₹ extra in Rapido offer header" to "MISSING_EXTRA_AMOUNT_RULE"
                 }
-            } else if (!extraOnly && minFare != null && input.fareInRupees < minFare) {
+                if (minFare != null && extra < minFare) {
+                    return "$label: Header extra ₹${extra.toInt()} below minimum ₹${minFare.toInt()}" to "MIN_EXTRA_AMOUNT_FILTER_RULE"
+                }
+            } else if (minFare != null && input.fareInRupees < minFare) {
                 return "$label: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
             }
 
