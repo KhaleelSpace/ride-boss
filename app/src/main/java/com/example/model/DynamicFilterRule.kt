@@ -62,6 +62,10 @@ object DynamicFilterRules {
         rules.size <= MAX_RULES && rules.map { it.id }.distinct().size == rules.size &&
             rules.all { it.isValid() }
 
+    /** Defense in depth: never serialize a blank draft, even if an older backup contains it. */
+    fun persistable(rules: List<DynamicFilterRule>): List<DynamicFilterRule> =
+        rules.filter { it.hasCriteria() }
+
     /**
      * The caller passes ONLY peers from the same validation domain:
      * Normal edits -> Main Filter; Extra edits -> no Normal or Main peers.
