@@ -256,10 +256,16 @@ class RideRuleEngine {
         fun evaluateFilterSet(
             label: String,
             fareConfig: com.example.model.FareFilterConfig,
-            distanceConfig: com.example.model.DistanceFilterConfig
+            distanceConfig: com.example.model.DistanceFilterConfig,
+            extraOnly: Boolean = false
         ): Pair<String, String>? {
             val minFare = fareConfig.minFareRupees
-            if (minFare != null && input.fareInRupees < minFare) {
+            if (extraOnly && minFare != null) {
+                val extra = if (input.platform == RidePlatform.RAPIDO) input.extraAmountInRupees else null
+                if (extra == null || extra < minFare) {
+                    return "$label: Header extra ₹${extra?.toInt() ?: "missing"} is below minimum ₹${minFare.toInt()}" to "MIN_EXTRA_AMOUNT_FILTER_RULE"
+                }
+            } else if (!extraOnly && minFare != null && input.fareInRupees < minFare) {
                 return "$label: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
             }
 
@@ -289,7 +295,8 @@ class RideRuleEngine {
             val fareConfig: com.example.model.FareFilterConfig,
             val distanceConfig: com.example.model.DistanceFilterConfig,
             val acceptRule: String,
-            val goToAcceptRule: String
+            val goToAcceptRule: String,
+            val extraOnly: Boolean = false
         )
 
         val candidates = listOf(
@@ -300,48 +307,27 @@ class RideRuleEngine {
                 distanceConfig = filterConfig.distanceFilterConfig,
                 acceptRule = "STANDARD_ACCEPT_RULE",
                 goToAcceptRule = "GO_TO_AREA_ACCEPT_RULE"
-            ),
-            FilterCandidate(
-                label = "Filter 2",
-                enabled = filterConfig.isFilter2Enabled,
-                fareConfig = filterConfig.filter2FareFilterConfig,
-                distanceConfig = filterConfig.filter2DistanceFilterConfig,
-                acceptRule = "FILTER_2_ACCEPT_RULE",
-                goToAcceptRule = "GO_TO_FILTER_2_ACCEPT_RULE"
-            ),
-            FilterCandidate(
-                label = "Filter 3",
-                enabled = filterConfig.isFilter3Enabled,
-                fareConfig = filterConfig.filter3FareFilterConfig,
-                distanceConfig = filterConfig.filter3DistanceFilterConfig,
-                acceptRule = "FILTER_3_ACCEPT_RULE",
-                goToAcceptRule = "GO_TO_FILTER_3_ACCEPT_RULE"
-            ),
-            FilterCandidate(
-                label = "Filter 4",
-                enabled = filterConfig.isFilter4Enabled,
-                fareConfig = filterConfig.filter4FareFilterConfig,
-                distanceConfig = filterConfig.filter4DistanceFilterConfig,
-                acceptRule = "FILTER_4_ACCEPT_RULE",
-                goToAcceptRule = "GO_TO_FILTER_4_ACCEPT_RULE"
-            ),
-            FilterCandidate(
-                label = "Filter 5",
-                enabled = filterConfig.isFilter5Enabled,
-                fareConfig = filterConfig.filter5FareFilterConfig,
-                distanceConfig = filterConfig.filter5DistanceFilterConfig,
-                acceptRule = "FILTER_5_ACCEPT_RULE",
-                goToAcceptRule = "GO_TO_FILTER_5_ACCEPT_RULE"
-            ),
-            FilterCandidate(
-                label = "Filter 6",
-                enabled = filterConfig.isFilter6Enabled,
-                fareConfig = filterConfig.filter6FareFilterConfig,
-                distanceConfig = filterConfig.filter6DistanceFilterConfig,
-                acceptRule = "FILTER_6_ACCEPT_RULE",
-                goToAcceptRule = "GO_TO_FILTER_6_ACCEPT_RULE"
             )
-        )
+        ) + filterConfig.effectiveNormalFilters().mapIndexed { index, rule ->
+            FilterCandidate(
+                label = "Filter ${index + 2}",
+                enabled = rule.enabled && rule.isValid(),
+                fareConfig = com.example.model.FareFilterConfig(rule.minimumRupees),
+                distanceConfig = com.example.model.DistanceFilterConfig(rule.maxPickupKm, rule.maxDropKm),
+                acceptRule = "FILTER_${index + 2}_ACCEPT_RULE",
+                goToAcceptRule = "GO_TO_FILTER_${index + 2}_ACCEPT_RULE"
+            )
+        } + filterConfig.extraAmountFilters.mapIndexed { index, rule ->
+            FilterCandidate(
+                label = "Extra Filter ${index + 1}",
+                enabled = rule.enabled && rule.isValid(),
+                fareConfig = com.example.model.FareFilterConfig(rule.minimumRupees),
+                distanceConfig = com.example.model.DistanceFilterConfig(rule.maxPickupKm, rule.maxDropKm),
+                acceptRule = "EXTRA_FILTER_${index + 1}_ACCEPT_RULE",
+                goToAcceptRule = "GO_TO_EXTRA_FILTER_${index + 1}_ACCEPT_RULE",
+                extraOnly = true
+            )
+        }
 
         val matchedFilterSettingsGoToGroup = matchedFilterSettingsGoToGroups
             .minWithOrNull(compareBy<GoToGroup>({ it.name.lowercase() }, { it.id }))
@@ -361,7 +347,8 @@ class RideRuleEngine {
             candidate to evaluateFilterSet(
                 label = candidate.label,
                 fareConfig = candidate.fareConfig,
-                distanceConfig = candidate.distanceConfig
+                distanceConfig = candidate.distanceConfig,
+                extraOnly = candidate.extraOnly
             )
         }
 
