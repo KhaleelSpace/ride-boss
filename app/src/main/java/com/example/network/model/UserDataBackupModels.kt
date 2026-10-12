@@ -1,6 +1,7 @@
 package com.example.network.model
 
 import com.squareup.moshi.Json
+import com.example.model.DynamicFilterRule
 import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
@@ -65,7 +66,10 @@ data class UserSettingsBackupDto(
     @Json(name = "autoAcceptEnabled") val autoAcceptEnabled: Boolean = true,
     @Json(name = "soundAlertsEnabled") val soundAlertsEnabled: Boolean = true,
     // Absent in older snapshots: OFF. Existing Bundle value is preserved.
-    @Json(name = "multiStopOrdersEnabled") val multiStopOrdersEnabled: Boolean = false
+    @Json(name = "multiStopOrdersEnabled") val multiStopOrdersEnabled: Boolean = false,
+    // Optional v1 JSON payload extensions: older customer backups continue to decode.
+    @Json(name = "additionalNormalFilters") val additionalNormalFilters: List<DynamicFilterRule>? = null,
+    @Json(name = "extraAmountFilters") val extraAmountFilters: List<DynamicFilterRule> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)
