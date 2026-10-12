@@ -513,7 +513,7 @@ fun RideFiltersScreen(
             helper = "Use ONLY the green +₹ amount beside the main Rapido fare. Customer added banners do not count.",
             extra = true,
             rules = config.extraAmountFilters,
-            peerRules = config.effectiveNormalFilters(),
+            peerRules = emptyList(), // Extra Amount duplicate validation is Extra-only.
             onSave = { updated ->
                 onApplyChanges(config.copy(extraAmountFilters = updated))
             },
