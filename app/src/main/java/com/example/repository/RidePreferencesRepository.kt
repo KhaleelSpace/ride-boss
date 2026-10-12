@@ -36,7 +36,7 @@ class RidePreferencesRepository(private val context: Context) {
         } catch (_: Exception) { emptyList() }
 
     private fun encodeRules(rules: List<DynamicFilterRule>): String =
-        dynamicRuleAdapter.toJson(rules.take(DynamicFilterRules.MAX_RULES))
+        dynamicRuleAdapter.toJson(DynamicFilterRules.persistable(rules).take(DynamicFilterRules.MAX_RULES))
 
     private object Keys {
         val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorial_completed")
@@ -498,8 +498,8 @@ class RidePreferencesRepository(private val context: Context) {
             olaEnabled = config.olaEnabled,
             autoAcceptEnabled = config.autoAcceptEnabled,
             soundAlertsEnabled = soundAlertsEnabled.first(),
-            additionalNormalFilters = config.effectiveNormalFilters(),
-            extraAmountFilters = config.extraAmountFilters
+            additionalNormalFilters = DynamicFilterRules.persistable(config.effectiveNormalFilters()),
+            extraAmountFilters = DynamicFilterRules.persistable(config.extraAmountFilters)
         )
     }
 
