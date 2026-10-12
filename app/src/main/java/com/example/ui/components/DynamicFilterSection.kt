@@ -119,6 +119,14 @@ fun DynamicFilterSection(
             }
         }
 
+            if (drafts.size >= DynamicFilterRules.MAX_RULES) {
+                Text(
+                    DynamicFilterRules.maximumMessage(extra),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag(if (extra) "extra_filter_max_message" else "normal_filter_max_message")
+                )
+            }
         if (expanded) {
             drafts.forEachIndexed { index, draft ->
                 key(draft.id) {
@@ -227,14 +235,6 @@ fun DynamicFilterSection(
             }
             Text("Press and hold the drag handle to reorder; use Delete → UNDO to restore.",
                 style = MaterialTheme.typography.labelSmall)
-            if (drafts.size >= DynamicFilterRules.MAX_RULES) {
-                Text(
-                    DynamicFilterRules.maximumMessage(extra),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.testTag(if (extra) "extra_filter_max_message" else "normal_filter_max_message")
-                )
-            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     if (drafts.size < DynamicFilterRules.MAX_RULES) {
