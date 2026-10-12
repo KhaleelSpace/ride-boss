@@ -84,6 +84,16 @@ class DynamicFilterValidationTest {
         assertEquals("Enter at least one filter value.", DynamicFilterRules.EMPTY_RULE_MESSAGE)
     }
 
+    @Test fun persistenceDropsBlankOffAndOnRulesButKeepsPopulatedRules() {
+        val populated = DynamicFilterRule("populated", enabled = false, maxDropKm = 6.5f)
+        val rules = listOf(
+            DynamicFilterRule("blank-off", enabled = false),
+            populated,
+            DynamicFilterRule("blank-on", enabled = true)
+        )
+        assertEquals(listOf(populated), DynamicFilterRules.persistable(rules))
+    }
+
     @Test fun maximumTwentyRulesStopsAddingAndShowsExactMessageInBothSections() {
         val twenty = (1..DynamicFilterRules.MAX_RULES).map {
             DynamicFilterRule(id = "rule-$it", minimumRupees = it.toFloat())
