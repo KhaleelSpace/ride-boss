@@ -7,6 +7,11 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.DynamicFilterRule
+import com.example.model.DynamicFilterRules
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.Types
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
 import com.example.model.FilterMode
@@ -22,6 +27,17 @@ val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "ri
 
 class RidePreferencesRepository(private val context: Context) {
 
+    private val dynamicRuleAdapter = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
+        .adapter<List<DynamicFilterRule>>(Types.newParameterizedType(List::class.java, DynamicFilterRule::class.java))
+
+    private fun decodeRules(json: String?): List<DynamicFilterRule> =
+        if (json == null) emptyList() else try {
+            dynamicRuleAdapter.fromJson(json).orEmpty().take(DynamicFilterRules.MAX_RULES)
+        } catch (_: Exception) { emptyList() }
+
+    private fun encodeRules(rules: List<DynamicFilterRule>): String =
+        dynamicRuleAdapter.toJson(rules.take(DynamicFilterRules.MAX_RULES))
+
     private object Keys {
         val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorial_completed")
         val RIDE_BOSS_RUNNING = booleanPreferencesKey("ride_boss_running")
@@ -33,6 +49,8 @@ class RidePreferencesRepository(private val context: Context) {
         val MAX_PICKUP_KM = stringPreferencesKey("max_pickup_km_val")
         val MAX_DROP_KM = stringPreferencesKey("max_drop_km_val")
 
+        val DYNAMIC_NORMAL = stringPreferencesKey("dynamic_normal_rules_v1")
+        val DYNAMIC_EXTRA = stringPreferencesKey("dynamic_extra_rules_v1")
         val FILTER2_ENABLED = booleanPreferencesKey("filter2_enabled")
         val FILTER2_FARE_MIN = stringPreferencesKey("filter2_fare_min_val")
         val FILTER2_MAX_PICKUP_KM = stringPreferencesKey("filter2_max_pickup_km_val")
@@ -313,7 +331,35 @@ class RidePreferencesRepository(private val context: Context) {
             olaEnabled = ola,
             autoAcceptEnabled = autoAccept,
             hasSavedMaxPickupDistance = hasMaxPickup != null,
-            hasSavedMaxDropDistance = hasMaxDrop != null
+            hasSavedMaxDropDistance = hasMaxDrop != null,
+            additionalNormalFilters = prefs[Keys.DYNAMIC_NORMAL]?.let(::decodeRules) ?: run {
+                // Idempotent legacy migration: existing saved Filters 2–6 only.
+                val hasLegacy = listOf(
+                    Keys.FILTER2_ENABLED, Keys.FILTER3_ENABLED, Keys.FILTER4_ENABLED,
+                    Keys.FILTER5_ENABLED, Keys.FILTER6_ENABLED
+                ).any { prefs[it] != null } || listOf(
+                    Keys.FILTER2_FARE_MIN, Keys.FILTER3_FARE_MIN, Keys.FILTER4_FARE_MIN,
+                    Keys.FILTER5_FARE_MIN, Keys.FILTER6_FARE_MIN
+                ).any { prefs[it] != null }
+                if (hasLegacy) DynamicFilterRules.fromLegacy(RideFilterConfig(
+                    isFilter2Enabled = filter2Enabled,
+                    filter2FareFilterConfig = FareFilterConfig(filter2MinFare),
+                    filter2DistanceFilterConfig = DistanceFilterConfig(filter2MaxPickup, filter2MaxDrop),
+                    isFilter3Enabled = filter3Enabled,
+                    filter3FareFilterConfig = FareFilterConfig(filter3MinFare),
+                    filter3DistanceFilterConfig = DistanceFilterConfig(filter3MaxPickup, filter3MaxDrop),
+                    isFilter4Enabled = filter4Enabled,
+                    filter4FareFilterConfig = FareFilterConfig(filter4MinFare),
+                    filter4DistanceFilterConfig = DistanceFilterConfig(filter4MaxPickup, filter4MaxDrop),
+                    isFilter5Enabled = filter5Enabled,
+                    filter5FareFilterConfig = FareFilterConfig(filter5MinFare),
+                    filter5DistanceFilterConfig = DistanceFilterConfig(filter5MaxPickup, filter5MaxDrop),
+                    isFilter6Enabled = filter6Enabled,
+                    filter6FareFilterConfig = FareFilterConfig(filter6MinFare),
+                    filter6DistanceFilterConfig = DistanceFilterConfig(filter6MaxPickup, filter6MaxDrop)
+                )) else emptyList()
+            },
+            extraAmountFilters = decodeRules(prefs[Keys.DYNAMIC_EXTRA])
         )
     }
 
@@ -335,6 +381,8 @@ class RidePreferencesRepository(private val context: Context) {
     suspend fun updateFilterConfig(config: RideFilterConfig) = withContext(Dispatchers.IO) {
         context.dataStore.edit { prefs ->
             // Keep the legacy key intact for backward compatibility; the 6-filter rule engine ignores it.
+            prefs[Keys.DYNAMIC_NORMAL] = encodeRules(config.effectiveNormalFilters())
+            prefs[Keys.DYNAMIC_EXTRA] = encodeRules(config.extraAmountFilters)
             prefs[Keys.FILTER_MODE] = config.filterMode.name
             prefs[Keys.MAIN_FILTER_ENABLED] = config.isMainFilterEnabled
 
@@ -449,12 +497,21 @@ class RidePreferencesRepository(private val context: Context) {
             uberEnabled = config.uberEnabled,
             olaEnabled = config.olaEnabled,
             autoAcceptEnabled = config.autoAcceptEnabled,
-            soundAlertsEnabled = soundAlertsEnabled.first()
+            soundAlertsEnabled = soundAlertsEnabled.first(),
+            additionalNormalFilters = config.effectiveNormalFilters(),
+            extraAmountFilters = config.extraAmountFilters
         )
     }
 
     suspend fun restoreBackupSnapshot(snapshot: UserSettingsBackupDto) = withContext(Dispatchers.IO) {
         context.dataStore.edit { prefs ->
+            if (snapshot.additionalNormalFilters != null) {
+                prefs[Keys.DYNAMIC_NORMAL] = encodeRules(snapshot.additionalNormalFilters)
+            } else {
+                // Legacy backup: restore original fixed fields first, then migrate on read.
+                prefs.remove(Keys.DYNAMIC_NORMAL)
+            }
+            prefs[Keys.DYNAMIC_EXTRA] = encodeRules(snapshot.extraAmountFilters)
             prefs[Keys.TUTORIAL_COMPLETED] = snapshot.tutorialCompleted
 
             val mode = try {
