@@ -939,7 +939,7 @@ private fun CompactHomeFilters(
             helper = "Additional independent normal fare/pickup/drop choices.",
             extra = false,
             rules = config.effectiveNormalFilters(),
-            peerRules = emptyList(),
+            peerRules = config.extraAmountFilters,
             onSave = { updated ->
                 onApplyChanges(config.copy(additionalNormalFilters = updated))
             },
