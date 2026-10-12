@@ -1326,7 +1326,9 @@ class RapidoAdapter(
             bookingId = bookingId,
             baseFareInRupees = fareDetails.baseFare,
             tipFareInRupees = fareDetails.tipFare,
-            extraAmountInRupees = fareDetails.tipFare ?: extractVerifiedLegacyHeaderExtra(cleanTexts, fareDetails.baseFare),
+            // A separate "Customer added ₹XX extra" banner is NOT header extra.
+            // Only a verified fare split (e.g. ₹103 + ₹37) produces this value.
+            extraAmountInRupees = fareDetails.tipFare,
             isBundleOrder = isBundle
         )
     }
@@ -1625,28 +1627,6 @@ class RapidoAdapter(
         val dStr = if (dropParts.isNotEmpty()) dropParts.joinToString(" — ") else "Not available"
 
         return Pair(pStr, dStr)
-    }
-
-    /**
-     * A legacy "Extra ₹10" token is eligible only immediately alongside the base
-     * fare within the verified offer-card text sequence. Do not use customer banners.
-     * No screen color assumptions, global UI scans or click-path network calls.
-     */
-    private fun extractVerifiedLegacyHeaderExtra(texts: List<String>, baseFare: Float?): Float? {
-        if (baseFare == null) return null
-        val prefix = texts.take(6)
-        val headerIndex = prefix.indexOfFirst {
-            !isUnrelatedFareContext(it) && extractSingleFare(it)?.let { amount ->
-                kotlin.math.abs(amount - baseFare) < 0.01f
-            } == true
-        }
-        if (headerIndex == -1) return null
-        val legacy = Regex("""(?i)^\\s*Extra\\s*(?:₹|Rs\\.?|INR)\\s*([0-9]{1,5}(?:\\.[0-9]{1,2})?)\\s*$""")
-        return prefix.drop(headerIndex + 1).take(2)
-            .firstNotNullOfOrNull { line ->
-                if (line.contains("customer", ignoreCase = true) || isUnrelatedFareContext(line)) null
-                else legacy.matchEntire(line.trim())?.groupValues?.get(1)?.toFloatOrNull()
-            }
     }
 
     fun extractRapidoFare(cleanTexts: List<String>): Float? {
