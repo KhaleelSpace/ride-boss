@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -96,6 +97,8 @@ import com.example.model.RideDashboardStats
 import com.example.model.RideFilterConfig
 import com.example.model.FareFilterConfig
 import com.example.model.DistanceFilterConfig
+import com.example.model.DynamicFilterRule
+import com.example.model.DynamicFilterRules
 import com.example.ui.components.DynamicFilterSection
 import com.example.model.FilterMode
 import com.example.model.RidePeriodStats
@@ -885,6 +888,7 @@ private fun CompactHomeFilters(
     var mainMaxDrop by remember(homeFilterDraftKey) {
         mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
+    var showMainDuplicateDialog by remember { mutableStateOf(false) }
 
 
     Column(
@@ -939,7 +943,15 @@ private fun CompactHomeFilters(
             helper = "Additional independent normal fare/pickup/drop choices.",
             extra = false,
             rules = config.effectiveNormalFilters(),
-            peerRules = config.extraAmountFilters,
+            peerRules = listOf(
+                DynamicFilterRule(
+                    id = "main-filter",
+                    enabled = config.isMainFilterEnabled,
+                    minimumRupees = config.fareFilterConfig.minFareRupees,
+                    maxPickupKm = config.distanceFilterConfig.maxPickupDistanceKm,
+                    maxDropKm = config.distanceFilterConfig.maxDropDistanceKm
+                )
+            ),
             onSave = { updated ->
                 onApplyChanges(config.copy(additionalNormalFilters = updated))
             },
@@ -968,20 +980,40 @@ private fun CompactHomeFilters(
 
         Button(
             onClick = {
-                onApplyChanges(
-                    config.copy(
-                        isMainFilterEnabled = mainEnabled,
-                        fareFilterConfig = FareFilterConfig(
-                            minFareRupees = mainMinFare.trim().toFloatOrNull(),
-                            maxFareRupees = null
-                        ),
-                        distanceFilterConfig = DistanceFilterConfig(
-                            maxPickupDistanceKm = mainMaxPickup.trim().toFloatOrNull(),
-                            maxDropDistanceKm = mainMaxDrop.trim().toFloatOrNull()
-                        ),
-
-                    )
+                val candidateMain = DynamicFilterRule(
+                    id = "main-filter",
+                    enabled = mainEnabled,
+                    minimumRupees = mainMinFare.trim().toFloatOrNull(),
+                    maxPickupKm = mainMaxPickup.trim().toFloatOrNull(),
+                    maxDropKm = mainMaxDrop.trim().toFloatOrNull()
                 )
+                val previousMain = DynamicFilterRule(
+                    id = "main-filter",
+                    enabled = config.isMainFilterEnabled,
+                    minimumRupees = config.fareFilterConfig.minFareRupees,
+                    maxPickupKm = config.distanceFilterConfig.maxPickupDistanceKm,
+                    maxDropKm = config.distanceFilterConfig.maxDropDistanceKm
+                )
+                if (DynamicFilterRules.mainEditIntroducesDuplicate(
+                        previousMain, candidateMain, config.effectiveNormalFilters()
+                    )
+                ) {
+                    showMainDuplicateDialog = true
+                } else {
+                    onApplyChanges(
+                        config.copy(
+                            isMainFilterEnabled = mainEnabled,
+                            fareFilterConfig = FareFilterConfig(
+                                minFareRupees = candidateMain.minimumRupees,
+                                maxFareRupees = null
+                            ),
+                            distanceFilterConfig = DistanceFilterConfig(
+                                maxPickupDistanceKm = candidateMain.maxPickupKm,
+                                maxDropDistanceKm = candidateMain.maxDropKm
+                            )
+                        )
+                    )
+                }
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -998,6 +1030,18 @@ private fun CompactHomeFilters(
             Spacer(modifier = Modifier.width(8.dp))
             Text("SAVE MAIN FILTER", fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
+    }
+    if (showMainDuplicateDialog) {
+        AlertDialog(
+            onDismissRequest = { showMainDuplicateDialog = false },
+            title = { Text(DynamicFilterRules.DUPLICATE_DIALOG_TITLE) },
+            text = {
+                Text("Main Filter has the same Min Fare, Max Pickup and Max Drop as an existing Normal Filter.")
+            },
+            confirmButton = {
+                Button(onClick = { showMainDuplicateDialog = false }) { Text("OK") }
+            }
+        )
     }
 }
 
