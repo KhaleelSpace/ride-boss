@@ -49,9 +49,63 @@ object DynamicFilterRules {
         existing: List<DynamicFilterRule>
     ): Boolean = existing.any { it.id != candidate.id && it.normalizedCriteria() == candidate.normalizedCriteria() }
 
+    const val EMPTY_RULE_MESSAGE = "Enter at least one filter value."
+    const val DUPLICATE_DIALOG_TITLE = "Duplicate Filter Rule"
+    const val NORMAL_LIMIT_MESSAGE = "Maximum 20 additional filters reached."
+    const val EXTRA_LIMIT_MESSAGE = "Maximum 20 Extra Amount Filters reached."
+
+    fun maximumMessage(extra: Boolean): String =
+        if (extra) EXTRA_LIMIT_MESSAGE else NORMAL_LIMIT_MESSAGE
+
+    // An all-blank draft (including OFF) is fine while editing, but never on Save.
     fun allValid(rules: List<DynamicFilterRule>): Boolean =
         rules.size <= MAX_RULES && rules.map { it.id }.distinct().size == rules.size &&
-            rules.all { if (it.enabled) it.isValid() else !it.hasCriteria() || it.isValid() }
+            rules.all { it.isValid() }
+
+    /**
+     * The caller passes ONLY peers from the same validation domain:
+     * Normal edits -> Main Filter; Extra edits -> no Normal or Main peers.
+     * Existing legacy duplicates can remain until one of the rules is changed.
+     * Enabled/OFF does not affect criterion equality.
+     */
+    fun introducesDuplicate(
+        edited: List<DynamicFilterRule>,
+        previouslySaved: List<DynamicFilterRule>,
+        fixedPeers: List<DynamicFilterRule> = emptyList()
+    ): Boolean {
+        val originals = (previouslySaved + fixedPeers).associateBy { it.id }
+        val domain = edited + fixedPeers
+        return domain.indices.any { i ->
+            (i + 1 until domain.size).any { j ->
+                val first = domain[i]
+                val second = domain[j]
+                if (!first.hasCriteria() || !second.hasCriteria() ||
+                    first.normalizedCriteria() != second.normalizedCriteria()
+                ) false
+                else {
+                    val beforeFirst = originals[first.id]
+                    val beforeSecond = originals[second.id]
+                    !(beforeFirst != null && beforeSecond != null &&
+                        beforeFirst.normalizedCriteria() == first.normalizedCriteria() &&
+                        beforeSecond.normalizedCriteria() == second.normalizedCriteria())
+                }
+            }
+        }
+    }
+
+    /** A new Main value/enablement must not match any existing additional Normal rule. */
+    fun mainEditIntroducesDuplicate(
+        previous: DynamicFilterRule,
+        candidate: DynamicFilterRule,
+        normalRules: List<DynamicFilterRule>
+    ): Boolean {
+        if (!candidate.hasCriteria()) return false
+        val mainChanged = previous.enabled != candidate.enabled ||
+            previous.normalizedCriteria() != candidate.normalizedCriteria()
+        return mainChanged && normalRules.any {
+            it.hasCriteria() && it.normalizedCriteria() == candidate.normalizedCriteria()
+        }
+    }
 
     fun fromLegacy(config: RideFilterConfig): List<DynamicFilterRule> = listOf(
         DynamicFilterRule("legacy-filter-2", config.isFilter2Enabled,
