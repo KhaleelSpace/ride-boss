@@ -69,5 +69,11 @@ data class RideFilterConfig(
     // Dedicated Fastest Mode pickup limit. Kept separate so Filters 1–6 remain independent.
     val fastestModeMaxPickupDistanceKm: Float? = 3.0f,
     // Independent, safe-by-default choice for 1 Stop / 2 Stops / higher-stop offers.
-    val isMultiStopOrdersEnabled: Boolean = false
-)
+    val isMultiStopOrdersEnabled: Boolean = false,
+    // null = legacy settings not yet migrated; an explicit empty list means no extra rules.
+    val additionalNormalFilters: List<DynamicFilterRule>? = null,
+    val extraAmountFilters: List<DynamicFilterRule> = emptyList()
+) {
+    fun effectiveNormalFilters(): List<DynamicFilterRule> =
+        additionalNormalFilters ?: DynamicFilterRules.fromLegacy(this)
+}
