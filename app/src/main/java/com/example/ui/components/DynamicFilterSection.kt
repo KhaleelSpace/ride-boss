@@ -89,29 +89,16 @@ fun DynamicFilterSection(
 
     fun save() {
         val updated = drafts.map { it.rule() }
-        if (drafts.any { it.malformed() } || !DynamicFilterRules.allValid(updated)) {
-            scope.launch { host.showSnackbar("Invalid settings: enabled filters need at least one valid value.") }
+        if (updated.any { !it.hasCriteria() }) {
+            scope.launch { host.showSnackbar(DynamicFilterRules.EMPTY_RULE_MESSAGE) }
             return
         }
-        // Preserve duplicates that were already in saved legacy filters, but reject new duplicates.
-        val original = (rules + peerRules).associateBy { it.id }
-        val together = updated + peerRules
-        val duplicateAdded = together.indices.any { i ->
-            (i + 1 until together.size).any { j ->
-                val a = together[i]
-                val b = together[j]
-                if (!a.hasCriteria() || !b.hasCriteria() ||
-                    a.normalizedCriteria() != b.normalizedCriteria()) false
-                else {
-                    val prevA = original[a.id]
-                    val prevB = original[b.id]
-                    !(prevA != null && prevB != null &&
-                        prevA.normalizedCriteria() == a.normalizedCriteria() &&
-                        prevB.normalizedCriteria() == b.normalizedCriteria())
-                }
-            }
+        if (drafts.any { it.malformed() } || !DynamicFilterRules.allValid(updated)) {
+            scope.launch { host.showSnackbar("Invalid filter values.") }
+            return
         }
-        if (duplicateAdded) {
+        // peerRules contain Main ONLY for Normal filters; Extra rules have no cross-domain peers.
+        if (DynamicFilterRules.introducesDuplicate(updated, rules, peerRules)) {
             showDuplicateError = true
             return
         }
@@ -240,6 +227,14 @@ fun DynamicFilterSection(
             }
             Text("Press and hold the drag handle to reorder; use Delete → UNDO to restore.",
                 style = MaterialTheme.typography.labelSmall)
+            if (drafts.size >= DynamicFilterRules.MAX_RULES) {
+                Text(
+                    DynamicFilterRules.maximumMessage(extra),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag(if (extra) "extra_filter_max_message" else "normal_filter_max_message")
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     if (drafts.size < DynamicFilterRules.MAX_RULES) {
@@ -261,7 +256,7 @@ fun DynamicFilterSection(
     if (showDuplicateError) {
         AlertDialog(
             onDismissRequest = { showDuplicateError = false },
-            title = { Text("Duplicate filter settings") },
+            title = { Text(DynamicFilterRules.DUPLICATE_DIALOG_TITLE) },
             text = { Text("An existing filter has the same Min Fare/Extra, Max Pickup and Max Drop values. Change at least one value.") },
             confirmButton = {
                 Button(onClick = { showDuplicateError = false }) { Text("OK") }
