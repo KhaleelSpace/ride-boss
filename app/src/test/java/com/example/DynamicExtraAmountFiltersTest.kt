@@ -111,6 +111,6 @@ class DynamicExtraAmountFiltersTest {
         val b = DynamicFilterRule("b", true, 80f, 1f, 8f)
         assertTrue(DynamicFilterRules.hasNewDuplicate(a, listOf(b)))
         assertFalse(DynamicFilterRules.allValid(listOf(DynamicFilterRule("bad", true))))
-        assertTrue(DynamicFilterRules.allValid(listOf(DynamicFilterRule("empty-disabled"))))
+        assertFalse(DynamicFilterRules.allValid(listOf(DynamicFilterRule("empty-disabled"))))
     }
 }
