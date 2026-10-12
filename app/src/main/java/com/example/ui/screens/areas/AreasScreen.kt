@@ -104,6 +104,34 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.*
 
+/** Read-only GO TO summary of saved Normal filters. Extra Amount filters are separate. */
+internal data class GoToNormalFilterSummary(
+    val name: String,
+    val enabled: Boolean,
+    val minFare: Float?,
+    val maxPickupKm: Float?,
+    val maxDropKm: Float?
+)
+
+internal fun goToNormalFilterSummaries(config: RideFilterConfig): List<GoToNormalFilterSummary> =
+    listOf(
+        GoToNormalFilterSummary(
+            name = "Main Filter",
+            enabled = config.isMainFilterEnabled,
+            minFare = config.fareFilterConfig.minFareRupees,
+            maxPickupKm = config.distanceFilterConfig.maxPickupDistanceKm,
+            maxDropKm = config.distanceFilterConfig.maxDropDistanceKm
+        )
+    ) + config.effectiveNormalFilters().mapIndexed { index, rule ->
+        GoToNormalFilterSummary(
+            name = "Filter ${index + 2}",
+            enabled = rule.enabled,
+            minFare = rule.minimumRupees,
+            maxPickupKm = rule.maxPickupKm,
+            maxDropKm = rule.maxDropKm
+        )
+    }
+
 @Composable
 fun AreasScreen(
     goToGroups: List<GoToGroup>,
@@ -1453,20 +1481,12 @@ private fun GoToGroupDialog(
                     }
                 }
 
-                // Show the live values of all six enabled/disabled independent filters.
-                // No duplicate editable fields for USE FILTER SETTINGS: the source of truth is Home/Filters.
+                // Read-only live saved Main + dynamic Normal filters; no separate fields here.
                 if (!isOverride) {
                     fun displayFare(value: Float?): String = value?.let { "₹${it.toInt()}" } ?: "—"
                     fun displayKm(value: Float?): String = value?.let { "${it} km" } ?: "—"
 
-                    val configuredFilters = listOf(
-                        Triple("Main Filter", filterConfig.isMainFilterEnabled, filterConfig.fareFilterConfig to filterConfig.distanceFilterConfig),
-                        Triple("Filter 2", filterConfig.isFilter2Enabled, filterConfig.filter2FareFilterConfig to filterConfig.filter2DistanceFilterConfig),
-                        Triple("Filter 3", filterConfig.isFilter3Enabled, filterConfig.filter3FareFilterConfig to filterConfig.filter3DistanceFilterConfig),
-                        Triple("Filter 4", filterConfig.isFilter4Enabled, filterConfig.filter4FareFilterConfig to filterConfig.filter4DistanceFilterConfig),
-                        Triple("Filter 5", filterConfig.isFilter5Enabled, filterConfig.filter5FareFilterConfig to filterConfig.filter5DistanceFilterConfig),
-                        Triple("Filter 6", filterConfig.isFilter6Enabled, filterConfig.filter6FareFilterConfig to filterConfig.filter6DistanceFilterConfig)
-                    )
+                    val configuredFilters = goToNormalFilterSummaries(filterConfig)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1475,7 +1495,12 @@ private fun GoToGroupDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Any enabled Filter 1–6 may match (OR). Change values on Home or Filters.",
+                            text = "Orders matching any enabled filter will be accepted for this GO TO Area.",
+                            fontSize = 11.sp,
+                            color = Slate600
+                        )
+                        Text(
+                            text = "Manage filter values from Home or Filters.",
                             fontSize = 11.sp,
                             color = Slate600
                         )
@@ -1484,22 +1509,22 @@ private fun GoToGroupDialog(
                             fontSize = 11.sp,
                             color = Slate600
                         )
-                        configuredFilters.forEach { (name, enabled, values) ->
+                        configuredFilters.forEach { filter ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "$name · ${if (enabled) "ON" else "OFF"}",
+                                    text = "${filter.name} · ${if (filter.enabled) "ON" else "OFF"}",
                                     modifier = Modifier.weight(1f),
                                     fontSize = 11.sp,
-                                    color = if (enabled) PrimaryForest else Slate500
+                                    color = if (filter.enabled) PrimaryForest else Slate500
                                 )
                                 Text(
-                                    text = "${displayFare(values.first.minFareRupees)} · ${displayKm(values.second.maxPickupDistanceKm)} · ${displayKm(values.second.maxDropDistanceKm)}",
+                                    text = "${displayFare(filter.minFare)} · ${displayKm(filter.maxPickupKm)} · ${displayKm(filter.maxDropKm)}",
                                     fontSize = 11.sp,
-                                    color = if (enabled) NaturalTextPrimary else Slate500
+                                    color = if (filter.enabled) NaturalTextPrimary else Slate500
                                 )
                             }
                         }
