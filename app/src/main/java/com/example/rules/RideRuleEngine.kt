@@ -135,7 +135,9 @@ class RideRuleEngine {
         // NO GO has higher priority than GO TO.
         // If an order matches both: NO GO wins -> do not Accept.
         // Auto-Reject ON -> RuleDecision.REJECT, Auto-Reject OFF -> RuleDecision.IGNORE.
-        val matchedNoGo = findMatchedNoGoArea(input.dropArea, noGoAreas)
+        val matchedNoGo = if (filterConfig.noGoGroupsMasterEnabled) {
+            findMatchedNoGoArea(input.dropArea, noGoAreas)
+        } else null
         if (matchedNoGo != null) {
             val decision = badRideDecision
             return RideRuleResult(
@@ -152,7 +154,9 @@ class RideRuleEngine {
         // Ride Boss should ACCEPT only orders whose Drop/Destination area matches one of the enabled GO TO areas.
         // Orders going to other areas are NOT eligible for Accept.
         // If the same Sub-Area exists in multiple active GO TO groups, evaluate ALL matching groups.
-        val enabledGoToGroups = goToGroups.filter { it.isEnabled && (it.name.isNotBlank() || it.areas.isNotEmpty()) }
+        val enabledGoToGroups = if (filterConfig.goToGroupsMasterEnabled) {
+            goToGroups.filter { it.isEnabled && (it.name.isNotBlank() || it.areas.isNotEmpty()) }
+        } else emptyList()
         val matchedGoToGroups = if (enabledGoToGroups.isEmpty()) {
             emptyList()
         } else {
