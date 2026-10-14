@@ -16,6 +16,9 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -113,6 +116,7 @@ fun MainScreen(
     val currentUser = user
     val isPremiumAllowed = currentUser?.let { AccessManager.isPremiumAccessAllowed(it) } == true
 
+    val actionSnackbarHost = remember { SnackbarHostState() }
     var noticeCounter by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
     LaunchedEffect(filtersViewModel, areasViewModel) {
@@ -150,9 +154,12 @@ fun MainScreen(
             .fillMaxSize()
             .testTag("main_screen"),
         snackbarHost = {
-            notice?.let { (_, message) ->
-                Snackbar(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                    Text(message)
+            Column {
+                SnackbarHost(hostState = actionSnackbarHost)
+                notice?.let { (_, message) ->
+                    Snackbar(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                        Text(message)
+                    }
                 }
             }
         },
@@ -252,6 +259,7 @@ fun MainScreen(
                         onCommitNumber = filtersViewModel::setDirectNumeric,
                         onPersistDynamic = filtersViewModel::setDirectDynamicRules,
                         onValidationError = filtersViewModel::reportValidationError,
+                        actionSnackbarHost = actionSnackbarHost,
                         runtimeHealth = runtimeHealth,
                         requestedRunning = isRunning,
                         isEngineEnabled = appConfig.engineEnabled,
@@ -295,6 +303,7 @@ fun MainScreen(
                         onCommitNumber = filtersViewModel::setDirectNumeric,
                         onPersistDynamic = filtersViewModel::setDirectDynamicRules,
                         onValidationError = filtersViewModel::reportValidationError,
+                        actionSnackbarHost = actionSnackbarHost,
                         goToGroups = goToGroups,
                         noGoAreas = noGoAreas
                     )
