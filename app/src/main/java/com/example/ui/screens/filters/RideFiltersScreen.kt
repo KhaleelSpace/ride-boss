@@ -104,7 +104,11 @@ fun RideFiltersScreen(
 
     // Auto Reject is saved immediately. Exclude only that flag from the form's
     // remember keys so changing it never discards unsaved Filter 4–6 or Fastest Mode edits.
-    val filterDraftKey = config.copy(isAutoDeclineBadRidesEnabled = false)
+    val filterDraftKey = config.copy(
+        isAutoDeclineBadRidesEnabled = false,
+        multipleFiltersMasterEnabled = true,
+        extraFiltersMasterEnabled = true
+    )
 
     var isFastestMode by remember(filterDraftKey) { mutableStateOf(config.isFastestModeEnabled) }
     var fastestMaxPickupText by remember(filterDraftKey) {
@@ -494,7 +498,7 @@ fun RideFiltersScreen(
             }
         }
 
-        // 3. FILTERS 4–6 — independent from the three Home filters.
+        // Independent Extra Amount Filter group; Main/Normal filters remain on Home.
         Text(
             text = "EXTRA AMOUNT FILTERS",
             fontSize = 13.sp,
@@ -503,26 +507,37 @@ fun RideFiltersScreen(
             letterSpacing = 0.6.sp
         )
         Text(
+            text = "Use ONLY the green +₹ amount beside the main Rapido fare.",
+            fontSize = 11.sp,
+            color = Slate600
+        )
+        Text(
             text = "Choose the ride rules that suit you.",
             fontSize = 11.sp,
             color = Slate600
         )
 
         DynamicFilterSection(
-            title = "Extra Amount Filters",
-            helper = "Use ONLY the green +₹ amount beside the main Rapido fare. Customer added banners do not count.",
+            title = "",
+            helper = "",
             extra = true,
             rules = config.extraAmountFilters,
             peerRules = emptyList(), // Extra Amount duplicate validation is Extra-only.
             onSave = { updated ->
                 onApplyChanges(config.copy(extraAmountFilters = updated))
             },
+            masterEnabled = config.extraFiltersMasterEnabled,
+            onMasterEnabledChange = { enabled ->
+                onApplyChanges(config.copy(extraFiltersMasterEnabled = enabled))
+            },
             modifier = Modifier.testTag("filters_extra_amount_filters")
         )
 
         if (!config.isMainFilterEnabled &&
-            config.effectiveNormalFilters().none { it.enabled } &&
-            config.extraAmountFilters.none { it.enabled }
+            (!config.multipleFiltersMasterEnabled ||
+                config.effectiveNormalFilters().none { it.enabled }) &&
+            (!config.extraFiltersMasterEnabled ||
+                config.extraAmountFilters.none { it.enabled })
         ) {
             Surface(
                 color = Color(0xFFFFF3CD),
