@@ -201,7 +201,7 @@ fun AreasScreen(
                     Box(
                         modifier = Modifier
                             .width(4.dp)
-                            .height(36.dp)
+                            .height(40.dp)
                             .clip(RoundedCornerShape(50))
                             .background(PrimaryForest)
                     )
@@ -210,21 +210,21 @@ fun AreasScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = "Area Preferences",
-                                fontSize = 17.sp,
+                                fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "AREA RULES",
-                                fontSize = 9.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = PrimaryForest
                             )
                         }
                         Text(
                             text = "GO TO: Preferred drops • NO GO: Blocked drops.",
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             lineHeight = 14.sp,
                             color = Slate600
                         )
