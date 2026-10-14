@@ -171,11 +171,11 @@ fun RideFiltersScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(
-                containerColor = if (isFastestMode) NaturalSageContainer else MaterialTheme.colorScheme.surface
+                containerColor = if (config.isFastestModeEnabled) NaturalSageContainer else MaterialTheme.colorScheme.surface
             ),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(if (isFastestMode) PrimaryForest else Slate300),
-                width = if (isFastestMode) 1.5.dp else 1.dp
+                brush = androidx.compose.ui.graphics.SolidColor(if (config.isFastestModeEnabled) PrimaryForest else Slate300),
+                width = if (config.isFastestModeEnabled) 1.5.dp else 1.dp
             )
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -193,7 +193,7 @@ fun RideFiltersScreen(
                         modifier = Modifier.weight(1f),
                         trailing = {
                             Surface(
-                                color = if (isFastestMode) PrimaryForest else Slate200,
+                                color = if (config.isFastestModeEnabled) PrimaryForest else Slate200,
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Text(
