@@ -386,6 +386,15 @@ class RidePreferencesRepository(private val context: Context) {
         com.example.service.RideRuntime.health.request(running)
     }
 
+    // Independent atomic gate writes: never rewrite group data, rule arrays or other settings.
+    suspend fun setGoToGroupsMasterEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { it[Keys.GO_TO_GROUPS_MASTER] = enabled }
+    }
+
+    suspend fun setNoGoGroupsMasterEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { it[Keys.NO_GO_GROUPS_MASTER] = enabled }
+    }
+
     suspend fun updateFilterConfig(config: RideFilterConfig) = withContext(Dispatchers.IO) {
         context.dataStore.edit { prefs ->
             // Keep the legacy key intact for backward compatibility; the 6-filter rule engine ignores it.
