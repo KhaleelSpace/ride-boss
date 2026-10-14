@@ -1,0 +1,153 @@
+package com.example
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.example.model.DirectFilterToggle
+import com.example.model.DirectNumericField
+import com.example.model.DirectSaveText
+import com.example.model.DynamicFilterRule
+import com.example.repository.RidePreferencesRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class DirectSaveControlsTest {
+    @Test fun everyApprovedSwitchConfirmationIsExact() {
+        val expected = mapOf(
+            DirectFilterToggle.MAIN to ("Main Filter ON" to "Main Filter OFF"),
+            DirectFilterToggle.MULTIPLE_MASTER to ("Multiple Filters active" to "Multiple Filters paused"),
+            DirectFilterToggle.EXTRA_MASTER to ("Extra Filters active" to "Extra Filters paused"),
+            DirectFilterToggle.GO_TO_MASTER to ("GO TO groups active" to "GO TO groups paused"),
+            DirectFilterToggle.NO_GO_MASTER to ("NO GO groups active" to "NO GO groups paused"),
+            DirectFilterToggle.QUICK_RANDOM to
+                ("Quick Random Mode ON • Pickup only" to "Quick Random Mode OFF"),
+            DirectFilterToggle.BAD_RIDE_ALERT to ("Bad Ride Alert ON" to "Bad Ride Alert OFF"),
+            DirectFilterToggle.AUTO_REJECT to ("Auto Reject ON" to "Auto Reject OFF"),
+            DirectFilterToggle.BUNDLE to
+                ("Bundle Orders ON • Filters & areas apply" to "Bundle Orders OFF"),
+            DirectFilterToggle.MULTI_STOP to
+                ("Multi-Stop Orders ON • Filters & areas apply" to "Multi-Stop Orders OFF"),
+            DirectFilterToggle.RAPIDO to ("Rapido ON" to "Rapido OFF"),
+            DirectFilterToggle.SOUND_ALERTS to ("Sound Alerts ON" to "Sound Alerts OFF")
+        )
+        assertEquals(DirectFilterToggle.entries.size, expected.size)
+        expected.forEach { (key, words) ->
+            assertEquals(words.first, DirectSaveText.toggle(key, true))
+            assertEquals(words.second, DirectSaveText.toggle(key, false))
+        }
+        assertEquals("Filter 7 OFF", DirectSaveText.individualFilter(false, 7, false))
+        assertEquals("Extra Filter 3 ON", DirectSaveText.individualFilter(true, 3, true))
+        assertEquals("GO TO \"Exact Home\" ON", DirectSaveText.areaGroup(true, "Exact Home", true))
+        assertEquals("NO GO \"H/OLD CITY\" OFF", DirectSaveText.areaGroup(false, "H/OLD CITY", false))
+    }
+
+    @Test fun numericParserAllowsBlankOptionalButRejectsIncompleteOrMalformed() {
+        assertEquals(null, DirectSaveText.safeNumber(""))
+        assertEquals(null, DirectSaveText.safeNumber("  "))
+        assertEquals(1.2f, DirectSaveText.safeNumber("1.2"))
+        for (candidate in listOf("1.", ".", "..", "1..2", "-3", "NaN", "Infinity", "1e4", "abc")) {
+            try {
+                DirectSaveText.safeNumber(candidate)
+                fail("Invalid value accepted: $candidate")
+            } catch (_: IllegalArgumentException) { }
+        }
+    }
+
+    @Test fun independentToggleWritesPreserveExistingPreferences() = runBlocking {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = RidePreferencesRepository(context)
+        val baseline = repo.filterConfig.first()
+        for (flag in listOf(
+            DirectFilterToggle.MAIN, DirectFilterToggle.MULTIPLE_MASTER,
+            DirectFilterToggle.EXTRA_MASTER, DirectFilterToggle.GO_TO_MASTER,
+            DirectFilterToggle.NO_GO_MASTER, DirectFilterToggle.QUICK_RANDOM,
+            DirectFilterToggle.BAD_RIDE_ALERT, DirectFilterToggle.AUTO_REJECT,
+            DirectFilterToggle.BUNDLE, DirectFilterToggle.MULTI_STOP, DirectFilterToggle.RAPIDO
+        )) {
+            repo.setDirectToggle(flag, false)
+        }
+        var now = repo.filterConfig.first()
+        assertFalse(now.isMainFilterEnabled)
+        assertFalse(now.multipleFiltersMasterEnabled)
+        assertFalse(now.extraFiltersMasterEnabled)
+        assertFalse(now.goToGroupsMasterEnabled)
+        assertFalse(now.noGoGroupsMasterEnabled)
+        assertFalse(now.isFastestModeEnabled)
+        assertFalse(now.isAutoRejectBadOrdersEnabled)
+        assertFalse(now.isAutoDeclineBadRidesEnabled)
+        assertFalse(now.isBundleOrdersEnabled)
+        assertFalse(now.isMultiStopOrdersEnabled)
+        assertFalse(now.rapidoEnabled)
+        assertEquals(baseline.fareFilterConfig, now.fareFilterConfig)
+        assertEquals(baseline.distanceFilterConfig, now.distanceFilterConfig)
+        for (flag in listOf(
+            DirectFilterToggle.MAIN, DirectFilterToggle.MULTIPLE_MASTER,
+            DirectFilterToggle.EXTRA_MASTER, DirectFilterToggle.GO_TO_MASTER,
+            DirectFilterToggle.NO_GO_MASTER, DirectFilterToggle.QUICK_RANDOM,
+            DirectFilterToggle.BAD_RIDE_ALERT, DirectFilterToggle.AUTO_REJECT,
+            DirectFilterToggle.BUNDLE, DirectFilterToggle.MULTI_STOP, DirectFilterToggle.RAPIDO
+        )) repo.setDirectToggle(flag, true)
+        now = RidePreferencesRepository(context).filterConfig.first()
+        assertTrue(now.isMainFilterEnabled)
+        assertTrue(now.multipleFiltersMasterEnabled)
+        assertTrue(now.extraFiltersMasterEnabled)
+        assertTrue(now.goToGroupsMasterEnabled)
+        assertTrue(now.noGoGroupsMasterEnabled)
+        assertTrue(now.isFastestModeEnabled)
+        assertTrue(now.isAutoRejectBadOrdersEnabled)
+        assertTrue(now.isAutoDeclineBadRidesEnabled)
+        assertTrue(now.isBundleOrdersEnabled)
+        assertTrue(now.isMultiStopOrdersEnabled)
+        assertTrue(now.rapidoEnabled)
+        repo.setDirectToggle(DirectFilterToggle.SOUND_ALERTS, false)
+        assertFalse(repo.soundAlertsEnabled.first())
+        repo.setDirectToggle(DirectFilterToggle.SOUND_ALERTS, true)
+        assertTrue(repo.soundAlertsEnabled.first())
+    }
+
+    @Test fun numericAndDynamicWritesPreserveUnrelatedSwitchesAndRuleLists() = runBlocking {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = RidePreferencesRepository(context)
+        val first = DynamicFilterRule("direct-normal-a", true, 100f, 0.8f, 4f)
+        val second = DynamicFilterRule("direct-normal-b", false, 150f, 1f, 5f)
+        val extra = DynamicFilterRule("direct-extra-a", true, 15f, 1f, 5f)
+        repo.setDirectToggle(DirectFilterToggle.GO_TO_MASTER, false)
+        repo.setDirectDynamicRules(false, listOf(first, second))
+        repo.setDirectDynamicRules(true, listOf(extra))
+        repo.setDirectNumeric(DirectNumericField.MAIN_FARE, 99f)
+        repo.setDirectNumeric(DirectNumericField.MAIN_PICKUP, 0.9f)
+        repo.setDirectNumeric(DirectNumericField.MAIN_DROP, 8f)
+        repo.setDirectNumeric(DirectNumericField.QUICK_PICKUP, 1.4f)
+        var saved = RidePreferencesRepository(context).filterConfig.first()
+        assertEquals(99f, saved.fareFilterConfig.minFareRupees)
+        assertEquals(0.9f, saved.distanceFilterConfig.maxPickupDistanceKm)
+        assertEquals(8f, saved.distanceFilterConfig.maxDropDistanceKm)
+        assertEquals(1.4f, saved.fastestModeMaxPickupDistanceKm)
+        assertFalse(saved.goToGroupsMasterEnabled)
+        assertEquals(listOf(first, second), saved.effectiveNormalFilters())
+        assertEquals(listOf(extra), saved.extraAmountFilters)
+        // Delete, Undo and reordering each persist with the same IDs and states.
+        repo.setDirectDynamicRules(false, listOf(second))
+        assertEquals(listOf(second), repo.filterConfig.first().effectiveNormalFilters())
+        repo.setDirectDynamicRules(false, listOf(first, second))
+        repo.setDirectDynamicRules(false, listOf(second, first))
+        saved = repo.filterConfig.first()
+        assertEquals(listOf(second, first), saved.effectiveNormalFilters())
+        assertEquals(listOf(extra), saved.extraAmountFilters)
+        try {
+            repo.setDirectDynamicRules(false, listOf(DynamicFilterRule("empty-rule")))
+            fail("Blank rule was saved")
+        } catch (_: IllegalArgumentException) { }
+        assertEquals(listOf(second, first), repo.filterConfig.first().effectiveNormalFilters())
+        assertFalse(repo.filterConfig.first().goToGroupsMasterEnabled)
+    }
+}
