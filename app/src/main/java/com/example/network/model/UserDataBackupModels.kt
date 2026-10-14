@@ -72,7 +72,9 @@ data class UserSettingsBackupDto(
     @Json(name = "extraAmountFilters") val extraAmountFilters: List<DynamicFilterRule> = emptyList(),
     // Optional backward-compatible fields, absent in old backups => ON.
     @Json(name = "multipleFiltersMasterEnabled") val multipleFiltersMasterEnabled: Boolean = true,
-    @Json(name = "extraFiltersMasterEnabled") val extraFiltersMasterEnabled: Boolean = true
+    @Json(name = "extraFiltersMasterEnabled") val extraFiltersMasterEnabled: Boolean = true,
+    @Json(name = "goToGroupsMasterEnabled") val goToGroupsMasterEnabled: Boolean = true,
+    @Json(name = "noGoGroupsMasterEnabled") val noGoGroupsMasterEnabled: Boolean = true
 )
 
 @JsonClass(generateAdapter = true)
