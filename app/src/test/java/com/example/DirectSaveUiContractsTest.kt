@@ -38,4 +38,19 @@ class DirectSaveUiContractsTest {
         assertTrue(main.contains("NavigationBar("))
         assertTrue(main.contains("delay(1800)"))
     }
+    @Test fun filterAndAreaConfirmationsHaveOneInAppSnackbarConsumer() {
+        val navigation = source("ui/navigation/RideBossNavGraph.kt")
+        val main = source("ui/screens/main/MainScreen.kt")
+        val settings = source("ui/screens/settings/SettingsScreen.kt")
+        // The internal uiToastEvent name is fine: UI feedback must not use system Toast.
+        assertFalse(navigation.contains("filtersViewModel.uiToastEvent.collectLatest"))
+        assertFalse(navigation.contains("areasViewModel.uiToastEvent.collectLatest"))
+        assertTrue(main.contains("filtersViewModel.uiToastEvent.collect"))
+        assertTrue(main.contains("areasViewModel.uiToastEvent.collect"))
+        assertTrue(main.contains("Snackbar(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))"))
+        assertTrue(settings.contains(".padding(horizontal = 12.dp, vertical = 8.dp)"))
+        assertTrue(main.contains("delay(1800)"))
+        assertTrue(settings.contains("delay(1800)"))
+    }
+
 }
