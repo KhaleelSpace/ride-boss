@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.AreaAction
 import com.example.model.GoToGroup
+import com.example.model.DirectSaveText
 import com.example.model.NoGoGroup
 import com.example.repository.AreaRepository
 import com.example.repository.UserDataSyncRepository
@@ -127,8 +128,16 @@ class AreasViewModel(
 
     fun toggleGoToGroup(groupId: String, isEnabled: Boolean) {
         viewModelScope.launch {
-            areaRepository.toggleGoToGroup(groupId, isEnabled)
-            userDataSyncRepository?.markDirtyAndBackup()
+            val name = goToGroups.value.firstOrNull { it.id == groupId }?.name ?: "Group"
+            try {
+                areaRepository.toggleGoToGroup(groupId, isEnabled)
+                _uiToastEvent.emit(DirectSaveText.areaGroup(true, name, isEnabled))
+                try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {
+                    // Local area state has already been saved.
+                }
+            } catch (_: Exception) {
+                _uiToastEvent.emit("Could not save group switch. Please retry.")
+            }
         }
     }
 
@@ -181,8 +190,16 @@ class AreasViewModel(
 
     fun toggleNoGoGroup(groupId: String, isEnabled: Boolean) {
         viewModelScope.launch {
-            areaRepository.toggleNoGoGroup(groupId, isEnabled)
-            userDataSyncRepository?.markDirtyAndBackup()
+            val name = noGoAreas.value.firstOrNull { it.id == groupId }?.name ?: "Group"
+            try {
+                areaRepository.toggleNoGoGroup(groupId, isEnabled)
+                _uiToastEvent.emit(DirectSaveText.areaGroup(false, name, isEnabled))
+                try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {
+                    // Local area state has already been saved.
+                }
+            } catch (_: Exception) {
+                _uiToastEvent.emit("Could not save group switch. Please retry.")
+            }
         }
     }
 
