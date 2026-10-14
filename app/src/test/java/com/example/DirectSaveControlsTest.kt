@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
 import com.example.model.DirectSaveText
+import com.example.model.DirectDynamicMerge
 import com.example.model.DynamicFilterRule
 import com.example.repository.RidePreferencesRepository
 import kotlinx.coroutines.flow.first
@@ -150,4 +151,42 @@ class DirectSaveControlsTest {
         assertEquals(listOf(second, first), repo.filterConfig.first().effectiveNormalFilters())
         assertFalse(repo.filterConfig.first().goToGroupsMasterEnabled)
     }
+    @Test fun consecutiveNumericAndSwitchEditsMergeWithoutLosingOtherSavedFields() {
+        val original = DynamicFilterRule("one", true, 100f, 1f, 5f)
+        val base = listOf(original)
+        val savedFare = DirectDynamicMerge.apply(base, base,
+            listOf(original.copy(minimumRupees = 120f)))
+        val savedPickup = DirectDynamicMerge.apply(savedFare, base,
+            listOf(original.copy(maxPickupKm = 0.7f)))
+        val savedToggle = DirectDynamicMerge.apply(savedPickup, base,
+            listOf(original.copy(enabled = false)))
+        assertEquals(listOf(DynamicFilterRule("one", false, 120f, 0.7f, 5f)), savedToggle)
+    }
+
+    @Test fun deleteUndoAndReorderMergeWithoutDroppingConcurrentEdits() {
+        val a = DynamicFilterRule("a", true, 100f, 0.7f, 5f)
+        val b = DynamicFilterRule("b", false, 150f, 1f, 7f)
+        val before = listOf(a, b)
+        val changed = listOf(a.copy(maxDropKm = 6f), b)
+        val deleted = DirectDynamicMerge.apply(changed, before, listOf(b))
+        assertEquals(listOf(b), deleted)
+        val restored = DirectDynamicMerge.apply(deleted, listOf(b), before)
+        assertEquals(listOf(a, b), restored)
+        val reordered = DirectDynamicMerge.apply(restored, before, listOf(b, a))
+        assertEquals(listOf(b, a), reordered)
+        assertEquals(listOf(true, false), reordered.map { it.id == "b" })
+    }
+
+    @Test fun masterAndIndividualSavesDoNotChangeEachOthersValues() = runBlocking {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = RidePreferencesRepository(context)
+        val normal = DynamicFilterRule("normal-master-safe", enabled = false, minimumRupees = 123f)
+        repo.setDirectDynamicRules(false, listOf(normal))
+        repo.setDirectToggle(DirectFilterToggle.MULTIPLE_MASTER, false)
+        assertFalse(repo.filterConfig.first().multipleFiltersMasterEnabled)
+        assertEquals(false, repo.filterConfig.first().effectiveNormalFilters().first().enabled)
+        repo.setDirectToggle(DirectFilterToggle.MULTIPLE_MASTER, true)
+        assertEquals(listOf(normal), repo.filterConfig.first().effectiveNormalFilters())
+    }
+
 }
