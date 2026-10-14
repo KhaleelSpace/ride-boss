@@ -115,6 +115,7 @@ fun DynamicFilterSection(
     peerRules: List<DynamicFilterRule>,
     onPersistRules: (List<DynamicFilterRule>, String) -> Unit,
     onValidationError: (String) -> Unit,
+    actionSnackbarHost: SnackbarHostState,
     masterEnabled: Boolean,
     onMasterEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -123,7 +124,7 @@ fun DynamicFilterSection(
     var syncedRules by remember { mutableStateOf(rules) }
     var expanded by remember { mutableStateOf(false) }
     var showDuplicateError by remember { mutableStateOf(false) }
-    val host = remember { SnackbarHostState() }
+    val host = actionSnackbarHost
     val scope = rememberCoroutineScope()
     val latestRules by rememberUpdatedState(rules)
 
@@ -401,7 +402,7 @@ fun DynamicFilterSection(
                                             scope.launch {
                                                 if (
                                                     host.showSnackbar(
-                                                        message = "Filter deleted",
+                                                        message = "Undo filter deletion",
                                                         actionLabel = "UNDO",
                                                         duration = SnackbarDuration.Short
                                                     ) == SnackbarResult.ActionPerformed
@@ -494,7 +495,6 @@ fun DynamicFilterSection(
             )
         }
 
-        SnackbarHost(hostState = host)
     }
 
     if (showDuplicateError) {
