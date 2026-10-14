@@ -3,11 +3,13 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -105,6 +108,8 @@ fun DynamicFilterSection(
     rules: List<DynamicFilterRule>,
     peerRules: List<DynamicFilterRule>,
     onSave: (List<DynamicFilterRule>) -> Unit,
+    masterEnabled: Boolean,
+    onMasterEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var drafts by remember(rules) { mutableStateOf(rules.map(Draft::from)) }
@@ -135,32 +140,43 @@ fun DynamicFilterSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        if (title.isNotBlank()) {
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryForest
+            )
+        }
+        if (helper.isNotBlank()) {
+            Text(
+                text = helper,
+                fontSize = 11.sp,
+                color = Slate600,
+                lineHeight = 15.sp
+            )
+        }
+        // Group master is an effective gate only: individual draft switches stay intact.
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontSize = if (extra) 13.sp else 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = PrimaryForest,
-                    letterSpacing = if (extra) 0.6.sp else 0.sp
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = helper,
-                    fontSize = 11.sp,
-                    color = Slate600,
-                    lineHeight = 15.sp
-                )
-                Text(
-                    text = "${drafts.count { it.enabled }} active",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Slate600
-                )
-            }
+            Text(
+                text = if (extra) "All Extra Filters" else "All Multiple Filters",
+                modifier = Modifier.weight(1f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = PrimaryForest
+            )
+            Switch(
+                checked = masterEnabled,
+                onCheckedChange = onMasterEnabledChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = PrimaryForest
+                ),
+                modifier = Modifier.testTag(if (extra) "master_extra_filters" else "master_multiple_filters")
+            )
             IconButton(onClick = { expanded = !expanded }) {
                 Icon(
                     imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -168,6 +184,13 @@ fun DynamicFilterSection(
                 )
             }
         }
+        Text(
+            text = if (masterEnabled) "${drafts.count { it.enabled }} active" else "All filters paused",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = Slate600,
+            modifier = Modifier.testTag(if (extra) "extra_master_status" else "multiple_master_status")
+        )
 
         if (drafts.size >= DynamicFilterRules.MAX_RULES) {
             Text(
@@ -371,43 +394,53 @@ fun DynamicFilterSection(
                 color = Slate600
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        if (drafts.size < DynamicFilterRules.MAX_RULES) {
-                            drafts = drafts + Draft.from(DynamicFilterRules.fresh())
-                        }
-                    },
-                    enabled = drafts.size < DynamicFilterRules.MAX_RULES,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (extra) "ADD EXTRA FILTER" else "ADD FILTER RULE",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Button(
-                    onClick = ::save,
-                    enabled = drafts.size <= DynamicFilterRules.MAX_RULES,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                ) {
-                    Text(
-                        text = if (extra) "SAVE EXTRA FILTERS" else "SAVE FILTERS",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val stackActions = stackDynamicFilterActions(
+                    availableWidthDp = maxWidth.value,
+                    fontScale = LocalDensity.current.fontScale
+                )
+                if (stackActions) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AddDynamicFilterButton(
+                            extra = extra,
+                            enabled = drafts.size < DynamicFilterRules.MAX_RULES,
+                            onClick = {
+                                if (drafts.size < DynamicFilterRules.MAX_RULES) {
+                                    drafts = drafts + Draft.from(DynamicFilterRules.fresh())
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        SaveDynamicFilterButton(
+                            extra = extra,
+                            onClick = ::save,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AddDynamicFilterButton(
+                            extra = extra,
+                            enabled = drafts.size < DynamicFilterRules.MAX_RULES,
+                            onClick = {
+                                if (drafts.size < DynamicFilterRules.MAX_RULES) {
+                                    drafts = drafts + Draft.from(DynamicFilterRules.fresh())
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        SaveDynamicFilterButton(
+                            extra = extra,
+                            onClick = ::save,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -427,6 +460,59 @@ fun DynamicFilterSection(
             confirmButton = {
                 Button(onClick = { showDuplicateError = false }) { Text("OK") }
             }
+        )
+    }
+}
+
+
+/** At 360dp or increased font scaling, keep action labels full-width and uncut. */
+internal fun stackDynamicFilterActions(availableWidthDp: Float, fontScale: Float): Boolean =
+    availableWidthDp < 520f || fontScale > 1.2f
+
+@Composable
+private fun AddDynamicFilterButton(
+    extra: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.heightIn(min = 52.dp)
+            .testTag(if (extra) "add_extra_filter_button" else "add_normal_filter_button")
+    ) {
+        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = if (extra) "ADD EXTRA FILTER" else "ADD FILTER RULE",
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            softWrap = true
+        )
+    }
+}
+
+@Composable
+private fun SaveDynamicFilterButton(
+    extra: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Button(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+        modifier = modifier.heightIn(min = 52.dp)
+            .testTag(if (extra) "save_extra_filters_button" else "save_normal_filters_button")
+    ) {
+        Text(
+            text = if (extra) "SAVE EXTRA FILTERS" else "SAVE FILTERS",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            softWrap = true
         )
     }
 }
