@@ -113,7 +113,7 @@ fun DynamicFilterSection(
     extra: Boolean,
     rules: List<DynamicFilterRule>,
     peerRules: List<DynamicFilterRule>,
-    onPersistRules: (List<DynamicFilterRule>, String) -> Unit,
+    onPersistRules: (List<DynamicFilterRule>, String, List<DynamicFilterRule>) -> Unit,
     onValidationError: (String) -> Unit,
     actionSnackbarHost: SnackbarHostState,
     masterEnabled: Boolean,
@@ -153,7 +153,7 @@ fun DynamicFilterSection(
             showDuplicateError = true
             return
         }
-        if (updated != rules) onPersistRules(updated, message)
+        if (updated != rules) onPersistRules(updated, message, rules)
     }
 
     fun commitCriterion(draft: Draft, field: Int) {
@@ -414,7 +414,10 @@ fun DynamicFilterSection(
                                                         val restored = DynamicFilterRules.restore(
                                                             latestRules, saved, deletedAt
                                                         )
-                                                        onPersistRules(restored, "Filter restored")
+                                                        onPersistRules(
+                                                            restored, "Filter restored",
+                                                            latestRules.filterNot { it.id == saved.id }
+                                                        )
                                                     }
                                                 }
                                             }
