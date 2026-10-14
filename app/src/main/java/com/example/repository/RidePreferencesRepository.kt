@@ -53,6 +53,8 @@ class RidePreferencesRepository(private val context: Context) {
         val DYNAMIC_EXTRA = stringPreferencesKey("dynamic_extra_rules_v1")
         val MULTIPLE_FILTERS_MASTER = booleanPreferencesKey("multiple_filters_master_enabled_v1")
         val EXTRA_FILTERS_MASTER = booleanPreferencesKey("extra_filters_master_enabled_v1")
+        val GO_TO_GROUPS_MASTER = booleanPreferencesKey("go_to_groups_master_enabled_v1")
+        val NO_GO_GROUPS_MASTER = booleanPreferencesKey("no_go_groups_master_enabled_v1")
         val FILTER2_ENABLED = booleanPreferencesKey("filter2_enabled")
         val FILTER2_FARE_MIN = stringPreferencesKey("filter2_fare_min_val")
         val FILTER2_MAX_PICKUP_KM = stringPreferencesKey("filter2_max_pickup_km_val")
@@ -363,7 +365,9 @@ class RidePreferencesRepository(private val context: Context) {
             },
             extraAmountFilters = decodeRules(prefs[Keys.DYNAMIC_EXTRA]),
             multipleFiltersMasterEnabled = prefs[Keys.MULTIPLE_FILTERS_MASTER] ?: true,
-            extraFiltersMasterEnabled = prefs[Keys.EXTRA_FILTERS_MASTER] ?: true
+            extraFiltersMasterEnabled = prefs[Keys.EXTRA_FILTERS_MASTER] ?: true,
+            goToGroupsMasterEnabled = prefs[Keys.GO_TO_GROUPS_MASTER] ?: true,
+            noGoGroupsMasterEnabled = prefs[Keys.NO_GO_GROUPS_MASTER] ?: true
         )
     }
 
@@ -389,6 +393,8 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.DYNAMIC_EXTRA] = encodeRules(config.extraAmountFilters)
             prefs[Keys.MULTIPLE_FILTERS_MASTER] = config.multipleFiltersMasterEnabled
             prefs[Keys.EXTRA_FILTERS_MASTER] = config.extraFiltersMasterEnabled
+            prefs[Keys.GO_TO_GROUPS_MASTER] = config.goToGroupsMasterEnabled
+            prefs[Keys.NO_GO_GROUPS_MASTER] = config.noGoGroupsMasterEnabled
             prefs[Keys.FILTER_MODE] = config.filterMode.name
             prefs[Keys.MAIN_FILTER_ENABLED] = config.isMainFilterEnabled
 
@@ -507,7 +513,9 @@ class RidePreferencesRepository(private val context: Context) {
             additionalNormalFilters = DynamicFilterRules.persistable(config.effectiveNormalFilters()),
             extraAmountFilters = DynamicFilterRules.persistable(config.extraAmountFilters),
             multipleFiltersMasterEnabled = config.multipleFiltersMasterEnabled,
-            extraFiltersMasterEnabled = config.extraFiltersMasterEnabled
+            extraFiltersMasterEnabled = config.extraFiltersMasterEnabled,
+            goToGroupsMasterEnabled = config.goToGroupsMasterEnabled,
+            noGoGroupsMasterEnabled = config.noGoGroupsMasterEnabled
         )
     }
 
@@ -522,6 +530,8 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.DYNAMIC_EXTRA] = encodeRules(snapshot.extraAmountFilters)
             prefs[Keys.MULTIPLE_FILTERS_MASTER] = snapshot.multipleFiltersMasterEnabled
             prefs[Keys.EXTRA_FILTERS_MASTER] = snapshot.extraFiltersMasterEnabled
+            prefs[Keys.GO_TO_GROUPS_MASTER] = snapshot.goToGroupsMasterEnabled
+            prefs[Keys.NO_GO_GROUPS_MASTER] = snapshot.noGoGroupsMasterEnabled
             prefs[Keys.TUTORIAL_COMPLETED] = snapshot.tutorialCompleted
 
             val mode = try {
