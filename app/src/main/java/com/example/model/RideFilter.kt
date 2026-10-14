@@ -72,7 +72,11 @@ data class RideFilterConfig(
     val isMultiStopOrdersEnabled: Boolean = false,
     // null = legacy settings not yet migrated; an explicit empty list means no extra rules.
     val additionalNormalFilters: List<DynamicFilterRule>? = null,
-    val extraAmountFilters: List<DynamicFilterRule> = emptyList()
+    val extraAmountFilters: List<DynamicFilterRule> = emptyList(),
+    // Independent group-wide effective gates. Defaults ON to preserve all existing drivers' rules.
+    // Individual rule toggles, values, IDs and order are never modified by these flags.
+    val multipleFiltersMasterEnabled: Boolean = true,
+    val extraFiltersMasterEnabled: Boolean = true
 ) {
     fun effectiveNormalFilters(): List<DynamicFilterRule> =
         additionalNormalFilters ?: DynamicFilterRules.fromLegacy(this)
