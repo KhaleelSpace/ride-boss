@@ -76,7 +76,10 @@ data class RideFilterConfig(
     // Independent group-wide effective gates. Defaults ON to preserve all existing drivers' rules.
     // Individual rule toggles, values, IDs and order are never modified by these flags.
     val multipleFiltersMasterEnabled: Boolean = true,
-    val extraFiltersMasterEnabled: Boolean = true
+    val extraFiltersMasterEnabled: Boolean = true,
+    // Area masters gate effective matching only; stored area groups are not modified.
+    val goToGroupsMasterEnabled: Boolean = true,
+    val noGoGroupsMasterEnabled: Boolean = true
 ) {
     fun effectiveNormalFilters(): List<DynamicFilterRule> =
         additionalNormalFilters ?: DynamicFilterRules.fromLegacy(this)
