@@ -59,6 +59,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -128,6 +129,7 @@ fun HomeScreen(
     onCommitNumber: (DirectNumericField, String) -> Unit,
     onPersistDynamic: (Boolean, List<DynamicFilterRule>, String) -> Unit,
     onValidationError: (String) -> Unit,
+    actionSnackbarHost: SnackbarHostState,
     isEngineEnabled: Boolean = true,
     updateAvailable: Boolean = false,
     dashboardStats: RideDashboardStats = RideDashboardStats(),
@@ -272,6 +274,7 @@ fun HomeScreen(
                 onCommitNumber = onCommitNumber,
                 onPersistDynamic = onPersistDynamic,
                 onValidationError = onValidationError,
+                actionSnackbarHost = actionSnackbarHost,
                 isEngineEnabled = isEngineEnabled,
                 dashboardStats = dashboardStats,
                 onToggleRideBoss = {
@@ -655,6 +658,7 @@ private fun ActiveHomeDashboard(
     onCommitNumber: (DirectNumericField, String) -> Unit,
     onPersistDynamic: (Boolean, List<DynamicFilterRule>, String) -> Unit,
     onValidationError: (String) -> Unit,
+    actionSnackbarHost: SnackbarHostState,
     isEngineEnabled: Boolean = true,
     dashboardStats: RideDashboardStats,
     onToggleRideBoss: () -> Unit,
@@ -878,7 +882,8 @@ private fun ActiveHomeDashboard(
             onSetToggle = onSetToggle,
             onCommitNumber = onCommitNumber,
             onPersistDynamic = onPersistDynamic,
-            onValidationError = onValidationError
+            onValidationError = onValidationError,
+            actionSnackbarHost = actionSnackbarHost
         )
     }
 }
@@ -890,6 +895,7 @@ private fun CompactHomeFilters(
     onCommitNumber: (DirectNumericField, String) -> Unit,
     onPersistDynamic: (Boolean, List<DynamicFilterRule>, String) -> Unit,
     onValidationError: (String) -> Unit,
+    actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier
 ) {
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
@@ -997,6 +1003,7 @@ private fun CompactHomeFilters(
                 onPersistDynamic(false, updated, message)
             },
             onValidationError = onValidationError,
+            actionSnackbarHost = actionSnackbarHost,
             masterEnabled = config.multipleFiltersMasterEnabled,
             onMasterEnabledChange = { enabled ->
                 onSetToggle(DirectFilterToggle.MULTIPLE_MASTER, enabled)
