@@ -69,7 +69,10 @@ data class UserSettingsBackupDto(
     @Json(name = "multiStopOrdersEnabled") val multiStopOrdersEnabled: Boolean = false,
     // Optional v1 JSON payload extensions: older customer backups continue to decode.
     @Json(name = "additionalNormalFilters") val additionalNormalFilters: List<DynamicFilterRule>? = null,
-    @Json(name = "extraAmountFilters") val extraAmountFilters: List<DynamicFilterRule> = emptyList()
+    @Json(name = "extraAmountFilters") val extraAmountFilters: List<DynamicFilterRule> = emptyList(),
+    // Optional backward-compatible fields, absent in old backups => ON.
+    @Json(name = "multipleFiltersMasterEnabled") val multipleFiltersMasterEnabled: Boolean = true,
+    @Json(name = "extraFiltersMasterEnabled") val extraFiltersMasterEnabled: Boolean = true
 )
 
 @JsonClass(generateAdapter = true)
