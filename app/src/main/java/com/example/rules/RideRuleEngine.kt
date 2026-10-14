@@ -315,7 +315,7 @@ class RideRuleEngine {
         ) + filterConfig.effectiveNormalFilters().mapIndexed { index, rule ->
             FilterCandidate(
                 label = "Filter ${index + 2}",
-                enabled = rule.enabled && rule.isValid(),
+                enabled = filterConfig.multipleFiltersMasterEnabled && rule.enabled && rule.isValid(),
                 fareConfig = com.example.model.FareFilterConfig(rule.minimumRupees),
                 distanceConfig = com.example.model.DistanceFilterConfig(rule.maxPickupKm, rule.maxDropKm),
                 acceptRule = "FILTER_${index + 2}_ACCEPT_RULE",
@@ -324,7 +324,7 @@ class RideRuleEngine {
         } + filterConfig.extraAmountFilters.mapIndexed { index, rule ->
             FilterCandidate(
                 label = "Extra Filter ${index + 1}",
-                enabled = rule.enabled && rule.isValid(),
+                enabled = filterConfig.extraFiltersMasterEnabled && rule.enabled && rule.isValid(),
                 fareConfig = com.example.model.FareFilterConfig(rule.minimumRupees),
                 distanceConfig = com.example.model.DistanceFilterConfig(rule.maxPickupKm, rule.maxDropKm),
                 acceptRule = "EXTRA_FILTER_${index + 1}_ACCEPT_RULE",
