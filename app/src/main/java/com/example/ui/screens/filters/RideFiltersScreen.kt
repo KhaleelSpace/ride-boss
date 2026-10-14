@@ -102,7 +102,7 @@ fun RideFiltersScreen(
     config: RideFilterConfig,
     onSetToggle: (DirectFilterToggle, Boolean) -> Unit,
     onCommitNumber: (DirectNumericField, String) -> Unit,
-    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String) -> Unit,
+    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String, List<DynamicFilterRule>) -> Unit,
     onValidationError: (String) -> Unit,
     actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier,
@@ -509,8 +509,8 @@ fun RideFiltersScreen(
             extra = true,
             rules = config.extraAmountFilters,
             peerRules = emptyList(), // Extra Amount duplicate validation is Extra-only.
-            onPersistRules = { updated, message ->
-                onPersistDynamic(true, updated, message)
+            onPersistRules = { updated, message, before ->
+                onPersistDynamic(true, updated, message, before)
             },
             onValidationError = onValidationError,
             actionSnackbarHost = actionSnackbarHost,
