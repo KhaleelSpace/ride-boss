@@ -3,6 +3,11 @@ package com.example.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.RideFilterConfig
+import com.example.model.DirectFilterToggle
+import com.example.model.DirectNumericField
+import com.example.model.DirectSaveText
+import com.example.model.DynamicFilterRule
+import com.example.model.DynamicFilterRules
 import com.example.repository.RidePreferencesRepository
 import com.example.repository.UserDataSyncRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -10,7 +15,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 
 class FiltersViewModel(
@@ -23,6 +31,87 @@ class FiltersViewModel(
 
     private val _uiToastEvent = MutableSharedFlow<String>()
     val uiToastEvent: SharedFlow<String> = _uiToastEvent.asSharedFlow()
+
+    private val commitMutex = Mutex()
+
+    /** Confirmation is emitted only AFTER successful local DataStore persistence. */
+    private fun commit(message: String, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            commitMutex.withLock {
+                try {
+                    block()
+                    _uiToastEvent.emit(message)
+                    // Sync is a separate best-effort step and never runs in the live ride path.
+                    try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {
+                        // Local setting is already saved; cloud retry is handled by sync repository.
+                    }
+                } catch (_: Exception) {
+                    _uiToastEvent.emit("Could not save setting. Please retry.")
+                }
+            }
+        }
+    }
+
+    fun reportValidationError(message: String) {
+        viewModelScope.launch { _uiToastEvent.emit(message) }
+    }
+
+    fun setDirectToggle(setting: DirectFilterToggle, enabled: Boolean) {
+        commit(DirectSaveText.toggle(setting, enabled)) {
+            preferencesRepository.setDirectToggle(setting, enabled)
+        }
+    }
+
+    fun setDirectNumeric(field: DirectNumericField, raw: String) {
+        val value = try { DirectSaveText.safeNumber(raw) }
+        catch (_: IllegalArgumentException) {
+            reportValidationError("Enter a valid filter value.")
+            return
+        }
+        commit("Filter value updated") {
+            if (field != DirectNumericField.QUICK_PICKUP) {
+                val current = preferencesRepository.filterConfig.first()
+                val previous = DynamicFilterRule(
+                    id = "main-filter",
+                    enabled = current.isMainFilterEnabled,
+                    minimumRupees = current.fareFilterConfig.minFareRupees,
+                    maxPickupKm = current.distanceFilterConfig.maxPickupDistanceKm,
+                    maxDropKm = current.distanceFilterConfig.maxDropDistanceKm
+                )
+                val candidate = when (field) {
+                    DirectNumericField.MAIN_FARE -> previous.copy(minimumRupees = value)
+                    DirectNumericField.MAIN_PICKUP -> previous.copy(maxPickupKm = value)
+                    DirectNumericField.MAIN_DROP -> previous.copy(maxDropKm = value)
+                    else -> previous
+                }
+                if (DynamicFilterRules.mainEditIntroducesDuplicate(
+                        previous, candidate, current.effectiveNormalFilters()
+                    )) {
+                    _uiToastEvent.emit(DynamicFilterRules.DUPLICATE_DIALOG_TITLE)
+                    return@commit
+                }
+            }
+            preferencesRepository.setDirectNumeric(field, value)
+        }
+    }
+
+    fun setDirectDynamicRules(extra: Boolean, rules: List<DynamicFilterRule>, message: String) {
+        commit(message) {
+            val current = preferencesRepository.filterConfig.first()
+            val old = if (extra) current.extraAmountFilters else current.effectiveNormalFilters()
+            val peers = if (extra) emptyList() else listOf(
+                DynamicFilterRule("main-filter", current.isMainFilterEnabled,
+                    current.fareFilterConfig.minFareRupees,
+                    current.distanceFilterConfig.maxPickupDistanceKm,
+                    current.distanceFilterConfig.maxDropDistanceKm)
+            )
+            require(DynamicFilterRules.allValid(rules)) { "Invalid filter rule." }
+            require(!DynamicFilterRules.introducesDuplicate(rules, old, peers)) {
+                DynamicFilterRules.DUPLICATE_DIALOG_TITLE
+            }
+            preferencesRepository.setDirectDynamicRules(extra, rules)
+        }
+    }
 
     fun setGoToGroupsMasterEnabled(enabled: Boolean) {
         viewModelScope.launch {
