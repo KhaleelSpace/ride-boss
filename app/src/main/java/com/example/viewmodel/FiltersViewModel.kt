@@ -37,16 +37,23 @@ class FiltersViewModel(
     /** Confirmation is emitted only AFTER successful local DataStore persistence. */
     private fun commit(message: String, block: suspend () -> Unit) {
         viewModelScope.launch {
-            commitMutex.withLock {
+            val applied = commitMutex.withLock {
                 try {
                     block()
                     _uiToastEvent.emit(message)
-                    // Sync is a separate best-effort step and never runs in the live ride path.
-                    try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {
-                        // Local setting is already saved; cloud retry is handled by sync repository.
-                    }
+                    true
+                } catch (error: IllegalArgumentException) {
+                    _uiToastEvent.emit(error.message ?: "Invalid filter value.")
+                    false
                 } catch (_: Exception) {
                     _uiToastEvent.emit("Could not save setting. Please retry.")
+                    false
+                }
+            }
+            if (applied) {
+                // Backup is deliberately outside the commit lock and the Rapido event path.
+                try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {
+                    // DataStore has succeeded; background sync can retry separately.
                 }
             }
         }
@@ -87,8 +94,7 @@ class FiltersViewModel(
                 if (DynamicFilterRules.mainEditIntroducesDuplicate(
                         previous, candidate, current.effectiveNormalFilters()
                     )) {
-                    _uiToastEvent.emit(DynamicFilterRules.DUPLICATE_DIALOG_TITLE)
-                    return@commit
+                    throw IllegalArgumentException(DynamicFilterRules.DUPLICATE_DIALOG_TITLE)
                 }
             }
             preferencesRepository.setDirectNumeric(field, value)
