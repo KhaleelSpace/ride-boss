@@ -84,8 +84,8 @@ object DirectDynamicMerge {
         }
         if (after.map { it.id } != before.map { it.id }) {
             val requestedOrder = after.map { it.id }
-            return result.sortedWith(compareBy { id ->
-                val position = requestedOrder.indexOf(id.id)
+            return result.sortedWith(compareBy<DynamicFilterRule> { rule ->
+                val position = requestedOrder.indexOf(rule.id)
                 if (position < 0) Int.MAX_VALUE else position
             })
         }
