@@ -220,8 +220,7 @@ fun MembershipScreen(
                                 fontWeight = FontWeight.Black,
                                 color = if (hasActiveAccess) Color.White else NaturalTextPrimary,
                                 modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                softWrap = false
+                                softWrap = true
                             )
 
                             if (user != null) {
