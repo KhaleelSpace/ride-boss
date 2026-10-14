@@ -131,11 +131,11 @@ class AreaGroupMasterToggleTest {
             areas = listOf("Charminar"), overrideMinFare = true, minFareRupees = 150f)
         val list = listOf(custom)
         val candidate = ride("Charminar")
-        assertEquals("GO_TO_FARE_MISMATCH_RULE",
+        assertEquals("MIN_FARE_FILTER_RULE",
             decide(candidate, config, list).appliedRule)
         assertEquals(RuleDecision.ACCEPT,
             decide(candidate, config.copy(goToGroupsMasterEnabled = false), list).decision)
-        assertEquals("GO_TO_FARE_MISMATCH_RULE",
+        assertEquals("MIN_FARE_FILTER_RULE",
             decide(candidate, config.copy(goToGroupsMasterEnabled = false)
                 .copy(goToGroupsMasterEnabled = true), list).appliedRule)
         assertEquals(list, listOf(custom))
