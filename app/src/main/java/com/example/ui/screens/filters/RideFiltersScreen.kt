@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
@@ -54,6 +55,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +72,10 @@ import com.example.model.FilterMode
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.RideFilterConfig
+import com.example.model.DirectFilterToggle
+import com.example.model.DirectNumericField
+import com.example.model.DirectSaveText
+import com.example.model.DynamicFilterRule
 import com.example.model.RidePlatform
 import com.example.ui.components.DynamicFilterSection
 import com.example.ui.components.SectionHeader
@@ -91,58 +99,33 @@ import java.util.Locale
 @Composable
 fun RideFiltersScreen(
     config: RideFilterConfig,
-    onApplyChanges: (RideFilterConfig) -> Unit,
+    onSetToggle: (DirectFilterToggle, Boolean) -> Unit,
+    onCommitNumber: (DirectNumericField, String) -> Unit,
+    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String) -> Unit,
+    onValidationError: (String) -> Unit,
     modifier: Modifier = Modifier,
     goToGroups: List<GoToGroup> = emptyList(),
     noGoAreas: List<NoGoGroup> = emptyList()
 ) {
     val context = LocalContext.current
 
-    // Filters tab owns independent Filters 4/5/6; Home owns Filters 1/2/3.
-    // Legacy FilterMode is intentionally ignored by the final six-filter architecture.
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
-    // Auto Reject is saved immediately. Exclude only that flag from the form's
-    // remember keys so changing it never discards unsaved Filter 4–6 or Fastest Mode edits.
-    val filterDraftKey = config.copy(
-        isAutoDeclineBadRidesEnabled = false,
-        multipleFiltersMasterEnabled = true,
-        extraFiltersMasterEnabled = true
-    )
-
-    var isFastestMode by remember(filterDraftKey) { mutableStateOf(config.isFastestModeEnabled) }
-    var fastestMaxPickupText by remember(filterDraftKey) {
+    var fastestMaxPickupText by remember(config.fastestModeMaxPickupDistanceKm) {
         mutableStateOf(config.fastestModeMaxPickupDistanceKm?.displayValue() ?: "")
     }
-    var isBadRideFilterEnabled by remember(filterDraftKey) { mutableStateOf(config.isAutoRejectBadOrdersEnabled) }
-    var isAutoDeclineBadRides by remember(config.isAutoDeclineBadRidesEnabled) { mutableStateOf(config.isAutoDeclineBadRidesEnabled) }
-    var isBundleOrdersEnabled by remember(filterDraftKey) { mutableStateOf(config.isBundleOrdersEnabled) }
-    var isMultiStopOrdersEnabled by remember(filterDraftKey) { mutableStateOf(config.isMultiStopOrdersEnabled) }
+    var fastestPickupFocused by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
 
-
-    fun saveSettings() {
-        val updatedConfig = config.copy(
-            isFastestModeEnabled = isFastestMode,
-            fastestModeMaxPickupDistanceKm = fastestMaxPickupText.trim().toFloatOrNull(),
-            isAutoRejectBadOrdersEnabled = isBadRideFilterEnabled,
-            isAutoDeclineBadRidesEnabled = isAutoDeclineBadRides,
-            isBundleOrdersEnabled = isBundleOrdersEnabled,
-            isMultiStopOrdersEnabled = isMultiStopOrdersEnabled,
-            uberEnabled = false,
-            olaEnabled = false
-        )
-        onApplyChanges(updatedConfig)
-
-        val activeGoToNames = goToGroups.filter { it.isEnabled }.map { it.name.trim() }.filter { it.isNotEmpty() }
-        val activeNoGoNames = noGoAreas.filter { it.isEnabled }.map { it.name.trim() }.filter { it.isNotEmpty() }
-        val goToText = if (activeGoToNames.isNotEmpty()) activeGoToNames.joinToString(", ") else "None"
-        val noGoText = if (activeNoGoNames.isNotEmpty()) activeNoGoNames.joinToString(", ") else "None"
-
-        Toast.makeText(
-            context,
-            "Filter settings saved\nGO TO: $goToText\nNO GO: $noGoText",
-            Toast.LENGTH_LONG
-        ).show()
+    fun commitPickup() {
+        val value = try { DirectSaveText.safeNumber(fastestMaxPickupText) }
+        catch (_: IllegalArgumentException) {
+            onValidationError("Enter a valid filter value.")
+            return
+        }
+        if (value != config.fastestModeMaxPickupDistanceKm) {
+            onCommitNumber(DirectNumericField.QUICK_PICKUP, fastestMaxPickupText)
+        }
     }
 
     Column(
@@ -212,19 +195,19 @@ fun RideFiltersScreen(
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Text(
-                                    text = if (isFastestMode) "ACTIVE" else "OFF",
+                                    text = if (config.isFastestModeEnabled) "ACTIVE" else "OFF",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isFastestMode) Color.White else Slate600,
+                                    color = if (config.isFastestModeEnabled) Color.White else Slate600,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                                 )
                             }
                         }
                     )
                     Switch(
-                        checked = isFastestMode,
+                        checked = config.isFastestModeEnabled,
                         onCheckedChange = { enabled ->
-                            isFastestMode = enabled
+                            onSetToggle(DirectFilterToggle.QUICK_RANDOM, enabled)
                         },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
@@ -236,7 +219,7 @@ fun RideFiltersScreen(
             }
         }
 
-        if (isFastestMode) {
+        if (config.isFastestModeEnabled) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -275,7 +258,8 @@ fun RideFiltersScreen(
                         label = { Text("Maximum Pickup Distance (km)", fontSize = 11.sp) },
                         placeholder = { Text("1.0", fontSize = 12.sp) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = PrimaryForest,
                             focusedLabelColor = PrimaryForest,
@@ -283,6 +267,10 @@ fun RideFiltersScreen(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .onFocusChanged { state ->
+                                if (fastestPickupFocused && !state.isFocused) commitPickup()
+                                fastestPickupFocused = state.isFocused
+                            }
                             .testTag("input_fastest_max_pickup")
                     )
                 }
@@ -322,7 +310,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Bad Ride Alert",
-                            tint = if (isBadRideFilterEnabled) CrimsonRed else Slate500,
+                            tint = if (config.isAutoRejectBadOrdersEnabled) CrimsonRed else Slate500,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -342,8 +330,8 @@ fun RideFiltersScreen(
                         }
                     }
                     Switch(
-                        checked = isBadRideFilterEnabled,
-                        onCheckedChange = { isBadRideFilterEnabled = it },
+                        checked = config.isAutoRejectBadOrdersEnabled,
+                        onCheckedChange = { onSetToggle(DirectFilterToggle.BAD_RIDE_ALERT, it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = CrimsonRed
@@ -368,7 +356,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Auto Reject",
-                            tint = if (isAutoDeclineBadRides) CrimsonRed else Slate500,
+                            tint = if (config.isAutoDeclineBadRidesEnabled) CrimsonRed else Slate500,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -388,12 +376,8 @@ fun RideFiltersScreen(
                         }
                     }
                     Switch(
-                        checked = isAutoDeclineBadRides,
-                        onCheckedChange = { enabled ->
-                            isAutoDeclineBadRides = enabled
-                            // Save this action toggle now; do not save or modify draft filter values.
-                            onApplyChanges(config.copy(isAutoDeclineBadRidesEnabled = enabled))
-                        },
+                        checked = config.isAutoDeclineBadRidesEnabled,
+                        onCheckedChange = { onSetToggle(DirectFilterToggle.AUTO_REJECT, it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = CrimsonRed
@@ -418,7 +402,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.DirectionsCar,
                             contentDescription = "Bundle Orders",
-                            tint = if (isBundleOrdersEnabled) PrimaryForest else Slate500,
+                            tint = if (config.isBundleOrdersEnabled) PrimaryForest else Slate500,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -438,8 +422,8 @@ fun RideFiltersScreen(
                         }
                     }
                     Switch(
-                        checked = isBundleOrdersEnabled,
-                        onCheckedChange = { isBundleOrdersEnabled = it },
+                        checked = config.isBundleOrdersEnabled,
+                        onCheckedChange = { onSetToggle(DirectFilterToggle.BUNDLE, it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = PrimaryForest
@@ -464,7 +448,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.NearMe,
                             contentDescription = "Multi-Stop Orders",
-                            tint = if (isMultiStopOrdersEnabled) PrimaryForest else Slate500,
+                            tint = if (config.isMultiStopOrdersEnabled) PrimaryForest else Slate500,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -484,8 +468,8 @@ fun RideFiltersScreen(
                         }
                     }
                     Switch(
-                        checked = isMultiStopOrdersEnabled,
-                        onCheckedChange = { isMultiStopOrdersEnabled = it },
+                        checked = config.isMultiStopOrdersEnabled,
+                        onCheckedChange = { onSetToggle(DirectFilterToggle.MULTI_STOP, it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
                             checkedTrackColor = PrimaryForest
@@ -523,12 +507,13 @@ fun RideFiltersScreen(
             extra = true,
             rules = config.extraAmountFilters,
             peerRules = emptyList(), // Extra Amount duplicate validation is Extra-only.
-            onSave = { updated ->
-                onApplyChanges(config.copy(extraAmountFilters = updated))
+            onPersistRules = { updated, message ->
+                onPersistDynamic(true, updated, message)
             },
+            onValidationError = onValidationError,
             masterEnabled = config.extraFiltersMasterEnabled,
             onMasterEnabledChange = { enabled ->
-                onApplyChanges(config.copy(extraFiltersMasterEnabled = enabled))
+                onSetToggle(DirectFilterToggle.EXTRA_MASTER, enabled)
             },
             modifier = Modifier.testTag("filters_extra_amount_filters")
         )
@@ -554,29 +539,6 @@ fun RideFiltersScreen(
             }
         }
 
-        Button(
-            onClick = { saveSettings() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .testTag("btn_apply_filters"),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = "Save",
-                tint = Color.White,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "SAVE RIDE ACTIONS",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-        }
 
         // Informational cards only: no new vehicle-selection controls or ride rules.
         Column(
