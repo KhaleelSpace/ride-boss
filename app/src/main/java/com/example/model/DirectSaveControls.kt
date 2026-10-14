@@ -62,7 +62,13 @@ object DirectDynamicMerge {
             val old = original[change.id]
             val index = result.indexOfFirst { it.id == change.id }
             if (old == null) {
-                if (index == -1) result.add(change)
+                if (index == -1) {
+                    result.add(change)
+                } else {
+                    // A newly added rule may have already been persisted by a prior blur.
+                    // Its latest valid draft contains the user's complete new criterion set.
+                    result[index] = change
+                }
             } else if (index >= 0) {
                 val live = result[index]
                 result[index] = live.copy(
