@@ -41,3 +41,48 @@ object DirectSaveText {
             ?: throw IllegalArgumentException("Enter a valid filter value.")
     }
 }
+
+
+/**
+ * Merge a UI edit against the latest saved list.
+ * Only fields modified relative to the UI's original snapshot are written, so rapid
+ * blur/toggle/save operations cannot overwrite a different completed numeric edit.
+ */
+object DirectDynamicMerge {
+    fun apply(
+        current: List<DynamicFilterRule>,
+        before: List<DynamicFilterRule>,
+        after: List<DynamicFilterRule>
+    ): List<DynamicFilterRule> {
+        val original = before.associateBy { it.id }
+        val edited = after.associateBy { it.id }
+        val deleted = original.keys - edited.keys
+        val result = current.filterNot { it.id in deleted }.toMutableList()
+        for (change in after) {
+            val old = original[change.id]
+            val index = result.indexOfFirst { it.id == change.id }
+            if (old == null) {
+                if (index == -1) result.add(change)
+            } else if (index >= 0) {
+                val live = result[index]
+                result[index] = live.copy(
+                    enabled = if (change.enabled != old.enabled) change.enabled else live.enabled,
+                    minimumRupees = if (change.minimumRupees != old.minimumRupees)
+                        change.minimumRupees else live.minimumRupees,
+                    maxPickupKm = if (change.maxPickupKm != old.maxPickupKm)
+                        change.maxPickupKm else live.maxPickupKm,
+                    maxDropKm = if (change.maxDropKm != old.maxDropKm)
+                        change.maxDropKm else live.maxDropKm
+                )
+            }
+        }
+        if (after.map { it.id } != before.map { it.id }) {
+            val requestedOrder = after.map { it.id }
+            return result.sortedWith(compareBy { id ->
+                val position = requestedOrder.indexOf(id.id)
+                if (position < 0) Int.MAX_VALUE else position
+            })
+        }
+        return result
+    }
+}
