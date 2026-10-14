@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -85,6 +86,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -100,8 +103,6 @@ import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
 import com.example.model.parseBulkSubAreaNames
 import com.example.ui.components.EmptyStateView
-import com.example.ui.components.SectionHeader
-import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.*
 
 /** Read-only GO TO summary of saved Normal filters. Extra Amount filters are separate. */
@@ -187,26 +188,57 @@ fun AreasScreen(
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
-            // Screen Header & Tab Selector
+            // Compact shared GO TO / NO GO controls: keep the group list prominent.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
-                SectionHeader(
-                    title = "Area Preferences",
-                    helperText = "GO TO: Preferred drops • NO GO: Blocked drops.",
-                    eyebrow = "AREA RULES",
-                    icon = Icons.Default.Place,
-                    style = SectionHeaderStyle.ACCENT_BAR
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(PrimaryForest)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Area Preferences",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "AREA RULES",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryForest
+                            )
+                        }
+                        Text(
+                            text = "GO TO: Preferred drops • NO GO: Blocked drops.",
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            color = Slate600
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
 
+                // Keep full-size 48dp tap targets while removing surrounding whitespace.
                 TabRow(
                     selectedTabIndex = selectedTabIndex,
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = PrimaryForest,
                     modifier = Modifier
+                        .height(48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .border(1.dp, NaturalSageBorder, RoundedCornerShape(12.dp))
                 ) {
@@ -229,7 +261,7 @@ fun AreasScreen(
                                 )
                             }
                         },
-                        modifier = Modifier.testTag("tab_goto")
+                        modifier = Modifier.height(48.dp).testTag("tab_goto")
                     )
                     Tab(
                         selected = selectedTabIndex == 1,
@@ -250,14 +282,12 @@ fun AreasScreen(
                                 )
                             }
                         },
-                        modifier = Modifier.testTag("tab_nogo")
+                        modifier = Modifier.height(48.dp).testTag("tab_nogo")
                     )
                 }
+                Spacer(modifier = Modifier.height(4.dp))
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // The master gates do not mutate or disable the visible group cards.
-                // Individual switches and all edit/reorder controls remain usable.
+                // Master switches still only gate groups; individual switches stay unchanged.
                 val selectedGoTo = selectedTabIndex == 0
                 val masterOn = if (selectedGoTo) filterConfig.goToGroupsMasterEnabled
                     else filterConfig.noGoGroupsMasterEnabled
@@ -267,17 +297,43 @@ fun AreasScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .padding(horizontal = 2.dp)
                         .testTag(if (selectedGoTo) "go_to_master_row" else "no_go_master_row"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = if (selectedGoTo) "All GO TO Groups" else "All NO GO Groups",
-                        modifier = Modifier.weight(1f),
-                        color = masterColor,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (selectedGoTo) "All GO TO Groups" else "All NO GO Groups",
+                                color = masterColor,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (masterOn) "$activeCount active" else "All groups paused",
+                                color = Slate500,
+                                fontSize = 11.sp,
+                                modifier = Modifier.testTag(
+                                    if (selectedGoTo) "go_to_master_status" else "no_go_master_status"
+                                )
+                            )
+                        }
+                        Text(
+                            text = if (selectedGoTo) {
+                                "Pause/resume all GO TO groups without changing group switches."
+                            } else {
+                                "Pause/resume all NO GO groups without changing group switches."
+                            },
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            color = Slate500,
+                            modifier = Modifier.testTag(
+                                if (selectedGoTo) "go_to_master_helper" else "no_go_master_helper"
+                            )
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
                     Switch(
                         checked = masterOn,
                         onCheckedChange = { checked ->
@@ -293,44 +349,48 @@ fun AreasScreen(
                         )
                     )
                 }
-                Text(
-                    text = if (selectedGoTo) {
-                        "Pause/resume all GO TO groups without changing group switches."
-                    } else {
-                        "Pause/resume all NO GO groups without changing group switches."
-                    },
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    color = Slate500,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
-                        .testTag(if (selectedGoTo) "go_to_master_helper" else "no_go_master_helper")
-                )
-                Text(
-                    text = if (masterOn) "$activeCount active" else "All groups paused",
-                    color = Slate500,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
-                        .testTag(if (selectedGoTo) "go_to_master_status" else "no_go_master_status")
-                )
+                Spacer(modifier = Modifier.height(4.dp))
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = areaSearchQuery,
-                    onValueChange = { areaSearchQuery = it },
-                    label = { Text("Find Sub-Area") },
-                    placeholder = { Text(if (selectedTabIndex == 0) "e.g. Charminar" else "e.g. Golconda") },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium,
+                // Smaller search field; keep the existing results and edit navigation.
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("input_area_search")
-                )
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(1.dp, NaturalSageBorder, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    BasicTextField(
+                        value = areaSearchQuery,
+                        onValueChange = { areaSearchQuery = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .semantics { contentDescription = "Find Sub-Area" }
+                            .testTag("input_area_search"),
+                        decorationBox = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (areaSearchQuery.isEmpty()) {
+                                    Text(
+                                        text = if (selectedGoTo) {
+                                            "Find Sub-Area (e.g. Charminar)"
+                                        } else {
+                                            "Find Sub-Area (e.g. Golconda)"
+                                        },
+                                        fontSize = 13.sp,
+                                        color = Slate500
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        }
+                    )
+                }
 
                 if (areaSearchQuery.isNotBlank()) {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -412,14 +472,14 @@ fun AreasScreen(
 
             Text(
                 text = "Press & hold, then Drag & reorder",
-                fontSize = 12.sp,
+                fontSize = 10.sp,
                 color = Slate500,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 2.dp)
+                    .padding(horizontal = 16.dp, vertical = 0.dp)
                     .testTag("area_group_reorder_helper")
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             // Tab Content
             if (selectedTabIndex == 0) {
