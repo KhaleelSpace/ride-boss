@@ -158,7 +158,7 @@ fun MainScreen(
             Column {
                 SnackbarHost(hostState = actionSnackbarHost)
                 notice?.let { (_, message) ->
-                    Snackbar(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    Snackbar(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Text(message)
                     }
                 }
