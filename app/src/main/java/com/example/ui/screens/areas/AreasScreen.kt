@@ -158,7 +158,8 @@ fun AreasScreen(
     onDeleteNoGoGroup: (String) -> Unit,
     onToggleNoGoGroup: (String, Boolean) -> Unit,
     onReorderNoGoGroups: (List<String>) -> Unit,
-    onUpdateAreaMasters: (RideFilterConfig) -> Unit,
+    onToggleGoToMaster: (Boolean) -> Unit,
+    onToggleNoGoMaster: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
@@ -289,10 +290,8 @@ fun AreasScreen(
                     Switch(
                         checked = masterOn,
                         onCheckedChange = { checked ->
-                            onUpdateAreaMasters(
-                                if (selectedGoTo) filterConfig.copy(goToGroupsMasterEnabled = checked)
-                                else filterConfig.copy(noGoGroupsMasterEnabled = checked)
-                            )
+                            if (selectedGoTo) onToggleGoToMaster(checked)
+                            else onToggleNoGoMaster(checked)
                         },
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = masterColor,
