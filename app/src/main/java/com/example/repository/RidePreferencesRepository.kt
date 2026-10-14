@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.DynamicFilterRule
+import com.example.model.DirectFilterToggle
+import com.example.model.DirectNumericField
 import com.example.model.DynamicFilterRules
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
@@ -384,6 +386,43 @@ class RidePreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.RIDE_BOSS_RUNNING] = running }
         isRideBossRunningFast = running
         com.example.service.RideRuntime.health.request(running)
+    }
+
+    /** One switch = one DataStore key. Never rewrite other toggles or incomplete drafts. */
+    suspend fun setDirectToggle(setting: DirectFilterToggle, enabled: Boolean) = withContext(Dispatchers.IO) {
+        val key = when (setting) {
+            DirectFilterToggle.MAIN -> Keys.MAIN_FILTER_ENABLED
+            DirectFilterToggle.MULTIPLE_MASTER -> Keys.MULTIPLE_FILTERS_MASTER
+            DirectFilterToggle.EXTRA_MASTER -> Keys.EXTRA_FILTERS_MASTER
+            DirectFilterToggle.GO_TO_MASTER -> Keys.GO_TO_GROUPS_MASTER
+            DirectFilterToggle.NO_GO_MASTER -> Keys.NO_GO_GROUPS_MASTER
+            DirectFilterToggle.QUICK_RANDOM -> Keys.FASTEST_MODE
+            DirectFilterToggle.BAD_RIDE_ALERT -> Keys.AUTO_REJECT_BAD_ORDERS
+            DirectFilterToggle.AUTO_REJECT -> Keys.AUTO_DECLINE_BAD_RIDES
+            DirectFilterToggle.BUNDLE -> Keys.BUNDLE_ORDERS_ENABLED
+            DirectFilterToggle.MULTI_STOP -> Keys.MULTI_STOP_ORDERS_ENABLED
+            DirectFilterToggle.RAPIDO -> Keys.RAPIDO_ENABLED
+            DirectFilterToggle.SOUND_ALERTS -> Keys.SOUND_ALERTS_ENABLED
+        }
+        context.dataStore.edit { prefs -> prefs[key] = enabled }
+    }
+
+    suspend fun setDirectNumeric(field: DirectNumericField, value: Float?) = withContext(Dispatchers.IO) {
+        require(value == null || value.isFinite() && value >= 0f)
+        val key = when (field) {
+            DirectNumericField.MAIN_FARE -> Keys.FARE_MIN
+            DirectNumericField.MAIN_PICKUP -> Keys.MAX_PICKUP_KM
+            DirectNumericField.MAIN_DROP -> Keys.MAX_DROP_KM
+            DirectNumericField.QUICK_PICKUP -> Keys.FASTEST_MAX_PICKUP_KM
+        }
+        context.dataStore.edit { prefs -> prefs[key] = value?.toString() ?: "DISABLED" }
+    }
+
+    /** Atomic replacement of only one dynamic rule list; no other setting changes. */
+    suspend fun setDirectDynamicRules(extra: Boolean, rules: List<DynamicFilterRule>) = withContext(Dispatchers.IO) {
+        require(DynamicFilterRules.allValid(rules)) { "Enter at least one filter value." }
+        val key = if (extra) Keys.DYNAMIC_EXTRA else Keys.DYNAMIC_NORMAL
+        context.dataStore.edit { prefs -> prefs[key] = encodeRules(rules) }
     }
 
     // Independent atomic gate writes: never rewrite group data, rule arrays or other settings.
