@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -41,6 +42,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +55,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -107,33 +113,77 @@ fun DynamicFilterSection(
     extra: Boolean,
     rules: List<DynamicFilterRule>,
     peerRules: List<DynamicFilterRule>,
-    onSave: (List<DynamicFilterRule>) -> Unit,
+    onPersistRules: (List<DynamicFilterRule>, String) -> Unit,
+    onValidationError: (String) -> Unit,
     masterEnabled: Boolean,
     onMasterEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var drafts by remember(rules) { mutableStateOf(rules.map(Draft::from)) }
+    var drafts by remember { mutableStateOf(rules.map(Draft::from)) }
+    var syncedRules by remember { mutableStateOf(rules) }
     var expanded by remember { mutableStateOf(false) }
     var showDuplicateError by remember { mutableStateOf(false) }
     val host = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val latestRules by rememberUpdatedState(rules)
 
-    fun save() {
-        val updated = drafts.map { it.rule() }
-        if (updated.any { !it.hasCriteria() }) {
-            scope.launch { host.showSnackbar(DynamicFilterRules.EMPTY_RULE_MESSAGE) }
+    // Reconcile saved results without erasing unsaved numeric input or a new blank draft.
+    LaunchedEffect(rules) {
+        if (syncedRules != rules) {
+            val prior = syncedRules.associateBy { it.id }
+            val local = drafts.associateBy { it.id }
+            val savedIds = rules.map { it.id }.toSet()
+            drafts = rules.map { persisted ->
+                val draft = local[persisted.id]
+                val old = prior[persisted.id]
+                if (draft != null && old != null && draft != Draft.from(old)) draft
+                else Draft.from(persisted)
+            } + drafts.filter { it.id !in savedIds && it.id !in prior.keys }
+            syncedRules = rules
+        }
+    }
+
+    fun validateAndPersist(updated: List<DynamicFilterRule>, message: String) {
+        if (!DynamicFilterRules.allValid(updated)) {
+            onValidationError("Enter at least one filter value.")
             return
         }
-        if (drafts.any { it.malformed() } || !DynamicFilterRules.allValid(updated)) {
-            scope.launch { host.showSnackbar("Invalid filter values.") }
-            return
-        }
-        // peerRules contain Main ONLY for Normal filters; Extra rules have no cross-domain peers.
         if (DynamicFilterRules.introducesDuplicate(updated, rules, peerRules)) {
             showDuplicateError = true
             return
         }
-        onSave(updated)
+        if (updated != rules) onPersistRules(updated, message)
+    }
+
+    fun commitCriterion(draft: Draft, field: Int) {
+        if (draft.malformed()) {
+            onValidationError("Enter a valid filter value.")
+            return
+        }
+        val freshRule = draft.rule()
+        val stored = rules.firstOrNull { it.id == draft.id }
+        val proposed = if (stored == null) freshRule else when (field) {
+            0 -> stored.copy(minimumRupees = freshRule.minimumRupees)
+            1 -> stored.copy(maxPickupKm = freshRule.maxPickupKm)
+            else -> stored.copy(maxDropKm = freshRule.maxDropKm)
+        }
+        if (!proposed.hasCriteria()) {
+            onValidationError(DynamicFilterRules.EMPTY_RULE_MESSAGE)
+            return
+        }
+        val next = if (stored != null) rules.map { if (it.id == draft.id) proposed else it }
+        else rules.toMutableList().apply {
+            val draftOrder = drafts.map { it.id }
+            val insertion = count { draftOrder.indexOf(it.id) < draftOrder.indexOf(draft.id) }
+            add(insertion.coerceIn(0, size), proposed)
+        }
+        validateAndPersist(next, "Filter value updated")
+    }
+
+    fun persistOrder() {
+        val draftOrder = drafts.map { it.id }
+        val ordered = rules.sortedBy { draftOrder.indexOf(it.id).let { idx -> if (idx < 0) Int.MAX_VALUE else idx } }
+        validateAndPersist(ordered, "Filters reordered")
     }
 
     Column(
@@ -255,7 +305,7 @@ fun DynamicFilterSection(
                                         .pointerInput(draft.id) {
                                             detectDragGesturesAfterLongPress(
                                                 onDragStart = { dragY = 0f },
-                                                onDragEnd = { dragY = 0f },
+                                                onDragEnd = { dragY = 0f; persistOrder() },
                                                 onDragCancel = { dragY = 0f }
                                             ) { change, amount ->
                                                 change.consume()
@@ -317,8 +367,20 @@ fun DynamicFilterSection(
                                     Switch(
                                         checked = draft.enabled,
                                         onCheckedChange = { enabled ->
-                                            drafts = drafts.map {
-                                                if (it.id == draft.id) it.copy(enabled = enabled) else it
+                                            val source = rules.firstOrNull { it.id == draft.id }
+                                            if (source == null && (!draft.rule().isValid() || draft.malformed())) {
+                                                onValidationError(DynamicFilterRules.EMPTY_RULE_MESSAGE)
+                                            } else {
+                                                drafts = drafts.map {
+                                                    if (it.id == draft.id) it.copy(enabled = enabled) else it
+                                                }
+                                                val proposed = (source ?: draft.rule()).copy(enabled = enabled)
+                                                val updated = if (source != null) {
+                                                    rules.map { if (it.id == draft.id) proposed else it }
+                                                } else rules + proposed
+                                                validateAndPersist(updated, com.example.model.DirectSaveText.individualFilter(
+                                                    extra, visibleNumber, enabled
+                                                ))
                                             }
                                         },
                                         colors = SwitchDefaults.colors(
@@ -332,6 +394,10 @@ fun DynamicFilterSection(
                                             val deleted = draft
                                             val deletedAt = drafts.indexOfFirst { it.id == deleted.id }
                                             drafts = drafts.filterNot { it.id == deleted.id }
+                                            val saved = latestRules.firstOrNull { it.id == deleted.id }
+                                            if (saved != null) {
+                                                validateAndPersist(latestRules.filterNot { it.id == deleted.id }, "Filter deleted")
+                                            }
                                             scope.launch {
                                                 if (
                                                     host.showSnackbar(
@@ -342,6 +408,12 @@ fun DynamicFilterSection(
                                                 ) {
                                                     drafts = drafts.toMutableList().apply {
                                                         add(deletedAt.coerceIn(0, size), deleted)
+                                                    }
+                                                    if (saved != null) {
+                                                        val restored = DynamicFilterRules.restore(
+                                                            latestRules, saved, deletedAt
+                                                        )
+                                                        onPersistRules(restored, "Filter restored")
                                                     }
                                                 }
                                             }
@@ -371,6 +443,7 @@ fun DynamicFilterSection(
                                     },
                                     label = if (extra) "Min Extra ₹" else "Min Fare ₹",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_min",
+                                    onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 0) },
                                     modifier = Modifier.weight(1f)
                                 )
                                 DynamicFilterNumberField(
@@ -382,6 +455,7 @@ fun DynamicFilterSection(
                                     },
                                     label = "Max Pickup",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_pickup",
+                                    onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 1) },
                                     modifier = Modifier.weight(1f)
                                 )
                                 DynamicFilterNumberField(
@@ -393,6 +467,7 @@ fun DynamicFilterSection(
                                     },
                                     label = "Max Drop",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_drop",
+                                    onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 2) },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -407,55 +482,16 @@ fun DynamicFilterSection(
                 color = Slate600
             )
 
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val stackActions = stackDynamicFilterActions(
-                    availableWidthDp = maxWidth.value,
-                    fontScale = LocalDensity.current.fontScale
-                )
-                if (stackActions) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AddDynamicFilterButton(
-                            extra = extra,
-                            enabled = drafts.size < DynamicFilterRules.MAX_RULES,
-                            onClick = {
-                                if (drafts.size < DynamicFilterRules.MAX_RULES) {
-                                    drafts = drafts + Draft.from(DynamicFilterRules.fresh())
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        SaveDynamicFilterButton(
-                            extra = extra,
-                            onClick = ::save,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+            AddDynamicFilterButton(
+                extra = extra,
+                enabled = drafts.size < DynamicFilterRules.MAX_RULES,
+                onClick = {
+                    if (drafts.size < DynamicFilterRules.MAX_RULES) {
+                        drafts = drafts + Draft.from(DynamicFilterRules.fresh())
                     }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AddDynamicFilterButton(
-                            extra = extra,
-                            enabled = drafts.size < DynamicFilterRules.MAX_RULES,
-                            onClick = {
-                                if (drafts.size < DynamicFilterRules.MAX_RULES) {
-                                    drafts = drafts + Draft.from(DynamicFilterRules.fresh())
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        SaveDynamicFilterButton(
-                            extra = extra,
-                            onClick = ::save,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
         }
 
         SnackbarHost(hostState = host)
@@ -508,36 +544,16 @@ private fun AddDynamicFilterButton(
 }
 
 @Composable
-private fun SaveDynamicFilterButton(
-    extra: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Button(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
-        modifier = modifier.heightIn(min = 52.dp)
-            .testTag(if (extra) "save_extra_filters_button" else "save_normal_filters_button")
-    ) {
-        Text(
-            text = if (extra) "SAVE EXTRA FILTERS" else "SAVE FILTERS",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            softWrap = true
-        )
-    }
-}
-
-@Composable
 private fun DynamicFilterNumberField(
     value: String,
     onValueChange: (String) -> Unit,
+    onCommit: () -> Unit,
     label: String,
     testTag: String,
     modifier: Modifier = Modifier
 ) {
+    val focusManager = LocalFocusManager.current
+    var hadFocus by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
         onValueChange = { raw ->
@@ -545,12 +561,16 @@ private fun DynamicFilterNumberField(
         },
         label = { Text(label, fontSize = 9.sp) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = PrimaryForest,
             focusedLabelColor = PrimaryForest,
             cursorColor = PrimaryForest
         ),
-        modifier = modifier.testTag(testTag)
+        modifier = modifier.onFocusChanged { state ->
+            if (hadFocus && !state.isFocused) onCommit()
+            hadFocus = state.isFocused
+        }.testTag(testTag)
     )
 }
