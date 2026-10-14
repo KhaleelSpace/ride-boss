@@ -83,7 +83,14 @@ object DirectDynamicMerge {
             }
         }
         if (after.map { it.id } != before.map { it.id }) {
+            // Normal ADD appends a rule. Preserve other edits/additions already saved
+            // since this UI snapshot instead of moving the new rule ahead of them.
+            val beforeIds = before.map { it.id }
             val requestedOrder = after.map { it.id }
+            if (requestedOrder.size == beforeIds.size + 1 &&
+                requestedOrder.dropLast(1) == beforeIds &&
+                requestedOrder.last() !in beforeIds
+            ) return result
             return result.sortedWith(compareBy<DynamicFilterRule> { rule ->
                 val position = requestedOrder.indexOf(rule.id)
                 if (position < 0) Int.MAX_VALUE else position
