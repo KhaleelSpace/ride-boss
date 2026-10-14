@@ -98,6 +98,9 @@ import com.example.model.RideDashboardStats
 import com.example.model.RideFilterConfig
 import com.example.model.FareFilterConfig
 import com.example.model.DistanceFilterConfig
+import com.example.model.DirectFilterToggle
+import com.example.model.DirectNumericField
+import com.example.model.DirectSaveText
 import com.example.model.DynamicFilterRule
 import com.example.model.DynamicFilterRules
 import com.example.ui.components.DynamicFilterSection
@@ -121,7 +124,10 @@ fun HomeScreen(
     plans: List<MembershipPlan>,
     isRideBossRunning: Boolean,
     filterConfig: RideFilterConfig,
-    onApplyMainFilter: (RideFilterConfig) -> Unit,
+    onSetToggle: (DirectFilterToggle, Boolean) -> Unit,
+    onCommitNumber: (DirectNumericField, String) -> Unit,
+    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String) -> Unit,
+    onValidationError: (String) -> Unit,
     isEngineEnabled: Boolean = true,
     updateAvailable: Boolean = false,
     dashboardStats: RideDashboardStats = RideDashboardStats(),
@@ -262,7 +268,10 @@ fun HomeScreen(
                 requestedRunning = requestedRunning,
                 onReconnectAccessibility = { onOpenPermissionSettings(MissingPermissionType.ACCESSIBILITY) },
                 filterConfig = filterConfig,
-                onApplyMainFilter = onApplyMainFilter,
+                onSetToggle = onSetToggle,
+                onCommitNumber = onCommitNumber,
+                onPersistDynamic = onPersistDynamic,
+                onValidationError = onValidationError,
                 isEngineEnabled = isEngineEnabled,
                 dashboardStats = dashboardStats,
                 onToggleRideBoss = {
@@ -289,7 +298,7 @@ fun HomeScreen(
         SupportedPlatformsCard(
             config = filterConfig,
             onRapidoToggle = { enabled ->
-                onApplyMainFilter(filterConfig.copy(rapidoEnabled = enabled))
+                onSetToggle(DirectFilterToggle.RAPIDO, enabled)
             }
         )
     }
@@ -642,7 +651,10 @@ private fun ActiveHomeDashboard(
     requestedRunning: Boolean,
     onReconnectAccessibility: () -> Unit,
     filterConfig: RideFilterConfig,
-    onApplyMainFilter: (RideFilterConfig) -> Unit,
+    onSetToggle: (DirectFilterToggle, Boolean) -> Unit,
+    onCommitNumber: (DirectNumericField, String) -> Unit,
+    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String) -> Unit,
+    onValidationError: (String) -> Unit,
     isEngineEnabled: Boolean = true,
     dashboardStats: RideDashboardStats,
     onToggleRideBoss: () -> Unit,
@@ -863,7 +875,10 @@ private fun ActiveHomeDashboard(
 
         CompactHomeFilters(
             config = filterConfig,
-            onApplyChanges = onApplyMainFilter
+            onSetToggle = onSetToggle,
+            onCommitNumber = onCommitNumber,
+            onPersistDynamic = onPersistDynamic,
+            onValidationError = onValidationError
         )
     }
 }
@@ -871,19 +886,20 @@ private fun ActiveHomeDashboard(
 @Composable
 private fun CompactHomeFilters(
     config: RideFilterConfig,
-    onApplyChanges: (RideFilterConfig) -> Unit,
+    onSetToggle: (DirectFilterToggle, Boolean) -> Unit,
+    onCommitNumber: (DirectNumericField, String) -> Unit,
+    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String) -> Unit,
+    onValidationError: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
-    // Changes to Rapido platform must not reset unsaved Home Filters 1–3 edits.
-    val homeFilterDraftKey = config.copy(
-        rapidoEnabled = false,
-        multipleFiltersMasterEnabled = true,
-        extraFiltersMasterEnabled = true
+    // Only saved numeric values may reset a numeric draft. Switches never erase it.
+    val homeFilterDraftKey = listOf(
+        config.fareFilterConfig.minFareRupees,
+        config.distanceFilterConfig.maxPickupDistanceKm,
+        config.distanceFilterConfig.maxDropDistanceKm
     )
-
-    var mainEnabled by remember(homeFilterDraftKey) { mutableStateOf(config.isMainFilterEnabled) }
     var mainMinFare by remember(homeFilterDraftKey) {
         mutableStateOf(config.fareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
@@ -894,6 +910,28 @@ private fun CompactHomeFilters(
         mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
     var showMainDuplicateDialog by remember { mutableStateOf(false) }
+    fun commitMain(field: DirectNumericField, raw: String) {
+        val value = try { DirectSaveText.safeNumber(raw) }
+        catch (_: IllegalArgumentException) {
+            onValidationError("Enter a valid filter value.")
+            return
+        }
+        val before = DynamicFilterRule("main-filter", config.isMainFilterEnabled,
+            config.fareFilterConfig.minFareRupees,
+            config.distanceFilterConfig.maxPickupDistanceKm,
+            config.distanceFilterConfig.maxDropDistanceKm)
+        val after = when (field) {
+            DirectNumericField.MAIN_FARE -> before.copy(minimumRupees = value)
+            DirectNumericField.MAIN_PICKUP -> before.copy(maxPickupKm = value)
+            DirectNumericField.MAIN_DROP -> before.copy(maxDropKm = value)
+            else -> before
+        }
+        if (before.normalizedCriteria() == after.normalizedCriteria()) return
+        if (DynamicFilterRules.mainEditIntroducesDuplicate(before, after, config.effectiveNormalFilters())) {
+            showMainDuplicateDialog = true
+        } else onCommitNumber(field, raw)
+    }
+
 
 
     Column(
@@ -932,14 +970,17 @@ private fun CompactHomeFilters(
             badge = "FILTER 1",
             title = "Main Filter",
             helper = "Primary ride rules",
-            enabled = mainEnabled,
-            onEnabledChange = { mainEnabled = it },
+            enabled = config.isMainFilterEnabled,
+            onEnabledChange = { onSetToggle(DirectFilterToggle.MAIN, it) },
             minFare = mainMinFare,
             onMinFareChange = { mainMinFare = it },
+            onMinFareCommit = { commitMain(DirectNumericField.MAIN_FARE, mainMinFare) },
             maxPickup = mainMaxPickup,
             onMaxPickupChange = { mainMaxPickup = it },
+            onMaxPickupCommit = { commitMain(DirectNumericField.MAIN_PICKUP, mainMaxPickup) },
             maxDrop = mainMaxDrop,
             onMaxDropChange = { mainMaxDrop = it },
+            onMaxDropCommit = { commitMain(DirectNumericField.MAIN_DROP, mainMaxDrop) },
             tagPrefix = "home_main"
         )
 
@@ -957,17 +998,18 @@ private fun CompactHomeFilters(
                     maxDropKm = config.distanceFilterConfig.maxDropDistanceKm
                 )
             ),
-            onSave = { updated ->
-                onApplyChanges(config.copy(additionalNormalFilters = updated))
+            onPersistRules = { updated, message ->
+                onPersistDynamic(false, updated, message)
             },
+            onValidationError = onValidationError,
             masterEnabled = config.multipleFiltersMasterEnabled,
             onMasterEnabledChange = { enabled ->
-                onApplyChanges(config.copy(multipleFiltersMasterEnabled = enabled))
+                onSetToggle(DirectFilterToggle.MULTIPLE_MASTER, enabled)
             },
             modifier = Modifier.testTag("home_multiple_ride_filters")
         )
 
-        if (!mainEnabled &&
+        if (!config.isMainFilterEnabled &&
             (!config.multipleFiltersMasterEnabled ||
                 config.effectiveNormalFilters().none { it.enabled }) &&
             (!config.extraFiltersMasterEnabled ||
@@ -989,58 +1031,6 @@ private fun CompactHomeFilters(
             }
         }
 
-        Button(
-            onClick = {
-                val candidateMain = DynamicFilterRule(
-                    id = "main-filter",
-                    enabled = mainEnabled,
-                    minimumRupees = mainMinFare.trim().toFloatOrNull(),
-                    maxPickupKm = mainMaxPickup.trim().toFloatOrNull(),
-                    maxDropKm = mainMaxDrop.trim().toFloatOrNull()
-                )
-                val previousMain = DynamicFilterRule(
-                    id = "main-filter",
-                    enabled = config.isMainFilterEnabled,
-                    minimumRupees = config.fareFilterConfig.minFareRupees,
-                    maxPickupKm = config.distanceFilterConfig.maxPickupDistanceKm,
-                    maxDropKm = config.distanceFilterConfig.maxDropDistanceKm
-                )
-                if (DynamicFilterRules.mainEditIntroducesDuplicate(
-                        previousMain, candidateMain, config.effectiveNormalFilters()
-                    )
-                ) {
-                    showMainDuplicateDialog = true
-                } else {
-                    onApplyChanges(
-                        config.copy(
-                            isMainFilterEnabled = mainEnabled,
-                            fareFilterConfig = FareFilterConfig(
-                                minFareRupees = candidateMain.minimumRupees,
-                                maxFareRupees = null
-                            ),
-                            distanceFilterConfig = DistanceFilterConfig(
-                                maxPickupDistanceKm = candidateMain.maxPickupKm,
-                                maxDropDistanceKm = candidateMain.maxDropKm
-                            )
-                        )
-                    )
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .testTag("home_btn_save_filters"),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("SAVE MAIN FILTER", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        }
     }
     if (showMainDuplicateDialog) {
         AlertDialog(
