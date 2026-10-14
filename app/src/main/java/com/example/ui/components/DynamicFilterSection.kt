@@ -86,7 +86,7 @@ private data class Draft(
     private fun number(s: String): Float? = s.trim().takeIf(String::isNotEmpty)?.toFloatOrNull()
 
     fun malformed(): Boolean = listOf(min, pickup, drop).any { text ->
-        text.isNotBlank() && (number(text)?.let { !it.isFinite() || it < 0f } ?: true)
+        runCatching { com.example.model.DirectSaveText.safeNumber(text) }.isFailure
     }
 
     fun rule() = DynamicFilterRule(id, enabled, number(min), number(pickup), number(drop))
