@@ -158,6 +158,7 @@ fun AreasScreen(
     onDeleteNoGoGroup: (String) -> Unit,
     onToggleNoGoGroup: (String, Boolean) -> Unit,
     onReorderNoGoGroups: (List<String>) -> Unit,
+    onUpdateAreaMasters: (RideFilterConfig) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
@@ -249,6 +250,57 @@ fun AreasScreen(
                             }
                         },
                         modifier = Modifier.testTag("tab_nogo")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // The master gates do not mutate or disable the visible group cards.
+                // Individual switches and all edit/reorder controls remain usable.
+                val selectedGoTo = selectedTabIndex == 0
+                val masterOn = if (selectedGoTo) filterConfig.goToGroupsMasterEnabled
+                    else filterConfig.noGoGroupsMasterEnabled
+                val activeCount = if (selectedGoTo) goToGroups.count { it.isEnabled }
+                    else noGoAreas.count { it.isEnabled }
+                val masterColor = if (selectedGoTo) PrimaryForest else CrimsonRed
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .testTag(if (selectedGoTo) "go_to_master_row" else "no_go_master_row"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (selectedGoTo) "All GO TO Groups" else "All NO GO Groups",
+                            color = masterColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Text(
+                            text = if (masterOn) "$activeCount active" else "All groups paused",
+                            color = Slate500,
+                            fontSize = 12.sp,
+                            modifier = Modifier.testTag(
+                                if (selectedGoTo) "go_to_master_status" else "no_go_master_status"
+                            )
+                        )
+                    }
+                    Switch(
+                        checked = masterOn,
+                        onCheckedChange = { checked ->
+                            onUpdateAreaMasters(
+                                if (selectedGoTo) filterConfig.copy(goToGroupsMasterEnabled = checked)
+                                else filterConfig.copy(noGoGroupsMasterEnabled = checked)
+                            )
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = masterColor,
+                            checkedThumbColor = Color.White
+                        ),
+                        modifier = Modifier.testTag(
+                            if (selectedGoTo) "go_to_master_switch" else "no_go_master_switch"
+                        )
                     )
                 }
 
