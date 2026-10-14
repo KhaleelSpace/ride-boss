@@ -287,7 +287,10 @@ fun MainScreen(
                         onUpdateNoGoGroup = { group -> areasViewModel.updateNoGoGroup(group) },
                         onDeleteNoGoGroup = { id -> areasViewModel.deleteNoGoGroup(id) },
                         onToggleNoGoGroup = { id, enabled -> areasViewModel.toggleNoGoGroup(id, enabled) },
-                        onReorderNoGoGroups = { orderedIds -> areasViewModel.reorderNoGoGroups(orderedIds) }
+                        onReorderNoGoGroups = { orderedIds -> areasViewModel.reorderNoGoGroups(orderedIds) },
+                        onUpdateAreaMasters = { updatedConfig ->
+                            filtersViewModel.applyChanges(updatedConfig)
+                        }
                     )
                 }
 
