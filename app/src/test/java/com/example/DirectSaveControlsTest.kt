@@ -189,4 +189,11 @@ class DirectSaveControlsTest {
         assertEquals(listOf(normal), repo.filterConfig.first().effectiveNormalFilters())
     }
 
+    @Test fun concurrentNewRuleAdditionsAppendWithoutReorderingEarlierSavedDrafts() {
+        val first = DynamicFilterRule("new-one", false, 100f)
+        val second = DynamicFilterRule("new-two", false, 110f)
+        val combined = DirectDynamicMerge.apply(listOf(first), emptyList(), listOf(second))
+        assertEquals(listOf(first, second), combined)
+    }
+
 }
