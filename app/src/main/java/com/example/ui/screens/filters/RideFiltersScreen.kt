@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -103,6 +104,7 @@ fun RideFiltersScreen(
     onCommitNumber: (DirectNumericField, String) -> Unit,
     onPersistDynamic: (Boolean, List<DynamicFilterRule>, String) -> Unit,
     onValidationError: (String) -> Unit,
+    actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier,
     goToGroups: List<GoToGroup> = emptyList(),
     noGoAreas: List<NoGoGroup> = emptyList()
@@ -511,6 +513,7 @@ fun RideFiltersScreen(
                 onPersistDynamic(true, updated, message)
             },
             onValidationError = onValidationError,
+            actionSnackbarHost = actionSnackbarHost,
             masterEnabled = config.extraFiltersMasterEnabled,
             onMasterEnabledChange = { enabled ->
                 onSetToggle(DirectFilterToggle.EXTRA_MASTER, enabled)
