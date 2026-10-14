@@ -185,6 +185,19 @@ fun DynamicFilterSection(
             }
         }
         Text(
+            text = if (extra) {
+                "Pause/resume all Extra filters without changing individual switches."
+            } else {
+                "Pause/resume all additional filters without changing individual switches."
+            },
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            color = Slate600,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(if (extra) "extra_master_helper" else "multiple_master_helper")
+        )
+        Text(
             text = if (masterEnabled) "${drafts.count { it.enabled }} active" else "All filters paused",
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
