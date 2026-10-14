@@ -174,7 +174,7 @@ fun RideFiltersScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Filters 4–6 • independent ride options",
+                    text = "Ride Actions & Extra Amount Filters",
                     fontSize = 13.sp,
                     color = Slate600
                 )
