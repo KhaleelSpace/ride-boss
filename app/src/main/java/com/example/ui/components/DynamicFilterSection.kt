@@ -113,7 +113,7 @@ fun DynamicFilterSection(
     modifier: Modifier = Modifier
 ) {
     var drafts by remember(rules) { mutableStateOf(rules.map(Draft::from)) }
-    var expanded by remember { mutableStateOf(!extra) }
+    var expanded by remember { mutableStateOf(false) }
     var showDuplicateError by remember { mutableStateOf(false) }
     val host = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
