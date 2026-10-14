@@ -101,21 +101,27 @@ class FiltersViewModel(
         }
     }
 
-    fun setDirectDynamicRules(extra: Boolean, rules: List<DynamicFilterRule>, message: String) {
+    fun setDirectDynamicRules(
+        extra: Boolean,
+        rules: List<DynamicFilterRule>,
+        message: String,
+        before: List<DynamicFilterRule>
+    ) {
         commit(message) {
             val current = preferencesRepository.filterConfig.first()
-            val old = if (extra) current.extraAmountFilters else current.effectiveNormalFilters()
+            val saved = if (extra) current.extraAmountFilters else current.effectiveNormalFilters()
+            val updated = com.example.model.DirectDynamicMerge.apply(saved, before, rules)
             val peers = if (extra) emptyList() else listOf(
                 DynamicFilterRule("main-filter", current.isMainFilterEnabled,
                     current.fareFilterConfig.minFareRupees,
                     current.distanceFilterConfig.maxPickupDistanceKm,
                     current.distanceFilterConfig.maxDropDistanceKm)
             )
-            require(DynamicFilterRules.allValid(rules)) { "Invalid filter rule." }
-            require(!DynamicFilterRules.introducesDuplicate(rules, old, peers)) {
+            require(DynamicFilterRules.allValid(updated)) { "Enter at least one filter value." }
+            require(!DynamicFilterRules.introducesDuplicate(updated, saved, peers)) {
                 DynamicFilterRules.DUPLICATE_DIALOG_TITLE
             }
-            preferencesRepository.setDirectDynamicRules(extra, rules)
+            if (updated != saved) preferencesRepository.setDirectDynamicRules(extra, updated)
         }
     }
 
