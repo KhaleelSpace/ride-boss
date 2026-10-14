@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -876,7 +877,11 @@ private fun CompactHomeFilters(
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
     // Changes to Rapido platform must not reset unsaved Home Filters 1–3 edits.
-    val homeFilterDraftKey = config.copy(rapidoEnabled = false)
+    val homeFilterDraftKey = config.copy(
+        rapidoEnabled = false,
+        multipleFiltersMasterEnabled = true,
+        extraFiltersMasterEnabled = true
+    )
 
     var mainEnabled by remember(homeFilterDraftKey) { mutableStateOf(config.isMainFilterEnabled) }
     var mainMinFare by remember(homeFilterDraftKey) {
@@ -955,12 +960,18 @@ private fun CompactHomeFilters(
             onSave = { updated ->
                 onApplyChanges(config.copy(additionalNormalFilters = updated))
             },
+            masterEnabled = config.multipleFiltersMasterEnabled,
+            onMasterEnabledChange = { enabled ->
+                onApplyChanges(config.copy(multipleFiltersMasterEnabled = enabled))
+            },
             modifier = Modifier.testTag("home_multiple_ride_filters")
         )
 
         if (!mainEnabled &&
-            config.effectiveNormalFilters().none { it.enabled } &&
-            config.extraAmountFilters.none { it.enabled }
+            (!config.multipleFiltersMasterEnabled ||
+                config.effectiveNormalFilters().none { it.enabled }) &&
+            (!config.extraFiltersMasterEnabled ||
+                config.extraAmountFilters.none { it.enabled })
 
         ) {
             Surface(
@@ -1017,7 +1028,7 @@ private fun CompactHomeFilters(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(46.dp)
+                .heightIn(min = 52.dp)
                 .testTag("home_btn_save_filters"),
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
