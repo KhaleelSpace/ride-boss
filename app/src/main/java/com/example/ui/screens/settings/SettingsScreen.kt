@@ -3,6 +3,7 @@ package com.example.ui.screens.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,10 +26,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,8 +48,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.repository.RidePreferencesRepository
+import com.example.model.DirectSaveText
+import com.example.model.DirectFilterToggle
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 @Composable
 fun SettingsScreen(
@@ -54,16 +62,26 @@ fun SettingsScreen(
     isAdminTestDevice: Boolean = false,
     onOpenMockOrderSimulator: () -> Unit = {},
     onSwitchGoogleAccount: () -> Unit = {},
-    onSoundAlertsChanged: (Boolean) -> Unit = {},
+    onSoundAlertsChanged: (Boolean, (Boolean) -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val preferencesRepository = remember { RidePreferencesRepository(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val soundAlertsEnabled by preferencesRepository.soundAlertsEnabled.collectAsStateWithLifecycle(initialValue = true)
+    var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var noticeCounter by remember { mutableStateOf(0) }
+    LaunchedEffect(notice) {
+        val current = notice
+        if (current != null) {
+            delay(1800)
+            if (notice == current) notice = null
+        }
+    }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
@@ -116,7 +134,14 @@ fun SettingsScreen(
                     subtitle = "Play a chime or vibration for an accepted ride decision",
                     isChecked = soundAlertsEnabled,
                     onCheckedChange = { isChecked ->
-                        onSoundAlertsChanged(isChecked)
+                        onSoundAlertsChanged(isChecked) { applied ->
+                            noticeCounter += 1
+                            notice = noticeCounter to if (applied) {
+                                DirectSaveText.toggle(DirectFilterToggle.SOUND_ALERTS, isChecked)
+                            } else {
+                                "Could not save Sound Alerts. Please retry."
+                            }
+                        }
                     }
                 )
             }
@@ -289,6 +314,14 @@ fun SettingsScreen(
             }
         }
 
+    }
+    notice?.let { (_, message) ->
+        Snackbar(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) { Text(message) }
+    }
     }
 }
 
