@@ -24,6 +24,20 @@ class FiltersViewModel(
     private val _uiToastEvent = MutableSharedFlow<String>()
     val uiToastEvent: SharedFlow<String> = _uiToastEvent.asSharedFlow()
 
+    fun setGoToGroupsMasterEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setGoToGroupsMasterEnabled(enabled)
+            userDataSyncRepository?.markDirtyAndBackup()
+        }
+    }
+
+    fun setNoGoGroupsMasterEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setNoGoGroupsMasterEnabled(enabled)
+            userDataSyncRepository?.markDirtyAndBackup()
+        }
+    }
+
     fun applyChanges(config: RideFilterConfig) {
         viewModelScope.launch {
             preferencesRepository.updateFilterConfig(config)
