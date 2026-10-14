@@ -357,8 +357,8 @@ fun RideBossNavGraph(
                         }
                     }
                 },
-                onSoundAlertsChanged = { enabled ->
-                    appViewModel.setSoundAlertsEnabled(enabled)
+                onSoundAlertsChanged = { enabled, onApplied ->
+                    appViewModel.setSoundAlertsEnabled(enabled, onApplied)
                 }
             )
         }
