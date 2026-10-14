@@ -127,7 +127,7 @@ fun HomeScreen(
     filterConfig: RideFilterConfig,
     onSetToggle: (DirectFilterToggle, Boolean) -> Unit,
     onCommitNumber: (DirectNumericField, String) -> Unit,
-    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String) -> Unit,
+    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String, List<DynamicFilterRule>) -> Unit,
     onValidationError: (String) -> Unit,
     actionSnackbarHost: SnackbarHostState,
     isEngineEnabled: Boolean = true,
@@ -656,7 +656,7 @@ private fun ActiveHomeDashboard(
     filterConfig: RideFilterConfig,
     onSetToggle: (DirectFilterToggle, Boolean) -> Unit,
     onCommitNumber: (DirectNumericField, String) -> Unit,
-    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String) -> Unit,
+    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String, List<DynamicFilterRule>) -> Unit,
     onValidationError: (String) -> Unit,
     actionSnackbarHost: SnackbarHostState,
     isEngineEnabled: Boolean = true,
@@ -893,7 +893,7 @@ private fun CompactHomeFilters(
     config: RideFilterConfig,
     onSetToggle: (DirectFilterToggle, Boolean) -> Unit,
     onCommitNumber: (DirectNumericField, String) -> Unit,
-    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String) -> Unit,
+    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String, List<DynamicFilterRule>) -> Unit,
     onValidationError: (String) -> Unit,
     actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier
@@ -999,8 +999,8 @@ private fun CompactHomeFilters(
                     maxDropKm = config.distanceFilterConfig.maxDropDistanceKm
                 )
             ),
-            onPersistRules = { updated, message ->
-                onPersistDynamic(false, updated, message)
+            onPersistRules = { updated, message, before ->
+                onPersistDynamic(false, updated, message, before)
             },
             onValidationError = onValidationError,
             actionSnackbarHost = actionSnackbarHost,
