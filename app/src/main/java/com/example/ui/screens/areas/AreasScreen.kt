@@ -271,22 +271,13 @@ fun AreasScreen(
                         .testTag(if (selectedGoTo) "go_to_master_row" else "no_go_master_row"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (selectedGoTo) "All GO TO Groups" else "All NO GO Groups",
-                            color = masterColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                        Text(
-                            text = if (masterOn) "$activeCount active" else "All groups paused",
-                            color = Slate500,
-                            fontSize = 12.sp,
-                            modifier = Modifier.testTag(
-                                if (selectedGoTo) "go_to_master_status" else "no_go_master_status"
-                            )
-                        )
-                    }
+                    Text(
+                        text = if (selectedGoTo) "All GO TO Groups" else "All NO GO Groups",
+                        modifier = Modifier.weight(1f),
+                        color = masterColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
                     Switch(
                         checked = masterOn,
                         onCheckedChange = { checked ->
@@ -302,6 +293,29 @@ fun AreasScreen(
                         )
                     )
                 }
+                Text(
+                    text = if (selectedGoTo) {
+                        "Pause/resume all GO TO groups without changing group switches."
+                    } else {
+                        "Pause/resume all NO GO groups without changing group switches."
+                    },
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = Slate500,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                        .testTag(if (selectedGoTo) "go_to_master_helper" else "no_go_master_helper")
+                )
+                Text(
+                    text = if (masterOn) "$activeCount active" else "All groups paused",
+                    color = Slate500,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                        .testTag(if (selectedGoTo) "go_to_master_status" else "no_go_master_status")
+                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
