@@ -58,19 +58,11 @@ fun RideBossNavGraph(
     val isRideBossRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
 
+    // Retain legacy app-wide notices; filter/area confirmations belong to MainScreen's
+    // in-app Scaffold Snackbar, not duplicate Android system Toasts.
     // Global Toast listener
     LaunchedEffect(Unit) {
         appViewModel.uiToastEvent.collectLatest { msg ->
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-        }
-    }
-    LaunchedEffect(Unit) {
-        filtersViewModel.uiToastEvent.collectLatest { msg ->
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-        }
-    }
-    LaunchedEffect(Unit) {
-        areasViewModel.uiToastEvent.collectLatest { msg ->
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
