@@ -20,7 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CurrencyRupee
@@ -79,8 +78,6 @@ import com.example.model.DirectSaveText
 import com.example.model.DynamicFilterRule
 import com.example.model.RidePlatform
 import com.example.ui.components.DynamicFilterSection
-import com.example.ui.components.SectionHeader
-import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.ForestAccent
 import com.example.ui.theme.NaturalSageBorder
@@ -135,9 +132,9 @@ fun RideFiltersScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .testTag("ride_filters_screen"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Top Header
         Row(
@@ -148,19 +145,19 @@ fun RideFiltersScreen(
                 imageVector = Icons.Default.Tune,
                 contentDescription = "Ride Filters",
                 tint = PrimaryForest,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column {
                 Text(
                     text = "Ride Filters",
-                    fontSize = 22.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
                     text = "Ride Actions & Extra Amount Filters",
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     color = Slate600
                 )
             }
@@ -178,34 +175,55 @@ fun RideFiltersScreen(
                 width = if (config.isFastestModeEnabled) 1.5.dp else 1.dp
             )
         ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    SectionHeader(
-                        title = "Quick Random Mode",
-                        helperText = "Uses pickup distance only. Fare, drop and area filters are skipped.",
-                        eyebrow = "SPEED MODE",
-                        icon = Icons.Default.Bolt,
-                        style = SectionHeaderStyle.ACCENT_BAR,
+                    Row(
                         modifier = Modifier.weight(1f),
-                        trailing = {
-                            Surface(
-                                color = if (config.isFastestModeEnabled) PrimaryForest else Slate200,
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Text(
-                                    text = if (config.isFastestModeEnabled) "ACTIVE" else "OFF",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (config.isFastestModeEnabled) Color.White else Slate600,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                )
-                            }
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier.width(4.dp).height(46.dp)
+                                .background(PrimaryForest, RoundedCornerShape(50))
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "SPEED MODE",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryForest
+                            )
+                            Text(
+                                text = "Quick Random Mode",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Uses pickup distance only. Fare, drop and area filters are skipped.",
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                color = Slate600
+                            )
                         }
-                    )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Surface(
+                            color = if (config.isFastestModeEnabled) PrimaryForest else Slate200,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = if (config.isFastestModeEnabled) "ACTIVE" else "OFF",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (config.isFastestModeEnabled) Color.White else Slate600,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                     Switch(
                         checked = config.isFastestModeEnabled,
                         onCheckedChange = { enabled ->
@@ -289,16 +307,45 @@ fun RideFiltersScreen(
                 width = 1.dp
             )
         ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                SectionHeader(
-                    title = "Ride Actions",
-                    helperText = "Alerts, Auto Reject, Bundle and Multi-Stop Orders.",
-                    eyebrow = "RIDE CONTROLS",
-                    icon = Icons.Default.DirectionsCar,
-                    style = SectionHeaderStyle.MINIMAL
-                )
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.DirectionsCar,
+                        contentDescription = null,
+                        tint = PrimaryForest,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Surface(color = NaturalSageContainer, shape = RoundedCornerShape(6.dp)) {
+                            Text(
+                                text = "RIDE CONTROLS",
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryForestDark,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Ride Actions",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Alerts, Auto Reject, Bundle and Multi-Stop Orders.",
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            color = Slate600
+                        )
+                    }
+                }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -313,13 +360,13 @@ fun RideFiltersScreen(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Bad Ride Alert",
                             tint = if (config.isAutoRejectBadOrdersEnabled) CrimsonRed else Slate500,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
                                 text = "Bad Ride Alert",
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -327,7 +374,7 @@ fun RideFiltersScreen(
                                 text = "Alerts for rides that don’t match your settings.",
                                 fontSize = 11.sp,
                                 color = Slate600,
-                                lineHeight = 14.sp
+                                lineHeight = 13.sp
                             )
                         }
                     }
@@ -359,13 +406,13 @@ fun RideFiltersScreen(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Auto Reject",
                             tint = if (config.isAutoDeclineBadRidesEnabled) CrimsonRed else Slate500,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
                                 text = "Auto Reject",
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -373,7 +420,7 @@ fun RideFiltersScreen(
                                 text = "Rejects non-matching Rapido rides. Applies immediately.",
                                 fontSize = 11.sp,
                                 color = Slate600,
-                                lineHeight = 14.sp
+                                lineHeight = 13.sp
                             )
                         }
                     }
@@ -405,13 +452,13 @@ fun RideFiltersScreen(
                             imageVector = Icons.Default.DirectionsCar,
                             contentDescription = "Bundle Orders",
                             tint = if (config.isBundleOrdersEnabled) PrimaryForest else Slate500,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
                                 text = "Bundle Orders",
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -419,7 +466,7 @@ fun RideFiltersScreen(
                                 text = "When ON, apply filters and areas to bundle rides.",
                                 fontSize = 11.sp,
                                 color = Slate600,
-                                lineHeight = 14.sp
+                                lineHeight = 13.sp
                             )
                         }
                     }
@@ -451,13 +498,13 @@ fun RideFiltersScreen(
                             imageVector = Icons.Default.NearMe,
                             contentDescription = "Multi-Stop Orders",
                             tint = if (config.isMultiStopOrdersEnabled) PrimaryForest else Slate500,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
                                 text = "Multi-Stop Orders",
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -465,7 +512,7 @@ fun RideFiltersScreen(
                                 text = "1 Stop, 2 Stops or more. When ON, use filters and areas.",
                                 fontSize = 11.sp,
                                 color = Slate600,
-                                lineHeight = 14.sp
+                                lineHeight = 13.sp
                             )
                         }
                     }
@@ -484,42 +531,48 @@ fun RideFiltersScreen(
             }
         }
 
-        // Independent Extra Amount Filter group; Main/Normal filters remain on Home.
-        Text(
-            text = "EXTRA AMOUNT FILTERS",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            color = PrimaryForest,
-            letterSpacing = 0.6.sp
-        )
-        Text(
-            text = "Use ONLY the green +₹ amount beside the main Rapido fare.",
-            fontSize = 11.sp,
-            color = Slate600
-        )
-        Text(
-            text = "Choose the ride rules that suit you.",
-            fontSize = 11.sp,
-            color = Slate600
-        )
+        // Single-line spacing groups both required helpers with the Extra master row.
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            // Independent Extra Amount Filter group; Main/Normal filters remain on Home.
+            Text(
+                text = "EXTRA AMOUNT FILTERS",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryForest,
+                letterSpacing = 0.6.sp
+            )
+            Text(
+                text = "Use ONLY the green +₹ amount beside the main Rapido fare.",
+                fontSize = 11.sp,
+                color = Slate600
+            )
+            Text(
+                text = "Choose the ride rules that suit you.",
+                fontSize = 11.sp,
+                color = Slate600
+            )
 
-        DynamicFilterSection(
-            title = "",
-            helper = "",
-            extra = true,
-            rules = config.extraAmountFilters,
-            peerRules = emptyList(), // Extra Amount duplicate validation is Extra-only.
-            onPersistRules = { updated, message, before ->
-                onPersistDynamic(true, updated, message, before)
-            },
-            onValidationError = onValidationError,
-            actionSnackbarHost = actionSnackbarHost,
-            masterEnabled = config.extraFiltersMasterEnabled,
-            onMasterEnabledChange = { enabled ->
-                onSetToggle(DirectFilterToggle.EXTRA_MASTER, enabled)
-            },
-            modifier = Modifier.testTag("filters_extra_amount_filters")
-        )
+            DynamicFilterSection(
+                title = "",
+                helper = "",
+                extra = true,
+                rules = config.extraAmountFilters,
+                peerRules = emptyList(), // Extra Amount duplicate validation is Extra-only.
+                onPersistRules = { updated, message, before ->
+                    onPersistDynamic(true, updated, message, before)
+                },
+                onValidationError = onValidationError,
+                actionSnackbarHost = actionSnackbarHost,
+                masterEnabled = config.extraFiltersMasterEnabled,
+                onMasterEnabledChange = { enabled ->
+                    onSetToggle(DirectFilterToggle.EXTRA_MASTER, enabled)
+                },
+                modifier = Modifier.testTag("filters_extra_amount_filters")
+            )
+        }
 
         if (!config.isMainFilterEnabled &&
             (!config.multipleFiltersMasterEnabled ||
