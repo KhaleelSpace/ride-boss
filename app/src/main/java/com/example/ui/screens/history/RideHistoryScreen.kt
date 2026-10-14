@@ -58,6 +58,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -312,74 +313,91 @@ fun RideHistoryScreen(
 }
 
 internal fun sanitizeDisplayReason(reason: String): String {
-    val goToMismatchRegex = Regex(
+    // Display-only: keep RideHistoryEntity.decisionReason intact for debugging.
+    // Walk the engine's original evaluation order and show only its first real reason.
+    val filterPrefix = Regex(
+        """^(?:(?:Main Filter|Filter \d+|Extra Filter \d+|GO TO Custom)\s*:\s*)+""",
+        RegexOption.IGNORE_CASE
+    )
+    val number = """([0-9]+(?:\.[0-9]+)?)"""
+    val pickupTooFar = Regex(
+        """\bPickup\s+${number}\s*km\s*(?:exceeds\s+maximum|>\s*Max)\s*${number}\s*km""",
+        RegexOption.IGNORE_CASE
+    )
+    val dropTooFar = Regex(
+        """\bDrop\s+${number}\s*km\s*(?:exceeds\s+maximum|>\s*Max)\s*${number}\s*km""",
+        RegexOption.IGNORE_CASE
+    )
+    val fareTooLow = Regex(
+        """\bFare\s*₹\s*${number}\s*is\s+below\s+minimum\s*₹\s*${number}""",
+        RegexOption.IGNORE_CASE
+    )
+    val extraTooLow = Regex(
+        """\bHeader\s+extra\s*₹\s*${number}\s*below\s+minimum\s*₹\s*${number}""",
+        RegexOption.IGNORE_CASE
+    )
+    val goToMismatch = Regex(
         """^Drop area '(.+)' does not match any enabled GO TO area$""",
         RegexOption.IGNORE_CASE
     )
 
-    val parts = reason.split("•")
-        .map { it.trim() }
+    val meaningful = reason.split("•").asSequence()
+        .map { filterPrefix.replace(it.trim(), "").trim() }
         .filter { part ->
-            val lower = part.lowercase()
-            !lower.startsWith("latency") &&
-            !lower.startsWith("clicks") &&
-            !lower.contains("latency:") &&
-            !lower.contains("clicks:")
+            part.isNotEmpty() &&
+                !part.equals("No enabled filter matched", ignoreCase = true) &&
+                !part.startsWith("Latency", ignoreCase = true) &&
+                !part.startsWith("Clicks", ignoreCase = true) &&
+                !part.contains("latency:", ignoreCase = true) &&
+                !part.contains("clicks:", ignoreCase = true) &&
+                !part.matches(Regex("""(?i)Bundle Order(?:\s*\+\s*Multi-Stop Order)?|Multi-Stop Order"""))
+        }
+        .firstOrNull() ?: return if (reason.contains("No enabled filter matched", ignoreCase = true)) {
+            "No matching filter"
+        } else {
+            ""
         }
 
-    val hasNoEnabledFilterMatch = parts.any {
-        it.equals("No enabled filter matched", ignoreCase = true)
+    fun String.shortNumber(): String =
+        if (contains('.')) trimEnd('0').trimEnd('.') else this
+
+    pickupTooFar.find(meaningful)?.let { match ->
+        return "Pickup too far: ${match.groupValues[1].shortNumber()} km • Max ${match.groupValues[2].shortNumber()} km"
     }
-    val filterFailureRegex = Regex(
-        """^(Main Filter|Filter [2-6]):\s*(.+)$""",
-        RegexOption.IGNORE_CASE
-    )
+    dropTooFar.find(meaningful)?.let { match ->
+        return "Drop too far: ${match.groupValues[1].shortNumber()} km • Max ${match.groupValues[2].shortNumber()} km"
+    }
+    fareTooLow.find(meaningful)?.let { match ->
+        return "Fare too low: ₹${match.groupValues[1].shortNumber()} • Min ₹${match.groupValues[2].shortNumber()}"
+    }
+    extraTooLow.find(meaningful)?.let { match ->
+        return "Extra too low: ₹${match.groupValues[1].shortNumber()} • Min ₹${match.groupValues[2].shortNumber()}"
+    }
+    if (meaningful.contains("No verified +₹ extra", ignoreCase = true)) return "No extra amount found"
+    if (meaningful.contains("Bundle Orders OFF", ignoreCase = true) ||
+        meaningful.contains("Bundle ride", ignoreCase = true)
+    ) return "Bundle ride"
+    if (meaningful.contains("Pickup distance missing", ignoreCase = true) ||
+        meaningful.contains("Pickup distance unknown", ignoreCase = true)
+    ) return "Pickup distance missing"
+    if (meaningful.contains("Drop distance missing", ignoreCase = true)) return "Drop distance missing"
+    if (meaningful.contains("Accept not confirmed", ignoreCase = true)) return "Accept not confirmed"
 
-    val displayParts = if (hasNoEnabledFilterMatch) {
-        val firstFailure = parts.firstNotNullOfOrNull { part ->
-            filterFailureRegex.matchEntire(part)?.groupValues?.get(2)?.trim()
-        }
-
-        buildList {
-            add("No enabled filter matched")
-            if (!firstFailure.isNullOrBlank()) {
-                add(firstFailure)
-            }
-            addAll(
-                parts.filter { part ->
-                    !part.equals("No enabled filter matched", ignoreCase = true) &&
-                        !filterFailureRegex.matches(part)
-                }
-            )
-        }
-    } else {
-        parts
+    val goTo = goToMismatch.matchEntire(meaningful)
+    if (goTo != null) {
+        val area = goTo.groupValues[1].substringBefore(" - ").substringBefore(",").trim()
+        return "Drop not in GO TO area: $area"
     }
 
-    return displayParts
-        .map { part ->
-            when {
-                part.contains("Accept not confirmed", ignoreCase = true) ->
-                    "Accept attempted — final result not confirmed"
-
-                else -> {
-                    val goToMismatch = goToMismatchRegex.matchEntire(part)
-                    if (goToMismatch != null) {
-                        val fullDropArea = goToMismatch.groupValues[1].trim()
-                        val shortDropArea = fullDropArea
-                            .substringBefore(" - ")
-                            .substringBefore(",")
-                            .trim()
-                            .ifBlank { fullDropArea }
-
-                        "Drop area '$shortDropArea' does not match any enabled GO TO area"
-                    } else {
-                        part
-                    }
-                }
-            }
-        }
-        .joinToString(" • ")
+    // Older/unknown reasons remain visible, without a filter-name list.
+    // The History Text below also limits the result to two rendered lines.
+    return meaningful
+        .replace("<", "")
+        .replace(">", "")
+        .replace(Regex("""(?i)\bminimum\b"""), "Min")
+        .replace(Regex("""(?i)\bmaximum\b"""), "Max")
+        .take(100)
+        .trim()
 }
 
 @Composable
@@ -615,7 +633,9 @@ private fun RideHistoryItemCard(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF1565C0),
-                        lineHeight = 15.sp
+                        lineHeight = 15.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
