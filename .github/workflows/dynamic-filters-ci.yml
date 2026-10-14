@@ -37,7 +37,7 @@ jobs:
           grep -qx 'VERSION_NAME=1.1' release-version.properties
       - name: Dynamic filters, backup and existing Rapido regressions
         run: |
-          ./gradlew :app:testDebugUnitTest --tests com.example.DynamicExtraAmountFiltersTest --tests com.example.DynamicFilterValidationTest --tests com.example.DynamicFilterMasterToggleTest --tests com.example.AreaGroupMasterToggleTest --tests com.example.GoToDynamicFilterSummaryTest --tests com.example.HistoryCompactReasonTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest --tests com.example.UserDataSyncRepositoryTest
+          ./gradlew :app:testDebugUnitTest --tests com.example.DynamicExtraAmountFiltersTest --tests com.example.DynamicFilterValidationTest --tests com.example.DirectSaveControlsTest --tests com.example.DynamicFilterMasterToggleTest --tests com.example.AreaGroupMasterToggleTest --tests com.example.GoToDynamicFilterSummaryTest --tests com.example.HistoryCompactReasonTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest --tests com.example.UserDataSyncRepositoryTest
       - name: Compile debug only, no release APK distribution
         run: ./gradlew :app:assembleDebug
 
