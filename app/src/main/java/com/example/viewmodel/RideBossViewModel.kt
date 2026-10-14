@@ -716,11 +716,17 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setSoundAlertsEnabled(enabled: Boolean) {
+    fun setSoundAlertsEnabled(enabled: Boolean, onApplied: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            preferencesRepository.setSoundAlertsEnabled(enabled)
-            userDataSyncRepository.markDirtyAndBackup()
-                .onFailure { Log.w("RideBossViewModel", "Could not back up sound preference", it) }
+            try {
+                preferencesRepository.setSoundAlertsEnabled(enabled)
+                onApplied(true)
+                userDataSyncRepository.markDirtyAndBackup()
+                    .onFailure { Log.w("RideBossViewModel", "Could not back up sound preference", it) }
+            } catch (error: Exception) {
+                Log.w("RideBossViewModel", "Could not save sound preference", error)
+                onApplied(false)
+            }
         }
     }
 
