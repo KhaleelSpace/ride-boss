@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Info
@@ -45,6 +46,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -679,10 +687,13 @@ fun RideFilterSettingsCard(
     onEnabledChange: (Boolean) -> Unit,
     minFare: String,
     onMinFareChange: (String) -> Unit,
+    onMinFareCommit: () -> Unit = {},
     maxPickup: String,
     onMaxPickupChange: (String) -> Unit,
+    onMaxPickupCommit: () -> Unit = {},
     maxDrop: String,
     onMaxDropChange: (String) -> Unit,
+    onMaxDropCommit: () -> Unit = {},
     tagPrefix: String,
     modifier: Modifier = Modifier
 ) {
@@ -762,6 +773,7 @@ fun RideFilterSettingsCard(
                 RideFilterNumberField(
                     value = minFare,
                     onValueChange = onMinFareChange,
+                    onCommit = onMinFareCommit,
                     label = "Min Fare ₹",
                     testTag = "${tagPrefix}_min_fare",
                     modifier = Modifier.weight(1f)
@@ -769,6 +781,7 @@ fun RideFilterSettingsCard(
                 RideFilterNumberField(
                     value = maxPickup,
                     onValueChange = onMaxPickupChange,
+                    onCommit = onMaxPickupCommit,
                     label = "Max Pickup",
                     testTag = "${tagPrefix}_max_pickup",
                     modifier = Modifier.weight(1f)
@@ -776,6 +789,7 @@ fun RideFilterSettingsCard(
                 RideFilterNumberField(
                     value = maxDrop,
                     onValueChange = onMaxDropChange,
+                    onCommit = onMaxDropCommit,
                     label = "Max Drop",
                     testTag = "${tagPrefix}_max_drop",
                     modifier = Modifier.weight(1f)
@@ -789,10 +803,13 @@ fun RideFilterSettingsCard(
 private fun RideFilterNumberField(
     value: String,
     onValueChange: (String) -> Unit,
+    onCommit: () -> Unit,
     label: String,
     testTag: String,
     modifier: Modifier = Modifier
 ) {
+    val focusManager = LocalFocusManager.current
+    var hadFocus by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
         onValueChange = { raw ->
@@ -800,12 +817,16 @@ private fun RideFilterNumberField(
         },
         label = { Text(label, fontSize = 9.sp) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = PrimaryForest,
             focusedLabelColor = PrimaryForest,
             cursorColor = PrimaryForest
         ),
-        modifier = modifier.testTag(testTag)
+        modifier = modifier.onFocusChanged { state ->
+            if (hadFocus && !state.isFocused) onCommit()
+            hadFocus = state.isFocused
+        }.testTag(testTag)
     )
 }
