@@ -51,6 +51,8 @@ class RidePreferencesRepository(private val context: Context) {
 
         val DYNAMIC_NORMAL = stringPreferencesKey("dynamic_normal_rules_v1")
         val DYNAMIC_EXTRA = stringPreferencesKey("dynamic_extra_rules_v1")
+        val MULTIPLE_FILTERS_MASTER = booleanPreferencesKey("multiple_filters_master_enabled_v1")
+        val EXTRA_FILTERS_MASTER = booleanPreferencesKey("extra_filters_master_enabled_v1")
         val FILTER2_ENABLED = booleanPreferencesKey("filter2_enabled")
         val FILTER2_FARE_MIN = stringPreferencesKey("filter2_fare_min_val")
         val FILTER2_MAX_PICKUP_KM = stringPreferencesKey("filter2_max_pickup_km_val")
@@ -359,7 +361,9 @@ class RidePreferencesRepository(private val context: Context) {
                     filter6DistanceFilterConfig = DistanceFilterConfig(filter6MaxPickup, filter6MaxDrop)
                 )) else emptyList()
             },
-            extraAmountFilters = decodeRules(prefs[Keys.DYNAMIC_EXTRA])
+            extraAmountFilters = decodeRules(prefs[Keys.DYNAMIC_EXTRA]),
+            multipleFiltersMasterEnabled = prefs[Keys.MULTIPLE_FILTERS_MASTER] ?: true,
+            extraFiltersMasterEnabled = prefs[Keys.EXTRA_FILTERS_MASTER] ?: true
         )
     }
 
@@ -383,6 +387,8 @@ class RidePreferencesRepository(private val context: Context) {
             // Keep the legacy key intact for backward compatibility; the 6-filter rule engine ignores it.
             prefs[Keys.DYNAMIC_NORMAL] = encodeRules(config.effectiveNormalFilters())
             prefs[Keys.DYNAMIC_EXTRA] = encodeRules(config.extraAmountFilters)
+            prefs[Keys.MULTIPLE_FILTERS_MASTER] = config.multipleFiltersMasterEnabled
+            prefs[Keys.EXTRA_FILTERS_MASTER] = config.extraFiltersMasterEnabled
             prefs[Keys.FILTER_MODE] = config.filterMode.name
             prefs[Keys.MAIN_FILTER_ENABLED] = config.isMainFilterEnabled
 
@@ -499,7 +505,9 @@ class RidePreferencesRepository(private val context: Context) {
             autoAcceptEnabled = config.autoAcceptEnabled,
             soundAlertsEnabled = soundAlertsEnabled.first(),
             additionalNormalFilters = DynamicFilterRules.persistable(config.effectiveNormalFilters()),
-            extraAmountFilters = DynamicFilterRules.persistable(config.extraAmountFilters)
+            extraAmountFilters = DynamicFilterRules.persistable(config.extraAmountFilters),
+            multipleFiltersMasterEnabled = config.multipleFiltersMasterEnabled,
+            extraFiltersMasterEnabled = config.extraFiltersMasterEnabled
         )
     }
 
@@ -512,6 +520,8 @@ class RidePreferencesRepository(private val context: Context) {
                 prefs.remove(Keys.DYNAMIC_NORMAL)
             }
             prefs[Keys.DYNAMIC_EXTRA] = encodeRules(snapshot.extraAmountFilters)
+            prefs[Keys.MULTIPLE_FILTERS_MASTER] = snapshot.multipleFiltersMasterEnabled
+            prefs[Keys.EXTRA_FILTERS_MASTER] = snapshot.extraFiltersMasterEnabled
             prefs[Keys.TUTORIAL_COMPLETED] = snapshot.tutorialCompleted
 
             val mode = try {
