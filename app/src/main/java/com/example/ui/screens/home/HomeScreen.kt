@@ -895,18 +895,13 @@ private fun CompactHomeFilters(
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
     // Only saved numeric values may reset a numeric draft. Switches never erase it.
-    val homeFilterDraftKey = listOf(
-        config.fareFilterConfig.minFareRupees,
-        config.distanceFilterConfig.maxPickupDistanceKm,
-        config.distanceFilterConfig.maxDropDistanceKm
-    )
-    var mainMinFare by remember(homeFilterDraftKey) {
+    var mainMinFare by remember(config.fareFilterConfig.minFareRupees) {
         mutableStateOf(config.fareFilterConfig.minFareRupees?.displayValue() ?: "")
     }
-    var mainMaxPickup by remember(homeFilterDraftKey) {
+    var mainMaxPickup by remember(config.distanceFilterConfig.maxPickupDistanceKm) {
         mutableStateOf(config.distanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
     }
-    var mainMaxDrop by remember(homeFilterDraftKey) {
+    var mainMaxDrop by remember(config.distanceFilterConfig.maxDropDistanceKm) {
         mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
     }
     var showMainDuplicateDialog by remember { mutableStateOf(false) }
