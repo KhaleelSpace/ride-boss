@@ -287,7 +287,8 @@ fun ReadOnlyProfileScreen(
                                 Text(
                                     text = vehicleType.displayName,
                                     fontSize = 11.sp,
-                                    maxLines = 1
+                                    maxLines = 2,
+                                    softWrap = true
                                 )
                             },
                             leadingIcon = {
