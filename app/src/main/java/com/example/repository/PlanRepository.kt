@@ -63,7 +63,7 @@ class PlanRepository(
                                 3 -> "Quick access pass for short-term ride preference management"
                                 15 -> "Most popular bi-weekly plan for regular drivers"
                                 30 -> "Best value monthly pass for full-time drivers"
-                                else -> "${dto.durationDays} days access to all automated ride filters"
+                                else -> "${dto.durationDays} ${if (dto.durationDays == 1) "day" else "days"} access to all automated ride filters"
                             },
                             displayOrder = dto.displayOrder
                         )
