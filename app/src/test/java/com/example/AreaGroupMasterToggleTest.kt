@@ -3,6 +3,10 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.model.DynamicFilterRule
+import com.example.model.findDuplicateSubAreaConflict
+import com.example.model.checkDuplicateSubAreaConflict
+import com.example.model.isDuplicateSubArea
+import com.example.model.parseBulkSubAreaNames
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.RideFilterConfig
@@ -18,6 +22,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -153,6 +159,131 @@ class AreaGroupMasterToggleTest {
         assertEquals(originalNoGo.map { it.name }, storedNoGo.map { it.name })
         assertEquals(originalNoGo.map { it.areas }, storedNoGo.map { it.areas })
         assertEquals(originalGoTo.map { it.areas }, storedGoTo.map { it.areas })
+    }
+
+
+    private val duplicateGoTo = GoToGroup(
+        id = "go-shared", name = "GO TO Test", isEnabled = true, areas = listOf("Arafath Nagar")
+    )
+    private val duplicateNoGo = NoGoGroup(
+        id = "no-shared", name = "H/OLD CITY", isEnabled = true, areas = listOf("Arafath Nagar")
+    )
+
+    @Test fun noGoMasterPausedAllowsGoToAreaFromIndividuallyEnabledNoGo() {
+        val paused = config.copy(noGoGroupsMasterEnabled = false)
+        assertTrue(duplicateNoGo.isEnabled)
+        assertNull(findDuplicateSubAreaConflict(
+            "Arafath Nagar", emptyList(), allNoGoGroups = listOf(duplicateNoGo),
+            isCandidateGoTo = true, oppositeMasterEnabled = paused.noGoGroupsMasterEnabled
+        ))
+    }
+
+    @Test fun noGoMasterOnStillBlocksGoToAreaFromEnabledNoGo() {
+        val active = config.copy(noGoGroupsMasterEnabled = true)
+        val conflict = findDuplicateSubAreaConflict(
+            "Arafath Nagar", emptyList(), allNoGoGroups = listOf(duplicateNoGo),
+            isCandidateGoTo = true, oppositeMasterEnabled = active.noGoGroupsMasterEnabled
+        )
+        assertNotNull(conflict)
+        assertEquals("Already in NO GO · H/OLD CITY. Turn OFF first.", conflict?.userMessage)
+    }
+
+    @Test fun goToMasterPausedAllowsNoGoAreaFromIndividuallyEnabledGoTo() {
+        val paused = config.copy(goToGroupsMasterEnabled = false)
+        assertTrue(duplicateGoTo.isEnabled)
+        assertNull(findDuplicateSubAreaConflict(
+            "Arafath Nagar", emptyList(), allGoToGroups = listOf(duplicateGoTo),
+            isCandidateGoTo = false, oppositeMasterEnabled = paused.goToGroupsMasterEnabled
+        ))
+    }
+
+    @Test fun goToMasterOnStillBlocksNoGoAreaFromEnabledGoTo() {
+        val active = config.copy(goToGroupsMasterEnabled = true)
+        val conflict = findDuplicateSubAreaConflict(
+            "Arafath Nagar", emptyList(), allGoToGroups = listOf(duplicateGoTo),
+            isCandidateGoTo = false, oppositeMasterEnabled = active.goToGroupsMasterEnabled
+        )
+        assertNotNull(conflict)
+        assertEquals("Already in GO TO · GO TO Test. Turn OFF first.", conflict?.userMessage)
+    }
+
+    @Test fun pausingMastersForEditingNeverAltersIndividualSwitchesOrAreaLists() {
+        val originalsGo = listOf(duplicateGoTo, duplicateGoTo.copy(id = "disabled-go", isEnabled = false))
+        val originalsNo = listOf(duplicateNoGo, duplicateNoGo.copy(id = "disabled-no", isEnabled = false))
+        val paused = config.copy(goToGroupsMasterEnabled = false, noGoGroupsMasterEnabled = false)
+        assertNull(findDuplicateSubAreaConflict(
+            "Arafath Nagar", emptyList(), allNoGoGroups = originalsNo,
+            isCandidateGoTo = true, oppositeMasterEnabled = paused.noGoGroupsMasterEnabled
+        ))
+        assertNull(findDuplicateSubAreaConflict(
+            "Arafath Nagar", emptyList(), allGoToGroups = originalsGo,
+            isCandidateGoTo = false, oppositeMasterEnabled = paused.goToGroupsMasterEnabled
+        ))
+        assertEquals(listOf(true, false), originalsGo.map { it.isEnabled })
+        assertEquals(listOf(true, false), originalsNo.map { it.isEnabled })
+        assertEquals(listOf("Arafath Nagar"), duplicateGoTo.areas)
+        assertEquals(listOf("Arafath Nagar"), duplicateNoGo.areas)
+        // Live NO GO hard block is unchanged once both masters are ON.
+        val liveGo = duplicateGoTo.copy(areas = listOf("Charminar"))
+        val liveNo = duplicateNoGo.copy(areas = listOf("Charminar"))
+        assertEquals("NO_GO_AREA_RULE", decide(ride("Charminar"), config,
+            listOf(liveGo), listOf(liveNo)).appliedRule)
+    }
+
+    @Test fun activeMasterPreservesCrossSideNormalizationAndDisabledGroupRules() {
+        assertNotNull(findDuplicateSubAreaConflict(
+            "  ARAFATH  nagar  ", emptyList(), allNoGoGroups = listOf(duplicateNoGo),
+            isCandidateGoTo = true, oppositeMasterEnabled = true
+        ))
+        assertNotNull(findDuplicateSubAreaConflict(
+            "ArafathNagar", emptyList(), allGoToGroups = listOf(duplicateGoTo),
+            isCandidateGoTo = false, oppositeMasterEnabled = true
+        ))
+        assertNull(findDuplicateSubAreaConflict(
+            "Arafath Nagar", emptyList(),
+            allNoGoGroups = listOf(duplicateNoGo.copy(isEnabled = false)),
+            isCandidateGoTo = true, oppositeMasterEnabled = true
+        ))
+        assertNull(findDuplicateSubAreaConflict(
+            "Arafath Nagar", emptyList(),
+            allGoToGroups = listOf(duplicateGoTo.copy(isEnabled = false)),
+            isCandidateGoTo = false, oppositeMasterEnabled = true
+        ))
+        // Even with the opposite side paused, duplicates within the current group stay blocked.
+        assertNotNull(findDuplicateSubAreaConflict(
+            "arafath nagar", listOf("Arafath Nagar"),
+            isCandidateGoTo = true, oppositeMasterEnabled = false
+        ))
+        assertFalse(isDuplicateSubArea(
+            "Arafath Nagar", emptyList(), allNoGoGroups = listOf(duplicateNoGo),
+            isCandidateGoTo = true, oppositeMasterEnabled = false
+        ))
+        assertNull(checkDuplicateSubAreaConflict(
+            "Arafath Nagar", emptyList(), allGoToGroups = listOf(duplicateGoTo),
+            isCandidateGoTo = false, oppositeMasterEnabled = false
+        ))
+    }
+
+    @Test fun bulkAddAndSaveAllowsPausedOppositeOverlapButRejectsCurrentGroupDuplicates() {
+        val paused = config.copy(noGoGroupsMasterEnabled = false)
+        var groupAreas = listOf("Charminar")
+        val incoming = parseBulkSubAreaNames("Arafath Nagar, ARAfath  Nagar - Falaknuma")
+        var skipped = 0
+        incoming.forEach { candidate ->
+            if (findDuplicateSubAreaConflict(
+                    candidate, groupAreas, allNoGoGroups = listOf(duplicateNoGo),
+                    isCandidateGoTo = true, oppositeMasterEnabled = paused.noGoGroupsMasterEnabled
+                ) == null) {
+                groupAreas = groupAreas + candidate
+            } else {
+                skipped += 1
+            }
+        }
+        assertEquals(1, skipped)
+        val saved = duplicateGoTo.copy(areas = groupAreas)
+        assertEquals(listOf("Charminar", "Arafath Nagar", "Falaknuma"), saved.areas)
+        assertTrue(duplicateNoGo.isEnabled)
+        assertEquals(listOf("Arafath Nagar"), duplicateNoGo.areas)
     }
 
     @Test fun mastersPersistIndependentlyThroughRestartEquivalentAndExistingBackupRestore() = runBlocking {
