@@ -287,7 +287,7 @@ fun PaymentScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Access Duration: $durationDays Days",
+                        text = "Access Duration: $durationDays ${if (durationDays == 1) "Day" else "Days"}",
                         fontSize = 13.sp,
                         color = ForestSubtle
                     )
@@ -819,7 +819,7 @@ fun PaymentSuccessScreen(
                     label = "Order ID",
                     value = OrderIdFormatter.formatDisplayOrderId(transaction?.orderId)
                 )
-                ReceiptRow(label = "Remaining Days", value = "${user?.remainingDays ?: 3} Days")
+                ReceiptRow(label = "Remaining Days", value = "${user?.remainingDays ?: 3} ${if (user?.remainingDays == 1) "Day" else "Days"}")
                 val dateStr = user?.expiryDate?.let {
                     SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(it))
                 } ?: "N/A"
