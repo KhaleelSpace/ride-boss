@@ -1670,7 +1670,7 @@ function App() {
                 </div>
                 <button
                   onClick={() => {
-                    setActionPlanForm({ name: '', priceRupees: 79, durationDays: 3, displayOrder: plans.length + 1, isEnabled: true });
+                    setActionPlanForm({ name: '', priceRupees: 79, durationDays: 3, displayOrder: Math.max(0, ...plans.map(p => Number.isSafeInteger(p.displayOrder) ? p.displayOrder : 0)) + 1, isEnabled: true });
                     setActionModal({ type: 'create_plan' });
                   }}
                   className="px-4 py-2 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl text-sm shadow"
@@ -2746,6 +2746,23 @@ function App() {
                     className="w-full px-3 py-2 bg-lightSage rounded-lg mt-1"
                   />
                 </div>
+                <div>
+                  <label htmlFor="membership-plan-display-order" className="font-bold text-mutedText">Display Order</label>
+                  <input
+                    id="membership-plan-display-order"
+                    type="number"
+                    min="1"
+                    step="1"
+                    required
+                    value={actionPlanForm.displayOrder}
+                    onChange={(e) => setActionPlanForm({
+                      ...actionPlanForm,
+                      displayOrder: e.target.value === '' ? '' : Number(e.target.value),
+                    })}
+                    className="w-full px-3 py-2 bg-lightSage rounded-lg mt-1"
+                  />
+                  <p className="mt-1 text-[11px] text-mutedText">Lower number appears first</p>
+                </div>
               </div>
             )}
 
@@ -2829,7 +2846,9 @@ function App() {
                       loadAnnouncements();
                     }
                   }}
-                  className="px-5 py-2 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl text-xs shadow"
+                  disabled={(actionModal.type === 'create_plan' || actionModal.type === 'edit_plan') &&
+                    (!Number.isSafeInteger(actionPlanForm.displayOrder) || actionPlanForm.displayOrder < 1)}
+                  className="px-5 py-2 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl text-xs shadow disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Confirm
                 </button>
