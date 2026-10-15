@@ -133,6 +133,11 @@ internal fun goToNormalFilterSummaries(config: RideFilterConfig): List<GoToNorma
         )
     }
 
+// This label and the individual filter rows are recomputed from the same saved config.
+internal fun goToMultipleFiltersMasterStatus(config: RideFilterConfig): String =
+    if (config.multipleFiltersMasterEnabled) "All Multiple Filters · ON"
+    else "All Multiple Filters · OFF (paused)"
+
 @Composable
 fun AreasScreen(
     goToGroups: List<GoToGroup>,
@@ -1630,6 +1635,12 @@ private fun GoToGroupDialog(
                             text = "Manage filter values from Home or Filters.",
                             fontSize = 11.sp,
                             color = Slate600
+                        )
+                        Text(
+                            text = goToMultipleFiltersMasterStatus(filterConfig),
+                            fontSize = 11.sp,
+                            color = Slate600,
+                            modifier = Modifier.testTag("go_to_multiple_filters_master_status")
                         )
                         Text(
                             text = "Min Fare  •  Max Pickup  •  Max Drop",
