@@ -189,6 +189,92 @@ class DirectSaveControlsTest {
         assertEquals(listOf(normal), repo.filterConfig.first().effectiveNormalFilters())
     }
 
+
+    @Test fun filter2NumericPointEightToPointSevenSurvivesRecreation() = runBlocking {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = RidePreferencesRepository(context)
+        val first = DynamicFilterRule("filter-two-persist", true, 100f, 0.8f, 5.5f)
+        val third = DynamicFilterRule("filter-three-persist", false, 110f, 1.1f, 6f)
+        repo.setDirectDynamicRules(false, listOf(first, third))
+        val changed = DirectDynamicMerge.apply(listOf(first, third), listOf(first, third),
+            listOf(first.copy(maxPickupKm = 0.7f), third))
+        repo.setDirectDynamicRules(false, changed)
+        val recreated = RidePreferencesRepository(context).filterConfig.first()
+        assertEquals(0.7f, recreated.effectiveNormalFilters().first().maxPickupKm)
+        assertEquals(100f, recreated.effectiveNormalFilters().first().minimumRupees)
+        assertEquals(5.5f, recreated.effectiveNormalFilters().first().maxDropKm)
+        assertTrue(recreated.effectiveNormalFilters().first().enabled)
+    }
+
+    @Test fun filter2And3OffOnPersistWithMultipleMasterIndependentAcrossRecreation() = runBlocking {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = RidePreferencesRepository(context)
+        val filter2 = DynamicFilterRule("filter-two-toggle", true, 100f, 0.7f, 5.5f)
+        val filter3 = DynamicFilterRule("filter-three-toggle", true, 120f, 1.2f, 6f)
+        repo.setDirectDynamicRules(false, listOf(filter2, filter3))
+        repo.setDirectDynamicRules(false, listOf(filter2.copy(enabled = false), filter3.copy(enabled = false)))
+        var recreated = RidePreferencesRepository(context).filterConfig.first()
+        assertEquals(listOf(false, false), recreated.effectiveNormalFilters().map { it.enabled })
+        repo.setDirectToggle(DirectFilterToggle.MULTIPLE_MASTER, false)
+        recreated = RidePreferencesRepository(context).filterConfig.first()
+        assertFalse(recreated.multipleFiltersMasterEnabled)
+        assertEquals(listOf(false, false), recreated.effectiveNormalFilters().map { it.enabled })
+        repo.setDirectDynamicRules(false, listOf(filter2, filter3))
+        recreated = RidePreferencesRepository(context).filterConfig.first()
+        assertEquals(listOf(true, true), recreated.effectiveNormalFilters().map { it.enabled })
+        assertFalse(recreated.multipleFiltersMasterEnabled)
+        repo.setDirectToggle(DirectFilterToggle.MULTIPLE_MASTER, true)
+        recreated = RidePreferencesRepository(context).filterConfig.first()
+        assertTrue(recreated.multipleFiltersMasterEnabled)
+        assertEquals(listOf(filter2, filter3), recreated.effectiveNormalFilters())
+    }
+
+    @Test fun numericThenToggleAndToggleThenNumericBothPersistWithStaleUiSnapshots() = runBlocking {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = RidePreferencesRepository(context)
+        val first = DynamicFilterRule("filter-two-rapid", true, 100f, 0.8f, 5.5f)
+        val base = listOf(first)
+        repo.setDirectDynamicRules(false, base)
+        val numericFirst = DirectDynamicMerge.apply(base, base, listOf(first.copy(maxPickupKm = 0.7f)))
+        repo.setDirectDynamicRules(false, numericFirst)
+        val toggleSecond = DirectDynamicMerge.apply(
+            repo.filterConfig.first().effectiveNormalFilters(), base,
+            listOf(first.copy(enabled = false))
+        )
+        repo.setDirectDynamicRules(false, toggleSecond)
+        var recreated = RidePreferencesRepository(context).filterConfig.first().effectiveNormalFilters().single()
+        assertFalse(recreated.enabled)
+        assertEquals(0.7f, recreated.maxPickupKm)
+
+        repo.setDirectDynamicRules(false, base)
+        val toggleFirst = DirectDynamicMerge.apply(base, base, listOf(first.copy(enabled = false)))
+        repo.setDirectDynamicRules(false, toggleFirst)
+        val numericSecond = DirectDynamicMerge.apply(
+            repo.filterConfig.first().effectiveNormalFilters(), base,
+            listOf(first.copy(maxPickupKm = 0.7f))
+        )
+        repo.setDirectDynamicRules(false, numericSecond)
+        recreated = RidePreferencesRepository(context).filterConfig.first().effectiveNormalFilters().single()
+        assertFalse(recreated.enabled)
+        assertEquals(0.7f, recreated.maxPickupKm)
+    }
+
+    @Test fun reorderDeleteAndUndoPreserveCurrentNumericFieldsAcrossRepositoryRecreation() = runBlocking {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val repo = RidePreferencesRepository(context)
+        val a = DynamicFilterRule("filter-reorder-a", true, 100f, 0.7f, 5.5f)
+        val b = DynamicFilterRule("filter-reorder-b", false, 110f, 1f, 6f)
+        repo.setDirectDynamicRules(false, listOf(a, b))
+        val reordered = DirectDynamicMerge.apply(listOf(a, b), listOf(a, b), listOf(b, a))
+        repo.setDirectDynamicRules(false, reordered)
+        assertEquals(listOf(b, a), RidePreferencesRepository(context).filterConfig.first().effectiveNormalFilters())
+        val deleted = DirectDynamicMerge.apply(reordered, reordered, listOf(a))
+        repo.setDirectDynamicRules(false, deleted)
+        val restored = DirectDynamicMerge.apply(deleted, deleted, listOf(b, a))
+        repo.setDirectDynamicRules(false, restored)
+        assertEquals(listOf(b, a), RidePreferencesRepository(context).filterConfig.first().effectiveNormalFilters())
+    }
+
     @Test fun concurrentNewRuleAdditionsAppendWithoutReorderingEarlierSavedDrafts() {
         val first = DynamicFilterRule("new-one", false, 100f)
         val second = DynamicFilterRule("new-two", false, 110f)
