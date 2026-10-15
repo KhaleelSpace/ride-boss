@@ -34,27 +34,30 @@ class FiltersViewModel(
 
     private val commitMutex = Mutex()
 
-    /** Confirmation is emitted only AFTER successful local DataStore persistence. */
-    private fun commit(message: String, block: suspend () -> Unit) {
+    /** Only a verified local commit emits success; never confirm a stale/no-op merge. */
+    private fun commit(message: String, block: suspend () -> Boolean) {
         viewModelScope.launch {
-            val applied = commitMutex.withLock {
+            // Keep UI Snackbar collection and network backup OUTSIDE the serialization mutex.
+            val result = commitMutex.withLock {
                 try {
-                    block()
-                    _uiToastEvent.emit(message)
-                    true
+                    Pair(block(), null as String?)
                 } catch (error: IllegalArgumentException) {
-                    _uiToastEvent.emit(error.message ?: "Invalid filter value.")
-                    false
+                    Pair(false, error.message ?: "Invalid filter value.")
                 } catch (_: Exception) {
-                    _uiToastEvent.emit("Could not save setting. Please retry.")
-                    false
+                    Pair(false, "Could not save setting. Please retry.")
                 }
             }
-            if (applied) {
-                // Backup is deliberately outside the commit lock and the Rapido event path.
-                try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {
-                    // DataStore has succeeded; background sync can retry separately.
+            if (result.second != null) {
+                _uiToastEvent.emit(result.second!!)
+            } else if (result.first) {
+                // Local DataStore has finished; backup failure must not cancel the success.
+                // Run backup independently so a slow server cannot delay later edits.
+                viewModelScope.launch {
+                    try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {
+                        // Saved locally; sync can retry on next foreground.
+                    }
                 }
+                _uiToastEvent.emit(message)
             }
         }
     }
@@ -66,6 +69,7 @@ class FiltersViewModel(
     fun setDirectToggle(setting: DirectFilterToggle, enabled: Boolean) {
         commit(DirectSaveText.toggle(setting, enabled)) {
             preferencesRepository.setDirectToggle(setting, enabled)
+            true
         }
     }
 
@@ -98,6 +102,7 @@ class FiltersViewModel(
                 }
             }
             preferencesRepository.setDirectNumeric(field, value)
+            true
         }
     }
 
@@ -121,7 +126,12 @@ class FiltersViewModel(
             require(!DynamicFilterRules.introducesDuplicate(updated, saved, peers)) {
                 DynamicFilterRules.DUPLICATE_DIALOG_TITLE
             }
-            if (updated != saved) preferencesRepository.setDirectDynamicRules(extra, updated)
+            if (updated == saved) return@commit false
+            preferencesRepository.setDirectDynamicRules(extra, updated)
+            val verified = preferencesRepository.filterConfig.first()
+            val persisted = if (extra) verified.extraAmountFilters else verified.effectiveNormalFilters()
+            check(persisted == updated) { "Filter save was not confirmed. Please retry." }
+            true
         }
     }
 
