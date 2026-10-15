@@ -605,6 +605,7 @@ fun AreasScreen(
     if (showAddNoGoDialog || editingNoGo != null) {
         NoGoGroupDialog(
             initialGroup = editingNoGo,
+            filterConfig = filterConfig,
             onDismiss = {
                 showAddNoGoDialog = false
                 editingNoGo = null
@@ -1483,7 +1484,8 @@ private fun GoToGroupDialog(
                 currentList = updatedAreas,
                 allGoToGroups = allGoToGroups.filter { it.id != initialGroup?.id },
                 allNoGoGroups = allNoGoGroups,
-                isCandidateGoTo = true
+                isCandidateGoTo = true,
+                oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled
             )
             if (conflict == null) {
                 updatedAreas = updatedAreas + candidate
@@ -1865,7 +1867,8 @@ private fun GoToGroupDialog(
                             allGoToGroups = allGoToGroups.filter { it.id != initialGroup?.id },
                             allNoGoGroups = allNoGoGroups,
                             excludeOriginalName = originalName,
-                            isCandidateGoTo = true
+                            isCandidateGoTo = true,
+                            oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled
                         )
                         if (conflict != null) {
                             val msg = conflict.userMessage
@@ -1925,6 +1928,7 @@ private fun GoToGroupDialog(
 @Composable
 private fun NoGoGroupDialog(
     initialGroup: NoGoGroup?,
+    filterConfig: RideFilterConfig,
     onDismiss: () -> Unit,
     allGoToGroups: List<GoToGroup> = emptyList(),
     allNoGoGroups: List<NoGoGroup> = emptyList(),
@@ -1963,7 +1967,8 @@ private fun NoGoGroupDialog(
                 currentList = updatedAreas,
                 allGoToGroups = allGoToGroups,
                 allNoGoGroups = allNoGoGroups.filter { it.id != initialGroup?.id },
-                isCandidateGoTo = false
+                isCandidateGoTo = false,
+                oppositeMasterEnabled = filterConfig.goToGroupsMasterEnabled
             )
             if (conflict == null) {
                 updatedAreas = updatedAreas + candidate
@@ -2170,7 +2175,8 @@ private fun NoGoGroupDialog(
                             allGoToGroups = allGoToGroups,
                             allNoGoGroups = allNoGoGroups.filter { it.id != initialGroup?.id },
                             excludeOriginalName = originalName,
-                            isCandidateGoTo = false
+                            isCandidateGoTo = false,
+                            oppositeMasterEnabled = filterConfig.goToGroupsMasterEnabled
                         )
                         if (conflict != null) {
                             val msg = conflict.userMessage
