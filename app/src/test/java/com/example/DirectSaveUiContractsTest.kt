@@ -53,4 +53,25 @@ class DirectSaveUiContractsTest {
         assertTrue(settings.contains("delay(1800)"))
     }
 
+    @Test fun dynamicNumericDraftsFlushAndSuccessFollowsVerifiedPersistence() {
+        val dynamic = source("ui/components/DynamicFilterSection.kt")
+        val viewModel = source("viewmodel/FiltersViewModel.kt")
+        val sync = source("repository/UserDataSyncRepository.kt")
+        // Numeric drafts must be committed on idle, leaving focus, or app background.
+        assertTrue(dynamic.contains("delay(600)"))
+        assertTrue(dynamic.contains("Lifecycle.Event.ON_STOP"))
+        assertTrue(dynamic.contains("if (hadFocus && !state.isFocused) currentOnCommit()"))
+        assertTrue(dynamic.contains("if (hadFocus) currentOnCommit()"))
+        // No success confirmation for a stale/no-op dynamic merge.
+        assertTrue(viewModel.contains("if (updated == saved) return@commit false"))
+        assertTrue(viewModel.contains("preferencesRepository.setDirectDynamicRules(extra, updated)"))
+        assertTrue(viewModel.contains("check(persisted == updated)"))
+        val mutexStart = viewModel.indexOf("val result = commitMutex.withLock")
+        val mutexEnd = viewModel.indexOf("if (result.second != null)", mutexStart)
+        assertTrue(mutexStart >= 0 && mutexEnd > mutexStart)
+        assertFalse(viewModel.substring(mutexStart, mutexEnd).contains("_uiToastEvent.emit"))
+        assertTrue(sync.contains("if (ownerAfterFetch == userId)"))
+        assertTrue(sync.contains("val uploadRevision = syncPrefs.getLong"))
+    }
+
 }
