@@ -151,7 +151,8 @@ fun findDuplicateSubAreaConflict(
     allGoToGroups: List<GoToGroup> = emptyList(),
     allNoGoGroups: List<NoGoGroup> = emptyList(),
     excludeOriginalName: String? = null,
-    isCandidateGoTo: Boolean? = null
+    isCandidateGoTo: Boolean? = null,
+    oppositeMasterEnabled: Boolean = true
 ): DuplicateSubAreaConflict? {
     val candidateIsGoTo = isCandidateGoTo ?: (allNoGoGroups.isEmpty() || allGoToGroups.isNotEmpty())
     val normCandidateSame = normalizeAreaName(candidate)
@@ -172,8 +173,10 @@ fun findDuplicateSubAreaConflict(
 
     // 2. Same-side reuse in OTHER groups is allowed.
 
-    // 3. Cross-category reuse is blocked only while the opposite group is ON.
-    // If that opposite group is OFF, the same Sub-Area may be added here.
+    // 3. Cross-category reuse is blocked only when the opposite MASTER is ON
+    // and the conflicting opposite group is individually enabled.
+    // This only affects editing; live ride precedence is unchanged.
+    if (!oppositeMasterEnabled) return null
     if (candidateIsGoTo) {
         for (group in allNoGoGroups.filter { it.isEnabled }) {
             for (area in group.areas) {
@@ -209,7 +212,8 @@ fun checkDuplicateSubAreaConflict(
     allGoToGroups: List<GoToGroup> = emptyList(),
     allNoGoGroups: List<NoGoGroup> = emptyList(),
     excludeOriginalName: String? = null,
-    isCandidateGoTo: Boolean? = null
+    isCandidateGoTo: Boolean? = null,
+    oppositeMasterEnabled: Boolean = true
 ): DuplicateConflictLocation? {
     return findDuplicateSubAreaConflict(
         candidate = candidate,
@@ -217,7 +221,8 @@ fun checkDuplicateSubAreaConflict(
         allGoToGroups = allGoToGroups,
         allNoGoGroups = allNoGoGroups,
         excludeOriginalName = excludeOriginalName,
-        isCandidateGoTo = isCandidateGoTo
+        isCandidateGoTo = isCandidateGoTo,
+        oppositeMasterEnabled = oppositeMasterEnabled
     )?.location
 }
 
@@ -227,7 +232,8 @@ fun isDuplicateSubArea(
     allGoToGroups: List<GoToGroup> = emptyList(),
     allNoGoGroups: List<NoGoGroup> = emptyList(),
     excludeOriginalName: String? = null,
-    isCandidateGoTo: Boolean? = null
+    isCandidateGoTo: Boolean? = null,
+    oppositeMasterEnabled: Boolean = true
 ): Boolean {
     return checkDuplicateSubAreaConflict(
         candidate = candidate,
@@ -235,7 +241,8 @@ fun isDuplicateSubArea(
         allGoToGroups = allGoToGroups,
         allNoGoGroups = allNoGoGroups,
         excludeOriginalName = excludeOriginalName,
-        isCandidateGoTo = isCandidateGoTo
+        isCandidateGoTo = isCandidateGoTo,
+        oppositeMasterEnabled = oppositeMasterEnabled
     ) != null
 }
 
