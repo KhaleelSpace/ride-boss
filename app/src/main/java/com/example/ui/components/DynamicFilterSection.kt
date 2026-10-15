@@ -43,6 +43,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -57,6 +58,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -556,7 +561,30 @@ private fun DynamicFilterNumberField(
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var hadFocus by remember { mutableStateOf(false) }
+    val currentOnCommit by rememberUpdatedState(onCommit)
+
+    // An edited decimal left focused during app background must not be only a UI draft.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && hadFocus) currentOnCommit()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            if (hadFocus) currentOnCommit()
+        }
+    }
+    // Debounce while typing: never apply intermediate "0" or "0." to active ride filters.
+    LaunchedEffect(value, hadFocus) {
+        if (hadFocus && value.isNotBlank() && !value.endsWith(".") &&
+            runCatching { com.example.model.DirectSaveText.safeNumber(value) }.isSuccess
+        ) {
+            delay(600)
+            currentOnCommit()
+        }
+    }
     OutlinedTextField(
         value = value,
         onValueChange = { raw ->
@@ -572,7 +600,7 @@ private fun DynamicFilterNumberField(
             cursorColor = PrimaryForest
         ),
         modifier = modifier.onFocusChanged { state ->
-            if (hadFocus && !state.isFocused) onCommit()
+            if (hadFocus && !state.isFocused) currentOnCommit()
             hadFocus = state.isFocused
         }.testTag(testTag)
     )
