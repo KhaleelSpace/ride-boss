@@ -434,7 +434,7 @@ fun PlanCard(
                     color = PrimaryForest
                 )
                 Text(
-                    text = " / ${plan.durationDays} Days",
+                    text = " / ${plan.durationDays} ${if (plan.durationDays == 1) "Day" else "Days"}",
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = Slate600,
