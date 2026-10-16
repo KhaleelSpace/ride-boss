@@ -171,7 +171,22 @@ fun findDuplicateSubAreaConflict(
         }
     }
 
-    // 2. Same-side reuse in OTHER groups is allowed.
+    // 2. Other groups on the SAME side always own their sub-areas, regardless
+    // of master pause or individual switches. The editing group is excluded by callers.
+    val sameSideGroups = if (candidateIsGoTo) allGoToGroups else emptyList()
+    val sameSideNoGoGroups = if (!candidateIsGoTo) allNoGoGroups else emptyList()
+    for (group in sameSideGroups) {
+        if (group.areas.any { normalizeAreaName(it) == normCandidateSame }) {
+            return DuplicateSubAreaConflict(DuplicateConflictLocation.GO_TO,
+                group.name.trim().ifBlank { "Unnamed group" })
+        }
+    }
+    for (group in sameSideNoGoGroups) {
+        if (group.areas.any { normalizeAreaName(it) == normCandidateSame }) {
+            return DuplicateSubAreaConflict(DuplicateConflictLocation.NO_GO,
+                group.name.trim().ifBlank { "Unnamed group" })
+        }
+    }
 
     // 3. Cross-category reuse is blocked only when the opposite MASTER is ON
     // and the conflicting opposite group is individually enabled.
@@ -203,6 +218,124 @@ fun findDuplicateSubAreaConflict(
         }
     }
 
+    return null
+}
+
+/** Immutable diagnostic: read-only ownership of a stored sub-area. */
+data class SavedAreaOwner(
+    val side: AreaGroupSearchSide,
+    val groupId: String,
+    val groupName: String,
+    val isEnabled: Boolean,
+    val masterEnabled: Boolean
+)
+
+enum class SavedAreaConflictKind { GO_TO_DUPLICATE, NO_GO_DUPLICATE, CROSS_SIDE_DUPLICATE }
+
+data class SavedAreaConflict(
+    val kind: SavedAreaConflictKind,
+    val areaName: String,
+    val owners: List<SavedAreaOwner>
+)
+
+/** Report legacy duplicates without modifying or normalizing saved records. */
+fun auditSavedAreaConflicts(
+    goToGroups: List<GoToGroup>,
+    noGoGroups: List<NoGoGroup>,
+    config: RideFilterConfig
+): List<SavedAreaConflict> {
+    data class LocatedArea(val name: String, val owner: SavedAreaOwner)
+    val go = goToGroups.flatMap { group ->
+        group.areas.map { area ->
+            LocatedArea(area, SavedAreaOwner(AreaGroupSearchSide.GO_TO, group.id, group.name,
+                group.isEnabled, config.goToGroupsMasterEnabled))
+        }
+    }
+    val no = noGoGroups.flatMap { group ->
+        group.areas.map { area ->
+            LocatedArea(area, SavedAreaOwner(AreaGroupSearchSide.NO_GO, group.id, group.name,
+                group.isEnabled, config.noGoGroupsMasterEnabled))
+        }
+    }
+    val results = mutableListOf<SavedAreaConflict>()
+    fun addWithinSide(items: List<LocatedArea>, kind: SavedAreaConflictKind) {
+        items.filter { normalizeAreaName(it.name).isNotEmpty() }
+            .groupBy { normalizeAreaName(it.name) }.values.forEach { occurrences ->
+                val owners = occurrences.map { it.owner }.distinctBy { it.groupId }
+                if (owners.size > 1) results += SavedAreaConflict(kind, occurrences[0].name, owners)
+            }
+    }
+    addWithinSide(go, SavedAreaConflictKind.GO_TO_DUPLICATE)
+    addWithinSide(no, SavedAreaConflictKind.NO_GO_DUPLICATE)
+    val noByKey = no.filter { normalizeAreaNameCrossCategory(it.name).isNotEmpty() }
+        .groupBy { normalizeAreaNameCrossCategory(it.name) }
+    go.filter { normalizeAreaNameCrossCategory(it.name).isNotEmpty() }
+        .groupBy { normalizeAreaNameCrossCategory(it.name) }.forEach { (key, occurrences) ->
+            val opposite = noByKey[key] ?: return@forEach
+            val owners = (occurrences + opposite).map { it.owner }
+                .distinctBy { it.side to it.groupId }
+            results += SavedAreaConflict(SavedAreaConflictKind.CROSS_SIDE_DUPLICATE,
+                occurrences.first().name, owners)
+        }
+    return results
+}
+
+/** Only an ON transition that activates both sides can be rejected. */
+fun findMasterResumeConflict(
+    sideToEnable: AreaGroupSearchSide,
+    goToGroups: List<GoToGroup>,
+    noGoGroups: List<NoGoGroup>,
+    current: RideFilterConfig
+): SavedAreaConflict? {
+    val proposed = when (sideToEnable) {
+        AreaGroupSearchSide.GO_TO -> current.copy(goToGroupsMasterEnabled = true)
+        AreaGroupSearchSide.NO_GO -> current.copy(noGoGroupsMasterEnabled = true)
+    }
+    if (!proposed.goToGroupsMasterEnabled || !proposed.noGoGroupsMasterEnabled) return null
+    return auditSavedAreaConflicts(goToGroups, noGoGroups, proposed).firstOrNull { conflict ->
+        conflict.kind == SavedAreaConflictKind.CROSS_SIDE_DUPLICATE &&
+            conflict.owners.any { it.side == AreaGroupSearchSide.GO_TO && it.isEnabled && it.masterEnabled } &&
+            conflict.owners.any { it.side == AreaGroupSearchSide.NO_GO && it.isEnabled && it.masterEnabled }
+            // Require a matching active pair, not just unrelated enabled owners.
+            && run {
+                val key = normalizeAreaNameCrossCategory(conflict.areaName)
+                goToGroups.any { g -> g.isEnabled && g.areas.any { normalizeAreaNameCrossCategory(it) == key } } &&
+                    noGoGroups.any { g -> g.isEnabled && g.areas.any { normalizeAreaNameCrossCategory(it) == key } }
+            }
+    }
+}
+
+fun masterResumeConflictMessage(conflict: SavedAreaConflict): String {
+    val go = conflict.owners.firstOrNull { it.side == AreaGroupSearchSide.GO_TO && it.isEnabled }
+    val no = conflict.owners.firstOrNull { it.side == AreaGroupSearchSide.NO_GO && it.isEnabled }
+    return "Cannot resume: ${conflict.areaName} exists in GO TO · ${go?.groupName ?: "group"} " +
+        "and NO GO · ${no?.groupName ?: "group"}. Resolve conflicting areas first."
+}
+
+/** Validate only NEW saved entries, so unchanged legacy duplicates remain untouched. */
+fun findAreaGroupSaveConflict(
+    candidateAreas: List<String>,
+    originalAreas: List<String>,
+    allGoToGroups: List<GoToGroup> = emptyList(),
+    allNoGoGroups: List<NoGoGroup> = emptyList(),
+    isCandidateGoTo: Boolean,
+    oppositeMasterEnabled: Boolean
+): DuplicateSubAreaConflict? {
+    val oldNames = originalAreas.map(::normalizeAreaName).toMutableList()
+    val checked = mutableListOf<String>()
+    for (candidate in candidateAreas) {
+        val key = normalizeAreaName(candidate)
+        val index = oldNames.indexOf(key)
+        if (index != -1) {
+            oldNames.removeAt(index)
+        } else {
+            val conflict = findDuplicateSubAreaConflict(candidate, checked, allGoToGroups,
+                allNoGoGroups, isCandidateGoTo = isCandidateGoTo,
+                oppositeMasterEnabled = oppositeMasterEnabled)
+            if (conflict != null) return conflict
+        }
+        checked += candidate
+    }
     return null
 }
 
