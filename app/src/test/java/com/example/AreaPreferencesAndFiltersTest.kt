@@ -406,7 +406,7 @@ class AreaPreferencesAndFiltersTest {
             isDuplicateSubArea(
                 candidate = "Charminar",
                 currentList = listOf("Charminar", "Tolichowki"),
-                allGoToGroups = emptyList() // editing dialog excludes current group,
+                allGoToGroups = emptyList(), // editing dialog excludes current group
                 allNoGoGroups = listOf(noGoGroup),
                 excludeOriginalName = "Charminar",
                 isCandidateGoTo = true
