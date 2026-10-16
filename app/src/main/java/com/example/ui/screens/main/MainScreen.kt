@@ -343,7 +343,8 @@ fun MainScreen(
                         },
                         onToggleNoGoMaster = { enabled ->
                             filtersViewModel.setDirectToggle(DirectFilterToggle.NO_GO_MASTER, enabled)
-                        }
+                        },
+                        onValidationError = filtersViewModel::reportValidationError
                     )
                 }
 
