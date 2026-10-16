@@ -134,14 +134,16 @@ enum class DuplicateConflictLocation(val userMessage: String) {
 
 data class DuplicateSubAreaConflict(
     val location: DuplicateConflictLocation,
-    val groupName: String? = null
+    val groupName: String? = null,
+    val sameSide: Boolean = false
 ) {
     val userMessage: String
         get() = if (groupName.isNullOrBlank()) {
             "Already added in this group."
         } else {
             val side = if (location == DuplicateConflictLocation.GO_TO) "GO TO" else "NO GO"
-            "Already in $side · $groupName. Turn OFF first."
+            if (sameSide) "Already in $side · $groupName. Remove duplicate first."
+            else "Already in $side · $groupName. Turn OFF first."
         }
 }
 
@@ -178,13 +180,13 @@ fun findDuplicateSubAreaConflict(
     for (group in sameSideGroups) {
         if (group.areas.any { normalizeAreaName(it) == normCandidateSame }) {
             return DuplicateSubAreaConflict(DuplicateConflictLocation.GO_TO,
-                group.name.trim().ifBlank { "Unnamed group" })
+                group.name.trim().ifBlank { "Unnamed group" }, sameSide = true)
         }
     }
     for (group in sameSideNoGoGroups) {
         if (group.areas.any { normalizeAreaName(it) == normCandidateSame }) {
             return DuplicateSubAreaConflict(DuplicateConflictLocation.NO_GO,
-                group.name.trim().ifBlank { "Unnamed group" })
+                group.name.trim().ifBlank { "Unnamed group" }, sameSide = true)
         }
     }
 
