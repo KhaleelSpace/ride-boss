@@ -80,6 +80,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
 import com.example.model.findDuplicateSubAreaConflict
+import com.example.model.findAreaGroupSaveConflict
+import com.example.model.findMasterResumeConflict
+import com.example.model.masterResumeConflictMessage
 import com.example.model.reorderSubArea
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -166,6 +169,7 @@ fun AreasScreen(
     onReorderNoGoGroups: (List<String>) -> Unit,
     onToggleGoToMaster: (Boolean) -> Unit,
     onToggleNoGoMaster: (Boolean) -> Unit,
+    onValidationError: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
@@ -342,8 +346,18 @@ fun AreasScreen(
                     Switch(
                         checked = masterOn,
                         onCheckedChange = { checked ->
-                            if (selectedGoTo) onToggleGoToMaster(checked)
-                            else onToggleNoGoMaster(checked)
+                            val side = if (selectedGoTo) AreaGroupSearchSide.GO_TO
+                                else AreaGroupSearchSide.NO_GO
+                            val conflict = if (checked && !masterOn) {
+                                findMasterResumeConflict(side, goToGroups, noGoAreas, filterConfig)
+                            } else null
+                            if (conflict != null) {
+                                onValidationError(masterResumeConflictMessage(conflict))
+                            } else if (selectedGoTo) {
+                                onToggleGoToMaster(checked)
+                            } else {
+                                onToggleNoGoMaster(checked)
+                            }
                         },
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = masterColor,
@@ -575,6 +589,7 @@ fun AreasScreen(
         GoToGroupDialog(
             initialGroup = editingGroup,
             filterConfig = filterConfig,
+            onValidationError = onValidationError,
             onDismiss = {
                 showAddGroupDialog = false
                 editingGroup = null
@@ -611,6 +626,7 @@ fun AreasScreen(
         NoGoGroupDialog(
             initialGroup = editingNoGo,
             filterConfig = filterConfig,
+            onValidationError = onValidationError,
             onDismiss = {
                 showAddNoGoDialog = false
                 editingNoGo = null
@@ -1411,6 +1427,7 @@ private fun DraggableSubAreaList(
 private fun GoToGroupDialog(
     initialGroup: GoToGroup?,
     filterConfig: RideFilterConfig,
+    onValidationError: (String) -> Unit,
     onDismiss: () -> Unit,
     allGoToGroups: List<GoToGroup> = emptyList(),
     allNoGoGroups: List<NoGoGroup> = emptyList(),
@@ -1805,6 +1822,18 @@ private fun GoToGroupDialog(
             Button(
                 onClick = {
                     if (groupName.isNotBlank()) {
+                        val conflict = findAreaGroupSaveConflict(
+                            candidateAreas = areasList,
+                            originalAreas = initialGroup?.areas ?: emptyList(),
+                            allGoToGroups = allGoToGroups.filter { it.id != initialGroup?.id },
+                            allNoGoGroups = allNoGoGroups,
+                            isCandidateGoTo = true,
+                            oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled
+                        )
+                        if (conflict != null) {
+                            onValidationError(conflict.userMessage)
+                            return@Button
+                        }
                         val parsedMaxPickup = maxPickupText.trim().toFloatOrNull()
                         val parsedMaxDrop = maxDropText.trim().toFloatOrNull()
                         val parsedMinFare = minFareText.trim().toFloatOrNull()
@@ -1940,6 +1969,7 @@ private fun GoToGroupDialog(
 private fun NoGoGroupDialog(
     initialGroup: NoGoGroup?,
     filterConfig: RideFilterConfig,
+    onValidationError: (String) -> Unit,
     onDismiss: () -> Unit,
     allGoToGroups: List<GoToGroup> = emptyList(),
     allNoGoGroups: List<NoGoGroup> = emptyList(),
@@ -2127,6 +2157,18 @@ private fun NoGoGroupDialog(
             Button(
                 onClick = {
                     if (groupName.isNotBlank()) {
+                        val conflict = findAreaGroupSaveConflict(
+                            candidateAreas = areasList,
+                            originalAreas = initialGroup?.areas ?: emptyList(),
+                            allGoToGroups = allGoToGroups,
+                            allNoGoGroups = allNoGoGroups.filter { it.id != initialGroup?.id },
+                            isCandidateGoTo = false,
+                            oppositeMasterEnabled = filterConfig.goToGroupsMasterEnabled
+                        )
+                        if (conflict != null) {
+                            onValidationError(conflict.userMessage)
+                            return@Button
+                        }
                         onSave(groupName, areasList, AreaAction.REJECT)
                     }
                 },
