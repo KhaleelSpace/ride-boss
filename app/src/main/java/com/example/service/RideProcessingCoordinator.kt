@@ -51,7 +51,8 @@ internal object RapidoRecoveryGuard {
     const val FALLBACK_FRESH_CHECK_MS = 50L
     // Event-triggered checks have no timer gate: they must re-verify current UI.
     const val EARLIEST_MS = 0L
-    const val LATEST_MS = 15_000L
+    // Do not initiate a first-time recovery near the 15s confirmation deadline.
+    const val LATEST_MS = 500L
     fun mayAttempt(
         pending: Boolean,
         alreadyAttempted: Boolean,
@@ -409,7 +410,8 @@ class RideProcessingCoordinator(
             clickTimestamp = clickTimestamp,
             maxWaitMs = maxWaitMs,
             customScreenshotRef = customScreenshotRef,
-            recoveryAttempted = initialFallbackUsed
+            recoveryAttempted = initialFallbackUsed,
+            dispatchedClicks = if (initialFallbackUsed) 2 else 1
         )
 
         synchronized(pendingConfirmationsLock) {
@@ -944,7 +946,8 @@ class RideProcessingCoordinator(
                             is com.example.platform.RapidoAcceptResult.PendingAfterFallback -> {
                                 acceptState = AcceptState.PENDING_CONFIRMATION
                                 actionSuccess = true
-                                clicksDispatched = 1
+                                clicksDispatched = if (rapidoResult is
+                                    com.example.platform.RapidoAcceptResult.PendingAfterFallback) 2 else 1
                                 registerPendingRapidoConfirmation(
                                     offer = offer,
                                     ruleResult = ruleResult,
