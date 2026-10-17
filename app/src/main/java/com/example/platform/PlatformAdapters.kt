@@ -29,6 +29,8 @@ interface PlatformAdapter {
 sealed class RapidoAcceptResult {
     object Confirmed : RapidoAcceptResult()
     object PendingConfirmation : RapidoAcceptResult()
+    /** The single allowed fallback was already used in the initial action path. */
+    object PendingAfterFallback : RapidoAcceptResult()
     data class TakenByAnother(val message: String) : RapidoAcceptResult()
     data class Failed(val reason: String) : RapidoAcceptResult()
 }
@@ -249,46 +251,44 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         Log.i("RideBossAcceptTrace", "T3 targetFoundNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial")
         var clickableNode = findClickableTarget(targetNode) ?: targetNode
 
-        fun dispatchActionClick(actionNode: AccessibilityNodeInfo, acceptNode: AccessibilityNodeInfo): Boolean {
-            Log.i("RideBossAcceptTrace", "T4 clickDispatchedNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial")
-            var dispatched = try {
+        var initialDispatchAttempts = 0
+        // Never issue more than two possible actions for one offer, even if
+        // ACTION_CLICK returns false (which does not prove nothing happened).
+        fun dispatchActionClick(actionNode: AccessibilityNodeInfo): Boolean {
+            if (initialDispatchAttempts >= 2 ||
+                !actionNode.isEnabled || !actionNode.isVisibleToUser ||
+                !isClickableOrHasClickAction(actionNode)) return false
+            initialDispatchAttempts++
+            Log.i("RideBossAcceptTrace", "T4 clickDispatchedNs=" + SystemClock.elapsedRealtimeNanos() +
+                " stage=initial attempt=" + initialDispatchAttempts)
+            val dispatched = try {
                 actionNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            } catch (e: Exception) {
-                false
-            }
-            Log.i("RideBossAcceptTrace", "T5 clickResultNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial dispatched=" + dispatched)
-
-            if (!dispatched && actionNode != acceptNode) {
-                Log.i("RideBossAcceptTrace", "T4 clickDispatchedNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial_fallback")
-                dispatched = try {
-                    acceptNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                } catch (e: Exception) {
-                    false
-                }
-                Log.i("RideBossAcceptTrace", "T5 clickResultNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial_fallback dispatched=" + dispatched)
-            }
+            } catch (_: Exception) { false }
+            Log.i("RideBossAcceptTrace", "T5 clickResultNs=" + SystemClock.elapsedRealtimeNanos() +
+                " stage=initial dispatched=" + dispatched)
             return dispatched
         }
 
-        var clickDispatched = dispatchActionClick(clickableNode, targetNode)
+        var clickDispatched = dispatchActionClick(clickableNode)
 
-        // Accessibility nodes can become stale between detection and action. Make one bounded
-        // retry against the current Rapido hierarchy before falling back to a gesture tap.
-        if (!clickDispatched) {
+        // One already-existing fresh-node fallback after a false initial result.
+        // It consumes the entire remaining action budget; no later timed recovery.
+        if (!clickDispatched && initialDispatchAttempts < 2) {
             val freshRoot = try { activeNodeSupplier?.invoke() } catch (_: Exception) { null }
             val freshTarget = freshRoot?.let { findAcceptNode(it) }
-            if (freshTarget != null) {
+            if (freshTarget != null && freshRoot.packageName?.toString() == "com.rapido.rider" &&
+                RideAccessibilityService.isRapidoLiveContextSafe() != false) {
                 targetNode = freshTarget
                 clickableNode = findClickableTarget(freshTarget) ?: freshTarget
-                clickDispatched = dispatchActionClick(clickableNode, freshTarget)
-                Log.i(DIAG_TAG, "[ACCEPT RETRY] Fresh Rapido Accept node ACTION_CLICK success=$clickDispatched bookingId=$bookingId")
+                clickDispatched = dispatchActionClick(clickableNode)
+                Log.i(DIAG_TAG, "[ACCEPT RETRY] Fresh Rapido Accept node success=" + clickDispatched)
             }
         }
 
         // Some Rapido builds expose the visible Accept CTA but reject ACTION_CLICK. In that case,
         // tap only the center of the already-verified visible Accept node. The service itself
         // re-checks that Rapido Captain is still the foreground app before dispatching the gesture.
-        if (!clickDispatched) {
+        if (!clickDispatched && initialDispatchAttempts < 2) {
             val bounds = Rect()
             try {
                 targetNode.getBoundsInScreen(bounds)
@@ -309,6 +309,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                     DIAG_TAG,
                     "[ACCEPT GESTURE FALLBACK] Verified Rapido Accept bounds=$bounds center=($tapX,$tapY) bookingId=$bookingId"
                 )
+                initialDispatchAttempts++
                 Log.i("RideBossAcceptTrace", "T4 clickDispatchedNs=" + SystemClock.elapsedRealtimeNanos() + " stage=verified_gesture")
                 clickDispatched = RideAccessibilityService.dispatchLastResortTap(tapX, tapY)
                 Log.i("RideBossAcceptTrace", "T5 clickResultNs=" + SystemClock.elapsedRealtimeNanos() + " stage=verified_gesture dispatched=" + clickDispatched)
@@ -338,11 +339,13 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
             RapidoObservationStatus.TRANSITIONAL -> {
                 Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate transitional state: ${observation.matchedMarker}. Entering PENDING_CONFIRMATION.")
-                RapidoAcceptResult.PendingConfirmation
+                if (initialDispatchAttempts >= 2) RapidoAcceptResult.PendingAfterFallback
+                else RapidoAcceptResult.PendingConfirmation
             }
             RapidoObservationStatus.NONE -> {
                 Log.i(DIAG_TAG, "[ACCEPT RESULT] Click dispatched. Entering PENDING_CONFIRMATION.")
-                RapidoAcceptResult.PendingConfirmation
+                if (initialDispatchAttempts >= 2) RapidoAcceptResult.PendingAfterFallback
+                else RapidoAcceptResult.PendingConfirmation
             }
         }
     }
@@ -370,7 +373,9 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
     override fun performAccept(rootNode: Any?, bookingId: String?): Boolean {
         val res = performAcceptAndVerify(rootNode, bookingId)
-        return res is RapidoAcceptResult.Confirmed || res is RapidoAcceptResult.PendingConfirmation
+        return res is RapidoAcceptResult.Confirmed ||
+            res is RapidoAcceptResult.PendingConfirmation ||
+            res is RapidoAcceptResult.PendingAfterFallback
     }
 
     override fun performReject(rootNode: Any?, bookingId: String?): Boolean {
