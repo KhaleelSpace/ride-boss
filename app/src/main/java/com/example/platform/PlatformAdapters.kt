@@ -276,7 +276,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         if (!clickDispatched && initialDispatchAttempts < 2) {
             val freshRoot = try { activeNodeSupplier?.invoke() } catch (_: Exception) { null }
             val freshTarget = freshRoot?.let { findAcceptNode(it) }
-            if (freshTarget != null && freshRoot.packageName?.toString() == "com.rapido.rider" &&
+            if (freshTarget != null && freshRoot?.packageName?.toString() == "com.rapido.rider" &&
                 RideAccessibilityService.isRapidoLiveContextSafe() != false) {
                 targetNode = freshTarget
                 clickableNode = findClickableTarget(freshTarget) ?: freshTarget
