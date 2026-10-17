@@ -45,6 +45,20 @@ import java.util.Locale
 import com.example.platform.DefaultRapidoActionExecutor
 import com.example.platform.RapidoObservationStatus
 
+/** Pure bounded-recovery decision, shared by coordinator and regression tests. */
+internal object RapidoRecoveryGuard {
+    const val EARLIEST_MS = 900L
+    const val LATEST_MS = 1_800L
+    fun mayAttempt(
+        pending: Boolean,
+        alreadyAttempted: Boolean,
+        elapsedMs: Long,
+        observation: RapidoObservationStatus
+    ): Boolean = pending && !alreadyAttempted &&
+        elapsedMs in EARLIEST_MS..LATEST_MS &&
+        observation == RapidoObservationStatus.NONE
+}
+
 data class PendingRapidoOffer(
     val offer: RideRuleInput,
     val ruleResult: RideRuleResult,
@@ -360,7 +374,7 @@ class RideProcessingCoordinator(
         val job = coordinatorScope.launch {
             val pollIntervalMs = 150L
             var isDone = false
-            while (!isDone && (System.currentTimeMillis() - clickTimestamp) <= maxWaitMs) {
+            while (!isDone && (SystemClock.elapsedRealtime() - pending.pendingStartedElapsedMs) <= maxWaitMs) {
                 delay(pollIntervalMs)
                 val activeRoot = activeNodeSupplier?.invoke()
                 if (activeRoot != null) {
@@ -380,7 +394,14 @@ class RideProcessingCoordinator(
                         RapidoObservationStatus.NONE -> {}
                     }
                 }
-                if (!isDone && SystemClock.elapsedRealtime() - pending.pendingStartedElapsedMs >= 900L) {
+                if (RapidoRecoveryGuard.mayAttempt(
+                        pending = !isDone,
+                        alreadyAttempted = pending.recoveryAttempted,
+                        elapsedMs = SystemClock.elapsedRealtime() - pending.pendingStartedElapsedMs,
+                        observation = if (activeRoot != null)
+                            DefaultRapidoActionExecutor.checkConfirmationObservation(activeRoot).status
+                        else RapidoObservationStatus.NONE
+                    )) {
                     // Only one recovery evaluation per pending offer. No third attempt,
                     // including when the screen, identity, rules or CTA is no longer valid.
                     val acquired = synchronized(pendingConfirmationsLock) {
