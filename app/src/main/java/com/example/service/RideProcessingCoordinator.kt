@@ -47,8 +47,11 @@ import com.example.platform.RapidoObservationStatus
 
 /** Pure bounded-recovery decision, shared by coordinator and regression tests. */
 internal object RapidoRecoveryGuard {
-    const val EARLIEST_MS = 900L
-    const val LATEST_MS = 1_800L
+    // Conservative initial fallback pending real Samsung refresh measurements.
+    const val FALLBACK_FRESH_CHECK_MS = 50L
+    // Event-triggered checks have no timer gate: they must re-verify current UI.
+    const val EARLIEST_MS = 0L
+    const val LATEST_MS = 15_000L
     fun mayAttempt(
         pending: Boolean,
         alreadyAttempted: Boolean,
@@ -67,6 +70,7 @@ data class PendingRapidoOffer(
     val maxWaitMs: Long = 15_000L,
     val customScreenshotRef: String? = null,
     val pendingStartedElapsedMs: Long = SystemClock.elapsedRealtime(),
+    val pendingStartedElapsedNs: Long = SystemClock.elapsedRealtimeNanos(),
     var recoveryAttempted: Boolean = false,
     var dispatchedClicks: Int = 1,
     var job: kotlinx.coroutines.Job? = null
@@ -347,8 +351,37 @@ class RideProcessingCoordinator(
                     dispatchRules.noGo, dispatchRules.goTo).decision != RuleDecision.ACCEPT) return
             if (DefaultRapidoActionExecutor.checkConfirmationObservation(dispatchRoot).status !=
                 RapidoObservationStatus.NONE) return
+            if (pending.recoveryAttempted) return
+            // Claim the only recovery slot immediately before the physical action.
+            // A rejected/stale root does not consume the slot; fallback can still recheck.
+            pending.recoveryAttempted = true
             if (adapter.performFreshRecoveryClick(dispatchRoot, pending.offer.bookingId)) {
                 pending.dispatchedClicks++
+            }
+        }
+    }
+
+    /** Called only for Rapido content/window events received AFTER a pending dispatch.
+     * Recovery runs asynchronously; no service main-thread wait or new click loop.
+     */
+    fun onRapidoAccessibilityRefresh(receivedNs: Long) {
+        val candidates = synchronized(pendingConfirmationsLock) {
+            pendingConfirmations.values.filter {
+                receivedNs > it.pendingStartedElapsedNs && !it.recoveryAttempted
+            }.toList()
+        }
+        if (candidates.isEmpty()) return
+        coordinatorScope.launch {
+            candidates.forEach { pending ->
+                if (synchronized(pendingConfirmationsLock) {
+                        pendingConfirmations[pending.offerFingerprint] === pending &&
+                            !pending.recoveryAttempted
+                    }) {
+                    Log.i("RideBossAcceptTrace", "R0 checkNs=" + SystemClock.elapsedRealtimeNanos() + " source=event")
+                    try { trySinglePendingRecovery(pending) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { Log.w("RideBossAcceptTrace", "Event recovery validation failed", e) }
+                }
             }
         }
     }
@@ -359,7 +392,8 @@ class RideProcessingCoordinator(
         offerFingerprint: String,
         clickTimestamp: Long = System.currentTimeMillis(),
         maxWaitMs: Long = 15_000L,
-        customScreenshotRef: String? = null
+        customScreenshotRef: String? = null,
+        initialFallbackUsed: Boolean = false
     ) {
         val pending = PendingRapidoOffer(
             offer = offer,
@@ -367,7 +401,8 @@ class RideProcessingCoordinator(
             offerFingerprint = offerFingerprint,
             clickTimestamp = clickTimestamp,
             maxWaitMs = maxWaitMs,
-            customScreenshotRef = customScreenshotRef
+            customScreenshotRef = customScreenshotRef,
+            recoveryAttempted = initialFallbackUsed
         )
 
         synchronized(pendingConfirmationsLock) {
@@ -378,6 +413,21 @@ class RideProcessingCoordinator(
         }
 
         Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [PENDING_CONFIRMATION] Registered confirmation observer for ${offer.bookingId ?: offerFingerprint} with maxWaitMs=${maxWaitMs}")
+
+        // A single fallback obtains a NEW root if no useful refresh has produced
+        // a recovery. A failed validation never dispatches a blind click.
+        if (!initialFallbackUsed) coordinatorScope.launch {
+            delay(RapidoRecoveryGuard.FALLBACK_FRESH_CHECK_MS)
+            if (synchronized(pendingConfirmationsLock) {
+                    pendingConfirmations[pending.offerFingerprint] === pending &&
+                        !pending.recoveryAttempted
+                }) {
+                Log.i("RideBossAcceptTrace", "R0 checkNs=" + SystemClock.elapsedRealtimeNanos() + " source=fallback")
+                try { trySinglePendingRecovery(pending) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { Log.w("RideBossAcceptTrace", "Fallback recovery validation failed", e) }
+            }
+        }
 
         val job = coordinatorScope.launch {
             val pollIntervalMs = 150L
@@ -400,32 +450,6 @@ class RideProcessingCoordinator(
                             Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [TRANSITIONAL_STATE] '${observation.matchedMarker}' observed at +${System.currentTimeMillis() - clickTimestamp}ms post-click | STATE=PENDING_CONFIRMATION")
                         }
                         RapidoObservationStatus.NONE -> {}
-                    }
-                }
-                if (RapidoRecoveryGuard.mayAttempt(
-                        pending = !isDone,
-                        alreadyAttempted = pending.recoveryAttempted,
-                        elapsedMs = SystemClock.elapsedRealtime() - pending.pendingStartedElapsedMs,
-                        observation = if (activeRoot != null)
-                            DefaultRapidoActionExecutor.checkConfirmationObservation(activeRoot).status
-                        else RapidoObservationStatus.NONE
-                    )) {
-                    // Only one recovery evaluation per pending offer. No third attempt,
-                    // including when the screen, identity, rules or CTA is no longer valid.
-                    val acquired = synchronized(pendingConfirmationsLock) {
-                        if (pendingConfirmations[pending.offerFingerprint] === pending &&
-                            !pending.recoveryAttempted) {
-                            pending.recoveryAttempted = true
-                            true
-                        } else false
-                    }
-                    if (acquired) {
-                        Log.i("RideBossAcceptTrace", "R0 eligibilityCheckNs=" + SystemClock.elapsedRealtimeNanos())
-                        try { trySinglePendingRecovery(pending) }
-                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (e: Exception) {
-                            Log.w("RideBossAcceptTrace", "R0 recovery cancelled by validation exception", e)
-                        }
                     }
                 }
                 if (synchronized(pendingConfirmationsLock) {
