@@ -21,6 +21,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 
+/** Same authoritative numeric mapping consumed by Home and GO TO summaries. */
+internal fun persistedDirectNumeric(config: RideFilterConfig, field: DirectNumericField): Float? =
+    when (field) {
+        DirectNumericField.MAIN_FARE -> config.fareFilterConfig.minFareRupees
+        DirectNumericField.MAIN_PICKUP -> config.distanceFilterConfig.maxPickupDistanceKm
+        DirectNumericField.MAIN_DROP -> config.distanceFilterConfig.maxDropDistanceKm
+        DirectNumericField.QUICK_PICKUP -> config.fastestModeMaxPickupDistanceKm
+    }
+
 class FiltersViewModel(
     private val preferencesRepository: RidePreferencesRepository,
     private val userDataSyncRepository: UserDataSyncRepository? = null
@@ -80,8 +89,11 @@ class FiltersViewModel(
             return
         }
         commit("Filter value updated") {
+            val current = preferencesRepository.filterConfig.first()
+            // A focus/lifecycle/debounce callback may repeat the value just saved.
+            // Do not write, back up, or confirm an unchanged value.
+            if (persistedDirectNumeric(current, field) == value) return@commit false
             if (field != DirectNumericField.QUICK_PICKUP) {
-                val current = preferencesRepository.filterConfig.first()
                 val previous = DynamicFilterRule(
                     id = "main-filter",
                     enabled = current.isMainFilterEnabled,
@@ -102,6 +114,10 @@ class FiltersViewModel(
                 }
             }
             preferencesRepository.setDirectNumeric(field, value)
+            val persisted = preferencesRepository.filterConfig.first()
+            if (persistedDirectNumeric(persisted, field) != value) {
+                throw IllegalArgumentException("Filter save was not confirmed. Please retry.")
+            }
             true
         }
     }
