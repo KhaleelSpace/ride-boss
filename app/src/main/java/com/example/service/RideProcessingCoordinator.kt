@@ -323,7 +323,14 @@ class RideProcessingCoordinator(
     private fun trySinglePendingRecovery(pending: PendingRapidoOffer) {
         val fresh = activeNodeSupplier?.invoke() as? AccessibilityNodeInfo ?: return
         val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(fresh)
-        if (observation.status != RapidoObservationStatus.NONE) return
+        if (!RapidoRecoveryGuard.mayAttempt(
+                pending = synchronized(pendingConfirmationsLock) {
+                    pendingConfirmations[pending.offerFingerprint] === pending
+                },
+                alreadyAttempted = pending.recoveryAttempted,
+                elapsedMs = SystemClock.elapsedRealtime() - pending.pendingStartedElapsedMs,
+                observation = observation.status
+            )) return
         if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast ||
             !RideBossForegroundService.isRunning || !cachedEngineEnabled || !cachedEngineReady) return
         val user = authRepository.currentUserValue ?: return
@@ -933,7 +940,8 @@ class RideProcessingCoordinator(
                                 actionSuccess = true
                                 clicksDispatched = 1
                             }
-                            is com.example.platform.RapidoAcceptResult.PendingConfirmation -> {
+                            is com.example.platform.RapidoAcceptResult.PendingConfirmation,
+                            is com.example.platform.RapidoAcceptResult.PendingAfterFallback -> {
                                 acceptState = AcceptState.PENDING_CONFIRMATION
                                 actionSuccess = true
                                 clicksDispatched = 1
@@ -942,7 +950,9 @@ class RideProcessingCoordinator(
                                     ruleResult = ruleResult,
                                     offerFingerprint = offerFingerprint,
                                     clickTimestamp = actionEndTime,
-                                    customScreenshotRef = customScreenshotRef
+                                    customScreenshotRef = customScreenshotRef,
+                                    initialFallbackUsed = rapidoResult is
+                                        com.example.platform.RapidoAcceptResult.PendingAfterFallback
                                 )
                             }
                             is com.example.platform.RapidoAcceptResult.TakenByAnother -> {
