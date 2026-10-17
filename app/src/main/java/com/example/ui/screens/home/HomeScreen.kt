@@ -66,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -112,6 +113,7 @@ import com.example.rules.AccessManager
 import com.example.service.MissingPermissionType
 import com.example.ui.components.PlanCard
 import com.example.ui.components.RideFilterSettingsCard
+import com.example.ui.components.isCompletedMainFilterNumberDraft
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.components.StatusBadge
@@ -900,18 +902,35 @@ private fun CompactHomeFilters(
 ) {
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
-    // Only saved numeric values may reset a numeric draft. Switches never erase it.
-    var mainMinFare by remember(config.fareFilterConfig.minFareRupees) {
-        mutableStateOf(config.fareFilterConfig.minFareRupees?.displayValue() ?: "")
+    // Keep drafts independent from async DataStore emissions while the user edits.
+    // An earlier saved value must never replace a newer unsaved keystroke.
+    var mainMinFare by remember { mutableStateOf(config.fareFilterConfig.minFareRupees?.displayValue() ?: "") }
+    var mainMaxPickup by remember { mutableStateOf(config.distanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "") }
+    var mainMaxDrop by remember { mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "") }
+    var mainFareEdited by remember { mutableStateOf(false) }
+    var mainPickupEdited by remember { mutableStateOf(false) }
+    var mainDropEdited by remember { mutableStateOf(false) }
+    LaunchedEffect(config.fareFilterConfig.minFareRupees) {
+        val saved = config.fareFilterConfig.minFareRupees
+        if (!mainFareEdited) mainMinFare = saved?.displayValue() ?: ""
+        else if (isCompletedMainFilterNumberDraft(mainMinFare) &&
+            DirectSaveText.safeNumber(mainMinFare) == saved) mainFareEdited = false
     }
-    var mainMaxPickup by remember(config.distanceFilterConfig.maxPickupDistanceKm) {
-        mutableStateOf(config.distanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
+    LaunchedEffect(config.distanceFilterConfig.maxPickupDistanceKm) {
+        val saved = config.distanceFilterConfig.maxPickupDistanceKm
+        if (!mainPickupEdited) mainMaxPickup = saved?.displayValue() ?: ""
+        else if (isCompletedMainFilterNumberDraft(mainMaxPickup) &&
+            DirectSaveText.safeNumber(mainMaxPickup) == saved) mainPickupEdited = false
     }
-    var mainMaxDrop by remember(config.distanceFilterConfig.maxDropDistanceKm) {
-        mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
+    LaunchedEffect(config.distanceFilterConfig.maxDropDistanceKm) {
+        val saved = config.distanceFilterConfig.maxDropDistanceKm
+        if (!mainDropEdited) mainMaxDrop = saved?.displayValue() ?: ""
+        else if (isCompletedMainFilterNumberDraft(mainMaxDrop) &&
+            DirectSaveText.safeNumber(mainMaxDrop) == saved) mainDropEdited = false
     }
     var showMainDuplicateDialog by remember { mutableStateOf(false) }
     fun commitMain(field: DirectNumericField, raw: String) {
+        if (!isCompletedMainFilterNumberDraft(raw)) return
         val value = try { DirectSaveText.safeNumber(raw) }
         catch (_: IllegalArgumentException) {
             onValidationError("Enter a valid filter value.")
@@ -974,13 +993,13 @@ private fun CompactHomeFilters(
             enabled = config.isMainFilterEnabled,
             onEnabledChange = { onSetToggle(DirectFilterToggle.MAIN, it) },
             minFare = mainMinFare,
-            onMinFareChange = { mainMinFare = it },
+            onMinFareChange = { mainMinFare = it; mainFareEdited = true },
             onMinFareCommit = { commitMain(DirectNumericField.MAIN_FARE, mainMinFare) },
             maxPickup = mainMaxPickup,
-            onMaxPickupChange = { mainMaxPickup = it },
+            onMaxPickupChange = { mainMaxPickup = it; mainPickupEdited = true },
             onMaxPickupCommit = { commitMain(DirectNumericField.MAIN_PICKUP, mainMaxPickup) },
             maxDrop = mainMaxDrop,
-            onMaxDropChange = { mainMaxDrop = it },
+            onMaxDropChange = { mainMaxDrop = it; mainDropEdited = true },
             onMaxDropCommit = { commitMain(DirectNumericField.MAIN_DROP, mainMaxDrop) },
             tagPrefix = "home_main"
         )
