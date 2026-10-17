@@ -52,7 +52,9 @@ interface RapidoActionExecutor {
     fun performFreshRecoveryClick(rootNode: Any?, bookingId: String? = null): Boolean = false
     fun verifyStateTransition(rootNode: Any?): Boolean
     fun performAcceptAndVerify(rootNode: Any?, bookingId: String? = null): RapidoAcceptResult {
-        return if (performAccept(rootNode, bookingId)) RapidoAcceptResult.Confirmed else RapidoAcceptResult.Failed("Action failed")
+        // A successful accessibility dispatch is not proof that Rapido accepted.
+        return if (performAccept(rootNode, bookingId)) RapidoAcceptResult.PendingConfirmation
+        else RapidoAcceptResult.Failed("Action failed")
     }
 }
 
