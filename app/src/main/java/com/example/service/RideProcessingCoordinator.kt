@@ -930,7 +930,8 @@ class RideProcessingCoordinator(
                             is com.example.platform.RapidoAcceptResult.Failed -> {
                                 acceptState = AcceptState.ACCEPT_FAILED
                                 actionSuccess = false
-                                clicksDispatched = 1
+                                // A failed dispatch is not evidence of a completed click.
+                                clicksDispatched = 0
                                 clearActionForBooking(offer.bookingId)
                                 overlayManager.cleanState()
                             }
