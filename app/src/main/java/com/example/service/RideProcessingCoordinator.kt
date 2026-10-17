@@ -422,6 +422,7 @@ class RideProcessingCoordinator(
                     if (acquired) {
                         Log.i("RideBossAcceptTrace", "R0 eligibilityCheckNs=" + SystemClock.elapsedRealtimeNanos())
                         try { trySinglePendingRecovery(pending) }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (e: Exception) {
                             Log.w("RideBossAcceptTrace", "R0 recovery cancelled by validation exception", e)
                         }
