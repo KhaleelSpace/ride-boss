@@ -147,6 +147,15 @@ class RapidoBoundedRecoveryTest {
         assertFalse(initial.contains("delay("))
     }
 
+    @Test fun trueActionClickInDefaultExecutorIsOnlyPendingConfirmation() {
+        val executor = object : RapidoActionExecutor {
+            override fun performAccept(rootNode: Any?, bookingId: String?) = true
+            override fun performReject(rootNode: Any?, bookingId: String?) = false
+            override fun verifyStateTransition(rootNode: Any?) = false
+        }
+        assertTrue(executor.performAcceptAndVerify(Any(), null) is RapidoAcceptResult.PendingConfirmation)
+    }
+
     @Test fun executorDelegationDoesNotTranslateDispatchedIntoConfirmed() {
         class Fake : RapidoActionExecutor {
             var first = 0
