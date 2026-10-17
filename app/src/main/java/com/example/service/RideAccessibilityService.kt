@@ -549,6 +549,18 @@ class RideAccessibilityService : AccessibilityService() {
         val liveAdapter = offerDetector.getAdapterForPackage(RAPIDO_CAPTAIN_PACKAGE) ?: return
         if (liveAdapter.platform != RidePlatform.RAPIDO) return
 
+        // A post-dispatch Rapido refresh can prompt the bounded recovery gate. The
+        // coordinator fetches NEW hierarchy data; never reuse event.source or tap here.
+        val recoveryRefresh = isRapidoEvent && when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> true
+            else -> false
+        }
+        if (recoveryRefresh && currentCoordinator.hasPendingConfirmations()) {
+            currentCoordinator.onRapidoAccessibilityRefresh(SystemClock.elapsedRealtimeNanos())
+        }
+
         // 4. Single-flight processing: coalesced background execution
         pendingPackageName = RAPIDO_CAPTAIN_PACKAGE
         if (isProcessingJobActive.compareAndSet(false, true)) {
