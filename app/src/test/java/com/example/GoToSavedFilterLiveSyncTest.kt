@@ -53,6 +53,63 @@ class GoToSavedFilterLiveSyncTest {
         assertTrue(goToNormalFilterSummaries(repo.filterConfig.first()).first().enabled)
     }
 
+    @Test fun mainFarePickupDropSavesEmitLiveGoToSummaryWithoutReopenOrRefresh() = runBlocking {
+        val repo = repository()
+        repo.setDirectToggle(DirectFilterToggle.MAIN, true)
+        repo.setDirectNumeric(DirectNumericField.MAIN_FARE, 78f)
+        repo.setDirectNumeric(DirectNumericField.MAIN_PICKUP, 0.7f)
+        repo.setDirectNumeric(DirectNumericField.MAIN_DROP, 3.5f)
+        val initial = goToNormalFilterSummaries(repo.filterConfig.first()).first()
+        assertEquals(78f, initial.minFare)
+        assertEquals(0.7f, initial.maxPickupKm)
+        assertEquals(3.5f, initial.maxDropKm)
+        // Continuous subscription models an already visible GO TO USE FILTER SETTINGS.
+        val observer = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5000) {
+                repo.filterConfig.map(::goToNormalFilterSummaries).first { summaries ->
+                    summaries.first().let {
+                        it.enabled && it.minFare == 80f &&
+                            it.maxPickupKm == 0.8f && it.maxDropKm == 4f
+                    }
+                }
+            }
+        }
+        repo.setDirectNumeric(DirectNumericField.MAIN_FARE, 80f)
+        repo.setDirectNumeric(DirectNumericField.MAIN_PICKUP, 0.8f)
+        repo.setDirectNumeric(DirectNumericField.MAIN_DROP, 4f)
+        val observed = observer.await().first()
+        assertEquals("Main Filter", observed.name)
+        assertTrue(observed.enabled)
+        assertEquals(80f, observed.minFare)
+        assertEquals(0.8f, observed.maxPickupKm)
+        assertEquals(4f, observed.maxDropKm)
+        // A new repository reads the same authoritative committed DataStore values.
+        val reopened = goToNormalFilterSummaries(repository().filterConfig.first()).first()
+        assertEquals(observed, reopened)
+    }
+
+    @Test fun mainSwitchChangeStreamsIntoGoToWithoutChangingSavedNumbers() = runBlocking {
+        val repo = repository()
+        repo.setDirectToggle(DirectFilterToggle.MAIN, true)
+        repo.setDirectNumeric(DirectNumericField.MAIN_FARE, 80f)
+        repo.setDirectNumeric(DirectNumericField.MAIN_PICKUP, 0.8f)
+        repo.setDirectNumeric(DirectNumericField.MAIN_DROP, 4f)
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5000) {
+                repo.filterConfig.map(::goToNormalFilterSummaries)
+                    .first { !it.first().enabled }
+            }
+        }
+        repo.setDirectToggle(DirectFilterToggle.MAIN, false)
+        val disabled = waiting.await().first()
+        assertFalse(disabled.enabled)
+        assertEquals(80f, disabled.minFare)
+        assertEquals(0.8f, disabled.maxPickupKm)
+        assertEquals(4f, disabled.maxDropKm)
+        repo.setDirectToggle(DirectFilterToggle.MAIN, true)
+        assertTrue(goToNormalFilterSummaries(repo.filterConfig.first()).first().enabled)
+    }
+
     @Test fun filter2PointEightToPointSevenIsObservedFromDataStoreWithoutRestart() = runBlocking {
         val repo = repository()
         repo.setDirectDynamicRules(false, listOf(filter2))
