@@ -337,9 +337,17 @@ class RideProcessingCoordinator(
         // and a last observation guard prevent a duplicate action after confirmation.
         synchronized(pendingConfirmationsLock) {
             if (pendingConfirmations[pending.offerFingerprint] !== pending) return
-            if (DefaultRapidoActionExecutor.checkConfirmationObservation(fresh).status !=
+            if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast ||
+                !RideBossForegroundService.isRunning || !cachedEngineEnabled || !cachedEngineReady) return
+            // Reacquire immediately before dispatch: earlier eligibility/root reads may age.
+            val dispatchRoot = activeNodeSupplier?.invoke() as? AccessibilityNodeInfo ?: return
+            if (!RideAccessibilityService.verifySameVisibleRapidoOffer(pending.offer, dispatchRoot)) return
+            val dispatchRules = cachedRules.value ?: return
+            if (ruleEngine.evaluateRide(pending.offer, dispatchRules.config,
+                    dispatchRules.noGo, dispatchRules.goTo).decision != RuleDecision.ACCEPT) return
+            if (DefaultRapidoActionExecutor.checkConfirmationObservation(dispatchRoot).status !=
                 RapidoObservationStatus.NONE) return
-            if (adapter.performFreshRecoveryClick(fresh, pending.offer.bookingId)) {
+            if (adapter.performFreshRecoveryClick(dispatchRoot, pending.offer.bookingId)) {
                 pending.dispatchedClicks++
             }
         }
