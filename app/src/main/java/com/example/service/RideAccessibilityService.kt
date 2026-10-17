@@ -3,6 +3,7 @@ package com.example.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.util.Log
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -116,6 +117,11 @@ class RideAccessibilityService : AccessibilityService() {
         fun isRapidoLiveContextSafe(): Boolean? {
             val service = serviceInstanceRef?.get() ?: return null
             return service.isRapidoForegroundForAutomation()
+        }
+
+        /** Current visible-card identity, never just coincidentally equal fare/distance. */
+        fun verifySameVisibleRapidoOffer(offer: RideRuleInput, freshRoot: AccessibilityNodeInfo): Boolean {
+            return serviceInstanceRef?.get()?.isStillSameVisibleOffer(offer, freshRoot) == true
         }
 
         fun dispatchLastResortTap(x: Float, y: Float): Boolean {
@@ -252,6 +258,28 @@ class RideAccessibilityService : AccessibilityService() {
      * Resolves the current root node for the given platform package using the active windows
      * hierarchy without holding onto a stale event.
      */
+    /** Re-parse the CURRENT window and compare its service-owned live UUID.
+     * Calling observe with a different visible card rotates the UUID and fails closed.
+     */
+    private fun isStillSameVisibleOffer(original: RideRuleInput, freshRoot: AccessibilityNodeInfo): Boolean {
+        if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast ||
+            !RideBossForegroundService.isRunning || !isRapidoForegroundForAutomation()) return false
+        if (freshRoot.packageName?.toString() != RAPIDO_CAPTAIN_PACKAGE) return false
+        if (original.bookingId?.startsWith("RL_") != true) return false
+        val adapter = offerDetector.getAdapterForPackage(RAPIDO_CAPTAIN_PACKAGE) ?: return false
+        val parsed = adapter.parseNodeHierarchy(freshRoot) ?: run {
+            liveOfferIdentity.onOfferAbsent()
+            return false
+        }
+        val withStop = if (hasStopBadgeOnVerifiedOffer(freshRoot)) {
+            parsed.copy(isMultiStopOrder = true)
+        } else parsed
+        val observed = liveOfferIdentity.observe(withStop, freshRoot.windowId)
+        return observed.bookingId == original.bookingId &&
+            withStop.isMultiStopOrder == original.isMultiStopOrder &&
+            withStop.isBundleOrder == original.isBundleOrder
+    }
+
     fun findPlatformRootNodeForPackage(targetPackage: String): AccessibilityNodeInfo? {
         // 1. Try window tree from getWindows()
         try {
@@ -585,6 +613,7 @@ class RideAccessibilityService : AccessibilityService() {
      * to the RideProcessingCoordinator.
      */
     private suspend fun processPlatformHierarchy(targetPackage: String, coordinator: RideProcessingCoordinator) {
+        val scanStartedNs = SystemClock.elapsedRealtimeNanos()
         currentCoroutineContext().ensureActive()
         if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
         if (!coordinator.isRuntimeReady()) {
@@ -670,6 +699,9 @@ class RideAccessibilityService : AccessibilityService() {
             val classifiedOffer = liveOfferIdentity.observe(parsedWithStop, verifiedRoot.windowId)
             if (!isDuplicateOffer(classifiedOffer)) {
                 reportDetectionState("RAPIDO_VERIFIED_OFFER_FORWARDED")
+                Log.i("RideBossAcceptTrace", "T0 scanStartedNs=" + scanStartedNs +
+                    " T1 parsedNs=" + SystemClock.elapsedRealtimeNanos() +
+                    " parsingMs=" + (SystemClock.elapsedRealtimeNanos() - scanStartedNs) / 1_000_000L)
                 val bookingId = classifiedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
 
                 // 1. Process offer on the critical path immediately without waiting for screenshot IO
