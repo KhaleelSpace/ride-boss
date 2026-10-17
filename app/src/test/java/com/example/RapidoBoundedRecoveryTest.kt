@@ -30,8 +30,8 @@ class RapidoBoundedRecoveryTest {
         assertFalse(may(ms = -1L))
         assertTrue(may(ms = 0L))
         assertTrue(may(ms = RapidoRecoveryGuard.FALLBACK_FRESH_CHECK_MS))
-        assertTrue(may(ms = 15000L))
-        assertFalse(may(ms = 15001L))
+        assertTrue(may(ms = 500L))
+        assertFalse(may(ms = 501L))
         assertFalse(may(attempted = true))
         assertEquals(50L, RapidoRecoveryGuard.FALLBACK_FRESH_CHECK_MS)
     }
@@ -103,7 +103,7 @@ class RapidoBoundedRecoveryTest {
 
     @Test fun j_secondUnconfirmedClickCannotTriggerThirdRecovery() {
         assertFalse(may(attempted = true, ms = 1000L))
-        assertFalse(may(ms = 15001L))
+        assertFalse(may(ms = 501L))
         val code = source("service/RideProcessingCoordinator.kt")
         assertTrue(code.contains("pending.recoveryAttempted = true"))
         val recovery = source("platform/PlatformAdapters.kt")
@@ -167,6 +167,7 @@ class RapidoBoundedRecoveryTest {
         assertTrue(coordinator.contains("verifySameVisibleRapidoOffer(pending.offer, dispatchRoot)"))
         assertTrue(coordinator.contains("initialFallbackUsed: Boolean = false"))
         assertTrue(coordinator.contains("recoveryAttempted = initialFallbackUsed"))
+        assertTrue(coordinator.contains("dispatchedClicks = if (initialFallbackUsed) 2 else 1"))
         assertFalse(coordinator.contains("delay(900L)"))
         assertFalse(coordinator.contains("delay(5L)"))
     }
