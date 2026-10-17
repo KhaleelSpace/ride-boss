@@ -38,6 +38,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +51,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.model.DirectSaveText
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -799,6 +807,11 @@ fun RideFilterSettingsCard(
     }
 }
 
+/** Only completed, nonempty decimal drafts may be auto-committed. */
+internal fun isCompletedMainFilterNumberDraft(value: String): Boolean =
+    value.isNotBlank() && !value.trim().endsWith(".") &&
+        runCatching { DirectSaveText.safeNumber(value) }.getOrNull() != null
+
 @Composable
 private fun RideFilterNumberField(
     value: String,
@@ -809,7 +822,33 @@ private fun RideFilterNumberField(
     modifier: Modifier = Modifier
 ) {
     val focusManager = LocalFocusManager.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var hadFocus by remember { mutableStateOf(false) }
+    val currentValue = rememberUpdatedState(value)
+    val currentOnCommit = rememberUpdatedState(onCommit)
+
+    fun commitCompletedDraft() {
+        if (isCompletedMainFilterNumberDraft(currentValue.value)) currentOnCommit.value()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && hadFocus) commitCompletedDraft()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            if (hadFocus) commitCompletedDraft()
+        }
+    }
+
+    // Never save incomplete drafts such as "", "." or "0.".
+    LaunchedEffect(value, hadFocus) {
+        if (hadFocus && isCompletedMainFilterNumberDraft(value)) {
+            delay(600)
+            commitCompletedDraft()
+        }
+    }
     OutlinedTextField(
         value = value,
         onValueChange = { raw ->
@@ -825,7 +864,7 @@ private fun RideFilterNumberField(
             cursorColor = PrimaryForest
         ),
         modifier = modifier.onFocusChanged { state ->
-            if (hadFocus && !state.isFocused) onCommit()
+            if (hadFocus && !state.isFocused) commitCompletedDraft()
             hadFocus = state.isFocused
         }.testTag(testTag)
     )
