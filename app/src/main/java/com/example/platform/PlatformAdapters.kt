@@ -1,6 +1,7 @@
 package com.example.platform
 
 import android.graphics.Rect
+import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.model.RidePlatform
@@ -47,6 +48,8 @@ data class RapidoConfirmationObservation(
 interface RapidoActionExecutor {
     fun performAccept(rootNode: Any?, bookingId: String? = null): Boolean
     fun performReject(rootNode: Any?, bookingId: String? = null): Boolean
+    /** Single dispatched click at most; caller verifies current identity and eligibility. */
+    fun performFreshRecoveryClick(rootNode: Any?, bookingId: String? = null): Boolean = false
     fun verifyStateTransition(rootNode: Any?): Boolean
     fun performAcceptAndVerify(rootNode: Any?, bookingId: String? = null): RapidoAcceptResult {
         return if (performAccept(rootNode, bookingId)) RapidoAcceptResult.Confirmed else RapidoAcceptResult.Failed("Action failed")
@@ -155,7 +158,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             val hasPostAcceptOrderDetails =
                 combined.contains("auto order details") &&
                     (combined.contains("pickup and drop info") || combined.contains("order id"))
-            if (hasPostAcceptOrderDetails) {
+            // Incidental customer/trip words on the original offer do not prove acceptance.
+            val acceptStillPresent = rootNode is AccessibilityNodeInfo &&
+                DefaultRapidoActionExecutor().findAcceptNode(rootNode) != null
+            if (hasPostAcceptOrderDetails && !acceptStillPresent) {
                 return RapidoConfirmationObservation(
                     RapidoObservationStatus.CONFIRMED,
                     "auto order details"
@@ -163,7 +169,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
 
             val positive = STRONG_ACCEPTED_KEYWORDS.firstOrNull { combined.contains(it) }
-            if (positive != null) {
+            if (positive != null && !acceptStillPresent) {
                 return RapidoConfirmationObservation(RapidoObservationStatus.CONFIRMED, positive)
             }
 
@@ -238,21 +244,26 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         }
 
         var targetNode = findAcceptNode(node) ?: return RapidoAcceptResult.Failed("Accept button not found")
+        Log.i("RideBossAcceptTrace", "T3 targetFoundNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial")
         var clickableNode = findClickableTarget(targetNode) ?: targetNode
 
         fun dispatchActionClick(actionNode: AccessibilityNodeInfo, acceptNode: AccessibilityNodeInfo): Boolean {
+            Log.i("RideBossAcceptTrace", "T4 clickDispatchedNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial")
             var dispatched = try {
                 actionNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             } catch (e: Exception) {
                 false
             }
+            Log.i("RideBossAcceptTrace", "T5 clickResultNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial dispatched=" + dispatched)
 
             if (!dispatched && actionNode != acceptNode) {
+                Log.i("RideBossAcceptTrace", "T4 clickDispatchedNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial_fallback")
                 dispatched = try {
                     acceptNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 } catch (e: Exception) {
                     false
                 }
+                Log.i("RideBossAcceptTrace", "T5 clickResultNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial_fallback dispatched=" + dispatched)
             }
             return dispatched
         }
@@ -330,6 +341,27 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 RapidoAcceptResult.PendingConfirmation
             }
         }
+    }
+
+    override fun performFreshRecoveryClick(rootNode: Any?, bookingId: String?): Boolean {
+        // Fresh same-offer hierarchy is supplied only after coordinator guard succeeds.
+        val fresh = rootNode as? AccessibilityNodeInfo ?: return false
+        if (RideAccessibilityService.isRapidoLiveContextSafe() != true ||
+            fresh.packageName?.toString() != "com.rapido.rider") return false
+        val accept = findAcceptNode(fresh) ?: return false
+        val target = findClickableTarget(accept) ?: return false
+        if (!accept.isEnabled || !accept.isVisibleToUser ||
+            !target.isEnabled || !target.isVisibleToUser ||
+            !isClickableOrHasClickAction(target)) return false
+        Log.i("RideBossAcceptTrace", "R1 freshTargetNs=" + SystemClock.elapsedRealtimeNanos())
+        if (checkConfirmationObservation(fresh).status != RapidoObservationStatus.NONE) return false
+        // Exactly one ACTION_CLICK. No initial-path retry or gesture fallback.
+        Log.i("RideBossAcceptTrace", "R2 clickDispatchedNs=" + SystemClock.elapsedRealtimeNanos())
+        val dispatched = try {
+            target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        } catch (_: Exception) { false }
+        Log.i("RideBossAcceptTrace", "R2 clickResultNs=" + SystemClock.elapsedRealtimeNanos() + " dispatched=" + dispatched)
+        return dispatched
     }
 
     override fun performAccept(rootNode: Any?, bookingId: String?): Boolean {
@@ -1228,6 +1260,11 @@ class RapidoAdapter(
 
     fun performAcceptWithResult(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
         return actionExecutor.performAcceptAndVerify(rootNode, bookingId)
+    }
+
+    /** Exactly one fresh-node recovery; final success still needs state confirmation. */
+    fun performFreshRecoveryClick(rootNode: Any?, bookingId: String?): Boolean {
+        return actionExecutor.performFreshRecoveryClick(rootNode, bookingId)
     }
 
     fun checkConfirmation(rootNode: Any?): RapidoConfirmationObservation {
