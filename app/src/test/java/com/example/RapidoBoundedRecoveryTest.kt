@@ -19,19 +19,21 @@ class RapidoBoundedRecoveryTest {
         status: RapidoObservationStatus = RapidoObservationStatus.NONE,
         pending: Boolean = true,
         attempted: Boolean = false,
-        ms: Long = 900L
+        ms: Long = 50L
     ) = RapidoRecoveryGuard.mayAttempt(pending, attempted, ms, status)
 
     @Test fun a_firstClickAlreadyConfirmedNeverSchedulesRecovery() {
         assertFalse(may(status = RapidoObservationStatus.CONFIRMED))
     }
 
-    @Test fun b_dispatchedButUnconfirmedOpensExactlyOneBoundedRecoveryWindow() {
-        assertFalse(may(ms = 899L))
-        assertTrue(may(ms = 900L))
-        assertTrue(may(ms = 1800L))
-        assertFalse(may(ms = 1801L))
+    @Test fun b_dispatchedButUnconfirmedAllowsOneEventOrShortFallbackCheck() {
+        assertFalse(may(ms = -1L))
+        assertTrue(may(ms = 0L))
+        assertTrue(may(ms = RapidoRecoveryGuard.FALLBACK_FRESH_CHECK_MS))
+        assertTrue(may(ms = 15000L))
+        assertFalse(may(ms = 15001L))
         assertFalse(may(attempted = true))
+        assertEquals(50L, RapidoRecoveryGuard.FALLBACK_FRESH_CHECK_MS)
     }
 
     @Test fun c_recoveryConfirmationIsAcceptedOnlyOnObservedState() {
@@ -94,14 +96,14 @@ class RapidoBoundedRecoveryTest {
         val code = source("platform/PlatformAdapters.kt")
         val initial = code.substringAfter("override fun performAcceptAndVerify(rootNode:")
             .substringBefore("override fun performFreshRecoveryClick(rootNode")
-        assertTrue(initial.contains("if (!clickDispatched)"))
+        assertTrue(initial.contains("if (!clickDispatched && initialDispatchAttempts < 2)"))
         assertTrue(initial.contains("activeNodeSupplier?.invoke()"))
         assertTrue(initial.contains("dispatchLastResortTap(tapX, tapY)"))
     }
 
     @Test fun j_secondUnconfirmedClickCannotTriggerThirdRecovery() {
         assertFalse(may(attempted = true, ms = 1000L))
-        assertFalse(may(ms = 1801L))
+        assertFalse(may(ms = 15001L))
         val code = source("service/RideProcessingCoordinator.kt")
         assertTrue(code.contains("pending.recoveryAttempted = true"))
         val recovery = source("platform/PlatformAdapters.kt")
@@ -137,7 +139,7 @@ class RapidoBoundedRecoveryTest {
         assertTrue(executor.contains("T4 clickDispatchedNs="))
         assertTrue(executor.contains("T5 clickResultNs="))
         assertTrue(coordinator.contains("T6 confirmedNs="))
-        assertTrue(coordinator.contains("R0 eligibilityCheckNs="))
+        assertTrue(coordinator.contains("R0 checkNs="))
         assertTrue(executor.contains("R1 freshTargetNs="))
         assertTrue(executor.contains("R2 clickDispatchedNs="))
         assertTrue(coordinator.contains("R3 final="))
@@ -145,6 +147,59 @@ class RapidoBoundedRecoveryTest {
             .substringBefore("override fun performFreshRecoveryClick(rootNode")
         assertFalse(initial.contains("Thread.sleep("))
         assertFalse(initial.contains("delay("))
+    }
+
+    @Test fun n_eventDrivenRecoveryUsesOnlyRapidoContentAndWindowChanges() {
+        val service = source("service/RideAccessibilityService.kt")
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        assertTrue(service.contains("val recoveryRefresh = isRapidoEvent && when (event.eventType)"))
+        assertTrue(service.contains("AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED"))
+        assertTrue(service.contains("AccessibilityEvent.TYPE_WINDOWS_CHANGED"))
+        assertTrue(service.contains("onRapidoAccessibilityRefresh(SystemClock.elapsedRealtimeNanos())"))
+        assertTrue(coordinator.contains("receivedNs > it.pendingStartedElapsedNs"))
+        assertTrue(coordinator.contains("trySinglePendingRecovery(pending)"))
+    }
+
+    @Test fun o_singleFallbackFetchesNewHierarchyWithoutReuseOrContinuousLoop() {
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        assertTrue(coordinator.contains("delay(RapidoRecoveryGuard.FALLBACK_FRESH_CHECK_MS)"))
+        assertTrue(coordinator.contains("val dispatchRoot = activeNodeSupplier?.invoke() as? AccessibilityNodeInfo"))
+        assertTrue(coordinator.contains("verifySameVisibleRapidoOffer(pending.offer, dispatchRoot)"))
+        assertTrue(coordinator.contains("initialFallbackUsed: Boolean = false"))
+        assertTrue(coordinator.contains("recoveryAttempted = initialFallbackUsed"))
+        assertFalse(coordinator.contains("delay(900L)"))
+        assertFalse(coordinator.contains("delay(5L)"))
+    }
+
+    @Test fun p_firstFailedActionFallbackConsumesBudgetAndDisablesLaterRecovery() {
+        val executor = source("platform/PlatformAdapters.kt")
+        val initial = executor.substringAfter("override fun performAcceptAndVerify(rootNode:")
+            .substringBefore("override fun performFreshRecoveryClick(rootNode")
+        assertTrue(initial.contains("var initialDispatchAttempts = 0"))
+        assertTrue(initial.contains("initialDispatchAttempts >= 2"))
+        assertTrue(initial.contains("initialDispatchAttempts++"))
+        assertTrue(initial.contains("RapidoAcceptResult.PendingAfterFallback"))
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        assertTrue(coordinator.contains("RapidoAcceptResult.PendingAfterFallback"))
+        assertTrue(coordinator.contains("initialFallbackUsed = rapidoResult is"))
+        assertFalse(may(attempted = true))
+    }
+
+    @Test fun q_noPreClickTimerAndNotificationTimeoutStillOneMillisecond() {
+        val service = source("service/RideAccessibilityService.kt")
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val platform = source("platform/PlatformAdapters.kt")
+        assertTrue(service.contains("notificationTimeout = 1"))
+        val initial = platform.substringAfter("override fun performAcceptAndVerify(rootNode:")
+            .substringBefore("override fun performFreshRecoveryClick(rootNode")
+        assertFalse(initial.contains("delay("))
+        assertFalse(initial.contains("Thread.sleep("))
+        val beforeFirstClick = coordinator.substringAfter("val tRule = System.currentTimeMillis()")
+            .substringBefore("val rapidoResult = adapter.performAcceptWithResult(")
+        assertFalse(beforeFirstClick.contains("delay("))
+        assertFalse(beforeFirstClick.contains("Thread.sleep("))
+        assertFalse(beforeFirstClick.contains("recordEvaluatedRide("))
+        assertFalse(beforeFirstClick.contains("captureScreenshot("))
     }
 
     @Test fun trueActionClickInDefaultExecutorIsOnlyPendingConfirmation() {
