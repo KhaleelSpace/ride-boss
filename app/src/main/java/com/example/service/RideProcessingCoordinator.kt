@@ -4,6 +4,8 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -50,6 +52,9 @@ data class PendingRapidoOffer(
     val clickTimestamp: Long,
     val maxWaitMs: Long = 15_000L,
     val customScreenshotRef: String? = null,
+    val pendingStartedElapsedMs: Long = SystemClock.elapsedRealtime(),
+    var recoveryAttempted: Boolean = false,
+    var dispatchedClicks: Int = 1,
     var job: kotlinx.coroutines.Job? = null
 )
 
@@ -293,6 +298,39 @@ class RideProcessingCoordinator(
         }
     }
 
+    /**
+     * Same-order recovery is deliberately separate from ordinary offer processing/dedup.
+     * All guards use CURRENT runtime rules and a fresh hierarchy; never repeat a stale tap.
+     */
+    private fun trySinglePendingRecovery(pending: PendingRapidoOffer) {
+        val fresh = activeNodeSupplier?.invoke() as? AccessibilityNodeInfo ?: return
+        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(fresh)
+        if (observation.status != RapidoObservationStatus.NONE) return
+        if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast ||
+            !RideBossForegroundService.isRunning || !cachedEngineEnabled || !cachedEngineReady) return
+        val user = authRepository.currentUserValue ?: return
+        if (!AccessManager.isPremiumAccessAllowed(user)) return
+        val rules = cachedRules.value ?: return
+        if (!rules.config.rapidoEnabled) return
+        if (!RideAccessibilityService.verifySameVisibleRapidoOffer(pending.offer, fresh)) return
+        val latestEligibility = ruleEngine.evaluateRide(pending.offer,
+            rules.config, rules.noGo, rules.goTo)
+        if (latestEligibility.decision != RuleDecision.ACCEPT) return
+
+        val adapter = offerDetector.getAdapterForPlatform(RidePlatform.RAPIDO)
+            as? com.example.platform.RapidoAdapter ?: return
+        // Confirmation may arrive while eligibility is checked. Atomic pending membership
+        // and a last observation guard prevent a duplicate action after confirmation.
+        synchronized(pendingConfirmationsLock) {
+            if (pendingConfirmations[pending.offerFingerprint] !== pending) return
+            if (DefaultRapidoActionExecutor.checkConfirmationObservation(fresh).status !=
+                RapidoObservationStatus.NONE) return
+            if (adapter.performFreshRecoveryClick(fresh, pending.offer.bookingId)) {
+                pending.dispatchedClicks++
+            }
+        }
+    }
+
     fun registerPendingRapidoConfirmation(
         offer: RideRuleInput,
         ruleResult: RideRuleResult,
@@ -341,6 +379,29 @@ class RideProcessingCoordinator(
                         }
                         RapidoObservationStatus.NONE -> {}
                     }
+                }
+                if (!isDone && SystemClock.elapsedRealtime() - pending.pendingStartedElapsedMs >= 900L) {
+                    // Only one recovery evaluation per pending offer. No third attempt,
+                    // including when the screen, identity, rules or CTA is no longer valid.
+                    val acquired = synchronized(pendingConfirmationsLock) {
+                        if (pendingConfirmations[pending.offerFingerprint] === pending &&
+                            !pending.recoveryAttempted) {
+                            pending.recoveryAttempted = true
+                            true
+                        } else false
+                    }
+                    if (acquired) {
+                        Log.i("RideBossAcceptTrace", "R0 eligibilityCheckNs=" + SystemClock.elapsedRealtimeNanos())
+                        try { trySinglePendingRecovery(pending) }
+                        catch (e: Exception) {
+                            Log.w("RideBossAcceptTrace", "R0 recovery cancelled by validation exception", e)
+                        }
+                    }
+                }
+                if (synchronized(pendingConfirmationsLock) {
+                        pendingConfirmations[pending.offerFingerprint] !== pending
+                    }) {
+                    isDone = true
                 }
             }
 
@@ -391,6 +452,8 @@ class RideProcessingCoordinator(
         }
 
         val now = System.currentTimeMillis()
+        Log.i("RideBossAcceptTrace", "T6 confirmedNs=" + SystemClock.elapsedRealtimeNanos() +
+            " R3 final=CONFIRMED dispatchedClicks=" + pending.dispatchedClicks)
         val eventToClick = (pending.clickTimestamp - pending.offer.detectedTimestamp).coerceAtLeast(0L)
         val clickToConfirm = (now - pending.clickTimestamp).coerceAtLeast(0L)
         val totalMs = (now - pending.offer.detectedTimestamp).coerceAtLeast(0L)
@@ -410,7 +473,7 @@ class RideProcessingCoordinator(
                 actionExecuted = true,
                 truthfulDecision = "SUCCESS-ACCEPTED",
                 latencyMs = clickToConfirm,
-                clicksCount = 1
+                clicksCount = pending.dispatchedClicks
             )
         } catch (e: Exception) {
             Log.e("RideProcessingCoordinator", "Failed to record history on confirm", e)
@@ -448,6 +511,10 @@ class RideProcessingCoordinator(
         }
 
         val now = System.currentTimeMillis()
+        Log.i("RideBossAcceptTrace", "R3 final=" +
+            (if (isTakenByAnother) "TAKEN_BY_ANOTHER" else "NOT_CONFIRMED") +
+            " timeNs=" + SystemClock.elapsedRealtimeNanos() +
+            " dispatchedClicks=" + pending.dispatchedClicks)
         val totalMs = (now - pending.offer.detectedTimestamp).coerceAtLeast(0L)
 
         if (isTakenByAnother) {
@@ -466,7 +533,7 @@ class RideProcessingCoordinator(
                 actionExecuted = false,
                 truthfulDecision = "ACCEPT DECISION",
                 latencyMs = now - pending.clickTimestamp,
-                clicksCount = 1
+                clicksCount = pending.dispatchedClicks
             )
         } catch (e: Exception) {
             Log.e("RideProcessingCoordinator", "Failed to record history on fail", e)
@@ -770,6 +837,10 @@ class RideProcessingCoordinator(
             goToGroups = goToGroups
         )
         val tRule = System.currentTimeMillis()
+        if (offer.platform == RidePlatform.RAPIDO) {
+            Log.i("RideBossAcceptTrace", "T2 eligibilityDecidedNs=" +
+                SystemClock.elapsedRealtimeNanos() + " eligible=" + (ruleResult.decision == RuleDecision.ACCEPT))
+        }
 
         // Rapido matching rides should auto-accept whenever Ride Boss is actively running.
         // The old AUTO_ACCEPT_ENABLED preference is no longer exposed in the Filters UI, so a
@@ -816,7 +887,7 @@ class RideProcessingCoordinator(
                                     offer = offer,
                                     ruleResult = ruleResult,
                                     offerFingerprint = offerFingerprint,
-                                    clickTimestamp = actionStartTime,
+                                    clickTimestamp = actionEndTime,
                                     customScreenshotRef = customScreenshotRef
                                 )
                             }
