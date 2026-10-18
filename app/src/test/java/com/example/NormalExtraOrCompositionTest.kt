@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.model.DynamicFilterRule
+import com.example.model.GoToGroup
 import com.example.model.FareFilterConfig
 import com.example.model.DistanceFilterConfig
 import com.example.model.NoGoGroup
@@ -47,6 +48,64 @@ class NormalExtraOrCompositionTest {
         multipleFiltersMasterEnabled = multiple,
         extraFiltersMasterEnabled = extraMaster
     )
+
+    @Test fun mainOnlyMatchesWhileMultipleAndExtraArePaused() {
+        val passingMain = config(main = true, multiple = false, extraMaster = false)
+            .copy(fareFilterConfig = FareFilterConfig(100f))
+        val result = engine.evaluateRide(offer, passingMain)
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("STANDARD_ACCEPT_RULE", result.appliedRule)
+    }
+
+    @Test fun multipleOnlyMatchesWhenMainFailsAndExtraDisabled() {
+        val passingMultiple = config(main = true, extraMaster = false).copy(
+            additionalNormalFilters = listOf(normal.copy(minimumRupees = 100f))
+        )
+        val result = engine.evaluateRide(offer, passingMultiple)
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("FILTER_2_ACCEPT_RULE", result.appliedRule)
+    }
+
+    @Test fun extraOnlyMatchesWhenAllNormalFiltersAreOff() {
+        val result = engine.evaluateRide(offer, config(main = false, multiple = false))
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("EXTRA_FILTER_1_ACCEPT_RULE", result.appliedRule)
+    }
+
+    @Test fun goToUseFilterSettingsAcceptsExtraWhenMainAndMultipleBothFail() {
+        val matched = GoToGroup("goto-extra", "Office", areas = listOf("Hitech City"))
+        val result = engine.evaluateRide(offer, config(main = true), goToGroups = listOf(matched))
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("GO_TO_EXTRA_FILTER_1_ACCEPT_RULE", result.appliedRule)
+        assertEquals("Office", result.matchedArea)
+        assertTrue(result.reason.contains("Extra Filter 1"))
+    }
+
+    @Test fun goToUseFilterSettingsStillAcceptsMainOrMultipleIndependently() {
+        val matched = GoToGroup("goto-normal", "Office", areas = listOf("Hitech City"))
+        val main = config(main = true).copy(fareFilterConfig = FareFilterConfig(100f))
+        val multiple = config(main = false, extraMaster = false).copy(
+            additionalNormalFilters = listOf(normal.copy(minimumRupees = 100f))
+        )
+        assertEquals("GO_TO_AREA_ACCEPT_RULE",
+            engine.evaluateRide(offer, main, goToGroups = listOf(matched)).appliedRule)
+        assertEquals("GO_TO_FILTER_2_ACCEPT_RULE",
+            engine.evaluateRide(offer, multiple, goToGroups = listOf(matched)).appliedRule)
+        assertEquals("GO_TO_AREA_MISMATCH_RULE",
+            engine.evaluateRide(offer.copy(dropArea = "Other City"), main,
+                goToGroups = listOf(matched)).appliedRule)
+    }
+
+    @Test fun customGoToSettingsStayAuthoritativeAndCannotBeRescuedByExtra() {
+        val custom = GoToGroup(
+            id = "custom", name = "Custom Office", areas = listOf("Hitech City"),
+            overrideMinFare = true, minFareRupees = 150f
+        )
+        val result = engine.evaluateRide(offer, config(main = false, multiple = false),
+            goToGroups = listOf(custom))
+        assertEquals(RuleDecision.IGNORE, result.decision)
+        assertEquals("MIN_FARE_FILTER_RULE", result.appliedRule)
+    }
 
     @Test fun normalOnlyMatchAllowsRideWhenExtraFails() {
         val result = engine.evaluateRide(offer.copy(extraAmountInRupees = 10f),
@@ -153,10 +212,10 @@ class NormalExtraOrCompositionTest {
 
     @Test fun oneRuleEngineResultAndUnmodifiedClickPathContract() {
         val rules = source("rules/RideRuleEngine.kt")
-        assertTrue(rules.contains("val positiveFilterMatch = normalMatch != null || extraMatch != null"))
-        assertTrue(rules.contains("val matchedCandidate = normalMatch ?: extraMatch"))
-        assertTrue(rules.contains("if (!positiveFilterMatch)"))
-        assertTrue(rules.indexOf("val matchedNoGo =") < rules.indexOf("val evaluatedNormal ="))
+        assertTrue(rules.contains("val evaluated = enabledCandidates.map { candidate ->"))
+        assertTrue(rules.contains("val matchedCandidate = evaluated.firstOrNull { (_, failure) -> failure == null }?.first"))
+        assertTrue(rules.contains("if (matchedCandidate == null)"))
+        assertTrue(rules.indexOf("val matchedNoGo =") < rules.indexOf("val evaluated = enabledCandidates.map"))
         assertTrue(rules.contains("filterConfig.multipleFiltersMasterEnabled && rule.enabled"))
         assertTrue(rules.contains("filterConfig.extraFiltersMasterEnabled && rule.enabled"))
         assertTrue(rules.contains("input.extraAmountInRupees"))
