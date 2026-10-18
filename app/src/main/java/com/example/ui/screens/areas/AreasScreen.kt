@@ -108,7 +108,7 @@ import com.example.model.parseBulkSubAreaNames
 import com.example.ui.components.EmptyStateView
 import com.example.ui.theme.*
 
-/** Read-only GO TO summary of saved Normal filters. Extra Amount filters are separate. */
+/** Read-only GO TO summary of saved Normal filters; no Area-owned preferences. */
 internal data class GoToNormalFilterSummary(
     val name: String,
     val enabled: Boolean,
@@ -135,6 +135,30 @@ internal fun goToNormalFilterSummaries(config: RideFilterConfig): List<GoToNorma
             maxDropKm = rule.maxDropKm
         )
     }
+
+/** The Extra Amount family shares authoritative saved filterConfig with Ride Filters. */
+internal data class GoToExtraFilterSummary(
+    val name: String,
+    val enabled: Boolean,
+    val minExtra: Float?,
+    val maxPickupKm: Float?,
+    val maxDropKm: Float?
+)
+
+internal fun goToExtraFilterSummaries(config: RideFilterConfig): List<GoToExtraFilterSummary> =
+    config.extraAmountFilters.mapIndexed { index, rule ->
+        GoToExtraFilterSummary(
+            name = "Extra Filter ${index + 1}",
+            enabled = rule.enabled,
+            minExtra = rule.minimumRupees,
+            maxPickupKm = rule.maxPickupKm,
+            maxDropKm = rule.maxDropKm
+        )
+    }
+
+internal fun goToExtraFiltersMasterStatus(config: RideFilterConfig): String =
+    if (config.extraFiltersMasterEnabled) "All Extra Filters · ON"
+    else "All Extra Filters · OFF (paused)"
 
 // This label and the individual filter rows are recomputed from the same saved config.
 internal fun goToMultipleFiltersMasterStatus(config: RideFilterConfig): String =
@@ -1630,12 +1654,13 @@ private fun GoToGroupDialog(
                     }
                 }
 
-                // Read-only live saved Main + dynamic Normal filters; no separate fields here.
+                // Read-only live saved Main, Multiple and Extra filters; no Area-owned fields.
                 if (!isOverride) {
                     fun displayFare(value: Float?): String = value?.let { "₹${it.toInt()}" } ?: "—"
                     fun displayKm(value: Float?): String = value?.let { "${it} km" } ?: "—"
 
                     val configuredFilters = goToNormalFilterSummaries(filterConfig)
+                    val configuredExtraFilters = goToExtraFilterSummaries(filterConfig)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1678,6 +1703,39 @@ private fun GoToGroupDialog(
                                 )
                                 Text(
                                     text = "${displayFare(filter.minFare)} · ${displayKm(filter.maxPickupKm)} · ${displayKm(filter.maxDropKm)}",
+                                    fontSize = 11.sp,
+                                    color = if (filter.enabled) NaturalTextPrimary else Slate500
+                                )
+                            }
+                        }
+                        Text(
+                            text = goToExtraFiltersMasterStatus(filterConfig),
+                            fontSize = 11.sp,
+                            color = Slate600,
+                            modifier = Modifier.testTag("go_to_extra_filters_master_status")
+                        )
+                        if (configuredExtraFilters.isNotEmpty()) {
+                            Text(
+                                text = "Min Green +₹ Extra  •  Max Pickup  •  Max Drop",
+                                fontSize = 11.sp,
+                                color = Slate600
+                            )
+                        }
+                        configuredExtraFilters.forEachIndexed { index, filter ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .testTag("go_to_extra_filter_${index + 1}"),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${filter.name} · ${if (filter.enabled) "ON" else "OFF"}",
+                                    modifier = Modifier.weight(1f),
+                                    fontSize = 11.sp,
+                                    color = if (filter.enabled) PrimaryForest else Slate500
+                                )
+                                Text(
+                                    text = "${displayFare(filter.minExtra)} · ${displayKm(filter.maxPickupKm)} · ${displayKm(filter.maxDropKm)}",
                                     fontSize = 11.sp,
                                     color = if (filter.enabled) NaturalTextPrimary else Slate500
                                 )
