@@ -1706,7 +1706,7 @@ class RapidoAdapter(
         // Require explicit Base + Tip labels AND the + connector; do not infer an
         // extra from Total Fare or independent customer-tip banners.
         val labeledHeaderSplit = Regex(
-            """\\bbase(?:\\s+fare)?\\s*(?:₹|Rs\\.?|INR)\\s*([0-9]{1,5}(?:\\.[0-9]{1,2})?)\\s*\\+\\s*tip\\s*(?:₹|Rs\\.?|INR)\\s*([0-9]{1,5}(?:\\.[0-9]{1,2})?)""",
+            """\bbase(?:\s+fare)?\s*(?:₹|Rs\.?|INR)\s*([0-9]{1,5}(?:\.[0-9]{1,2})?)\s*\+\s*tip\s*(?:₹|Rs\.?|INR)\s*([0-9]{1,5}(?:\.[0-9]{1,2})?)""",
             RegexOption.IGNORE_CASE
         )
         for (node in cleanTexts) {
