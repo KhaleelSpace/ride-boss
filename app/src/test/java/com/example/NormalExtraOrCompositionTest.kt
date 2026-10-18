@@ -185,6 +185,29 @@ class NormalExtraOrCompositionTest {
         assertEquals("NO_GO_AREA_RULE", result.appliedRule)
     }
 
+    @Test fun labeledBase81PlusTip40InOneNodeMustReachExtraFilterAs40() {
+        val parsed = RapidoAdapter().parseNodeTexts(listOf(
+            "Base ₹81 + Tip ₹40", "Pickup 0.6 km", "Drop 5 km",
+            "Mecca Masjid", "Hitech City"
+        ))!!
+        assertEquals(81f, parsed.baseFareInRupees!!, 0.01f)
+        assertEquals(121f, parsed.fareInRupees, 0.01f)
+        assertEquals(40f, parsed.extraAmountInRupees!!, 0.01f)
+        val result = engine.evaluateRide(parsed, config(main = false, multiple = false))
+        assertEquals("EXTRA_FILTER_1_ACCEPT_RULE", result.appliedRule)
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+    }
+
+    @Test fun separateBaseAndTipWithoutPlusDoesNotInventVerifiedExtra() {
+        val parsed = RapidoAdapter().parseNodeTexts(listOf(
+            "Base ₹81", "Tip ₹40", "Pickup 0.6 km", "Drop 5 km",
+            "Mecca Masjid", "Hitech City"
+        ))!!
+        assertNull(parsed.extraAmountInRupees)
+        assertEquals(RuleDecision.IGNORE,
+            engine.evaluateRide(parsed, config(main = false, multiple = false)).decision)
+    }
+
     @Test fun headerTip40NotBase81OrTotal121UsedForExtraEligibility() {
         val adapter = RapidoAdapter()
         val parsed = adapter.parseNodeTexts(listOf("₹81 + ₹40", "Pickup 0.6 km", "Drop 5 km",
