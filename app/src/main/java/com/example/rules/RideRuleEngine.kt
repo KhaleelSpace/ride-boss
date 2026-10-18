@@ -351,7 +351,11 @@ class RideRuleEngine {
             )
         }
 
-        val evaluated = enabledCandidates.map { candidate ->
+        // Independent filter families: an unsuccessful Normal rule never gates
+        // an enabled Extra Amount rule (and missing +₹ never gates Normal).
+        // Retain Main -> Multiple -> Extra priority only for the single winning
+        // rule label; eligibility is always normalMatch OR extraMatch.
+        fun evaluateCandidates(items: List<FilterCandidate>) = items.map { candidate ->
             candidate to evaluateFilterSet(
                 label = candidate.label,
                 fareConfig = candidate.fareConfig,
@@ -359,10 +363,15 @@ class RideRuleEngine {
                 extraOnly = candidate.extraOnly
             )
         }
+        val evaluatedNormal = evaluateCandidates(enabledCandidates.filterNot { it.extraOnly })
+        val evaluatedExtra = evaluateCandidates(enabledCandidates.filter { it.extraOnly })
+        val normalMatch = evaluatedNormal.firstOrNull { (_, failure) -> failure == null }?.first
+        val extraMatch = evaluatedExtra.firstOrNull { (_, failure) -> failure == null }?.first
+        val positiveFilterMatch = normalMatch != null || extraMatch != null
+        val matchedCandidate = normalMatch ?: extraMatch
+        val evaluated = evaluatedNormal + evaluatedExtra
 
-        val matchedCandidate = evaluated.firstOrNull { (_, failure) -> failure == null }?.first
-
-        if (matchedCandidate == null) {
+        if (!positiveFilterMatch) {
             val reason = evaluated.joinToString(" • ", prefix = "No enabled filter matched • ") { (candidate, failure) ->
                 failure?.first ?: "${candidate.label} failed"
             }
