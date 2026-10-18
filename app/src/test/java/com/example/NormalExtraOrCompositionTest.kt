@@ -79,6 +79,7 @@ class NormalExtraOrCompositionTest {
         assertEquals("GO_TO_EXTRA_FILTER_1_ACCEPT_RULE", result.appliedRule)
         assertEquals("Office", result.matchedArea)
         assertTrue(result.reason.contains("Extra Filter 1"))
+        assertTrue(result.reason.contains("Header +₹40 extra"))
     }
 
     @Test fun goToUseFilterSettingsStillAcceptsMainOrMultipleIndependently() {
@@ -124,6 +125,7 @@ class NormalExtraOrCompositionTest {
         val result = engine.evaluateRide(offer, config(main = true, multiple = true))
         assertEquals(RuleDecision.ACCEPT, result.decision)
         assertEquals("EXTRA_FILTER_1_ACCEPT_RULE", result.appliedRule)
+        assertTrue(result.reason.contains("Header +₹40 extra"))
     }
 
     @Test fun bothMatchReturnsOneDeterministicAcceptDecision() {
