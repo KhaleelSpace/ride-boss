@@ -371,7 +371,7 @@ class RideRuleEngine {
         val matchedCandidate = normalMatch ?: extraMatch
         val evaluated = evaluatedNormal + evaluatedExtra
 
-        if (!positiveFilterMatch) {
+        if (!positiveFilterMatch || matchedCandidate == null) {
             val reason = evaluated.joinToString(" • ", prefix = "No enabled filter matched • ") { (candidate, failure) ->
                 failure?.first ?: "${candidate.label} failed"
             }
