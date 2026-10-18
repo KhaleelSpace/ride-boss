@@ -376,11 +376,16 @@ class RideRuleEngine {
         }
 
         val details = "Fare: ₹${input.fareInRupees.toInt()}, Pickup: ${input.pickupDistanceKm?.toString() ?: "unknown"} km, Drop: ${input.dropDistanceKm?.toString() ?: "unknown"} km"
+        // History must identify which value qualified an Extra rule: +₹, not
+        // the unrelated total/base fare. This does not affect eligibility.
+        val winningDetails = if (matchedCandidate.extraOnly) {
+            input.extraAmountInRupees?.let { "Header +₹${it.toInt()} extra, $details" } ?: details
+        } else details
 
         if (matchedFilterSettingsGoToGroup != null) {
             return RideRuleResult(
                 decision = RuleDecision.ACCEPT,
-                reason = "Matched GO TO '${matchedFilterSettingsGoToGroup.name}' + Filter Settings / ${matchedCandidate.label} ($details)",
+                reason = "Matched GO TO '${matchedFilterSettingsGoToGroup.name}' + Filter Settings / ${matchedCandidate.label} ($winningDetails)",
                 appliedRule = matchedCandidate.goToAcceptRule,
                 processingTimeMs = System.currentTimeMillis() - startTime,
                 matchedArea = matchedFilterSettingsGoToGroup.name
@@ -389,7 +394,7 @@ class RideRuleEngine {
 
         return RideRuleResult(
             decision = RuleDecision.ACCEPT,
-            reason = "Ride meets ${matchedCandidate.label} ($details)",
+            reason = "Ride meets ${matchedCandidate.label} ($winningDetails)",
             appliedRule = matchedCandidate.acceptRule,
             processingTimeMs = System.currentTimeMillis() - startTime
         )
