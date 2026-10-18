@@ -8,6 +8,8 @@ import com.example.model.DynamicFilterRule
 import com.example.repository.RidePreferencesRepository
 import com.example.ui.screens.areas.goToMultipleFiltersMasterStatus
 import com.example.ui.screens.areas.goToNormalFilterSummaries
+import com.example.ui.screens.areas.goToExtraFilterSummaries
+import com.example.ui.screens.areas.goToExtraFiltersMasterStatus
 import java.io.File
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -108,6 +110,47 @@ class GoToSavedFilterLiveSyncTest {
         assertEquals(4f, disabled.maxDropKm)
         repo.setDirectToggle(DirectFilterToggle.MAIN, true)
         assertTrue(goToNormalFilterSummaries(repo.filterConfig.first()).first().enabled)
+    }
+
+    @Test fun extraValuesAndSwitchesFlowLiveToGoToWhileDialogIsOpen() = runBlocking {
+        val repo = repository()
+        val extra = DynamicFilterRule("extra-live", true, 40f, 0.7f, 5.5f)
+        repo.setDirectToggle(DirectFilterToggle.EXTRA_MASTER, true)
+        repo.setDirectDynamicRules(true, listOf(extra))
+        assertEquals(40f, goToExtraFilterSummaries(repo.filterConfig.first()).single().minExtra)
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5000) {
+                repo.filterConfig.map(::goToExtraFilterSummaries).first {
+                    it.singleOrNull()?.minExtra == 45f && it.single().enabled
+                }
+            }
+        }
+        repo.setDirectDynamicRules(true, listOf(extra.copy(minimumRupees = 45f)))
+        assertEquals(45f, waiting.await().single().minExtra)
+        repo.setDirectToggle(DirectFilterToggle.EXTRA_MASTER, false)
+        val paused = repo.filterConfig.first()
+        assertEquals("All Extra Filters · OFF (paused)", goToExtraFiltersMasterStatus(paused))
+        assertTrue(goToExtraFilterSummaries(paused).single().enabled)
+        repo.setDirectToggle(DirectFilterToggle.EXTRA_MASTER, true)
+        assertEquals("All Extra Filters · ON", goToExtraFiltersMasterStatus(repo.filterConfig.first()))
+        repo.setDirectDynamicRules(true, listOf(extra.copy(enabled = false, minimumRupees = 45f)))
+        assertFalse(goToExtraFilterSummaries(repo.filterConfig.first()).single().enabled)
+        assertEquals(45f, goToExtraFilterSummaries(repository().filterConfig.first()).single().minExtra)
+    }
+
+    @Test fun goToExtraSummarySharesDataStoreAndHasNoAreaOwnedSaveFields() {
+        fun source(relative: String): String {
+            val file = "src/main/java/com/example/$relative"
+            return listOf(File(file), File("app/$file")).first { it.isFile }.readText()
+        }
+        val main = source("ui/screens/main/MainScreen.kt")
+        val areas = source("ui/screens/areas/AreasScreen.kt")
+        assertTrue(main.contains("val filterConfig by filtersViewModel.filterConfig.collectAsState()"))
+        assertTrue(areas.contains("val configuredExtraFilters = goToExtraFilterSummaries(filterConfig)"))
+        assertTrue(areas.contains("goToExtraFiltersMasterStatus(filterConfig)"))
+        assertTrue(areas.contains("go_to_extra_filters_master_status"))
+        assertTrue(areas.contains("Min Green +₹ Extra"))
+        assertFalse(areas.contains("remember { goToExtraFilterSummaries("))
     }
 
     @Test fun filter2PointEightToPointSevenIsObservedFromDataStoreWithoutRestart() = runBlocking {
