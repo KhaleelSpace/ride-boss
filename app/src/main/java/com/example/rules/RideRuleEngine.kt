@@ -128,6 +128,10 @@ class RideRuleEngine {
             )
         }
 
+        // Parse true Drop/Destination into complete address segments once.
+        // The same immutable segments are used for NO GO and GO TO.
+        val dropSegments = CompleteLocationMatcher.destinationSegments(input.dropArea)
+
         // 3. PRIORITY 1: NO GO Areas Check
         // When a NO GO area is enabled:
         // any order whose Drop matches that enabled NO GO area must NEVER be accepted.
@@ -136,7 +140,7 @@ class RideRuleEngine {
         // If an order matches both: NO GO wins -> do not Accept.
         // Auto-Reject ON -> RuleDecision.REJECT, Auto-Reject OFF -> RuleDecision.IGNORE.
         val matchedNoGo = if (filterConfig.noGoGroupsMasterEnabled) {
-            findMatchedNoGoArea(input.dropArea, noGoAreas)
+            findMatchedNoGoArea(dropSegments, noGoAreas)
         } else null
         if (matchedNoGo != null) {
             val decision = badRideDecision
@@ -160,7 +164,7 @@ class RideRuleEngine {
         val matchedGoToGroups = if (enabledGoToGroups.isEmpty()) {
             emptyList()
         } else {
-            findMatchedGoToGroups(input.dropArea, enabledGoToGroups)
+            findMatchedGoToGroups(dropSegments, enabledGoToGroups)
         }
         if (enabledGoToGroups.isNotEmpty() && matchedGoToGroups.isEmpty()) {
             return RideRuleResult(
@@ -400,64 +404,28 @@ class RideRuleEngine {
         )
     }
 
-    // Both GO TO and NO GO require complete, distinguishing sub-area names.
-    // Generic address words alone (e.g. "Station", "Colony", "Hills")
-    // must never identify a destination.
-    private val genericAddressWords = setOf(
-        "station", "road", "colony", "street", "lane", "nagar", "city",
-        "metro", "bus", "stop", "junction", "circle", "building",
-        "apartment", "apartments", "hotel", "market", "gunj", "bazar",
-        "bazaar", "hills"
-    )
-
-    // Compile patterns once: a ride can be checked against hundreds of sub-areas.
-    private val areaAddressSeparators = Regex("""[^\p{L}\p{N}]+""")
-    private val areaRepeatedSpaces = Regex("""\s+""")
-
-    private fun normalizeAreaForMatching(text: String): String =
-        text.lowercase()
-            .replace(areaAddressSeparators, " ")
-            .trim()
-            .replace(areaRepeatedSpaces, " ")
-
-    private fun matchesConfiguredSubArea(paddedDrop: String, areaName: String): Boolean {
-        val target = normalizeAreaForMatching(areaName)
-        return target.isNotEmpty() &&
-            target.split(' ').any { it !in genericAddressWords } &&
-            paddedDrop.contains(" $target ")
-    }
-
+    // ONE authoritative, exact-segment matcher for live GO TO and NO GO.
+    // Group names never participate; only a real Drop/Destination segment may match.
     private fun findMatchedNoGoArea(
-        dropArea: String,
+        dropSegments: Set<String>,
         noGoAreas: List<NoGoArea>
     ): NoGoArea? {
-        // Only the DROP is examined, never the pickup.
-        val cleanDrop = normalizeAreaForMatching(dropArea)
-        if (cleanDrop.isEmpty()) return null
-        val paddedDrop = " $cleanDrop "
-
+        if (dropSegments.isEmpty()) return null
         return noGoAreas.firstOrNull { group ->
-            if (!group.isEnabled) return@firstOrNull false
-            // Group headings never match. Require an entire sub-area phrase,
-            // on word boundaries, even within a longer drop address.
-            group.areas.any { areaName ->
-                matchesConfiguredSubArea(paddedDrop, areaName)
+            group.isEnabled && group.areas.any { subArea ->
+                CompleteLocationMatcher.matches(dropSegments, subArea)
             }
         }
     }
 
     private fun findMatchedGoToGroups(
-        dropArea: String,
+        dropSegments: Set<String>,
         goToGroups: List<GoToGroup>
     ): List<GoToGroup> {
-        val cleanDrop = normalizeAreaForMatching(dropArea)
-        if (cleanDrop.isEmpty()) return emptyList()
-        val paddedDrop = " $cleanDrop "
-
+        if (dropSegments.isEmpty()) return emptyList()
         return goToGroups.filter { group ->
-            // Only complete Sub-Area Names match; group names and generic address words do not.
-            group.isEnabled && group.areas.any { areaName ->
-                matchesConfiguredSubArea(paddedDrop, areaName)
+            group.isEnabled && group.areas.any { subArea ->
+                CompleteLocationMatcher.matches(dropSegments, subArea)
             }
         }
     }

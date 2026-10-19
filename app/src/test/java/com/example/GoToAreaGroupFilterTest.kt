@@ -81,7 +81,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 0.7f,
             pickupArea = "Gachibowli",
             dropDistanceKm = 10.2f,
-            dropArea = "Shamshabad Airport"
+            dropArea = "Shamshabad Airport, Shamshabad, Hyderabad"
         )
 
         val result = engine.evaluateRide(
@@ -161,7 +161,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Charminar",
             dropDistanceKm = 4.0f,
-            dropArea = "Near Talabkatta Bus Stop"
+            dropArea = "Near Talabkatta, Hyderabad"
         )
 
         val result = engine.evaluateRide(
@@ -202,7 +202,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 2.5f,
             pickupArea = "Madhapur",
             dropDistanceKm = 5.0f,
-            dropArea = "Hitech City Phase 2"
+            dropArea = "Hitech City, Phase 2, Hyderabad"
         )
 
         val resultFail = engine.evaluateRide(
@@ -221,7 +221,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 1.5f,
             pickupArea = "Madhapur",
             dropDistanceKm = 5.0f,
-            dropArea = "Hitech City Phase 2"
+            dropArea = "Hitech City, Phase 2, Hyderabad"
         )
         val resultPass = engine.evaluateRide(
             input = ridePasses,
@@ -259,7 +259,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 3.0f,
             pickupArea = "Madhapur",
             dropDistanceKm = 5.0f,
-            dropArea = "Hitech City Phase 2"
+            dropArea = "Hitech City, Phase 2, Hyderabad"
         )
 
         val result = engine.evaluateRide(
@@ -301,7 +301,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 12.0f,
             pickupArea = "Old City",
             dropDistanceKm = 20.0f,
-            dropArea = "Airport Terminal 2"
+            dropArea = "Airport, Terminal 2, Hyderabad"
         )
 
         val result = engine.evaluateRide(
@@ -356,7 +356,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 2.5f,
             pickupArea = "Madhapur",
             dropDistanceKm = 10.0f,
-            dropArea = "Kondapur Main Road"
+            dropArea = "Kondapur, Main Road, Hyderabad"
         )
 
         val result = engine.evaluateRide(
@@ -386,7 +386,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Banjara",
             dropDistanceKm = 5.0f,
-            dropArea = "Near Chandrayangutta Circle"
+            dropArea = "Near Chandrayangutta, Hyderabad"
         )
 
         val config = RideFilterConfig(isAutoRejectBadOrdersEnabled = true)
@@ -435,7 +435,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "City",
             dropDistanceKm = 20.0f,
-            dropArea = "Airport Terminal near VIP Cargo Gate"
+            dropArea = "Airport Terminal, Near VIP Cargo Gate, Hyderabad"
         )
 
         val result = engine.evaluateRide(
