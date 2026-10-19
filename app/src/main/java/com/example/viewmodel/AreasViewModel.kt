@@ -6,6 +6,14 @@ import androidx.lifecycle.viewModelScope
 import com.example.model.AreaAction
 import com.example.model.GoToGroup
 import com.example.model.DirectSaveText
+import com.example.model.AreaGroupSearchSide
+import com.example.model.findAllGroupsEnableConflict
+import com.example.model.findMasterResumeConflict
+import com.example.model.masterResumeConflictMessage
+import com.example.repository.RidePreferencesRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.example.model.NoGoGroup
 import com.example.repository.AreaRepository
 import com.example.repository.UserDataSyncRepository
@@ -23,8 +31,60 @@ import java.util.UUID
 class AreasViewModel(
     private val areaRepository: AreaRepository,
     context: Context,
-    private val userDataSyncRepository: UserDataSyncRepository? = null
+    private val userDataSyncRepository: UserDataSyncRepository? = null,
+    private val preferencesRepository: RidePreferencesRepository =
+        RidePreferencesRepository(context.applicationContext)
 ) : ViewModel() {
+    private val areaSwitchMutex = Mutex()
+
+    // The stored rule-engine gate means ANY active group, not "every group".
+    // The visible master switch uses ALL instead, so mixed states remain active.
+    private suspend fun syncGoToGate() {
+        preferencesRepository.setGoToGroupsMasterEnabled(
+            areaRepository.goToGroups.first().any { it.isEnabled })
+    }
+
+    private suspend fun syncNoGoGate() {
+        preferencesRepository.setNoGoGroupsMasterEnabled(
+            areaRepository.noGoAreas.first().any { it.isEnabled })
+    }
+
+    private fun toggleAll(side: AreaGroupSearchSide, enabled: Boolean) {
+        viewModelScope.launch {
+            val outcome = areaSwitchMutex.withLock {
+                try {
+                    // Re-read persisted rows, not a possibly stale composable snapshot.
+                    val go = areaRepository.goToGroups.first()
+                    val no = areaRepository.noGoAreas.first()
+                    val config = preferencesRepository.filterConfig.first()
+                    val conflict = if (enabled) {
+                        findAllGroupsEnableConflict(side, go, no, config)
+                    } else null
+                    if (conflict != null) {
+                        return@withLock Pair(false, masterResumeConflictMessage(conflict))
+                    }
+                    if (side == AreaGroupSearchSide.GO_TO) {
+                        areaRepository.setAllGoToGroupsEnabled(enabled)
+                        preferencesRepository.setGoToGroupsMasterEnabled(enabled && go.isNotEmpty())
+                    } else {
+                        areaRepository.setAllNoGoGroupsEnabled(enabled)
+                        preferencesRepository.setNoGoGroupsMasterEnabled(enabled && no.isNotEmpty())
+                    }
+                    Pair(true, "All ${if (side == AreaGroupSearchSide.GO_TO) "GO TO" else "NO GO"} groups ${if (enabled) "ON" else "OFF"}")
+                } catch (_: Exception) {
+                    Pair(false, "Could not save all group switches. Please retry.")
+                }
+            }
+            if (outcome.first) viewModelScope.launch {
+                try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {}
+            }
+            _uiToastEvent.emit(outcome.second)
+        }
+    }
+
+    fun toggleAllGoToGroups(enabled: Boolean) = toggleAll(AreaGroupSearchSide.GO_TO, enabled)
+    fun toggleAllNoGoGroups(enabled: Boolean) = toggleAll(AreaGroupSearchSide.NO_GO, enabled)
+
 
     private val groupOrderPreferences = context.applicationContext.getSharedPreferences(
         "ride_boss_area_group_order",
@@ -82,6 +142,7 @@ class AreasViewModel(
         )
         viewModelScope.launch {
             areaRepository.addGoToGroup(group)
+            syncGoToGate()
             userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("GO TO Group '${group.name}' created")
         }
@@ -113,6 +174,7 @@ class AreasViewModel(
     fun updateGoToGroup(group: GoToGroup) {
         viewModelScope.launch {
             areaRepository.updateGoToGroup(group)
+            syncGoToGate()
             userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("Group '${group.name}' updated")
         }
@@ -121,6 +183,7 @@ class AreasViewModel(
     fun deleteGoToGroup(groupId: String) {
         viewModelScope.launch {
             areaRepository.deleteGoToGroup(groupId)
+            syncGoToGate()
             userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("Group deleted")
         }
@@ -129,15 +192,31 @@ class AreasViewModel(
     fun toggleGoToGroup(groupId: String, isEnabled: Boolean) {
         viewModelScope.launch {
             val name = goToGroups.value.firstOrNull { it.id == groupId }?.name ?: "Group"
-            try {
-                areaRepository.toggleGoToGroup(groupId, isEnabled)
-                _uiToastEvent.emit(DirectSaveText.areaGroup(true, name, isEnabled))
-                try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {
-                    // Local area state has already been saved.
-                }
-            } catch (_: Exception) {
-                _uiToastEvent.emit("Could not save group switch. Please retry.")
+            val result = areaSwitchMutex.withLock {
+                try {
+                    // An individual ON must not reactivate a cross-side overlap
+                    // when it also resumes a previously OFF master gate.
+                    if (isEnabled) {
+                        val go = areaRepository.goToGroups.first()
+                        val no = areaRepository.noGoAreas.first()
+                        val current = preferencesRepository.filterConfig.first()
+                        val conflict = findMasterResumeConflict(
+                            AreaGroupSearchSide.GO_TO,
+                            go.map { if (it.id == groupId) it.copy(isEnabled = true) else it },
+                            no,
+                            current
+                        )
+                        if (conflict != null) return@withLock Pair(false, masterResumeConflictMessage(conflict))
+                    }
+                    areaRepository.toggleGoToGroup(groupId, isEnabled)
+                    syncGoToGate()
+                    Pair(true, DirectSaveText.areaGroup(true, name, isEnabled))
+                } catch (_: Exception) { Pair(false, "Could not save group switch. Please retry.") }
             }
+            if (result.first) viewModelScope.launch {
+                try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {}
+            }
+            _uiToastEvent.emit(result.second)
         }
     }
 
@@ -155,6 +234,7 @@ class AreasViewModel(
         )
         viewModelScope.launch {
             areaRepository.addNoGoGroup(group)
+            syncNoGoGate()
             userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("NO GO Group '${group.name}' added")
         }
@@ -167,6 +247,7 @@ class AreasViewModel(
     fun updateNoGoGroup(group: NoGoGroup) {
         viewModelScope.launch {
             areaRepository.updateNoGoGroup(group)
+            syncNoGoGate()
             userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("NO GO Group updated")
         }
@@ -179,6 +260,7 @@ class AreasViewModel(
     fun deleteNoGoGroup(groupId: String) {
         viewModelScope.launch {
             areaRepository.deleteNoGoGroup(groupId)
+            syncNoGoGate()
             userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("NO GO Area deleted")
         }
@@ -191,15 +273,31 @@ class AreasViewModel(
     fun toggleNoGoGroup(groupId: String, isEnabled: Boolean) {
         viewModelScope.launch {
             val name = noGoAreas.value.firstOrNull { it.id == groupId }?.name ?: "Group"
-            try {
-                areaRepository.toggleNoGoGroup(groupId, isEnabled)
-                _uiToastEvent.emit(DirectSaveText.areaGroup(false, name, isEnabled))
-                try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {
-                    // Local area state has already been saved.
-                }
-            } catch (_: Exception) {
-                _uiToastEvent.emit("Could not save group switch. Please retry.")
+            val result = areaSwitchMutex.withLock {
+                try {
+                    // An individual ON must not reactivate a cross-side overlap
+                    // when it also resumes a previously OFF master gate.
+                    if (isEnabled) {
+                        val go = areaRepository.goToGroups.first()
+                        val no = areaRepository.noGoAreas.first()
+                        val current = preferencesRepository.filterConfig.first()
+                        val conflict = findMasterResumeConflict(
+                            AreaGroupSearchSide.NO_GO,
+                            go,
+                            no.map { if (it.id == groupId) it.copy(isEnabled = true) else it },
+                            current
+                        )
+                        if (conflict != null) return@withLock Pair(false, masterResumeConflictMessage(conflict))
+                    }
+                    areaRepository.toggleNoGoGroup(groupId, isEnabled)
+                    syncNoGoGate()
+                    Pair(true, DirectSaveText.areaGroup(false, name, isEnabled))
+                } catch (_: Exception) { Pair(false, "Could not save group switch. Please retry.") }
             }
+            if (result.first) viewModelScope.launch {
+                try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {}
+            }
+            _uiToastEvent.emit(result.second)
         }
     }
 

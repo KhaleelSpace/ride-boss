@@ -199,8 +199,9 @@ class AreaDuplicateConflictAuditTest {
         val areaScreen = source("ui/screens/areas/AreasScreen.kt")
         val main = source("ui/screens/main/MainScreen.kt")
         assertEquals(2, areaScreen.split("findAreaGroupSaveConflict(").size - 1)
-        assertTrue(areaScreen.contains("findMasterResumeConflict(side, goToGroups, noGoAreas, filterConfig)"))
-        assertTrue(areaScreen.contains("onValidationError(masterResumeConflictMessage(conflict))"))
+        val areaViewModel = source("viewmodel/AreasViewModel.kt")
+        assertTrue(areaViewModel.contains("findAllGroupsEnableConflict(side, go, no, config)"))
+        assertTrue(areaViewModel.contains("masterResumeConflictMessage(conflict)"))
         assertTrue(main.contains("onValidationError = filtersViewModel::reportValidationError"))
         assertTrue(areaScreen.split("oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled").size - 1 >= 3)
     }

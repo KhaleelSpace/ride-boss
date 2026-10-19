@@ -307,10 +307,24 @@ fun findMasterResumeConflict(
     }
 }
 
+/** Audit the entire post-ALL-ON state, including groups currently switched OFF. */
+fun findAllGroupsEnableConflict(
+    sideToEnable: AreaGroupSearchSide,
+    goToGroups: List<GoToGroup>,
+    noGoGroups: List<NoGoGroup>,
+    current: RideFilterConfig
+): SavedAreaConflict? {
+    val proposedGo = if (sideToEnable == AreaGroupSearchSide.GO_TO)
+        goToGroups.map { it.copy(isEnabled = true) } else goToGroups
+    val proposedNo = if (sideToEnable == AreaGroupSearchSide.NO_GO)
+        noGoGroups.map { it.copy(isEnabled = true) } else noGoGroups
+    return findMasterResumeConflict(sideToEnable, proposedGo, proposedNo, current)
+}
+
 fun masterResumeConflictMessage(conflict: SavedAreaConflict): String {
     val go = conflict.owners.firstOrNull { it.side == AreaGroupSearchSide.GO_TO && it.isEnabled }
     val no = conflict.owners.firstOrNull { it.side == AreaGroupSearchSide.NO_GO && it.isEnabled }
-    return "Cannot resume: ${conflict.areaName} exists in GO TO · ${go?.groupName ?: "group"} " +
+    return "Cannot turn all groups ON: ${conflict.areaName} exists in GO TO · ${go?.groupName ?: "group"} " +
         "and NO GO · ${no?.groupName ?: "group"}. Resolve conflicting areas first."
 }
 

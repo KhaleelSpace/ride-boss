@@ -81,8 +81,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
 import com.example.model.findDuplicateSubAreaConflict
 import com.example.model.findAreaGroupSaveConflict
-import com.example.model.findMasterResumeConflict
-import com.example.model.masterResumeConflictMessage
 import com.example.model.reorderSubArea
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -320,10 +318,11 @@ fun AreasScreen(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // Master switches still only gate groups; individual switches stay unchanged.
+                // Master means all individual switches ON, not a temporary pause.
                 val selectedGoTo = selectedTabIndex == 0
-                val masterOn = if (selectedGoTo) filterConfig.goToGroupsMasterEnabled
-                    else filterConfig.noGoGroupsMasterEnabled
+                val states = if (selectedGoTo) goToGroups.map { it.isEnabled }
+                    else noGoAreas.map { it.isEnabled }
+                val masterOn = states.isNotEmpty() && states.all { it }
                 val activeCount = if (selectedGoTo) goToGroups.count { it.isEnabled }
                     else noGoAreas.count { it.isEnabled }
                 val masterColor = if (selectedGoTo) PrimaryForest else CrimsonRed
@@ -344,7 +343,7 @@ fun AreasScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (masterOn) "$activeCount active" else "All groups paused",
+                                text = "$activeCount active",
                                 color = Slate500,
                                 fontSize = 11.sp,
                                 modifier = Modifier.testTag(
@@ -354,9 +353,9 @@ fun AreasScreen(
                         }
                         Text(
                             text = if (selectedGoTo) {
-                                "Pause/resume all GO TO groups without changing group switches."
+                                "Turn all GO TO groups ON or OFF."
                             } else {
-                                "Pause/resume all NO GO groups without changing group switches."
+                                "Turn all NO GO groups ON or OFF."
                             },
                             fontSize = 11.sp,
                             lineHeight = 14.sp,
@@ -370,18 +369,9 @@ fun AreasScreen(
                     Switch(
                         checked = masterOn,
                         onCheckedChange = { checked ->
-                            val side = if (selectedGoTo) AreaGroupSearchSide.GO_TO
-                                else AreaGroupSearchSide.NO_GO
-                            val conflict = if (checked && !masterOn) {
-                                findMasterResumeConflict(side, goToGroups, noGoAreas, filterConfig)
-                            } else null
-                            if (conflict != null) {
-                                onValidationError(masterResumeConflictMessage(conflict))
-                            } else if (selectedGoTo) {
-                                onToggleGoToMaster(checked)
-                            } else {
-                                onToggleNoGoMaster(checked)
-                            }
+                            // Fresh Room/DataStore conflict audit runs before the bulk write.
+                            if (selectedGoTo) onToggleGoToMaster(checked)
+                            else onToggleNoGoMaster(checked)
                         },
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = masterColor,

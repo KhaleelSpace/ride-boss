@@ -37,6 +37,10 @@ class AreaRepository(
         goToDao.toggleGroup(groupId, isEnabled)
     }
 
+    suspend fun setAllGoToGroupsEnabled(enabled: Boolean) {
+        goToDao.setAllGroupsEnabled(enabled)
+    }
+
     suspend fun addNoGoGroup(group: NoGoGroup) {
         noGoDao.insertNoGoGroup(NoGoGroupEntity.fromDomain(group))
     }
@@ -63,6 +67,10 @@ class AreaRepository(
 
     suspend fun toggleNoGoGroup(groupId: String, isEnabled: Boolean) {
         noGoDao.toggleNoGoGroup(groupId, isEnabled)
+    }
+
+    suspend fun setAllNoGoGroupsEnabled(enabled: Boolean) {
+        noGoDao.setAllNoGoGroupsEnabled(enabled)
     }
 
     suspend fun toggleNoGoArea(areaId: String, isEnabled: Boolean) {

@@ -40,7 +40,8 @@ class MainActivity : ComponentActivity() {
                 return AreasViewModel(
                     appViewModel.areaRepository,
                     applicationContext,
-                    appViewModel.userDataSyncRepository
+                    appViewModel.userDataSyncRepository,
+                    appViewModel.preferencesRepository
                 ) as T
             }
         }

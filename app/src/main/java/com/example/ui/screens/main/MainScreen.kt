@@ -338,12 +338,8 @@ fun MainScreen(
                         onDeleteNoGoGroup = { id -> areasViewModel.deleteNoGoGroup(id) },
                         onToggleNoGoGroup = { id, enabled -> areasViewModel.toggleNoGoGroup(id, enabled) },
                         onReorderNoGoGroups = { orderedIds -> areasViewModel.reorderNoGoGroups(orderedIds) },
-                        onToggleGoToMaster = { enabled ->
-                            filtersViewModel.setDirectToggle(DirectFilterToggle.GO_TO_MASTER, enabled)
-                        },
-                        onToggleNoGoMaster = { enabled ->
-                            filtersViewModel.setDirectToggle(DirectFilterToggle.NO_GO_MASTER, enabled)
-                        },
+                        onToggleGoToMaster = areasViewModel::toggleAllGoToGroups,
+                        onToggleNoGoMaster = areasViewModel::toggleAllNoGoGroups,
                         onValidationError = filtersViewModel::reportValidationError
                     )
                 }
