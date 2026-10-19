@@ -136,9 +136,8 @@ class AreaAllOnOffRegressionTest {
                 AreaGroupSearchSide.NO_GO, repo.goToGroups.first(), repo.noGoAreas.first(), config)
             assertNotNull(conflict)
             if (conflict == null) repo.setAllNoGoGroupsEnabled(true)
-            assertEquals(no.map { it.isEnabled }, repo.noGoAreas.first().map { group ->
-                no.first { it.id == group.id }.isEnabled
-            })
+            assertEquals(no.associate { it.id to it.isEnabled },
+                repo.noGoAreas.first().associate { it.id to it.isEnabled })
             assertEquals(1, repo.noGoAreas.first().count { it.isEnabled })
         }
     }
