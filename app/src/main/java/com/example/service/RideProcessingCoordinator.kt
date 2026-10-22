@@ -59,6 +59,25 @@ internal object RapidoRecoveryGuard {
         elapsedMs >= 0L && observation == RapidoObservationStatus.NONE
 }
 
+/** A global Rapido screen cannot own multiple pending offers. Live confirmation
+ * additionally requires a post-dispatch transition in the original window.
+ * No action result, stale active ride or generic marker alone counts as success.
+ */
+internal object RapidoConfirmationOwnership {
+    fun belongsTo(pending: PendingRapidoOffer, root: Any?, activeCount: Int): Boolean =
+        activeCount == 1 &&
+        (!pending.requiresLiveOwnership || (
+            root is AccessibilityNodeInfo &&
+            root.windowId == pending.boundWindowId &&
+            pending.offer.bookingId?.startsWith("RL_") == true &&
+            RideAccessibilityService.isRapidoLiveContextSafe() == true
+        ))
+
+    fun mayConfirm(pending: PendingRapidoOffer, root: Any?, activeCount: Int): Boolean =
+        belongsTo(pending, root, activeCount) &&
+            (!pending.requiresLiveOwnership || pending.sawMatchingTransition)
+}
+
 data class PendingRapidoOffer(
     val offer: RideRuleInput,
     val ruleResult: RideRuleResult,
@@ -379,18 +398,26 @@ class RideProcessingCoordinator(
             while (!isDone && (SystemClock.elapsedRealtime() - pending.pendingStartedElapsedMs) <= maxWaitMs) {
                 delay(pollIntervalMs)
                 val activeRoot = activeNodeSupplier?.invoke()
-                if (activeRoot != null) {
+                val ownershipCount = getPendingConfirmationsCount()
+                if (activeRoot != null &&
+                    RapidoConfirmationOwnership.belongsTo(pending, activeRoot, ownershipCount)) {
                     val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(activeRoot)
                     when (observation.status) {
                         RapidoObservationStatus.CONFIRMED -> {
-                            isDone = true
-                            onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+                            if (RapidoConfirmationOwnership.mayConfirm(pending, activeRoot, ownershipCount)) {
+                                isDone = true
+                                onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+                            } else {
+                                Log.i("RideBossAcceptTrace", "R0 unownedConfirmation=ignored offer=" +
+                                    pending.offer.bookingId)
+                            }
                         }
                         RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
                             isDone = true
                             onRapidoFailed(pending, isTakenByAnother = true, marker = observation.matchedMarker ?: "taken by another")
                         }
                         RapidoObservationStatus.TRANSITIONAL -> {
+                            pending.sawMatchingTransition = true
                             Log.i("RideBossAcceptTrace", "R0 transitionalMarker=" +
                                 observation.matchedMarker + " dispatchedClicks=" + pending.dispatchedClicks)
                             Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [TRANSITIONAL_STATE] '${observation.matchedMarker}' observed at +${System.currentTimeMillis() - clickTimestamp}ms post-click | STATE=PENDING_CONFIRMATION")
@@ -410,10 +437,13 @@ class RideProcessingCoordinator(
                 // just-arrived post-accept screen as an unconfirmed timeout.
                 val finalRoot = try { activeNodeSupplier?.invoke() } catch (_: Exception) { null }
                 val finalObservation = DefaultRapidoActionExecutor.checkConfirmationObservation(finalRoot)
-                when (finalObservation.status) {
-                    RapidoObservationStatus.CONFIRMED ->
+                val ownsFinal = RapidoConfirmationOwnership.belongsTo(
+                    pending, finalRoot, getPendingConfirmationsCount())
+                when {
+                    ownsFinal && finalObservation.status == RapidoObservationStatus.CONFIRMED &&
+                        RapidoConfirmationOwnership.mayConfirm(pending, finalRoot, 1) ->
                         onRapidoConfirmed(pending, finalObservation.matchedMarker ?: "active ride")
-                    RapidoObservationStatus.TAKEN_BY_ANOTHER ->
+                    ownsFinal && finalObservation.status == RapidoObservationStatus.TAKEN_BY_ANOTHER ->
                         onRapidoFailed(pending, true, finalObservation.matchedMarker ?: "taken by another")
                     else -> {
                         val totalElapsed = System.currentTimeMillis() - clickTimestamp
@@ -427,32 +457,39 @@ class RideProcessingCoordinator(
     }
 
     suspend fun checkPendingConfirmations(rootNode: Any?): Boolean {
-        val pendingList = synchronized(pendingConfirmationsLock) {
+        val candidates = synchronized(pendingConfirmationsLock) {
             pendingConfirmations.values.toList()
         }
-        if (pendingList.isEmpty() || rootNode == null) return false
-
+        // Never broadcast a global successful screen to multiple unrelated offers.
+        if (candidates.size != 1 || rootNode == null) return false
+        val pending = candidates.single()
+        if (!RapidoConfirmationOwnership.belongsTo(pending, rootNode, candidates.size)) {
+            Log.i("RideBossAcceptTrace", "R0 observationNotOwned=" + pending.offer.bookingId)
+            return false
+        }
         val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(rootNode)
-        when (observation.status) {
+        return when (observation.status) {
             RapidoObservationStatus.CONFIRMED -> {
-                for (pending in pendingList) {
+                if (!RapidoConfirmationOwnership.mayConfirm(pending, rootNode, 1)) {
+                    Log.i("RideBossAcceptTrace", "R0 unrelatedAcceptedMarkerIgnored=" +
+                        observation.matchedMarker + " offer=" + pending.offer.bookingId)
+                    false
+                } else {
                     onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+                    true
                 }
-                return true
             }
             RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
-                for (pending in pendingList) {
-                    onRapidoFailed(pending, isTakenByAnother = true, marker = observation.matchedMarker ?: "taken by another")
-                }
-                return true
+                onRapidoFailed(pending, true, observation.matchedMarker ?: "taken by another")
+                true
             }
             RapidoObservationStatus.TRANSITIONAL -> {
-                for (pending in pendingList) {
-                    Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [TRANSITIONAL_STATE] '${observation.matchedMarker}' observed at +${System.currentTimeMillis() - pending.clickTimestamp}ms post-click | STATE=PENDING_CONFIRMATION")
-                }
-                return false
+                pending.sawMatchingTransition = true
+                Log.i("RideBossAcceptTrace", "R0 transitionalMarker=" +
+                    observation.matchedMarker + " offer=" + pending.offer.bookingId)
+                false
             }
-            RapidoObservationStatus.NONE -> return false
+            RapidoObservationStatus.NONE -> false
         }
     }
 
