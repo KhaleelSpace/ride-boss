@@ -303,14 +303,20 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         // Never issue more than two possible actions for one offer, even if
         // ACTION_CLICK returns false (which does not prove nothing happened).
         fun dispatchActionClick(actionNode: AccessibilityNodeInfo): Boolean {
+            // Last-moment rebind: a reorder or changed card cannot redirect a click.
+            val action = if (freshCardSupplier != null) {
+                val latest = try { freshCardSupplier() } catch (_: Exception) { null } ?: return false
+                val accept = searchAcceptInNode(latest) ?: return false
+                findClickableTarget(accept, latest.parent) ?: return false
+            } else actionNode
             if (initialDispatchAttempts >= 2 ||
-                !actionNode.isEnabled || !actionNode.isVisibleToUser ||
-                !isClickableOrHasClickAction(actionNode)) return false
+                !action.isEnabled || !action.isVisibleToUser ||
+                !isClickableOrHasClickAction(action)) return false
             initialDispatchAttempts++
             Log.i("RideBossAcceptTrace", "T4 clickDispatchedNs=" + SystemClock.elapsedRealtimeNanos() +
                 " stage=initial attempt=" + initialDispatchAttempts)
             val dispatched = try {
-                actionNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                action.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             } catch (_: Exception) { false }
             Log.i("RideBossAcceptTrace", "T5 clickResultNs=" + SystemClock.elapsedRealtimeNanos() +
                 " stage=initial dispatched=" + dispatched)
@@ -1460,6 +1466,105 @@ class RapidoAdapter(
             extraAmountInRupees = fareDetails.tipFare,
             isBundleOrder = isBundle
         )
+    }
+
+
+    data class VisibleOfferCard(val offer: RideRuleInput, val node: AccessibilityNodeInfo)
+
+    private fun sameParsedCard(expected: RideRuleInput, observed: RideRuleInput): Boolean {
+        fun clean(s: String) = s.trim().lowercase().replace(Regex("""\s+"""), " ")
+        return expected.platform == observed.platform &&
+            expected.fareInRupees == observed.fareInRupees &&
+            expected.pickupDistanceKm == observed.pickupDistanceKm &&
+            expected.dropDistanceKm == observed.dropDistanceKm &&
+            clean(expected.pickupArea) == clean(observed.pickupArea) &&
+            clean(expected.dropArea) == clean(observed.dropArea) &&
+            expected.baseFareInRupees == observed.baseFareInRupees &&
+            expected.tipFareInRupees == observed.tipFareInRupees &&
+            expected.isBundleOrder == observed.isBundleOrder &&
+            expected.isMultiStopOrder == observed.isMultiStopOrder
+    }
+
+    /** Read each visible offer's own CTA and ancestor card; never use a
+     * global first Accept for a different card. Ambiguous cards are omitted.
+     */
+    fun parseVisibleOfferCards(root: AccessibilityNodeInfo): List<VisibleOfferCard> {
+        if (root.packageName?.toString() != packageName) return emptyList()
+        val candidates = mutableListOf<AccessibilityNodeInfo>()
+        val acceptWord = Regex("""\baccept\b""", RegexOption.IGNORE_CASE)
+        fun walk(node: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 20) return
+            if (node.isVisibleToUser && node.isEnabled) {
+                val text = node.text?.toString()?.trim().orEmpty()
+                val desc = node.contentDescription?.toString()?.trim().orEmpty()
+                val id = node.viewIdResourceName?.lowercase().orEmpty()
+                if (!text.contains("accepted", true) && !desc.contains("accepted", true) &&
+                    !text.contains("reject", true) && !desc.contains("reject", true) &&
+                    (acceptWord.containsMatchIn(text) ||
+                        acceptWord.containsMatchIn(desc) ||
+                        (id.contains("accept") && !id.contains("accepted")))) {
+                    var action: AccessibilityNodeInfo? = node
+                    repeat(2) {
+                        if (action != null && !action!!.isClickable) {
+                            action = try { action!!.parent } catch (_: Exception) { null }
+                        }
+                    }
+                    if (action?.isVisibleToUser == true && action?.isEnabled == true &&
+                        action?.isClickable == true &&
+                        candidates.none { it == action }) candidates.add(action!!)
+                }
+            }
+            for (i in 0 until node.childCount) {
+                val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
+                walk(child, depth + 1)
+            }
+        }
+        walk(root, 0)
+        val found = mutableListOf<VisibleOfferCard>()
+        for (accept in candidates) {
+            val card = findOrderCardContainer(accept, root) ?: continue
+            // A common ancestor containing multiple Accept buttons is not a card.
+            fun contains(ancestor: AccessibilityNodeInfo, child: AccessibilityNodeInfo): Boolean {
+                var current: AccessibilityNodeInfo? = child
+                var hops = 0
+                while (current != null && hops++ < 20) {
+                    if (current == ancestor) return true
+                    current = try { current.parent } catch (_: Exception) { null }
+                }
+                return false
+            }
+            if (candidates.count { contains(card, it) } != 1) continue
+            if (found.any { it.node == card }) continue
+            val offer = parseNodeHierarchy(card) ?: continue
+            // Honor existing standalone Stop classification on the same card.
+            val labels = mutableListOf<String>()
+            extractContainerTexts(card, labels)
+            val stop = labels.any {
+                Regex("""(?i)^\s*[1-9]\d*\s*[-–]?\s*stops?\s*$""").matches(it.trim())
+            }
+            found.add(VisibleOfferCard(offer.copy(isMultiStopOrder = stop), card))
+        }
+        return found
+    }
+
+    fun performAcceptForExactCard(
+        offer: RideRuleInput, windowId: Int
+    ): RapidoAcceptResult {
+        val executor = actionExecutor as? DefaultRapidoActionExecutor
+            ?: return RapidoAcceptResult.Failed("Verified live Accept executor unavailable")
+        if (RideAccessibilityService.isRapidoLiveContextSafe() != true ||
+            offer.bookingId?.startsWith("RL_") != true) {
+            return RapidoAcceptResult.Failed("Rapido foreground/card generation unverified")
+        }
+        return executor.performAcceptAndVerifyScoped(offer.bookingId) {
+            val root = RideAccessibilityService.getActivePlatformRootNode(packageName)
+            if (root == null || root.windowId != windowId ||
+                RideAccessibilityService.isRapidoLiveContextSafe() != true) null
+            else {
+                val matches = parseVisibleOfferCards(root).filter { sameParsedCard(offer, it.offer) }
+                if (matches.size == 1) matches.single().node else null
+            }
+        }
     }
 
     override fun parseNodeHierarchy(rootNode: Any?): RideRuleInput? {
