@@ -23,6 +23,11 @@ class RapidoAcceptLatencyTrace(
         if (from <= 0 || to <= 0 || to < from) "n/a"
         else ((to - from) / 1_000_000.0).toString()
 
+    /** Deterministic harness accessor; no system clock or Android I/O. */
+    fun eventToDispatchNs(): Long? =
+        if (eventReceivedNs > 0L && dispatchedNs >= eventReceivedNs)
+            dispatchedNs - eventReceivedNs else null
+
     fun logAfterDispatch(succeeded: Boolean) {
         // Stage stamps are captured in-memory; formatting is post-dispatch only.
         Log.i("RideBossAcceptTrace",
