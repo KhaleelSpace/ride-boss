@@ -1493,20 +1493,6 @@ class RapidoAdapter(
 
     data class VisibleOfferCard(val offer: RideRuleInput, val node: AccessibilityNodeInfo)
 
-    private fun sameParsedCard(expected: RideRuleInput, observed: RideRuleInput): Boolean {
-        fun clean(s: String) = s.trim().lowercase().replace(Regex("""\s+"""), " ")
-        return expected.platform == observed.platform &&
-            expected.fareInRupees == observed.fareInRupees &&
-            expected.pickupDistanceKm == observed.pickupDistanceKm &&
-            expected.dropDistanceKm == observed.dropDistanceKm &&
-            clean(expected.pickupArea) == clean(observed.pickupArea) &&
-            clean(expected.dropArea) == clean(observed.dropArea) &&
-            expected.baseFareInRupees == observed.baseFareInRupees &&
-            expected.tipFareInRupees == observed.tipFareInRupees &&
-            expected.isBundleOrder == observed.isBundleOrder &&
-            expected.isMultiStopOrder == observed.isMultiStopOrder
-    }
-
     /** Read each visible offer's own CTA and ancestor card; never use a
      * global first Accept for a different card. Ambiguous cards are omitted.
      */
@@ -1584,8 +1570,9 @@ class RapidoAdapter(
                 RideAccessibilityService.isRapidoLiveContextSafe() != true ||
                 DefaultRapidoActionExecutor.hasVisibleExistingTrip(root)) null
             else {
-                val matches = parseVisibleOfferCards(root).filter { sameParsedCard(offer, it.offer) }
-                if (matches.size == 1) matches.single().node else null
+                val cards = parseVisibleOfferCards(root)
+                val index = RapidoExactCardMatch.uniqueIndex(offer, cards.map { it.offer })
+                if (index != null) cards[index].node else null
             }
         }
     }
