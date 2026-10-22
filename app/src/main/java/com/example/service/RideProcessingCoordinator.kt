@@ -717,7 +717,9 @@ class RideProcessingCoordinator(
         overrideBossRunning: Boolean? = null,
         customScreenshotRef: String? = null,
         overrideAutoAccept: Boolean? = null,
-        liveRuntime: Boolean = false
+        liveRuntime: Boolean = false,
+        exactRapidoCard: AccessibilityNodeInfo? = null,
+        latencyTrace: com.example.platform.RapidoAcceptLatencyTrace? = null
     ): RideProcessingResult {
         val tEvent = offer.detectedTimestamp
         val tStart = System.currentTimeMillis()
@@ -890,6 +892,7 @@ class RideProcessingCoordinator(
             goToGroups = goToGroups
         )
         val tRule = System.currentTimeMillis()
+        latencyTrace?.ruleEvaluatedNs = SystemClock.elapsedRealtimeNanos()
         if (offer.platform == RidePlatform.RAPIDO) {
             Log.i("RideBossAcceptTrace", "T2 eligibilityDecidedNs=" +
                 SystemClock.elapsedRealtimeNanos() + " eligible=" + (ruleResult.decision == RuleDecision.ACCEPT))
@@ -929,9 +932,14 @@ class RideProcessingCoordinator(
                         // inside the SAME current Rapido card, never global Accept.
                         val latestRules = if (liveRuntime) cachedRules.value else null
                         val latestAcceptable = !liveRuntime || (latestRules != null &&
-                            ruleEngine.evaluateRide(
-                                offer, latestRules.config, latestRules.noGo, latestRules.goTo
-                            ).decision == RuleDecision.ACCEPT)
+                            (if (latestRules === rules) {
+                                // Cached rule snapshot has not changed since evaluation.
+                                ruleResult.decision
+                            } else {
+                                ruleEngine.evaluateRide(
+                                    offer, latestRules.config, latestRules.noGo, latestRules.goTo
+                                ).decision
+                            }) == RuleDecision.ACCEPT)
                         val rapidoResult = when {
                             !latestAcceptable -> com.example.platform.RapidoAcceptResult.Failed(
                                 "Offer became filtered before action")
@@ -939,7 +947,9 @@ class RideProcessingCoordinator(
                                 com.example.platform.RapidoAcceptResult.Failed(
                                     "Another Rapido offer is pending confirmation")
                             liveRuntime && rootNode is AccessibilityNodeInfo ->
-                                adapter.performAcceptForExactCard(offer, rootNode.windowId)
+                                adapter.performAcceptForExactCard(
+                                    offer, rootNode.windowId, exactRapidoCard, latencyTrace
+                                )
                             liveRuntime -> com.example.platform.RapidoAcceptResult.Failed(
                                 "Live Rapido card is unverified")
                             else -> adapter.performAcceptWithResult(rootNode, offer.bookingId)
