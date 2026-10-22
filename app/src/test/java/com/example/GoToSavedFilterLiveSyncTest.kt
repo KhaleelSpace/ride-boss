@@ -129,8 +129,8 @@ class GoToSavedFilterLiveSyncTest {
         assertEquals(45f, waiting.await().single().minExtra)
         repo.setDirectToggle(DirectFilterToggle.EXTRA_MASTER, false)
         val paused = repo.filterConfig.first()
-        assertEquals("All Extra Filters · OFF (paused)", goToExtraFiltersMasterStatus(paused))
-        assertTrue(goToExtraFilterSummaries(paused).single().enabled)
+        assertEquals("All Extra Filters · OFF", goToExtraFiltersMasterStatus(paused))
+        assertFalse(goToExtraFilterSummaries(paused).single().enabled)
         repo.setDirectToggle(DirectFilterToggle.EXTRA_MASTER, true)
         assertEquals("All Extra Filters · ON", goToExtraFiltersMasterStatus(repo.filterConfig.first()))
         repo.setDirectDynamicRules(true, listOf(extra.copy(enabled = false, minimumRupees = 45f)))
@@ -189,13 +189,13 @@ class GoToSavedFilterLiveSyncTest {
         assertTrue(goToNormalFilterSummaries(repo.filterConfig.first())[1].enabled)
     }
 
-    @Test fun masterPausedActiveLabelsTrackSavedMasterWithoutChangingIndividualSwitches() = runBlocking {
+    @Test fun masterBulkActionsChangeSavedIndividualSwitchesAndLabels() = runBlocking {
         val repo = repository()
         repo.setDirectDynamicRules(false, listOf(filter2))
         repo.setDirectToggle(DirectFilterToggle.MULTIPLE_MASTER, false)
         val paused = repo.filterConfig.first()
-        assertEquals("All Multiple Filters · OFF (paused)", goToMultipleFiltersMasterStatus(paused))
-        assertTrue(goToNormalFilterSummaries(paused)[1].enabled)
+        assertEquals("All Multiple Filters · OFF", goToMultipleFiltersMasterStatus(paused))
+        assertFalse(goToNormalFilterSummaries(paused)[1].enabled)
         repo.setDirectToggle(DirectFilterToggle.MULTIPLE_MASTER, true)
         val active = repo.filterConfig.first()
         assertEquals("All Multiple Filters · ON", goToMultipleFiltersMasterStatus(active))

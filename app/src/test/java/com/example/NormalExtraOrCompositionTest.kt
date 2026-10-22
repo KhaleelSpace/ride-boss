@@ -149,7 +149,8 @@ class NormalExtraOrCompositionTest {
         val pass = engine.evaluateRide(offer, passingMain)
         assertEquals(RuleDecision.ACCEPT, pass.decision)
         assertEquals("STANDARD_ACCEPT_RULE", pass.appliedRule)
-        val fail = engine.evaluateRide(offer, config(main = true, extraMaster = false))
+        val fail = engine.evaluateRide(offer,
+            config(main = true, extraMaster = false, extraEnabled = false))
         assertEquals(RuleDecision.IGNORE, fail.decision)
     }
 
@@ -241,8 +242,8 @@ class NormalExtraOrCompositionTest {
         assertTrue(rules.contains("val matchedCandidate = evaluated.firstOrNull { (_, failure) -> failure == null }?.first"))
         assertTrue(rules.contains("if (matchedCandidate == null)"))
         assertTrue(rules.indexOf("val matchedNoGo =") < rules.indexOf("val evaluated = enabledCandidates.map"))
-        assertTrue(rules.contains("filterConfig.multipleFiltersMasterEnabled && rule.enabled"))
-        assertTrue(rules.contains("filterConfig.extraFiltersMasterEnabled && rule.enabled"))
+        assertTrue(rules.contains("enabled = rule.enabled && rule.isValid()"))
+        assertFalse(rules.contains("filterConfig.extraFiltersMasterEnabled && rule.enabled"))
         assertTrue(rules.contains("input.extraAmountInRupees"))
         val coordinator = source("service/RideProcessingCoordinator.kt")
         assertTrue(coordinator.contains("val ruleResult = ruleEngine.evaluateRide("))

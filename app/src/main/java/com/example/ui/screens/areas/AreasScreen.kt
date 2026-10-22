@@ -155,13 +155,16 @@ internal fun goToExtraFilterSummaries(config: RideFilterConfig): List<GoToExtraF
     }
 
 internal fun goToExtraFiltersMasterStatus(config: RideFilterConfig): String =
-    if (config.extraFiltersMasterEnabled) "All Extra Filters · ON"
-    else "All Extra Filters · OFF (paused)"
+    if (config.extraAmountFilters.isNotEmpty() && config.extraAmountFilters.all { it.enabled })
+        "All Extra Filters · ON"
+    else "All Extra Filters · OFF"
 
 // This label and the individual filter rows are recomputed from the same saved config.
 internal fun goToMultipleFiltersMasterStatus(config: RideFilterConfig): String =
-    if (config.multipleFiltersMasterEnabled) "All Multiple Filters · ON"
-    else "All Multiple Filters · OFF (paused)"
+    if (config.effectiveNormalFilters().isNotEmpty() &&
+        config.effectiveNormalFilters().all { it.enabled })
+        "All Multiple Filters · ON"
+    else "All Multiple Filters · OFF"
 
 @Composable
 fun AreasScreen(

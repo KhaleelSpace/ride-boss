@@ -63,9 +63,9 @@ class GoToDynamicFilterSummaryTest {
         assertEquals(0.7f, rows[0].maxPickupKm)
         assertEquals(5.5f, rows[0].maxDropKm)
         assertEquals(55f, rows[1].minExtra)
-        assertEquals("All Extra Filters · ON", goToExtraFiltersMasterStatus(enabled))
+        assertEquals("All Extra Filters · OFF", goToExtraFiltersMasterStatus(enabled))
         val paused = enabled.copy(extraFiltersMasterEnabled = false)
-        assertEquals("All Extra Filters · OFF (paused)", goToExtraFiltersMasterStatus(paused))
+        assertEquals("All Extra Filters · OFF", goToExtraFiltersMasterStatus(paused))
         assertEquals(rows, goToExtraFilterSummaries(paused))
     }
 
