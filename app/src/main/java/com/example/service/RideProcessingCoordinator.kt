@@ -315,6 +315,19 @@ class RideProcessingCoordinator(
         RideAccessibilityService.getActivePlatformRootNode("com.rapido.rider")
     }
 
+    // The attempted card must have disappeared from the SAME Rapido window
+    // before a subsequent transitional screen can establish confirmation ownership.
+    // A visible previous/other offer does not prove this pending offer was awarded.
+    private fun originalCardDeparted(pending: PendingRapidoOffer, root: Any?): Boolean {
+        if (!pending.requiresLiveOwnership) return true
+        val window = root as? AccessibilityNodeInfo ?: return false
+        if (!RapidoConfirmationOwnership.belongsTo(pending, window, 1)) return false
+        val rapido = offerDetector.getAdapterForPlatform(RidePlatform.RAPIDO)
+            as? com.example.platform.RapidoAdapter ?: return false
+        val currentCards = rapido.parseVisibleOfferCards(window)
+        return currentCards.none { com.example.platform.RapidoExactCardMatch.same(pending.offer, it.offer) }
+    }
+
     fun hasPendingConfirmations(): Boolean = synchronized(pendingConfirmationsLock) {
         pendingConfirmations.isNotEmpty()
     }
@@ -386,6 +399,18 @@ class RideProcessingCoordinator(
 
         Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [PENDING_CONFIRMATION] Registered confirmation observer for ${offer.bookingId ?: offerFingerprint} with maxWaitMs=${maxWaitMs}")
 
+        // If the first server-checking transition arrived before the pending
+        // observer registration, capture it now without another physical click.
+        if (requiresLiveOwnership) {
+            val initialRoot = try { activeNodeSupplier?.invoke() } catch (_: Exception) { null }
+            if (RapidoConfirmationOwnership.belongsTo(pending, initialRoot, 1) &&
+                DefaultRapidoActionExecutor.checkConfirmationObservation(initialRoot).status ==
+                    RapidoObservationStatus.TRANSITIONAL &&
+                originalCardDeparted(pending, initialRoot)) {
+                pending.sawMatchingTransition = true
+            }
+        }
+
         // No post-dispatch retry. Initial executor already handled any failed
         // ACTION_CLICK with its bounded fresh-node/verified-gesture fallbacks.
         Log.i("RideBossAcceptTrace", "R0 pending=observation_only initialActionCount=" +
@@ -417,7 +442,9 @@ class RideProcessingCoordinator(
                             onRapidoFailed(pending, isTakenByAnother = true, marker = observation.matchedMarker ?: "taken by another")
                         }
                         RapidoObservationStatus.TRANSITIONAL -> {
-                            pending.sawMatchingTransition = true
+                            if (originalCardDeparted(pending, activeRoot)) {
+                                pending.sawMatchingTransition = true
+                            }
                             Log.i("RideBossAcceptTrace", "R0 transitionalMarker=" +
                                 observation.matchedMarker + " dispatchedClicks=" + pending.dispatchedClicks)
                             Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [TRANSITIONAL_STATE] '${observation.matchedMarker}' observed at +${System.currentTimeMillis() - clickTimestamp}ms post-click | STATE=PENDING_CONFIRMATION")
@@ -484,7 +511,9 @@ class RideProcessingCoordinator(
                 true
             }
             RapidoObservationStatus.TRANSITIONAL -> {
-                pending.sawMatchingTransition = true
+                if (originalCardDeparted(pending, rootNode)) {
+                    pending.sawMatchingTransition = true
+                }
                 Log.i("RideBossAcceptTrace", "R0 transitionalMarker=" +
                     observation.matchedMarker + " offer=" + pending.offer.bookingId)
                 false
