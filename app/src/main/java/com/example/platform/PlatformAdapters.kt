@@ -584,6 +584,48 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         }
     }
 
+    /** Live reject action cannot use performReject(root/window), which may
+     * discover a Reject button outside the eligible card.
+     * Never gesture and never retry against a different card.
+     */
+    fun performRejectInsideExactCard(card: AccessibilityNodeInfo, bookingId: String?): Boolean {
+        if (RideAccessibilityService.isRapidoLiveContextSafe() != true ||
+            !card.isVisibleToUser || !card.isEnabled ||
+            card.packageName?.toString() != "com.rapido.rider") return false
+        val accept = findVisibleAcceptInsideCard(card) ?: return false
+        val reject = searchRejectInHierarchy(card) ?: findMinusButtonSibling(accept, card) ?: return false
+        if (reject == accept) return false
+        val actionable = resolveActionableRejectTarget(reject, card) ?: return false
+
+        // The target must be a descendant of this precise already validated card.
+        var ancestor: AccessibilityNodeInfo? = actionable
+        var inside = false
+        var depth = 0
+        while (ancestor != null && depth++ < 25) {
+            if (ancestor == card) {
+                inside = true
+                break
+            }
+            ancestor = try { ancestor.parent } catch (_: Exception) { null }
+        }
+        val cardBounds = Rect()
+        val rejectBounds = Rect()
+        try {
+            card.getBoundsInScreen(cardBounds)
+            actionable.getBoundsInScreen(rejectBounds)
+        } catch (_: Exception) { return false }
+        if (!inside || cardBounds.isEmpty || rejectBounds.isEmpty ||
+            !cardBounds.contains(rejectBounds) ||
+            !actionable.isVisibleToUser || !actionable.isEnabled ||
+            !isClickableOrHasClickAction(actionable) ||
+            isContainerOrOversizedTarget(actionable, card)) return false
+        val dispatched = try {
+            actionable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        } catch (_: Exception) { false }
+        Log.i(REJECT_DIAG_TAG, "[EXACT-CARD REJECT] bookingId=$bookingId dispatched=$dispatched")
+        return dispatched
+    }
+
     private fun countClickablesInContainer(node: AccessibilityNodeInfo?, onFound: () -> Unit) {
         if (node == null) return
         if (isClickableOrHasClickAction(node)) {
@@ -1602,6 +1644,43 @@ class RapidoAdapter(
             found.add(VisibleOfferCard(offer.copy(isMultiStopOrder = stop), card))
         }
         return found
+    }
+
+    /** Only an individually verified current Rapido card may be auto-rejected.
+     * No window-wide Reject search, no unrelated card fallback.
+     */
+    fun performRejectForExactCard(
+        offer: RideRuleInput,
+        windowId: Int,
+        initiallyVerifiedCard: AccessibilityNodeInfo?
+    ): Boolean {
+        val executor = actionExecutor as? DefaultRapidoActionExecutor ?: return false
+        val card = initiallyVerifiedCard ?: return false
+        if (offer.bookingId?.startsWith("RL_") != true ||
+            RideAccessibilityService.isRapidoLiveContextSafe() != true) return false
+        val root = RideAccessibilityService.getActivePlatformRootNode(packageName) ?: return false
+        if (root.windowId != windowId ||
+            DefaultRapidoActionExecutor.hasVisibleExistingTrip(root) ||
+            !(try { card.refresh() } catch (_: Exception) { false }) ||
+            !card.isVisibleToUser || !card.isEnabled || card.windowId != windowId) return false
+
+        var ancestor: AccessibilityNodeInfo? = card
+        var attached = false
+        var depth = 0
+        while (ancestor != null && depth++ <= 20) {
+            if (ancestor == root) {
+                attached = true
+                break
+            }
+            ancestor = try { ancestor.parent } catch (_: Exception) { null }
+        }
+        if (!attached) return false
+        val current = parseExactOfferCard(card) ?: return false
+        val labels = mutableListOf<String>()
+        extractContainerTexts(card, labels)
+        val stops = labels.any { exactStopBadge.matches(it.trim()) }
+        if (!RapidoExactCardMatch.same(offer, current.copy(isMultiStopOrder = stops))) return false
+        return executor.performRejectInsideExactCard(card, offer.bookingId)
     }
 
     fun performAcceptForExactCard(
