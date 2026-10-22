@@ -12,233 +12,107 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Recovery policy is pure. The real executor is never asked to click unless
- * the live service confirms current card identity, app state, eligibility and CTA. */
+/** A successful dispatch enters observation-only pending; never a timed/event retry. */
 class RapidoBoundedRecoveryTest {
-    private fun may(
-        status: RapidoObservationStatus = RapidoObservationStatus.NONE,
-        pending: Boolean = true,
-        attempted: Boolean = false,
-        ms: Long = 50L
-    ) = RapidoRecoveryGuard.mayAttempt(pending, attempted, ms, status)
-
-    @Test fun a_firstClickAlreadyConfirmedNeverSchedulesRecovery() {
-        assertFalse(may(status = RapidoObservationStatus.CONFIRMED))
+    private fun source(relative: String): String {
+        val path = "src/main/java/com/example/" + relative
+        return listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
     }
 
-    @Test fun b_dispatchedButUnconfirmedAllowsOneEventOrShortFallbackCheck() {
-        assertFalse(may(ms = -1L))
-        assertTrue(may(ms = 0L))
-        assertTrue(may(ms = RapidoRecoveryGuard.FALLBACK_FRESH_CHECK_MS))
-        assertTrue(may(ms = 500L))
-        assertFalse(may(ms = 501L))
-        assertFalse(may(attempted = true))
-        assertEquals(50L, RapidoRecoveryGuard.FALLBACK_FRESH_CHECK_MS)
-    }
-
-    @Test fun c_recoveryConfirmationIsAcceptedOnlyOnObservedState() {
-        val none = DefaultRapidoActionExecutor.checkConfirmationObservation(
-            listOf("Accept", "₹100", "Pickup 0.8 km"))
-        val accepted = DefaultRapidoActionExecutor.checkConfirmationObservation(
-            listOf("Go to pickup zone", "Arrived at pickup"))
-        assertEquals(RapidoObservationStatus.NONE, none.status)
-        assertEquals(RapidoObservationStatus.CONFIRMED, accepted.status)
-        assertFalse(may(status = accepted.status))
-    }
-
-    @Test fun d_screenOrOfferChangedMustFailClosedAndNotDispatch() {
-        // Identity verification is performed separately from the pure time gate.
-        // The source contract makes the caller demand same visible-card UUID.
-        val code = source("service/RideProcessingCoordinator.kt")
-        assertTrue(code.contains("verifySameVisibleRapidoOffer(pending.offer, fresh)"))
-        assertTrue(code.contains("pendingConfirmations[pending.offerFingerprint] !== pending"))
-        val svc = source("service/RideAccessibilityService.kt")
-        assertTrue(svc.contains("observed.bookingId == original.bookingId"))
-        assertTrue(svc.contains("liveOfferIdentity.onOfferAbsent()"))
-    }
-
-    @Test fun e_missingAcceptDoesNotUseRecoveryClickOrBlindGesture() {
-        val executor = DefaultRapidoActionExecutor()
-        assertFalse(executor.performFreshRecoveryClick(null, null))
-        val code = source("platform/PlatformAdapters.kt")
-        val block = code.substringAfter("override fun performFreshRecoveryClick(rootNode: Any?, bookingId: String?): Boolean {")
-            .substringBefore("override fun performAccept(rootNode")
-        assertTrue(block.contains("findAcceptNode(fresh) ?: return false"))
-        assertTrue(block.contains("accept.isEnabled"))
-        assertTrue(block.contains("target.isVisibleToUser"))
-        assertFalse(block.contains("dispatchLastResortTap"))
-    }
-
-    @Test fun f_takenByAnotherOrTransitionalNeverStartsRecovery() {
-        assertFalse(may(status = RapidoObservationStatus.TAKEN_BY_ANOTHER))
-        assertFalse(may(status = RapidoObservationStatus.TRANSITIONAL))
-        val taken = DefaultRapidoActionExecutor.checkConfirmationObservation(
-            listOf("Sorry, order is already accepted by another captain"))
-        assertEquals(RapidoObservationStatus.TAKEN_BY_ANOTHER, taken.status)
-    }
-
-    @Test fun g_ineligibleAndNoGoStayAheadOfRecoveryDispatch() {
-        val code = source("service/RideProcessingCoordinator.kt")
-        val section = code.substringAfter("private fun trySinglePendingRecovery(")
-            .substringBefore("fun registerPendingRapidoConfirmation")
-        assertTrue(section.indexOf("ruleEngine.evaluateRide") < section.indexOf("performFreshRecoveryClick"))
-        assertTrue(section.contains("latestEligibility.decision != RuleDecision.ACCEPT"))
-        assertTrue(section.contains("!cachedEngineEnabled"))
-        assertTrue(section.contains("RideRuntime.health.requested"))
-    }
-
-    @Test fun h_duplicateEventSuppressionRemainsInBothLayers() {
-        assertTrue(source("service/RideAccessibilityService.kt").contains("isDuplicateOffer(classifiedOffer)"))
-        assertTrue(source("service/RideProcessingCoordinator.kt").contains("hasPendingConfirmationForBooking(offer.bookingId)"))
-    }
-
-    @Test fun i_initialFalseClickStillHasFreshNodeAndGestureFallback() {
-        val code = source("platform/PlatformAdapters.kt")
-        val initial = code.substringAfter("override fun performAcceptAndVerify(rootNode:")
-            .substringBefore("override fun performFreshRecoveryClick(rootNode")
-        assertTrue(initial.contains("if (!clickDispatched && initialDispatchAttempts < 2)"))
-        assertTrue(initial.contains("activeNodeSupplier?.invoke()"))
-        assertTrue(initial.contains("dispatchLastResortTap(tapX, tapY)"))
-    }
-
-    @Test fun j_secondUnconfirmedClickCannotTriggerThirdRecovery() {
-        assertFalse(may(attempted = true, ms = 1000L))
-        assertFalse(may(ms = 501L))
-        val code = source("service/RideProcessingCoordinator.kt")
-        assertTrue(code.contains("pending.recoveryAttempted = true"))
-        val recovery = source("platform/PlatformAdapters.kt")
-            .substringAfter("override fun performFreshRecoveryClick(rootNode: Any?, bookingId: String?): Boolean {")
-            .substringBefore("override fun performAccept(rootNode")
-        assertEquals(1, recovery.split("performAction(AccessibilityNodeInfo.ACTION_CLICK)").size - 1)
-    }
-
-    @Test fun k_confirmationBetweenDispatchAndRecoveryCancelsRetry() {
-        assertFalse(may(status = RapidoObservationStatus.CONFIRMED))
-        assertFalse(may(pending = false))
-        val code = source("service/RideProcessingCoordinator.kt")
-        assertTrue(code.contains("DefaultRapidoActionExecutor.checkConfirmationObservation(fresh).status !="))
-    }
-
-    @Test fun l_bundleMultiStopExtraRulesRemainInSameRideRuleEngine() {
-        val code = source("service/RideProcessingCoordinator.kt")
-        assertTrue(code.contains("ruleEngine.evaluateRide(pending.offer"))
-        assertTrue(source("service/RideAccessibilityService.kt")
-            .contains("hasStopBadgeOnVerifiedOffer(freshRoot)"))
-        val action = source("platform/PlatformAdapters.kt")
-        assertTrue(action.contains("fun performFreshRecoveryClick(rootNode: Any?, bookingId: String?): Boolean"))
-    }
-
-    @Test fun m_monotonicTimingPresentWithoutNewPreClickSleep() {
-        val service = source("service/RideAccessibilityService.kt")
-        val coordinator = source("service/RideProcessingCoordinator.kt")
-        val executor = source("platform/PlatformAdapters.kt")
-        assertTrue(service.contains("T0 scanStartedNs="))
-        assertTrue(service.contains("T1 parsedNs="))
-        assertTrue(coordinator.contains("T2 eligibilityDecidedNs="))
-        assertTrue(executor.contains("T3 targetFoundNs="))
-        assertTrue(executor.contains("T4 clickDispatchedNs="))
-        assertTrue(executor.contains("T5 clickResultNs="))
-        assertTrue(coordinator.contains("T6 confirmedNs="))
-        assertTrue(coordinator.contains("R0 checkNs="))
-        assertTrue(executor.contains("R1 freshTargetNs="))
-        assertTrue(executor.contains("R2 clickDispatchedNs="))
-        assertTrue(coordinator.contains("R3 final="))
-        val initial = executor.substringAfter("override fun performAcceptAndVerify(rootNode:")
-            .substringBefore("override fun performFreshRecoveryClick(rootNode")
-        assertFalse(initial.contains("Thread.sleep("))
-        assertFalse(initial.contains("delay("))
-    }
-
-    @Test fun n_eventDrivenRecoveryUsesOnlyRapidoContentAndWindowChanges() {
-        val service = source("service/RideAccessibilityService.kt")
-        val coordinator = source("service/RideProcessingCoordinator.kt")
-        assertTrue(service.contains("val recoveryRefresh = isRapidoEvent && when (event.eventType)"))
-        assertTrue(service.contains("AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED"))
-        assertTrue(service.contains("AccessibilityEvent.TYPE_WINDOWS_CHANGED"))
-        assertTrue(service.contains("onRapidoAccessibilityRefresh(SystemClock.elapsedRealtimeNanos())"))
-        assertTrue(coordinator.contains("receivedNs > it.pendingStartedElapsedNs"))
-        assertTrue(coordinator.contains("trySinglePendingRecovery(pending)"))
-    }
-
-    @Test fun o_singleFallbackFetchesNewHierarchyWithoutReuseOrContinuousLoop() {
-        val coordinator = source("service/RideProcessingCoordinator.kt")
-        assertTrue(coordinator.contains("delay(RapidoRecoveryGuard.FALLBACK_FRESH_CHECK_MS)"))
-        assertTrue(coordinator.contains("val dispatchRoot = activeNodeSupplier?.invoke() as? AccessibilityNodeInfo"))
-        assertTrue(coordinator.contains("verifySameVisibleRapidoOffer(pending.offer, dispatchRoot)"))
-        assertTrue(coordinator.contains("initialFallbackUsed: Boolean = false"))
-        assertTrue(coordinator.contains("recoveryAttempted = initialFallbackUsed"))
-        assertTrue(coordinator.contains("dispatchedClicks = if (initialFallbackUsed) 2 else 1"))
-        assertFalse(coordinator.contains("delay(900L)"))
-        assertFalse(coordinator.contains("delay(5L)"))
-    }
-
-    @Test fun p_firstFailedActionFallbackConsumesBudgetAndDisablesLaterRecovery() {
-        val executor = source("platform/PlatformAdapters.kt")
-        val initial = executor.substringAfter("override fun performAcceptAndVerify(rootNode:")
-            .substringBefore("override fun performFreshRecoveryClick(rootNode")
-        assertTrue(initial.contains("var initialDispatchAttempts = 0"))
-        assertTrue(initial.contains("initialDispatchAttempts >= 2"))
-        assertTrue(initial.contains("initialDispatchAttempts++"))
-        assertTrue(initial.contains("RapidoAcceptResult.PendingAfterFallback"))
-        val coordinator = source("service/RideProcessingCoordinator.kt")
-        assertTrue(coordinator.contains("RapidoAcceptResult.PendingAfterFallback"))
-        assertTrue(coordinator.contains("initialFallbackUsed = rapidoResult is"))
-        assertFalse(may(attempted = true))
-    }
-
-    @Test fun q_noPreClickTimerAndNotificationTimeoutStillOneMillisecond() {
-        val service = source("service/RideAccessibilityService.kt")
-        val coordinator = source("service/RideProcessingCoordinator.kt")
-        val platform = source("platform/PlatformAdapters.kt")
-        assertTrue(service.contains("notificationTimeout = 1"))
-        val initial = platform.substringAfter("override fun performAcceptAndVerify(rootNode:")
-            .substringBefore("override fun performFreshRecoveryClick(rootNode")
-        assertFalse(initial.contains("delay("))
-        assertFalse(initial.contains("Thread.sleep("))
-        val beforeFirstClick = coordinator.substringAfter("val tRule = System.currentTimeMillis()")
-            .substringBefore("val rapidoResult = adapter.performAcceptWithResult(")
-        assertFalse(beforeFirstClick.contains("delay("))
-        assertFalse(beforeFirstClick.contains("Thread.sleep("))
-        assertFalse(beforeFirstClick.contains("recordEvaluatedRide("))
-        assertFalse(beforeFirstClick.contains("captureScreenshot("))
-    }
-
-    @Test fun trueActionClickInDefaultExecutorIsOnlyPendingConfirmation() {
-        val executor = object : RapidoActionExecutor {
-            override fun performAccept(rootNode: Any?, bookingId: String?) = true
-            override fun performReject(rootNode: Any?, bookingId: String?) = false
-            override fun verifyStateTransition(rootNode: Any?) = false
+    @Test fun initialSuccessBlocksAllPendingRecoveryEvenIfOfferStillVisible() {
+        RapidoObservationStatus.entries.forEach { status ->
+            assertFalse(RapidoRecoveryGuard.mayAttempt(
+                pending = true, alreadyAttempted = false, elapsedMs = 50L,
+                observation = status, initialDispatchSucceeded = true))
         }
-        assertTrue(executor.performAcceptAndVerify(Any(), null) is RapidoAcceptResult.PendingConfirmation)
+        assertFalse(RapidoRecoveryGuard.mayAttempt(
+            pending = false, alreadyAttempted = false, elapsedMs = 50L,
+            observation = RapidoObservationStatus.NONE, initialDispatchSucceeded = false))
     }
 
-    @Test fun executorDelegationDoesNotTranslateDispatchedIntoConfirmed() {
+    @Test fun initialSuccessfulAcceptHasOnePhysicalDispatchWhilePending() {
         class Fake : RapidoActionExecutor {
-            var first = 0
-            var recoveries = 0
+            var initialClicks = 0
+            var recoveryClicks = 0
             override fun performAccept(rootNode: Any?, bookingId: String?) = true
             override fun performReject(rootNode: Any?, bookingId: String?) = false
             override fun verifyStateTransition(rootNode: Any?) = false
             override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
-                first++
+                initialClicks++
                 return RapidoAcceptResult.PendingConfirmation
             }
             override fun performFreshRecoveryClick(rootNode: Any?, bookingId: String?): Boolean {
-                recoveries++
+                recoveryClicks++
                 return true
             }
         }
         val fake = Fake()
         val adapter = RapidoAdapter(actionExecutor = fake)
-        assertTrue(adapter.performAcceptWithResult(Any(), null) is RapidoAcceptResult.PendingConfirmation)
-        assertEquals(1, fake.first)
-        assertEquals(0, fake.recoveries)
-        assertTrue(adapter.performFreshRecoveryClick(Any(), null))
-        assertEquals(1, fake.recoveries)
+        assertTrue(adapter.performAcceptWithResult(Any(), "offer") is RapidoAcceptResult.PendingConfirmation)
+        assertEquals(1, fake.initialClicks)
+        assertEquals(0, fake.recoveryClicks)
+        assertFalse(RapidoRecoveryGuard.mayAttempt(
+            true, false, 50L, RapidoObservationStatus.NONE, true))
     }
 
-    private fun source(relative: String): String {
-        val path = "src/main/java/com/example/$relative"
-        return listOf(File(path), File("app/$path")).first { it.isFile }.readText()
+    @Test fun failedInitialClickStillHasExistingBoundedFreshAndGestureFallbacks() {
+        val initial = source("platform/PlatformAdapters.kt")
+            .substringAfter("override fun performAcceptAndVerify(rootNode:")
+            .substringBefore("override fun performFreshRecoveryClick(rootNode")
+        assertTrue(initial.contains("if (!clickDispatched && initialDispatchAttempts < 2)"))
+        assertTrue(initial.contains("activeNodeSupplier?.invoke()"))
+        assertTrue(initial.contains("dispatchLastResortTap(tapX, tapY)"))
+        assertTrue(initial.contains("initialDispatchAttempts >= 2"))
+        assertFalse(initial.contains("Thread.sleep("))
+        assertFalse(initial.contains("delay("))
+        assertFalse(DefaultRapidoActionExecutor().performFreshRecoveryClick(null, null))
+    }
+
+    @Test fun pendingEventAndPollingNeverCallAnyRecoveryClick() {
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val events = coordinator.substringAfter("fun onRapidoAccessibilityRefresh(receivedNs: Long)")
+            .substringBefore("fun registerPendingRapidoConfirmation(")
+        val register = coordinator.substringAfter("fun registerPendingRapidoConfirmation(")
+            .substringBefore("suspend fun checkPendingConfirmations(")
+        assertTrue(events.contains("checkPendingConfirmations(root)"))
+        assertFalse(events.contains("performFreshRecoveryClick"))
+        assertFalse(events.contains("trySinglePendingRecovery"))
+        assertFalse(register.contains("FALLBACK_FRESH_CHECK_MS"))
+        assertFalse(register.contains("trySinglePendingRecovery"))
+        assertTrue(register.contains("pollIntervalMs = 150L"))
+        assertTrue(register.contains("pending=observation_only"))
+        assertTrue(coordinator.contains("dispatchedClicks = if (initialFallbackUsed) 2 else 1"))
+    }
+
+    @Test fun confirmedAndFailureHandlersClaimSamePendingOnlyOnce() {
+        val code = source("service/RideProcessingCoordinator.kt")
+        val success = code.substringAfter("suspend fun onRapidoConfirmed(")
+            .substringBefore("suspend fun onRapidoFailed(")
+        val failure = code.substringAfter("suspend fun onRapidoFailed(")
+            .substringBefore("private fun hasRecentlySoundedOffer(")
+        assertTrue(success.contains("pendingConfirmations[pending.offerFingerprint] !== pending"))
+        assertTrue(failure.contains("pendingConfirmations[pending.offerFingerprint] !== pending"))
+        assertTrue(success.contains("truthfulDecision = \"SUCCESS-ACCEPTED\""))
+        assertTrue(failure.contains("truthfulDecision = \"ACCEPT DECISION\""))
+        assertTrue(success.contains("markActionExecuted(it)"))
+        assertTrue(success.contains("confirmationMarker="))
+    }
+
+    @Test fun timeoutPerformsLastObservationAndCannotOverwriteConfirmedResult() {
+        val code = source("service/RideProcessingCoordinator.kt")
+        val finish = code.substringAfter("val finalObservation =")
+            .substringBefore("suspend fun checkPendingConfirmations(")
+        assertTrue(finish.contains("RapidoObservationStatus.CONFIRMED"))
+        assertTrue(finish.contains("onRapidoConfirmed(pending, finalObservation.matchedMarker"))
+        assertTrue(finish.contains("onRapidoFailed(pending, isTakenByAnother = false"))
+    }
+
+    @Test fun noInitialAcceptDelayAndFastOneMillisecondAccessibilitySettingPreserved() {
+        val initial = source("platform/PlatformAdapters.kt")
+            .substringAfter("override fun performAcceptAndVerify(rootNode:")
+            .substringBefore("override fun performFreshRecoveryClick(rootNode")
+        assertFalse(initial.contains("Thread.sleep("))
+        assertFalse(initial.contains("delay("))
+        assertTrue(source("service/RideAccessibilityService.kt").contains("notificationTimeout = 1"))
     }
 }
