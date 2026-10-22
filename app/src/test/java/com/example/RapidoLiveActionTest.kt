@@ -189,6 +189,9 @@ class RapidoLiveActionTest {
             RideFilterConfig(
                 filterMode = FilterMode.FARE,
                 fareFilterConfig = FareFilterConfig(minFareRupees = 100f),
+                // Main Filter evaluates pickup/drop even with legacy FARE mode.
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 2f, maxDropDistanceKm = 10f),
                 isFastestModeEnabled = false
             )
         )
@@ -420,7 +423,12 @@ class RapidoLiveActionTest {
     @Test
     fun testGoToAndNoGoAreaRulesWithLiveAction() = runTest {
         preferencesRepository.updateFilterConfig(
-            RideFilterConfig(isAutoRejectBadOrdersEnabled = true)
+            RideFilterConfig(
+                isAutoRejectBadOrdersEnabled = true,
+                // The eligible GO TO card must also pass Main pickup/drop limits.
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 2f, maxDropDistanceKm = 15f)
+            )
         )
 
         // Add NO GO Area
@@ -434,7 +442,7 @@ class RapidoLiveActionTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Indiranagar",
             dropDistanceKm = 10.0f,
-            dropArea = "Whitefield Main Road",
+            dropArea = "Whitefield, Bengaluru",
             bookingId = "RP_NOGO_LIVE"
         )
 
@@ -605,7 +613,7 @@ class RapidoLiveActionTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Nampally",
             dropDistanceKm = 5.0f,
-            dropArea = "Tolichowki Main Road",
+            dropArea = "Tolichowki, Hyderabad",
             bookingId = "RP_AUTO_DECLINE_GOTO_MATCH"
         )
 
@@ -816,7 +824,8 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.ruleResult.reason.contains("below minimum ₹75"))
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
         assertEquals("Filtered card must have zero Accept calls", 0, mockExecutor.acceptCallCount)
@@ -1246,7 +1255,7 @@ class RapidoLiveActionTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Nampally",
             dropDistanceKm = 6.0f,
-            dropArea = "Tolichowki Main Road",
+            dropArea = "Tolichowki, Hyderabad",
             bookingId = "RP_BUNDLE_ALLOWED_ACCEPT",
             isBundleOrder = true
         )
@@ -1296,7 +1305,8 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.ruleResult.reason.contains("below minimum ₹250"))
         assertTrue(result.actionExecuted)
         assertEquals(0, mockExecutor.acceptCallCount)
         assertEquals(1, mockExecutor.rejectCallCount)
