@@ -377,7 +377,13 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             val gestureRoot = if (freshCardSupplier != null) try {
                 freshCardSupplier()
             } catch (_: Exception) { null } else node
-            val gestureTarget = gestureRoot?.let { scopedTarget(it) }
+            val gestureTarget = gestureRoot?.let { exactCard ->
+                scopedTarget(exactCard)?.let { label ->
+                    findClickableTarget(
+                        label, if (freshCardSupplier != null) exactCard else null
+                    ) ?: label
+                }
+            }
             val bounds = Rect()
             try {
                 gestureTarget?.getBoundsInScreen(bounds)
