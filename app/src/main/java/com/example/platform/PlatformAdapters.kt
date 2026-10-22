@@ -138,10 +138,18 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         )
         val ACCEPTED_STATE_KEYWORDS = STRONG_ACCEPTED_KEYWORDS
 
+        // Strict post-accept markers only: generic trip/customer words occur on offers.
+        private val POST_ACCEPT_CONFIRMATION_MARKERS = listOf(
+            "go to pickup zone", "go to pickup", "arrived at pickup", "arrived",
+            "message customer", "send message to customer", "customer details",
+            "navigate to pickup", "reach pickup", "pickup otp", "start ride",
+            "ongoing ride", "call customer", "order accepted", "trip details"
+        )
+
         fun checkConfirmationObservation(rootNode: Any?): RapidoConfirmationObservation {
             val texts = mutableListOf<String>()
             when (rootNode) {
-                is AccessibilityNodeInfo -> extractNodeTextsBounded(rootNode, texts, maxDepth = 12)
+                is AccessibilityNodeInfo -> extractVisibleConfirmationTexts(rootNode, texts, maxDepth = 12)
                 is List<*> -> rootNode.forEach { it?.toString()?.trim()?.let { s -> if (s.isNotEmpty()) texts.add(s) } }
                 is String -> texts.add(rootNode)
             }
@@ -162,9 +170,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             val hasPostAcceptOrderDetails =
                 combined.contains("auto order details") &&
                     (combined.contains("pickup and drop info") || combined.contains("order id"))
-            // Incidental customer/trip words on the original offer do not prove acceptance.
+            // A hidden, disabled or non-actionable stale Accept must not veto
+            // visible successful post-accept evidence.
             val acceptStillPresent = rootNode is AccessibilityNodeInfo &&
-                DefaultRapidoActionExecutor().findAcceptNode(rootNode) != null
+                DefaultRapidoActionExecutor().hasVisibleActionableAccept(rootNode)
             if (hasPostAcceptOrderDetails && !acceptStillPresent) {
                 return RapidoConfirmationObservation(
                     RapidoObservationStatus.CONFIRMED,
@@ -172,7 +181,11 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 )
             }
 
-            val positive = STRONG_ACCEPTED_KEYWORDS.firstOrNull { combined.contains(it) }
+            val positive = POST_ACCEPT_CONFIRMATION_MARKERS.firstOrNull { combined.contains(it) }
+                ?: if (combined.contains("do not cancel") &&
+                    Regex("""\bconfirm\b""").containsMatchIn(combined)) {
+                    "do not cancel + confirm"
+                } else null
             if (positive != null && !acceptStillPresent) {
                 return RapidoConfirmationObservation(RapidoObservationStatus.CONFIRMED, positive)
             }
@@ -210,6 +223,23 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 }
             }
             return false
+        }
+
+        private fun extractVisibleConfirmationTexts(
+            node: AccessibilityNodeInfo?, output: MutableList<String>,
+            maxDepth: Int, currentDepth: Int = 0
+        ) {
+            if (node == null || currentDepth > maxDepth) return
+            if (node.isVisibleToUser) {
+                val text = node.text?.toString()?.trim()
+                if (!text.isNullOrEmpty()) output.add(text)
+                val desc = node.contentDescription?.toString()?.trim()
+                if (!desc.isNullOrEmpty() && desc != text) output.add(desc)
+            }
+            for (i in 0 until node.childCount) {
+                val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
+                extractVisibleConfirmationTexts(child, output, maxDepth, currentDepth + 1)
+            }
         }
 
         private fun extractNodeTextsBounded(node: AccessibilityNodeInfo?, output: MutableList<String>, maxDepth: Int, currentDepth: Int = 0) {
@@ -592,6 +622,33 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             if (found != null) return found
         }
         return null
+    }
+
+    // Confirmation-only: inspect all candidates, not just the first hidden
+    // Accept node returned by the initial-action target finder.
+    private fun hasVisibleActionableAccept(root: AccessibilityNodeInfo): Boolean {
+        fun actionable(node: AccessibilityNodeInfo): Boolean {
+            if (!node.isVisibleToUser || !node.isEnabled || !isValidAcceptNode(node)) return false
+            var current: AccessibilityNodeInfo? = node
+            var depth = 0
+            while (current != null && depth <= 2) {
+                if (!current.isVisibleToUser || !current.isEnabled) return false
+                if (isClickableOrHasClickAction(current)) return true
+                current = try { current.parent } catch (_: Exception) { null }
+                depth++
+            }
+            return false
+        }
+        fun scan(node: AccessibilityNodeInfo, depth: Int): Boolean {
+            if (depth > 12) return false
+            if (actionable(node)) return true
+            for (i in 0 until node.childCount) {
+                val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
+                if (scan(child, depth + 1)) return true
+            }
+            return false
+        }
+        return scan(root, 0)
     }
 
     private fun isValidAcceptNode(node: AccessibilityNodeInfo): Boolean {
