@@ -313,7 +313,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             if (freshCardSupplier != null) findScopedVisibleAccept(card) else findAcceptNode(card)
         var targetNode = scopedTarget(node) ?: return RapidoAcceptResult.Failed("Accept missing inside eligible card")
         trace?.ctaFoundNs = android.os.SystemClock.elapsedRealtimeNanos()
-        Log.i("RideBossAcceptTrace", "T3 targetFoundNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial exactCard=" + (freshCardSupplier != null))
+        val targetFoundNs = SystemClock.elapsedRealtimeNanos()
         var clickableNode = findClickableTarget(targetNode, if (freshCardSupplier != null) node.parent else null) ?: targetNode
 
         var initialDispatchAttempts = 0
@@ -330,15 +330,21 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 !action.isEnabled || !action.isVisibleToUser ||
                 !isClickableOrHasClickAction(action)) return false
             initialDispatchAttempts++
-            Log.i("RideBossAcceptTrace", "T4 clickDispatchedNs=" + SystemClock.elapsedRealtimeNanos() +
-                " stage=initial attempt=" + initialDispatchAttempts)
+            val dispatchStartedNs = SystemClock.elapsedRealtimeNanos()
             val dispatched = try {
                 action.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             } catch (_: Exception) { false }
+            // The actual ACTION_CLICK happens before formatting any diagnostics.
             trace?.let {
-                it.dispatchedNs = android.os.SystemClock.elapsedRealtimeNanos()
+                it.dispatchedNs = dispatchStartedNs
                 it.logAfterDispatch(dispatched)
             }
+            if (initialDispatchAttempts == 1) {
+                Log.i("RideBossAcceptTrace", "T3 targetFoundNs=" + targetFoundNs +
+                    " stage=initial exactCard=" + (freshCardSupplier != null))
+            }
+            Log.i("RideBossAcceptTrace", "T4 clickDispatchedNs=" + dispatchStartedNs +
+                " stage=initial attempt=" + initialDispatchAttempts)
             Log.i("RideBossAcceptTrace", "T5 clickResultNs=" + SystemClock.elapsedRealtimeNanos() +
                 " stage=initial dispatched=" + dispatched)
             return dispatched
@@ -396,17 +402,15 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             if (safeBounds) {
                 val tapX = bounds.exactCenterX()
                 val tapY = bounds.exactCenterY()
-                Log.i(
-                    DIAG_TAG,
-                    "[ACCEPT GESTURE FALLBACK] Verified Rapido Accept bounds=$bounds center=($tapX,$tapY) bookingId=$bookingId exactCard=" + (freshCardSupplier != null)
-                )
                 initialDispatchAttempts++
-                Log.i("RideBossAcceptTrace", "T4 clickDispatchedNs=" + SystemClock.elapsedRealtimeNanos() + " stage=verified_gesture")
+                val gestureStartNs = SystemClock.elapsedRealtimeNanos()
                 clickDispatched = RideAccessibilityService.dispatchLastResortTap(tapX, tapY)
                 trace?.let {
-                    it.dispatchedNs = android.os.SystemClock.elapsedRealtimeNanos()
+                    it.dispatchedNs = gestureStartNs
                     it.logAfterDispatch(clickDispatched)
                 }
+                Log.i(DIAG_TAG, "[ACCEPT GESTURE FALLBACK] Verified exact-card bounds=$bounds center=($tapX,$tapY) bookingId=$bookingId dispatched=$clickDispatched")
+                Log.i("RideBossAcceptTrace", "T4 clickDispatchedNs=" + gestureStartNs + " stage=verified_gesture")
                 Log.i("RideBossAcceptTrace", "T5 clickResultNs=" + SystemClock.elapsedRealtimeNanos() + " stage=verified_gesture dispatched=" + clickDispatched)
                 Log.i(DIAG_TAG, "[ACCEPT GESTURE RESULT] success=$clickDispatched bookingId=$bookingId")
             } else {
