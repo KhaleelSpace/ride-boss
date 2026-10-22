@@ -698,6 +698,51 @@ class RideAccessibilityService : AccessibilityService() {
             return
         }
 
+        // Multiple cards must be processed independently. Never evaluate Card A and
+        // then dispatch the global/first Accept of Card B (or vice versa).
+        val rapido = matchingAdapter as? com.example.platform.RapidoAdapter ?: return
+        val exactCards = rapido.parseVisibleOfferCards(verifiedRoot)
+        if (exactCards.isEmpty()) {
+            reportDetectionState("RAPIDO_EXACT_CARD_UNVERIFIED")
+            return
+        }
+        val uniqueOffers = liveOfferIdentity.observeVisibleCards(
+            exactCards.map { it.offer }, verifiedRoot.windowId)
+        if (uniqueOffers.size != exactCards.size) {
+            reportDetectionState("RAPIDO_AMBIGUOUS_IDENTICAL_CARDS_SKIPPED")
+        }
+        for (offer in uniqueOffers) {
+            currentCoroutineContext().ensureActive()
+            if (!RideRuntime.health.requested ||
+                !RidePreferencesRepository.isRideBossRunningFast ||
+                !RideBossForegroundService.isRunning || !isRapidoForegroundForAutomation()) return
+            if (isDuplicateOffer(offer)) continue
+            reportDetectionState("RAPIDO_EXACT_OFFER_FORWARDED")
+            Log.i("RideBossAcceptTrace", "T0 scanStartedNs=" + scanStartedNs +
+                " T1 parsedNs=" + SystemClock.elapsedRealtimeNanos() +
+                " exactOffer=" + offer.bookingId)
+            val processed = coordinator.processOffer(
+                offer = offer, rootNode = verifiedRoot, liveRuntime = true
+            )
+            if (processed.isAccessAllowed &&
+                processed.ruleResult.appliedRule == "RAPIDO_MULTI_STOP_IGNORED") {
+                coordinator.getOverlayManager().showBadRideAlert(
+                    orderId = offer.bookingId ?: "UNKNOWN",
+                    title = "Order Skipped", reason = "Multi-Stop Orders OFF"
+                )
+            }
+            val offerId = offer.bookingId ?: continue
+            serviceScope.launch(Dispatchers.IO) {
+                if (isRapidoForegroundForAutomation()) {
+                    RealOrderScreenshotManager.captureScreenshot(
+                        service = this@RideAccessibilityService,
+                        bookingId = offerId, platformName = RidePlatform.RAPIDO.name
+                    )
+                }
+            }
+        }
+        return
+
         if (detectedOffer != null && detectedOffer.platform == RidePlatform.RAPIDO) {
             // Re-check after parsing: an OFF action can happen while the hierarchy is being inspected.
             if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
