@@ -856,8 +856,25 @@ class RideProcessingCoordinator(
 
         // 3. Fetch Active Filter Configuration & Area Rules
         // Live service only forwards after readiness; awaiting is for initialization/test callers.
-        val rules = if (liveRuntime) cachedRules.value ?: cachedRules.filterNotNull().first()
-            else RuntimeRules(preferencesRepository.filterConfig.first(), areaRepository.noGoAreas.first(), areaRepository.goToGroups.first())
+        // Live configuration is already subscribed to StateFlow; never block an
+        // eligible offer waiting on Room or DataStore. Missing snapshot fails safe.
+        val rules = if (liveRuntime) {
+            cachedRules.value ?: return RideProcessingResult(
+                offer = offer,
+                ruleResult = RideRuleResult(
+                    decision = RuleDecision.IGNORE,
+                    reason = "Ride Boss live settings not ready",
+                    appliedRule = "LIVE_RULE_SNAPSHOT_UNAVAILABLE"),
+                historyEntity = null,
+                isAccessAllowed = false,
+                accessDenialReason = "Live filter snapshot unavailable",
+                acceptState = AcceptState.IGNORED
+            )
+        } else RuntimeRules(
+            preferencesRepository.filterConfig.first(),
+            areaRepository.noGoAreas.first(),
+            areaRepository.goToGroups.first()
+        )
         val filterConfig = rules.config
         val noGoAreas = rules.noGo
         val goToGroups = rules.goTo
