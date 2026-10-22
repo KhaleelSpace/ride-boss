@@ -1,5 +1,6 @@
 package com.example
 
+import android.view.accessibility.AccessibilityNodeInfo
 import com.example.platform.DefaultRapidoActionExecutor
 import com.example.platform.RapidoObservationStatus
 import java.io.File
@@ -7,7 +8,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class RapidoConfirmationObservationTest {
     private fun observe(vararg labels: String) =
         DefaultRapidoActionExecutor.checkConfirmationObservation(labels.toList())
@@ -69,4 +76,37 @@ class RapidoConfirmationObservationTest {
         assertTrue(scanner.contains("if (scan(child, depth + 1))"))
         assertTrue(source.contains("extractVisibleConfirmationTexts(rootNode, texts"))
     }
+    private fun acceptedNodeTree(acceptVisible: Boolean, acceptEnabled: Boolean): AccessibilityNodeInfo {
+        val root = AccessibilityNodeInfo.obtain().apply { isVisibleToUser = true }
+        val postAccept = AccessibilityNodeInfo.obtain().apply {
+            text = "Go to Pickup Zone"
+            isVisibleToUser = true
+            isEnabled = true
+        }
+        val accept = AccessibilityNodeInfo.obtain().apply {
+            text = "Accept"
+            isClickable = true
+            isVisibleToUser = acceptVisible
+            isEnabled = acceptEnabled
+        }
+        shadowOf(root).addChild(postAccept)
+        shadowOf(root).addChild(accept)
+        return root
+    }
+
+    @Test fun hiddenOrDisabledAcceptNodeCannotVetoRealPostAcceptScreen() {
+        assertEquals(RapidoObservationStatus.CONFIRMED,
+            DefaultRapidoActionExecutor.checkConfirmationObservation(
+                acceptedNodeTree(acceptVisible = false, acceptEnabled = true)).status)
+        assertEquals(RapidoObservationStatus.CONFIRMED,
+            DefaultRapidoActionExecutor.checkConfirmationObservation(
+                acceptedNodeTree(acceptVisible = true, acceptEnabled = false)).status)
+    }
+
+    @Test fun genuinelyVisibleEnabledClickableAcceptPreventsFalseConfirmation() {
+        assertEquals(RapidoObservationStatus.NONE,
+            DefaultRapidoActionExecutor.checkConfirmationObservation(
+                acceptedNodeTree(acceptVisible = true, acceptEnabled = true)).status)
+    }
+
 }
