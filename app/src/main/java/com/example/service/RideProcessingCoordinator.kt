@@ -70,6 +70,9 @@ data class PendingRapidoOffer(
     val pendingStartedElapsedNs: Long = SystemClock.elapsedRealtimeNanos(),
     var recoveryAttempted: Boolean = false,
     var dispatchedClicks: Int = 1,
+    val boundWindowId: Int? = null,
+    val requiresLiveOwnership: Boolean = false,
+    @Volatile var sawMatchingTransition: Boolean = false,
     var job: kotlinx.coroutines.Job? = null
 )
 
@@ -338,7 +341,9 @@ class RideProcessingCoordinator(
         clickTimestamp: Long = System.currentTimeMillis(),
         maxWaitMs: Long = 15_000L,
         customScreenshotRef: String? = null,
-        initialFallbackUsed: Boolean = false
+        initialFallbackUsed: Boolean = false,
+        boundWindowId: Int? = null,
+        requiresLiveOwnership: Boolean = false
     ) {
         val pending = PendingRapidoOffer(
             offer = offer,
@@ -348,7 +353,9 @@ class RideProcessingCoordinator(
             maxWaitMs = maxWaitMs,
             customScreenshotRef = customScreenshotRef,
             recoveryAttempted = initialFallbackUsed,
-            dispatchedClicks = if (initialFallbackUsed) 2 else 1
+            dispatchedClicks = if (initialFallbackUsed) 2 else 1,
+            boundWindowId = boundWindowId,
+            requiresLiveOwnership = requiresLiveOwnership
         )
 
         synchronized(pendingConfirmationsLock) {
@@ -880,7 +887,26 @@ class RideProcessingCoordinator(
                 if (isAutoAcceptEnabled && !isOlaProductionPaused) {
                     val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
                     if (adapter is com.example.platform.RapidoAdapter && rootNode != null) {
-                        val rapidoResult = adapter.performAcceptWithResult(rootNode, offer.bookingId)
+                        // Never click if eligibility changed during parsing.
+                        // On a live device the target must be uniquely re-found
+                        // inside the SAME current Rapido card, never global Accept.
+                        val latestRules = if (liveRuntime) cachedRules.value else null
+                        val latestAcceptable = !liveRuntime || (latestRules != null &&
+                            ruleEngine.evaluateRide(
+                                offer, latestRules.config, latestRules.noGo, latestRules.goTo
+                            ).decision == RuleDecision.ACCEPT)
+                        val rapidoResult = when {
+                            !latestAcceptable -> com.example.platform.RapidoAcceptResult.Failed(
+                                "Offer became filtered before action")
+                            liveRuntime && hasPendingConfirmations() ->
+                                com.example.platform.RapidoAcceptResult.Failed(
+                                    "Another Rapido offer is pending confirmation")
+                            liveRuntime && rootNode is AccessibilityNodeInfo ->
+                                adapter.performAcceptForExactCard(offer, rootNode.windowId)
+                            liveRuntime -> com.example.platform.RapidoAcceptResult.Failed(
+                                "Live Rapido card is unverified")
+                            else -> adapter.performAcceptWithResult(rootNode, offer.bookingId)
+                        }
                         actionEndTime = System.currentTimeMillis()
                         when (rapidoResult) {
                             is com.example.platform.RapidoAcceptResult.Confirmed -> {
@@ -901,7 +927,9 @@ class RideProcessingCoordinator(
                                     clickTimestamp = actionEndTime,
                                     customScreenshotRef = customScreenshotRef,
                                     initialFallbackUsed = rapidoResult is
-                                        com.example.platform.RapidoAcceptResult.PendingAfterFallback
+                                        com.example.platform.RapidoAcceptResult.PendingAfterFallback,
+                                    boundWindowId = (rootNode as? AccessibilityNodeInfo)?.windowId,
+                                    requiresLiveOwnership = liveRuntime
                                 )
                             }
                             is com.example.platform.RapidoAcceptResult.TakenByAnother -> {
