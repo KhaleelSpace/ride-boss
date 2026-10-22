@@ -819,11 +819,43 @@ class RapidoLiveActionTest {
         assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
+        assertEquals("Filtered card must have zero Accept calls", 0, mockExecutor.acceptCallCount)
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
         assertEquals(70f, history[0].fare, 0.01f)
         assertEquals("IGNORED", history[0].decision)
+    }
+
+    @Test
+    fun filteredCardAAndEligibleCardBOnlyDispatchForB() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.BOTH,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 75f, maxFareRupees = 999f),
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 5f, maxDropDistanceKm = 10f)
+            )
+        )
+        mockExecutor.customAcceptResult = RapidoAcceptResult.Confirmed
+        val a = RideRuleInput(
+            platform = RidePlatform.RAPIDO, fareInRupees = 52f,
+            pickupDistanceKm = 0.4f, pickupArea = "Abids",
+            dropDistanceKm = 3f, dropArea = "Koti", bookingId = "RL_CARD_A_FILTERED"
+        )
+        val b = a.copy(
+            fareInRupees = 95f, baseFareInRupees = 85f, tipFareInRupees = 10f,
+            dropArea = "Tank Bund", bookingId = "RL_CARD_B_ELIGIBLE"
+        )
+        val filtered = coordinator.processOffer(a, rootNode = Any(),
+            overrideUser = premiumUser, overrideBossRunning = true)
+        assertFalse(filtered.actionExecuted)
+        assertEquals(0, mockExecutor.acceptCallCount)
+        val accepted = coordinator.processOffer(b, rootNode = Any(),
+            overrideUser = premiumUser, overrideBossRunning = true)
+        assertEquals(RuleDecision.ACCEPT, accepted.ruleResult.decision)
+        assertEquals(1, mockExecutor.acceptCallCount)
+        assertEquals("RL_CARD_B_ELIGIBLE", mockExecutor.lastBookingId)
     }
 
     @Test
