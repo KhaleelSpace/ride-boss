@@ -76,6 +76,7 @@ class RideAccessibilityService : AccessibilityService() {
     private val isRecheckPending = AtomicBoolean(false)
     @Volatile
     private var pendingPackageName: String? = null
+    @Volatile private var firstQueuedEventNs: Long = 0L
 
     companion object {
         var isServiceConnected: Boolean = false
@@ -510,6 +511,7 @@ class RideAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        val eventReceivedNs = SystemClock.elapsedRealtimeNanos()
         val pkg = event.packageName?.toString()
         val isRapidoEvent = pkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
         val isWindowTransition = event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
@@ -564,6 +566,7 @@ class RideAccessibilityService : AccessibilityService() {
         // 4. Single-flight processing: coalesced background execution
         pendingPackageName = RAPIDO_CAPTAIN_PACKAGE
         if (isProcessingJobActive.compareAndSet(false, true)) {
+            firstQueuedEventNs = eventReceivedNs
             // First relevant event starts processing immediately on background serviceScope
             workerJob = serviceScope.launch {
                 processAccessibilityQueue(currentCoordinator)
@@ -663,10 +666,14 @@ class RideAccessibilityService : AccessibilityService() {
             return
         }
         if (!verifiedRoot.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return
+        val rootAcquiredNs = SystemClock.elapsedRealtimeNanos()
+        val eventNs = firstQueuedEventNs.takeIf { it > 0L } ?: scanStartedNs
 
         if (coordinator.hasPendingConfirmations()) coordinator.checkPendingConfirmations(verifiedRoot)
 
         val rapido = matchingAdapter as? com.example.platform.RapidoAdapter ?: return
+        val cardDiscoveryNs = SystemClock.elapsedRealtimeNanos()
+        var fullCardScans = 1
         var exactCards = rapido.parseVisibleOfferCards(verifiedRoot)
 
         // Retries only when a complete, individually anchored card is absent.
@@ -684,6 +691,7 @@ class RideAccessibilityService : AccessibilityService() {
                 val fresh = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE) ?: continue
                 if (fresh.packageName?.toString() != RAPIDO_CAPTAIN_PACKAGE) continue
                 verifiedRoot = fresh
+                fullCardScans++
                 exactCards = rapido.parseVisibleOfferCards(verifiedRoot)
                 if (exactCards.isNotEmpty() && exactCards.all {
                         !com.example.rules.RideRuleEngine.isLiveOfferIncomplete(it.offer, filterConfig)
@@ -699,6 +707,7 @@ class RideAccessibilityService : AccessibilityService() {
             return
         }
 
+        val cardParsedNs = SystemClock.elapsedRealtimeNanos()
         val uniqueOffers = liveOfferIdentity.observeVisibleCards(
             exactCards.map { it.offer }, verifiedRoot.windowId)
         if (uniqueOffers.size != exactCards.size) {
@@ -714,8 +723,18 @@ class RideAccessibilityService : AccessibilityService() {
             Log.i("RideBossAcceptTrace", "T0 scanStartedNs=" + scanStartedNs +
                 " T1 parsedNs=" + SystemClock.elapsedRealtimeNanos() +
                 " exactOffer=" + offer.bookingId)
+            val sameCards = exactCards.filter {
+                com.example.platform.RapidoExactCardMatch.same(offer, it.offer)
+            }
+            val exactCard = sameCards.singleOrNull()?.node
+            val latencyTrace = com.example.platform.RapidoAcceptLatencyTrace(
+                eventReceivedNs = eventNs, rootAcquiredNs = rootAcquiredNs,
+                cardDiscoveredNs = cardDiscoveryNs, parsedNs = cardParsedNs,
+                wholeWindowCardScans = fullCardScans, cardCount = exactCards.size
+            )
             val processed = coordinator.processOffer(
-                offer = offer, rootNode = verifiedRoot, liveRuntime = true
+                offer = offer, rootNode = verifiedRoot, liveRuntime = true,
+                exactRapidoCard = exactCard, latencyTrace = latencyTrace
             )
             if (processed.isAccessAllowed &&
                 processed.ruleResult.appliedRule == "RAPIDO_MULTI_STOP_IGNORED") {
