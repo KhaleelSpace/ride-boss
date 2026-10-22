@@ -146,6 +146,20 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             "ongoing ride", "call customer", "order accepted", "trip details"
         )
 
+        /** Pre-action safety: an already visible active trip is not proof
+         * that a newly offered card belongs to it. Never dispatch amid this.
+         */
+        fun hasVisibleExistingTrip(root: AccessibilityNodeInfo): Boolean {
+            val visible = mutableListOf<String>()
+            extractVisibleConfirmationTexts(root, visible, maxDepth = 12)
+            val text = visible.joinToString(" ").lowercase()
+            return listOf(
+                "go to pickup zone", "go to pickup", "arrived at pickup",
+                "message customer", "send message to customer",
+                "navigate to pickup", "reach pickup", "ongoing ride"
+            ).any { text.contains(it) }
+        }
+
         fun checkConfirmationObservation(rootNode: Any?): RapidoConfirmationObservation {
             val texts = mutableListOf<String>()
             when (rootNode) {
@@ -392,8 +406,16 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         val observation = checkConfirmationObservation(node)
         return when (observation.status) {
             RapidoObservationStatus.CONFIRMED -> {
-                Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate positive confirmation: ${observation.matchedMarker}")
-                RapidoAcceptResult.Confirmed
+                // The scoped card has been clicked, but a generic accepted screen
+                // still needs ownership verification by the pending coordinator.
+                if (freshCardSupplier != null) {
+                    Log.i("RideBossAcceptTrace", "R0 immediateMarkerNeedsOwnership=" +
+                        observation.matchedMarker)
+                    if (initialDispatchAttempts >= 2) RapidoAcceptResult.PendingAfterFallback
+                    else RapidoAcceptResult.PendingConfirmation
+                } else {
+                    RapidoAcceptResult.Confirmed
+                }
             }
             RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
                 Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate order taken by another: ${observation.matchedMarker}")
@@ -1559,7 +1581,8 @@ class RapidoAdapter(
         return executor.performAcceptAndVerifyScoped(offer.bookingId) {
             val root = RideAccessibilityService.getActivePlatformRootNode(packageName)
             if (root == null || root.windowId != windowId ||
-                RideAccessibilityService.isRapidoLiveContextSafe() != true) null
+                RideAccessibilityService.isRapidoLiveContextSafe() != true ||
+                DefaultRapidoActionExecutor.hasVisibleExistingTrip(root)) null
             else {
                 val matches = parseVisibleOfferCards(root).filter { sameParsedCard(offer, it.offer) }
                 if (matches.size == 1) matches.single().node else null
