@@ -270,7 +270,7 @@ class RidePreferencesRepository(private val context: Context) {
         val ola = prefs[Keys.OLA_ENABLED] ?: true // Live automation gated by OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
         val autoAccept = prefs[Keys.AUTO_ACCEPT_ENABLED] ?: true
 
-        RideFilterConfig(
+        val loaded = RideFilterConfig(
             filterMode = mode,
             isMainFilterEnabled = mainFilterEnabled,
             fareFilterConfig = FareFilterConfig(
@@ -366,13 +366,16 @@ class RidePreferencesRepository(private val context: Context) {
                 )) else emptyList()
             },
             extraAmountFilters = decodeRules(prefs[Keys.DYNAMIC_EXTRA]),
-            // Master is an ALL-state indicator, not a separate eligibility gate.
-            multipleFiltersMasterEnabled = (prefs[Keys.DYNAMIC_NORMAL]?.let(::decodeRules)
-                ?: emptyList()).let { it.isNotEmpty() && it.all { rule -> rule.enabled } },
-            extraFiltersMasterEnabled = decodeRules(prefs[Keys.DYNAMIC_EXTRA])
-                .let { it.isNotEmpty() && it.all { rule -> rule.enabled } },
             goToGroupsMasterEnabled = prefs[Keys.GO_TO_GROUPS_MASTER] ?: true,
             noGoGroupsMasterEnabled = prefs[Keys.NO_GO_GROUPS_MASTER] ?: true
+        )
+        // Recompute from the actual saved individual rules, including migrated
+        // legacy Filters 2–6. Mixed switches are never a blanket pause.
+        loaded.copy(
+            multipleFiltersMasterEnabled = loaded.effectiveNormalFilters()
+                .let { it.isNotEmpty() && it.all { rule -> rule.enabled } },
+            extraFiltersMasterEnabled = loaded.extraAmountFilters
+                .let { it.isNotEmpty() && it.all { rule -> rule.enabled } }
         )
     }
 
