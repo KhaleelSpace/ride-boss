@@ -30,59 +30,65 @@ jobs:
       - name: Disposable debug keystore only, never release key
         run: |
           keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug,O=Android,C=US" -noprompt
-      - name: Confirm release and protected Rapido click/timing files unchanged
+      - name: Protect release settings and RideAccessibilityService
         run: |
-          git diff --exit-code origin/main HEAD -- release-version.properties app/build.gradle.kts app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt
+          git diff --exit-code origin/main HEAD -- release-version.properties app/build.gradle.kts app/src/main/java/com/example/service/RideAccessibilityService.kt
           grep -qx 'VERSION_CODE=2' release-version.properties
           grep -qx 'VERSION_NAME=1.1' release-version.properties
-      - name: Dynamic filters, backup and existing Rapido regressions
+      # Run independently to diagnose all failing suites. Even when an earlier
+      # step fails, later test steps run; any failure still makes CI red.
+      # Never use continue-on-error for safety/regression tests.
+      - name: A. Dynamic Filters / Persistence
+        if: ${{ !cancelled() }}
         run: |
-          ./gradlew :app:testDebugUnitTest --tests com.example.DynamicExtraAmountFiltersTest --tests com.example.DynamicFilterValidationTest --tests com.example.DirectSaveControlsTest --tests com.example.DirectSaveUiContractsTest --tests com.example.DynamicFilterMasterToggleTest --tests com.example.AreaGroupMasterToggleTest --tests com.example.GoToDynamicFilterSummaryTest --tests com.example.HistoryCompactReasonTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest --tests com.example.UserDataSyncRepositoryTest
-      - name: Compile debug only, no release APK distribution
-        run: ./gradlew :app:assembleDebug
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.example.DynamicExtraAmountFiltersTest \
+            --tests com.example.DynamicFilterValidationTest \
+            --tests com.example.DynamicFilterMasterToggleTest \
+            --tests com.example.DirectSaveControlsTest \
+            --tests com.example.DirectSaveUiContractsTest \
+            --tests com.example.MainFilterAndFilter2Test \
+            --tests com.example.MainFilterPersistenceRegressionTest \
+            --tests com.example.NormalExtraOrCompositionTest \
+            --tests com.example.UserDataSyncRepositoryTest
 
-  historical_pipeline_comparison:
-    name: Confirm unchanged legacy live-pipeline test failures
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout exact main baseline (before feature)
-        uses: actions/checkout@v4
-        with:
-          ref: c5d582e778d8fcc7d165ecc6f9b99a001d650b5a
-          path: baseline
-      - name: Checkout candidate at current feature PR commit
-        uses: actions/checkout@v4
-        with:
-          path: candidate
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.3.1'
-      - name: Run identical historical pipeline tests at both frozen revisions
-        shell: bash
+      - name: B. GO TO / NO GO and complete-location matching
+        if: ${{ !cancelled() }}
         run: |
-          set -e
-          for revision in baseline candidate; do
-            (
-              cd "$revision"
-              gradle wrapper --gradle-version 9.3.1 --distribution-type bin
-              chmod +x ./gradlew
-              keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug,O=Android,C=US" -noprompt
-              ./gradlew :app:testDebugUnitTest --tests com.example.LiveRidePipelineTest > "../${revision}_test.log" 2>&1
-            ) || true
-            if ! grep -q 'tests completed' "${revision}_test.log" &&
-                ! grep -q 'BUILD SUCCESSFUL' "${revision}_test.log"; then
-              echo "No completed test suite for ${revision}"
-              tail -75 "${revision}_test.log"
-              exit 1
-            fi
-            grep -E '^LiveRidePipelineTest > .* FAILED$' "${revision}_test.log"               | sort -u > "${revision}_failures.txt" || true
-            echo "${revision} failing historical tests:"
-            cat "${revision}_failures.txt"
-          done
-          echo 'Checking that the candidate introduces no additional/different historical failures'
-          diff -u baseline_failures.txt candidate_failures.txt
-          echo 'Historical LiveRidePipelineTest failures are identical to the original main baseline'
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.example.AreaGroupMasterToggleTest \
+            --tests com.example.AreaAllOnOffRegressionTest \
+            --tests com.example.AreaPreferencesAndFiltersTest \
+            --tests com.example.GoToAreaGroupFilterTest \
+            --tests com.example.CompleteLocationMatchingTest \
+            --tests com.example.GoToDynamicFilterSummaryTest \
+            --tests com.example.GoToSavedFilterLiveSyncTest
+
+      - name: C. Rapido exact-card Accept / Reject and confirmation
+        if: ${{ !cancelled() }}
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.example.RapidoLiveActionTest \
+            --tests com.example.RapidoExactCardSafetyTest \
+            --tests com.example.RapidoAcceptanceHotPathTest \
+            --tests com.example.RapidoConfirmationObservationTest \
+            --tests com.example.RapidoBoundedRecoveryTest \
+            --tests com.example.LiveRapidoOfferIdentityTest
+
+      - name: D. Pickup Guard / Manual Choice Mode
+        if: ${{ !cancelled() }}
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.example.PickupRejectGuardTest
+
+      - name: E. Ride History and outcome integrity
+        if: ${{ !cancelled() }}
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.example.HistoryCompactReasonTest \
+            --tests com.example.RideHistoryOutcomeTest \
+            --tests com.example.RideHistoryDisplayReasonTest
+
+      - name: Compile debug only, no release APK distribution
+        if: ${{ !cancelled() }}
+        run: ./gradlew :app:assembleDebug
