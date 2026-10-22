@@ -1,0 +1,99 @@
+package com.example
+
+import com.example.model.RidePlatform
+import com.example.model.RideRuleInput
+import com.example.model.RideRuleResult
+import com.example.model.RuleDecision
+import com.example.platform.RapidoExactCardMatch
+import com.example.service.PendingRapidoOffer
+import com.example.service.RapidoConfirmationOwnership
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** Regression: parsed offer and ACTION_CLICK must belong to one same card. */
+class RapidoExactCardSafetyTest {
+    private val filtered = RideRuleInput(
+        platform = RidePlatform.RAPIDO, fareInRupees = 52f,
+        pickupDistanceKm = 0.5f, pickupArea = "Abids",
+        dropDistanceKm = 3f, dropArea = "Koti", bookingId = "RL_filtered")
+    private val accepted = filtered.copy(
+        fareInRupees = 95f, baseFareInRupees = 85f,
+        tipFareInRupees = 10f, dropArea = "Tank Bund",
+        bookingId = "RL_accepted")
+
+    @Test fun firstVisibleCardFilteredButSecondEligibleSelectsOnlySecond() {
+        assertEquals(1, RapidoExactCardMatch.uniqueIndex(accepted,
+            listOf(filtered, accepted)))
+        assertNull(RapidoExactCardMatch.uniqueIndex(filtered.copy(
+            fareInRupees = 75f), listOf(filtered, accepted)))
+    }
+
+    @Test fun cardReorderReacquiresExactEligibleCardNotFirstGlobalButton() {
+        assertEquals(1, RapidoExactCardMatch.uniqueIndex(accepted,
+            listOf(filtered, accepted)))
+        assertEquals(0, RapidoExactCardMatch.uniqueIndex(accepted,
+            listOf(accepted, filtered)))
+        assertNull(RapidoExactCardMatch.uniqueIndex(accepted,
+            listOf(filtered, filtered)))
+    }
+
+    @Test fun ambiguousIdenticalCardsFailClosedInsteadOfChoosingFirst() {
+        assertNull(RapidoExactCardMatch.uniqueIndex(accepted,
+            listOf(accepted, accepted.copy(bookingId = "RL_new"))))
+    }
+
+    @Test fun exactIdentityChecksFarePickupDropAndTips() {
+        assertFalse(RapidoExactCardMatch.same(accepted, filtered))
+        assertFalse(RapidoExactCardMatch.same(accepted,
+            accepted.copy(tipFareInRupees = 4f)))
+        assertFalse(RapidoExactCardMatch.same(accepted,
+            accepted.copy(dropArea = "Different destination")))
+        assertTrue(RapidoExactCardMatch.same(accepted,
+            accepted.copy(bookingId = "RL_same_card_generation")))
+    }
+
+    private fun pending(id: String, live: Boolean = false) = PendingRapidoOffer(
+        offer = accepted.copy(bookingId = id),
+        ruleResult = RideRuleResult(RuleDecision.ACCEPT, "pass", "STANDARD_ACCEPT_RULE"),
+        offerFingerprint = id, clickTimestamp = 1234L,
+        requiresLiveOwnership = live)
+
+    @Test fun unrelatedAcceptedScreenMustNeverConfirmMultiplePendingOffers() {
+        val first = pending("RL_A")
+        val second = pending("RL_B")
+        assertFalse(RapidoConfirmationOwnership.belongsTo(first, listOf("Go to Pickup Zone"), 2))
+        assertFalse(RapidoConfirmationOwnership.mayConfirm(second, listOf("Go to Pickup Zone"), 2))
+    }
+
+    @Test fun liveSuccessNeedsOriginalWindowAndPostDispatchTransition() {
+        val live = pending("RL_A", live = true)
+        assertFalse(RapidoConfirmationOwnership.mayConfirm(
+            live, listOf("Go to Pickup Zone"), 1))
+        live.sawMatchingTransition = true
+        // A generic unrelated List/previous ride is never an Android live window.
+        assertFalse(RapidoConfirmationOwnership.mayConfirm(
+            live, listOf("Go to Pickup Zone"), 1))
+    }
+
+    @Test fun selectionAndCoordinatorNeverCallGlobalAcceptInLivePath() {
+        fun source(path: String) =
+            listOf(File("src/main/java/com/example/" + path),
+                File("app/src/main/java/com/example/" + path))
+                .first { it.isFile }.readText()
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val platform = source("platform/PlatformAdapters.kt")
+        val service = source("service/RideAccessibilityService.kt")
+        assertTrue(coordinator.contains("ruleResult.decision == RuleDecision.ACCEPT"))
+        assertTrue(coordinator.contains("adapter.performAcceptForExactCard(offer, rootNode.windowId)"))
+        assertTrue(coordinator.contains("latestAcceptable"))
+        assertTrue(platform.contains("RapidoExactCardMatch.uniqueIndex"))
+        assertTrue(platform.contains("performAcceptAndVerifyScoped"))
+        assertTrue(platform.contains("val latest = try { freshCardSupplier() }"))
+        assertTrue(service.contains("rapido.parseVisibleOfferCards(verifiedRoot)"))
+        assertFalse(service.contains("val classifiedOffer = liveOfferIdentity.observe("))
+    }
+}
