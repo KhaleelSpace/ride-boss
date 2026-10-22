@@ -666,46 +666,39 @@ class RideAccessibilityService : AccessibilityService() {
 
         if (coordinator.hasPendingConfirmations()) coordinator.checkPendingConfirmations(verifiedRoot)
 
-        var detectedOffer = matchingAdapter.parseNodeHierarchy(verifiedRoot)
-        if (detectedOffer == null) reportDetectionState("RAPIDO_ROOT_PRESENT_OFFER_NOT_PARSED")
-        else if (com.example.rules.RideRuleEngine.isLiveOfferIncomplete(detectedOffer, filterConfig)) {
-            reportDetectionState("RAPIDO_OFFER_INCOMPLETE")
-        }
+        val rapido = matchingAdapter as? com.example.platform.RapidoAdapter ?: return
+        var exactCards = rapido.parseVisibleOfferCards(verifiedRoot)
 
-        // Bounded 35 + 75 + 150 ms retries only for missing or incomplete card data.
-        // Fully parsed offers bypass this loop and continue to Accept without delay.
-        for (waitMs in longArrayOf(35L, 75L, 150L)) {
-            if (detectedOffer != null &&
-                !com.example.rules.RideRuleEngine.isLiveOfferIncomplete(detectedOffer, filterConfig)) break
-            reportDetectionState("RAPIDO_OFFER_RETRY_STARTED")
-            delay(waitMs)
-            currentCoroutineContext().ensureActive()
-            if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast ||
-                !RideBossForegroundService.isRunning) return
-            val freshRoot = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
-            if (!freshRoot?.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) continue
-            verifiedRoot = freshRoot!!
-            detectedOffer = matchingAdapter.parseNodeHierarchy(verifiedRoot)
+        // Retries only when a complete, individually anchored card is absent.
+        // Fully parsed eligible cards take the immediate path with no sleep.
+        if (exactCards.isEmpty() || exactCards.any {
+                com.example.rules.RideRuleEngine.isLiveOfferIncomplete(it.offer, filterConfig)
+            }) {
+            reportDetectionState("RAPIDO_EXACT_CARD_INCOMPLETE")
+            for (waitMs in longArrayOf(35L, 75L, 150L)) {
+                delay(waitMs)
+                currentCoroutineContext().ensureActive()
+                if (!RideRuntime.health.requested ||
+                    !RidePreferencesRepository.isRideBossRunningFast ||
+                    !RideBossForegroundService.isRunning) return
+                val fresh = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE) ?: continue
+                if (fresh.packageName?.toString() != RAPIDO_CAPTAIN_PACKAGE) continue
+                verifiedRoot = fresh
+                exactCards = rapido.parseVisibleOfferCards(verifiedRoot)
+                if (exactCards.isNotEmpty() && exactCards.all {
+                        !com.example.rules.RideRuleEngine.isLiveOfferIncomplete(it.offer, filterConfig)
+                    }) break
+            }
         }
-        if (detectedOffer == null) {
-            reportDetectionState("RAPIDO_RETRY_EXHAUSTED_PARSER")
-            // Only clear a visible-card identity when no Accept action remains in this root.
+        exactCards = exactCards.filter {
+            !com.example.rules.RideRuleEngine.isLiveOfferIncomplete(it.offer, filterConfig)
+        }
+        if (exactCards.isEmpty()) {
+            reportDetectionState("RAPIDO_EXACT_CARD_UNVERIFIED")
             if (stopMarkerAcceptFinder.findAcceptNode(verifiedRoot) == null) clearDuplicateCache()
             return
         }
-        if (com.example.rules.RideRuleEngine.isLiveOfferIncomplete(detectedOffer, filterConfig)) {
-            reportDetectionState("RAPIDO_RETRY_EXHAUSTED_INCOMPLETE")
-            return
-        }
 
-        // Multiple cards must be processed independently. Never evaluate Card A and
-        // then dispatch the global/first Accept of Card B (or vice versa).
-        val rapido = matchingAdapter as? com.example.platform.RapidoAdapter ?: return
-        val exactCards = rapido.parseVisibleOfferCards(verifiedRoot)
-        if (exactCards.isEmpty()) {
-            reportDetectionState("RAPIDO_EXACT_CARD_UNVERIFIED")
-            return
-        }
         val uniqueOffers = liveOfferIdentity.observeVisibleCards(
             exactCards.map { it.offer }, verifiedRoot.windowId)
         if (uniqueOffers.size != exactCards.size) {
@@ -739,58 +732,6 @@ class RideAccessibilityService : AccessibilityService() {
                         bookingId = offerId, platformName = RidePlatform.RAPIDO.name
                     )
                 }
-            }
-        }
-        return
-
-        if (detectedOffer != null && detectedOffer.platform == RidePlatform.RAPIDO) {
-            // Re-check after parsing: an OFF action can happen while the hierarchy is being inspected.
-            if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
-            // Classify standalone 1 Stop / 2 Stops / higher-stop labels independently.
-            // Genuine Bundle offers can also be Multi-Stop; do not overwrite isBundleOrder.
-            // Keep the verified floating-window gate and the Accept executor untouched.
-            val parsedWithStop = if (hasStopBadgeOnVerifiedOffer(verifiedRoot)) {
-                reportDetectionState("RAPIDO_STOP_OFFER_CLASSIFIED")
-                detectedOffer.copy(isMultiStopOrder = true)
-            } else detectedOffer
-            val classifiedOffer = liveOfferIdentity.observe(parsedWithStop, verifiedRoot.windowId)
-            if (!isDuplicateOffer(classifiedOffer)) {
-                reportDetectionState("RAPIDO_VERIFIED_OFFER_FORWARDED")
-                Log.i("RideBossAcceptTrace", "T0 scanStartedNs=" + scanStartedNs +
-                    " T1 parsedNs=" + SystemClock.elapsedRealtimeNanos() +
-                    " parsingMs=" + (SystemClock.elapsedRealtimeNanos() - scanStartedNs) / 1_000_000L)
-                val bookingId = classifiedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
-
-                // 1. Process offer on the critical path immediately without waiting for screenshot IO
-                val processed = coordinator.processOffer(
-                    offer = classifiedOffer,
-                    rootNode = verifiedRoot,
-                    liveRuntime = true
-                )
-                // The protected coordinator already alerts for Bundle OFF. Multi-Stop OFF
-                // has its own non-clicking skip rule; display its distinct skipped alert.
-                if (processed.isAccessAllowed &&
-                    processed.ruleResult.appliedRule == "RAPIDO_MULTI_STOP_IGNORED") {
-                    coordinator.getOverlayManager().showBadRideAlert(
-                        orderId = bookingId,
-                        title = "Order Skipped",
-                        reason = "Multi-Stop Orders OFF"
-                    )
-                }
-
-                // 2. Offload non-critical screenshot capture asynchronously off the accept critical path
-                serviceScope.launch(Dispatchers.IO) {
-                    // Last-moment privacy gate: never capture if the driver switched away from Rapido.
-                    if (isRapidoForegroundForAutomation()) {
-                        RealOrderScreenshotManager.captureScreenshot(
-                            service = this@RideAccessibilityService,
-                            bookingId = bookingId,
-                            platformName = RidePlatform.RAPIDO.name
-                        )
-                    }
-                }
-            } else {
-                reportDetectionState("RAPIDO_VERIFIED_OFFER_DUPLICATE")
             }
         }
     }
