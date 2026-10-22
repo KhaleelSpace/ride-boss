@@ -429,7 +429,8 @@ class RideProcessingCoordinator(
                     val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(activeRoot)
                     when (observation.status) {
                         RapidoObservationStatus.CONFIRMED -> {
-                            if (RapidoConfirmationOwnership.mayConfirm(pending, activeRoot, ownershipCount)) {
+                            if (RapidoConfirmationOwnership.mayConfirm(pending, activeRoot, ownershipCount) &&
+                                originalCardDeparted(pending, activeRoot)) {
                                 isDone = true
                                 onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
                             } else {
@@ -468,7 +469,8 @@ class RideProcessingCoordinator(
                     pending, finalRoot, getPendingConfirmationsCount())
                 when {
                     ownsFinal && finalObservation.status == RapidoObservationStatus.CONFIRMED &&
-                        RapidoConfirmationOwnership.mayConfirm(pending, finalRoot, 1) ->
+                        RapidoConfirmationOwnership.mayConfirm(pending, finalRoot, 1) &&
+                        originalCardDeparted(pending, finalRoot) ->
                         onRapidoConfirmed(pending, finalObservation.matchedMarker ?: "active ride")
                     ownsFinal && finalObservation.status == RapidoObservationStatus.TAKEN_BY_ANOTHER ->
                         onRapidoFailed(pending, true, finalObservation.matchedMarker ?: "taken by another")
@@ -497,7 +499,8 @@ class RideProcessingCoordinator(
         val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(rootNode)
         return when (observation.status) {
             RapidoObservationStatus.CONFIRMED -> {
-                if (!RapidoConfirmationOwnership.mayConfirm(pending, rootNode, 1)) {
+                if (!RapidoConfirmationOwnership.mayConfirm(pending, rootNode, 1) ||
+                    !originalCardDeparted(pending, rootNode)) {
                     Log.i("RideBossAcceptTrace", "R0 unrelatedAcceptedMarkerIgnored=" +
                         observation.matchedMarker + " offer=" + pending.offer.bookingId)
                     false
