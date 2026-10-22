@@ -60,6 +60,7 @@ class RapidoExactCardSafetyTest {
         offer = accepted.copy(bookingId = id),
         ruleResult = RideRuleResult(RuleDecision.ACCEPT, "pass", "STANDARD_ACCEPT_RULE"),
         offerFingerprint = id, clickTimestamp = 1234L,
+        pendingStartedElapsedMs = 0L, pendingStartedElapsedNs = 0L,
         requiresLiveOwnership = live)
 
     @Test fun unrelatedAcceptedScreenMustNeverConfirmMultiplePendingOffers() {
