@@ -575,10 +575,8 @@ fun RideFiltersScreen(
         }
 
         if (!config.isMainFilterEnabled &&
-            (!config.multipleFiltersMasterEnabled ||
-                config.effectiveNormalFilters().none { it.enabled }) &&
-            (!config.extraFiltersMasterEnabled ||
-                config.extraAmountFilters.none { it.enabled })
+            config.effectiveNormalFilters().none { it.enabled } &&
+            config.extraAmountFilters.none { it.enabled }
         ) {
             Surface(
                 color = Color(0xFFFFF3CD),

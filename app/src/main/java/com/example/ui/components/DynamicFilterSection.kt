@@ -142,7 +142,8 @@ fun DynamicFilterSection(
             drafts = rules.map { persisted ->
                 val draft = local[persisted.id]
                 val old = prior[persisted.id]
-                if (draft != null && old != null && draft != Draft.from(old)) draft
+                if (draft != null && old != null && draft != Draft.from(old))
+                    draft.copy(enabled = persisted.enabled) // bulk master must visibly sync every switch
                 else Draft.from(persisted)
             } + drafts.filter { it.id !in savedIds && it.id !in prior.keys }
             syncedRules = rules
@@ -212,7 +213,7 @@ fun DynamicFilterSection(
                 lineHeight = 15.sp
             )
         }
-        // Group master is an effective gate only: individual draft switches stay intact.
+        // Master is a persisted bulk action; every individual switch is updated.
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -242,9 +243,9 @@ fun DynamicFilterSection(
         }
         Text(
             text = if (extra) {
-                "Pause/resume all Extra filters without changing individual switches."
+                "Turn all Extra Amount Filters ON or OFF."
             } else {
-                "Pause/resume all additional filters without changing individual switches."
+                "Turn all Multiple Ride Filters ON or OFF."
             },
             fontSize = 11.sp,
             lineHeight = 16.sp,
@@ -254,7 +255,7 @@ fun DynamicFilterSection(
                 .testTag(if (extra) "extra_master_helper" else "multiple_master_helper")
         )
         Text(
-            text = if (masterEnabled) "${drafts.count { it.enabled }} active" else "All filters paused",
+            text = "${drafts.count { it.enabled }} active",
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             color = Slate600,

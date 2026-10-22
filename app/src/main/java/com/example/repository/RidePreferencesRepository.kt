@@ -366,8 +366,11 @@ class RidePreferencesRepository(private val context: Context) {
                 )) else emptyList()
             },
             extraAmountFilters = decodeRules(prefs[Keys.DYNAMIC_EXTRA]),
-            multipleFiltersMasterEnabled = prefs[Keys.MULTIPLE_FILTERS_MASTER] ?: true,
-            extraFiltersMasterEnabled = prefs[Keys.EXTRA_FILTERS_MASTER] ?: true,
+            // Master is an ALL-state indicator, not a separate eligibility gate.
+            multipleFiltersMasterEnabled = (prefs[Keys.DYNAMIC_NORMAL]?.let(::decodeRules)
+                ?: emptyList()).let { it.isNotEmpty() && it.all { rule -> rule.enabled } },
+            extraFiltersMasterEnabled = decodeRules(prefs[Keys.DYNAMIC_EXTRA])
+                .let { it.isNotEmpty() && it.all { rule -> rule.enabled } },
             goToGroupsMasterEnabled = prefs[Keys.GO_TO_GROUPS_MASTER] ?: true,
             noGoGroupsMasterEnabled = prefs[Keys.NO_GO_GROUPS_MASTER] ?: true
         )
@@ -404,7 +407,24 @@ class RidePreferencesRepository(private val context: Context) {
             DirectFilterToggle.RAPIDO -> Keys.RAPIDO_ENABLED
             DirectFilterToggle.SOUND_ALERTS -> Keys.SOUND_ALERTS_ENABLED
         }
-        context.dataStore.edit { prefs -> prefs[key] = enabled }
+        if (setting == DirectFilterToggle.MULTIPLE_MASTER ||
+            setting == DirectFilterToggle.EXTRA_MASTER) {
+            // An ALL ON/OFF action changes every stored individual rule in the
+            // SAME DataStore transaction. Do not use this flag as a pause gate.
+            val fallbackNormal = if (setting == DirectFilterToggle.MULTIPLE_MASTER)
+                filterConfig.first().effectiveNormalFilters() else emptyList()
+            context.dataStore.edit { prefs ->
+                val extra = setting == DirectFilterToggle.EXTRA_MASTER
+                val listKey = if (extra) Keys.DYNAMIC_EXTRA else Keys.DYNAMIC_NORMAL
+                val existing = prefs[listKey]?.let(::decodeRules)
+                    ?: if (extra) emptyList() else fallbackNormal
+                val updated = existing.map { it.copy(enabled = enabled) }
+                prefs[listKey] = encodeRules(updated)
+                prefs[key] = updated.isNotEmpty() && updated.all { it.enabled }
+            }
+        } else {
+            context.dataStore.edit { prefs -> prefs[key] = enabled }
+        }
     }
 
     suspend fun setDirectNumeric(field: DirectNumericField, value: Float?) = withContext(Dispatchers.IO) {
@@ -422,7 +442,13 @@ class RidePreferencesRepository(private val context: Context) {
     suspend fun setDirectDynamicRules(extra: Boolean, rules: List<DynamicFilterRule>) = withContext(Dispatchers.IO) {
         require(DynamicFilterRules.allValid(rules)) { "Enter at least one filter value." }
         val key = if (extra) Keys.DYNAMIC_EXTRA else Keys.DYNAMIC_NORMAL
-        context.dataStore.edit { prefs -> prefs[key] = encodeRules(rules) }
+        context.dataStore.edit { prefs ->
+            prefs[key] = encodeRules(rules)
+            // A single individually OFF filter turns the visual ALL master OFF;
+            // still evaluate the remaining enabled rules independently.
+            prefs[if (extra) Keys.EXTRA_FILTERS_MASTER else Keys.MULTIPLE_FILTERS_MASTER] =
+                rules.isNotEmpty() && rules.all { it.enabled }
+        }
     }
 
     // Independent atomic gate writes: never rewrite group data, rule arrays or other settings.
@@ -439,8 +465,10 @@ class RidePreferencesRepository(private val context: Context) {
             // Keep the legacy key intact for backward compatibility; the 6-filter rule engine ignores it.
             prefs[Keys.DYNAMIC_NORMAL] = encodeRules(config.effectiveNormalFilters())
             prefs[Keys.DYNAMIC_EXTRA] = encodeRules(config.extraAmountFilters)
-            prefs[Keys.MULTIPLE_FILTERS_MASTER] = config.multipleFiltersMasterEnabled
-            prefs[Keys.EXTRA_FILTERS_MASTER] = config.extraFiltersMasterEnabled
+            prefs[Keys.MULTIPLE_FILTERS_MASTER] = config.effectiveNormalFilters()
+                .let { it.isNotEmpty() && it.all { rule -> rule.enabled } }
+            prefs[Keys.EXTRA_FILTERS_MASTER] = config.extraAmountFilters
+                .let { it.isNotEmpty() && it.all { rule -> rule.enabled } }
             prefs[Keys.GO_TO_GROUPS_MASTER] = config.goToGroupsMasterEnabled
             prefs[Keys.NO_GO_GROUPS_MASTER] = config.noGoGroupsMasterEnabled
             prefs[Keys.FILTER_MODE] = config.filterMode.name
