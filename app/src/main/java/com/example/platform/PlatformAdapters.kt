@@ -310,7 +310,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         }
 
         fun scopedTarget(card: AccessibilityNodeInfo): AccessibilityNodeInfo? =
-            if (freshCardSupplier != null) searchAcceptInNode(card) else findAcceptNode(card)
+            if (freshCardSupplier != null) findScopedVisibleAccept(card) else findAcceptNode(card)
         var targetNode = scopedTarget(node) ?: return RapidoAcceptResult.Failed("Accept missing inside eligible card")
         trace?.ctaFoundNs = android.os.SystemClock.elapsedRealtimeNanos()
         Log.i("RideBossAcceptTrace", "T3 targetFoundNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial exactCard=" + (freshCardSupplier != null))
@@ -323,7 +323,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             // Last-moment rebind: a reorder or changed card cannot redirect a click.
             val action = if (freshCardSupplier != null) {
                 val latest = try { freshCardSupplier() } catch (_: Exception) { null } ?: return false
-                val accept = searchAcceptInNode(latest) ?: return false
+                val accept = findScopedVisibleAccept(latest) ?: return false
                 findClickableTarget(accept, latest.parent) ?: return false
             } else actionNode
             if (initialDispatchAttempts >= 2 ||
@@ -379,7 +379,15 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 bounds.setEmpty()
             }
 
-            val safeBounds = !bounds.isEmpty &&
+            val cardBounds = Rect()
+            if (freshCardSupplier != null) {
+                try { gestureRoot?.getBoundsInScreen(cardBounds) } catch (_: Exception) {
+                    cardBounds.setEmpty()
+                }
+            }
+            val insideVerifiedCard = freshCardSupplier == null ||
+                (!cardBounds.isEmpty && cardBounds.contains(bounds))
+            val safeBounds = insideVerifiedCard && !bounds.isEmpty &&
                     bounds.width() >= 24 &&
                     bounds.height() >= 24 &&
                     gestureTarget?.isEnabled == true &&
@@ -714,6 +722,20 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return false
         }
         return scan(root, 0)
+    }
+
+    /** One subtree traversal, excluding stale/hidden Accept nodes. */
+    private fun findScopedVisibleAccept(card: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        fun visit(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
+            if (depth > 12 || !node.isVisibleToUser || !node.isEnabled) return null
+            if (isValidAcceptNode(node)) return node
+            for (i in 0 until node.childCount) {
+                val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
+                visit(child, depth + 1)?.let { return it }
+            }
+            return null
+        }
+        return visit(card, 0)
     }
 
     private fun isValidAcceptNode(node: AccessibilityNodeInfo): Boolean {
