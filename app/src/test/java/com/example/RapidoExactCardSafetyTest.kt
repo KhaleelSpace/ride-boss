@@ -92,6 +92,12 @@ class RapidoExactCardSafetyTest {
         assertTrue(coordinator.contains("adapter.performAcceptForExactCard("))
         assertTrue(coordinator.contains("exactRapidoCard, latencyTrace"))
         assertTrue(coordinator.contains("latestAcceptable"))
+        // Auto Reject must also remain scoped; never use global reject targeting
+        // from the real accessibility-event/liveRuntime branch.
+        assertTrue(coordinator.contains("liveRuntime && offer.platform == RidePlatform.RAPIDO"))
+        assertTrue(coordinator.contains("performRejectForExactCard("))
+        assertTrue(platform.contains("fun performRejectInsideExactCard("))
+        assertTrue(platform.contains("fun performRejectForExactCard("))
         assertTrue(platform.contains("RapidoExactCardMatch.same"))
         assertTrue(platform.contains("initiallyVerifiedCard"))
         assertTrue(platform.contains("performAcceptAndVerifyScoped"))
