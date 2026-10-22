@@ -1046,7 +1046,7 @@ private fun CompactHomeFilters(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("PICKUP REJECT GUARD",
+                        Text("PICKUP GUARD",
                             fontWeight = FontWeight.Bold, fontSize = 12.sp,
                             color = PrimaryForest)
                         Text("Manual Choice Mode",
@@ -1079,7 +1079,7 @@ private fun CompactHomeFilters(
                     }
                 }
                 Text(
-                    "Rejects only rides farther than this pickup distance. Nearby rides stay visible for manual selection.",
+                    "Rejects rides beyond your pickup limit. Nearby rides stay visible for manual selection.",
                     fontSize = 11.sp,
                     color = Slate700
                 )
