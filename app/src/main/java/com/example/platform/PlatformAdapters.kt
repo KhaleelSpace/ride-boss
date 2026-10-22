@@ -1406,6 +1406,10 @@ class RapidoAdapter(
     override val platform: RidePlatform = RidePlatform.RAPIDO
     override val packageName: String = "com.rapido.rider"
 
+    // Reuse patterns across the accessibility hot path.
+    private val exactCardAcceptWord = Regex("""\baccept\b""", RegexOption.IGNORE_CASE)
+    private val exactStopBadge = Regex("""(?i)^\s*[1-9]\d*\s*[-–]?\s*stops?\s*$""")
+
     override fun isMatchingPackage(pkg: String): Boolean {
         if (pkg.contains("com.example", ignoreCase = true) || pkg.contains("com.aistudio", ignoreCase = true)) return false
         return pkg.contains("rapido", ignoreCase = true)
@@ -1533,10 +1537,12 @@ class RapidoAdapter(
     /** Read each visible offer's own CTA and ancestor card; never use a
      * global first Accept for a different card. Ambiguous cards are omitted.
      */
-    fun parseVisibleOfferCards(root: AccessibilityNodeInfo): List<VisibleOfferCard> {
+    fun parseVisibleOfferCards(
+        root: AccessibilityNodeInfo,
+        onFirstValidCardFound: ((Long) -> Unit)? = null
+    ): List<VisibleOfferCard> {
         if (root.packageName?.toString() != packageName) return emptyList()
         val candidates = mutableListOf<AccessibilityNodeInfo>()
-        val acceptWord = Regex("""\baccept\b""", RegexOption.IGNORE_CASE)
         fun walk(node: AccessibilityNodeInfo, depth: Int) {
             if (depth > 20) return
             if (node.isVisibleToUser && node.isEnabled) {
@@ -1545,8 +1551,8 @@ class RapidoAdapter(
                 val id = node.viewIdResourceName?.lowercase().orEmpty()
                 if (!text.contains("accepted", true) && !desc.contains("accepted", true) &&
                     !text.contains("reject", true) && !desc.contains("reject", true) &&
-                    (acceptWord.containsMatchIn(text) ||
-                        acceptWord.containsMatchIn(desc) ||
+                    (exactCardAcceptWord.containsMatchIn(text) ||
+                        exactCardAcceptWord.containsMatchIn(desc) ||
                         (id.contains("accept") && !id.contains("accepted")))) {
                     var action: AccessibilityNodeInfo? = node
                     repeat(2) {
@@ -1580,12 +1586,14 @@ class RapidoAdapter(
             }
             if (candidates.count { contains(card, it) } != 1) continue
             if (found.any { it.node == card }) continue
+            val parseStartedNs = android.os.SystemClock.elapsedRealtimeNanos()
             val offer = parseNodeHierarchy(card) ?: continue
+            onFirstValidCardFound?.invoke(parseStartedNs)
             // Honor existing standalone Stop classification on the same card.
             val labels = mutableListOf<String>()
             extractContainerTexts(card, labels)
             val stop = labels.any {
-                Regex("""(?i)^\s*[1-9]\d*\s*[-–]?\s*stops?\s*$""").matches(it.trim())
+                exactStopBadge.matches(it.trim())
             }
             found.add(VisibleOfferCard(offer.copy(isMultiStopOrder = stop), card))
         }
@@ -1638,7 +1646,7 @@ class RapidoAdapter(
                         val labels = mutableListOf<String>()
                         extractContainerTexts(card, labels)
                         val currentStops = labels.any {
-                            Regex("""(?i)^\s*[1-9]\d*\s*[-–]?\s*stops?\s*$""").matches(it.trim())
+                            exactStopBadge.matches(it.trim())
                         }
                         val fresh = current.copy(isMultiStopOrder = currentStops)
                         if (RapidoExactCardMatch.same(offer, fresh)) {

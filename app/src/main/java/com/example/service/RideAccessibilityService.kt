@@ -672,9 +672,13 @@ class RideAccessibilityService : AccessibilityService() {
         if (coordinator.hasPendingConfirmations()) coordinator.checkPendingConfirmations(verifiedRoot)
 
         val rapido = matchingAdapter as? com.example.platform.RapidoAdapter ?: return
-        val cardDiscoveryNs = SystemClock.elapsedRealtimeNanos()
+        val cardDiscoveryStartedNs = SystemClock.elapsedRealtimeNanos()
+        var firstValidCardFoundNs = 0L
+        val onCardFound: (Long) -> Unit = { found ->
+            if (firstValidCardFoundNs == 0L) firstValidCardFoundNs = found
+        }
         var fullCardScans = 1
-        var exactCards = rapido.parseVisibleOfferCards(verifiedRoot)
+        var exactCards = rapido.parseVisibleOfferCards(verifiedRoot, onCardFound)
 
         // Retries only when a complete, individually anchored card is absent.
         // Fully parsed eligible cards take the immediate path with no sleep.
@@ -692,7 +696,7 @@ class RideAccessibilityService : AccessibilityService() {
                 if (fresh.packageName?.toString() != RAPIDO_CAPTAIN_PACKAGE) continue
                 verifiedRoot = fresh
                 fullCardScans++
-                exactCards = rapido.parseVisibleOfferCards(verifiedRoot)
+                exactCards = rapido.parseVisibleOfferCards(verifiedRoot, onCardFound)
                 if (exactCards.isNotEmpty() && exactCards.all {
                         !com.example.rules.RideRuleEngine.isLiveOfferIncomplete(it.offer, filterConfig)
                     }) break
@@ -729,7 +733,9 @@ class RideAccessibilityService : AccessibilityService() {
             val exactCard = sameCards.singleOrNull()?.node
             val latencyTrace = com.example.platform.RapidoAcceptLatencyTrace(
                 eventReceivedNs = eventNs, rootAcquiredNs = rootAcquiredNs,
-                cardDiscoveredNs = cardDiscoveryNs, parsedNs = cardParsedNs,
+                cardDiscoveredNs = firstValidCardFoundNs.takeIf { it > 0L }
+                    ?: cardDiscoveryStartedNs,
+                parsedNs = cardParsedNs,
                 wholeWindowCardScans = fullCardScans, cardCount = exactCards.size
             )
             val processed = coordinator.processOffer(

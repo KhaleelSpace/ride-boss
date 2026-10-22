@@ -7,8 +7,9 @@ import com.example.model.RideRuleInput
  * the first/global Accept button.
  */
 internal object RapidoExactCardMatch {
+    private val repeatedSpaces = Regex("""\s+""")
     private fun clean(value: String) = value.trim().lowercase()
-        .replace(Regex("""\s+"""), " ")
+        .replace(repeatedSpaces, " ")
 
     fun same(expected: RideRuleInput, observed: RideRuleInput): Boolean =
         expected.platform == observed.platform &&
