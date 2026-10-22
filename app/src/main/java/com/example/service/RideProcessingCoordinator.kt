@@ -916,7 +916,10 @@ class RideProcessingCoordinator(
         val alreadyProcessed = duplicateReason != null
         if (alreadyProcessed) {
             Log.i("RideBossDetection", "RAPIDO_DUPLICATE_SUPPRESSED_COORDINATOR: $duplicateReason")
-            val cachedRuleResult = ruleEngine.evaluateRide(
+            val cachedRuleResult = if (offer.platform == RidePlatform.RAPIDO &&
+                filterConfig.pickupRejectGuardEnabled) {
+                ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas)
+            } else ruleEngine.evaluateRide(
                 input = offer,
                 filterConfig = filterConfig,
                 noGoAreas = noGoAreas,
@@ -1095,7 +1098,21 @@ class RideProcessingCoordinator(
                 if (shouldAutoDecline) {
                     currentCoroutineContext().ensureActive()
                     val rejectAdapter = offerDetector.getAdapterForPlatform(offer.platform)
-                    actionSuccess = if (liveRuntime && offer.platform == RidePlatform.RAPIDO) {
+                    // An in-flight guard change may lower/raise the limit or
+                    // disable Manual Choice while an offer is processed. Never
+                    // reject using a stale guard decision.
+                    val latestGuardRules = if (isGuardReject && liveRuntime) cachedRules.value else null
+                    val guardStillRejects = !isGuardReject || !liveRuntime ||
+                        (latestGuardRules != null &&
+                            latestGuardRules.config.pickupRejectGuardEnabled &&
+                            ruleEngine.evaluatePickupRejectGuard(
+                                offer, latestGuardRules.config, latestGuardRules.noGo
+                            ).decision == RuleDecision.REJECT)
+                    actionSuccess = if (!guardStillRejects) {
+                        Log.i("RideBossRejectDiag",
+                            "[GUARD] Stale reject cancelled before click: ${offer.bookingId}")
+                        false
+                    } else if (liveRuntime && offer.platform == RidePlatform.RAPIDO) {
                         // A filtered card must never send a reject/decline action
                         // to an unrelated card in the same Rapido window.
                         (rejectAdapter as? com.example.platform.RapidoAdapter)
