@@ -1580,6 +1580,33 @@ class RapidoLiveActionTest {
     }
 
     @Test
+    fun oneGlobalConfirmationCannotAcceptTwoPendingOfferIdentities() = runTest {
+        preferencesRepository.updateFilterConfig(RideFilterConfig(isFastestModeEnabled = true))
+        val a = RideRuleInput(
+            platform = RidePlatform.RAPIDO, fareInRupees = 85f,
+            pickupDistanceKm = 0.4f, pickupArea = "Abids",
+            dropDistanceKm = 2f, dropArea = "Koti", bookingId = "RL_PENDING_A"
+        )
+        val b = a.copy(
+            fareInRupees = 95f, tipFareInRupees = 10f,
+            dropArea = "Tank Bund", bookingId = "RL_PENDING_B"
+        )
+        val rule = RideRuleResult(
+            decision = RuleDecision.ACCEPT,
+            reason = "Eligible test offer",
+            appliedRule = "STANDARD_ACCEPT_RULE"
+        )
+        coordinator.registerPendingRapidoConfirmation(a, rule, "unique_a", maxWaitMs = 15_000L)
+        coordinator.registerPendingRapidoConfirmation(b, rule, "unique_b", maxWaitMs = 15_000L)
+        assertEquals(2, coordinator.getPendingConfirmationsCount())
+        assertFalse(coordinator.checkPendingConfirmations(
+            listOf("Go to Pickup Zone", "Arrived", "Message customer")))
+        assertEquals(2, coordinator.getPendingConfirmationsCount())
+        assertTrue(historyRepository.historyList.first().isEmpty())
+        coordinator.clearPendingConfirmationsForTesting()
+    }
+
+    @Test
     fun testG_DelayedConfirmation_HardNegativeTakenByAnother() = runTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(isFastestModeEnabled = true)
