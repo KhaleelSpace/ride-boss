@@ -1516,6 +1516,38 @@ class RapidoLiveActionTest {
     }
 
     @Test
+    fun confirmed85Plus10PendingOfferProducesOneAcceptedHistoryRow() = runTest {
+        preferencesRepository.updateFilterConfig(RideFilterConfig(isFastestModeEnabled = true))
+        mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO, fareInRupees = 95f,
+            baseFareInRupees = 85f, tipFareInRupees = 10f,
+            pickupDistanceKm = 0.4f, pickupArea = "Abids",
+            dropDistanceKm = 4f, dropArea = "Koti",
+            bookingId = "RP_85_PLUS_10_CONFIRM"
+        )
+        val first = coordinator.processOffer(offer, rootNode = Any(),
+            overrideUser = premiumUser, overrideBossRunning = true)
+        assertEquals(com.example.model.AcceptState.PENDING_CONFIRMATION, first.acceptState)
+        assertEquals(1, mockExecutor.acceptCallCount)
+        assertTrue(coordinator.hasPendingConfirmationForBooking(offer.bookingId))
+        assertFalse(coordinator.checkPendingConfirmations(
+            listOf("Thanks for accepting", "Checking order status")))
+        assertTrue(coordinator.checkPendingConfirmations(
+            listOf("Go to Pickup Zone", "Do not Cancel", "Message customer", "Arrived")))
+        assertFalse(coordinator.hasPendingConfirmationForBooking(offer.bookingId))
+        assertEquals(1, mockExecutor.acceptCallCount)
+        // A later failure, duplicate event or timeout cannot rewrite the claimed result.
+        assertFalse(coordinator.checkPendingConfirmations(
+            listOf("Sorry, order is already accepted by another captain")))
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("SUCCESS-ACCEPTED", history.single().decision)
+        assertEquals(95f, history.single().fare, 0.1f)
+        assertEquals(1, historyRepository.computeStats(history).accepted)
+    }
+
+    @Test
     fun testG_DelayedConfirmation_HardNegativeTakenByAnother() = runTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(isFastestModeEnabled = true)
