@@ -264,8 +264,24 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     private val rejectInFlightLock = Any()
 
 
-    override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
-        val node = rootNode as? AccessibilityNodeInfo ?: return RapidoAcceptResult.Failed("Root node is null or invalid")
+    override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult =
+        performAcceptAndVerifyInternal(rootNode, bookingId, null)
+
+    /** The live path must rebind every physical action to the same eligible card.
+     * A failed rebind is NOT permission to search/click another global Accept.
+     */
+    fun performAcceptAndVerifyScoped(
+        bookingId: String?,
+        freshCardSupplier: () -> AccessibilityNodeInfo?
+    ): RapidoAcceptResult = performAcceptAndVerifyInternal(null, bookingId, freshCardSupplier)
+
+    private fun performAcceptAndVerifyInternal(
+        rootNode: Any?, bookingId: String?,
+        freshCardSupplier: (() -> AccessibilityNodeInfo?)?
+    ): RapidoAcceptResult {
+        val node = if (freshCardSupplier != null) freshCardSupplier()
+            else rootNode as? AccessibilityNodeInfo
+        if (node == null) return RapidoAcceptResult.Failed("Exact eligible Rapido card unavailable")
         if (RideAccessibilityService.isRapidoLiveContextSafe() == false) {
             Log.w(DIAG_TAG, "[ACCEPT BLOCKED] Rapido Captain is not the foreground app")
             return RapidoAcceptResult.Failed("Rapido Captain is not foreground")
@@ -277,9 +293,11 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             Log.i(DIAG_TAG, "[ACCEPT] Bundle Order reached approved action executor.")
         }
 
-        var targetNode = findAcceptNode(node) ?: return RapidoAcceptResult.Failed("Accept button not found")
-        Log.i("RideBossAcceptTrace", "T3 targetFoundNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial")
-        var clickableNode = findClickableTarget(targetNode) ?: targetNode
+        fun scopedTarget(card: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+            if (freshCardSupplier != null) searchAcceptInNode(card) else findAcceptNode(card)
+        var targetNode = scopedTarget(node) ?: return RapidoAcceptResult.Failed("Accept missing inside eligible card")
+        Log.i("RideBossAcceptTrace", "T3 targetFoundNs=" + SystemClock.elapsedRealtimeNanos() + " stage=initial exactCard=" + (freshCardSupplier != null))
+        var clickableNode = findClickableTarget(targetNode, if (freshCardSupplier != null) node.parent else null) ?: targetNode
 
         var initialDispatchAttempts = 0
         // Never issue more than two possible actions for one offer, even if
@@ -304,12 +322,15 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         // One already-existing fresh-node fallback after a false initial result.
         // It consumes the entire remaining action budget; no later timed recovery.
         if (!clickDispatched && initialDispatchAttempts < 2) {
-            val freshRoot = try { activeNodeSupplier?.invoke() } catch (_: Exception) { null }
-            val freshTarget = freshRoot?.let { findAcceptNode(it) }
+            val freshRoot = try {
+                freshCardSupplier?.invoke() ?: if (freshCardSupplier == null) activeNodeSupplier?.invoke() else null
+            } catch (_: Exception) { null }
+            val freshTarget = freshRoot?.let { scopedTarget(it) }
             if (freshTarget != null && freshRoot?.packageName?.toString() == "com.rapido.rider" &&
                 RideAccessibilityService.isRapidoLiveContextSafe() != false) {
                 targetNode = freshTarget
-                clickableNode = findClickableTarget(freshTarget) ?: freshTarget
+                clickableNode = findClickableTarget(freshTarget,
+                    if (freshCardSupplier != null) freshRoot.parent else null) ?: freshTarget
                 clickDispatched = dispatchActionClick(clickableNode)
                 Log.i(DIAG_TAG, "[ACCEPT RETRY] Fresh Rapido Accept node success=" + clickDispatched)
             }
@@ -319,9 +340,14 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         // tap only the center of the already-verified visible Accept node. The service itself
         // re-checks that Rapido Captain is still the foreground app before dispatching the gesture.
         if (!clickDispatched && initialDispatchAttempts < 2) {
+            // A gesture must be recomputed inside the same freshly verified card.
+            val gestureRoot = if (freshCardSupplier != null) try {
+                freshCardSupplier()
+            } catch (_: Exception) { null } else node
+            val gestureTarget = gestureRoot?.let { scopedTarget(it) }
             val bounds = Rect()
             try {
-                targetNode.getBoundsInScreen(bounds)
+                gestureTarget?.getBoundsInScreen(bounds)
             } catch (_: Exception) {
                 bounds.setEmpty()
             }
@@ -329,15 +355,15 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             val safeBounds = !bounds.isEmpty &&
                     bounds.width() >= 24 &&
                     bounds.height() >= 24 &&
-                    targetNode.isEnabled &&
-                    targetNode.isVisibleToUser
+                    gestureTarget?.isEnabled == true &&
+                    gestureTarget.isVisibleToUser
 
             if (safeBounds) {
                 val tapX = bounds.exactCenterX()
                 val tapY = bounds.exactCenterY()
                 Log.i(
                     DIAG_TAG,
-                    "[ACCEPT GESTURE FALLBACK] Verified Rapido Accept bounds=$bounds center=($tapX,$tapY) bookingId=$bookingId"
+                    "[ACCEPT GESTURE FALLBACK] Verified Rapido Accept bounds=$bounds center=($tapX,$tapY) bookingId=$bookingId exactCard=" + (freshCardSupplier != null)
                 )
                 initialDispatchAttempts++
                 Log.i("RideBossAcceptTrace", "T4 clickDispatchedNs=" + SystemClock.elapsedRealtimeNanos() + " stage=verified_gesture")
