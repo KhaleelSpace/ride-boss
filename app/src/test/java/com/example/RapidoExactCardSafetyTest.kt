@@ -96,7 +96,38 @@ class RapidoExactCardSafetyTest {
         assertTrue(platform.contains("initiallyVerifiedCard"))
         assertTrue(platform.contains("performAcceptAndVerifyScoped"))
         assertTrue(platform.contains("val latest = try { freshCardSupplier() }"))
-        assertTrue(service.contains("rapido.parseVisibleOfferCards(verifiedRoot)"))
+        // Accept discovery is a card-by-card scan with a timing callback;
+        // the former no-callback string is obsolete, not a live global fallback.
+        assertTrue(service.contains("rapido.parseVisibleOfferCards(verifiedRoot, onCardFound)"))
+        assertTrue(service.contains("exactRapidoCard = exactCard, latencyTrace = latencyTrace"))
+        assertFalse(service.contains("matchingAdapter.parseNodeHierarchy(verifiedRoot)"))
         assertFalse(service.contains("val classifiedOffer = liveOfferIdentity.observe("))
+
+        // Real invariant: the live scan AND the pre-click verification call the
+        // strict scoped parser, never the legacy parser that can widen to window.
+        val liveCardDiscovery = platform.substringAfter("fun parseVisibleOfferCards(")
+            .substringBefore("fun performAcceptForExactCard(")
+        val livePreclickVerifier = platform.substringAfter("fun performAcceptForExactCard(")
+            .substringBefore("private fun parseExactOfferCard(")
+        val strictParser = platform.substringAfter("private fun parseExactOfferCard(")
+            .substringBefore("override fun parseNodeHierarchy(")
+        val sharedParser = platform.substringAfter("private fun parseOfferFromVerifiedRoot(")
+            .substringBefore("private fun findBoundedSecondDistance(")
+        assertTrue(liveCardDiscovery.contains("parseExactOfferCard(card)"))
+        assertFalse(liveCardDiscovery.contains("parseNodeHierarchy(card)"))
+        assertTrue(livePreclickVerifier.contains("parseExactOfferCard(card)"))
+        assertFalse(livePreclickVerifier.contains("parseNodeHierarchy(card)"))
+        assertTrue(strictParser.contains("findVisibleAcceptInsideCard(card)"))
+        assertTrue(strictParser.contains("strictlyScoped = true"))
+        assertFalse(strictParser.contains("findAcceptNode("))
+        assertFalse(strictParser.contains("searchAcceptNode("))
+        assertTrue(sharedParser.contains("if (strictlyScoped) node"))
+        assertTrue(sharedParser.contains("if (!strictlyScoped &&"))
+        val scopedAccept = platform.substringAfter("fun findVisibleAcceptInsideCard(")
+            .substringBefore("private fun isValidAcceptNode(")
+        assertTrue(scopedAccept.contains("findScopedVisibleAccept(card)"))
+        assertTrue(scopedAccept.contains("!node.isVisibleToUser || !node.isEnabled"))
+        assertFalse(scopedAccept.contains("findAcceptNode("))
+        assertFalse(scopedAccept.contains("searchAcceptInNode("))
     }
 }
