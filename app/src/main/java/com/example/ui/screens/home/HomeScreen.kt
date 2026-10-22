@@ -928,6 +928,28 @@ private fun CompactHomeFilters(
         else if (isCompletedMainFilterNumberDraft(mainMaxDrop) &&
             DirectSaveText.safeNumber(mainMaxDrop) == saved) mainDropEdited = false
     }
+    var guardPickupDraft by remember {
+        mutableStateOf(config.pickupRejectGuardMaxPickupKm.displayValue())
+    }
+    var guardPickupEdited by remember { mutableStateOf(false) }
+    LaunchedEffect(config.pickupRejectGuardMaxPickupKm) {
+        val saved = config.pickupRejectGuardMaxPickupKm
+        if (!guardPickupEdited) guardPickupDraft = saved.displayValue()
+        else if (guardPickupDraft.toFloatOrNull() == saved) {
+            guardPickupEdited = false
+        }
+    }
+    fun saveGuardPickup() {
+        val entered = try { DirectSaveText.safeNumber(guardPickupDraft) }
+            catch (_: IllegalArgumentException) { null }
+        if (entered == null) {
+            onValidationError("Enter a valid Max Pickup (km).")
+            return
+        }
+        onCommitNumber(DirectNumericField.PICKUP_GUARD_MAX, guardPickupDraft)
+        // Saved DataStore emission will clear the edited marker.
+    }
+
     var showMainDuplicateDialog by remember { mutableStateOf(false) }
     fun commitMain(field: DirectNumericField, raw: String) {
         if (!isCompletedMainFilterNumberDraft(raw)) return
@@ -1003,6 +1025,75 @@ private fun CompactHomeFilters(
             onMaxDropCommit = { commitMain(DirectNumericField.MAIN_DROP, mainMaxDrop) },
             tagPrefix = "home_main"
         )
+
+        // Intentionally placed directly after Main Filter and before Multiple.
+        // Manual choice overrides Quick Random and every auto-accept filter,
+        // without changing their persisted state.
+        Surface(
+            modifier = Modifier.fillMaxWidth().testTag("pickup_reject_guard_card"),
+            shape = RoundedCornerShape(12.dp),
+            color = if (config.pickupRejectGuardEnabled) NaturalSageContainer
+                else MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("PICKUP REJECT GUARD",
+                            fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                            color = PrimaryForest)
+                        Text("Manual Choice Mode",
+                            fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                    Switch(
+                        checked = config.pickupRejectGuardEnabled,
+                        onCheckedChange = { enabled ->
+                            if (enabled && guardPickupEdited) {
+                                onValidationError("Save Max Pickup before turning Manual Choice ON.")
+                            } else onSetToggle(DirectFilterToggle.PICKUP_REJECT_GUARD, enabled)
+                        },
+                        modifier = Modifier.testTag("pickup_reject_guard_toggle")
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = guardPickupDraft,
+                        onValueChange = { guardPickupDraft = it; guardPickupEdited = true },
+                        label = { Text("Max Pickup (km)", fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f).testTag("pickup_reject_guard_max_km"),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true
+                    )
+                    OutlinedButton(onClick = ::saveGuardPickup,
+                        enabled = guardPickupEdited,
+                        modifier = Modifier.testTag("pickup_reject_guard_save")) {
+                        Text("SAVE", fontSize = 11.sp)
+                    }
+                }
+                Text(
+                    "Rejects only rides farther than this pickup distance. Nearby rides stay visible for manual selection.",
+                    fontSize = 11.sp,
+                    color = Slate700
+                )
+                if (config.pickupRejectGuardEnabled) {
+                    Text("MANUAL CHOICE MODE ACTIVE",
+                        fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        color = PrimaryForest)
+                    if (config.isFastestModeEnabled) {
+                        Text("Manual Choice takes priority over Quick Random Mode.",
+                            fontSize = 10.sp, color = Slate700)
+                    }
+                }
+            }
+        }
 
         DynamicFilterSection(
             title = "Multiple Ride Filters",
