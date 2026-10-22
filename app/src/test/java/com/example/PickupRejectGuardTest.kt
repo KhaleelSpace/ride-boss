@@ -163,13 +163,14 @@ class PickupRejectGuardTest {
         val path = "src/main/java/com/example/ui/screens/home/HomeScreen.kt"
         val ui = listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
         val main = ui.indexOf("title = \"Main Filter\"")
-        val guard = ui.indexOf("\"PICKUP REJECT GUARD\"")
+        val guard = ui.indexOf("\"PICKUP GUARD\"")
         val multiple = ui.indexOf("title = \"Multiple Ride Filters\"")
         assertTrue(main in 0 until guard)
         assertTrue(guard in 0 until multiple)
         assertTrue(ui.contains("DirectFilterToggle.PICKUP_REJECT_GUARD"))
         assertTrue(ui.contains("DirectNumericField.PICKUP_GUARD_MAX"))
+        assertTrue(ui.contains("Manual Choice Mode"))
         assertTrue(ui.contains("MANUAL CHOICE MODE ACTIVE"))
-        assertTrue(ui.contains("Rejects only rides farther than this pickup distance."))
+        assertTrue(ui.contains("Rejects rides beyond your pickup limit. Nearby rides stay visible for manual selection."))
     }
 }
