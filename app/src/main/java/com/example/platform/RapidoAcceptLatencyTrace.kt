@@ -17,7 +17,9 @@ class RapidoAcceptLatencyTrace(
     var ctaFoundNs: Long = 0,
     var dispatchedNs: Long = 0,
     var wholeWindowCardScans: Int = 0,
-    var cardCount: Int = 0
+    var cardCount: Int = 0,
+    var activeRideWindowScans: Int = 0,
+    var cardVerificationPasses: Int = 0
 ) {
     private fun elapsed(from: Long, to: Long): String =
         if (from <= 0 || to <= 0 || to < from) "n/a"
@@ -40,7 +42,10 @@ class RapidoAcceptLatencyTrace(
             " identityToCTA=" + elapsed(identityVerifiedNs, ctaFoundNs) +
             " ctaToDispatch=" + elapsed(ctaFoundNs, dispatchedNs) +
             " eventToDispatch=" + elapsed(eventReceivedNs, dispatchedNs) +
-            " fullWindowScans=" + wholeWindowCardScans +
+            " cardDiscoveryWindowScans=" + wholeWindowCardScans +
+            " activeRideWindowScans=" + activeRideWindowScans +
+            " totalFullWindowTraversals=" + (wholeWindowCardScans + activeRideWindowScans) +
+            " verifiedCardParses=" + cardVerificationPasses +
             " parsedCards=" + cardCount)
     }
 }

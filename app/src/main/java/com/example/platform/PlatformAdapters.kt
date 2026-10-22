@@ -1606,11 +1606,15 @@ class RapidoAdapter(
             offer.bookingId?.startsWith("RL_") != true) {
             return RapidoAcceptResult.Failed("Rapido foreground/card generation unverified")
         }
+        fun existingTrip(root: AccessibilityNodeInfo): Boolean {
+            trace?.let { it.activeRideWindowScans++ }
+            return DefaultRapidoActionExecutor.hasVisibleExistingTrip(root)
+        }
         return executor.performAcceptAndVerifyScoped(offer.bookingId, trace) {
             val root = RideAccessibilityService.getActivePlatformRootNode(packageName)
             if (root == null || root.windowId != windowId ||
                 RideAccessibilityService.isRapidoLiveContextSafe() != true ||
-                DefaultRapidoActionExecutor.hasVisibleExistingTrip(root)) null
+                existingTrip(root)) null
             else {
                 // Re-validate the already discovered exact node, not a first/global
                 // Accept or another full-window card discovery scan.
@@ -1628,6 +1632,7 @@ class RapidoAdapter(
                 if (!refreshed || !attached || !card.isVisibleToUser ||
                     !card.isEnabled || card.windowId != windowId) null
                 else {
+                    trace?.let { it.cardVerificationPasses++ }
                     val current = parseNodeHierarchy(card)
                     if (current != null) {
                         val labels = mutableListOf<String>()
