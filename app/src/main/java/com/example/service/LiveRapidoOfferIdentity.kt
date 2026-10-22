@@ -41,8 +41,8 @@ class LiveRapidoOfferIdentity {
         offer.platform.name, offer.fareInRupees.toString(),
         offer.pickupDistanceKm?.toString(), offer.dropDistanceKm?.toString(),
         offer.pickupArea.trim().lowercase(), offer.dropArea.trim().lowercase(),
-        offer.baseFareInRupees?.toString(), offer.tipFareInRupees?.toString(),
-        offer.isBundleOrder.toString(), offer.isMultiStopOrder.toString()
+        offer.baseFareInRupees?.toString(), offer.tipFareInRupees?.toString()
+        // Stop/Bundle classification can arrive later on the SAME visible card.
     ).joinToString("|")
 
     /** No indices/order in identity; reordering cards does not transfer identity. */

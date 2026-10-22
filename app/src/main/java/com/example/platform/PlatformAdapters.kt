@@ -1607,7 +1607,9 @@ class RapidoAdapter(
                         }
                         val fresh = current.copy(isMultiStopOrder = currentStops)
                         if (RapidoExactCardMatch.same(offer, fresh)) {
-                            trace?.identityVerifiedNs = android.os.SystemClock.elapsedRealtimeNanos()
+                            if (trace?.identityVerifiedNs == 0L) {
+                                trace.identityVerifiedNs = android.os.SystemClock.elapsedRealtimeNanos()
+                            }
                             card
                         } else null
                     } else null
