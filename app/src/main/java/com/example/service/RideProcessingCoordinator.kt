@@ -1083,7 +1083,16 @@ class RideProcessingCoordinator(
                 if (shouldAutoDecline) {
                     currentCoroutineContext().ensureActive()
                     val rejectAdapter = offerDetector.getAdapterForPlatform(offer.platform)
-                    actionSuccess = if (rejectAdapter != null && rootNode != null) {
+                    actionSuccess = if (liveRuntime && offer.platform == RidePlatform.RAPIDO) {
+                        // A filtered card must never send a reject/decline action
+                        // to an unrelated card in the same Rapido window.
+                        (rejectAdapter as? com.example.platform.RapidoAdapter)
+                            ?.takeIf { rootNode is AccessibilityNodeInfo }
+                            ?.performRejectForExactCard(
+                                offer, (rootNode as AccessibilityNodeInfo).windowId, exactRapidoCard
+                            ) ?: false
+                    } else if (rejectAdapter != null && rootNode != null) {
+                        // Synthetic/non-live tests keep the legacy mock contract.
                         rejectAdapter.performRejectWithNode(rootNode, offer.bookingId)
                     } else {
                         false
