@@ -74,7 +74,10 @@ data class UserSettingsBackupDto(
     @Json(name = "multipleFiltersMasterEnabled") val multipleFiltersMasterEnabled: Boolean = true,
     @Json(name = "extraFiltersMasterEnabled") val extraFiltersMasterEnabled: Boolean = true,
     @Json(name = "goToGroupsMasterEnabled") val goToGroupsMasterEnabled: Boolean = true,
-    @Json(name = "noGoGroupsMasterEnabled") val noGoGroupsMasterEnabled: Boolean = true
+    @Json(name = "noGoGroupsMasterEnabled") val noGoGroupsMasterEnabled: Boolean = true,
+    // Additive Android-client backup fields. Older backups safely default to OFF.
+    @Json(name = "pickupRejectGuardEnabled") val pickupRejectGuardEnabled: Boolean = false,
+    @Json(name = "pickupRejectGuardMaxPickupKm") val pickupRejectGuardMaxPickupKm: Float = 0.6f
 )
 
 @JsonClass(generateAdapter = true)

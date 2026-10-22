@@ -13,12 +13,57 @@ class RideRuleEngine {
     companion object {
         /** In live Rapido, do not act on incomplete card data. Quick Random is pickup-only. */
         fun isLiveOfferIncomplete(input: RideRuleInput, config: RideFilterConfig): Boolean {
+            if (config.pickupRejectGuardEnabled) return input.pickupDistanceKm == null ||
+                input.dropArea.isBlank() || input.dropArea == "Not available"
             if (config.isFastestModeEnabled) return input.pickupDistanceKm == null
             return input.pickupDistanceKm == null ||
                 input.dropDistanceKm == null ||
                 input.pickupArea.isBlank() || input.pickupArea == "Not available" ||
                 input.dropArea.isBlank() || input.dropArea == "Not available"
         }
+    }
+
+    /**
+     * Manual Choice is an override, not another normal filter.
+     * NO GO still wins; Bundle/Multi-Stop and Quick Random never auto-accept
+     * while this mode is enabled. An unknown pickup always fails safe.
+     */
+    fun evaluatePickupRejectGuard(
+        input: RideRuleInput,
+        config: RideFilterConfig,
+        noGoAreas: List<NoGoArea>
+    ): RideRuleResult {
+        require(config.pickupRejectGuardEnabled) { "Manual Choice Mode must be enabled" }
+        val segments = CompleteLocationMatcher.destinationSegments(input.dropArea)
+        val noGo = if (config.noGoGroupsMasterEnabled) {
+            findMatchedNoGoArea(segments, noGoAreas)
+        } else null
+        if (noGo != null) return RideRuleResult(
+            RuleDecision.REJECT,
+            "Manual Choice — NO GO Drop Area: '${noGo.name}'",
+            "PICKUP_GUARD_NO_GO_RULE",
+            matchedArea = noGo.name
+        )
+        val pickup = input.pickupDistanceKm
+        val maximum = config.pickupRejectGuardMaxPickupKm
+        if (pickup == null || !pickup.isFinite() || !maximum.isFinite() || maximum < 0f) {
+            return RideRuleResult(
+                RuleDecision.IGNORE,
+                "Manual Choice — Pickup distance unavailable; leave ride visible",
+                "PICKUP_GUARD_UNKNOWN_PICKUP_RULE"
+            )
+        }
+        // Both Rapido and saved limits are Float values. Equal values compare
+        // equal directly; no rounding or integer conversion is performed.
+        return if (pickup > maximum) RideRuleResult(
+            RuleDecision.REJECT,
+            "Pickup Reject Guard — Pickup ${pickup} km exceeds ${maximum} km",
+            "PICKUP_GUARD_MAX_PICKUP_RULE"
+        ) else RideRuleResult(
+            RuleDecision.SKIP,
+            "Manual Choice — Pickup within ${maximum} km",
+            "PICKUP_GUARD_MANUAL_CHOICE_RULE"
+        )
     }
 
     fun evaluateRide(

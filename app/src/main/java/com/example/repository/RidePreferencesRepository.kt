@@ -82,6 +82,8 @@ class RidePreferencesRepository(private val context: Context) {
         val FILTER6_MAX_PICKUP_KM = stringPreferencesKey("filter6_max_pickup_km_val")
         val FILTER6_MAX_DROP_KM = stringPreferencesKey("filter6_max_drop_km_val")
 
+        val PICKUP_REJECT_GUARD = booleanPreferencesKey("pickup_reject_guard_enabled_v1")
+        val PICKUP_GUARD_MAX_KM = stringPreferencesKey("pickup_reject_guard_max_km_v1")
         val FASTEST_MODE = booleanPreferencesKey("fastest_mode_enabled")
         val FASTEST_MAX_PICKUP_KM = stringPreferencesKey("fastest_mode_max_pickup_km_val")
         val AUTO_REJECT_BAD_ORDERS = booleanPreferencesKey("auto_reject_bad_orders_enabled")
@@ -326,6 +328,9 @@ class RidePreferencesRepository(private val context: Context) {
                 maxPickupDistanceKm = filter6MaxPickup,
                 maxDropDistanceKm = filter6MaxDrop
             ),
+            pickupRejectGuardEnabled = prefs[Keys.PICKUP_REJECT_GUARD] ?: false,
+            pickupRejectGuardMaxPickupKm = prefs[Keys.PICKUP_GUARD_MAX_KM]
+                ?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } ?: 0.6f,
             isFastestModeEnabled = isFastest,
             fastestModeMaxPickupDistanceKm = fastestMaxPickup,
             isAutoRejectBadOrdersEnabled = isAutoReject,
@@ -403,6 +408,7 @@ class RidePreferencesRepository(private val context: Context) {
             DirectFilterToggle.GO_TO_MASTER -> Keys.GO_TO_GROUPS_MASTER
             DirectFilterToggle.NO_GO_MASTER -> Keys.NO_GO_GROUPS_MASTER
             DirectFilterToggle.QUICK_RANDOM -> Keys.FASTEST_MODE
+            DirectFilterToggle.PICKUP_REJECT_GUARD -> Keys.PICKUP_REJECT_GUARD
             DirectFilterToggle.BAD_RIDE_ALERT -> Keys.AUTO_REJECT_BAD_ORDERS
             DirectFilterToggle.AUTO_REJECT -> Keys.AUTO_DECLINE_BAD_RIDES
             DirectFilterToggle.BUNDLE -> Keys.BUNDLE_ORDERS_ENABLED
@@ -437,6 +443,7 @@ class RidePreferencesRepository(private val context: Context) {
             DirectNumericField.MAIN_PICKUP -> Keys.MAX_PICKUP_KM
             DirectNumericField.MAIN_DROP -> Keys.MAX_DROP_KM
             DirectNumericField.QUICK_PICKUP -> Keys.FASTEST_MAX_PICKUP_KM
+            DirectNumericField.PICKUP_GUARD_MAX -> Keys.PICKUP_GUARD_MAX_KM
         }
         context.dataStore.edit { prefs -> prefs[key] = value?.toString() ?: "DISABLED" }
     }
@@ -526,6 +533,8 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.FILTER6_MAX_PICKUP_KM] = config.filter6DistanceFilterConfig.maxPickupDistanceKm?.toString() ?: "DISABLED"
             prefs[Keys.FILTER6_MAX_DROP_KM] = config.filter6DistanceFilterConfig.maxDropDistanceKm?.toString() ?: "DISABLED"
 
+            prefs[Keys.PICKUP_REJECT_GUARD] = config.pickupRejectGuardEnabled
+            prefs[Keys.PICKUP_GUARD_MAX_KM] = config.pickupRejectGuardMaxPickupKm.toString()
             prefs[Keys.FASTEST_MODE] = config.isFastestModeEnabled
             prefs[Keys.FASTEST_MAX_PICKUP_KM] = config.fastestModeMaxPickupDistanceKm?.toString() ?: "DISABLED"
             prefs[Keys.AUTO_REJECT_BAD_ORDERS] = config.isAutoRejectBadOrdersEnabled
@@ -578,6 +587,8 @@ class RidePreferencesRepository(private val context: Context) {
             filter6MinFareRupees = config.filter6FareFilterConfig.minFareRupees,
             filter6MaxPickupDistanceKm = config.filter6DistanceFilterConfig.maxPickupDistanceKm,
             filter6MaxDropDistanceKm = config.filter6DistanceFilterConfig.maxDropDistanceKm,
+            pickupRejectGuardEnabled = config.pickupRejectGuardEnabled,
+            pickupRejectGuardMaxPickupKm = config.pickupRejectGuardMaxPickupKm,
             fastestModeEnabled = config.isFastestModeEnabled,
             fastestModeMaxPickupDistanceKm = config.fastestModeMaxPickupDistanceKm,
             autoRejectBadOrdersEnabled = config.isAutoRejectBadOrdersEnabled,
@@ -651,6 +662,8 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.FILTER6_MAX_PICKUP_KM] = snapshot.filter6MaxPickupDistanceKm?.toString() ?: "DISABLED"
             prefs[Keys.FILTER6_MAX_DROP_KM] = snapshot.filter6MaxDropDistanceKm?.toString() ?: "DISABLED"
 
+            prefs[Keys.PICKUP_REJECT_GUARD] = snapshot.pickupRejectGuardEnabled
+            prefs[Keys.PICKUP_GUARD_MAX_KM] = snapshot.pickupRejectGuardMaxPickupKm.toString()
             prefs[Keys.FASTEST_MODE] = snapshot.fastestModeEnabled
             prefs[Keys.FASTEST_MAX_PICKUP_KM] = snapshot.fastestModeMaxPickupDistanceKm?.toString() ?: "DISABLED"
             prefs[Keys.AUTO_REJECT_BAD_ORDERS] = snapshot.autoRejectBadOrdersEnabled

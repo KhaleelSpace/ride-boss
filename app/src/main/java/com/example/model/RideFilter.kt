@@ -79,7 +79,10 @@ data class RideFilterConfig(
     val extraFiltersMasterEnabled: Boolean = true,
     // Area masters gate effective matching only; stored area groups are not modified.
     val goToGroupsMasterEnabled: Boolean = true,
-    val noGoGroupsMasterEnabled: Boolean = true
+    val noGoGroupsMasterEnabled: Boolean = true,
+    // Independent manual choice mode. OFF preserves all established auto-accept rules.
+    val pickupRejectGuardEnabled: Boolean = false,
+    val pickupRejectGuardMaxPickupKm: Float = 0.6f
 ) {
     fun effectiveNormalFilters(): List<DynamicFilterRule> =
         additionalNormalFilters ?: DynamicFilterRules.fromLegacy(this)

@@ -3,10 +3,10 @@ package com.example.model
 /** User-facing switches backed by isolated atomic DataStore writes. */
 enum class DirectFilterToggle {
     MAIN, MULTIPLE_MASTER, EXTRA_MASTER, GO_TO_MASTER, NO_GO_MASTER,
-    QUICK_RANDOM, BAD_RIDE_ALERT, AUTO_REJECT, BUNDLE, MULTI_STOP, RAPIDO, SOUND_ALERTS
+    QUICK_RANDOM, PICKUP_REJECT_GUARD, BAD_RIDE_ALERT, AUTO_REJECT, BUNDLE, MULTI_STOP, RAPIDO, SOUND_ALERTS
 }
 
-enum class DirectNumericField { MAIN_FARE, MAIN_PICKUP, MAIN_DROP, QUICK_PICKUP }
+enum class DirectNumericField { MAIN_FARE, MAIN_PICKUP, MAIN_DROP, QUICK_PICKUP, PICKUP_GUARD_MAX }
 
 object DirectSaveText {
     fun toggle(setting: DirectFilterToggle, on: Boolean): String = when (setting) {
@@ -17,6 +17,8 @@ object DirectSaveText {
         DirectFilterToggle.NO_GO_MASTER -> if (on) "NO GO groups active" else "NO GO groups paused"
         DirectFilterToggle.QUICK_RANDOM ->
             if (on) "Quick Random Mode ON • Pickup only" else "Quick Random Mode OFF"
+        DirectFilterToggle.PICKUP_REJECT_GUARD ->
+            if (on) "Manual Choice Mode ON" else "Manual Choice Mode OFF"
         DirectFilterToggle.BAD_RIDE_ALERT -> "Bad Ride Alert ${onOff(on)}"
         DirectFilterToggle.AUTO_REJECT -> "Auto Reject ${onOff(on)}"
         DirectFilterToggle.BUNDLE ->

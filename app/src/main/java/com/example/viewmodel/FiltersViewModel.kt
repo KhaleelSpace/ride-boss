@@ -28,6 +28,7 @@ internal fun persistedDirectNumeric(config: RideFilterConfig, field: DirectNumer
         DirectNumericField.MAIN_PICKUP -> config.distanceFilterConfig.maxPickupDistanceKm
         DirectNumericField.MAIN_DROP -> config.distanceFilterConfig.maxDropDistanceKm
         DirectNumericField.QUICK_PICKUP -> config.fastestModeMaxPickupDistanceKm
+        DirectNumericField.PICKUP_GUARD_MAX -> config.pickupRejectGuardMaxPickupKm
     }
 
 class FiltersViewModel(
@@ -88,12 +89,17 @@ class FiltersViewModel(
             reportValidationError("Enter a valid filter value.")
             return
         }
+        if (field == DirectNumericField.PICKUP_GUARD_MAX && value == null) {
+            reportValidationError("Enter a valid maximum pickup distance.")
+            return
+        }
         commit("Filter value updated") {
             val current = preferencesRepository.filterConfig.first()
             // A focus/lifecycle/debounce callback may repeat the value just saved.
             // Do not write, back up, or confirm an unchanged value.
             if (persistedDirectNumeric(current, field) == value) return@commit false
-            if (field != DirectNumericField.QUICK_PICKUP) {
+            if (field != DirectNumericField.QUICK_PICKUP &&
+                field != DirectNumericField.PICKUP_GUARD_MAX) {
                 val previous = DynamicFilterRule(
                     id = "main-filter",
                     enabled = current.isMainFilterEnabled,

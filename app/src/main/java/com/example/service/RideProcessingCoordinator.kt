@@ -934,7 +934,13 @@ class RideProcessingCoordinator(
         }
         markOfferProcessed(offerFingerprint)
 
-        val ruleResult = ruleEngine.evaluateRide(
+        // Manual Choice overrides Quick Random, all auto-accept families,
+        // Bundle/Multi-Stop OFF gates and global fare/drop Auto Reject.
+        // NO GO is evaluated first by the same complete-location matcher.
+        val ruleResult = if (offer.platform == RidePlatform.RAPIDO &&
+            filterConfig.pickupRejectGuardEnabled) {
+            ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas)
+        } else ruleEngine.evaluateRide(
             input = offer,
             filterConfig = filterConfig,
             noGoAreas = noGoAreas,
@@ -1071,14 +1077,20 @@ class RideProcessingCoordinator(
                 }
             } else if (
                 ruleResult.decision == RuleDecision.REJECT ||
-                (offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled)
+                (!filterConfig.pickupRejectGuardEnabled &&
+                    offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled)
             ) {
                 acceptState = AcceptState.IGNORED
-                val isBlockedBundle = offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled
+                val isBlockedBundle = !filterConfig.pickupRejectGuardEnabled &&
+                    offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled
+                val isGuardReject = filterConfig.pickupRejectGuardEnabled &&
+                    ruleResult.decision == RuleDecision.REJECT &&
+                    ruleResult.appliedRule.startsWith("PICKUP_GUARD_")
                 val shouldAutoDecline = offer.platform == RidePlatform.RAPIDO &&
-                        filterConfig.isAutoDeclineBadRidesEnabled &&
-                        !isBlockedBundle
-                val shouldShowBadRideAlert = filterConfig.isAutoRejectBadOrdersEnabled || isBlockedBundle
+                    (isGuardReject || (filterConfig.isAutoDeclineBadRidesEnabled &&
+                        !isBlockedBundle))
+                val shouldShowBadRideAlert = !filterConfig.pickupRejectGuardEnabled &&
+                    (filterConfig.isAutoRejectBadOrdersEnabled || isBlockedBundle)
 
                 if (shouldAutoDecline) {
                     currentCoroutineContext().ensureActive()
@@ -1143,6 +1155,9 @@ class RideProcessingCoordinator(
             }
         }
 
+        // A near/manual-choice ride has no physical action, popup or confirmation
+        // timer. Its SKIP result is truthful in History; it is never Accepted,
+        // Filtered or Not Confirmed merely for being inspected.
         // Speed diagnostics logging for Rapido
         if (offer.platform == RidePlatform.RAPIDO) {
             val tAction = if (actionEndTime > 0L) actionEndTime else System.currentTimeMillis()
