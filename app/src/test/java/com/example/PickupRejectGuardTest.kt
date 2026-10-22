@@ -1,0 +1,175 @@
+package com.example
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.example.model.DirectFilterToggle
+import com.example.model.DirectNumericField
+import com.example.model.DistanceFilterConfig
+import com.example.model.FareFilterConfig
+import com.example.model.NoGoGroup
+import com.example.model.RideFilterConfig
+import com.example.model.RidePlatform
+import com.example.model.RideRuleInput
+import com.example.model.RuleDecision
+import com.example.repository.RidePreferencesRepository
+import com.example.rules.RideRuleEngine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class PickupRejectGuardTest {
+    private val engine = RideRuleEngine()
+    private val config = RideFilterConfig(
+        pickupRejectGuardEnabled = true,
+        pickupRejectGuardMaxPickupKm = 0.6f,
+        isMainFilterEnabled = true,
+        fareFilterConfig = FareFilterConfig(minFareRupees = 250f),
+        distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.2f, maxDropDistanceKm = 1f),
+        isAutoDeclineBadRidesEnabled = true,
+        isFastestModeEnabled = true,
+        fastestModeMaxPickupDistanceKm = 5f
+    )
+    private fun ride(pickup: Float?, drop: String = "Koti") = RideRuleInput(
+        platform = RidePlatform.RAPIDO, fareInRupees = 52f,
+        pickupDistanceKm = pickup, pickupArea = "Abids",
+        dropDistanceKm = 10f, dropArea = drop
+    )
+    private fun evaluate(pickup: Float?, inputConfig: RideFilterConfig = config,
+                         noGo: List<NoGoGroup> = emptyList(),
+                         drop: String = "Koti") =
+        engine.evaluatePickupRejectGuard(ride(pickup, drop), inputConfig, noGo)
+
+    @Test fun boundaryEqualityAndNearbyRemainUntouchedDespiteFailingNormalCriteria() {
+        for (km in listOf(0.1f, 0.4f, 0.6f)) {
+            val result = evaluate(km)
+            assertEquals(RuleDecision.SKIP, result.decision)
+            assertEquals("PICKUP_GUARD_MANUAL_CHOICE_RULE", result.appliedRule)
+            assertTrue(result.reason.contains("Manual Choice"))
+        }
+    }
+
+    @Test fun fartherPickupRejectsAtStrictGreaterThanBoundary() {
+        for (km in listOf(0.7f, 1.5f)) {
+            val result = evaluate(km)
+            assertEquals(RuleDecision.REJECT, result.decision)
+            assertEquals("PICKUP_GUARD_MAX_PICKUP_RULE", result.appliedRule)
+        }
+        assertEquals(RuleDecision.SKIP, evaluate(0.6f).decision)
+    }
+
+    @Test fun noGoOverridesGuardAndUsesCompleteDropSegmentMatching() {
+        val noGo = listOf(NoGoGroup("no-go", "Danger", areas = listOf("Tank Bund")))
+        assertEquals("PICKUP_GUARD_NO_GO_RULE",
+            evaluate(0.1f, noGo = noGo, drop = "Tank Bund, Hyderabad").appliedRule)
+        assertEquals(RuleDecision.REJECT,
+            evaluate(0.1f, noGo = noGo, drop = "Tank Bund, Hyderabad").decision)
+        // The saved shorter name must not match a different longer locality.
+        assertEquals(RuleDecision.SKIP,
+            evaluate(0.4f, noGo = noGo, drop = "Lower Tank Bund, Hyderabad").decision)
+        assertEquals(RuleDecision.SKIP,
+            evaluate(0.1f, config.copy(noGoGroupsMasterEnabled = false),
+                noGo, "Tank Bund, Hyderabad").decision)
+    }
+
+    @Test fun bundleAndMultiStopRespectIdenticalGuardBoundaryRegardlessOfOldToggles() {
+        for (offer in listOf(
+            ride(0.6f).copy(isBundleOrder = true),
+            ride(0.6f).copy(isMultiStopOrder = true),
+            ride(0.6f).copy(isBundleOrder = true, isMultiStopOrder = true)
+        )) {
+            assertEquals(RuleDecision.SKIP,
+                engine.evaluatePickupRejectGuard(offer, config, emptyList()).decision)
+            assertEquals(RuleDecision.REJECT,
+                engine.evaluatePickupRejectGuard(offer.copy(pickupDistanceKm = 0.7f),
+                    config, emptyList()).decision)
+        }
+    }
+
+    @Test fun missingOrInvalidPickupFailsClosedWithoutAcceptOrReject() {
+        assertEquals(RuleDecision.IGNORE, evaluate(null).decision)
+        assertEquals(RuleDecision.IGNORE, evaluate(Float.NaN).decision)
+        assertEquals(RuleDecision.IGNORE, evaluate(0.7f,
+            config.copy(pickupRejectGuardMaxPickupKm = Float.NaN)).decision)
+    }
+
+    @Test fun quickRandomAndOtherAutoAcceptSettingsStayUnchangedInSavedConfig() = runBlocking {
+        val repo = RidePreferencesRepository(ApplicationProvider.getApplicationContext<Context>())
+        val original = RideFilterConfig(
+            isFastestModeEnabled = true,
+            isMainFilterEnabled = true,
+            isAutoDeclineBadRidesEnabled = true,
+            pickupRejectGuardEnabled = false
+        )
+        repo.updateFilterConfig(original)
+        repo.setDirectToggle(DirectFilterToggle.PICKUP_REJECT_GUARD, true)
+        repo.setDirectNumeric(DirectNumericField.PICKUP_GUARD_MAX, 0.6f)
+        val active = RidePreferencesRepository(
+            ApplicationProvider.getApplicationContext<Context>()).filterConfig.first()
+        assertTrue(active.pickupRejectGuardEnabled)
+        assertEquals(0.6f, active.pickupRejectGuardMaxPickupKm)
+        assertTrue(active.isFastestModeEnabled)
+        assertTrue(active.isMainFilterEnabled)
+        assertTrue(active.isAutoDeclineBadRidesEnabled)
+        repo.setDirectToggle(DirectFilterToggle.PICKUP_REJECT_GUARD, false)
+        val restored = repo.filterConfig.first()
+        assertFalse(restored.pickupRejectGuardEnabled)
+        assertTrue(restored.isFastestModeEnabled)
+        assertTrue(restored.isMainFilterEnabled)
+        assertTrue(restored.isAutoDeclineBadRidesEnabled)
+    }
+
+    @Test fun backupRoundTripAndLegacyDefaultsPreserveGuardSettings() = runBlocking {
+        val repo = RidePreferencesRepository(ApplicationProvider.getApplicationContext<Context>())
+        repo.updateFilterConfig(config)
+        val snapshot = repo.createBackupSnapshot()
+        assertTrue(snapshot.pickupRejectGuardEnabled)
+        assertEquals(0.6f, snapshot.pickupRejectGuardMaxPickupKm)
+        repo.restoreBackupSnapshot(snapshot)
+        val restored = RidePreferencesRepository(
+            ApplicationProvider.getApplicationContext<Context>()).filterConfig.first()
+        assertTrue(restored.pickupRejectGuardEnabled)
+        assertEquals(0.6f, restored.pickupRejectGuardMaxPickupKm)
+        assertFalse(com.example.network.model.UserSettingsBackupDto().pickupRejectGuardEnabled)
+    }
+
+    @Test fun coordinatorGuardPrecedesMainQuickRandomAndAutoReject() {
+        fun source(relative: String): String {
+            val path = "src/main/java/com/example/" + relative
+            return listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
+        }
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val start = coordinator.indexOf("val ruleResult = if (offer.platform == RidePlatform.RAPIDO")
+        val accept = coordinator.indexOf("if (ruleResult.decision == RuleDecision.ACCEPT)", start)
+        assertTrue(start >= 0 && accept > start)
+        assertTrue(coordinator.contains("ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas)"))
+        assertTrue(coordinator.contains("performRejectForExactCard("))
+        assertTrue(coordinator.contains("val isGuardReject ="))
+        val engine = source("rules/RideRuleEngine.kt")
+        assertTrue(engine.contains("findMatchedNoGoArea(segments, noGoAreas)"))
+        assertTrue(engine.contains("if (pickup > maximum)"))
+        assertFalse(engine.contains("if (pickup >= maximum)"))
+    }
+
+    @Test fun homeCardIsDirectlyBetweenMainAndMultipleAndSavesIndependentValues() {
+        val path = "src/main/java/com/example/ui/screens/home/HomeScreen.kt"
+        val ui = listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
+        val main = ui.indexOf("title = \"Main Filter\"")
+        val guard = ui.indexOf("\"PICKUP REJECT GUARD\"")
+        val multiple = ui.indexOf("title = \"Multiple Ride Filters\"")
+        assertTrue(main in 0 until guard)
+        assertTrue(guard in 0 until multiple)
+        assertTrue(ui.contains("DirectFilterToggle.PICKUP_REJECT_GUARD"))
+        assertTrue(ui.contains("DirectNumericField.PICKUP_GUARD_MAX"))
+        assertTrue(ui.contains("MANUAL CHOICE MODE ACTIVE"))
+        assertTrue(ui.contains("Rejects only rides farther than this pickup distance."))
+    }
+}
