@@ -139,4 +139,25 @@ class RapidoExactCardSafetyTest {
         assertFalse(scopedAccept.contains("findAcceptNode("))
         assertFalse(scopedAccept.contains("searchAcceptInNode("))
     }
+    @Test fun verifiedAcceptCannotDispatchAWholeCardInsteadOfItsCTA() {
+        fun source(relative: String): String {
+            val path = "src/main/java/com/example/" + relative
+            return listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
+        }
+        val code = source("platform/PlatformAdapters.kt")
+        val executor = code.substringAfter("private fun performAcceptAndVerifyInternal(")
+            .substringBefore("override fun performFreshRecoveryClick(")
+        val selector = code.substringAfter("private fun findClickableTarget(")
+            .substringBefore("private fun findRejectNode(")
+        assertTrue(executor.contains("findClickableTarget(accept, latest)"))
+        assertFalse(executor.contains("findClickableTarget(accept, latest.parent)"))
+        assertTrue(selector.contains("current != stopAtAncestor"))
+        assertTrue(selector.contains("if (node == stopAtAncestor) null else node"))
+        assertTrue(executor.contains("val insideVerifiedCard ="))
+        assertTrue(executor.contains("cardBounds.contains(bounds)"))
+        assertTrue(executor.contains("if (!clickDispatched && initialDispatchAttempts < 2)"))
+        assertTrue(executor.contains("action.performAction(AccessibilityNodeInfo.ACTION_CLICK)"))
+        assertTrue(executor.contains("dispatchLastResortTap(tapX, tapY)"))
+    }
+
 }

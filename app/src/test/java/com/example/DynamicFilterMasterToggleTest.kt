@@ -159,4 +159,17 @@ class DynamicFilterMasterToggleTest {
         assertTrue(stackDynamicFilterActions(600f, 1.3f))
         assertFalse(stackDynamicFilterActions(600f, 1f))
     }
+    @Test fun bulkMasterHelperTextExplainsActualIndividualChanges() {
+        val file = listOf(
+            java.io.File("src/main/java/com/example/ui/components/DynamicFilterSection.kt"),
+            java.io.File("app/src/main/java/com/example/ui/components/DynamicFilterSection.kt")
+        ).first { it.isFile }
+        val source = file.readText()
+        assertTrue(source.contains("Turn all Multiple Ride Filters ON or OFF."))
+        assertTrue(source.contains("Turn all Extra Amount Filters ON or OFF."))
+        assertTrue(source.contains("${drafts.count { it.enabled }} active"))
+        assertFalse(source.contains("Pause/resume all additional filters"))
+        assertFalse(source.contains("Pause/resume all Extra filters"))
+    }
+
 }
