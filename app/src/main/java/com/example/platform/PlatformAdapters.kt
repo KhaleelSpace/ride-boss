@@ -314,7 +314,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         var targetNode = scopedTarget(node) ?: return RapidoAcceptResult.Failed("Accept missing inside eligible card")
         trace?.ctaFoundNs = android.os.SystemClock.elapsedRealtimeNanos()
         val targetFoundNs = SystemClock.elapsedRealtimeNanos()
-        var clickableNode = findClickableTarget(targetNode, if (freshCardSupplier != null) node.parent else null) ?: targetNode
+        var clickableNode = findClickableTarget(targetNode, if (freshCardSupplier != null) node else null) ?: targetNode
 
         var initialDispatchAttempts = 0
         // Never issue more than two possible actions for one offer, even if
@@ -324,7 +324,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             val action = if (freshCardSupplier != null) {
                 val latest = try { freshCardSupplier() } catch (_: Exception) { null } ?: return false
                 val accept = findScopedVisibleAccept(latest) ?: return false
-                findClickableTarget(accept, latest.parent) ?: return false
+                findClickableTarget(accept, latest) ?: return false
             } else actionNode
             if (initialDispatchAttempts >= 2 ||
                 !action.isEnabled || !action.isVisibleToUser ||
@@ -363,7 +363,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 RideAccessibilityService.isRapidoLiveContextSafe() != false) {
                 targetNode = freshTarget
                 clickableNode = findClickableTarget(freshTarget,
-                    if (freshCardSupplier != null) freshRoot.parent else null) ?: freshTarget
+                    if (freshCardSupplier != null) freshRoot else null) ?: freshTarget
                 clickDispatched = dispatchActionClick(clickableNode)
                 Log.i(DIAG_TAG, "[ACCEPT RETRY] Fresh Rapido Accept node success=" + clickDispatched)
             }
@@ -1217,7 +1217,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     private fun findClickableTarget(node: AccessibilityNodeInfo, stopAtAncestor: AccessibilityNodeInfo? = null): AccessibilityNodeInfo? {
-        if (isClickableOrHasClickAction(node)) {
+        if (node != stopAtAncestor && isClickableOrHasClickAction(node)) {
             return node
         }
         var current: AccessibilityNodeInfo? = try { node.parent } catch (_: Exception) { null }
@@ -1231,8 +1231,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
             current = try { current.parent } catch (_: Exception) { null }
         }
-        // Fallback: return the target node itself
-        return node
+        // Never substitute the whole verified offer card as a clickable CTA.
+        // A visible but non-clickable text label can still be handled by
+        // the verified in-card gesture fallback after ACTION_CLICK genuinely fails.
+        return if (node == stopAtAncestor) null else node
     }
 
     private fun isClickableOrHasClickAction(node: AccessibilityNodeInfo): Boolean {
@@ -1701,14 +1703,34 @@ class RapidoAdapter(
             trace?.let { it.activeRideWindowScans++ }
             return DefaultRapidoActionExecutor.hasVisibleExistingTrip(root)
         }
+
+        fun validCard(candidate: AccessibilityNodeInfo, root: AccessibilityNodeInfo): Boolean {
+            if (candidate.windowId != windowId ||
+                candidate.packageName?.toString() != packageName ||
+                !candidate.isVisibleToUser || !candidate.isEnabled) return false
+            val parsed = parseExactOfferCard(candidate) ?: return false
+            val labels = mutableListOf<String>()
+            extractContainerTexts(candidate, labels)
+            val stops = labels.any { exactStopBadge.matches(it.trim()) }
+            val identityMatch = RapidoExactCardMatch.same(
+                offer, parsed.copy(isMultiStopOrder = stops))
+            if (identityMatch) {
+                trace?.let {
+                    it.cardVerificationPasses++
+                    if (it.identityVerifiedNs == 0L) {
+                        it.identityVerifiedNs = android.os.SystemClock.elapsedRealtimeNanos()
+                    }
+                }
+            }
+            return identityMatch
+        }
+
         return executor.performAcceptAndVerifyScoped(offer.bookingId, trace) {
             val root = RideAccessibilityService.getActivePlatformRootNode(packageName)
             if (root == null || root.windowId != windowId ||
                 RideAccessibilityService.isRapidoLiveContextSafe() != true ||
                 existingTrip(root)) null
             else {
-                // Re-validate the already discovered exact node, not a first/global
-                // Accept or another full-window card discovery scan.
                 val refreshed = try { card.refresh() } catch (_: Exception) { false }
                 var ancestor: AccessibilityNodeInfo? = card
                 var attached = false
@@ -1720,25 +1742,23 @@ class RapidoAdapter(
                     }
                     ancestor = try { ancestor.parent } catch (_: Exception) { null }
                 }
-                if (!refreshed || !attached || !card.isVisibleToUser ||
-                    !card.isEnabled || card.windowId != windowId) null
+                if (refreshed && attached && validCard(card, root)) card
                 else {
-                    trace?.let { it.cardVerificationPasses++ }
-                    val current = parseExactOfferCard(card)
-                    if (current != null) {
-                        val labels = mutableListOf<String>()
-                        extractContainerTexts(card, labels)
-                        val currentStops = labels.any {
-                            exactStopBadge.matches(it.trim())
-                        }
-                        val fresh = current.copy(isMultiStopOrder = currentStops)
-                        if (RapidoExactCardMatch.same(offer, fresh)) {
-                            if (trace?.identityVerifiedNs == 0L) {
-                                trace.identityVerifiedNs = android.os.SystemClock.elapsedRealtimeNanos()
-                            }
-                            card
-                        } else null
-                    } else null
+                    // Accessibility may replace node objects between consecutive
+                    // events. Reacquire only the uniquely matching same-window
+                    // card; NEVER search/click the first global Accept.
+                    val cards = parseVisibleOfferCards(root)
+                    val match = RapidoExactCardMatch.uniqueIndex(
+                        offer, cards.map { it.offer })
+                    if (match == null) {
+                        Log.i("RideBossAcceptTrace",
+                            "R0 exactCardRebindFailed refreshed=$refreshed attached=$attached " +
+                                "visibleCards=${cards.size} bookingId=${offer.bookingId}")
+                        null
+                    } else {
+                        val rebound = cards[match].node
+                        if (validCard(rebound, root)) rebound else null
+                    }
                 }
             }
         }
