@@ -728,6 +728,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         return scan(root, 0)
     }
 
+    /** Exact-card parsing may never fall back to a window-wide Accept search. */
+    fun findVisibleAcceptInsideCard(card: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+        findScopedVisibleAccept(card)?.takeIf { it != card }
+
     /** One subtree traversal, excluding stale/hidden Accept nodes. */
     private fun findScopedVisibleAccept(card: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         fun visit(node: AccessibilityNodeInfo, depth: Int): AccessibilityNodeInfo? {
@@ -1587,7 +1591,7 @@ class RapidoAdapter(
             if (candidates.count { contains(card, it) } != 1) continue
             if (found.any { it.node == card }) continue
             val parseStartedNs = android.os.SystemClock.elapsedRealtimeNanos()
-            val offer = parseNodeHierarchy(card) ?: continue
+            val offer = parseExactOfferCard(card) ?: continue
             onFirstValidCardFound?.invoke(parseStartedNs)
             // Honor existing standalone Stop classification on the same card.
             val labels = mutableListOf<String>()
@@ -1641,7 +1645,7 @@ class RapidoAdapter(
                     !card.isEnabled || card.windowId != windowId) null
                 else {
                     trace?.let { it.cardVerificationPasses++ }
-                    val current = parseNodeHierarchy(card)
+                    val current = parseExactOfferCard(card)
                     if (current != null) {
                         val labels = mutableListOf<String>()
                         extractContainerTexts(card, labels)
@@ -1661,18 +1665,39 @@ class RapidoAdapter(
         }
     }
 
+    /** Live Rapido only: parsed details and Accept MUST belong to this visible
+     * card. No ancestor/window search and no sibling/parent data fallback.
+     */
+    private fun parseExactOfferCard(card: AccessibilityNodeInfo): RideRuleInput? {
+        if (!card.isVisibleToUser || !card.isEnabled ||
+            card.packageName?.toString() != packageName) return null
+        val acceptNode = (actionExecutor as? DefaultRapidoActionExecutor)
+            ?.findVisibleAcceptInsideCard(card) ?: return null
+        return parseOfferFromVerifiedRoot(card, acceptNode, strictlyScoped = true)
+    }
+
+    // Legacy non-live callers retain existing detection behavior. This method
+    // is never used to acquire a target for physical live Rapido acceptance.
     override fun parseNodeHierarchy(rootNode: Any?): RideRuleInput? {
         val node = rootNode as? AccessibilityNodeInfo ?: return null
-
-        // 1. A genuine Rapido order card MUST have an active Accept CTA
         val acceptNode = (actionExecutor as? DefaultRapidoActionExecutor)?.findAcceptNode(node)
             ?: searchAcceptNode(node)
             ?: return null
+        return parseOfferFromVerifiedRoot(node, acceptNode, strictlyScoped = false)
+    }
 
-        // 2. Locate the verified order card container (ancestor holding card details)
-        val orderCardContainer = findOrderCardContainer(acceptNode, node) ?: return null
+    private fun parseOfferFromVerifiedRoot(
+        node: AccessibilityNodeInfo,
+        acceptNode: AccessibilityNodeInfo,
+        strictlyScoped: Boolean
+    ): RideRuleInput? {
+        // Scoped callers already hold the verified card root. Never climb to
+        // a different card through findOrderCardContainer or missing-distance
+        // sibling discovery.
+        val orderCardContainer = if (strictlyScoped) node
+            else findOrderCardContainer(acceptNode, node) ?: return null
 
-        // 3. Extract node texts ONLY from the verified order card container
+        // Extract node texts ONLY from the verified order card container
         val cardTexts = mutableListOf<String>()
         extractContainerTexts(orderCardContainer, cardTexts)
         if (cardTexts.isEmpty()) return null
@@ -1685,7 +1710,10 @@ class RapidoAdapter(
         val offerWithBundle = if (isBundle) initialOffer.copy(isBundleOrder = true) else initialOffer
 
         // 5. If drop distance is missing for Next Order, inspect small bounded parent/sibling context
-        if (offerWithBundle.dropDistanceKm == null && offerWithBundle.pickupDistanceKm != null) {
+        if (!strictlyScoped &&
+            offerWithBundle.dropDistanceKm == null &&
+            offerWithBundle.pickupDistanceKm != null
+        ) {
             val secondDist = findBoundedSecondDistance(orderCardContainer, node, offerWithBundle.pickupDistanceKm, offerWithBundle.fareInRupees)
             if (secondDist != null) {
                 val pDistInt = (offerWithBundle.pickupDistanceKm * 10).toInt()
