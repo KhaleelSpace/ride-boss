@@ -93,6 +93,20 @@ class RapidoLiveActionTrace(
     }
 }
 
+/**
+ * Historical Samsung-compatible physical Accept dispatch:
+ * immediately try the clickable parent, then the CTA itself only if that failed.
+ * A successful ACTION_CLICK is not ride confirmation.
+ */
+internal fun dispatchDirectAcceptClick(
+    primary: () -> Boolean,
+    fallback: (() -> Boolean)?
+): Boolean {
+    val dispatched = try { primary() } catch (_: Exception) { false }
+    if (dispatched || fallback == null) return dispatched
+    return try { fallback() } catch (_: Exception) { false }
+}
+
 class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
     companion object {
@@ -524,10 +538,22 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     override fun performAccept(rootNode: Any?, bookingId: String?): Boolean {
-        val res = performAcceptAndVerify(rootNode, bookingId)
-        return res is RapidoAcceptResult.Confirmed ||
-            res is RapidoAcceptResult.PendingConfirmation ||
-            res is RapidoAcceptResult.PendingAfterFallback
+        // Restore the physically working f7d1fa6 path. The coordinator has
+        // already approved this offer; do not reacquire an exact card here.
+        val node = rootNode as? AccessibilityNodeInfo ?: return false
+        if (node.packageName?.toString() != "com.rapido.rider") return false
+        val targetNode = findAcceptNode(node) ?: return false
+        if (!targetNode.isVisibleToUser || !targetNode.isEnabled) return false
+        val clickableNode = findClickableTarget(targetNode) ?: targetNode
+        val dispatched = dispatchDirectAcceptClick(
+            primary = { clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK) },
+            fallback = if (clickableNode != targetNode) {
+                { targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK) }
+            } else null
+        )
+        Log.i("RideBossAcceptTrace",
+            "[DIRECT_ACCEPT] bookingId=$bookingId physicalDispatchSucceeded=$dispatched")
+        return dispatched
     }
 
     override fun performReject(rootNode: Any?, bookingId: String?): Boolean {

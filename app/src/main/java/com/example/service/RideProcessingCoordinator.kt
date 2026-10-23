@@ -988,9 +988,8 @@ class RideProcessingCoordinator(
                 if (isAutoAcceptEnabled && !isOlaProductionPaused) {
                     val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
                     if (adapter is com.example.platform.RapidoAdapter && rootNode != null) {
-                        // Never click if eligibility changed during parsing.
-                        // On a live device the target must be uniquely re-found
-                        // inside the SAME current Rapido card, never global Accept.
+                        // Keep the existing eligibility recheck before physical Accept.
+                        // Only AFTER approval, restore the original-root direct click route.
                         val latestRules = if (liveRuntime) cachedRules.value else null
                         val latestAcceptable = !liveRuntime || (latestRules != null &&
                             (if (latestRules === rules) {
@@ -1007,11 +1006,19 @@ class RideProcessingCoordinator(
                             liveRuntime && hasPendingConfirmations() ->
                                 com.example.platform.RapidoAcceptResult.Failed(
                                     "Another Rapido offer is pending confirmation")
-                            liveRuntime && rootNode is AccessibilityNodeInfo ->
-                                adapter.performAcceptForExactCard(
-                                    offer, rootNode.windowId, exactRapidoCard, latencyTrace,
-                                    suppliedRoot = rootNode
-                                )
+                            liveRuntime && rootNode is AccessibilityNodeInfo -> {
+                                // Historical working path: original live hierarchy, clickable
+                                // parent ACTION_CLICK, then immediate Accept CTA fallback.
+                                // Dispatch success is NOT confirmation; observer handles History.
+                                val dispatched = adapter.performAcceptWithNode(rootNode, offer.bookingId)
+                                if (dispatched) {
+                                    latencyTrace?.dispatchedNs = SystemClock.elapsedRealtimeNanos()
+                                    com.example.platform.RapidoAcceptResult.PendingConfirmation
+                                } else {
+                                    com.example.platform.RapidoAcceptResult.Failed(
+                                        "Direct Rapido Accept physical dispatch failed")
+                                }
+                            }
                             liveRuntime -> com.example.platform.RapidoAcceptResult.Failed(
                                 "Live Rapido card is unverified")
                             else -> adapter.performAcceptWithResult(rootNode, offer.bookingId)

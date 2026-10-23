@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.platform.RapidoAcceptLatencyTrace
+import com.example.platform.dispatchDirectAcceptClick
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,38 +60,95 @@ class RapidoAcceptanceHotPathTest {
         assertFalse(initial.contains("delay("))
     }
 
-    @Test fun approvedLiveActionUsesSuppliedHierarchyWithoutSecondSnapshotGate() {
-        val platform = source("platform/PlatformAdapters.kt")
-        val accept = platform.substringAfter("fun performAcceptForExactCard(")
-            .substringBefore("private fun parseExactOfferCard(")
-        val physical = platform.substringAfter("fun performApprovedLiveAccept(")
-            .substringBefore("fun performApprovedLiveReject(")
+    @Test fun liveApprovedOfferUsesHistoricalOriginalRootRouteOnly() {
         val coordinator = source("service/RideProcessingCoordinator.kt")
-        assertTrue(coordinator.contains("suppliedRoot = rootNode"))
-        assertTrue(accept.contains("performApprovedLiveAccept(supplied, offer.bookingId"))
-        assertFalse(accept.contains("reacquireCurrentExactCard("))
-        assertTrue(physical.contains("findAcceptNode(suppliedRoot)"))
-        assertTrue(physical.contains("findClickableTarget(cta)"))
-        assertTrue(physical.contains("target.performAction(AccessibilityNodeInfo.ACTION_CLICK)"))
-        assertTrue(physical.contains("cta.performAction(AccessibilityNodeInfo.ACTION_CLICK)"))
-        assertFalse(physical.contains("freshCardSupplier()"))
-        assertFalse(physical.contains("getActivePlatformRootNode("))
-        assertFalse(physical.contains("Thread.sleep("))
-        assertFalse(physical.contains("delay("))
-        assertTrue(physical.contains("RapidoAcceptResult.Failed"))
-        assertTrue(physical.contains("RapidoAcceptResult.PendingConfirmation"))
+        val platform = source("platform/PlatformAdapters.kt")
+        val approved = coordinator.substringAfter("if (ruleResult.decision == RuleDecision.ACCEPT) {")
+            .substringBefore("val rapidoResult = when {")
+        val liveDispatch = coordinator.substringAfter("val rapidoResult = when {")
+            .substringBefore("actionEndTime = System.currentTimeMillis()")
+        assertTrue(approved.contains("latestAcceptable"))
+        assertTrue(liveDispatch.contains("liveRuntime && rootNode is AccessibilityNodeInfo ->"))
+        assertTrue(liveDispatch.contains("adapter.performAcceptWithNode(rootNode, offer.bookingId)"))
+        assertFalse(liveDispatch.contains("performAcceptForExactCard("))
+        assertFalse(liveDispatch.contains("performApprovedLiveAccept("))
+        assertFalse(liveDispatch.contains("reacquireCurrentExactCard("))
+        assertTrue(liveDispatch.contains("if (dispatched)"))
+        assertTrue(liveDispatch.contains("RapidoAcceptResult.PendingConfirmation"))
+        assertTrue(liveDispatch.contains("RapidoAcceptResult.Failed("))
+        assertTrue(platform.contains("return actionExecutor.performAccept(rootNode, bookingId)"))
+        val direct = platform.substringAfter("override fun performAccept(rootNode: Any?, bookingId: String?): Boolean {")
+            .substringBefore("override fun performReject(rootNode: Any?, bookingId: String?): Boolean {")
+        assertTrue(direct.contains("findAcceptNode(node)"))
+        assertTrue(direct.contains("findClickableTarget(targetNode) ?: targetNode"))
+        assertTrue(direct.contains("clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)"))
+        assertTrue(direct.contains("targetNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)"))
+        assertFalse(direct.contains("performAcceptAndVerify("))
+        assertFalse(direct.contains("reacquireCurrentExactCard("))
+        assertFalse(direct.contains("performApprovedLiveAccept("))
+        assertFalse(direct.contains("Thread.sleep("))
+        assertFalse(direct.contains("delay("))
     }
 
-    @Test fun traceFormattingHappensOnlyAfterPhysicalDispatch() {
-        val executor = source("platform/PlatformAdapters.kt")
-        val begin = executor.substringAfter("fun dispatchActionClick(actionNode:")
-            .substringBefore("var clickDispatched = dispatchActionClick")
-        assertTrue(begin.indexOf("action.performAction(AccessibilityNodeInfo.ACTION_CLICK)") <
-            begin.indexOf("it.logAfterDispatch(dispatched)"))
-        val live = executor.substringAfter("fun performApprovedLiveAccept(")
-            .substringBefore("fun performApprovedLiveReject(")
-        assertTrue(live.indexOf("target.performAction(AccessibilityNodeInfo.ACTION_CLICK)") <
-            live.indexOf("it.logAfterDispatch(dispatched)"))
+    @Test fun physicalActionTriesParentThenImmediateCtaOnceAndStopsOnSuccess() {
+        val calls = mutableListOf<String>()
+        val primaryWorks = dispatchDirectAcceptClick(
+            primary = { calls.add("parent"); true },
+            fallback = { calls.add("cta"); true }
+        )
+        assertTrue(primaryWorks)
+        assertEquals(listOf("parent"), calls)
+
+        calls.clear()
+        val ctaWorks = dispatchDirectAcceptClick(
+            primary = { calls.add("parent"); false },
+            fallback = { calls.add("cta"); true }
+        )
+        assertTrue(ctaWorks)
+        assertEquals(listOf("parent", "cta"), calls)
+
+        calls.clear()
+        val failed = dispatchDirectAcceptClick(
+            primary = { calls.add("parent"); false },
+            fallback = { calls.add("cta"); false }
+        )
+        assertFalse(failed)
+        assertEquals(listOf("parent", "cta"), calls)
+
+        calls.clear()
+        assertFalse(dispatchDirectAcceptClick(
+            primary = { calls.add("cta"); false }, fallback = null))
+        assertEquals(listOf("cta"), calls)
+    }
+
+    @Test fun dispatchFailureDoesNotRegisterPendingOrAcceptedHistory() {
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val live = coordinator.substringAfter("val rapidoResult = when {")
+            .substringBefore("actionEndTime = System.currentTimeMillis()")
+        assertTrue(live.contains("if (dispatched)"))
+        assertTrue(live.contains("RapidoAcceptResult.Failed("))
+        val failed = coordinator.substringAfter(
+            "is com.example.platform.RapidoAcceptResult.Failed -> {")
+            .substringBefore("clearActionForBooking(offer.bookingId)")
+        assertTrue(failed.contains("acceptState = AcceptState.ACCEPT_FAILED"))
+        assertTrue(failed.contains("actionSuccess = false"))
+        assertTrue(failed.contains("clicksDispatched = 0"))
+        assertFalse(failed.contains("registerPendingRapidoConfirmation("))
+        val pending = coordinator.substringAfter(
+            "is com.example.platform.RapidoAcceptResult.PendingAfterFallback -> {")
+            .substringBefore("is com.example.platform.RapidoAcceptResult.TakenByAnother -> {")
+        assertTrue(pending.contains("registerPendingRapidoConfirmation("))
+        assertTrue(coordinator.contains("if (offer.platform == RidePlatform.RAPIDO && acceptState == AcceptState.PENDING_CONFIRMATION) {"))
+    }
+
+    @Test fun originalRootDispatchIsPriorToConfirmationObservationAndDiagnostics() {
+        val platform = source("platform/PlatformAdapters.kt")
+        val direct = platform.substringAfter("override fun performAccept(rootNode: Any?, bookingId: String?): Boolean {")
+            .substringBefore("override fun performReject(rootNode: Any?, bookingId: String?): Boolean {")
+        assertTrue(direct.indexOf("dispatchDirectAcceptClick(") <
+            direct.indexOf("Log.i("))
+        assertFalse(direct.contains("checkConfirmationObservation("))
+        assertFalse(direct.contains("refresh()"))
         assertTrue(source("platform/RapidoAcceptLatencyTrace.kt")
             .contains("LATENCY_MONOTONIC_MS dispatched="))
     }
