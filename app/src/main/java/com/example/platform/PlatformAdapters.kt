@@ -345,7 +345,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         }
 
         fun scopedTarget(card: AccessibilityNodeInfo): AccessibilityNodeInfo? =
-            if (freshCardSupplier != null) findScopedVisibleAccept(card) else findAcceptNode(card)
+            if (freshCardSupplier != null) findVisibleAcceptInsideCard(card) else findAcceptNode(card)
         var targetNode = scopedTarget(node) ?: return RapidoAcceptResult.Failed("Accept missing inside eligible card")
         liveAction?.let {
             it.ctaFound = true
@@ -364,7 +364,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             // Last-moment rebind: a reorder or changed card cannot redirect a click.
             val action = if (freshCardSupplier != null) {
                 val latest = try { freshCardSupplier() } catch (_: Exception) { null } ?: return false
-                val accept = findScopedVisibleAccept(latest) ?: return false
+                val accept = findVisibleAcceptInsideCard(latest) ?: return false
                 findClickableTarget(accept, latest) ?: return false
             } else actionNode
             if (initialDispatchAttempts >= 2 ||
@@ -430,8 +430,6 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             val insideVerifiedCard = freshCardSupplier == null ||
                 (!cardBounds.isEmpty && cardBounds.contains(bounds))
             val safeBounds = insideVerifiedCard && !bounds.isEmpty &&
-                    bounds.width() >= 24 &&
-                    bounds.height() >= 24 &&
                     gestureTarget?.isEnabled == true &&
                     gestureTarget.isVisibleToUser
 
@@ -1780,7 +1778,10 @@ class RapidoAdapter(
         }
         val currentRoot = RideAccessibilityService.getActivePlatformRootNode(packageName)
         trace.currentWindowId = currentRoot?.windowId
-        if (currentRoot == null || currentRoot.windowId != windowId ||
+        // A Samsung accessibility refresh can replace the window ID along
+        // with its nodes. The CURRENT foreground Rapido root and unique full
+        // offer identity are authoritative, not the old window object/ID.
+        if (currentRoot == null ||
             currentRoot.packageName?.toString() != packageName ||
             DefaultRapidoActionExecutor.hasVisibleExistingTrip(currentRoot)) {
             trace.stopReason = "CURRENT_RAPIDO_WINDOW_UNVERIFIED"
@@ -1795,6 +1796,8 @@ class RapidoAdapter(
             return null
         }
         trace.freshReacquisitionUsed = true
+        trace.stopReason = if (currentRoot.windowId == windowId) "CURRENT_CARD_MATCHED"
+            else "CURRENT_CARD_MATCHED_NEW_WINDOW"
         return exact.node
     }
 
