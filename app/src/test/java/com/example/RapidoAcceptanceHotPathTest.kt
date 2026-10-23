@@ -59,29 +59,29 @@ class RapidoAcceptanceHotPathTest {
         assertFalse(initial.contains("delay("))
     }
 
-    @Test fun noSecondGlobalCardScanInsideExactCardVerifier() {
+    @Test fun onlyCurrentUniquelyMatchingCardMayReachPhysicalDispatch() {
         val platform = source("platform/PlatformAdapters.kt")
-        val verifiedCard = platform.substringAfter("fun performAcceptForExactCard(")
-            .substringBefore("override fun parseNodeHierarchy")
-        assertTrue(verifiedCard.contains("initiallyVerifiedCard"))
-        assertTrue(verifiedCard.contains("card.refresh()"))
-        assertTrue(verifiedCard.contains("RapidoExactCardMatch.same"))
-        // Recovery only when the retained exact-card node is stale, and only
-        // if precisely one live card has the SAME parsed identity.
-        assertTrue(verifiedCard.contains("if (refreshed && attached && validCard(card, root)) card"))
-        assertTrue(verifiedCard.contains("val cards = parseVisibleOfferCards(root)"))
-        assertTrue(verifiedCard.contains("RapidoExactCardMatch.uniqueIndex("))
-        assertTrue(verifiedCard.contains("if (match == null)"))
-        assertFalse(verifiedCard.contains("findAcceptNode(root)"))
-        assertFalse(verifiedCard.contains("findAcceptNode(card)"))
-        val action = platform.substringAfter("private fun performAcceptAndVerifyInternal(")
-            .substringBefore("override fun performFreshRecoveryClick(")
-        assertTrue(action.contains("findClickableTarget(accept, latest)"))
-        assertFalse(action.contains("findClickableTarget(accept, latest.parent)"))
+        val fresh = platform.substringAfter("private fun reacquireCurrentExactCard(")
+            .substringBefore("fun performRejectForExactCard(")
+        assertTrue(fresh.contains("getActivePlatformRootNode(packageName)"))
+        assertTrue(fresh.contains("parseVisibleOfferCards(currentRoot)"))
+        assertTrue(fresh.contains("RapidoExactCardMatch.selectUnique("))
+        assertTrue(fresh.contains("trace.matchingCards != 1") ||
+            fresh.contains("if (exact == null)"))
+        assertFalse(fresh.contains("findAcceptNode("))
+        assertFalse(fresh.contains("searchRejectInNode("))
+        val accept = platform.substringAfter("fun performAcceptForExactCard(")
+            .substringBefore("private fun parseExactOfferCard(")
+        assertTrue(accept.contains("reacquireCurrentExactCard("))
+        assertTrue(accept.contains("freshCardSupplier ="))
+        assertFalse(accept.contains("attached &&"))
+        assertFalse(accept.contains("card.refresh() &&"))
         val executor = platform.substringAfter("fun dispatchActionClick(actionNode:")
             .substringBefore("var clickDispatched = dispatchActionClick")
         assertTrue(executor.contains("freshCardSupplier()"))
         assertTrue(executor.contains("action.performAction(AccessibilityNodeInfo.ACTION_CLICK)"))
+        assertTrue(executor.contains("findClickableTarget(accept, latest)"))
+        assertFalse(executor.contains("findClickableTarget(accept, latest.parent)"))
     }
 
     @Test fun traceFormattingHappensOnlyAfterPhysicalDispatch() {

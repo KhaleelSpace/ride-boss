@@ -1790,8 +1790,6 @@ class RapidoAdapter(
             val executor = actionExecutor as? DefaultRapidoActionExecutor
                 ?: return RapidoAcceptResult.Failed("Verified live Accept executor unavailable")
             // First reacquire validates exact identity before any action.
-            val card = reacquireCurrentExactCard(offer, windowId, liveAction)
-                ?: return RapidoAcceptResult.Failed("Current exact card unavailable")
             // ACTION_CLICK and gesture each verify a fresh unique card; never
             // dispatch a global first Accept or a sibling-card gesture.
             return executor.performAcceptAndVerifyScoped(
