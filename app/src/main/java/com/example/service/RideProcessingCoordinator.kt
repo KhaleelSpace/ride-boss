@@ -21,6 +21,7 @@ import com.example.model.RideRuleInput
 import com.example.model.RideRuleResult
 import com.example.model.RuleDecision
 import com.example.model.UserProfile
+import com.example.model.withAdminOnlyPickupGuard
 import com.example.platform.RideOfferDetector
 import com.example.repository.AppConfigRepository
 import com.example.repository.AreaRepository
@@ -173,7 +174,9 @@ class RideProcessingCoordinator(
     }
 
     fun isRuntimeReady(): Boolean = cachedRules.value != null && cachedEngineReady
-    fun getActiveFilterConfig(): RideFilterConfig = cachedRules.value?.config ?: RideFilterConfig()
+    fun getActiveFilterConfig(): RideFilterConfig =
+        (cachedRules.value?.config ?: RideFilterConfig())
+            .withAdminOnlyPickupGuard(authRepository.currentUserValue)
     fun close() {
         clearPendingConfirmationsForTesting()
         coordinatorScope.cancel()
@@ -878,7 +881,7 @@ class RideProcessingCoordinator(
             areaRepository.noGoAreas.first(),
             areaRepository.goToGroups.first()
         )
-        val filterConfig = rules.config
+        val filterConfig = rules.config.withAdminOnlyPickupGuard(currentUser)
         val noGoAreas = rules.noGo
         val goToGroups = rules.goTo
 
@@ -1103,11 +1106,13 @@ class RideProcessingCoordinator(
                     // disable Manual Choice while an offer is processed. Never
                     // reject using a stale guard decision.
                     val latestGuardRules = if (isGuardReject && liveRuntime) cachedRules.value else null
+                    val latestGuardConfig = latestGuardRules?.config
+                        ?.withAdminOnlyPickupGuard(authRepository.currentUserValue)
                     val guardStillRejects = !isGuardReject || !liveRuntime ||
-                        (latestGuardRules != null &&
-                            latestGuardRules.config.pickupRejectGuardEnabled &&
+                        (latestGuardRules != null && latestGuardConfig != null &&
+                            latestGuardConfig.pickupRejectGuardEnabled &&
                             ruleEngine.evaluatePickupRejectGuard(
-                                offer, latestGuardRules.config, latestGuardRules.noGo
+                                offer, latestGuardConfig, latestGuardRules.noGo
                             ).decision == RuleDecision.REJECT)
                     actionSuccess = if (!guardStillRejects) {
                         Log.i("RideBossRejectDiag",

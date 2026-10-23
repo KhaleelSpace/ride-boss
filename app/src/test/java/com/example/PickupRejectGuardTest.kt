@@ -11,6 +11,8 @@ import com.example.model.RideFilterConfig
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
 import com.example.model.RuleDecision
+import com.example.model.UserProfile
+import com.example.model.withAdminOnlyPickupGuard
 import com.example.repository.RidePreferencesRepository
 import com.example.rules.RideRuleEngine
 import kotlinx.coroutines.flow.first
@@ -157,6 +159,57 @@ class PickupRejectGuardTest {
         assertTrue(engine.contains("findMatchedNoGoArea(segments, noGoAreas)"))
         assertTrue(engine.contains("if (pickup > maximum)"))
         assertFalse(engine.contains("if (pickup >= maximum)"))
+    }
+
+
+    @Test fun onlyActiveAdminRoleCanExecuteSavedPickupGuardWithoutErasingPreference() {
+        fun profile(role: String?) = UserProfile(
+            userId = "profile-${role ?: "customer"}",
+            displayName = "Test Driver",
+            email = "driver@example.com",
+            adminRole = role
+        )
+        val saved = config
+        for (role in listOf("ADMIN", "SUPER_ADMIN", " admin ")) {
+            val effective = saved.withAdminOnlyPickupGuard(profile(role))
+            assertTrue(effective.pickupRejectGuardEnabled)
+            assertEquals(RuleDecision.REJECT,
+                engine.evaluatePickupRejectGuard(ride(1.5f), effective, emptyList()).decision)
+        }
+        for (role in listOf<String?>(null, "SUPPORT", "DRIVER", "")) {
+            val effective = saved.withAdminOnlyPickupGuard(profile(role))
+            assertFalse(effective.pickupRejectGuardEnabled)
+            assertEquals(saved.pickupRejectGuardMaxPickupKm, effective.pickupRejectGuardMaxPickupKm)
+            // The normal Quick Random path is restored for this customer.
+            assertEquals(RuleDecision.ACCEPT,
+                engine.evaluateRide(ride(1.5f), effective).decision)
+        }
+        assertFalse(saved.withAdminOnlyPickupGuard(null).pickupRejectGuardEnabled)
+        assertTrue(saved.pickupRejectGuardEnabled)
+        assertEquals(saved, saved.withAdminOnlyPickupGuard(profile("ADMIN")))
+        assertEquals(saved, saved.withAdminOnlyPickupGuard(profile("SUPER_ADMIN")))
+    }
+
+    @Test fun homeAndLiveProcessingBothGateGuardOnActiveAdminRole() {
+        fun source(relative: String): String {
+            val path = "src/main/java/com/example/" + relative
+            return listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
+        }
+        val home = source("ui/screens/home/HomeScreen.kt")
+        assertTrue(home.contains("showPickupGuard = user.isAdminAccount()"))
+        assertTrue(home.contains("if (showPickupGuard) {"))
+        assertTrue(home.contains("pickup_reject_guard_card"))
+        assertTrue(home.contains("containerColor = PrimaryForest"))
+        assertTrue(home.contains("enabled = guardPickupEdited"))
+        assertTrue(home.contains("modifier = Modifier.height(36.dp).testTag(\"pickup_reject_guard_save\")"))
+
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        assertTrue(coordinator.contains("val filterConfig = rules.config.withAdminOnlyPickupGuard(currentUser)"))
+        assertTrue(coordinator.contains(".withAdminOnlyPickupGuard(authRepository.currentUserValue)"))
+        assertTrue(coordinator.contains("latestGuardConfig.pickupRejectGuardEnabled"))
+        val service = source("service/RideAccessibilityService.kt")
+        assertTrue(service.contains("val filterConfig = coordinator.getActiveFilterConfig()"))
+        assertTrue(service.contains("isLiveOfferIncomplete(it.offer, filterConfig)"))
     }
 
     @Test fun homeCardIsDirectlyBetweenMainAndMultipleAndSavesIndependentValues() {

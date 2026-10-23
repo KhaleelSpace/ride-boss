@@ -87,3 +87,12 @@ data class RideFilterConfig(
     fun effectiveNormalFilters(): List<DynamicFilterRule> =
         additionalNormalFilters ?: DynamicFilterRules.fromLegacy(this)
 }
+
+/**
+ * Apply the existing authenticated Admin role to Pickup Guard in memory only.
+ * Customer sessions cannot use a Guard preference left by an Admin session;
+ * the persisted preference is unchanged when returning to Admin.
+ */
+fun RideFilterConfig.withAdminOnlyPickupGuard(user: UserProfile?): RideFilterConfig =
+    if (user?.isAdminAccount() == true) this
+    else copy(pickupRejectGuardEnabled = false)
