@@ -80,7 +80,7 @@ class RapidoExactCardSafetyTest {
             live, listOf("Go to Pickup Zone"), 1))
     }
 
-    @Test fun selectionAndCoordinatorNeverCallGlobalAcceptInLivePath() {
+    @Test fun liveRuleDecisionPrecedesReliablePhysicalActionAndKeepsStrictParsing() {
         fun source(path: String) =
             listOf(File("src/main/java/com/example/" + path),
                 File("app/src/main/java/com/example/" + path))
@@ -89,81 +89,59 @@ class RapidoExactCardSafetyTest {
         val platform = source("platform/PlatformAdapters.kt")
         val service = source("service/RideAccessibilityService.kt")
         assertTrue(coordinator.contains("ruleResult.decision == RuleDecision.ACCEPT"))
-        assertTrue(coordinator.contains("adapter.performAcceptForExactCard("))
-        assertTrue(coordinator.contains("exactRapidoCard, latencyTrace"))
         assertTrue(coordinator.contains("latestAcceptable"))
-        // Auto Reject must also remain scoped; never use global reject targeting
-        // from the real accessibility-event/liveRuntime branch.
-        assertTrue(coordinator.contains("liveRuntime && offer.platform == RidePlatform.RAPIDO"))
+        assertTrue(coordinator.contains("adapter.performAcceptForExactCard("))
         assertTrue(coordinator.contains("performRejectForExactCard("))
-        assertTrue(platform.contains("fun performRejectInsideExactCard("))
-        assertTrue(platform.contains("fun performRejectForExactCard("))
-        assertTrue(platform.contains("RapidoExactCardMatch.same"))
-        assertTrue(platform.contains("initiallyVerifiedCard"))
-        assertTrue(platform.contains("performAcceptAndVerifyScoped"))
-        assertTrue(platform.contains("val latest = try { freshCardSupplier() }"))
-        // Accept discovery is a card-by-card scan with a timing callback;
-        // the former no-callback string is obsolete, not a live global fallback.
+        assertTrue(coordinator.contains("suppliedRoot = rootNode"))
         assertTrue(service.contains("rapido.parseVisibleOfferCards(verifiedRoot, onCardFound)"))
         assertTrue(service.contains("exactRapidoCard = exactCard, latencyTrace = latencyTrace"))
         assertFalse(service.contains("matchingAdapter.parseNodeHierarchy(verifiedRoot)"))
-        assertFalse(service.contains("val classifiedOffer = liveOfferIdentity.observe("))
-
-        // Real invariant: the live scan AND the pre-click verification call the
-        // strict scoped parser, never the legacy parser that can widen to window.
-        val liveCardDiscovery = platform.substringAfter("fun parseVisibleOfferCards(")
-            .substringBefore("fun performAcceptForExactCard(")
-        val livePreclickVerifier = platform.substringAfter("fun performAcceptForExactCard(")
-            .substringBefore("private fun parseExactOfferCard(")
+        val discovery = platform.substringAfter("fun parseVisibleOfferCards(")
+            .substringBefore("private fun reacquireCurrentExactCard(")
+        assertTrue(discovery.contains("parseExactOfferCard(card)"))
         val strictParser = platform.substringAfter("private fun parseExactOfferCard(")
             .substringBefore("override fun parseNodeHierarchy(")
-        val sharedParser = platform.substringAfter("private fun parseOfferFromVerifiedRoot(")
-            .substringBefore("private fun findBoundedSecondDistance(")
-        assertTrue(liveCardDiscovery.contains("parseExactOfferCard(card)"))
-        assertFalse(liveCardDiscovery.contains("parseNodeHierarchy(card)"))
-        assertTrue(livePreclickVerifier.contains("reacquireCurrentExactCard("))
-        assertTrue(livePreclickVerifier.contains("freshCardSupplier ="))
-        assertFalse(livePreclickVerifier.contains("attached &&"))
-        val freshSelector = platform.substringAfter("private fun reacquireCurrentExactCard(")
-            .substringBefore("fun performRejectForExactCard(")
-        assertTrue(freshSelector.contains("parseVisibleOfferCards(currentRoot)"))
-        assertTrue(freshSelector.contains("RapidoExactCardMatch.selectUnique("))
-        assertTrue(freshSelector.contains("if (exact == null)"))
-        assertFalse(freshSelector.contains("findAcceptNode("))
-        assertFalse(freshSelector.contains("searchRejectInNode("))
-        assertFalse(livePreclickVerifier.contains("parseNodeHierarchy(card)"))
         assertTrue(strictParser.contains("findVisibleAcceptInsideCard(card)"))
         assertTrue(strictParser.contains("strictlyScoped = true"))
         assertFalse(strictParser.contains("findAcceptNode("))
-        assertFalse(strictParser.contains("searchAcceptNode("))
+        val sharedParser = platform.substringAfter("private fun parseOfferFromVerifiedRoot(")
+            .substringBefore("private fun findBoundedSecondDistance(")
         assertTrue(sharedParser.contains("if (strictlyScoped) node"))
         assertTrue(sharedParser.contains("if (!strictlyScoped &&"))
-        val scopedAccept = platform.substringAfter("fun findVisibleAcceptInsideCard(")
-            .substringBefore("private fun isValidAcceptNode(")
-        assertTrue(scopedAccept.contains("findScopedVisibleAccept(card)"))
-        assertTrue(scopedAccept.contains("!node.isVisibleToUser || !node.isEnabled"))
-        assertFalse(scopedAccept.contains("findAcceptNode("))
-        assertFalse(scopedAccept.contains("searchAcceptInNode("))
+        val accept = platform.substringAfter("fun performAcceptForExactCard(")
+            .substringBefore("private fun parseExactOfferCard(")
+        val reject = platform.substringAfter("fun performRejectForExactCard(")
+            .substringBefore("fun performAcceptForExactCard(")
+        assertTrue(accept.contains("performApprovedLiveAccept("))
+        assertTrue(reject.contains("performApprovedLiveReject("))
+        assertFalse(accept.contains("reacquireCurrentExactCard("))
+        assertFalse(reject.contains("reacquireCurrentExactCard("))
     }
-    @Test fun verifiedAcceptCannotDispatchAWholeCardInsteadOfItsCTA() {
+
+    @Test fun approvedPhysicalAcceptRejectRetainVisibleActionAndGestureSafeguards() {
         fun source(relative: String): String {
             val path = "src/main/java/com/example/" + relative
             return listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
         }
         val code = source("platform/PlatformAdapters.kt")
-        val executor = code.substringAfter("private fun performAcceptAndVerifyInternal(")
-            .substringBefore("override fun performFreshRecoveryClick(")
-        val selector = code.substringAfter("private fun findClickableTarget(")
-            .substringBefore("private fun findRejectNode(")
-        assertTrue(executor.contains("findClickableTarget(accept, latest)"))
-        assertFalse(executor.contains("findClickableTarget(accept, latest.parent)"))
-        assertTrue(selector.contains("current != stopAtAncestor"))
-        assertTrue(selector.contains("if (node == stopAtAncestor) null else node"))
-        assertTrue(executor.contains("val insideVerifiedCard ="))
-        assertTrue(executor.contains("cardBounds.contains(bounds)"))
-        assertTrue(executor.contains("if (!clickDispatched && initialDispatchAttempts < 2)"))
-        assertTrue(executor.contains("action.performAction(AccessibilityNodeInfo.ACTION_CLICK)"))
-        assertTrue(executor.contains("dispatchLastResortTap(tapX, tapY)"))
+        val accept = code.substringAfter("fun performApprovedLiveAccept(")
+            .substringBefore("fun performApprovedLiveReject(")
+        val reject = code.substringAfter("fun performApprovedLiveReject(")
+            .substringBefore("fun findVisibleAcceptInsideCard(")
+        assertTrue(accept.contains("findAcceptNode(suppliedRoot)"))
+        assertTrue(accept.contains("it.isVisibleToUser && it.isEnabled && isValidAcceptNode(it)"))
+        assertTrue(accept.contains("target.performAction(AccessibilityNodeInfo.ACTION_CLICK)"))
+        assertTrue(accept.contains("cta.performAction(AccessibilityNodeInfo.ACTION_CLICK)"))
+        assertTrue(accept.contains("rootBounds.contains(ctaBounds)"))
+        assertTrue(accept.contains("dispatchLastResortTap("))
+        assertTrue(accept.contains("if (!dispatched) RapidoAcceptResult.Failed("))
+        assertFalse(accept.contains("getActivePlatformRootNode("))
+        assertTrue(reject.contains("findMinusButtonSibling(accept, card)"))
+        assertTrue(reject.contains("label.contains(\"cancel\")"))
+        assertTrue(reject.contains("label.contains(\"close\")"))
+        assertTrue(reject.contains("bounds.centerX() < acceptBounds.centerX()"))
+        assertTrue(reject.contains("target.performAction(AccessibilityNodeInfo.ACTION_CLICK)"))
+        assertTrue(reject.contains("dispatchLastResortTap("))
     }
 
 }

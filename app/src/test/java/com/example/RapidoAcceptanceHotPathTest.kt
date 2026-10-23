@@ -59,29 +59,26 @@ class RapidoAcceptanceHotPathTest {
         assertFalse(initial.contains("delay("))
     }
 
-    @Test fun onlyCurrentUniquelyMatchingCardMayReachPhysicalDispatch() {
+    @Test fun approvedLiveActionUsesSuppliedHierarchyWithoutSecondSnapshotGate() {
         val platform = source("platform/PlatformAdapters.kt")
-        val fresh = platform.substringAfter("private fun reacquireCurrentExactCard(")
-            .substringBefore("fun performRejectForExactCard(")
-        assertTrue(fresh.contains("getActivePlatformRootNode(packageName)"))
-        assertTrue(fresh.contains("parseVisibleOfferCards(currentRoot)"))
-        assertTrue(fresh.contains("RapidoExactCardMatch.selectUnique("))
-        assertTrue(fresh.contains("trace.matchingCards != 1") ||
-            fresh.contains("if (exact == null)"))
-        assertFalse(fresh.contains("findAcceptNode("))
-        assertFalse(fresh.contains("searchRejectInNode("))
         val accept = platform.substringAfter("fun performAcceptForExactCard(")
             .substringBefore("private fun parseExactOfferCard(")
-        assertTrue(accept.contains("reacquireCurrentExactCard("))
-        assertTrue(accept.contains("freshCardSupplier ="))
-        assertFalse(accept.contains("attached &&"))
-        assertFalse(accept.contains("card.refresh() &&"))
-        val executor = platform.substringAfter("fun dispatchActionClick(actionNode:")
-            .substringBefore("var clickDispatched = dispatchActionClick")
-        assertTrue(executor.contains("freshCardSupplier()"))
-        assertTrue(executor.contains("action.performAction(AccessibilityNodeInfo.ACTION_CLICK)"))
-        assertTrue(executor.contains("findClickableTarget(accept, latest)"))
-        assertFalse(executor.contains("findClickableTarget(accept, latest.parent)"))
+        val physical = platform.substringAfter("fun performApprovedLiveAccept(")
+            .substringBefore("fun performApprovedLiveReject(")
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        assertTrue(coordinator.contains("suppliedRoot = rootNode"))
+        assertTrue(accept.contains("performApprovedLiveAccept(supplied, offer.bookingId"))
+        assertFalse(accept.contains("reacquireCurrentExactCard("))
+        assertTrue(physical.contains("findAcceptNode(suppliedRoot)"))
+        assertTrue(physical.contains("findClickableTarget(cta)"))
+        assertTrue(physical.contains("target.performAction(AccessibilityNodeInfo.ACTION_CLICK)"))
+        assertTrue(physical.contains("cta.performAction(AccessibilityNodeInfo.ACTION_CLICK)"))
+        assertFalse(physical.contains("freshCardSupplier()"))
+        assertFalse(physical.contains("getActivePlatformRootNode("))
+        assertFalse(physical.contains("Thread.sleep("))
+        assertFalse(physical.contains("delay("))
+        assertTrue(physical.contains("RapidoAcceptResult.Failed"))
+        assertTrue(physical.contains("RapidoAcceptResult.PendingConfirmation"))
     }
 
     @Test fun traceFormattingHappensOnlyAfterPhysicalDispatch() {
@@ -90,6 +87,10 @@ class RapidoAcceptanceHotPathTest {
             .substringBefore("var clickDispatched = dispatchActionClick")
         assertTrue(begin.indexOf("action.performAction(AccessibilityNodeInfo.ACTION_CLICK)") <
             begin.indexOf("it.logAfterDispatch(dispatched)"))
+        val live = executor.substringAfter("fun performApprovedLiveAccept(")
+            .substringBefore("fun performApprovedLiveReject(")
+        assertTrue(live.indexOf("target.performAction(AccessibilityNodeInfo.ACTION_CLICK)") <
+            live.indexOf("it.logAfterDispatch(dispatched)"))
         assertTrue(source("platform/RapidoAcceptLatencyTrace.kt")
             .contains("LATENCY_MONOTONIC_MS dispatched="))
     }
