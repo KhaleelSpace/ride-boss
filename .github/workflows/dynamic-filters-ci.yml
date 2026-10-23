@@ -73,6 +73,7 @@ jobs:
             --tests com.example.RapidoAcceptanceHotPathTest \
             --tests com.example.RapidoConfirmationObservationTest \
             --tests com.example.RapidoBoundedRecoveryTest \
+            --tests com.example.RapidoFreshCardLifecycleTest \
             --tests com.example.LiveRapidoOfferIdentityTest
 
       - name: D. Pickup Guard / Manual Choice Mode
