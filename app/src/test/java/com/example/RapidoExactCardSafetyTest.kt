@@ -66,18 +66,28 @@ class RapidoExactCardSafetyTest {
     @Test fun unrelatedAcceptedScreenMustNeverConfirmMultiplePendingOffers() {
         val first = pending("RL_A")
         val second = pending("RL_B")
-        assertFalse(RapidoConfirmationOwnership.belongsTo(first, listOf("Go to Pickup Zone"), 2))
-        assertFalse(RapidoConfirmationOwnership.mayConfirm(second, listOf("Go to Pickup Zone"), 2))
+        val unrelatedScreen = listOf("Go to Pickup Zone")
+        assertFalse(RapidoConfirmationOwnership.belongsTo(first, unrelatedScreen, 2))
+        assertFalse(RapidoConfirmationOwnership.mayConfirm(
+            second, unrelatedScreen, 2,
+            observation = com.example.platform.RapidoObservationStatus.CONFIRMED,
+            originalCardDeparted = true))
     }
 
-    @Test fun liveSuccessNeedsOriginalWindowAndPostDispatchTransition() {
+    @Test fun liveOwnershipNeverAcceptsUnrelatedNonAccessibilityRoot() {
         val live = pending("RL_A", live = true)
+        val unrelatedScreen = listOf("Go to Pickup Zone")
         assertFalse(RapidoConfirmationOwnership.mayConfirm(
-            live, listOf("Go to Pickup Zone"), 1))
+            live, unrelatedScreen, 1,
+            observation = com.example.platform.RapidoObservationStatus.CONFIRMED,
+            originalCardDeparted = true))
         live.sawMatchingTransition = true
-        // A generic unrelated List/previous ride is never an Android live window.
+        // A generic List or unrelated previous ride is not a live Rapido root,
+        // even if a transitional marker was observed earlier.
         assertFalse(RapidoConfirmationOwnership.mayConfirm(
-            live, listOf("Go to Pickup Zone"), 1))
+            live, unrelatedScreen, 1,
+            observation = com.example.platform.RapidoObservationStatus.CONFIRMED,
+            originalCardDeparted = true))
     }
 
     @Test fun liveRuleDecisionPrecedesReliablePhysicalActionAndKeepsStrictParsing() {
