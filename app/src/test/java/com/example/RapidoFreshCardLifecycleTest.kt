@@ -176,7 +176,13 @@ class RapidoFreshCardLifecycleTest {
         assertTrue(reject.contains("reacquireCurrentExactCard("))
         assertFalse(reject.contains("if (!attached)"))
         assertTrue(file.contains("fun performRejectInsideExactCard("))
+        assertTrue(file.contains("val reject = searchRejectInHierarchy(card)?.takeIf(::explicitlyRejects)"))
+        assertTrue(file.contains("visibleMinusInsideCard(card, accept)"))
         assertTrue(file.contains("liveAction?.gestureAttempted = true"))
+        assertTrue(file.contains("val liveAction = RapidoLiveActionTrace(offer.bookingId, \"ACCEPT\")"))
+        assertTrue(file.contains("RapidoLiveActionTrace(offer.bookingId, \"REJECT\")"))
+        assertTrue(file.contains("it.physicalDispatchSucceeded = clickDispatched"))
+        assertFalse(file.contains("val freshRoot = try {"))
         assertTrue(file.contains("val insideVerifiedCard ="))
         assertTrue(file.contains("cardBounds.contains(bounds)"))
     }
