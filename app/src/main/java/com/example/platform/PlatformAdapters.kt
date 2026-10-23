@@ -635,6 +635,44 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
      * discover a Reject button outside the eligible card.
      * Never gesture and never retry against a different card.
      */
+    /** Strict visual-only minus fallback from the SAME matched offer card.
+     * Do not infer a reject from arbitrary global close/cancel buttons.
+     */
+    private fun visibleMinusInsideCard(
+        card: AccessibilityNodeInfo, accept: AccessibilityNodeInfo
+    ): AccessibilityNodeInfo? {
+        val acceptBounds = Rect()
+        accept.getBoundsInScreen(acceptBounds)
+        if (acceptBounds.isEmpty) return null
+        val matches = mutableListOf<AccessibilityNodeInfo>()
+        fun inspect(node: AccessibilityNodeInfo, depth: Int) {
+            if (depth > 12 || !node.isVisibleToUser || !node.isEnabled) return
+            val text = node.text?.toString()?.trim()?.lowercase().orEmpty()
+            val desc = node.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
+            val id = node.viewIdResourceName?.lowercase().orEmpty()
+            val explicitMinus = text in listOf("-", "−", "minus", "reject", "decline") ||
+                desc in listOf("-", "−", "minus", "reject", "decline") ||
+                id.contains("btn_reject") || id.contains("btn_minus") ||
+                id.contains("decline_button")
+            if (explicitMinus && node != accept && !isContainerOrOversizedTarget(node, card)) {
+                val bounds = Rect()
+                node.getBoundsInScreen(bounds)
+                val aligned = !bounds.isEmpty &&
+                    bounds.centerX() < acceptBounds.centerX() &&
+                    bounds.left < acceptBounds.left &&
+                    bounds.top < acceptBounds.bottom &&
+                    bounds.bottom > acceptBounds.top
+                if (aligned) matches.add(node)
+            }
+            for (i in 0 until node.childCount) {
+                val child = try { node.getChild(i) } catch (_: Exception) { null } ?: continue
+                inspect(child, depth + 1)
+            }
+        }
+        inspect(card, 0)
+        return matches.singleOrNull()
+    }
+
     fun performRejectInsideExactCard(
         card: AccessibilityNodeInfo, bookingId: String?,
         liveAction: RapidoLiveActionTrace? = null
@@ -646,7 +684,9 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         // No screen/global Reject search; both strategies remain confined to
         // the uniquely verified offer card.
         val reject = searchRejectInHierarchy(card)
-            ?: findMinusButtonSibling(accept, card) ?: return false
+            ?: findMinusButtonSibling(accept, card)
+            ?: visibleMinusInsideCard(card, accept)
+            ?: return false
         if (reject == accept || isContainerOrOversizedTarget(reject, card) ||
             !reject.isVisibleToUser || !reject.isEnabled) return false
 
