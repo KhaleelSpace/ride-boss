@@ -193,6 +193,17 @@ class RapidoFreshCardLifecycleTest {
             .substringBefore("fun performAcceptForExactCard(")
         assertTrue(reject.contains("reacquireCurrentExactCard("))
         assertFalse(reject.contains("if (!attached)"))
+        // Verify only the live exact-card path. Legacy generic recovery elsewhere
+        // in PlatformAdapters.kt may legitimately use a freshRoot variable.
+        val accept = file.substringAfter("fun performAcceptForExactCard(")
+            .substringBefore("private fun parseExactOfferCard(")
+        val exactCardPath = reacquire + reject + accept
+        assertTrue(accept.contains("reacquireCurrentExactCard("))
+        assertFalse(exactCardPath.contains("val freshRoot = try {"))
+        assertFalse(exactCardPath.contains("attached &&"))
+        assertFalse(exactCardPath.contains("if (!attached)"))
+        assertFalse(exactCardPath.contains("findAcceptNode("))
+        assertFalse(exactCardPath.contains("findRejectNode("))
         assertTrue(file.contains("fun performRejectInsideExactCard("))
         assertTrue(file.contains("val reject = searchRejectInHierarchy(card)?.takeIf(::explicitlyRejects)"))
         assertTrue(file.contains("visibleMinusInsideCard(card, accept)"))
@@ -200,7 +211,6 @@ class RapidoFreshCardLifecycleTest {
         assertTrue(file.contains("val liveAction = RapidoLiveActionTrace(offer.bookingId, \"ACCEPT\")"))
         assertTrue(file.contains("RapidoLiveActionTrace(offer.bookingId, \"REJECT\")"))
         assertTrue(file.contains("it.physicalDispatchSucceeded = clickDispatched"))
-        assertFalse(file.contains("val freshRoot = try {"))
         assertTrue(file.contains("val insideVerifiedCard ="))
         assertTrue(file.contains("cardBounds.contains(bounds)"))
     }
