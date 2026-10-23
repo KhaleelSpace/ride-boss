@@ -1006,7 +1006,8 @@ class RideProcessingCoordinator(
                                     "Another Rapido offer is pending confirmation")
                             liveRuntime && rootNode is AccessibilityNodeInfo ->
                                 adapter.performAcceptForExactCard(
-                                    offer, rootNode.windowId, exactRapidoCard, latencyTrace
+                                    offer, rootNode.windowId, exactRapidoCard, latencyTrace,
+                                    suppliedRoot = rootNode
                                 )
                             liveRuntime -> com.example.platform.RapidoAcceptResult.Failed(
                                 "Live Rapido card is unverified")
@@ -1118,7 +1119,8 @@ class RideProcessingCoordinator(
                         (rejectAdapter as? com.example.platform.RapidoAdapter)
                             ?.takeIf { rootNode is AccessibilityNodeInfo }
                             ?.performRejectForExactCard(
-                                offer, (rootNode as AccessibilityNodeInfo).windowId, exactRapidoCard
+                                offer, (rootNode as AccessibilityNodeInfo).windowId, exactRapidoCard,
+                                suppliedRoot = rootNode
                             ) ?: false
                     } else if (rejectAdapter != null && rootNode != null) {
                         // Synthetic/non-live tests keep the legacy mock contract.
