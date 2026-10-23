@@ -2003,8 +2003,7 @@ class RapidoAdapter(
     ): Boolean {
         val trace = RapidoLiveActionTrace(offer.bookingId, "REJECT")
         try {
-            trace.staleOriginalRefresh = try { initiallyVerifiedCard?.refresh() }
-                catch (_: Exception) { false }
+            // No legacy node refresh before dispatch; use supplied event hierarchy.
             val executor = actionExecutor as? DefaultRapidoActionExecutor
             if (executor == null) {
                 trace.stopReason = "NO_REJECT_EXECUTOR"
@@ -2025,8 +2024,7 @@ class RapidoAdapter(
     ): RapidoAcceptResult {
         val liveAction = RapidoLiveActionTrace(offer.bookingId, "ACCEPT")
         try {
-            liveAction.staleOriginalRefresh = try { initiallyVerifiedCard?.refresh() }
-                catch (_: Exception) { false }
+            // No legacy node refresh before dispatch; use supplied event hierarchy.
             val executor = actionExecutor as? DefaultRapidoActionExecutor
                 ?: return RapidoAcceptResult.Failed("Verified live Accept executor unavailable")
             val supplied = suppliedRoot ?: initiallyVerifiedCard
