@@ -60,23 +60,38 @@ internal object RapidoRecoveryGuard {
         elapsedMs >= 0L && observation == RapidoObservationStatus.NONE
 }
 
-/** A global Rapido screen cannot own multiple pending offers. Live confirmation
- * additionally requires a post-dispatch transition in the original window.
- * No action result, stale active ride or generic marker alone counts as success.
+/** A global Rapido screen cannot own multiple pending offers.
+ * The already-dispatched offer is confirmed only by strong post-accept UI
+ * after its original card has departed. Rapido may change Accessibility
+ * window IDs or skip the transitional screen entirely after acceptance.
+ * Foreground and package checks remain mandatory for live confirmation.
  */
 internal object RapidoConfirmationOwnership {
-    fun belongsTo(pending: PendingRapidoOffer, root: Any?, activeCount: Int): Boolean =
+    fun belongsTo(
+        pending: PendingRapidoOffer,
+        root: Any?,
+        activeCount: Int,
+        foregroundSafe: Boolean = RideAccessibilityService.isRapidoLiveContextSafe() == true
+    ): Boolean =
         activeCount == 1 &&
         (!pending.requiresLiveOwnership || (
             root is AccessibilityNodeInfo &&
-            root.windowId == pending.boundWindowId &&
+            root.packageName?.toString() == "com.rapido.rider" &&
             pending.offer.bookingId?.startsWith("RL_") == true &&
-            RideAccessibilityService.isRapidoLiveContextSafe() == true
+            foregroundSafe
         ))
 
-    fun mayConfirm(pending: PendingRapidoOffer, root: Any?, activeCount: Int): Boolean =
-        belongsTo(pending, root, activeCount) &&
-            (!pending.requiresLiveOwnership || pending.sawMatchingTransition)
+    fun mayConfirm(
+        pending: PendingRapidoOffer,
+        root: Any?,
+        activeCount: Int,
+        observation: RapidoObservationStatus,
+        originalCardDeparted: Boolean,
+        foregroundSafe: Boolean = RideAccessibilityService.isRapidoLiveContextSafe() == true
+    ): Boolean =
+        belongsTo(pending, root, activeCount, foregroundSafe) &&
+            observation == RapidoObservationStatus.CONFIRMED &&
+            originalCardDeparted
 }
 
 data class PendingRapidoOffer(
@@ -318,9 +333,9 @@ class RideProcessingCoordinator(
         RideAccessibilityService.getActivePlatformRootNode("com.rapido.rider")
     }
 
-    // The attempted card must have disappeared from the SAME Rapido window
-    // before a subsequent transitional screen can establish confirmation ownership.
-    // A visible previous/other offer does not prove this pending offer was awarded.
+    // The attempted card must have departed before strong confirmation.
+    // Rapido may switch Accessibility windows post-click; window ID is not ownership.
+    // A still-visible actionable offer is not evidence of an awarded ride.
     private fun originalCardDeparted(pending: PendingRapidoOffer, root: Any?): Boolean {
         if (!pending.requiresLiveOwnership) return true
         val window = root as? AccessibilityNodeInfo ?: return false
@@ -432,8 +447,9 @@ class RideProcessingCoordinator(
                     val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(activeRoot)
                     when (observation.status) {
                         RapidoObservationStatus.CONFIRMED -> {
-                            if (RapidoConfirmationOwnership.mayConfirm(pending, activeRoot, ownershipCount) &&
-                                originalCardDeparted(pending, activeRoot)) {
+                            if (RapidoConfirmationOwnership.mayConfirm(
+                                    pending, activeRoot, ownershipCount, observation.status,
+                                    originalCardDeparted(pending, activeRoot))) {
                                 isDone = true
                                 onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
                             } else {
@@ -472,8 +488,9 @@ class RideProcessingCoordinator(
                     pending, finalRoot, getPendingConfirmationsCount())
                 when {
                     ownsFinal && finalObservation.status == RapidoObservationStatus.CONFIRMED &&
-                        RapidoConfirmationOwnership.mayConfirm(pending, finalRoot, 1) &&
-                        originalCardDeparted(pending, finalRoot) ->
+                        RapidoConfirmationOwnership.mayConfirm(
+                            pending, finalRoot, getPendingConfirmationsCount(),
+                            finalObservation.status, originalCardDeparted(pending, finalRoot)) ->
                         onRapidoConfirmed(pending, finalObservation.matchedMarker ?: "active ride")
                     ownsFinal && finalObservation.status == RapidoObservationStatus.TAKEN_BY_ANOTHER ->
                         onRapidoFailed(pending, true, finalObservation.matchedMarker ?: "taken by another")
@@ -502,8 +519,9 @@ class RideProcessingCoordinator(
         val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(rootNode)
         return when (observation.status) {
             RapidoObservationStatus.CONFIRMED -> {
-                if (!RapidoConfirmationOwnership.mayConfirm(pending, rootNode, 1) ||
-                    !originalCardDeparted(pending, rootNode)) {
+                if (!RapidoConfirmationOwnership.mayConfirm(
+                        pending, rootNode, candidates.size, observation.status,
+                        originalCardDeparted(pending, rootNode))) {
                     Log.i("RideBossAcceptTrace", "R0 unrelatedAcceptedMarkerIgnored=" +
                         observation.matchedMarker + " offer=" + pending.offer.bookingId)
                     false

@@ -1490,6 +1490,79 @@ class RapidoLiveActionTest {
     }
 
     @Test
+    fun directStrongConfirmationWritesAcceptedExactlyOnceAndShowsMatching300SecondPopup() = runTest {
+        preferencesRepository.updateFilterConfig(RideFilterConfig(isFastestModeEnabled = true))
+        mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 181f,
+            baseFareInRupees = 161f,
+            tipFareInRupees = 20f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "Abids",
+            dropDistanceKm = 4.2f,
+            dropArea = "Koti",
+            bookingId = "RL_DIRECT_STRONG_POPUP"
+        )
+        val first = coordinator.processOffer(
+            offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
+        assertEquals(com.example.model.AcceptState.PENDING_CONFIRMATION, first.acceptState)
+        assertNull(overlayManager.activePopup.value)
+        assertTrue(historyRepository.historyList.first().isEmpty())
+
+        // Rapido can jump directly to a completed assignment without a transitional page.
+        assertTrue(coordinator.checkPendingConfirmations(
+            listOf("Auto Order Details", "Order ID : #RD17911408225247363",
+                "Pickup and Drop info")))
+        assertFalse(coordinator.hasPendingConfirmations())
+        assertFalse(coordinator.checkPendingConfirmations(listOf("Go to Pickup Zone")))
+
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("SUCCESS-ACCEPTED", history.single().decision)
+        assertEquals(1, historyRepository.computeStats(history).accepted)
+        assertEquals(181f, history.single().fare, 0.01f)
+        val popup = overlayManager.activePopup.value
+        assertNotNull(popup)
+        assertEquals(offer.bookingId, popup?.bookingId)
+        assertEquals(offer.fareInRupees, popup?.fareInRupees)
+        assertEquals(offer.pickupArea, popup?.pickupArea)
+        assertEquals(offer.dropArea, popup?.dropArea)
+        assertEquals(offer.pickupDistanceKm, popup?.pickupDistanceKm)
+        assertEquals(offer.dropDistanceKm, popup?.dropDistanceKm)
+        assertEquals(offer.baseFareInRupees, popup?.baseFareInRupees)
+        assertEquals(offer.tipFareInRupees, popup?.tipFareInRupees)
+        assertEquals(300, popup?.autoDismissSeconds)
+        // Same existing close/X handling still dismisses immediately.
+        overlayManager.dismissPopup(source = "close_button")
+        assertNull(overlayManager.activePopup.value)
+        assertEquals(1, historyRepository.historyList.first().size)
+    }
+
+    @Test
+    fun explicitTakenByAnotherAfterDispatchedClickNeverCreatesAcceptedPopup() = runTest {
+        preferencesRepository.updateFilterConfig(RideFilterConfig(isFastestModeEnabled = true))
+        mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO, fareInRupees = 105f,
+            pickupDistanceKm = 0.6f, pickupArea = "Abids",
+            dropDistanceKm = 3f, dropArea = "Koti", bookingId = "RL_MISSED_ORDER"
+        )
+        val first = coordinator.processOffer(
+            offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
+        assertEquals(com.example.model.AcceptState.PENDING_CONFIRMATION, first.acceptState)
+        assertTrue(coordinator.checkPendingConfirmations(
+            listOf("You missed the order",
+                "Sorry, this order was accepted by another captain.", "Go to Pickup Zone")))
+        assertFalse(coordinator.hasPendingConfirmations())
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("ACCEPT DECISION", history.single().decision)
+        assertEquals(0, historyRepository.computeStats(history).accepted)
+        assertNull(overlayManager.activePopup.value)
+    }
+
+    @Test
     fun testF_DelayedConfirmation_TransitionalToConfirmed() = runTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(isFastestModeEnabled = true)

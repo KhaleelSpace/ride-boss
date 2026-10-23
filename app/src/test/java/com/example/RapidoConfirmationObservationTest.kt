@@ -3,6 +3,12 @@ package com.example
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.platform.DefaultRapidoActionExecutor
 import com.example.platform.RapidoObservationStatus
+import com.example.model.RidePlatform
+import com.example.model.RideRuleInput
+import com.example.model.RideRuleResult
+import com.example.model.RuleDecision
+import com.example.service.PendingRapidoOffer
+import com.example.service.RapidoConfirmationOwnership
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +24,110 @@ import org.robolectric.annotation.Config
 class RapidoConfirmationObservationTest {
     private fun observe(vararg labels: String) =
         DefaultRapidoActionExecutor.checkConfirmationObservation(labels.toList())
+
+    private fun livePending(transitionSeen: Boolean = false) = PendingRapidoOffer(
+        offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO, fareInRupees = 95f,
+            pickupDistanceKm = 0.4f, pickupArea = "Abids",
+            dropDistanceKm = 4f, dropArea = "Koti", bookingId = "RL_LIVE_CONFIRM"
+        ),
+        ruleResult = RideRuleResult(
+            decision = RuleDecision.ACCEPT,
+            reason = "Matching filter",
+            appliedRule = "TEST_ACCEPT"
+        ),
+        offerFingerprint = "live-confirmation-test",
+        clickTimestamp = System.currentTimeMillis(),
+        boundWindowId = 9001,
+        requiresLiveOwnership = true,
+        sawMatchingTransition = transitionSeen
+    )
+
+    private fun liveRoot(
+        packageName: String = "com.rapido.rider",
+        labels: List<String> = listOf("Go to Pickup Zone")
+    ) = AccessibilityNodeInfo.obtain().apply {
+        this.packageName = packageName
+        isVisibleToUser = true
+        labels.forEach { label ->
+            shadowOf(this).addChild(AccessibilityNodeInfo.obtain().apply {
+                text = label
+                isVisibleToUser = true
+                isEnabled = true
+            })
+        }
+    }
+
+    @Test fun directStrongSuccessWithoutTransitionCanConfirmNewWindow() {
+        val pending = livePending(transitionSeen = false)
+        val root = liveRoot()
+        assertTrue("Test represents a changed post-Accept window",
+            root.windowId != pending.boundWindowId)
+        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(root)
+        assertEquals(RapidoObservationStatus.CONFIRMED, observation.status)
+        assertTrue(RapidoConfirmationOwnership.mayConfirm(
+            pending, root, 1, observation.status,
+            originalCardDeparted = true, foregroundSafe = true))
+    }
+
+    @Test fun multiplePendingMissingCardUnsafeForegroundAndUnrelatedPackagesNeverConfirm() {
+        val pending = livePending()
+        val root = liveRoot()
+        val strong = RapidoObservationStatus.CONFIRMED
+        assertFalse(RapidoConfirmationOwnership.mayConfirm(
+            pending, root, 2, strong, originalCardDeparted = true, foregroundSafe = true))
+        assertFalse(RapidoConfirmationOwnership.mayConfirm(
+            pending, root, 0, strong, originalCardDeparted = true, foregroundSafe = true))
+        assertFalse(RapidoConfirmationOwnership.mayConfirm(
+            pending, root, 1, strong, originalCardDeparted = false, foregroundSafe = true))
+        assertFalse(RapidoConfirmationOwnership.mayConfirm(
+            pending, root, 1, strong, originalCardDeparted = true, foregroundSafe = false))
+        assertFalse(RapidoConfirmationOwnership.mayConfirm(
+            pending, liveRoot(packageName = "com.android.systemui"),
+            1, strong, originalCardDeparted = true, foregroundSafe = true))
+        assertFalse(RapidoConfirmationOwnership.mayConfirm(
+            pending.copy(offer = pending.offer.copy(bookingId = "RP_UNOWNED")),
+            root, 1, strong, originalCardDeparted = true, foregroundSafe = true))
+    }
+
+    @Test fun offerAndGenericDashboardCannotConfirmEvenAfterCardDeparture() {
+        val pending = livePending()
+        val root = liveRoot(labels = listOf("New Ride Offer", "Accept", "Customer", "Trip"))
+        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(root)
+        assertEquals(RapidoObservationStatus.NONE, observation.status)
+        assertFalse(RapidoConfirmationOwnership.mayConfirm(
+            pending, root, 1, observation.status,
+            originalCardDeparted = true, foregroundSafe = true))
+        assertFalse(RapidoConfirmationOwnership.mayConfirm(
+            pending, liveRoot(), 1, RapidoObservationStatus.TRANSITIONAL,
+            originalCardDeparted = true, foregroundSafe = true))
+    }
+
+    @Test fun missedOrderAndAnotherCaptainOverrideStrongSuccessAndCannotConfirm() {
+        val pending = livePending()
+        val labels = listOf("You missed the order",
+            "Sorry, this order was accepted by another captain.", "Go to Pickup Zone")
+        val observation = observe(*labels.toTypedArray())
+        assertEquals(RapidoObservationStatus.TAKEN_BY_ANOTHER, observation.status)
+        assertFalse(RapidoConfirmationOwnership.mayConfirm(
+            pending, liveRoot(labels = labels), 1, observation.status,
+            originalCardDeparted = true, foregroundSafe = true))
+    }
+
+    @Test fun confirmationOnlyGateLeavesPhysicalAcceptAndRejectRoutesUntouched() {
+        val source = listOf(
+            File("src/main/java/com/example/service/RideProcessingCoordinator.kt"),
+            File("app/src/main/java/com/example/service/RideProcessingCoordinator.kt")
+        ).first { it.isFile }.readText()
+        assertTrue(source.contains("adapter.performAcceptWithNode(rootNode, offer.bookingId)"))
+        assertTrue(source.contains("performRejectForExactCard("))
+        val ownership = source.substringAfter("internal object RapidoConfirmationOwnership {")
+            .substringBefore("data class PendingRapidoOffer(")
+        assertFalse(ownership.contains("root.windowId == pending.boundWindowId"))
+        assertFalse(ownership.contains("pending.sawMatchingTransition)"))
+        assertTrue(ownership.contains("observation == RapidoObservationStatus.CONFIRMED"))
+        assertTrue(ownership.contains("originalCardDeparted"))
+    }
 
     @Test fun thanksForAcceptingCheckingStatusIsTransitional() {
         assertEquals(RapidoObservationStatus.TRANSITIONAL,
