@@ -160,6 +160,24 @@ class RapidoFreshCardLifecycleTest {
         assertEquals(1, current.clickCount)
     }
 
+    @Test fun failedPhysicalDispatchNeverStartsFakePendingConfirmation() {
+        val coordinator = listOf(
+            File("src/main/java/com/example/service/RideProcessingCoordinator.kt"),
+            File("app/src/main/java/com/example/service/RideProcessingCoordinator.kt")
+        ).first { it.isFile }.readText()
+        val failed = coordinator.substringAfter(
+            "is com.example.platform.RapidoAcceptResult.Failed -> {")
+            .substringBefore("clearActionForBooking(offer.bookingId)")
+        assertTrue(failed.contains("acceptState = AcceptState.ACCEPT_FAILED"))
+        assertTrue(failed.contains("actionSuccess = false"))
+        assertTrue(failed.contains("clicksDispatched = 0"))
+        assertFalse(failed.contains("registerPendingRapidoConfirmation("))
+        val pending = coordinator.substringAfter(
+            "is com.example.platform.RapidoAcceptResult.PendingAfterFallback -> {")
+            .substringBefore("is com.example.platform.RapidoAcceptResult.TakenByAnother -> {")
+        assertTrue(pending.contains("registerPendingRapidoConfirmation("))
+    }
+
     @Test fun sourceNeverReturnsToGlobalOrStaleAttachmentGates() {
         val file = listOf(File("src/main/java/com/example/platform/PlatformAdapters.kt"),
             File("app/src/main/java/com/example/platform/PlatformAdapters.kt"))
