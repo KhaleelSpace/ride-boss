@@ -90,6 +90,32 @@ class RapidoAcceptanceHotPathTest {
         assertFalse(direct.contains("delay("))
     }
 
+    @Test fun alreadyCompleteLiveCardNeverWaitsForIncompleteSibling() {
+        val service = source("service/RideAccessibilityService.kt")
+        val scan = service.substringAfter("var fullCardScans = 1")
+            .substringBefore("val cardParsedNs = SystemClock.elapsedRealtimeNanos()")
+        assertTrue(scan.contains("if (exactCards.none {"))
+        assertTrue(scan.contains("!com.example.rules.RideRuleEngine.isLiveOfferIncomplete(it.offer, filterConfig)"))
+        assertTrue(scan.contains("if (exactCards.any {"))
+        assertTrue(scan.contains("exactCards = exactCards.filter {"))
+        // Existing retries remain for a genuinely empty/incomplete-only card.
+        assertTrue(scan.contains("longArrayOf(35L, 75L, 150L)"))
+    }
+
+    @Test fun directAcceptLatencyIsLoggedOnlyAfterPhysicalAction() {
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val live = coordinator.substringAfter("liveRuntime && rootNode is AccessibilityNodeInfo -> {")
+            .substringBefore("liveRuntime -> com.example.platform.RapidoAcceptResult.Failed(")
+        assertTrue(live.contains("adapter.performAcceptWithNode(rootNode, offer.bookingId)"))
+        assertTrue(live.contains("logAfterDispatch(dispatched)"))
+        assertTrue(live.indexOf("adapter.performAcceptWithNode(rootNode, offer.bookingId)") <
+            live.indexOf("logAfterDispatch(dispatched)"))
+        assertFalse(live.contains("Thread.sleep("))
+        assertFalse(live.contains("delay("))
+        assertFalse(live.contains("captureScreenshot("))
+        assertFalse(live.contains("recordEvaluatedRide("))
+    }
+
     @Test fun physicalActionTriesParentThenImmediateCtaOnceAndStopsOnSuccess() {
         val calls = mutableListOf<String>()
         val primaryWorks = dispatchDirectAcceptClick(

@@ -680,10 +680,11 @@ class RideAccessibilityService : AccessibilityService() {
         var fullCardScans = 1
         var exactCards = rapido.parseVisibleOfferCards(verifiedRoot, onCardFound)
 
-        // Retries only when a complete, individually anchored card is absent.
-        // Fully parsed eligible cards take the immediate path with no sleep.
-        if (exactCards.isEmpty() || exactCards.any {
-                com.example.rules.RideRuleEngine.isLiveOfferIncomplete(it.offer, filterConfig)
+        // Do not wait for an incomplete sibling when at least one verified,
+        // fully parsed card is already actionable. A missing/incomplete-only
+        // hierarchy retains the existing bounded retry schedule.
+        if (exactCards.none {
+                !com.example.rules.RideRuleEngine.isLiveOfferIncomplete(it.offer, filterConfig)
             }) {
             reportDetectionState("RAPIDO_EXACT_CARD_INCOMPLETE")
             for (waitMs in longArrayOf(35L, 75L, 150L)) {
@@ -697,7 +698,7 @@ class RideAccessibilityService : AccessibilityService() {
                 verifiedRoot = fresh
                 fullCardScans++
                 exactCards = rapido.parseVisibleOfferCards(verifiedRoot, onCardFound)
-                if (exactCards.isNotEmpty() && exactCards.all {
+                if (exactCards.any {
                         !com.example.rules.RideRuleEngine.isLiveOfferIncomplete(it.offer, filterConfig)
                     }) break
             }

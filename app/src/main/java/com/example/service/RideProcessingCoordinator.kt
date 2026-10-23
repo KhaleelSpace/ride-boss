@@ -1029,8 +1029,13 @@ class RideProcessingCoordinator(
                                 // parent ACTION_CLICK, then immediate Accept CTA fallback.
                                 // Dispatch success is NOT confirmation; observer handles History.
                                 val dispatched = adapter.performAcceptWithNode(rootNode, offer.bookingId)
+                                // Record monotonic timings only AFTER the physical first
+                                // click attempt. Diagnostic formatting must not delay it.
+                                latencyTrace?.apply {
+                                    dispatchedNs = SystemClock.elapsedRealtimeNanos()
+                                    logAfterDispatch(dispatched)
+                                }
                                 if (dispatched) {
-                                    latencyTrace?.dispatchedNs = SystemClock.elapsedRealtimeNanos()
                                     com.example.platform.RapidoAcceptResult.PendingConfirmation
                                 } else {
                                     com.example.platform.RapidoAcceptResult.Failed(
