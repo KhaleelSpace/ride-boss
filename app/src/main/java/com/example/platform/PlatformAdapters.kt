@@ -681,7 +681,21 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         val accept = findVisibleAcceptInsideCard(card) ?: return false
         // No screen/global Reject search; both strategies remain confined to
         // the uniquely verified offer card.
-        val reject = searchRejectInHierarchy(card)
+        // Broad "Cancel"/"Close" labels may exist inside a card for
+        // unrelated UI. Require explicit rejection semantics or a minus icon
+        // geometrically verified beside THIS card's Accept CTA.
+        fun explicitlyRejects(node: AccessibilityNodeInfo): Boolean {
+            val labels = listOf(
+                node.text?.toString().orEmpty(),
+                node.contentDescription?.toString().orEmpty(),
+                node.viewIdResourceName.orEmpty()
+            ).joinToString(" ").lowercase()
+            return listOf("reject", "decline", "skip", "pass", "minus").any {
+                labels.contains(it)
+            } || node.text?.toString()?.trim() in listOf("-", "−") ||
+                node.contentDescription?.toString()?.trim() in listOf("-", "−")
+        }
+        val reject = searchRejectInHierarchy(card)?.takeIf(::explicitlyRejects)
             ?: findMinusButtonSibling(accept, card)
             ?: visibleMinusInsideCard(card, accept)
             ?: return false
