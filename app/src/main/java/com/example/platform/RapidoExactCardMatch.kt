@@ -27,4 +27,11 @@ internal object RapidoExactCardMatch {
         val matching = cards.indices.filter { same(expected, cards[it]) }
         return matching.singleOrNull()
     }
+    /** Select the CURRENT one-and-only-one matching card, independent of
+     * stale AccessibilityNodeInfo handles or card ordering. Null means no tap.
+     */
+    fun <T> selectUnique(
+        expected: RideRuleInput, currentCards: List<T>, offer: (T) -> RideRuleInput
+    ): T? = currentCards.filter { same(expected, offer(it)) }.singleOrNull()
+
 }

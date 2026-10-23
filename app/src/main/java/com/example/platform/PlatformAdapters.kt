@@ -61,7 +61,7 @@ interface RapidoActionExecutor {
 }
 
 /** One compact summary per live action, emitted AFTER dispatch or a fail-closed stop. */
-internal class RapidoLiveActionTrace(
+class RapidoLiveActionTrace(
     val bookingId: String?,
     val action: String
 ) {
@@ -1749,12 +1749,13 @@ class RapidoAdapter(
         val cards = parseVisibleOfferCards(currentRoot)
         trace.visibleCards = cards.size
         trace.matchingCards = cards.count { RapidoExactCardMatch.same(offer, it.offer) }
-        if (trace.matchingCards != 1) {
+        val exact = RapidoExactCardMatch.selectUnique(offer, cards) { it.offer }
+        if (exact == null) {
             trace.stopReason = "EXACT_CARD_NOT_UNIQUE"
             return null
         }
         trace.freshReacquisitionUsed = true
-        return cards.first { RapidoExactCardMatch.same(offer, it.offer) }.node
+        return exact.node
     }
 
     fun performRejectForExactCard(
