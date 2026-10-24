@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.BuildConfig
 import com.example.model.MembershipPlan
+import com.example.model.AREAS_VALIDATION_NOTICE_MS
+import com.example.model.isAreasValidationNotice
 import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
 import com.example.model.DynamicFilterRule
@@ -137,7 +139,8 @@ fun MainScreen(
     LaunchedEffect(notice) {
         val shown = notice
         if (shown != null) {
-            delay(1800)
+            delay(if (isAreasValidationNotice(shown.second))
+                AREAS_VALIDATION_NOTICE_MS else 1_800L)
             if (notice == shown) notice = null
         }
     }

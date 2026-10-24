@@ -11,6 +11,10 @@ import com.example.model.findDuplicateSubAreaConflict
 import com.example.model.findMasterResumeConflict
 import com.example.model.findAreaGroupSearchMatches
 import com.example.model.masterResumeConflictMessage
+import com.example.model.areaActivationConflictMessage
+import com.example.model.countAllGroupsEnableConflictPairs
+import com.example.model.AREAS_VALIDATION_NOTICE_MS
+import com.example.model.isAreasValidationNotice
 import com.example.model.parseBulkSubAreaNames
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -27,22 +31,22 @@ class AreaDuplicateConflictAuditTest {
     private val no = NoGoGroup(id = "n1", name = "Old NO", isEnabled = true,
         areas = listOf("Yakutpura", "Rein Bazar"))
 
-    @Test fun a_sameGoToGroupOwnershipBlocksEvenWhenMasterPausedAndIndividualOff() {
+    @Test fun a_sameGoToDuplicateIsAdvisory() {
         val existing = go.copy(isEnabled = false)
         val conflict = findDuplicateSubAreaConflict(
             "  YAKUTPURA ", emptyList(), allGoToGroups = listOf(existing),
             isCandidateGoTo = true, oppositeMasterEnabled = false
         )
-        assertEquals("Already in GO TO · Old GO. Remove duplicate first.", conflict?.userMessage)
+        assertEquals("Already in GO TO · Old GO. You can still add it here.", conflict?.userMessage)
     }
 
-    @Test fun b_sameNoGoGroupOwnershipBlocksEvenWhenMasterPausedAndIndividualOff() {
+    @Test fun b_sameNoGoDuplicateIsAdvisory() {
         val existing = no.copy(isEnabled = false)
         val conflict = findDuplicateSubAreaConflict(
             "rein   bazar", emptyList(), allNoGoGroups = listOf(existing),
             isCandidateGoTo = false, oppositeMasterEnabled = false
         )
-        assertEquals("Already in NO GO · Old NO. Remove duplicate first.", conflict?.userMessage)
+        assertEquals("Already in NO GO · Old NO. You can still add it here.", conflict?.userMessage)
     }
 
     @Test fun c_goToAdditionBlockedByActiveNoGoMaster() {
@@ -131,10 +135,10 @@ class AreaDuplicateConflictAuditTest {
                 allNoGoGroups = listOf(no), isCandidateGoTo = true,
                 oppositeMasterEnabled = false
             )
-            if (conflict == null) draft = draft + area else skipped++
+            if (conflict?.isBlocking != true) draft = draft + area else skipped++
         }
-        assertEquals(2, skipped)
-        assertEquals(listOf("Charminar", "Yakutpura", "Rein Bazar"), draft)
+        assertEquals(1, skipped)
+        assertEquals(listOf("Charminar", "Yakutpura", "Dabeerpura", "Rein Bazar"), draft)
         assertNull(findAreaGroupSaveConflict(
             draft, listOf("Charminar"), allGoToGroups = listOf(existingGo),
             allNoGoGroups = listOf(no), isCandidateGoTo = true,
@@ -145,7 +149,7 @@ class AreaDuplicateConflictAuditTest {
             allNoGoGroups = listOf(no), isCandidateGoTo = true,
             oppositeMasterEnabled = true
         ))
-        assertNotNull(findAreaGroupSaveConflict(
+        assertNull(findAreaGroupSaveConflict(
             listOf("Charminar", "Dabeerpura"), listOf("Charminar"),
             allGoToGroups = listOf(existingGo), isCandidateGoTo = true,
             oppositeMasterEnabled = false
@@ -191,6 +195,76 @@ class AreaDuplicateConflictAuditTest {
         assertEquals(listOf("Yakutpura", "Rein Bazar"), no.areas)
     }
 
+
+    @Test fun m_sameSideDifferentGroupAllowedAndSameCurrentGroupBlocked() {
+        val a = findDuplicateSubAreaConflict("ABIDS", listOf("Abids"), isCandidateGoTo = true)
+        assertTrue(a!!.isBlocking)
+        assertEquals("Already added to this group.", a.userMessage)
+        val metro = GoToGroup(id = "metro", name = "Metro Core", areas = listOf("Abids"))
+        val other = findDuplicateSubAreaConflict("Abids", emptyList(),
+            allGoToGroups = listOf(metro), isCandidateGoTo = true)
+        assertEquals("Already in GO TO · Metro Core. You can still add it here.", other?.userMessage)
+        assertFalse(other!!.isBlocking)
+        assertNull(findAreaGroupSaveConflict(listOf("Abids"), emptyList(),
+            allGoToGroups = listOf(metro), isCandidateGoTo = true,
+            oppositeMasterEnabled = true))
+        assertNotNull(findAreaGroupSaveConflict(listOf("Abids", "abids"), emptyList(),
+            isCandidateGoTo = true, oppositeMasterEnabled = true))
+    }
+
+    @Test fun n_oppositeSideRemainsBlockedAndNoGoDuplicateIsAdvisory() {
+        val metro = GoToGroup(id = "metro", name = "Metro Core", areas = listOf("Abids"))
+        val central = NoGoGroup(id = "central", name = "Central Traffic", areas = listOf("Abids"))
+        val blocked = findDuplicateSubAreaConflict("Abids", emptyList(),
+            allGoToGroups = listOf(metro), allNoGoGroups = listOf(central),
+            isCandidateGoTo = true, oppositeMasterEnabled = true)
+        assertTrue(blocked!!.isBlocking)
+        assertEquals("Already in NO GO · Central Traffic. Turn OFF first.", blocked.userMessage)
+        val allowed = findDuplicateSubAreaConflict("Abids", emptyList(),
+            allNoGoGroups = listOf(central), isCandidateGoTo = false)
+        assertFalse(allowed!!.isBlocking)
+        assertEquals("Already in NO GO · Central Traffic. You can still add it here.",
+            allowed.userMessage)
+        assertNull(findAreaGroupSaveConflict(listOf("Abids"), emptyList(),
+            allNoGoGroups = listOf(central), isCandidateGoTo = false,
+            oppositeMasterEnabled = true))
+    }
+
+    @Test fun o_individualAndMasterMessagesLeadWithGroupsAndCountPairs() {
+        val metro = GoToGroup(id = "g1", name = "Metro Core", areas = listOf("Abids"))
+        val central = NoGoGroup(id = "n1", name = "Central Traffic", areas = listOf("Abids"))
+        val config = RideFilterConfig(goToGroupsMasterEnabled = true, noGoGroupsMasterEnabled = true)
+        val conflict = findMasterResumeConflict(AreaGroupSearchSide.GO_TO,
+            listOf(metro), listOf(central), config)!!
+        assertEquals("Cannot turn ON Metro Core: conflicts with NO GO · Central Traffic.",
+            areaActivationConflictMessage(AreaGroupSearchSide.GO_TO, conflict, "Metro Core"))
+        assertEquals("Cannot turn ON Central Traffic: conflicts with GO TO · Metro Core.",
+            areaActivationConflictMessage(AreaGroupSearchSide.NO_GO, conflict, "Central Traffic"))
+        assertEquals("Cannot turn all GO TO groups ON: Metro Core conflicts with NO GO · Central Traffic.",
+            areaActivationConflictMessage(AreaGroupSearchSide.GO_TO, conflict))
+        assertEquals("Cannot turn all NO GO groups ON: Central Traffic conflicts with GO TO · Metro Core.",
+            areaActivationConflictMessage(AreaGroupSearchSide.NO_GO, conflict))
+        val count = countAllGroupsEnableConflictPairs(AreaGroupSearchSide.GO_TO,
+            listOf(metro, metro.copy(id = "g2")), listOf(central, central.copy(id = "n2")), config)
+        assertEquals(4, count)
+        val brief = areaActivationConflictMessage(AreaGroupSearchSide.GO_TO, conflict, pairCount = count)
+        assertTrue(brief.contains("4 group conflicts found. Example:"))
+        assertTrue(brief.length < 125)
+        assertFalse(brief.contains("Abids"))
+    }
+
+    @Test fun p_areasNoticesUseFourSecondsOnly() {
+        assertEquals(4_000L, AREAS_VALIDATION_NOTICE_MS)
+        assertTrue(isAreasValidationNotice("Already added to this group."))
+        assertTrue(isAreasValidationNotice("Already in GO TO · Metro Core. You can still add it here."))
+        assertTrue(isAreasValidationNotice("Cannot turn ON Metro Core: conflicts with NO GO · Central Traffic."))
+        assertFalse(isAreasValidationNotice("Filter changes applied successfully"))
+        val file = listOf(File("src/main/java/com/example/ui/screens/main/MainScreen.kt"),
+            File("app/src/main/java/com/example/ui/screens/main/MainScreen.kt")).first { it.isFile }
+        val main = file.readText()
+        assertTrue(main.contains("AREAS_VALIDATION_NOTICE_MS else 1_800L"))
+    }
+
     @Test fun wiringContractChecksBothSaveButtonsAndMasterToggleGuard() {
         fun source(relative: String): String {
             val file = "src/main/java/com/example/$relative"
@@ -201,7 +275,7 @@ class AreaDuplicateConflictAuditTest {
         assertEquals(2, areaScreen.split("findAreaGroupSaveConflict(").size - 1)
         val areaViewModel = source("viewmodel/AreasViewModel.kt")
         assertTrue(areaViewModel.contains("findAllGroupsEnableConflict(side, go, no, config)"))
-        assertTrue(areaViewModel.contains("masterResumeConflictMessage(conflict)"))
+        assertTrue(areaViewModel.contains("areaActivationConflictMessage("))
         assertTrue(main.contains("onValidationError = filtersViewModel::reportValidationError"))
         assertTrue(areaScreen.split("oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled").size - 1 >= 3)
     }

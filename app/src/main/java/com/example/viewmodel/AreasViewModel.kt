@@ -10,6 +10,8 @@ import com.example.model.AreaGroupSearchSide
 import com.example.model.findAllGroupsEnableConflict
 import com.example.model.findMasterResumeConflict
 import com.example.model.masterResumeConflictMessage
+import com.example.model.areaActivationConflictMessage
+import com.example.model.countAllGroupsEnableConflictPairs
 import com.example.repository.RidePreferencesRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -61,7 +63,9 @@ class AreasViewModel(
                         findAllGroupsEnableConflict(side, go, no, config)
                     } else null
                     if (conflict != null) {
-                        return@withLock Pair(false, masterResumeConflictMessage(conflict))
+                        return@withLock Pair(false, areaActivationConflictMessage(
+                            side, conflict, pairCount = countAllGroupsEnableConflictPairs(
+                                side, go, no, config)))
                     }
                     if (side == AreaGroupSearchSide.GO_TO) {
                         areaRepository.setAllGoToGroupsEnabled(enabled)
@@ -206,7 +210,9 @@ class AreasViewModel(
                             no,
                             current
                         )
-                        if (conflict != null) return@withLock Pair(false, masterResumeConflictMessage(conflict))
+                        if (conflict != null) return@withLock Pair(false,
+                            areaActivationConflictMessage(
+                                AreaGroupSearchSide.GO_TO, conflict, groupName = name))
                     }
                     areaRepository.toggleGoToGroup(groupId, isEnabled)
                     syncGoToGate()
@@ -287,7 +293,9 @@ class AreasViewModel(
                             no.map { if (it.id == groupId) it.copy(isEnabled = true) else it },
                             current
                         )
-                        if (conflict != null) return@withLock Pair(false, masterResumeConflictMessage(conflict))
+                        if (conflict != null) return@withLock Pair(false,
+                            areaActivationConflictMessage(
+                                AreaGroupSearchSide.NO_GO, conflict, groupName = name))
                     }
                     areaRepository.toggleNoGoGroup(groupId, isEnabled)
                     syncNoGoGate()

@@ -1516,6 +1516,7 @@ private fun GoToGroupDialog(
         var updatedAreas = areasList
         var skippedCount = 0
         var firstConflictMessage: String? = null
+        var firstAdvisory: String? = null
 
         candidates.forEach { candidate ->
             val conflict = findDuplicateSubAreaConflict(
@@ -1526,8 +1527,9 @@ private fun GoToGroupDialog(
                 isCandidateGoTo = true,
                 oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled
             )
-            if (conflict == null) {
+            if (conflict?.isBlocking != true) {
                 updatedAreas = updatedAreas + candidate
+                if (conflict != null && firstAdvisory == null) firstAdvisory = conflict.userMessage
             } else {
                 skippedCount += 1
                 if (firstConflictMessage == null) firstConflictMessage = conflict.userMessage
@@ -1538,7 +1540,7 @@ private fun GoToGroupDialog(
         if (addedCount == 0) {
             val msg = firstConflictMessage ?: "No new Sub-Areas to add"
             areaError = msg
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            onValidationError(msg)
             return
         }
 
@@ -1550,7 +1552,9 @@ private fun GoToGroupDialog(
             null
         }
 
-        if (candidates.size > 1 || skippedCount > 0) {
+        (firstConflictMessage ?: firstAdvisory)?.let(onValidationError)
+        if ((candidates.size > 1 || skippedCount > 0) &&
+            firstConflictMessage == null && firstAdvisory == null) {
             val message = buildString {
                 append("Added $addedCount Sub-Area")
                 if (addedCount != 1) append("s")
@@ -1881,7 +1885,7 @@ private fun GoToGroupDialog(
                             isCandidateGoTo = true,
                             oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled
                         )
-                        if (conflict != null) {
+                        if (conflict?.isBlocking == true) {
                             onValidationError(conflict.userMessage)
                             return@Button
                         }
@@ -1961,12 +1965,13 @@ private fun GoToGroupDialog(
                             isCandidateGoTo = true,
                             oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled
                         )
-                        if (conflict != null) {
+                        if (conflict?.isBlocking == true) {
                             val msg = conflict.userMessage
                             editingSubAreaError = msg
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            onValidationError(msg)
                             return@Button
                         }
+                        if (conflict != null) onValidationError(conflict.userMessage)
                         val updated = areasList.toMutableList()
                         updated[editingSubAreaIndex!!] = trimmed
                         areasList = updated
@@ -2052,6 +2057,7 @@ private fun NoGoGroupDialog(
         var updatedAreas = areasList
         var skippedCount = 0
         var firstConflictMessage: String? = null
+        var firstAdvisory: String? = null
 
         candidates.forEach { candidate ->
             val conflict = findDuplicateSubAreaConflict(
@@ -2062,8 +2068,9 @@ private fun NoGoGroupDialog(
                 isCandidateGoTo = false,
                 oppositeMasterEnabled = filterConfig.goToGroupsMasterEnabled
             )
-            if (conflict == null) {
+            if (conflict?.isBlocking != true) {
                 updatedAreas = updatedAreas + candidate
+                if (conflict != null && firstAdvisory == null) firstAdvisory = conflict.userMessage
             } else {
                 skippedCount += 1
                 if (firstConflictMessage == null) firstConflictMessage = conflict.userMessage
@@ -2074,7 +2081,7 @@ private fun NoGoGroupDialog(
         if (addedCount == 0) {
             val msg = firstConflictMessage ?: "No new Sub-Areas to add"
             areaError = msg
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            onValidationError(msg)
             return
         }
 
@@ -2086,7 +2093,9 @@ private fun NoGoGroupDialog(
             null
         }
 
-        if (candidates.size > 1 || skippedCount > 0) {
+        (firstConflictMessage ?: firstAdvisory)?.let(onValidationError)
+        if ((candidates.size > 1 || skippedCount > 0) &&
+            firstConflictMessage == null && firstAdvisory == null) {
             val message = buildString {
                 append("Added $addedCount Sub-Area")
                 if (addedCount != 1) append("s")
@@ -2216,7 +2225,7 @@ private fun NoGoGroupDialog(
                             isCandidateGoTo = false,
                             oppositeMasterEnabled = filterConfig.goToGroupsMasterEnabled
                         )
-                        if (conflict != null) {
+                        if (conflict?.isBlocking == true) {
                             onValidationError(conflict.userMessage)
                             return@Button
                         }
@@ -2282,12 +2291,13 @@ private fun NoGoGroupDialog(
                             isCandidateGoTo = false,
                             oppositeMasterEnabled = filterConfig.goToGroupsMasterEnabled
                         )
-                        if (conflict != null) {
+                        if (conflict?.isBlocking == true) {
                             val msg = conflict.userMessage
                             editingSubAreaError = msg
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            onValidationError(msg)
                             return@Button
                         }
+                        if (conflict != null) onValidationError(conflict.userMessage)
                         val updated = areasList.toMutableList()
                         updated[editingSubAreaIndex!!] = trimmed
                         areasList = updated
