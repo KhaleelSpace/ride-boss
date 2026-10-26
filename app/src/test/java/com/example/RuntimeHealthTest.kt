@@ -27,9 +27,45 @@ class RuntimeHealthTest {
         val m = monitor(); healthy(m); m.interrupted()
         assertEquals(RuntimeHealth.RECOVERING, m.state.value)
     }
-    @Test fun disconnectedRequiresAccessibility() {
+    @Test fun enabledButNotBoundIsConnectingNotPermissionRequired() {
+        val m = monitor()
+        m.accessibilityPermission(true)
+        m.request(true)
+        assertEquals(RuntimeHealth.ACCESSIBILITY_CONNECTING, m.state.value)
+        assertNotEquals(RuntimeHealth.HEALTHY, m.state.value)
+    }
+    @Test fun disconnectedWhileSettingsStillEnabledDoesNotFalselyRequirePermission() {
         val m = monitor(); healthy(m); m.accessibility(false)
+        assertEquals(RuntimeHealth.ACCESSIBILITY_CONNECTING, m.state.value)
+        assertNotEquals(RuntimeHealth.HEALTHY, m.state.value)
+    }
+    @Test fun unboundAfterGracePromptsCheckServiceButCannotReportRunning() {
+        val m = monitor()
+        m.accessibilityPermission(true); m.request(true)
+        now += RuntimeHealthMonitor.ACCESSIBILITY_BIND_GRACE_MS - 1; m.tick()
+        assertEquals(RuntimeHealth.ACCESSIBILITY_CONNECTING, m.state.value)
+        now += 1; m.tick()
+        assertEquals(RuntimeHealth.ACCESSIBILITY_UNAVAILABLE, m.state.value)
+    }
+    @Test fun delayedSystemBindingBecomesHealthyOnlyAfterActualCallback() {
+        val m = monitor()
+        m.accessibilityPermission(true); m.request(true); m.foreground(true); m.probe(true)
+        assertNotEquals(RuntimeHealth.HEALTHY, m.state.value)
+        m.accessibility(true); m.probe(true)
+        assertEquals(RuntimeHealth.HEALTHY, m.state.value)
+    }
+    @Test fun revokedPermissionStillRequiresAccessibility() {
+        val m = monitor()
+        m.accessibilityPermission(true); m.request(true)
+        m.accessibilityPermission(false)
         assertEquals(RuntimeHealth.ACCESSIBILITY_REQUIRED, m.state.value)
+    }
+    @Test fun realDisconnectAfterPreviouslyHealthyBecomesCheckServiceNotFalseRunning() {
+        val m = monitor(); healthy(m); m.accessibility(false)
+        now += RuntimeHealthMonitor.ACCESSIBILITY_BIND_GRACE_MS; m.tick()
+        assertEquals(RuntimeHealth.ACCESSIBILITY_UNAVAILABLE, m.state.value)
+        m.accessibility(true); m.probe(true)
+        assertEquals(RuntimeHealth.HEALTHY, m.state.value)
     }
     @Test fun unexpectedForegroundStopRevokesHealth() {
         val m = monitor(); healthy(m); m.foreground(false)

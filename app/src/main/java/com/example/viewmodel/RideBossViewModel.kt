@@ -609,7 +609,12 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             return false
         }
 
-        // 3. Permission checks (Accessibility, Overlay, Notification)
+        // 3. Permission checks (Accessibility, Overlay, Notification).
+        // An enabled service can still be awaiting Android's asynchronous binding callback.
+        // Avoid briefly reporting ACCESSIBILITY REQUIRED for that legitimate startup window.
+        com.example.service.RideRuntime.health.accessibilityPermission(
+            PermissionUtils.isAccessibilityServiceEnabled(context)
+        )
         val missingPermission = PermissionUtils.getFirstMissingPermission(context)
         if (missingPermission != null) {
             onMissingPermission(missingPermission)

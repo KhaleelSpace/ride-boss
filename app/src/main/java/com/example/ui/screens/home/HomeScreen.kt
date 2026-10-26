@@ -792,6 +792,10 @@ private fun ActiveHomeDashboard(
                         !requestedRunning -> "Start Ride Boss to apply your distance, fare & area preferences."
                         runtimeHealth == com.example.service.RuntimeHealth.HEALTHY ->
                             "Ride Boss is applying your distance, fare & area preferences."
+                        runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_CONNECTING ->
+                            "Android is connecting Ride Boss Accessibility. Automation is not ready yet."
+                        runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_UNAVAILABLE ->
+                            "Accessibility is enabled but has not connected. Check Android Accessibility Settings."
                         else -> "Ride Boss is starting or needs attention. Check service status."
                     },
                     fontSize = 12.sp,
@@ -807,7 +811,7 @@ private fun ActiveHomeDashboard(
                         .height(52.dp)
                         // Only START gets the light mint finish. PAUSE stays unchanged.
                         .then(
-                            if (isRideBossRunning) Modifier
+                            if (requestedRunning) Modifier
                             else Modifier
                                 .shadow(
                                     elevation = 5.dp,
@@ -834,13 +838,13 @@ private fun ActiveHomeDashboard(
                         .testTag("toggle_ride_boss_btn"),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isRideBossRunning) CrimsonRed else Color.Transparent,
-                        contentColor = if (isRideBossRunning) Color.White else Color(0xFF093921)
+                        containerColor = if (requestedRunning) CrimsonRed else Color.Transparent,
+                        contentColor = if (requestedRunning) Color.White else Color(0xFF093921)
                     )
                 ) {
                     Icon(
-                        imageVector = if (isRideBossRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isRideBossRunning) "Pause" else "Start",
+                        imageVector = if (requestedRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (requestedRunning) "Pause" else "Start",
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -867,7 +871,8 @@ private fun ActiveHomeDashboard(
                     }
                 }
 
-                if (runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED) {
+                if (runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED ||
+                    runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_UNAVAILABLE) {
                     OutlinedButton(
                         onClick = onReconnectAccessibility,
                         modifier = Modifier.fillMaxWidth(),
