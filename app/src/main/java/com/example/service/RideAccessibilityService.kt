@@ -426,12 +426,10 @@ class RideAccessibilityService : AccessibilityService() {
                     // Probe the Android service connection, not the foreground app's order count.
                     // No events is normal when the driver is idle.
                     try {
-                        val component = android.content.ComponentName(this@RideAccessibilityService, RideAccessibilityService::class.java)
-                        val enabled = android.provider.Settings.Secure.getString(contentResolver,
-                            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
-                            ?.split(':')?.any {
-                                it == component.flattenToString() || it == component.flattenToShortString()
-                            } == true
+                        // The callback proves this service is bound. OEM-specific Settings.Secure
+                        // formatting must not incorrectly revoke the live connection; unbind /
+                        // destroy callbacks handle genuine disconnects.
+                        val enabled = PermissionUtils.isAccessibilityServiceEnabled(applicationContext)
                         if (!enabled) {
                             isServiceConnected = false
                             RideRuntime.health.accessibility(false)
