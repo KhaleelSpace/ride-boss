@@ -326,6 +326,13 @@ fun RideBossNavGraph(
                         state = state
                     )
                 },
+                onSignOut = {
+                    appViewModel.signOut()
+                    navController.navigate(Screen.Welcome.route) {
+                        popUpTo(Screen.Main.route) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                },
                 onBack = { navController.popBackStack() }
             )
         }
