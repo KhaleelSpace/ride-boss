@@ -6,7 +6,6 @@ import { CryptoUtils } from '../../utils/crypto.js';
 import { AccountStatus, DeviceStatus, ErrorCodes } from '../../types/index.js';
 import { AdminService } from '../admin/admin.service.js';
 import { canUseOfficialAdminMultiDevice } from '../../utils/official-admin-multi-device.js';
-import { canUseLifetimeFreeMultiDevice } from '../../utils/lifetime-free-multi-device.js';
 
 export interface GoogleAuthInput {
   idToken: string;
@@ -383,20 +382,6 @@ export class AuthService {
       isProductionMockToken: config.NODE_ENV === 'production' && idToken.trim().startsWith('dev_mock_token_'),
     });
 
-    // The server grants Lifetime Free status; trials and paid subscriptions do
-    // not qualify. Validate the real Google identity before authorizing a device.
-    const lifetimeFreeMultiDeviceEnabled = canUseLifetimeFreeMultiDevice({
-      userEmail: user.email,
-      googleEmail: googleProfile.email,
-      googleEmailVerified: googleProfile.emailVerified && user.emailVerified,
-      isProductionMockToken: config.NODE_ENV === 'production' && idToken.trim().startsWith('dev_mock_token_'),
-      accountStatus: user.accountStatus,
-      membershipStatus: user.membership?.status,
-      membershipExpiryDate: user.membership?.expiryDate,
-      latestGrantSource: user.membershipGrants?.[0]?.source,
-    });
-    const multiDeviceEnabled = officialAdminMultiDeviceEnabled || lifetimeFreeMultiDeviceEnabled;
-
     // Check if user already has an authorized normal device.
     const authorizedDevice = user.devices.find((d) => d.status === DeviceStatus.AUTHORIZED);
 
@@ -440,10 +425,10 @@ export class AuthService {
       } catch (auditErr) {
         console.warn('Audit log write error for Admin Test Device login:', auditErr);
       }
-    } else if (multiDeviceEnabled) {
-      // Only a verified official Super Admin or active Lifetime Free user can
-      // retain independent AUTHORIZED devices simultaneously. Do not replace
-      // another device or revoke its sessions; normal accounts remain strict.
+    } else if (officialAdminMultiDeviceEnabled) {
+      // This exact verified Super Admin Google account may retain simultaneous
+      // independent AUTHORIZED device records. Never replace another device or
+      // revoke its sessions; normal customer and trusted test-device rules stay intact.
       if (currentDevice) {
         if (currentDevice.deviceFingerprint && deviceFingerprint &&
             currentDevice.deviceFingerprint !== deviceFingerprint) {
@@ -482,20 +467,16 @@ export class AuthService {
         if (admin) {
           await AdminService.writeAuditLog({
             adminId: admin.id,
-            action: officialAdminMultiDeviceEnabled
-              ? 'OFFICIAL_ADMIN_MULTIDEVICE_LOGIN'
-              : 'LIFETIME_FREE_MULTIDEVICE_LOGIN',
+            action: 'OFFICIAL_ADMIN_MULTIDEVICE_LOGIN',
             targetType: 'Device',
             targetId: currentDevice.id,
             newValue: { userId: user.id, model: currentDevice.model },
-            reason: officialAdminMultiDeviceEnabled
-              ? 'Verified official Super Admin multi-device sign-in; previous devices retained'
-              : 'Active Lifetime Free multi-device sign-in; previous devices retained',
+            reason: 'Verified official Super Admin multi-device sign-in; previous devices retained',
             ipAddress,
           });
         }
       } catch (auditError) {
-        console.warn('Could not record permitted multi-device sign-in audit:', auditError);
+        console.warn('Could not record official Admin multi-device sign-in audit:', auditError);
       }
     } else if (!authorizedDevice) {
       // First-ever device registration for this user: automatically authorize
