@@ -133,6 +133,58 @@ after(async () => {
 });
 
 describe('Trusted Admin Test Device multi-account binding exception', () => {
+  it('Lifetime Free User can sign in on a second device without replacing its original authorized phone', async () => {
+    const trusted = await createTrustedAdminDevice();
+    const email = `free-multidevice-${randomUUID()}@example.com`;
+    const { user, device: firstDevice } = await createUser(email, true);
+    await AdminService.grantLifetimeFree({
+      adminId: trusted.admin.id, userId: user.id, reason: 'Free User multi-device regression',
+    });
+
+    const secondUuid = `free-phone-${randomUUID()}`;
+    const secondFingerprint = `free-fp-${randomUUID()}`;
+    const second = await login(email, secondUuid, secondFingerprint);
+    const again = await login(email, secondUuid, secondFingerprint);
+    const devices = await prisma.device.findMany({ where: { userId: user.id, status: DeviceStatus.AUTHORIZED } });
+    assert.equal(second.device.status, DeviceStatus.AUTHORIZED);
+    assert.equal(second.device.installationUuid, secondUuid);
+    assert.equal(again.device.id, second.device.id);
+    assert.equal(devices.length, 2);
+    assert.ok(devices.some((d) => d.id === firstDevice!.id));
+    assert.ok(devices.some((d) => d.installationUuid === secondUuid));
+  });
+
+  it('revoking Lifetime Free ends additional phone sessions and restores one-device enforcement', async () => {
+    const trusted = await createTrustedAdminDevice();
+    const email = `free-revoked-${randomUUID()}@example.com`;
+    const { user, device: firstDevice } = await createUser(email, true);
+    await AdminService.grantLifetimeFree({
+      adminId: trusted.admin.id, userId: user.id, reason: 'Free User revoke regression',
+    });
+    const secondUuid = `extra-free-${randomUUID()}`;
+    const second = await login(email, secondUuid, `new-fp-${randomUUID()}`);
+    await AdminService.revokeLifetimeFree({
+      adminId: trusted.admin.id, userId: user.id, reason: 'End Free User regression',
+    });
+    const [primary, secondary, secondarySession, active] = await Promise.all([
+      prisma.device.findUnique({ where: { id: firstDevice!.id } }),
+      prisma.device.findUnique({ where: { id: second.device.id } }),
+      prisma.session.findFirst({ where: { deviceId: second.device.id } }),
+      prisma.device.findMany({ where: { userId: user.id, status: DeviceStatus.AUTHORIZED } }),
+    ]);
+    assert.equal(primary?.status, DeviceStatus.AUTHORIZED);
+    assert.equal(secondary?.status, DeviceStatus.REVOKED);
+    assert.ok(secondarySession?.revokedAt);
+    assert.equal(active.length, 1);
+    await assert.rejects(
+      () => login(email, secondUuid, `another-fp-${randomUUID()}`),
+      (err: any) => {
+        assert.equal(err.code, 'DEVICE_MISMATCH');
+        return true;
+      }
+    );
+  });
+
   it('normal device plus new normal account still creates one authorized binding', async () => {
     const email = `normal-new-${randomUUID()}@example.com`;
     const { user } = await createUser(email, false);

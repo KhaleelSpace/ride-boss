@@ -1098,6 +1098,32 @@ export class AdminService {
         },
       });
 
+      // A revoked Free User returns to one authorized device. Preserve the
+      // oldest normal phone, remove secondary phone authorization/sessions,
+      // and leave customer backups and the trusted Admin Test Device intact.
+      // The separate official Super Admin multi-device rule is unaffected.
+      const isOfficialAdmin = user.email.trim().toLowerCase() === this.officialAdminEmail();
+      let secondaryDevicesRevoked = 0;
+      if (!isOfficialAdmin) {
+        const authorized = await tx.device.findMany({
+          where: { userId, status: DeviceStatus.AUTHORIZED },
+          orderBy: [{ registeredAt: 'asc' }, { id: 'asc' }],
+          select: { id: true },
+        });
+        const secondaryIds = authorized.slice(1).map((device) => device.id);
+        if (secondaryIds.length > 0) {
+          await tx.session.updateMany({
+            where: { userId, deviceId: { in: secondaryIds }, revokedAt: null },
+            data: { revokedAt: now },
+          });
+          await tx.device.updateMany({
+            where: { id: { in: secondaryIds } },
+            data: { status: DeviceStatus.REVOKED },
+          });
+          secondaryDevicesRevoked = secondaryIds.length;
+        }
+      }
+
       await this.writeAuditLog(
         {
           adminId,
@@ -1112,6 +1138,7 @@ export class AdminService {
             accountStatus: AccountStatus.EXPIRED,
             membershipStatus: MembershipStatus.EXPIRED,
             userEmail: user.email,
+            secondaryDevicesRevoked,
           },
           reason: reason.trim(),
         },
