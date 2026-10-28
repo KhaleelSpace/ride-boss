@@ -5,6 +5,7 @@ import { config } from '../../config/env.js';
 import { CryptoUtils } from '../../utils/crypto.js';
 import { AccountStatus, DeviceStatus, ErrorCodes } from '../../types/index.js';
 import { AdminService } from '../admin/admin.service.js';
+import { canUseOfficialAdminMultiDevice } from '../../utils/official-admin-multi-device.js';
 
 export interface GoogleAuthInput {
   idToken: string;
@@ -369,6 +370,17 @@ export class AuthService {
         : null;
 
     const isAdminTestDeviceSession = !!trustedAdminTestDevice;
+    const adminRole = await this.getAdminRoleForEmail(user.email);
+    // Require a real verified Google identity AND the actual official Super Admin record.
+    // The separately displayed Admin-driver alias never receives this exemption.
+    const officialAdminMultiDeviceEnabled = canUseOfficialAdminMultiDevice({
+      userEmail: user.email,
+      googleEmail: googleProfile.email,
+      googleEmailVerified: googleProfile.emailVerified && user.emailVerified,
+      configuredAdminEmail: config.ADMIN_INITIAL_EMAIL,
+      adminRole,
+      isProductionMockToken: config.NODE_ENV === 'production' && idToken.trim().startsWith('dev_mock_token_'),
+    });
 
     // Check if user already has an authorized normal device.
     const authorizedDevice = user.devices.find((d) => d.status === DeviceStatus.AUTHORIZED);
@@ -412,6 +424,59 @@ export class AuthService {
         }
       } catch (auditErr) {
         console.warn('Audit log write error for Admin Test Device login:', auditErr);
+      }
+    } else if (officialAdminMultiDeviceEnabled) {
+      // This exact verified Super Admin Google account may retain simultaneous
+      // independent AUTHORIZED device records. Never replace another device or
+      // revoke its sessions; normal customer and trusted test-device rules stay intact.
+      if (currentDevice) {
+        if (currentDevice.deviceFingerprint && deviceFingerprint &&
+            currentDevice.deviceFingerprint !== deviceFingerprint) {
+          throw {
+            code: ErrorCodes.DEVICE_MISMATCH,
+            message: 'This installation identity belongs to a different device.',
+          };
+        }
+        currentDevice = await prisma.device.update({
+          where: { id: currentDevice.id },
+          data: {
+            status: DeviceStatus.AUTHORIZED,
+            deviceFingerprint: deviceFingerprint || currentDevice.deviceFingerprint,
+            model: deviceModel || currentDevice.model,
+            androidVersion: androidVersion || currentDevice.androidVersion,
+            lastSeenAt: new Date(),
+          },
+        });
+      } else {
+        currentDevice = await prisma.device.create({
+          data: {
+            userId: user.id,
+            installationUuid,
+            deviceFingerprint: deviceFingerprint || null,
+            model: deviceModel || 'Android Device',
+            androidVersion: androidVersion || 'Android 14',
+            status: DeviceStatus.AUTHORIZED,
+          },
+        });
+      }
+      try {
+        const admin = await prisma.admin.findFirst({
+          where: { email: { equals: config.ADMIN_INITIAL_EMAIL, mode: 'insensitive' } },
+          select: { id: true },
+        });
+        if (admin) {
+          await AdminService.writeAuditLog({
+            adminId: admin.id,
+            action: 'OFFICIAL_ADMIN_MULTIDEVICE_LOGIN',
+            targetType: 'Device',
+            targetId: currentDevice.id,
+            newValue: { userId: user.id, model: currentDevice.model },
+            reason: 'Verified official Super Admin multi-device sign-in; previous devices retained',
+            ipAddress,
+          });
+        }
+      } catch (auditError) {
+        console.warn('Could not record official Admin multi-device sign-in audit:', auditError);
       }
     } else if (!authorizedDevice) {
       // First-ever device registration for this user: automatically authorize
@@ -539,8 +604,6 @@ export class AuthService {
         },
       };
     }
-
-    const adminRole = await this.getAdminRoleForEmail(user.email);
 
     // 4. Create secure Session with Refresh Token Rotation
     const rawRefreshToken = CryptoUtils.generateRandomToken(48);
