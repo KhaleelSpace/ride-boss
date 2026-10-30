@@ -165,7 +165,8 @@ class AreaAllOnOffRegressionTest {
         assertTrue(screen.contains("Turn all GO TO groups ON or OFF."))
         assertTrue(screen.contains("Turn all NO GO groups ON or OFF."))
         assertTrue(screen.contains("states.isNotEmpty() && states.all { it }"))
-        assertTrue(screen.contains("activeCount active"))
+        assertTrue(screen.contains("text = \"$activeCount/$totalCount Active\""))
+        assertTrue(screen.contains("val totalCount = if (selectedGoTo) goToGroups.size else noGoAreas.size"))
         assertTrue(main.contains("onToggleGoToMaster = areasViewModel::toggleAllGoToGroups"))
         assertTrue(main.contains("onToggleNoGoMaster = areasViewModel::toggleAllNoGoGroups"))
         assertTrue(vm.indexOf("findAllGroupsEnableConflict(side, go, no, config)") <
