@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -38,7 +37,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.CopyAll
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -92,8 +90,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -105,7 +101,6 @@ import com.example.model.GoToGroup
 import com.example.model.SavedAreaOwner
 import com.example.model.RideFilterConfig
 import com.example.model.NoGoGroup
-import com.example.model.findAreaGroupSearchMatches
 import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
 import com.example.model.parseBulkSubAreaNames
@@ -212,19 +207,8 @@ fun AreasScreen(
     var editingNoGo by remember { mutableStateOf<NoGoGroup?>(null) }
     var itemToDelete by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var showRepeatedSubAreas by remember { mutableStateOf(false) }
-    var showSubAreaSearch by remember { mutableStateOf(false) }
     var copyRequest by remember { mutableStateOf<Pair<AreaGroupSearchSide, String>?>(null) }
     var removalRequest by remember { mutableStateOf<Pair<SavedAreaOwner, String>?>(null) }
-    var areaSearchQuery by remember { mutableStateOf("") }
-
-    val areaSearchMatches = remember(areaSearchQuery, goToGroups, noGoAreas) {
-        findAreaGroupSearchMatches(
-            query = areaSearchQuery,
-            goToGroups = goToGroups,
-            noGoGroups = noGoAreas
-        )
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -400,186 +384,29 @@ fun AreasScreen(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // Compact, equal-width touch targets fit narrow Android screens.
-                // Both search actions inspect GO TO and NO GO regardless of selected tab.
-                Row(
-                    modifier = Modifier.fillMaxWidth().testTag("area_find_action_row"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // One compact entry point on both tabs; search and review share a dialog.
+                OutlinedButton(
+                    onClick = { showRepeatedSubAreas = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .testTag("find_review_subareas_button"),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(10.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            showSubAreaSearch = !showSubAreaSearch
-                            if (!showSubAreaSearch) areaSearchQuery = ""
-                        },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                            .testTag("find_sub_area_button"),
-                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 5.dp),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                            tint = masterColor
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (showSubAreaSearch) "Close Search" else "Find Sub-Area",
-                            fontSize = 11.sp,
-                            maxLines = 2,
-                            lineHeight = 13.sp,
-                            color = masterColor
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            showSubAreaSearch = false
-                            areaSearchQuery = ""
-                            showRepeatedSubAreas = true
-                        },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                            .testTag("find_repeated_subareas_button"),
-                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 5.dp),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CopyAll,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                            tint = masterColor
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Find Repeated",
-                            fontSize = 11.sp,
-                            maxLines = 2,
-                            lineHeight = 13.sp,
-                            color = masterColor
-                        )
-                    }
-                }
-
-                // Existing search and group navigation remain unchanged when expanded.
-                if (showSubAreaSearch) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .border(1.dp, NaturalSageBorder, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    BasicTextField(
-                        value = areaSearchQuery,
-                        onValueChange = { areaSearchQuery = it },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            color = MaterialTheme.colorScheme.onSurface
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .semantics { contentDescription = "Find Sub-Area" }
-                            .testTag("input_area_search"),
-                        decorationBox = { innerTextField ->
-                            Box(contentAlignment = Alignment.CenterStart) {
-                                if (areaSearchQuery.isEmpty()) {
-                                    Text(
-                                        text = if (selectedGoTo) {
-                                            "Find Sub-Area (e.g. Charminar)"
-                                        } else {
-                                            "Find Sub-Area (e.g. Golconda)"
-                                        },
-                                        fontSize = 13.sp,
-                                        color = Slate500
-                                    )
-                                }
-                                innerTextField()
-                            }
-                        }
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = masterColor
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = "Find & Review Sub-Areas",
+                        fontSize = 13.sp,
+                        maxLines = 2,
+                        lineHeight = 16.sp,
+                        color = masterColor
                     )
                 }
-
-                if (areaSearchQuery.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    if (areaSearchMatches.isEmpty()) {
-                        Text(
-                            text = "No matching area found",
-                            fontSize = 11.sp,
-                            color = Slate500,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                                .testTag("area_search_empty")
-                        )
-                    } else {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("area_search_results"),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            ),
-                            border = CardDefaults.outlinedCardBorder().copy(
-                                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                                width = 1.dp
-                            )
-                        ) {
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 160.dp)
-                                    .padding(vertical = 4.dp)
-                            ) {
-                                items(
-                                    items = areaSearchMatches,
-                                    key = { match -> "${match.side}_${match.groupId}" }
-                                ) { match ->
-                                    val sideLabel = if (match.side == AreaGroupSearchSide.GO_TO) "GO TO" else "NO GO"
-                                    val stateLabel = if (match.isEnabled) "ON" else "OFF"
-                                    val sideColor = if (match.side == AreaGroupSearchSide.GO_TO) PrimaryForest else CrimsonRed
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                when (match.side) {
-                                                    AreaGroupSearchSide.GO_TO -> {
-                                                        goToGroups.firstOrNull { it.id == match.groupId }?.let { group ->
-                                                            selectedTabIndex = 0
-                                                            editingGroup = group
-                                                        }
-                                                    }
-                                                    AreaGroupSearchSide.NO_GO -> {
-                                                        noGoAreas.firstOrNull { it.id == match.groupId }?.let { group ->
-                                                            selectedTabIndex = 1
-                                                            editingNoGo = group
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                                            .testTag("area_search_result_${match.groupId}"),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "$sideLabel · ${match.groupName} · $stateLabel",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = sideColor
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                } // end expandable Find Sub-Area search
             }
 
             Text(
