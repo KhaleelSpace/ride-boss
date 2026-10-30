@@ -25,6 +25,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -392,11 +393,12 @@ private fun AdminPickupGuardCard(
         // Saved DataStore emission will clear the edited marker.
     }
 
+    val accent = rideBossFilterAccent()
+    val secondaryText = rideBossFilterSecondaryText()
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("pickup_reject_guard_card"),
         shape = RoundedCornerShape(12.dp),
-        color = if (config.pickupRejectGuardEnabled) NaturalSageContainer
-            else MaterialTheme.colorScheme.surface,
+        color = rideBossFilterCardBackground(config.pickupRejectGuardEnabled),
         tonalElevation = 1.dp
     ) {
         Column(
@@ -411,9 +413,10 @@ private fun AdminPickupGuardCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("PICKUP GUARD",
                         fontWeight = FontWeight.Bold, fontSize = 12.sp,
-                        color = PrimaryForest)
+                        color = accent)
                     Text("Manual Choice Mode",
-                        fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface)
                 }
                 Switch(
                     checked = config.pickupRejectGuardEnabled,
@@ -422,6 +425,7 @@ private fun AdminPickupGuardCard(
                             onValidationError("Save Max Pickup before turning Manual Choice ON.")
                         } else onSetEnabled(enabled)
                     },
+                    colors = rideBossSwitchColors(),
                     modifier = Modifier.testTag("pickup_reject_guard_toggle")
                 )
             }
@@ -435,6 +439,15 @@ private fun AdminPickupGuardCard(
                     label = { Text("Max Pickup (km)", fontSize = 11.sp) },
                     modifier = Modifier.weight(1f).testTag("pickup_reject_guard_max_km"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        focusedLabelColor = accent,
+                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        focusedBorderColor = accent,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                        cursorColor = accent
+                    ),
                     singleLine = true
                 )
                 Button(
@@ -455,15 +468,15 @@ private fun AdminPickupGuardCard(
             Text(
                 "Rejects rides beyond your pickup limit. Nearby rides stay visible for manual selection.",
                 fontSize = 11.sp,
-                color = Slate700
+                color = secondaryText
             )
             if (config.pickupRejectGuardEnabled) {
                 Text("MANUAL CHOICE MODE ACTIVE",
                     fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    color = PrimaryForest)
+                    color = accent)
                 if (config.isFastestModeEnabled) {
                     Text("Manual Choice takes priority over Quick Random Mode.",
-                        fontSize = 10.sp, color = Slate700)
+                        fontSize = 10.sp, color = secondaryText)
                 }
             }
         }
