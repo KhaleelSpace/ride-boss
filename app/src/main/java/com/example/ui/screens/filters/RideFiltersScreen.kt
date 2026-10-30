@@ -471,7 +471,7 @@ fun RideFiltersScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "When ON, apply filters and areas to bundle rides.",
+                                text = "When ON, accepts Bundle Orders that match your Filters & Areas.",
                                 fontSize = 11.sp,
                                 color = secondaryText,
                                 lineHeight = 13.sp
@@ -517,7 +517,7 @@ fun RideFiltersScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "1 Stop, 2 Stops or more. When ON, use filters and areas.",
+                                text = "1 Stop ride. When ON, accepts matching Multi-Stop Orders using Filters & Areas.",
                                 fontSize = 11.sp,
                                 color = secondaryText,
                                 lineHeight = 13.sp
