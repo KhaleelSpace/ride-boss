@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Place
@@ -47,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -97,6 +99,7 @@ import androidx.compose.ui.unit.sp
 import com.example.model.AreaAction
 import com.example.model.AreaGroupSearchSide
 import com.example.model.GoToGroup
+import com.example.model.SavedAreaOwner
 import com.example.model.RideFilterConfig
 import com.example.model.NoGoGroup
 import com.example.model.findAreaGroupSearchMatches
@@ -194,6 +197,8 @@ fun AreasScreen(
     onReorderNoGoGroups: (List<String>) -> Unit,
     onToggleGoToMaster: (Boolean) -> Unit,
     onToggleNoGoMaster: (Boolean) -> Unit,
+    onCopyGroupToOpposite: (AreaGroupSearchSide, String, Boolean) -> Unit,
+    onRemoveRepeatedSubArea: (AreaGroupSearchSide, String, String) -> Unit,
     onValidationError: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -203,6 +208,9 @@ fun AreasScreen(
     var editingGroup by remember { mutableStateOf<GoToGroup?>(null) }
     var editingNoGo by remember { mutableStateOf<NoGoGroup?>(null) }
     var itemToDelete by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var showRepeatedSubAreas by remember { mutableStateOf(false) }
+    var copyRequest by remember { mutableStateOf<Pair<AreaGroupSearchSide, String>?>(null) }
+    var removalRequest by remember { mutableStateOf<Pair<SavedAreaOwner, String>?>(null) }
     var areaSearchQuery by remember { mutableStateOf("") }
 
     val areaSearchMatches = remember(areaSearchQuery, goToGroups, noGoAreas) {
@@ -507,6 +515,10 @@ fun AreasScreen(
                 }
             }
 
+            TextButton(
+                onClick = { showRepeatedSubAreas = true },
+                modifier = Modifier.testTag("find_repeated_subareas_button")
+            ) { Text("Find Repeated Sub-Areas", fontSize = 12.sp, color = PrimaryForest) }
             Text(
                 text = "Press & hold, then Drag & reorder",
                 fontSize = 10.sp,
@@ -544,6 +556,7 @@ fun AreasScreen(
                             },
                             onEdit = { editingGroup = group },
                             onDelete = { itemToDelete = Pair(group.id, true) },
+                            onCopy = { copyRequest = AreaGroupSearchSide.GO_TO to group.id },
                             modifier = cardModifier,
                             dragHandleModifier = dragHandleModifier
                         )
@@ -574,6 +587,7 @@ fun AreasScreen(
                             },
                             onEdit = { editingNoGo = area },
                             onDelete = { itemToDelete = Pair(area.id, false) },
+                            onCopy = { copyRequest = AreaGroupSearchSide.NO_GO to area.id },
                             modifier = cardModifier,
                             dragHandleModifier = dragHandleModifier
                         )
@@ -706,6 +720,78 @@ fun AreasScreen(
             }
         )
     }
+
+    if (showRepeatedSubAreas) {
+        RepeatedSubAreasDialog(
+            goToGroups = goToGroups,
+            noGoGroups = noGoAreas,
+            onToggleGroup = { side, id, enabled ->
+                if (side == AreaGroupSearchSide.GO_TO) onToggleGoToGroup(id, enabled)
+                else onToggleNoGoGroup(id, enabled)
+            },
+            onViewGroup = { owner ->
+                showRepeatedSubAreas = false
+                if (owner.side == AreaGroupSearchSide.GO_TO) {
+                    goToGroups.firstOrNull { it.id == owner.groupId }?.let {
+                        selectedTabIndex = 0
+                        editingGroup = it
+                    }
+                } else {
+                    noGoAreas.firstOrNull { it.id == owner.groupId }?.let {
+                        selectedTabIndex = 1
+                        editingNoGo = it
+                    }
+                }
+            },
+            onRequestRemove = { owner, name ->
+                showRepeatedSubAreas = false
+                removalRequest = owner to name
+            },
+            onDismiss = { showRepeatedSubAreas = false }
+        )
+    }
+
+    removalRequest?.let { (owner, name) ->
+        AreaSubAreaRemovalDialog(
+            owner = owner,
+            subArea = name,
+            onConfirm = {
+                onRemoveRepeatedSubArea(owner.side, owner.groupId, name)
+                removalRequest = null
+            },
+            onDismiss = { removalRequest = null }
+        )
+    }
+
+    copyRequest?.let { (side, groupId) ->
+        val source = if (side == AreaGroupSearchSide.GO_TO) goToGroups.firstOrNull { it.id == groupId }
+        else null
+        val noGoSource = if (side == AreaGroupSearchSide.NO_GO) noGoAreas.firstOrNull { it.id == groupId }
+        else null
+        val name = source?.name ?: noGoSource?.name
+        val areaCount = source?.areas?.size ?: noGoSource?.areas?.size ?: 0
+        val destinationStates = if (name == null) emptyList<Boolean>()
+        else if (side == AreaGroupSearchSide.GO_TO) noGoAreas
+            .filter { normalizeAreaName(it.name) == normalizeAreaName(name) }.map { it.isEnabled }
+        else goToGroups
+            .filter { normalizeAreaName(it.name) == normalizeAreaName(name) }.map { it.isEnabled }
+        AreaGroupCopyDialog(
+            sourceName = name,
+            sourceSide = side,
+            areaCount = areaCount,
+            matchingTargetEnabledStates = destinationStates,
+            onCopy = {
+                onCopyGroupToOpposite(side, groupId, false)
+                copyRequest = null
+            },
+            onMerge = {
+                onCopyGroupToOpposite(side, groupId, true)
+                copyRequest = null
+            },
+            onDismiss = { copyRequest = null }
+        )
+    }
+
 }
 
 @Composable
@@ -933,6 +1019,7 @@ private fun GoToGroupCard(
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onCopy: () -> Unit,
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier
 ) {
@@ -990,6 +1077,11 @@ private fun GoToGroupCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onCopy, modifier = Modifier.size(32.dp).testTag("copy_area_group")) {
+                        Icon(imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy Group", tint = Slate600,
+                            modifier = Modifier.size(17.dp))
+                    }
                     IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
                         Icon(
                             imageVector = Icons.Default.Edit,
@@ -1097,6 +1189,7 @@ private fun NoGoGroupCard(
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onCopy: () -> Unit,
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier
 ) {
@@ -1154,6 +1247,11 @@ private fun NoGoGroupCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onCopy, modifier = Modifier.size(32.dp).testTag("copy_area_group")) {
+                        Icon(imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy Group", tint = Slate600,
+                            modifier = Modifier.size(17.dp))
+                    }
                     IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
                         Icon(
                             imageVector = Icons.Default.Edit,
