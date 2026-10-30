@@ -328,6 +328,7 @@ fun AreasScreen(
                 val masterOn = states.isNotEmpty() && states.all { it }
                 val activeCount = if (selectedGoTo) goToGroups.count { it.isEnabled }
                     else noGoAreas.count { it.isEnabled }
+                val totalCount = if (selectedGoTo) goToGroups.size else noGoAreas.size
                 val masterColor = if (selectedGoTo) PrimaryForest else CrimsonRed
                 Row(
                     modifier = Modifier
@@ -346,7 +347,7 @@ fun AreasScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "$activeCount active",
+                                text = "$activeCount/$totalCount Active",
                                 color = Slate500,
                                 fontSize = 11.sp,
                                 modifier = Modifier.testTag(
