@@ -113,7 +113,7 @@ class ExampleRobolectricTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Koramangala",
             dropDistanceKm = 5.0f,
-            dropArea = "Silk Board Junction"
+            dropArea = "Silk Board, Junction"
         )
 
         val engine = RideRuleEngine()
@@ -125,6 +125,7 @@ class ExampleRobolectricTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.decision)
+        assertEquals("NO_GO_AREA_RULE", result.appliedRule)
         assertTrue(result.reason.contains("Silk Board"))
     }
 }
