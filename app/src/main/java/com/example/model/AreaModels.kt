@@ -239,8 +239,8 @@ data class RepeatedSubArea(
     val owners: List<SavedAreaOwner>
 )
 
-/** No spelling guesses, auto-merges or preference writes: just case/whitespace-normalized names. */
-fun findRepeatedSubAreas(
+/** Read-only index used by both review modes. Never changes or normalizes stored names. */
+fun findAllSubAreasForReview(
     goToGroups: List<GoToGroup>,
     noGoGroups: List<NoGoGroup>
 ): List<RepeatedSubArea> {
@@ -262,10 +262,17 @@ fun findRepeatedSubAreas(
         .groupBy { normalizeAreaName(it.first) }
         .values.mapNotNull { sameName ->
             val owners = sameName.map { it.second }.distinctBy { it.side to it.groupId }
-            if (owners.size > 1) RepeatedSubArea(sameName.first().first.trim(), owners) else null
+            if (owners.isNotEmpty()) RepeatedSubArea(sameName.first().first.trim(), owners) else null
         }
         .sortedBy { normalizeAreaName(it.name) }
 }
+
+/** Exact-name repeated groups are a filtered view over the same read-only index. */
+fun findRepeatedSubAreas(
+    goToGroups: List<GoToGroup>,
+    noGoGroups: List<NoGoGroup>
+): List<RepeatedSubArea> =
+    findAllSubAreasForReview(goToGroups, noGoGroups).filter { it.owners.size > 1 }
 
 enum class SavedAreaConflictKind { GO_TO_DUPLICATE, NO_GO_DUPLICATE, CROSS_SIDE_DUPLICATE }
 
