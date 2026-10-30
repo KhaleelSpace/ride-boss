@@ -916,7 +916,10 @@ private fun GoToGroupCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(
+            containerColor = if (group.isEnabled) rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+                else MaterialTheme.colorScheme.surface
+        ),
         border = CardDefaults.outlinedCardBorder().copy(
             brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
             width = 1.dp
@@ -1012,14 +1015,14 @@ private fun GoToGroupCard(
                 ) {
                     group.areas.forEach { area ->
                         Surface(
-                            color = NaturalSageContainer,
+                            color = rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
                                 text = area,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = NaturalTextPrimary,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -1086,7 +1089,10 @@ private fun NoGoGroupCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(
+            containerColor = if (group.isEnabled) rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
+                else MaterialTheme.colorScheme.surface
+        ),
         border = CardDefaults.outlinedCardBorder().copy(
             brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
             width = 1.dp
@@ -1183,10 +1189,10 @@ private fun NoGoGroupCard(
                     group.areas.forEach { areaName ->
                         Box(
                             modifier = Modifier
-                                .background(CrimsonRed.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
+                                .background(rideBossSoftSurface(RideSoftRose, RideSoftRoseDark), RoundedCornerShape(6.dp))
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
-                            Text(text = areaName, fontSize = 11.sp, color = NaturalTextPrimary)
+                            Text(text = areaName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
