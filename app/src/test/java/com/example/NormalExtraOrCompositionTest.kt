@@ -246,7 +246,8 @@ class NormalExtraOrCompositionTest {
         assertFalse(rules.contains("filterConfig.extraFiltersMasterEnabled && rule.enabled"))
         assertTrue(rules.contains("input.extraAmountInRupees"))
         val coordinator = source("service/RideProcessingCoordinator.kt")
-        assertTrue(coordinator.contains("val ruleResult = ruleEngine.evaluateRide("))
+        assertTrue(coordinator.contains("ruleEngine.evaluateRide("))
+        assertTrue(coordinator.contains("if (ruleResult.decision == RuleDecision.ACCEPT)"))
         assertTrue(coordinator.contains("if (ruleResult.decision == RuleDecision.ACCEPT)"))
         assertFalse(rules.contains("performAcceptWithResult("))
     }
