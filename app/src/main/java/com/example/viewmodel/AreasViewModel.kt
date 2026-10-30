@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.AreaAction
 import com.example.model.GoToGroup
+import com.example.model.normalizeAreaName
 import com.example.model.DirectSaveText
 import com.example.model.AreaGroupSearchSide
 import com.example.model.findAllGroupsEnableConflict
@@ -311,6 +312,114 @@ class AreasViewModel(
 
     fun toggleNoGoArea(areaId: String, isEnabled: Boolean) {
         toggleNoGoGroup(areaId, isEnabled)
+    }
+
+
+    /**
+     * Copy across GO TO ↔ NO GO without changing the source or enabling the copy.
+     * Merge is additive, keeps the destination's settings, and requires it to be OFF.
+     * Re-read persisted groups under the same mutex used for ON/OFF conflict checks.
+     */
+    fun copyGroupToOpposite(sourceSide: AreaGroupSearchSide, sourceId: String, merge: Boolean) {
+        viewModelScope.launch {
+            val (saved, message) = areaSwitchMutex.withLock {
+                try {
+                    val go = areaRepository.goToGroups.first()
+                    val no = areaRepository.noGoAreas.first()
+                    if (sourceSide == AreaGroupSearchSide.GO_TO) {
+                        val source = go.firstOrNull { it.id == sourceId }
+                            ?: return@withLock false to "GO TO group no longer exists."
+                        val matches = no.filter { normalizeAreaName(it.name) == normalizeAreaName(source.name) }
+                        if (merge) {
+                            if (matches.size != 1) return@withLock false to
+                                "Select one matching NO GO group to merge into."
+                            val target = matches.single()
+                            if (target.isEnabled) return@withLock false to
+                                "Turn the destination NO GO group OFF before merging."
+                            val existing = target.areas.map(::normalizeAreaName).toSet()
+                            val additions = source.areas.filter { normalizeAreaName(it) !in existing }
+                                .distinctBy(::normalizeAreaName)
+                            if (additions.isEmpty()) return@withLock false to "All Sub-Areas are already present."
+                            areaRepository.updateNoGoGroup(target.copy(areas = target.areas + additions))
+                            true to "Merged ${additions.size} Sub-Areas into NO GO · ${target.name} (still OFF)"
+                        } else {
+                            areaRepository.addNoGoGroup(NoGoGroup(
+                                id = UUID.randomUUID().toString(),
+                                name = source.name,
+                                areas = source.areas.toList(),
+                                isEnabled = false,
+                                preferredAction = AreaAction.REJECT
+                            ))
+                            true to "Copied GO TO · ${source.name} to NO GO (OFF)"
+                        }
+                    } else {
+                        val source = no.firstOrNull { it.id == sourceId }
+                            ?: return@withLock false to "NO GO group no longer exists."
+                        val matches = go.filter { normalizeAreaName(it.name) == normalizeAreaName(source.name) }
+                        if (merge) {
+                            if (matches.size != 1) return@withLock false to
+                                "Select one matching GO TO group to merge into."
+                            val target = matches.single()
+                            if (target.isEnabled) return@withLock false to
+                                "Turn the destination GO TO group OFF before merging."
+                            val existing = target.areas.map(::normalizeAreaName).toSet()
+                            val additions = source.areas.filter { normalizeAreaName(it) !in existing }
+                                .distinctBy(::normalizeAreaName)
+                            if (additions.isEmpty()) return@withLock false to "All Sub-Areas are already present."
+                            areaRepository.updateGoToGroup(target.copy(areas = target.areas + additions))
+                            true to "Merged ${additions.size} Sub-Areas into GO TO · ${target.name} (still OFF)"
+                        } else {
+                            areaRepository.addGoToGroup(GoToGroup(
+                                id = UUID.randomUUID().toString(),
+                                name = source.name,
+                                areas = source.areas.toList(),
+                                isEnabled = false
+                                // Defaults use saved Filter Settings; never import NO GO rejection.
+                            ))
+                            true to "Copied NO GO · ${source.name} to GO TO (OFF)"
+                        }
+                    }
+                } catch (_: Exception) { false to "Copy/Merge could not be saved. No source group was changed." }
+            }
+            if (saved) {
+                try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {}
+            }
+            _uiToastEvent.emit(message)
+        }
+    }
+
+    /** Only remove one exact recorded occurrence after the user's confirmation. */
+    fun removeRepeatedSubArea(side: AreaGroupSearchSide, groupId: String, areaName: String) {
+        viewModelScope.launch {
+            val (saved, message) = areaSwitchMutex.withLock {
+                try {
+                    val key = normalizeAreaName(areaName)
+                    if (key.isEmpty()) return@withLock false to "Invalid Sub-Area."
+                    if (side == AreaGroupSearchSide.GO_TO) {
+                        val group = areaRepository.goToGroups.first().firstOrNull { it.id == groupId }
+                            ?: return@withLock false to "GO TO group no longer exists."
+                        val index = group.areas.indexOfFirst { normalizeAreaName(it) == key }
+                        if (index < 0) return@withLock false to "Sub-Area already removed."
+                        areaRepository.updateGoToGroup(group.copy(
+                            areas = group.areas.toMutableList().apply { removeAt(index) }
+                        ))
+                    } else {
+                        val group = areaRepository.noGoAreas.first().firstOrNull { it.id == groupId }
+                            ?: return@withLock false to "NO GO group no longer exists."
+                        val index = group.areas.indexOfFirst { normalizeAreaName(it) == key }
+                        if (index < 0) return@withLock false to "Sub-Area already removed."
+                        areaRepository.updateNoGoGroup(group.copy(
+                            areas = group.areas.toMutableList().apply { removeAt(index) }
+                        ))
+                    }
+                    true to "Removed ${areaName.trim()} from selected group"
+                } catch (_: Exception) { false to "Could not remove Sub-Area. Please retry." }
+            }
+            if (saved) {
+                try { userDataSyncRepository?.markDirtyAndBackup() } catch (_: Exception) {}
+            }
+            _uiToastEvent.emit(message)
+        }
     }
 
     fun reorderGoToGroups(orderedGroupIds: List<String>) {
