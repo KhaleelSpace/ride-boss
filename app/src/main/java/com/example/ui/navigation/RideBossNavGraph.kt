@@ -12,6 +12,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.model.PaymentState
+import com.example.model.DirectFilterToggle
+import com.example.model.DirectNumericField
 import com.example.repository.AuthState
 import com.example.ui.screens.account.AccountScreen
 import com.example.ui.screens.account.ReadOnlyProfileScreen
@@ -57,6 +59,7 @@ fun RideBossNavGraph(
     val mockOrderSimulation by appViewModel.mockOrderSimulation.collectAsState()
     val isRideBossRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
+    val pickupGuardConfig by filtersViewModel.filterConfig.collectAsState()
 
     // Retain legacy app-wide notices; filter/area confirmations belong to MainScreen's
     // in-app Scaffold Snackbar, not duplicate Android system Toasts.
@@ -345,6 +348,14 @@ fun RideBossNavGraph(
                 },
                 onBack = { navController.popBackStack() },
                 isAdmin = user?.isAdminAccount() == true,
+                pickupGuardConfig = pickupGuardConfig,
+                onSetPickupGuardEnabled = { enabled ->
+                    filtersViewModel.setDirectToggle(DirectFilterToggle.PICKUP_REJECT_GUARD, enabled)
+                },
+                onSavePickupGuardMax = { raw ->
+                    filtersViewModel.setDirectNumeric(DirectNumericField.PICKUP_GUARD_MAX, raw)
+                },
+                pickupGuardFeedback = filtersViewModel.uiToastEvent,
                 isAdminTestDevice = user?.isAdminTestDevice == true,
                 onOpenMockOrderSimulator = {
                     navController.navigate(Screen.MockOrderSimulator.route)
