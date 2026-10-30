@@ -651,15 +651,24 @@ private fun StatusBadge(
 ) {
     val outcome = classifyRideHistoryOutcome(decision, reason, isBundleOrder)
 
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
     val (label, containerColor, textColor) = when (outcome) {
-        RideHistoryOutcome.ACCEPTED ->
-            Triple("ACCEPTED", Color(0xFFE8F5E9), PrimaryForestDark)
-        RideHistoryOutcome.FILTERED ->
-            Triple("FILTERED", Color(0xFFFFEBEE), CrimsonRed)
-        RideHistoryOutcome.NOT_CONFIRMED ->
-            Triple("NOT CONFIRMED", Color(0xFFF1F3F1), Slate600)
-        RideHistoryOutcome.SKIPPED ->
-            Triple("SKIPPED", Slate100, Slate700)
+        RideHistoryOutcome.ACCEPTED -> Triple(
+            "ACCEPTED", rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
+            if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark
+        )
+        RideHistoryOutcome.FILTERED -> Triple(
+            "FILTERED", rideBossSoftSurface(RideSoftRose, RideSoftRoseDark),
+            if (isDark) Color(0xFFFFA4AC) else CrimsonRed
+        )
+        RideHistoryOutcome.NOT_CONFIRMED -> Triple(
+            "NOT CONFIRMED", rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark),
+            if (isDark) Color(0xFFFFCE7A) else RideAccentAmber
+        )
+        RideHistoryOutcome.SKIPPED -> Triple(
+            "SKIPPED", rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark),
+            if (isDark) Color(0xFF98D4FF) else RideAccentBlue
+        )
     }
 
     Surface(
@@ -744,11 +753,30 @@ private fun StatItem(
     value: String,
     color: Color
 ) {
+    val tileBackground = when (label) {
+        "Accepted" -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+        "Filtered" -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
+        "Not Confirmed" -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
+        "Skipped" -> rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val metricColor = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+        when (label) {
+            "Accepted" -> Color(0xFFA3F0BE)
+            "Filtered" -> Color(0xFFFFA4AC)
+            "Not Confirmed" -> Color(0xFFFFCE7A)
+            "Skipped" -> Color(0xFF98D4FF)
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+    } else color
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.widthIn(min = 64.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(tileBackground)
+            .padding(horizontal = 4.dp, vertical = 8.dp)
     ) {
-        Text(text = value, fontSize = 16.sp, fontWeight = FontWeight.Black, color = color)
+        Text(text = value, fontSize = 16.sp, fontWeight = FontWeight.Black, color = metricColor)
         Text(
             text = label,
             fontSize = 10.sp,
