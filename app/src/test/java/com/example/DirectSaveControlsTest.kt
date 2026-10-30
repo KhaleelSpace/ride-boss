@@ -31,6 +31,7 @@ class DirectSaveControlsTest {
             DirectFilterToggle.NO_GO_MASTER to ("NO GO groups active" to "NO GO groups paused"),
             DirectFilterToggle.QUICK_RANDOM to
                 ("Quick Random Mode ON • Pickup only" to "Quick Random Mode OFF"),
+            DirectFilterToggle.PICKUP_REJECT_GUARD to ("Manual Choice Mode ON" to "Manual Choice Mode OFF"),
             DirectFilterToggle.BAD_RIDE_ALERT to ("Bad Ride Alert ON" to "Bad Ride Alert OFF"),
             DirectFilterToggle.AUTO_REJECT to ("Auto Reject ON" to "Auto Reject OFF"),
             DirectFilterToggle.BUNDLE to
@@ -186,7 +187,10 @@ class DirectSaveControlsTest {
         assertFalse(repo.filterConfig.first().multipleFiltersMasterEnabled)
         assertEquals(false, repo.filterConfig.first().effectiveNormalFilters().first().enabled)
         repo.setDirectToggle(DirectFilterToggle.MULTIPLE_MASTER, true)
-        assertEquals(listOf(normal), repo.filterConfig.first().effectiveNormalFilters())
+        val afterAllOn = RidePreferencesRepository(context).filterConfig.first()
+        assertTrue(afterAllOn.multipleFiltersMasterEnabled)
+        // ALL ON intentionally changes every individual ON switch, but never its values or IDs.
+        assertEquals(listOf(normal.copy(enabled = true)), afterAllOn.effectiveNormalFilters())
     }
 
 
@@ -222,7 +226,7 @@ class DirectSaveControlsTest {
         repo.setDirectDynamicRules(false, listOf(filter2, filter3))
         recreated = RidePreferencesRepository(context).filterConfig.first()
         assertEquals(listOf(true, true), recreated.effectiveNormalFilters().map { it.enabled })
-        assertFalse(recreated.multipleFiltersMasterEnabled)
+        assertTrue(recreated.multipleFiltersMasterEnabled)
         repo.setDirectToggle(DirectFilterToggle.MULTIPLE_MASTER, true)
         recreated = RidePreferencesRepository(context).filterConfig.first()
         assertTrue(recreated.multipleFiltersMasterEnabled)
