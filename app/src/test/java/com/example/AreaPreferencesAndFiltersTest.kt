@@ -10,6 +10,7 @@ import com.example.model.DuplicateConflictLocation
 import com.example.model.checkDuplicateSubAreaConflict
 import com.example.model.findDuplicateSubAreaConflict
 import com.example.model.findAreaGroupSearchMatches
+import com.example.model.findRepeatedSubAreas
 import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
 import com.example.model.parseBulkSubAreaNames
@@ -1143,6 +1144,68 @@ class AreaPreferencesAndFiltersTest {
         assertTrue(source.contains("val totalCount = if (selectedGoTo) goToGroups.size else noGoAreas.size"))
         assertTrue(source.contains("text = \"\$activeCount/\$totalCount Active\""))
         assertFalse(source.contains("text = \"\$activeCount active\""))
+    }
+
+
+    @Test
+    fun repeatedSubAreas_findsAllOwningGroupsWithoutSpellingGuessingOrWrites() {
+        val go = listOf(
+            GoToGroup("go1", "Central", true, listOf("  Abids  ", "Nampally")),
+            GoToGroup("go2", "West", false, listOf("ABIDS", "Old City"))
+        )
+        val no = listOf(
+            NoGoGroup("no1", "Traffic", false, listOf(" abids ", " Nam pally ")),
+            NoGoGroup("no2", "South", true, listOf("Old City"))
+        )
+        val originalGo = go.map { it.areas.toList() }
+        val originalNo = no.map { it.areas.toList() }
+        val duplicates = findRepeatedSubAreas(go, no)
+        assertEquals(2, duplicates.size)
+        val abids = duplicates.first { it.name.equals("Abids", ignoreCase = true) }
+        assertEquals(3, abids.owners.size)
+        assertEquals(2, abids.owners.count { it.side == AreaGroupSearchSide.GO_TO })
+        assertEquals(1, abids.owners.count { it.side == AreaGroupSearchSide.NO_GO })
+        assertEquals(listOf(true, false, false), abids.owners.map { it.isEnabled })
+        assertEquals(2, duplicates.first { it.name == "Old City" }.owners.size)
+        // Only the same normalized name counts. Nampally != Nam pally.
+        assertFalse(duplicates.any { it.name.equals("Nampally", true) })
+        assertEquals(originalGo, go.map { it.areas })
+        assertEquals(originalNo, no.map { it.areas })
+    }
+
+    @Test
+    fun repeatedSubAreas_excludesSingleOccurrenceAndSameGroupDuplicates() {
+        val go = listOf(GoToGroup("g", "Old City", true,
+            listOf("Abids", "ABIDS", "MGBS")))
+        assertTrue(findRepeatedSubAreas(go, emptyList()).isEmpty())
+    }
+
+    @Test
+    fun copyAndRepeatedUi_contracts_preserveSourceAndSafetyChecks() {
+        val roots = listOf(
+            java.io.File("src/main/java/com/example"),
+            java.io.File("app/src/main/java/com/example")
+        )
+        val root = roots.first { it.exists() }
+        val vm = java.io.File(root, "viewmodel/AreasViewModel.kt").readText()
+        val ui = java.io.File(root, "ui/screens/areas/AreasScreen.kt").readText()
+        val repeated = java.io.File(root, "ui/screens/areas/RepeatedSubAreasDialog.kt").readText()
+        val main = java.io.File(root, "ui/screens/main/MainScreen.kt").readText()
+        assertTrue(vm.contains("fun copyGroupToOpposite("))
+        assertTrue(vm.contains("isEnabled = false"))
+        assertTrue(vm.contains("Turn the destination NO GO group OFF before merging."))
+        assertTrue(vm.contains("Turn the destination GO TO group OFF before merging."))
+        assertTrue(vm.contains("fun removeRepeatedSubArea("))
+        assertTrue(vm.contains("removeAt(index)"))
+        assertTrue(ui.contains("find_repeated_subareas_button"))
+        assertTrue(ui.contains("onCopyGroupToOpposite(side, groupId, false)"))
+        assertTrue(ui.contains("onCopyGroupToOpposite(side, groupId, true)"))
+        assertTrue(ui.contains("AreaSubAreaRemovalDialog("))
+        assertTrue(repeated.contains("onToggleGroup(owner.side, owner.groupId, !owner.isEnabled)"))
+        assertTrue(repeated.contains("if (owner.isEnabled) \"ON\" else \"OFF\""))
+        assertFalse(repeated.contains("Switch("))
+        assertTrue(main.contains("onToggleGoToGroup ="))
+        assertTrue(main.contains("onToggleNoGoGroup ="))
     }
 
 }
