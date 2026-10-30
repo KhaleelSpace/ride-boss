@@ -1,0 +1,32 @@
+package com.example.ui.theme
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+
+/**
+ * Soft Emerald Colorful accents. These are presentation-only, with matching dark
+ * surfaces so the light pastel panels never create white-on-white/black-on-dark text.
+ * Contact Ride Boss retains its independently approved official-brand palette.
+ */
+val RideSoftMint = Color(0xFFE9F8EF)
+val RideSoftBlue = Color(0xFFEAF5FF)
+val RideSoftAmber = Color(0xFFFFF4E2)
+val RideSoftRose = Color(0xFFFCEDEF)
+val RideSoftLavender = Color(0xFFF2EDFF)
+
+val RideSoftMintDark = Color(0xFF20392D)
+val RideSoftBlueDark = Color(0xFF1F3445)
+val RideSoftAmberDark = Color(0xFF3A3020)
+val RideSoftRoseDark = Color(0xFF3B282D)
+val RideSoftLavenderDark = Color(0xFF302841)
+
+val RideAccentBlue = Color(0xFF166EC2)
+val RideAccentAmber = Color(0xFFA65E00)
+val RideAccentLavender = Color(0xFF7046B5)
+val RideAccentOrange = Color(0xFFBD6100)
+
+/** Use only for UI surfaces, not filtering or ride decisions. */
+@Composable
+fun rideBossSoftSurface(light: Color, dark: Color): Color =
+    if (isSystemInDarkTheme()) dark else light
