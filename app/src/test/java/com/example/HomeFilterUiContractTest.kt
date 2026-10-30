@@ -57,7 +57,7 @@ class HomeFilterUiContractTest {
         assertTrue(automation.contains(".height(52.dp)"))
         assertTrue(automation.contains("shape = RoundedCornerShape(12.dp)"))
         assertTrue(automation.contains("Icons.Default.Pause else Icons.Default.PlayArrow"))
-        assertTrue(automation.contains("contentColor = if (isRideBossRunning) Color.White else Color(0xFF093921)"))
+        assertTrue(automation.contains("contentColor = if (requestedRunning) Color.White else Color(0xFF093921)"))
         assertTrue(automation.contains("fontWeight = FontWeight.Bold"))
         assertTrue(automation.contains("onClick = onToggleRideBoss"))
         assertTrue(automation.contains("onClick = onReconnectAccessibility"))
