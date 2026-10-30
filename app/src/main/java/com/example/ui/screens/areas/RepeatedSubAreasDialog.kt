@@ -33,6 +33,7 @@ import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.SavedAreaOwner
 import com.example.model.findAllSubAreasForReview
+import com.example.model.filterSubAreasForReview
 import com.example.model.normalizeAreaNameCrossCategory
 import com.example.model.normalizeAreaName
 import com.example.ui.theme.CrimsonRed
@@ -59,12 +60,7 @@ fun RepeatedSubAreasDialog(
     }
     val searchKey = normalizeAreaNameCrossCategory(searchQuery)
     val visible = remember(allAreas, repeatedOnly, searchKey) {
-        if (!repeatedOnly && searchKey.isEmpty()) emptyList()
-        else allAreas.filter { item ->
-            (!repeatedOnly || item.owners.size > 1) &&
-                (searchKey.isEmpty() ||
-                    normalizeAreaNameCrossCategory(item.name).contains(searchKey))
-        }
+        filterSubAreasForReview(allAreas, searchQuery, repeatedOnly)
     }
     // Keep the dialog usable in short phone windows and with large display fonts.
     val listMaxHeight = (LocalConfiguration.current.screenHeightDp * 0.36f)
