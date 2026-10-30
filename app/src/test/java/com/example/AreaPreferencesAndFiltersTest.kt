@@ -11,6 +11,8 @@ import com.example.model.checkDuplicateSubAreaConflict
 import com.example.model.findDuplicateSubAreaConflict
 import com.example.model.findAreaGroupSearchMatches
 import com.example.model.findRepeatedSubAreas
+import com.example.model.findAllSubAreasForReview
+import com.example.model.filterSubAreasForReview
 import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
 import com.example.model.parseBulkSubAreaNames
@@ -1181,6 +1183,45 @@ class AreaPreferencesAndFiltersTest {
     }
 
     @Test
+    fun combinedFindReview_scansBothSidesAndIncludesUniqueNamesWhenSearched() {
+        val go = listOf(
+            GoToGroup(id = "g1", name = "Old City", isEnabled = true,
+                areas = listOf("Abids", "Charminar", "Nampally")),
+            GoToGroup(id = "g2", name = "New City", isEnabled = false,
+                areas = listOf("ABIDS"))
+        )
+        val no = listOf(
+            NoGoGroup(id = "n1", name = "Blocked", isEnabled = false,
+                areas = listOf("Abids", "Golconda"))
+        )
+        val originalGo = go.map { it.areas.toList() }
+        val originalNo = no.map { it.areas.toList() }
+        val indexed = findAllSubAreasForReview(go, no)
+
+        // Default repeated mode finds both OFF and ON group owners.
+        val repeated = filterSubAreasForReview(indexed, "", repeatedOnly = true)
+        assertEquals(1, repeated.size)
+        assertEquals(3, repeated.single().owners.size)
+        assertEquals(listOf(true, false, false), repeated.single().owners.map { it.isEnabled })
+
+        // All Areas requires a search and finds single-occurrence areas too.
+        assertTrue(filterSubAreasForReview(indexed, "", repeatedOnly = false).isEmpty())
+        val unique = filterSubAreasForReview(indexed, "char minar", repeatedOnly = false)
+        assertEquals(1, unique.size)
+        assertEquals("Charminar", unique.single().name)
+        assertEquals("Old City", unique.single().owners.single().groupName)
+        val noGoOnly = filterSubAreasForReview(indexed, "gol", repeatedOnly = false)
+        assertEquals(1, noGoOnly.size)
+        assertEquals(AreaGroupSearchSide.NO_GO, noGoOnly.single().owners.single().side)
+
+        // Repeated Only with query filters by name, never a spelling guess.
+        assertEquals(1, filterSubAreasForReview(indexed, "abi", repeatedOnly = true).size)
+        assertTrue(filterSubAreasForReview(indexed, "char", repeatedOnly = true).isEmpty())
+        assertEquals(originalGo, go.map { it.areas })
+        assertEquals(originalNo, no.map { it.areas })
+    }
+
+    @Test
     fun copyAndRepeatedUi_contracts_preserveSourceAndSafetyChecks() {
         val roots = listOf(
             java.io.File("src/main/java/com/example"),
@@ -1197,7 +1238,18 @@ class AreaPreferencesAndFiltersTest {
         assertTrue(vm.contains("Turn the destination GO TO group OFF before merging."))
         assertTrue(vm.contains("fun removeRepeatedSubArea("))
         assertTrue(vm.contains("removeAt(index)"))
-        assertTrue(ui.contains("find_repeated_subareas_button"))
+        assertTrue(ui.contains("find_review_subareas_button"))
+        assertFalse(ui.contains("find_sub_area_button"))
+        assertFalse(ui.contains("find_repeated_subareas_button"))
+        assertFalse(ui.contains("input_area_search"))
+        assertTrue(ui.contains("Find & Review Sub-Areas"))
+        assertTrue(repeated.contains("var repeatedOnly by remember { mutableStateOf(true) }"))
+        assertTrue(repeated.contains("review_subareas_search"))
+        assertTrue(repeated.contains("Repeated Only"))
+        assertTrue(repeated.contains("All Areas"))
+        assertTrue(repeated.contains("review_repeated_only"))
+        assertTrue(repeated.contains("review_all_areas"))
+        assertTrue(repeated.contains("filterSubAreasForReview(allAreas, searchQuery, repeatedOnly)"))
         assertTrue(ui.contains("onCopyGroupToOpposite(side, groupId, false)"))
         assertTrue(ui.contains("onCopyGroupToOpposite(side, groupId, true)"))
         assertTrue(ui.contains("AreaSubAreaRemovalDialog("))
