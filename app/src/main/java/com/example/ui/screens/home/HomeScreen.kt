@@ -675,9 +675,9 @@ private fun ActiveHomeDashboard(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("home_safety_reminder"),
-            color = Color(0xFFF4F6EC),
+            color = rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark),
             shape = RoundedCornerShape(14.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, NaturalSageBorder)
+            border = androidx.compose.foundation.BorderStroke(1.dp, rideBossSoftSurface(Color(0xFFE6D8B7), Color(0xFF796441)))
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -725,7 +725,7 @@ private fun ActiveHomeDashboard(
                     text = "Set your Ride Boss preferences before starting your trip. Do not change settings while driving.",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
-                    color = NaturalTextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -1178,9 +1178,25 @@ private fun StatMetricTile(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val tileBackground = when (label) {
+        "Accepted" -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+        "Filtered" -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
+        "Not Confirmed" -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
+        "Skipped" -> rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val metricTextColor = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+        when (label) {
+            "Accepted" -> Color(0xFFA3F0BE)
+            "Filtered" -> Color(0xFFFFA4AC)
+            "Not Confirmed" -> Color(0xFFFFCE7A)
+            "Skipped" -> Color(0xFF98D4FF)
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+    } else color
     Surface(
         modifier = modifier,
-        color = Slate100,
+        color = tileBackground,
         shape = RoundedCornerShape(10.dp)
     ) {
         Column(
@@ -1191,7 +1207,7 @@ private fun StatMetricTile(
                 text = value,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = color
+                color = metricTextColor
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
