@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +37,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.CopyAll
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -209,6 +212,7 @@ fun AreasScreen(
     var editingNoGo by remember { mutableStateOf<NoGoGroup?>(null) }
     var itemToDelete by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var showRepeatedSubAreas by remember { mutableStateOf(false) }
+    var showSubAreaSearch by remember { mutableStateOf(false) }
     var copyRequest by remember { mutableStateOf<Pair<AreaGroupSearchSide, String>?>(null) }
     var removalRequest by remember { mutableStateOf<Pair<SavedAreaOwner, String>?>(null) }
     var areaSearchQuery by remember { mutableStateOf("") }
@@ -396,7 +400,69 @@ fun AreasScreen(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // Smaller search field; keep the existing results and edit navigation.
+                // Compact, equal-width touch targets fit narrow Android screens.
+                // Both search actions inspect GO TO and NO GO regardless of selected tab.
+                Row(
+                    modifier = Modifier.fillMaxWidth().testTag("area_find_action_row"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            showSubAreaSearch = !showSubAreaSearch
+                            if (!showSubAreaSearch) areaSearchQuery = ""
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            .testTag("find_sub_area_button"),
+                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 5.dp),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                            tint = masterColor
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (showSubAreaSearch) "Close Search" else "Find Sub-Area",
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            lineHeight = 13.sp,
+                            color = masterColor
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showSubAreaSearch = false
+                            areaSearchQuery = ""
+                            showRepeatedSubAreas = true
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            .testTag("find_repeated_subareas_button"),
+                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 5.dp),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CopyAll,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                            tint = masterColor
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Find Repeated",
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            lineHeight = 13.sp,
+                            color = masterColor
+                        )
+                    }
+                }
+
+                // Existing search and group navigation remain unchanged when expanded.
+                if (showSubAreaSearch) {
+                    Spacer(modifier = Modifier.height(6.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -513,12 +579,9 @@ fun AreasScreen(
                         }
                     }
                 }
+                } // end expandable Find Sub-Area search
             }
 
-            TextButton(
-                onClick = { showRepeatedSubAreas = true },
-                modifier = Modifier.testTag("find_repeated_subareas_button")
-            ) { Text("Find Repeated Sub-Areas", fontSize = 12.sp, color = PrimaryForest) }
             Text(
                 text = "Press & hold, then Drag & reorder",
                 fontSize = 10.sp,
