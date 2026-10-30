@@ -1,29 +1,29 @@
 package com.example.ui.screens.areas
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,14 +32,16 @@ import com.example.model.AreaGroupSearchSide
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.SavedAreaOwner
-import com.example.model.findRepeatedSubAreas
+import com.example.model.findAllSubAreasForReview
+import com.example.model.normalizeAreaNameCrossCategory
 import com.example.model.normalizeAreaName
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.PrimaryForest
 
 /**
- * One compact list, no Review sub-screen or toggle switches.
- * Buttons delegate to the same persisted group ON/OFF handlers as the main Areas list.
+ * One compact Find & Review screen for both tabs.
+ * Repeated Only is the default; All Areas searches even single-occurrence names.
+ * No changes occur until an explicit ON/OFF, View, or confirmed Remove action.
  */
 @Composable
 fun RepeatedSubAreasDialog(
@@ -50,62 +52,84 @@ fun RepeatedSubAreasDialog(
     onRequestRemove: (SavedAreaOwner, String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var filter by remember { mutableIntStateOf(0) }
-    val repeated = remember(goToGroups, noGoGroups) {
-        findRepeatedSubAreas(goToGroups, noGoGroups)
+    var repeatedOnly by remember { mutableStateOf(true) }
+    var searchQuery by remember { mutableStateOf("") }
+    val allAreas = remember(goToGroups, noGoGroups) {
+        findAllSubAreasForReview(goToGroups, noGoGroups)
     }
-    val visible = repeated.filter { area ->
-        val go = area.owners.count { it.side == AreaGroupSearchSide.GO_TO }
-        val no = area.owners.count { it.side == AreaGroupSearchSide.NO_GO }
-        when (filter) {
-            1 -> go > 0 && no > 0
-            2 -> go > 1
-            3 -> no > 1
-            else -> true
+    val searchKey = normalizeAreaNameCrossCategory(searchQuery)
+    val visible = remember(allAreas, repeatedOnly, searchKey) {
+        if (!repeatedOnly && searchKey.isEmpty()) emptyList()
+        else allAreas.filter { item ->
+            (!repeatedOnly || item.owners.size > 1) &&
+                (searchKey.isEmpty() ||
+                    normalizeAreaNameCrossCategory(item.name).contains(searchKey))
         }
     }
+    // Keep the dialog usable in short phone windows and with large display fonts.
+    val listMaxHeight = (LocalConfiguration.current.screenHeightDp * 0.36f)
+        .dp.coerceAtLeast(112.dp)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Find Repeated Sub-Areas", fontSize = 17.sp) },
+        title = { Text("Find & Review Sub-Areas", fontSize = 17.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "See where a name repeats. Tap ON/OFF to change that group only.",
-                    fontSize = 12.sp
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    label = { Text("Search any Sub-Area") },
+                    placeholder = { Text("e.g. Charminar, Abids") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                        .testTag("review_subareas_search")
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("All", "GO TO ↔ NO GO", "GO TO ↔ GO TO", "NO GO ↔ NO GO")
-                        .forEachIndexed { index, label ->
-                            TextButton(onClick = { filter = index }) {
-                                Text(
-                                    label, fontSize = 11.sp,
-                                    fontWeight = if (filter == index) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (filter == index) PrimaryForest else Color.Gray
-                                )
-                            }
+                    listOf("Repeated Only", "All Areas").forEachIndexed { index, label ->
+                        val selected = repeatedOnly == (index == 0)
+                        OutlinedButton(
+                            onClick = { repeatedOnly = index == 0 },
+                            modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                                .testTag(if (index == 0) "review_repeated_only" else "review_all_areas"),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = if (selected) PrimaryForest else Color.Transparent,
+                                contentColor = if (selected) Color.White else PrimaryForest
+                            )
+                        ) {
+                            Text(label, fontSize = 11.sp, maxLines = 2, lineHeight = 13.sp)
                         }
+                    }
                 }
-                Text("${visible.size} repeated Sub-Area${if (visible.size == 1) "" else "s"}",
-                    fontSize = 11.sp)
+                Text(
+                    if (!repeatedOnly && searchKey.isEmpty())
+                        "Enter a Sub-Area to search GO TO and NO GO groups."
+                    else "${visible.size} matching Sub-Area${if (visible.size == 1) "" else "s"}",
+                    fontSize = 11.sp
+                )
                 if (visible.isEmpty()) {
-                    Text("No repeated Sub-Areas in this view.", fontSize = 12.sp)
+                    if (repeatedOnly || searchKey.isNotEmpty()) {
+                        Text("No matching Sub-Areas found.", fontSize = 12.sp)
+                    }
                 } else {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(max = listMaxHeight)
                             .testTag("repeated_subareas_list"),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         items(visible, key = { normalizeAreaName(it.name) }) { item ->
                             Column(
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Text("${item.name} · ${item.owners.size} groups",
-                                    fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "${item.name} · ${item.owners.size} ${if (item.owners.size == 1) "group" else "groups"}",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                                 item.owners.forEach { owner ->
                                     val isGoTo = owner.side == AreaGroupSearchSide.GO_TO
                                     Row(
@@ -130,14 +154,14 @@ fun RepeatedSubAreasDialog(
                                                     if (isGoTo) PrimaryForest else CrimsonRed
                                                 } else Color.Gray
                                             ),
-                                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                                                horizontal = 9.dp, vertical = 1.dp
+                                            contentPadding = PaddingValues(
+                                                horizontal = 9.dp, vertical = 2.dp
                                             )
                                         ) {
                                             Text(if (owner.isEnabled) "ON" else "OFF", fontSize = 11.sp)
                                         }
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                         TextButton(onClick = { onViewGroup(owner) }) {
                                             Text("View", fontSize = 11.sp)
                                         }
@@ -153,9 +177,7 @@ fun RepeatedSubAreasDialog(
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
-        },
-        modifier = Modifier.testTag("find_repeated_subareas_dialog")
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        modifier = Modifier.testTag("find_review_subareas_dialog")
     )
 }
