@@ -190,18 +190,24 @@ class PickupRejectGuardTest {
         assertEquals(saved, saved.withAdminOnlyPickupGuard(profile("SUPER_ADMIN")))
     }
 
-    @Test fun homeAndLiveProcessingBothGateGuardOnActiveAdminRole() {
+    @Test fun settingsAndLiveProcessingBothGateGuardOnActiveAdminRole() {
         fun source(relative: String): String {
             val path = "src/main/java/com/example/" + relative
             return listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
         }
         val home = source("ui/screens/home/HomeScreen.kt")
-        assertTrue(home.contains("showPickupGuard = user.isAdminAccount()"))
-        assertTrue(home.contains("if (showPickupGuard) {"))
-        assertTrue(home.contains("pickup_reject_guard_card"))
-        assertTrue(home.contains("containerColor = PrimaryForest"))
-        assertTrue(home.contains("enabled = guardPickupEdited"))
-        assertTrue(home.contains("modifier = Modifier.height(36.dp).testTag(\"pickup_reject_guard_save\")"))
+        val settings = source("ui/screens/settings/SettingsScreen.kt")
+        val navigation = source("ui/navigation/RideBossNavGraph.kt")
+        assertFalse(home.contains("pickup_reject_guard_card"))
+        assertTrue(settings.contains("if (isAdmin) {\n            AdminPickupGuardCard("))
+        assertTrue(settings.contains("pickup_reject_guard_card"))
+        assertTrue(settings.contains("pickup_reject_guard_toggle"))
+        assertTrue(settings.contains("colors = rideBossSwitchColors()"))
+        assertTrue(settings.contains("enabled = guardPickupEdited"))
+        assertTrue(settings.contains("pickup_reject_guard_save"))
+        assertTrue(navigation.contains("isAdmin = user?.isAdminAccount() == true"))
+        assertTrue(navigation.contains("DirectFilterToggle.PICKUP_REJECT_GUARD"))
+        assertTrue(navigation.contains("DirectNumericField.PICKUP_GUARD_MAX"))
 
         val coordinator = source("service/RideProcessingCoordinator.kt")
         assertTrue(coordinator.contains("val filterConfig = rules.config.withAdminOnlyPickupGuard(currentUser)"))
@@ -212,18 +218,22 @@ class PickupRejectGuardTest {
         assertTrue(service.contains("isLiveOfferIncomplete(it.offer, filterConfig)"))
     }
 
-    @Test fun homeCardIsDirectlyBetweenMainAndMultipleAndSavesIndependentValues() {
+    @Test fun adminPickupGuardIsIndependentFromMainAndMultipleFilterValues() {
         val path = "src/main/java/com/example/ui/screens/home/HomeScreen.kt"
-        val ui = listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
-        val main = ui.indexOf("title = \"Main Filter\"")
-        val guard = ui.indexOf("\"PICKUP GUARD\"")
-        val multiple = ui.indexOf("title = \"Multiple Ride Filters\"")
-        assertTrue(main in 0 until guard)
-        assertTrue(guard in 0 until multiple)
-        assertTrue(ui.contains("DirectFilterToggle.PICKUP_REJECT_GUARD"))
-        assertTrue(ui.contains("DirectNumericField.PICKUP_GUARD_MAX"))
-        assertTrue(ui.contains("Manual Choice Mode"))
-        assertTrue(ui.contains("MANUAL CHOICE MODE ACTIVE"))
-        assertTrue(ui.contains("Rejects rides beyond your pickup limit. Nearby rides stay visible for manual selection."))
+        val home = listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
+        val settingsPath = "src/main/java/com/example/ui/screens/settings/SettingsScreen.kt"
+        val settings = listOf(File(settingsPath), File("app/" + settingsPath))
+            .first { it.isFile }.readText()
+        assertTrue(home.contains("title = \"Main Filter\""))
+        assertTrue(home.contains("title = \"Multiple Ride Filters\""))
+        assertFalse(home.contains("\"PICKUP GUARD\""))
+        assertTrue(settings.contains("\"PICKUP GUARD\""))
+        assertTrue(settings.contains("onSaveMaxPickup(guardPickupDraft)"))
+        assertTrue(settings.contains("onSetEnabled(enabled)"))
+        assertTrue(settings.contains("guardPickupEdited"))
+        assertTrue(settings.contains("Manual Choice Mode"))
+        assertTrue(settings.contains("Rejects rides beyond your pickup limit. Nearby rides stay visible for manual selection."))
+        assertTrue(settings.contains("rideBossFilterCardBackground(config.pickupRejectGuardEnabled)"))
     }
+
 }
