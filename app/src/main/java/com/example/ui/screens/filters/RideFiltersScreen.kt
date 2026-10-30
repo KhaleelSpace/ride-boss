@@ -79,6 +79,12 @@ import com.example.model.DynamicFilterRule
 import com.example.model.RidePlatform
 import com.example.ui.components.DynamicFilterSection
 import com.example.ui.theme.CrimsonRed
+import com.example.ui.theme.RideSoftBlue
+import com.example.ui.theme.RideSoftBlueDark
+import com.example.ui.theme.RideSoftLavender
+import com.example.ui.theme.RideSoftLavenderDark
+import com.example.ui.theme.RideAccentLavender
+import com.example.ui.theme.rideBossSoftSurface
 import com.example.ui.theme.ForestAccent
 import com.example.ui.theme.NaturalSageBorder
 import com.example.ui.theme.NaturalSageContainer
@@ -175,7 +181,8 @@ fun RideFiltersScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(
-                containerColor = rideBossFilterCardBackground(config.isFastestModeEnabled)
+                containerColor = if (config.isFastestModeEnabled) rideBossFilterCardBackground(true)
+                    else rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
             ),
             border = CardDefaults.outlinedCardBorder().copy(
                 brush = androidx.compose.ui.graphics.SolidColor(rideBossFilterBorder(config.isFastestModeEnabled)),
@@ -309,7 +316,7 @@ fun RideFiltersScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)),
             border = CardDefaults.outlinedCardBorder().copy(
                 brush = androidx.compose.ui.graphics.SolidColor(Slate300),
                 width = 1.dp
@@ -547,9 +554,12 @@ fun RideFiltersScreen(
             // Independent Extra Amount Filter group; Main/Normal filters remain on Home.
             Text(
                 text = "EXTRA AMOUNT FILTERS",
+                modifier = Modifier.fillMaxWidth()
+                    .background(rideBossSoftSurface(RideSoftLavender, RideSoftLavenderDark), RoundedCornerShape(9.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = PrimaryForest,
+                color = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFFCFB8FF) else RideAccentLavender,
                 letterSpacing = 0.6.sp
             )
             Text(
