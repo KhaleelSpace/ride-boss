@@ -705,14 +705,16 @@ fun RideFilterSettingsCard(
     tagPrefix: String,
     modifier: Modifier = Modifier
 ) {
+    val accent = rideBossFilterAccent()
+    val secondaryText = rideBossFilterSecondaryText()
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (enabled) NaturalSageContainer else MaterialTheme.colorScheme.surface
+            containerColor = rideBossFilterCardBackground(enabled)
         ),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(if (enabled) PrimaryForest else Slate300),
+            brush = androidx.compose.ui.graphics.SolidColor(rideBossFilterBorder(enabled)),
             width = if (enabled) 1.5.dp else 1.dp
         )
     ) {
@@ -748,7 +750,7 @@ fun RideFilterSettingsCard(
                     Text(
                         text = helper,
                         fontSize = 10.sp,
-                        color = Slate600
+                        color = secondaryText
                     )
                 }
 
@@ -757,16 +759,13 @@ fun RideFilterSettingsCard(
                         text = if (enabled) "ON" else "OFF",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (enabled) PrimaryForest else Slate600
+                        color = if (enabled) accent else secondaryText
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Switch(
                         checked = enabled,
                         onCheckedChange = onEnabledChange,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = PrimaryForest
-                        ),
+                        colors = rideBossSwitchColors(),
                         modifier = Modifier
                             .scale(0.78f)
                             .testTag("${tagPrefix}_toggle")
@@ -859,9 +858,13 @@ private fun RideFilterNumberField(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = PrimaryForest,
-            focusedLabelColor = PrimaryForest,
-            cursorColor = PrimaryForest
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            focusedLabelColor = rideBossFilterAccent(),
+            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            focusedBorderColor = rideBossFilterAccent(),
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            cursorColor = rideBossFilterAccent()
         ),
         modifier = modifier.onFocusChanged { state ->
             if (hadFocus && !state.isFocused) commitCompletedDraft()
