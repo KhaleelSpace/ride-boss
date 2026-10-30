@@ -85,6 +85,11 @@ import com.example.ui.theme.NaturalSageContainer
 import com.example.ui.theme.NaturalTextPrimary
 import com.example.ui.theme.PrimaryForest
 import com.example.ui.theme.PrimaryForestDark
+import com.example.ui.theme.rideBossFilterAccent
+import com.example.ui.theme.rideBossFilterCardBackground
+import com.example.ui.theme.rideBossFilterBorder
+import com.example.ui.theme.rideBossFilterSecondaryText
+import com.example.ui.theme.rideBossSwitchColors
 import com.example.ui.theme.Slate100
 import com.example.ui.theme.Slate200
 import com.example.ui.theme.Slate300
@@ -107,6 +112,8 @@ fun RideFiltersScreen(
     noGoAreas: List<NoGoGroup> = emptyList()
 ) {
     val context = LocalContext.current
+    val accent = rideBossFilterAccent()
+    val secondaryText = rideBossFilterSecondaryText()
 
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
@@ -158,7 +165,7 @@ fun RideFiltersScreen(
                 Text(
                     text = "Ride Actions & Extra Amount Filters",
                     fontSize = 12.sp,
-                    color = Slate600
+                    color = secondaryText
                 )
             }
         }
@@ -168,10 +175,10 @@ fun RideFiltersScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(
-                containerColor = if (config.isFastestModeEnabled) NaturalSageContainer else MaterialTheme.colorScheme.surface
+                containerColor = rideBossFilterCardBackground(config.isFastestModeEnabled)
             ),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(if (config.isFastestModeEnabled) PrimaryForest else Slate300),
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossFilterBorder(config.isFastestModeEnabled)),
                 width = if (config.isFastestModeEnabled) 1.5.dp else 1.dp
             )
         ) {
@@ -195,7 +202,7 @@ fun RideFiltersScreen(
                                 text = "SPEED MODE",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = PrimaryForest
+                                color = accent
                             )
                             Text(
                                 text = "Quick Random Mode",
@@ -207,7 +214,7 @@ fun RideFiltersScreen(
                                 text = "Uses pickup distance only. Fare, drop and area filters are skipped.",
                                 fontSize = 11.sp,
                                 lineHeight = 14.sp,
-                                color = Slate600
+                                color = secondaryText
                             )
                         }
                         Spacer(modifier = Modifier.width(4.dp))
@@ -229,10 +236,7 @@ fun RideFiltersScreen(
                         onCheckedChange = { enabled ->
                             onSetToggle(DirectFilterToggle.QUICK_RANDOM, enabled)
                         },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = PrimaryForest
-                        ),
+                        colors = rideBossSwitchColors(),
                         modifier = Modifier.testTag("toggle_fastest_mode")
                     )
                 }
@@ -281,9 +285,13 @@ fun RideFiltersScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PrimaryForest,
-                            focusedLabelColor = PrimaryForest,
-                            cursorColor = PrimaryForest
+                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                            focusedLabelColor = accent,
+                            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            focusedBorderColor = accent,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                            cursorColor = accent
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -340,7 +348,7 @@ fun RideFiltersScreen(
                             text = "Alerts, Auto Reject, Bundle and Multi-Stop Orders.",
                             fontSize = 11.sp,
                             lineHeight = 13.sp,
-                            color = Slate600
+                            color = secondaryText
                         )
                     }
                 }
@@ -373,7 +381,7 @@ fun RideFiltersScreen(
                             Text(
                                 text = "Alerts for rides that don’t match your settings.",
                                 fontSize = 11.sp,
-                                color = Slate600,
+                                color = secondaryText,
                                 lineHeight = 13.sp
                             )
                         }
@@ -419,7 +427,7 @@ fun RideFiltersScreen(
                             Text(
                                 text = "Rejects non-matching Rapido rides. Applies immediately.",
                                 fontSize = 11.sp,
-                                color = Slate600,
+                                color = secondaryText,
                                 lineHeight = 13.sp
                             )
                         }
@@ -465,7 +473,7 @@ fun RideFiltersScreen(
                             Text(
                                 text = "When ON, apply filters and areas to bundle rides.",
                                 fontSize = 11.sp,
-                                color = Slate600,
+                                color = secondaryText,
                                 lineHeight = 13.sp
                             )
                         }
@@ -511,7 +519,7 @@ fun RideFiltersScreen(
                             Text(
                                 text = "1 Stop, 2 Stops or more. When ON, use filters and areas.",
                                 fontSize = 11.sp,
-                                color = Slate600,
+                                color = secondaryText,
                                 lineHeight = 13.sp
                             )
                         }
@@ -547,12 +555,12 @@ fun RideFiltersScreen(
             Text(
                 text = "Use ONLY the green +₹ amount beside the main Rapido fare.",
                 fontSize = 11.sp,
-                color = Slate600
+                color = secondaryText
             )
             Text(
                 text = "Choose the ride rules that suit you.",
                 fontSize = 11.sp,
-                color = Slate600
+                color = secondaryText
             )
 
             DynamicFilterSection(
