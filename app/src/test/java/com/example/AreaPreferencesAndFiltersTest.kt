@@ -947,24 +947,30 @@ class AreaPreferencesAndFiltersTest {
     }
 
     @Test
-    fun testAreaSearch_uiIsBelowTabsAboveReorderHelper_andResultsOpenExactGroup() {
-        val screenFile = java.io.File("src/main/java/com/example/ui/screens/areas/AreasScreen.kt")
-        val content = if (screenFile.exists()) screenFile.readText() else {
+    fun testAreaSearch_combinedReviewBelowTabsAboveReorderHelperAndKeepsExactGroupActions() {
+        val areasFile = java.io.File("src/main/java/com/example/ui/screens/areas/AreasScreen.kt")
+        val content = if (areasFile.exists()) areasFile.readText() else {
             java.io.File("app/src/main/java/com/example/ui/screens/areas/AreasScreen.kt").readText()
+        }
+        val reviewFile = java.io.File("src/main/java/com/example/ui/screens/areas/RepeatedSubAreasDialog.kt")
+        val review = if (reviewFile.exists()) reviewFile.readText() else {
+            java.io.File("app/src/main/java/com/example/ui/screens/areas/RepeatedSubAreasDialog.kt").readText()
         }
 
         val tabsIndex = content.indexOf("tab_nogo")
-        val searchIndex = content.indexOf("input_area_search")
+        val searchIndex = content.indexOf("find_review_subareas_button")
         val reorderIndex = content.indexOf("area_group_reorder_helper")
-
         assertTrue(tabsIndex >= 0)
         assertTrue(searchIndex > tabsIndex)
         assertTrue(reorderIndex > searchIndex)
-        assertTrue(content.contains("sideLabel"))
-        assertTrue(content.contains("match.groupName"))
-        assertTrue(content.contains("stateLabel"))
-        assertTrue(content.contains("editingGroup = group"))
-        assertTrue(content.contains("editingNoGo = group"))
+        assertFalse(content.contains("input_area_search"))
+        assertTrue(content.contains("RepeatedSubAreasDialog("))
+        assertTrue(content.contains("editingGroup = it"))
+        assertTrue(content.contains("editingNoGo = it"))
+        assertTrue(review.contains("var repeatedOnly by remember { mutableStateOf(true) }"))
+        assertTrue(review.contains("filterSubAreasForReview(allAreas, searchQuery, repeatedOnly)"))
+        assertTrue(review.contains("onToggleGroup(owner.side, owner.groupId, !owner.isEnabled)"))
+        assertTrue(review.contains("onRequestRemove(owner, item.name)"))
     }
 
     // Test L: Long-distance multi-step reordering bottom to top in single continuous sequence
