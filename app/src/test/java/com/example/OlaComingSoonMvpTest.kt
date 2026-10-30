@@ -202,6 +202,9 @@ class OlaComingSoonMvpTest {
             RideFilterConfig(
                 filterMode = FilterMode.FARE,
                 fareFilterConfig = FareFilterConfig(minFareRupees = 100f),
+                // The good ride has a 0.8 km pickup; make it eligible
+                // under current fare + pickup + drop filter evaluation.
+                distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1.0f, maxDropDistanceKm = 6.0f),
                 rapidoEnabled = true,
                 autoAcceptEnabled = true
             )
