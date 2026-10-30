@@ -233,6 +233,40 @@ data class SavedAreaOwner(
     val masterEnabled: Boolean
 )
 
+/** Read-only exact-name scan across ALL saved groups, including groups switched OFF. */
+data class RepeatedSubArea(
+    val name: String,
+    val owners: List<SavedAreaOwner>
+)
+
+/** No spelling guesses, auto-merges or preference writes: just case/whitespace-normalized names. */
+fun findRepeatedSubAreas(
+    goToGroups: List<GoToGroup>,
+    noGoGroups: List<NoGoGroup>
+): List<RepeatedSubArea> {
+    val occurrences = buildList<Pair<String, SavedAreaOwner>> {
+        goToGroups.forEach { group ->
+            group.areas.forEach { name ->
+                add(name to SavedAreaOwner(AreaGroupSearchSide.GO_TO, group.id, group.name,
+                    group.isEnabled, true))
+            }
+        }
+        noGoGroups.forEach { group ->
+            group.areas.forEach { name ->
+                add(name to SavedAreaOwner(AreaGroupSearchSide.NO_GO, group.id, group.name,
+                    group.isEnabled, true))
+            }
+        }
+    }
+    return occurrences.filter { normalizeAreaName(it.first).isNotEmpty() }
+        .groupBy { normalizeAreaName(it.first) }
+        .values.mapNotNull { sameName ->
+            val owners = sameName.map { it.second }.distinctBy { it.side to it.groupId }
+            if (owners.size > 1) RepeatedSubArea(sameName.first().first.trim(), owners) else null
+        }
+        .sortedBy { normalizeAreaName(it.name) }
+}
+
 enum class SavedAreaConflictKind { GO_TO_DUPLICATE, NO_GO_DUPLICATE, CROSS_SIDE_DUPLICATE }
 
 data class SavedAreaConflict(
