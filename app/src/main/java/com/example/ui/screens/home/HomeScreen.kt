@@ -968,13 +968,13 @@ private fun CompactHomeFilters(
             text = "RIDE FILTERS",
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            color = PrimaryForest,
+            color = rideBossFilterAccent(),
             letterSpacing = 0.6.sp
         )
         Text(
             text = "Choose the ride rules that suit you.",
             fontSize = 11.sp,
-            color = Slate600
+            color = rideBossFilterSecondaryText()
         )
 
         if (config.isFastestModeEnabled) {
