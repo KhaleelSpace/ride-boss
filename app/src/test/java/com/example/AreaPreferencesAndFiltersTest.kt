@@ -1130,4 +1130,19 @@ class AreaPreferencesAndFiltersTest {
         assertEquals(listOf("Charminar", "Nampally", "Abids"), parsed)
     }
 
+
+    @Test
+    fun areaMasterStatus_showsLiveActiveOverTotalWithCapitalActive() {
+        val paths = listOf(
+            java.io.File("src/main/java/com/example/ui/screens/areas/AreasScreen.kt"),
+            java.io.File("app/src/main/java/com/example/ui/screens/areas/AreasScreen.kt")
+        )
+        val source = paths.first { it.exists() }.readText()
+        assertTrue(source.contains("goToGroups.count { it.isEnabled }"))
+        assertTrue(source.contains("noGoAreas.count { it.isEnabled }"))
+        assertTrue(source.contains("val totalCount = if (selectedGoTo) goToGroups.size else noGoAreas.size"))
+        assertTrue(source.contains("text = \"\$activeCount/\$totalCount Active\""))
+        assertFalse(source.contains("text = \"\$activeCount active\""))
+    }
+
 }
