@@ -77,6 +77,11 @@ import com.example.ui.theme.PrimaryForest
 import com.example.ui.theme.Slate100
 import com.example.ui.theme.Slate300
 import com.example.ui.theme.Slate600
+import com.example.ui.theme.rideBossFilterAccent
+import com.example.ui.theme.rideBossFilterCardBackground
+import com.example.ui.theme.rideBossFilterBorder
+import com.example.ui.theme.rideBossFilterSecondaryText
+import com.example.ui.theme.rideBossSwitchColors
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -125,6 +130,8 @@ fun DynamicFilterSection(
     onMasterEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val accent = rideBossFilterAccent()
+    val secondaryText = rideBossFilterSecondaryText()
     var drafts by remember { mutableStateOf(rules.map(Draft::from)) }
     var syncedRules by remember { mutableStateOf(rules) }
     var expanded by remember { mutableStateOf(false) }
@@ -202,14 +209,14 @@ fun DynamicFilterSection(
                 text = title,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = PrimaryForest
+                color = accent
             )
         }
         if (helper.isNotBlank()) {
             Text(
                 text = helper,
                 fontSize = 11.sp,
-                color = Slate600,
+                color = secondaryText,
                 lineHeight = 15.sp
             )
         }
@@ -223,15 +230,12 @@ fun DynamicFilterSection(
                 modifier = Modifier.weight(1f),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                color = PrimaryForest
+                color = accent
             )
             Switch(
                 checked = masterEnabled,
                 onCheckedChange = onMasterEnabledChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = PrimaryForest
-                ),
+                colors = rideBossSwitchColors(),
                 modifier = Modifier.testTag(if (extra) "master_extra_filters" else "master_multiple_filters")
             )
             IconButton(onClick = { expanded = !expanded }) {
@@ -249,7 +253,7 @@ fun DynamicFilterSection(
             },
             fontSize = 11.sp,
             lineHeight = 16.sp,
-            color = Slate600,
+            color = secondaryText,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(if (extra) "extra_master_helper" else "multiple_master_helper")
@@ -258,7 +262,7 @@ fun DynamicFilterSection(
             text = "${drafts.count { it.enabled }} active",
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
-            color = Slate600,
+            color = secondaryText,
             modifier = Modifier.testTag(if (extra) "extra_master_status" else "multiple_master_status")
         )
 
@@ -283,15 +287,11 @@ fun DynamicFilterSection(
                             .testTag((if (extra) "extra_rule_" else "normal_rule_") + draft.id),
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (draft.enabled) {
-                                NaturalSageContainer
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            }
+                            containerColor = rideBossFilterCardBackground(draft.enabled)
                         ),
                         border = BorderStroke(
                             width = if (draft.enabled) 1.5.dp else 1.dp,
-                            color = if (draft.enabled) PrimaryForest else Slate300
+                            color = rideBossFilterBorder(draft.enabled)
                         )
                     ) {
                         Column(
@@ -345,7 +345,7 @@ fun DynamicFilterSection(
                                             },
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = PrimaryForest,
+                                            color = accent,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
@@ -368,7 +368,7 @@ fun DynamicFilterSection(
                                         text = if (draft.enabled) "ON" else "OFF",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (draft.enabled) PrimaryForest else Slate600
+                                        color = if (draft.enabled) accent else secondaryText
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Switch(
@@ -390,10 +390,7 @@ fun DynamicFilterSection(
                                                 ))
                                             }
                                         },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = Color.White,
-                                            checkedTrackColor = PrimaryForest
-                                        ),
+                                        colors = rideBossSwitchColors(),
                                         modifier = Modifier.scale(0.78f)
                                     )
                                     IconButton(
@@ -596,9 +593,13 @@ private fun DynamicFilterNumberField(
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = PrimaryForest,
-            focusedLabelColor = PrimaryForest,
-            cursorColor = PrimaryForest
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            focusedLabelColor = rideBossFilterAccent(),
+            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            focusedBorderColor = rideBossFilterAccent(),
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            cursorColor = rideBossFilterAccent()
         ),
         modifier = modifier.onFocusChanged { state ->
             if (hadFocus && !state.isFocused) currentOnCommit()
