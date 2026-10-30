@@ -32,6 +32,10 @@ class RuntimeLifecycleRegressionTest {
     @Test fun actualUnbindPublishesAccessibilityRequired() {
         healthy()
         Robolectric.buildService(RideAccessibilityService::class.java).get().onUnbind(null)
+        // Accessibility remains granted after unbind: the runtime is connecting, not healthy.
+        assertEquals(RuntimeHealth.ACCESSIBILITY_CONNECTING, RideRuntime.health.state.value)
+        // Explicitly revoked permission still requires Accessibility setup.
+        RideRuntime.health.accessibilityPermission(false)
         assertEquals(RuntimeHealth.ACCESSIBILITY_REQUIRED, RideRuntime.health.state.value)
     }
     @Test fun actualForegroundDestroyRevokesHealthy() {
