@@ -274,6 +274,21 @@ fun findRepeatedSubAreas(
 ): List<RepeatedSubArea> =
     findAllSubAreasForReview(goToGroups, noGoGroups).filter { it.owners.size > 1 }
 
+/** Pure search over the read-only index: Repeated Only defaults to showing all repeats,
+ * while All Areas waits for a query to avoid rendering hundreds of unused entries. */
+fun filterSubAreasForReview(
+    areas: List<RepeatedSubArea>,
+    query: String,
+    repeatedOnly: Boolean
+): List<RepeatedSubArea> {
+    val key = normalizeAreaNameCrossCategory(query)
+    if (!repeatedOnly && key.isEmpty()) return emptyList()
+    return areas.filter { item ->
+        (!repeatedOnly || item.owners.size > 1) &&
+            (key.isEmpty() || normalizeAreaNameCrossCategory(item.name).contains(key))
+    }
+}
+
 enum class SavedAreaConflictKind { GO_TO_DUPLICATE, NO_GO_DUPLICATE, CROSS_SIDE_DUPLICATE }
 
 data class SavedAreaConflict(
