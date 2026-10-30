@@ -343,6 +343,8 @@ fun MainScreen(
                         onReorderNoGoGroups = { orderedIds -> areasViewModel.reorderNoGoGroups(orderedIds) },
                         onToggleGoToMaster = areasViewModel::toggleAllGoToGroups,
                         onToggleNoGoMaster = areasViewModel::toggleAllNoGoGroups,
+                        onCopyGroupToOpposite = areasViewModel::copyGroupToOpposite,
+                        onRemoveRepeatedSubArea = areasViewModel::removeRepeatedSubArea,
                         onValidationError = filtersViewModel::reportValidationError
                     )
                 }
