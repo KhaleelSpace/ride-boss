@@ -17,6 +17,25 @@ val RideSoftAmber = Color(0xFFFFF4E2)
 val RideSoftRose = Color(0xFFFCEDEF)
 val RideSoftLavender = Color(0xFFF2EDFF)
 
+// The History Today summary blends all four outcome colors without competing with the tiles.
+val RideHistoryTodayMint = Color(0xFFF2FCF6)
+val RideHistoryTodayRose = Color(0xFFFFF2F4)
+val RideHistoryTodayAmber = Color(0xFFFFF8EB)
+val RideHistoryTodayBlue = Color(0xFFEEF7FF)
+val RideHistoryTodayMintDark = Color(0xFF23362C)
+val RideHistoryTodayRoseDark = Color(0xFF36272E)
+val RideHistoryTodayAmberDark = Color(0xFF362E23)
+val RideHistoryTodayBlueDark = Color(0xFF223747)
+
+// A platform identity color is separate from the ride-outcome card background.
+// Rapido is active; Uber and Ola variants are reserved for future platform records.
+val RideHistoryRapidoCream = Color(0xFFFFF8D6)
+val RideHistoryRapidoCreamDark = Color(0xFF493C24)
+val RideHistoryUberGray = Color(0xFFE9EDF2)
+val RideHistoryUberGrayDark = Color(0xFF29323E)
+val RideHistoryOlaLime = Color(0xFFF1F8DF)
+val RideHistoryOlaLimeDark = Color(0xFF2B3926)
+
 // Area name chips stay clearly distinguishable from blue group cards.
 val RideAreaGoChip = Color(0xFFD6F2E2)
 val RideAreaNoGoChip = Color(0xFFFDE0E5)
