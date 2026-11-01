@@ -93,7 +93,28 @@ class SoftEmeraldUiContractTest {
         assertTrue(history.contains("\"Accepted\" -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)"))
         assertTrue(history.contains("\"Filtered\" -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)"))
         assertTrue(history.contains("\"Not Confirmed\" -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)"))
-        assertTrue(history.contains("\"Skipped\" -> rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)"))
+        assertTrue(history.contains("\"Skipped\" -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)"))
+    }
+
+
+    @Test
+    fun historySummaryUsesBlueSurfaceAndDistinctColorfulCountersInBothThemes() {
+        val palette = source("java/com/example/ui/theme/SoftEmeraldColors.kt")
+        val history = source("java/com/example/ui/screens/history/RideHistoryScreen.kt")
+        assertTrue(history.contains("history_today_summary_card"))
+        assertTrue(history.contains("rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)"))
+        assertTrue(history.contains("StatItem(label = \"Accepted\", value = \"$accepted\", color = PrimaryForest)"))
+        assertTrue(history.contains("StatItem(label = \"Filtered\", value = \"$filtered\", color = CrimsonRed)"))
+        assertTrue(history.contains("StatItem(label = \"Not Confirmed\", value = \"$notConfirmed\", color = RideAccentAmber)"))
+        assertTrue(history.contains("StatItem(label = \"Skipped\", value = \"$skipped\", color = RideAccentBlue)"))
+        for (status in listOf("Accepted", "Filtered", "Not Confirmed", "Skipped")) {
+            assertTrue(history.contains("\"" + status + "\" -> rideBossSoftSurface"))
+        }
+        assertTrue(palette.contains("RideHistorySkippedBlue ="))
+        assertTrue(palette.contains("RideHistorySkippedBlueDark ="))
+        assertTrue(history.contains("rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)"))
+        assertTrue(history.contains("color = MaterialTheme.colorScheme.onSurface,\\n            textAlign = TextAlign.Center")
+            || history.contains("color = MaterialTheme.colorScheme.onSurface,\n            textAlign = TextAlign.Center"))
     }
 
 }
