@@ -1,9 +1,10 @@
 // Ride Boss Admin PWA Service Worker
-const CACHE_NAME = 'rb-admin-v2.10';
+const CACHE_NAME = 'rb-admin-v2.11-live-plans';
 const STATIC_ASSETS = [
   '/admin',
   '/admin-time.js?v=20260930-ist-membership',
-  '/admin.js?v=20260930-ist-membership',
+  '/admin-plan-recovery.js?v=20261102-live-plans',
+  '/admin.js?v=20261102-live-plans',
   '/manifest.json',
   '/icon.svg',
   '/admin-brand-icon.jpg',

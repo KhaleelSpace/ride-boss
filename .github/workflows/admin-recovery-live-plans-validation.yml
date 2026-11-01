@@ -1,0 +1,58 @@
+name: Admin recovery live-plan validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/public/admin.js'
+      - 'backend/public/admin-plan-recovery.js'
+      - 'backend/public/index.html'
+      - 'backend/public/sw.js'
+      - 'backend/src/tests/admin-recovery-plans.test.ts'
+      - '.github/workflows/admin-recovery-live-plans-validation.yml'
+  push:
+    branches:
+      - 'fix/admin-recovery-dynamic-plan-catalog'
+    paths:
+      - 'backend/public/admin.js'
+      - 'backend/public/admin-plan-recovery.js'
+      - 'backend/public/index.html'
+      - 'backend/public/sw.js'
+      - 'backend/src/tests/admin-recovery-plans.test.ts'
+      - '.github/workflows/admin-recovery-live-plans-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-recovery-plans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout branch without write credentials
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Generate Prisma client using a disposable placeholder URL
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://validation:validation@localhost:5432/rideboss?schema=public
+        run: npx prisma generate
+      - name: Compile backend TypeScript
+        working-directory: backend
+        run: npm run build
+      - name: Validate Admin React JSX syntax
+        working-directory: backend
+        run: npx --yes esbuild@0.25.0 public/admin.js --loader:.js=jsx --format=esm --outfile=/tmp/rideboss-admin-recovery.js
+      - name: Run payment recovery regression tests
+        working-directory: backend
+        run: node --test dist/tests/admin-recovery-plans.test.js
