@@ -85,7 +85,7 @@ import com.example.ui.theme.RideSoftLavender
 import com.example.ui.theme.RideSoftLavenderDark
 import com.example.ui.theme.RideAccentLavender
 import com.example.ui.theme.rideBossSoftSurface
-import com.example.ui.theme.rideBossRotatingCardColors
+import com.example.ui.theme.rideBossCardColors
 import com.example.ui.theme.ForestAccent
 import com.example.ui.theme.NaturalSageBorder
 import com.example.ui.theme.NaturalSageContainer
@@ -121,8 +121,8 @@ fun RideFiltersScreen(
     val context = LocalContext.current
     val accent = rideBossFilterAccent()
     val secondaryText = rideBossFilterSecondaryText()
-    val quickRandomColors = rideBossRotatingCardColors(15) // Turquoise
-    val rideControlsColors = rideBossRotatingCardColors(25) // Peach
+    val quickRandomColors = rideBossCardColors(11) // Deep Turquoise
+    val rideControlsColors = rideBossCardColors(19) // Deep Peach
 
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
@@ -203,7 +203,7 @@ fun RideFiltersScreen(
                     ) {
                         Box(
                             modifier = Modifier.width(4.dp).height(46.dp)
-                                .background(PrimaryForest, RoundedCornerShape(50))
+                                .background(quickRandomColors.border, RoundedCornerShape(50))
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
@@ -211,19 +211,19 @@ fun RideFiltersScreen(
                                 text = "SPEED MODE",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = accent
+                                color = quickRandomColors.content
                             )
                             Text(
                                 text = "Quick Random Mode",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = quickRandomColors.content
                             )
                             Text(
                                 text = "Uses pickup distance only. Fare, drop and area filters are skipped.",
                                 fontSize = 11.sp,
                                 lineHeight = 14.sp,
-                                color = secondaryText
+                                color = quickRandomColors.secondary
                             )
                         }
                         Spacer(modifier = Modifier.width(4.dp))
@@ -332,7 +332,7 @@ fun RideFiltersScreen(
                     Icon(
                         imageVector = Icons.Default.DirectionsCar,
                         contentDescription = null,
-                        tint = PrimaryForest,
+                        tint = rideControlsColors.content,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -351,13 +351,13 @@ fun RideFiltersScreen(
                             text = "Ride Actions",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = rideControlsColors.content
                         )
                         Text(
                             text = "Alerts, Auto Reject, Bundle and Multi-Stop Orders.",
                             fontSize = 11.sp,
                             lineHeight = 13.sp,
-                            color = secondaryText
+                            color = rideControlsColors.secondary
                         )
                     }
                 }
@@ -376,7 +376,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Bad Ride Alert",
-                            tint = if (config.isAutoRejectBadOrdersEnabled) CrimsonRed else Slate500,
+                            tint = if (config.isAutoRejectBadOrdersEnabled) Color(0xFFFFC3C8) else rideControlsColors.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -385,12 +385,12 @@ fun RideFiltersScreen(
                                 text = "Bad Ride Alert",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = rideControlsColors.content
                             )
                             Text(
                                 text = "Alerts for rides that don’t match your settings.",
                                 fontSize = 11.sp,
-                                color = secondaryText,
+                                color = rideControlsColors.secondary,
                                 lineHeight = 13.sp
                             )
                         }
@@ -408,7 +408,7 @@ fun RideFiltersScreen(
                     )
                 }
 
-                Divider(color = Slate200)
+                Divider(color = rideControlsColors.border.copy(alpha = 0.55f))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -422,7 +422,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Auto Reject",
-                            tint = if (config.isAutoDeclineBadRidesEnabled) CrimsonRed else Slate500,
+                            tint = if (config.isAutoDeclineBadRidesEnabled) Color(0xFFFFC3C8) else rideControlsColors.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -431,12 +431,12 @@ fun RideFiltersScreen(
                                 text = "Auto Reject",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = rideControlsColors.content
                             )
                             Text(
                                 text = "Rejects non-matching Rapido rides. Applies immediately.",
                                 fontSize = 11.sp,
-                                color = secondaryText,
+                                color = rideControlsColors.secondary,
                                 lineHeight = 13.sp
                             )
                         }
@@ -454,7 +454,7 @@ fun RideFiltersScreen(
                     )
                 }
 
-                Divider(color = Slate200)
+                Divider(color = rideControlsColors.border.copy(alpha = 0.55f))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -468,7 +468,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.DirectionsCar,
                             contentDescription = "Bundle Orders",
-                            tint = if (config.isBundleOrdersEnabled) PrimaryForest else Slate500,
+                            tint = if (config.isBundleOrdersEnabled) Color(0xFFBFF4D0) else rideControlsColors.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -477,12 +477,12 @@ fun RideFiltersScreen(
                                 text = "Bundle Orders",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = rideControlsColors.content
                             )
                             Text(
                                 text = "When ON, accepts Bundle Orders that match your Filters & Areas.",
                                 fontSize = 11.sp,
-                                color = secondaryText,
+                                color = rideControlsColors.secondary,
                                 lineHeight = 13.sp
                             )
                         }
@@ -500,7 +500,7 @@ fun RideFiltersScreen(
                     )
                 }
 
-                Divider(color = Slate200)
+                Divider(color = rideControlsColors.border.copy(alpha = 0.55f))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -514,7 +514,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.NearMe,
                             contentDescription = "Multi-Stop Orders",
-                            tint = if (config.isMultiStopOrdersEnabled) PrimaryForest else Slate500,
+                            tint = if (config.isMultiStopOrdersEnabled) Color(0xFFBFF4D0) else rideControlsColors.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -523,12 +523,12 @@ fun RideFiltersScreen(
                                 text = "Multi-Stop Orders",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = rideControlsColors.content
                             )
                             Text(
                                 text = "1 Stop ride. When ON, accepts matching Multi-Stop Orders using Filters & Areas.",
                                 fontSize = 11.sp,
-                                color = secondaryText,
+                                color = rideControlsColors.secondary,
                                 lineHeight = 13.sp
                             )
                         }
