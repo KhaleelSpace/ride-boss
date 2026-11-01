@@ -39,7 +39,7 @@ class SoftEmeraldUiContractTest {
         assertTrue(filters.contains("filters_extra_amount_filters"))
 
         val areas = source("java/com/example/ui/screens/areas/AreasScreen.kt")
-        assertTrue(areas.contains("rideBossRotatingCardColors(paletteIndex)"))
+        assertTrue(areas.contains("rideBossCardColors(paletteIndex)"))
         assertTrue(areas.contains("color = palette.chip"))
         assertTrue(areas.contains(".background(palette.chip"))
         assertTrue(areas.contains("copy_area_group"))
@@ -55,7 +55,7 @@ class SoftEmeraldUiContractTest {
     fun moreHasSoftColorActionsAndContactKeepsExistingOfficialLinks() {
         val more = source("java/com/example/ui/screens/more/MoreScreen.kt")
         for (action in listOf("My Profile", "My Membership", "Payment History", "Settings", "Driver Tutorial")) {
-            assertTrue(more.contains("\"" + action + "\" -> rideBossSoftSurface"))
+            assertTrue(more.contains("\"" + action + "\" -> rideBossCardColors"))
         }
         assertTrue(more.contains("onClick = onNavigateToContact"))
         val contact = source("java/com/example/ui/screens/contact/ContactScreen.kt")
@@ -69,7 +69,8 @@ class SoftEmeraldUiContractTest {
         assertTrue(theme.contains("enabled -> RideSoftBlue"))
         assertTrue(theme.contains("private val DarkFilterCard = RideSoftBlueDark"))
         val components = source("java/com/example/ui/components/CommonComponents.kt")
-        assertTrue(components.contains("containerColor = rideBossFilterCardBackground(enabled)"))
+        assertTrue(components.contains("val palette = rideBossCardColors(0)"))
+        assertTrue(components.contains("containerColor = palette.background"))
     }
 
     @Test
