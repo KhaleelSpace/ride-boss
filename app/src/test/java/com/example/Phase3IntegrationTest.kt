@@ -53,7 +53,7 @@ import retrofit2.Response
 
 @RunWith(RobolectricTestRunner::class)
 @SQLiteMode(SQLiteMode.Mode.LEGACY)
-@Config(sdk = [36])
+@Config(sdk = [34])
 class Phase3IntegrationTest {
 
     private lateinit var context: Context
