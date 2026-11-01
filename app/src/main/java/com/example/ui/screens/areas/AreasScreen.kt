@@ -444,6 +444,7 @@ fun AreasScreen(
                         GoToGroupCard(
                             group = group,
                             hasMatchingCopy = group.id in matchingCopies.first,
+                            paletteIndex = goToGroups.indexOfFirst { it.id == group.id },
                             onToggle = { isChecked ->
                                 onToggleGoToGroup(group.id, isChecked)
                             },
@@ -476,6 +477,7 @@ fun AreasScreen(
                         NoGoGroupCard(
                             group = area,
                             hasMatchingCopy = area.id in matchingCopies.second,
+                            paletteIndex = noGoAreas.indexOfFirst { it.id == area.id } + 8,
                             onToggle = { isChecked ->
                                 onToggleNoGoGroup(area.id, isChecked)
                             },
@@ -911,6 +913,7 @@ private fun <T> DraggableAreaGroupList(
 private fun GoToGroupCard(
     group: GoToGroup,
     hasMatchingCopy: Boolean,
+    paletteIndex: Int,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -918,14 +921,15 @@ private fun GoToGroupCard(
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier
 ) {
+    val palette = rideBossRotatingCardColors(paletteIndex)
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
+            containerColor = palette.background
         ),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(rideBossSoftSurface(Color(0xFFBAD7EA), Color(0xFF526E87))),
+            brush = androidx.compose.ui.graphics.SolidColor(palette.border),
             width = 1.dp
         )
     ) {
@@ -968,7 +972,7 @@ private fun GoToGroupCard(
                         Text(
                             text = "${group.areas.size} sub-areas",
                             fontSize = 12.sp,
-                            color = Slate500
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (hasMatchingCopy) {
                             Row(
@@ -1039,7 +1043,7 @@ private fun GoToGroupCard(
                 ) {
                     group.areas.forEach { area ->
                         Surface(
-                            color = rideBossSoftSurface(RideAreaGoChip, RideAreaGoChipDark),
+                            color = palette.chip,
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
@@ -1070,7 +1074,7 @@ private fun GoToGroupCard(
                     text = filterStatus,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (hasOverride) PrimaryForest else Slate600
+                    color = if (hasOverride) PrimaryForest else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -1104,6 +1108,7 @@ private fun GoToGroupCard(
 private fun NoGoGroupCard(
     group: NoGoGroup,
     hasMatchingCopy: Boolean,
+    paletteIndex: Int,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -1111,6 +1116,7 @@ private fun NoGoGroupCard(
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier
 ) {
+    val palette = rideBossRotatingCardColors(paletteIndex)
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -1233,7 +1239,7 @@ private fun NoGoGroupCard(
                     group.areas.forEach { areaName ->
                         Box(
                             modifier = Modifier
-                                .background(rideBossSoftSurface(RideAreaNoGoChip, RideAreaNoGoChipDark), RoundedCornerShape(6.dp))
+                                .background(palette.chip, RoundedCornerShape(6.dp))
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(text = areaName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
