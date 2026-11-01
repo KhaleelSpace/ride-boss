@@ -16,7 +16,7 @@ class RotatingPaletteUiContractTest {
     @Test
     fun paletteHasAllTwentySixLightAndDarkTones() {
         val palette = source("ui/theme/RideCardPalette.kt")
-        assertEquals(26, Regex("""RideCardTone\\(Color\\(0xFF""").findAll(palette).count())
+        assertEquals(26, Regex("""RideCardTone\(Color\(0xFF""").findAll(palette).count())
         for (pair in listOf(
             "tone.lightBackground, tone.darkBackground",
             "tone.lightBorder, tone.darkBorder",
