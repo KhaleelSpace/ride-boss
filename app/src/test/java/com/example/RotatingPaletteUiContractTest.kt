@@ -20,7 +20,7 @@ class RotatingPaletteUiContractTest {
             .findAll(palette).map { it.groupValues[1] }.toList()
         assertEquals(20, swatches.size)
         assertEquals("All 20 default light-theme backgrounds must be unique", 20, swatches.distinct().size)
-        val mainBackground = Regex("""MainFilterLightBackground = Color\\(0xFF([0-9A-F]{6})\\)""")
+        val mainBackground = Regex("""MainFilterLightBackground = Color\(0xFF([0-9A-F]{6})\)""")
             .find(palette)?.groupValues?.get(1)
         assertTrue("Main Filter needs its own 21st dark background", mainBackground != null)
         assertFalse("Main Filter must not reuse one of the 20 palette colors", swatches.contains(mainBackground))
