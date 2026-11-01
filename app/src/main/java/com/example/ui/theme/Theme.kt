@@ -54,23 +54,23 @@ private val LightColorScheme = lightColorScheme(
 )
 
 
-/** Dark-mode enabled filters use a dark forest surface, never pale sage with white text. */
-private val DarkFilterCard = Color(0xFF263C2D)
-private val DarkFilterBorder = Color(0xFF8BC6A0)
+/** Keep enabled filter cards soft blue, with a contrasting dark-mode equivalent. */
+private val DarkFilterCard = RideSoftBlueDark
+private val DarkFilterBorder = Color(0xFF76BCE9)
 private val DarkSwitchTrack = Color(0xFF347749)
 
 /** Use the same branded contrast rules in Home, Filters and Admin Settings. */
 @Composable
 fun rideBossFilterCardBackground(enabled: Boolean): Color = when {
     isSystemInDarkTheme() && enabled -> DarkFilterCard
-    enabled -> NaturalSageContainer
+    enabled -> RideSoftBlue
     else -> MaterialTheme.colorScheme.surface
 }
 
 @Composable
 fun rideBossFilterBorder(enabled: Boolean): Color = when {
     isSystemInDarkTheme() && enabled -> DarkFilterBorder
-    enabled -> PrimaryForest
+    enabled -> RideAccentBlue
     else -> MaterialTheme.colorScheme.outline
 }
 
