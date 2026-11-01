@@ -233,7 +233,8 @@ class PickupRejectGuardTest {
         assertTrue(settings.contains("guardPickupEdited"))
         assertTrue(settings.contains("Manual Choice Mode"))
         assertTrue(settings.contains("Rejects rides beyond your pickup limit. Nearby rides stay visible for manual selection."))
-        assertTrue(settings.contains("rideBossFilterCardBackground(config.pickupRejectGuardEnabled)"))
+        assertTrue(settings.contains("val palette = rideBossCardColors(8)"))
+        assertTrue(settings.contains("palette.background"))
     }
 
 }
