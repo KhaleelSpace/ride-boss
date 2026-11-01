@@ -983,14 +983,14 @@ private fun GoToGroupCard(
                                 Icon(
                                     imageVector = Icons.Default.ContentCopy,
                                     contentDescription = "Matching copy exists on opposite side",
-                                    tint = Color(0xFFD2EDFF),
+                                    tint = RideAccentBlue,
                                     modifier = Modifier.size(11.dp)
                                 )
                                 Text(
                                     text = "Copied",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFD2EDFF)
+                                    color = RideAccentBlue
                                 )
                             }
                         }
@@ -1015,7 +1015,7 @@ private fun GoToGroupCard(
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Delete",
-                            tint = Color(0xFFFFBBC1),
+                            tint = CrimsonRed,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1152,7 +1152,7 @@ private fun NoGoGroupCard(
                         Icon(
                             imageVector = Icons.Default.Block,
                             contentDescription = "Danger",
-                            tint = Color(0xFFFFBBC1),
+                            tint = CrimsonRed,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1178,14 +1178,14 @@ private fun NoGoGroupCard(
                                 Icon(
                                     imageVector = Icons.Default.ContentCopy,
                                     contentDescription = "Matching copy exists on opposite side",
-                                    tint = Color(0xFFD2EDFF),
+                                    tint = RideAccentBlue,
                                     modifier = Modifier.size(11.dp)
                                 )
                                 Text(
                                     text = "Copied",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFD2EDFF)
+                                    color = RideAccentBlue
                                 )
                             }
                         }
@@ -1210,7 +1210,7 @@ private fun NoGoGroupCard(
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Delete",
-                            tint = Color(0xFFFFBBC1),
+                            tint = CrimsonRed,
                             modifier = Modifier.size(18.dp)
                         )
                     }
