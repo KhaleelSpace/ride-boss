@@ -141,7 +141,7 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("DynamicFilterSection("))
         assertTrue(filters.contains("DynamicFilterSection("))
         assertTrue(common.contains("fun RideFilterSettingsCard("))
-        assertTrue(common.contains("val palette = rideBossCardColors(0)"))
+        assertTrue(common.contains("val palette = rideBossMainFilterCardColors()"))
         assertTrue(common.contains("containerColor = palette.background"))
         assertTrue(dynamic.contains("rideBossCardColors(if (extra) index + 10 else index)"))
         assertTrue(dynamic.contains("containerColor = palette.background"))
