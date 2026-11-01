@@ -705,16 +705,16 @@ fun RideFilterSettingsCard(
     tagPrefix: String,
     modifier: Modifier = Modifier
 ) {
-    val accent = rideBossFilterAccent()
-    val secondaryText = rideBossFilterSecondaryText()
+    val palette = rideBossCardColors(0) // Fixed deep blue for Main Filter
+    val secondaryText = palette.secondary
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = rideBossFilterCardBackground(enabled)
+            containerColor = palette.background
         ),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(rideBossFilterBorder(enabled)),
+            brush = androidx.compose.ui.graphics.SolidColor(palette.border),
             width = if (enabled) 1.5.dp else 1.dp
         )
     ) {
@@ -745,7 +745,7 @@ fun RideFilterSettingsCard(
                         text = title,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = palette.content
                     )
                     Text(
                         text = helper,
@@ -759,7 +759,7 @@ fun RideFilterSettingsCard(
                         text = if (enabled) "ON" else "OFF",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (enabled) accent else secondaryText
+                        color = if (enabled) palette.content else secondaryText
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Switch(
@@ -860,6 +860,8 @@ private fun RideFilterNumberField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = MaterialTheme.colorScheme.onSurface,
             unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            focusedContainerColor = Color(0xFFF9FAFD),
+            unfocusedContainerColor = Color(0xFFF9FAFD),
             focusedLabelColor = rideBossFilterAccent(),
             unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
             focusedBorderColor = rideBossFilterAccent(),
