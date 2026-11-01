@@ -221,13 +221,13 @@ private fun MoreMenuItem(
                 modifier = Modifier
                     .size(if (featured) 44.dp else 40.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (featured) iconColor else Color.White.copy(alpha = 0.14f)),
+                    .background(if (featured) iconColor else iconColor.copy(alpha = 0.10f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = rowColors.content,
+                    tint = if (featured) Color.White else iconColor,
                     modifier = Modifier.size(if (featured) 24.dp else 22.dp)
                 )
             }
