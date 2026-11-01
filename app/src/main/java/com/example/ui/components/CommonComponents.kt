@@ -848,12 +848,20 @@ private fun RideFilterNumberField(
             commitCompletedDraft()
         }
     }
-    OutlinedTextField(
+    // A fixed label stays above the outlined box; no floating cutout or color bleed.
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+        OutlinedTextField(
         value = value,
         onValueChange = { raw ->
             onValueChange(raw.filter { ch -> ch.isDigit() || ch == '.' })
         },
-        label = { Text(label, fontSize = 9.sp) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -868,9 +876,10 @@ private fun RideFilterNumberField(
             unfocusedBorderColor = MaterialTheme.colorScheme.outline,
             cursorColor = rideBossFilterAccent()
         ),
-        modifier = modifier.onFocusChanged { state ->
+        modifier = Modifier.fillMaxWidth().onFocusChanged { state ->
             if (hadFocus && !state.isFocused) commitCompletedDraft()
             hadFocus = state.isFocused
         }.testTag(testTag)
-    )
+        )
+    }
 }
