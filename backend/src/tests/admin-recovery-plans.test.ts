@@ -61,6 +61,9 @@ test('Recovery modal fetches live plans and never grants using a hardcoded plan 
   assert.match(src, /const loadRecoveryPlans = async \(\) =>/);
   assert.match(src, /apiCall\('\/admin\/plans', \{ cache: 'no-store' \}\)/);
   assert.match(src, /activeRecoveryPlans\(catalog\)/);
+  // Never silently pick an unrelated plan for a customer's manual recovery.
+  assert.doesNotMatch(src, /setRecoveryPlanId\(enabled\[0\]\.id\)/);
+  assert.match(src, /Select purchased plan/);
   assert.match(src, /disabled=\{loading \|\| recoveryPlansLoading \|\| !recoveryPlanId \|\| !recoveryUtr\.trim\(\)\}/);
   assert.match(src, /livePlan\.pricePaise !== selectedPlan\.pricePaise/);
   assert.match(src, /durationDays: livePlan\.durationDays/);
