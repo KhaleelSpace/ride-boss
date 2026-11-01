@@ -39,9 +39,9 @@ class SoftEmeraldUiContractTest {
         assertTrue(filters.contains("filters_extra_amount_filters"))
 
         val areas = source("java/com/example/ui/screens/areas/AreasScreen.kt")
-        assertTrue(areas.contains("rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)"))
-        assertTrue(areas.contains("rideBossSoftSurface(RideAreaGoChip, RideAreaGoChipDark)"))
-        assertTrue(areas.contains("rideBossSoftSurface(RideAreaNoGoChip, RideAreaNoGoChipDark)"))
+        assertTrue(areas.contains("rideBossRotatingCardColors(paletteIndex)"))
+        assertTrue(areas.contains("color = palette.chip"))
+        assertTrue(areas.contains(".background(palette.chip"))
         assertTrue(areas.contains("copy_area_group"))
 
         val history = source("java/com/example/ui/screens/history/RideHistoryScreen.kt")
@@ -73,11 +73,11 @@ class SoftEmeraldUiContractTest {
     }
 
     @Test
-    fun bothAreaTabsUseBlueCardsWithDistinctReadableSubAreaChips() {
+    fun bothAreaTabsUsePastelCardsWithReadableSubAreaChips() {
         val areas = source("java/com/example/ui/screens/areas/AreasScreen.kt")
-        assertTrue(areas.contains("containerColor = rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)"))
-        assertTrue(areas.contains("RideAreaGoChip, RideAreaGoChipDark"))
-        assertTrue(areas.contains("RideAreaNoGoChip, RideAreaNoGoChipDark"))
+        assertTrue(areas.contains("containerColor = palette.background"))
+        assertTrue(areas.contains("paletteIndex = goToGroups.indexOfFirst"))
+        assertTrue(areas.contains("paletteIndex = noGoAreas.indexOfFirst"))
         assertTrue(areas.contains("hasMatchingCopy = group.id in matchingCopies.first"))
         assertTrue(areas.contains("hasMatchingCopy = area.id in matchingCopies.second"))
     }
