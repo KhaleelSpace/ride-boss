@@ -90,6 +90,13 @@ jobs:
             --tests com.example.RideHistoryOutcomeTest \
             --tests com.example.RideHistoryDisplayReasonTest
 
+      - name: F. Soft multi-color UI and light/dark contracts
+        if: ${{ !cancelled() }}
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.example.RotatingPaletteUiContractTest \
+            --tests com.example.SoftEmeraldUiContractTest
+
       - name: Compile debug only, no release APK distribution
         if: ${{ !cancelled() }}
         run: ./gradlew :app:assembleDebug
