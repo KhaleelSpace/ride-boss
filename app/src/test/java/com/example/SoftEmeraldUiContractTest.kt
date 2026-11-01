@@ -39,8 +39,9 @@ class SoftEmeraldUiContractTest {
         assertTrue(filters.contains("filters_extra_amount_filters"))
 
         val areas = source("java/com/example/ui/screens/areas/AreasScreen.kt")
-        assertTrue(areas.contains("rideBossSoftSurface(RideSoftMint, RideSoftMintDark)"))
-        assertTrue(areas.contains("rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)"))
+        assertTrue(areas.contains("rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)"))
+        assertTrue(areas.contains("rideBossSoftSurface(RideAreaGoChip, RideAreaGoChipDark)"))
+        assertTrue(areas.contains("rideBossSoftSurface(RideAreaNoGoChip, RideAreaNoGoChipDark)"))
         assertTrue(areas.contains("copy_area_group"))
 
         val history = source("java/com/example/ui/screens/history/RideHistoryScreen.kt")
