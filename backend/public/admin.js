@@ -199,7 +199,10 @@ function App() {
   const [actionDays, setActionDays] = useState(15);
   const [actionPlanForm, setActionPlanForm] = useState({ name: '', priceRupees: 79, durationDays: 3, displayOrder: 1, isEnabled: true });
   const [actionAnnouncementForm, setActionAnnouncementForm] = useState({ title: '', message: '', startDate: '', endDate: '', isEnabled: true, actionText: '', actionUrl: '' });
-  const [recoveryPlanDays, setRecoveryPlanDays] = useState(3);
+  const [recoveryPlans, setRecoveryPlans] = useState([]);
+  const [recoveryPlanId, setRecoveryPlanId] = useState('');
+  const [recoveryPlansLoading, setRecoveryPlansLoading] = useState(false);
+  const [recoveryPlansError, setRecoveryPlansError] = useState('');
   const [recoveryUtr, setRecoveryUtr] = useState('');
   const [recoveryNote, setRecoveryNote] = useState('');
 
@@ -685,13 +688,33 @@ function App() {
     }
   };
 
+  // Recovery fetches the latest enabled plan catalog independently of the Plans tab.
+  const loadRecoveryPlans = async () => {
+    setRecoveryPlansLoading(true);
+    setRecoveryPlansError('');
+    setRecoveryPlans([]);
+    setRecoveryPlanId('');
+    try {
+      const catalog = await apiCall('/admin/plans', { cache: 'no-store' });
+      if (!Array.isArray(catalog)) throw new Error('Invalid membership plan response.');
+      const enabled = window.RideBossAdminRecovery.activeRecoveryPlans(catalog);
+      setRecoveryPlans(enabled);
+      if (enabled.length) setRecoveryPlanId(enabled[0].id);
+      else setRecoveryPlansError('No enabled paid plans are available. Review Membership Plans.');
+    } catch (err) {
+      setRecoveryPlansError('Could not load live plans. Check the connection and retry.');
+    } finally {
+      setRecoveryPlansLoading(false);
+    }
+  };
+
   // Open Recovery Modal for already-paid user with missing payment row
   const handleOpenActivatePaidPlanModal = (user) => {
-    setRecoveryPlanDays(3);
     setRecoveryUtr('');
     setRecoveryNote('');
     setErrorMsg('');
     setActionModal({ type: 'activate_paid_plan', data: user });
+    loadRecoveryPlans();
   };
 
   // Confirm and execute Recovery Membership Grant
@@ -702,38 +725,48 @@ function App() {
       setErrorMsg('UTR / Transaction ID is required to activate an already-paid customer.');
       return;
     }
-
-    const planCatalog = {
-      3: { name: '3 Days Access', price: 79 },
-      15: { name: '15 Days Access', price: 199 },
-      30: { name: '30 Days Access', price: 349 },
-    };
-    const selectedCatalogPlan = planCatalog[recoveryPlanDays] || { name: `${recoveryPlanDays} Days Access`, price: '' };
-
-    const reasonParts = [
-      `Manual paid-plan recovery: ${recoveryPlanDays} Days`,
-      selectedCatalogPlan.price ? `₹${selectedCatalogPlan.price}` : '',
-      `UTR: ${cleanUtr}`,
-      'verified by Admin',
-    ].filter(Boolean).join(' / ');
-
-    const finalReason = recoveryNote.trim()
-      ? `${reasonParts} — Note: ${recoveryNote.trim()}`
-      : reasonParts;
+    const selectedPlan = recoveryPlans.find((plan) => plan.id === recoveryPlanId);
+    if (recoveryPlansLoading || !selectedPlan) {
+      setErrorMsg('Select an enabled paid plan after the current catalog loads.');
+      return;
+    }
 
     setLoading(true);
     setErrorMsg('');
     try {
+      // Do not grant a plan when the name, duration, enabled state or price changed.
+      const catalog = await apiCall('/admin/plans', { cache: 'no-store' });
+      if (!Array.isArray(catalog)) throw new Error('Invalid membership plan response.');
+      const enabled = window.RideBossAdminRecovery.activeRecoveryPlans(catalog);
+      const livePlan = enabled.find((plan) => plan.id === recoveryPlanId);
+      if (!livePlan || livePlan.durationDays !== selectedPlan.durationDays ||
+          livePlan.pricePaise !== selectedPlan.pricePaise || livePlan.name !== selectedPlan.name) {
+        setRecoveryPlans(enabled);
+        setRecoveryPlanId('');
+        setRecoveryPlansError('Plans changed. Reopen recovery and select the purchased plan again.');
+        throw new Error('Membership plan changed. No access was granted.');
+      }
+
+      const reasonParts = [
+        `Manual paid-plan recovery: ${livePlan.name} (${livePlan.durationDays} Days)`,
+        `₹${(livePlan.pricePaise / 100).toFixed(2)}`,
+        `UTR: ${cleanUtr}`,
+        'verified by Admin',
+      ].join(' / ');
+      const finalReason = recoveryNote.trim()
+        ? `${reasonParts} — Note: ${recoveryNote.trim()}`
+        : reasonParts;
+
       await apiCall(`/admin/users/${user.id}/grant-membership`, {
         method: 'POST',
         body: JSON.stringify({
-          durationDays: Number(recoveryPlanDays),
+          durationDays: livePlan.durationDays,
           reason: finalReason,
           source: 'ADMIN',
         }),
       });
 
-      setSuccessMsg(`Paid membership activated successfully for ${user.name || user.email} (${recoveryPlanDays} Days, UTR: ${cleanUtr})!`);
+      setSuccessMsg(`Paid membership activated successfully for ${user.name || user.email} (${livePlan.name}, UTR: ${cleanUtr})!`);
       setActionModal(null);
       await loadUsers();
       loadDashboard();
@@ -2634,14 +2667,27 @@ function App() {
                   <div>
                     <label className="block text-xs font-bold text-darkForest mb-1">Select Purchased Plan *</label>
                     <select
-                      value={recoveryPlanDays}
-                      onChange={(e) => setRecoveryPlanDays(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-white border border-sageBorder rounded-xl text-xs font-bold text-darkForest focus:outline-none focus:ring-2 focus:ring-forest"
+                      value={recoveryPlanId}
+                      onChange={(e) => setRecoveryPlanId(e.target.value)}
+                      disabled={recoveryPlansLoading || recoveryPlans.length === 0}
+                      className="w-full px-3 py-2 bg-white border border-sageBorder rounded-xl text-xs font-bold text-darkForest focus:outline-none focus:ring-2 focus:ring-forest disabled:opacity-60"
                     >
-                      <option value={3}>3 Days — ₹79</option>
-                      <option value={15}>15 Days — ₹199</option>
-                      <option value={30}>30 Days — ₹349</option>
+                      {recoveryPlansLoading || recoveryPlans.length === 0 ? (
+                        <option value="">{recoveryPlansLoading ? 'Loading current plans…' : 'No enabled plans'}</option>
+                      ) : recoveryPlans.map((plan) => (
+                        <option key={plan.id} value={plan.id}>
+                          {window.RideBossAdminRecovery.recoveryPlanLabel(plan)}
+                        </option>
+                      ))}
                     </select>
+                    {recoveryPlansError && (
+                      <div className="mt-2 space-y-2 text-red-700">
+                        <p>{recoveryPlansError}</p>
+                        <button type="button" onClick={loadRecoveryPlans} className="font-bold underline">
+                          Retry loading plans
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -2814,7 +2860,7 @@ function App() {
               ) : actionModal.type === 'activate_paid_plan' ? (
                 <button
                   onClick={() => handleConfirmActivatePaidPlan(actionModal.data)}
-                  disabled={loading || !recoveryUtr.trim()}
+                  disabled={loading || recoveryPlansLoading || !recoveryPlanId || !recoveryUtr.trim()}
                   className="px-5 py-2 bg-forest hover:bg-darkForest text-warmIvory font-bold rounded-xl text-xs shadow transition disabled:opacity-50"
                 >
                   Activate Paid Plan
