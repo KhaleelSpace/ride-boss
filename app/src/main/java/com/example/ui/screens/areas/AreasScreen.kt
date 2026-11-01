@@ -921,7 +921,7 @@ private fun GoToGroupCard(
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier
 ) {
-    val palette = rideBossRotatingCardColors(paletteIndex)
+    val palette = rideBossCardColors(paletteIndex)
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -957,7 +957,7 @@ private fun GoToGroupCard(
                         Icon(
                             imageVector = Icons.Default.Place,
                             contentDescription = "Place",
-                            tint = PrimaryForest,
+                            tint = palette.content,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -967,12 +967,12 @@ private fun GoToGroupCard(
                             text = group.name,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = palette.content
                         )
                         Text(
                             text = "${group.areas.size} sub-areas",
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = palette.secondary
                         )
                         if (hasMatchingCopy) {
                             Row(
@@ -983,14 +983,14 @@ private fun GoToGroupCard(
                                 Icon(
                                     imageVector = Icons.Default.ContentCopy,
                                     contentDescription = "Matching copy exists on opposite side",
-                                    tint = rideBossSoftSurface(RideAccentBlue, Color(0xFF9ED8FF)),
+                                    tint = Color(0xFFD2EDFF),
                                     modifier = Modifier.size(11.dp)
                                 )
                                 Text(
                                     text = "Copied",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = rideBossSoftSurface(RideAccentBlue, Color(0xFF9ED8FF))
+                                    color = Color(0xFFD2EDFF)
                                 )
                             }
                         }
@@ -1000,14 +1000,14 @@ private fun GoToGroupCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onCopy, modifier = Modifier.size(32.dp).testTag("copy_area_group")) {
                         Icon(imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copy Group", tint = Slate600,
+                            contentDescription = "Copy Group", tint = palette.secondary,
                             modifier = Modifier.size(17.dp))
                     }
                     IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Edit",
-                            tint = Slate600,
+                            tint = palette.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1015,7 +1015,7 @@ private fun GoToGroupCard(
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Delete",
-                            tint = CrimsonRed,
+                            tint = Color(0xFFFFBBC1),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1050,7 +1050,7 @@ private fun GoToGroupCard(
                                 text = area,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = palette.content,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -1059,7 +1059,7 @@ private fun GoToGroupCard(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = Slate200, thickness = 1.dp)
+            HorizontalDivider(color = palette.border.copy(alpha = 0.55f), thickness = 1.dp)
             Spacer(modifier = Modifier.height(8.dp))
 
             val hasOverride = group.overrideMinFare || group.overrideMaxPickupDistance || group.overrideMaxDropDistance
@@ -1089,14 +1089,14 @@ private fun GoToGroupCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(text = "Min Fare: $minFareDisplay", fontSize = 11.sp, color = Slate600)
-                        Text(text = "Max Pickup: $pickupDisplay", fontSize = 11.sp, color = Slate600)
+                        Text(text = "Min Fare: $minFareDisplay", fontSize = 11.sp, color = palette.secondary)
+                        Text(text = "Max Pickup: $pickupDisplay", fontSize = 11.sp, color = palette.secondary)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(text = "Max Drop: $dropDisplay", fontSize = 11.sp, color = Slate600)
+                        Text(text = "Max Drop: $dropDisplay", fontSize = 11.sp, color = palette.secondary)
                     }
                 }
             }
@@ -1116,7 +1116,7 @@ private fun NoGoGroupCard(
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier
 ) {
-    val palette = rideBossRotatingCardColors(paletteIndex)
+    val palette = rideBossCardColors(paletteIndex)
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -1152,7 +1152,7 @@ private fun NoGoGroupCard(
                         Icon(
                             imageVector = Icons.Default.Block,
                             contentDescription = "Danger",
-                            tint = CrimsonRed,
+                            tint = Color(0xFFFFBBC1),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1162,12 +1162,12 @@ private fun NoGoGroupCard(
                             text = group.name,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = palette.content
                         )
                         Text(
                             text = "${group.areas.size} sub-areas",
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = palette.secondary
                         )
                         if (hasMatchingCopy) {
                             Row(
@@ -1178,14 +1178,14 @@ private fun NoGoGroupCard(
                                 Icon(
                                     imageVector = Icons.Default.ContentCopy,
                                     contentDescription = "Matching copy exists on opposite side",
-                                    tint = rideBossSoftSurface(RideAccentBlue, Color(0xFF9ED8FF)),
+                                    tint = Color(0xFFD2EDFF),
                                     modifier = Modifier.size(11.dp)
                                 )
                                 Text(
                                     text = "Copied",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = rideBossSoftSurface(RideAccentBlue, Color(0xFF9ED8FF))
+                                    color = Color(0xFFD2EDFF)
                                 )
                             }
                         }
@@ -1195,14 +1195,14 @@ private fun NoGoGroupCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onCopy, modifier = Modifier.size(32.dp).testTag("copy_area_group")) {
                         Icon(imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copy Group", tint = Slate600,
+                            contentDescription = "Copy Group", tint = palette.secondary,
                             modifier = Modifier.size(17.dp))
                     }
                     IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Edit",
-                            tint = Slate600,
+                            tint = palette.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1210,7 +1210,7 @@ private fun NoGoGroupCard(
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Delete",
-                            tint = CrimsonRed,
+                            tint = Color(0xFFFFBBC1),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1242,7 +1242,7 @@ private fun NoGoGroupCard(
                                 .background(palette.chip, RoundedCornerShape(6.dp))
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
-                            Text(text = areaName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                            Text(text = areaName, fontSize = 11.sp, color = palette.content)
                         }
                     }
                 }
