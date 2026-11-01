@@ -16,7 +16,7 @@ class RotatingPaletteUiContractTest {
     @Test
     fun paletteHasTwentyUniqueDarkLightModeTonesAndAccessibleText() {
         val palette = source("ui/theme/RideCardPalette.kt")
-        val swatches = Regex("""RideCardTone\\(Color\\(0xFF([0-9A-F]{6})\\)""")
+        val swatches = Regex("""RideCardTone\(Color\(0xFF([0-9A-F]{6})\)""")
             .findAll(palette).map { it.groupValues[1] }.toList()
         assertEquals(20, swatches.size)
         assertEquals("All 20 default light-theme backgrounds must be unique", 20, swatches.distinct().size)
