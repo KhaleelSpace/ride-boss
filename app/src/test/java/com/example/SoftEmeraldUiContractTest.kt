@@ -83,39 +83,60 @@ class SoftEmeraldUiContractTest {
     }
 
 
+
     @Test
-    fun historyTodaySummaryAndOrderCardsUseMatchingSoftBlueWhileStatusesRemainDistinct() {
+    fun historyTodaySummaryUsesAllFourPastelColorsInLightAndDark() {
         val history = source("java/com/example/ui/screens/history/RideHistoryScreen.kt")
-        val background = "CardDefaults.cardColors(containerColor = rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark))"
-        assertTrue(history.split(background).size - 1 == 2)
-        assertTrue(history.contains("history_today_summary_card"))
-        assertTrue(history.contains("history_order_card"))
-        assertTrue(history.contains("\"Accepted\" -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)"))
-        assertTrue(history.contains("\"Filtered\" -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)"))
-        assertTrue(history.contains("\"Not Confirmed\" -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)"))
-        assertTrue(history.contains("\"Skipped\" -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)"))
-    }
-
-
-    @Test
-    fun historySummaryUsesBlueSurfaceAndDistinctColorfulCountersInBothThemes() {
         val palette = source("java/com/example/ui/theme/SoftEmeraldColors.kt")
-        val history = source("java/com/example/ui/screens/history/RideHistoryScreen.kt")
         assertTrue(history.contains("history_today_summary_card"))
-        assertTrue(history.contains("rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)"))
+        assertTrue(history.contains("Brush.horizontalGradient("))
+        for (tone in listOf("Mint", "Rose", "Amber", "Blue")) {
+            assertTrue(palette.contains("RideHistoryToday" + tone + " ="))
+            assertTrue(palette.contains("RideHistoryToday" + tone + "Dark ="))
+            assertTrue(history.contains("rideBossSoftSurface(RideHistoryToday" + tone + ", RideHistoryToday" + tone + "Dark)"))
+        }
         assertTrue(history.contains("StatItem(label = \"Accepted\", value = \"\$accepted\", color = PrimaryForest)"))
         assertTrue(history.contains("StatItem(label = \"Filtered\", value = \"\$filtered\", color = CrimsonRed)"))
         assertTrue(history.contains("StatItem(label = \"Not Confirmed\", value = \"\$notConfirmed\", color = RideAccentAmber)"))
         assertTrue(history.contains("StatItem(label = \"Skipped\", value = \"\$skipped\", color = RideAccentBlue)"))
-        for (status in listOf("Accepted", "Filtered", "Not Confirmed", "Skipped")) {
-            assertTrue(history.contains("\"" + status + "\" -> rideBossSoftSurface"))
-        }
-        assertTrue(palette.contains("RideHistorySkippedBlue ="))
-        assertTrue(palette.contains("RideHistorySkippedBlueDark ="))
-        assertTrue(history.contains("rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)"))
         val statItem = history.substringAfter("private fun StatItem(")
         assertTrue(statItem.contains("color = MaterialTheme.colorScheme.onSurface"))
-
     }
+
+    @Test
+    fun historyCardsMatchTheirRecordedOutcomeWithDistinctPlatformColors() {
+        val history = source("java/com/example/ui/screens/history/RideHistoryScreen.kt")
+        val palette = source("java/com/example/ui/theme/SoftEmeraldColors.kt")
+        assertTrue(history.contains("history_order_card"))
+        assertTrue(history.contains("val outcome = classifyRideHistoryOutcome(item.decision, item.decisionReason, isBundleOrder)"))
+        assertTrue(history.contains("CardDefaults.cardColors(containerColor = cardColor)"))
+        assertTrue(history.contains("SolidColor(cardBorderColor)"))
+        for ((status, tone) in listOf(
+            "ACCEPTED" to "RideSoftMint",
+            "FILTERED" to "RideSoftRose",
+            "NOT_CONFIRMED" to "RideSoftAmber",
+            "SKIPPED" to "RideHistorySkippedBlue"
+        )) {
+            val dark = tone + "Dark"
+            assertTrue(history.contains("RideHistoryOutcome." + status + " -> rideBossSoftSurface(" + tone + ", " + dark + ")"))
+        }
+        for ((platform, tone) in listOf(
+            "rapido" to "RideHistoryRapidoCream",
+            "uber" to "RideHistoryUberGray",
+            "ola" to "RideHistoryOlaLime"
+        )) {
+            assertTrue(history.contains("\"" + platform + "\" -> rideBossSoftSurface(" + tone + ", " + tone + "Dark)"))
+            assertTrue(palette.contains(tone + " ="))
+            assertTrue(palette.contains(tone + "Dark ="))
+        }
+        assertTrue(history.contains("color = MaterialTheme.colorScheme.onSurfaceVariant"))
+        for (label in listOf("Accepted", "Filtered", "Not Confirmed", "Skipped")) {
+            assertTrue(history.contains("\"" + label + "\" -> rideBossSoftSurface"))
+        }
+        // The decision and bundle classification are still handled by the existing engine.
+        assertTrue(history.contains("StatusBadge("))
+        assertTrue(history.contains("classifyRideHistoryOutcome(decision, reason, isBundleOrder)"))
+    }
+
 
 }
