@@ -18,7 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardMembership
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.ContactSupport
+import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Person
@@ -78,16 +78,16 @@ fun MoreScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(RideSoftMint, RideSoftMintDark)),
+            colors = CardDefaults.cardColors(containerColor = rideBossCardColors(0).background),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest.copy(alpha = 0.35f)),
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossCardColors(0).border),
                 width = 1.dp
             )
         ) {
             MoreMenuItem(
                 title = "CONTACT RIDE BOSS",
                 subtitle = "Priority support • Telegram, Instagram, YouTube & Facebook",
-                icon = Icons.Default.ContactSupport,
+                icon = Icons.Default.Help,
                 iconColor = PrimaryForest,
                 onClick = onNavigateToContact,
                 featured = true
@@ -191,14 +191,17 @@ private fun MoreMenuItem(
     onClick: () -> Unit,
     featured: Boolean = false
 ) {
-    val rowSurface = when (title) {
-        "My Profile" -> rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
-        "My Membership" -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
-        "Payment History" -> rideBossSoftSurface(RideSoftLavender, RideSoftLavenderDark)
-        "Settings" -> rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
-        "Driver Tutorial" -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
-        else -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+    // Stable deep colors for outer More items. Inside Contact Ride Boss remains unchanged.
+    val rowColors = when (title) {
+        "CONTACT RIDE BOSS" -> rideBossCardColors(0)
+        "My Profile" -> rideBossCardColors(2)
+        "My Membership" -> rideBossCardColors(13)
+        "Payment History" -> rideBossCardColors(12)
+        "Settings" -> rideBossCardColors(16)
+        "Driver Tutorial" -> rideBossCardColors(3)
+        else -> rideBossCardColors(15)
     }
+    val rowSurface = rowColors.background
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(0.dp),
@@ -218,13 +221,13 @@ private fun MoreMenuItem(
                 modifier = Modifier
                     .size(if (featured) 44.dp else 40.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (featured) iconColor else iconColor.copy(alpha = 0.12f)),
+                    .background(if (featured) iconColor else Color.White.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = if (featured) Color.White else iconColor,
+                    tint = rowColors.content,
                     modifier = Modifier.size(if (featured) 24.dp else 22.dp)
                 )
             }
@@ -236,12 +239,12 @@ private fun MoreMenuItem(
                     text = title,
                     fontSize = 15.sp,
                     fontWeight = if (featured) FontWeight.Bold else FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = rowColors.content
                 )
                 Text(
                     text = subtitle,
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = rowColors.secondary,
                     lineHeight = 16.sp
                 )
             }
@@ -249,7 +252,7 @@ private fun MoreMenuItem(
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = "Open",
-                tint = Slate400,
+                tint = rowColors.content,
                 modifier = Modifier.size(20.dp)
             )
         }
