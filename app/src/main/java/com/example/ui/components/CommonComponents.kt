@@ -705,7 +705,7 @@ fun RideFilterSettingsCard(
     tagPrefix: String,
     modifier: Modifier = Modifier
 ) {
-    val palette = rideBossCardColors(0) // Fixed deep blue for Main Filter
+    val palette = rideBossMainFilterCardColors() // Dedicated 21st Deep Indigo, separate from 20 shared colors
     val secondaryText = palette.secondary
     Card(
         modifier = modifier.fillMaxWidth(),
