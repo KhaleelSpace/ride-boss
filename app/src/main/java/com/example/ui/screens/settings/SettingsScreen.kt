@@ -394,11 +394,12 @@ private fun AdminPickupGuardCard(
     }
 
     val accent = rideBossFilterAccent()
-    val secondaryText = rideBossFilterSecondaryText()
+    val palette = rideBossCardColors(8) // Deep gray for Admin-only Pickup Guard
+    val secondaryText = palette.secondary
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("pickup_reject_guard_card"),
         shape = RoundedCornerShape(12.dp),
-        color = rideBossFilterCardBackground(config.pickupRejectGuardEnabled),
+        color = palette.background,
         tonalElevation = 1.dp
     ) {
         Column(
@@ -413,10 +414,10 @@ private fun AdminPickupGuardCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("PICKUP GUARD",
                         fontWeight = FontWeight.Bold, fontSize = 12.sp,
-                        color = accent)
+                        color = palette.content)
                     Text("Manual Choice Mode",
                         fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurface)
+                        color = palette.content)
                 }
                 Switch(
                     checked = config.pickupRejectGuardEnabled,
@@ -442,6 +443,8 @@ private fun AdminPickupGuardCard(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MaterialTheme.colorScheme.onSurface,
                         unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = Color(0xFFF9FAFD),
+                        unfocusedContainerColor = Color(0xFFF9FAFD),
                         focusedLabelColor = accent,
                         unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         focusedBorderColor = accent,
@@ -473,7 +476,7 @@ private fun AdminPickupGuardCard(
             if (config.pickupRejectGuardEnabled) {
                 Text("MANUAL CHOICE MODE ACTIVE",
                     fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    color = accent)
+                    color = palette.content)
                 if (config.isFastestModeEnabled) {
                     Text("Manual Choice takes priority over Quick Random Mode.",
                         fontSize = 10.sp, color = secondaryText)
