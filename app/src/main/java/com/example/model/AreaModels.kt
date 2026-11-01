@@ -39,6 +39,31 @@ data class NoGoGroup(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+/**
+ * UI-only detection for matching cross-side copies already saved on the device.
+ * A match requires the same group name AND complete normalized sub-area list.
+ * Different or renamed/edited groups are never marked. No DB or ride rules change.
+ */
+fun findMatchingAreaCopyIds(
+    goToGroups: List<GoToGroup>,
+    noGoGroups: List<NoGoGroup>
+): Pair<Set<String>, Set<String>> {
+    val goMatches = mutableSetOf<String>()
+    val noMatches = mutableSetOf<String>()
+    val noByName = noGoGroups.groupBy { normalizeAreaName(it.name) }
+    goToGroups.forEach { go ->
+        if (go.areas.isEmpty()) return@forEach
+        val goAreas = go.areas.map(::normalizeAreaName)
+        noByName[normalizeAreaName(go.name)].orEmpty().forEach { no ->
+            if (no.areas.map(::normalizeAreaName) == goAreas) {
+                goMatches.add(go.id)
+                noMatches.add(no.id)
+            }
+        }
+    }
+    return goMatches to noMatches
+}
+
 typealias NoGoArea = NoGoGroup
 
 enum class AreaGroupSearchSide {
