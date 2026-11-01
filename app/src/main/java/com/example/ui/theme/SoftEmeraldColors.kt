@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.Color
  */
 val RideSoftMint = Color(0xFFE9F8EF)
 val RideSoftBlue = Color(0xFFEAF5FF)
+// Slightly stronger blue keeps SKIPPED tiles and badges distinct on blue History cards.
+val RideHistorySkippedBlue = Color(0xFFD4EAFF)
 val RideSoftAmber = Color(0xFFFFF4E2)
 val RideSoftRose = Color(0xFFFCEDEF)
 val RideSoftLavender = Color(0xFFF2EDFF)
@@ -21,6 +23,7 @@ val RideAreaNoGoChip = Color(0xFFFDE0E5)
 
 val RideSoftMintDark = Color(0xFF20392D)
 val RideSoftBlueDark = Color(0xFF1F3445)
+val RideHistorySkippedBlueDark = Color(0xFF274E68)
 val RideSoftAmberDark = Color(0xFF3A3020)
 val RideSoftRoseDark = Color(0xFF3B282D)
 val RideSoftLavenderDark = Color(0xFF302841)
