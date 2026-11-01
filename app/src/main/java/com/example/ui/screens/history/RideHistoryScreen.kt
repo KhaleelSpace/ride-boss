@@ -224,8 +224,8 @@ fun RideHistoryScreen(
                 ) {
                     StatItem(label = "Accepted", value = "$accepted", color = PrimaryForest)
                     StatItem(label = "Filtered", value = "$filtered", color = CrimsonRed)
-                    StatItem(label = "Not Confirmed", value = "$notConfirmed", color = Slate600)
-                    StatItem(label = "Skipped", value = "$skipped", color = Slate700)
+                    StatItem(label = "Not Confirmed", value = "$notConfirmed", color = RideAccentAmber)
+                    StatItem(label = "Skipped", value = "$skipped", color = RideAccentBlue)
                 }
             }
         }
@@ -666,7 +666,7 @@ private fun StatusBadge(
             if (isDark) Color(0xFFFFCE7A) else RideAccentAmber
         )
         RideHistoryOutcome.SKIPPED -> Triple(
-            "SKIPPED", rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark),
+            "SKIPPED", rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark),
             if (isDark) Color(0xFF98D4FF) else RideAccentBlue
         )
     }
@@ -757,7 +757,7 @@ private fun StatItem(
         "Accepted" -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
         "Filtered" -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
         "Not Confirmed" -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
-        "Skipped" -> rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
+        "Skipped" -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val metricColor = if (androidx.compose.foundation.isSystemInDarkTheme()) {
@@ -780,7 +780,7 @@ private fun StatItem(
         Text(
             text = label,
             fontSize = 10.sp,
-            color = Slate600,
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             maxLines = 2
         )
