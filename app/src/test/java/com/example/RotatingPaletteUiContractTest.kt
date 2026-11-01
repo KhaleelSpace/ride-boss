@@ -16,7 +16,22 @@ class RotatingPaletteUiContractTest {
     @Test
     fun paletteHasTwentyUniqueDarkLightModeTonesAndAccessibleText() {
         val palette = source("ui/theme/RideCardPalette.kt")
-        assertEquals(20, Regex("""RideCardTone\(Color\(0xFF""").findAll(palette).count())
+        val swatches = Regex("""RideCardTone\\(Color\\(0xFF([0-9A-F]{6})\\)""")
+            .findAll(palette).map { it.groupValues[1] }.toList()
+        assertEquals(20, swatches.size)
+        assertEquals("All 20 default light-theme backgrounds must be unique", 20, swatches.distinct().size)
+        // Dark cards have enough luminance contrast for light foreground text.
+        fun channel(value: Int): Double {
+            val srgb = value / 255.0
+            return if (srgb <= 0.04045) srgb / 12.92 else Math.pow((srgb + 0.055) / 1.055, 2.4)
+        }
+        for (hex in swatches) {
+            val red = channel(hex.substring(0, 2).toInt(16))
+            val green = channel(hex.substring(2, 4).toInt(16))
+            val blue = channel(hex.substring(4, 6).toInt(16))
+            val luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+            assertTrue("Insufficient white text contrast for #" + hex, 1.05 / (luminance + 0.05) >= 5.0)
+        }
         for (pair in listOf(
             "tone.lightBackground, tone.darkBackground",
             "tone.lightBorder, tone.darkBorder",
