@@ -699,8 +699,8 @@ function App() {
       if (!Array.isArray(catalog)) throw new Error('Invalid membership plan response.');
       const enabled = window.RideBossAdminRecovery.activeRecoveryPlans(catalog);
       setRecoveryPlans(enabled);
-      if (enabled.length) setRecoveryPlanId(enabled[0].id);
-      else setRecoveryPlansError('No enabled paid plans are available. Review Membership Plans.');
+      // Never preselect a customer's purchase during manual recovery.
+      if (!enabled.length) setRecoveryPlansError('No enabled paid plans are available. Review Membership Plans.');
     } catch (err) {
       setRecoveryPlansError('Could not load live plans. Check the connection and retry.');
     } finally {
@@ -2672,9 +2672,11 @@ function App() {
                       disabled={recoveryPlansLoading || recoveryPlans.length === 0}
                       className="w-full px-3 py-2 bg-white border border-sageBorder rounded-xl text-xs font-bold text-darkForest focus:outline-none focus:ring-2 focus:ring-forest disabled:opacity-60"
                     >
-                      {recoveryPlansLoading || recoveryPlans.length === 0 ? (
-                        <option value="">{recoveryPlansLoading ? 'Loading current plans…' : 'No enabled plans'}</option>
-                      ) : recoveryPlans.map((plan) => (
+                      <option value="" disabled>
+                        {recoveryPlansLoading ? 'Loading current plans…' :
+                          recoveryPlans.length === 0 ? 'No enabled plans' : 'Select purchased plan'}
+                      </option>
+                      {recoveryPlans.map((plan) => (
                         <option key={plan.id} value={plan.id}>
                           {window.RideBossAdminRecovery.recoveryPlanLabel(plan)}
                         </option>
