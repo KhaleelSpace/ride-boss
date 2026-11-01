@@ -10,6 +10,7 @@ import com.example.model.DuplicateConflictLocation
 import com.example.model.checkDuplicateSubAreaConflict
 import com.example.model.findDuplicateSubAreaConflict
 import com.example.model.findAreaGroupSearchMatches
+import com.example.model.findMatchingAreaCopyIds
 import com.example.model.findRepeatedSubAreas
 import com.example.model.findAllSubAreasForReview
 import com.example.model.filterSubAreasForReview
@@ -1264,6 +1265,44 @@ class AreaPreferencesAndFiltersTest {
         assertFalse(repeated.contains("Switch("))
         assertTrue(main.contains("onToggleGoToGroup ="))
         assertTrue(main.contains("onToggleNoGoGroup ="))
+    }
+
+
+    @Test
+    fun matchingCopiedGroupsAreMarkedOnBothSidesEvenWhenOff() {
+        val original = GoToGroup(
+            id = "go-original",
+            name = "Old City",
+            isEnabled = true,
+            areas = listOf("MGBS", "Imlibun", "Gowliguda")
+        )
+        val copied = NoGoGroup(
+            id = "no-copy",
+            name = " old city ",
+            isEnabled = false,
+            areas = listOf("mgbs", "Imlibun", "GOWliguda")
+        )
+        val sameNameDifferentAreas = NoGoGroup(
+            id = "no-not-copy",
+            name = "Old City",
+            isEnabled = false,
+            areas = listOf("MGBS")
+        )
+        val (goIds, noIds) = findMatchingAreaCopyIds(
+            listOf(original), listOf(copied, sameNameDifferentAreas)
+        )
+        assertEquals(setOf("go-original"), goIds)
+        assertEquals(setOf("no-copy"), noIds)
+    }
+
+    @Test
+    fun matchingCopyDoesNotMarkUnrelatedOrEditedGroups() {
+        val go = GoToGroup(id = "go", name = "New City", areas = listOf("Koti", "Abids"))
+        val differentName = NoGoGroup(id = "n1", name = "Old City", areas = listOf("Koti", "Abids"))
+        val editedList = NoGoGroup(id = "n2", name = "New City", areas = listOf("Koti", "Nampally"))
+        val (goIds, noIds) = findMatchingAreaCopyIds(listOf(go), listOf(differentName, editedList))
+        assertTrue(goIds.isEmpty())
+        assertTrue(noIds.isEmpty())
     }
 
 }
