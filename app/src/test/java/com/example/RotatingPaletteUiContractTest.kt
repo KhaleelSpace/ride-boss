@@ -1,0 +1,68 @@
+package com.example
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** UI-only tests for the requested soft multi-color cards on PR #101. */
+class RotatingPaletteUiContractTest {
+    private fun source(relative: String): String {
+        val root = listOf(File("src/main"), File("app/src/main")).first { it.isDirectory }
+        return File(root, "java/com/example/$relative").readText()
+    }
+
+    @Test
+    fun paletteHasAllTwentySixLightAndDarkTones() {
+        val palette = source("ui/theme/RideCardPalette.kt")
+        assertEquals(26, Regex("""RideCardTone\\(Color\\(0xFF""").findAll(palette).count())
+        for (pair in listOf(
+            "tone.lightBackground, tone.darkBackground",
+            "tone.lightBorder, tone.darkBorder",
+            "tone.lightChip, tone.darkChip"
+        )) {
+            assertTrue(palette.contains("rideBossSoftSurface($pair)"))
+        }
+        assertTrue(palette.contains("index % rideCardTones.size"))
+        assertFalse(palette.contains("RideRuleEngine"))
+    }
+
+    @Test
+    fun normalAndExtraFiltersUseIndependentPastelRotationWhileControlsRemain() {
+        val dynamic = source("ui/components/DynamicFilterSection.kt")
+        assertTrue(dynamic.contains("rideBossRotatingCardColors(if (extra) index + 10 else index)"))
+        assertTrue(dynamic.contains("containerColor = palette.background"))
+        assertTrue(dynamic.contains("color = palette.border"))
+        assertTrue(dynamic.contains("color = palette.chip"))
+        assertTrue(dynamic.contains("colors = rideBossSwitchColors()"))
+        assertTrue(dynamic.contains("persistOrder()"))
+        assertTrue(dynamic.contains("onPersistRules("))
+    }
+
+    @Test
+    fun bothAreaSidesKeepIndependentColorsAndReadableMatchingChips() {
+        val areas = source("ui/screens/areas/AreasScreen.kt")
+        assertTrue(areas.contains("paletteIndex = goToGroups.indexOfFirst"))
+        assertTrue(areas.contains("paletteIndex = noGoAreas.indexOfFirst"))
+        assertEquals(2, Regex("val palette = rideBossRotatingCardColors\\(paletteIndex\\)").findAll(areas).count())
+        assertEquals(2, Regex("containerColor = palette.background").findAll(areas).count())
+        assertTrue(areas.contains("color = palette.chip"))
+        assertTrue(areas.contains(".background(palette.chip"))
+        assertTrue(areas.contains("onCopy = { copyRequest"))
+        assertTrue(areas.contains("onToggle = { isChecked"))
+    }
+
+    @Test
+    fun quickRandomAndRideControlsHaveDistinctColorsWithoutChangingBehavior() {
+        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
+        assertTrue(filters.contains("val quickRandomColors = rideBossRotatingCardColors(15)"))
+        assertTrue(filters.contains("val rideControlsColors = rideBossRotatingCardColors(25)"))
+        assertTrue(filters.contains("containerColor = quickRandomColors.background"))
+        assertTrue(filters.contains("containerColor = rideControlsColors.background"))
+        assertTrue(filters.contains("DirectFilterToggle.QUICK_RANDOM"))
+        assertTrue(filters.contains("DirectFilterToggle.BAD_RIDE_ALERT"))
+        assertTrue(filters.contains("toggle_multi_stop_orders"))
+        assertTrue(filters.contains("toggle_bundle_orders"))
+    }
+}
