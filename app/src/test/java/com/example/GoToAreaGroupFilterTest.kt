@@ -26,10 +26,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.SQLiteMode
 import org.robolectric.RuntimeEnvironment
 
+// Robolectric SDK 36 requires JDK 21; the current isolated Android CI uses JDK 17.
+// Pin this sandbox to SDK 35, preserving all rule and Room assertions.
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 @SQLiteMode(SQLiteMode.Mode.LEGACY)
 class GoToAreaGroupFilterTest {
 
