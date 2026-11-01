@@ -58,6 +58,8 @@ class SoftEmeraldUiContractTest {
             assertTrue(more.contains("\"" + action + "\" -> rideBossCardColors"))
         }
         assertTrue(more.contains("onClick = onNavigateToContact"))
+        assertTrue(more.contains("icon = Icons.Default.Help,"))
+        assertTrue(more.contains("\"CONTACT RIDE BOSS\" -> rideBossCardColors(0)"))
         val contact = source("java/com/example/ui/screens/contact/ContactScreen.kt")
         assertTrue(contact.contains("https://www.youtube.com/shorts/PEt3C4bNvwk"))
         assertTrue(contact.contains("contact_official_channels"))
