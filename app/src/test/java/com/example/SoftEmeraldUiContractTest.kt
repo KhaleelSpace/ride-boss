@@ -71,7 +71,7 @@ class SoftEmeraldUiContractTest {
         assertTrue(theme.contains("enabled -> RideSoftBlue"))
         assertTrue(theme.contains("private val DarkFilterCard = RideSoftBlueDark"))
         val components = source("java/com/example/ui/components/CommonComponents.kt")
-        assertTrue(components.contains("val palette = rideBossCardColors(0)"))
+        assertTrue(components.contains("val palette = rideBossMainFilterCardColors()"))
         assertTrue(components.contains("containerColor = palette.background"))
     }
 
