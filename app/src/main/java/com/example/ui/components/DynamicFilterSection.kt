@@ -82,7 +82,7 @@ import com.example.ui.theme.rideBossFilterCardBackground
 import com.example.ui.theme.rideBossFilterBorder
 import com.example.ui.theme.rideBossFilterSecondaryText
 import com.example.ui.theme.rideBossSwitchColors
-import com.example.ui.theme.rideBossRotatingCardColors
+import com.example.ui.theme.rideBossCardColors
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -282,7 +282,7 @@ fun DynamicFilterSection(
             drafts.forEachIndexed { index, draft ->
                 key(draft.id) {
                     val visibleNumber = index + if (extra) 1 else 2
-                    val palette = rideBossRotatingCardColors(if (extra) index + 10 else index)
+                    val palette = rideBossCardColors(if (extra) index + 10 else index)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -308,7 +308,7 @@ fun DynamicFilterSection(
                                 Icon(
                                     imageVector = Icons.Default.DragHandle,
                                     contentDescription = "Press and hold, then drag to reorder",
-                                    tint = PrimaryForest,
+                                    tint = palette.content,
                                     modifier = Modifier
                                         .size(22.dp)
                                         .pointerInput(draft.id) {
@@ -347,7 +347,7 @@ fun DynamicFilterSection(
                                             },
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = accent,
+                                            color = palette.content,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                         )
                                     }
@@ -356,12 +356,12 @@ fun DynamicFilterSection(
                                         text = if (extra) "Extra Filter $visibleNumber" else "Filter $visibleNumber",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = palette.content
                                     )
                                     Text(
                                         text = if (extra) "Green +₹ amount rule" else "Additional ride option",
                                         fontSize = 10.sp,
-                                        color = secondaryText
+                                        color = palette.secondary
                                     )
                                 }
 
@@ -370,7 +370,7 @@ fun DynamicFilterSection(
                                         text = if (draft.enabled) "ON" else "OFF",
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (draft.enabled) accent else secondaryText
+                                        color = if (draft.enabled) palette.content else palette.secondary
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Switch(
@@ -432,7 +432,7 @@ fun DynamicFilterSection(
                                         Icon(
                                             imageVector = Icons.Default.Close,
                                             contentDescription = "Delete filter",
-                                            tint = CrimsonRed,
+                                            tint = Color(0xFFFFC0C0),
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -597,6 +597,8 @@ private fun DynamicFilterNumberField(
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = MaterialTheme.colorScheme.onSurface,
             unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            focusedContainerColor = Color(0xFFF9FAFD),
+            unfocusedContainerColor = Color(0xFFF9FAFD),
             focusedLabelColor = rideBossFilterAccent(),
             unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
             focusedBorderColor = rideBossFilterAccent(),
