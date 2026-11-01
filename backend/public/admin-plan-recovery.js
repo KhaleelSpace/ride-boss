@@ -3,7 +3,7 @@
   function activeRecoveryPlans(catalog) {
     if (!Array.isArray(catalog)) return [];
     return catalog.filter((plan) =>
-      plan && plan.isEnabled === true &&
+      plan && plan.isEnabled === true && plan.isArchived !== true &&
       typeof plan.id === 'string' && plan.id.trim() &&
       typeof plan.name === 'string' && plan.name.trim() &&
       Number.isSafeInteger(plan.durationDays) && plan.durationDays > 0 &&
