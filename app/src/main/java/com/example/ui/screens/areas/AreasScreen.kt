@@ -84,6 +84,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
 import com.example.model.findDuplicateSubAreaConflict
 import com.example.model.findAreaGroupSaveConflict
+import com.example.model.findMatchingAreaCopyIds
 import com.example.model.reorderSubArea
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -209,6 +210,7 @@ fun AreasScreen(
     var showRepeatedSubAreas by remember { mutableStateOf(false) }
     var copyRequest by remember { mutableStateOf<Pair<AreaGroupSearchSide, String>?>(null) }
     var removalRequest by remember { mutableStateOf<Pair<SavedAreaOwner, String>?>(null) }
+    val matchingCopies = remember(goToGroups, noGoAreas) { findMatchingAreaCopyIds(goToGroups, noGoAreas) }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -441,6 +443,7 @@ fun AreasScreen(
                     ) { group, cardModifier, dragHandleModifier ->
                         GoToGroupCard(
                             group = group,
+                            hasMatchingCopy = group.id in matchingCopies.first,
                             onToggle = { isChecked ->
                                 onToggleGoToGroup(group.id, isChecked)
                             },
@@ -472,6 +475,7 @@ fun AreasScreen(
                     ) { area, cardModifier, dragHandleModifier ->
                         NoGoGroupCard(
                             group = area,
+                            hasMatchingCopy = area.id in matchingCopies.second,
                             onToggle = { isChecked ->
                                 onToggleNoGoGroup(area.id, isChecked)
                             },
@@ -906,6 +910,7 @@ private fun <T> DraggableAreaGroupList(
 @Composable
 private fun GoToGroupCard(
     group: GoToGroup,
+    hasMatchingCopy: Boolean,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -917,11 +922,10 @@ private fun GoToGroupCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (group.isEnabled) rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
-                else MaterialTheme.colorScheme.surface
+            containerColor = rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
         ),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+            brush = androidx.compose.ui.graphics.SolidColor(rideBossSoftSurface(Color(0xFFBAD7EA), Color(0xFF526E87))),
             width = 1.dp
         )
     ) {
@@ -959,13 +963,33 @@ private fun GoToGroupCard(
                             text = group.name,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (group.isEnabled) MaterialTheme.colorScheme.onSurface else Slate500
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "${group.areas.size} sub-areas",
                             fontSize = 12.sp,
                             color = Slate500
                         )
+                        if (hasMatchingCopy) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.testTag("matching_area_copy")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = "Matching copy exists on opposite side",
+                                    tint = rideBossSoftSurface(RideAccentBlue, Color(0xFF9ED8FF)),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = "Copied",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = rideBossSoftSurface(RideAccentBlue, Color(0xFF9ED8FF))
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1015,7 +1039,7 @@ private fun GoToGroupCard(
                 ) {
                     group.areas.forEach { area ->
                         Surface(
-                            color = rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
+                            color = rideBossSoftSurface(RideAreaGoChip, RideAreaGoChipDark),
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
@@ -1079,6 +1103,7 @@ private fun GoToGroupCard(
 @Composable
 private fun NoGoGroupCard(
     group: NoGoGroup,
+    hasMatchingCopy: Boolean,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -1090,11 +1115,10 @@ private fun NoGoGroupCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (group.isEnabled) rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
-                else MaterialTheme.colorScheme.surface
+            containerColor = rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
         ),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+            brush = androidx.compose.ui.graphics.SolidColor(rideBossSoftSurface(Color(0xFFBAD7EA), Color(0xFF526E87))),
             width = 1.dp
         )
     ) {
@@ -1132,13 +1156,33 @@ private fun NoGoGroupCard(
                             text = group.name,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (group.isEnabled) MaterialTheme.colorScheme.onSurface else Slate500
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = "${group.areas.size} sub-areas",
                             fontSize = 12.sp,
                             color = Slate500
                         )
+                        if (hasMatchingCopy) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.testTag("matching_area_copy")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = "Matching copy exists on opposite side",
+                                    tint = rideBossSoftSurface(RideAccentBlue, Color(0xFF9ED8FF)),
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = "Copied",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = rideBossSoftSurface(RideAccentBlue, Color(0xFF9ED8FF))
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1189,7 +1233,7 @@ private fun NoGoGroupCard(
                     group.areas.forEach { areaName ->
                         Box(
                             modifier = Modifier
-                                .background(rideBossSoftSurface(RideSoftRose, RideSoftRoseDark), RoundedCornerShape(6.dp))
+                                .background(rideBossSoftSurface(RideAreaNoGoChip, RideAreaNoGoChipDark), RoundedCornerShape(6.dp))
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(text = areaName, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
