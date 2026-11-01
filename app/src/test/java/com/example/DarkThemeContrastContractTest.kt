@@ -13,19 +13,26 @@ class DarkThemeContrastContractTest {
     }
 
     @Test
-    fun enabledCardsHaveDarkSurfaceWithLightTextAndSharedForestAccents() {
+    fun enabledCardsHaveReadableDarkSurfacesAndMatchingPastelAccents() {
         val theme = source("ui/theme/Theme.kt")
         val common = source("ui/components/CommonComponents.kt")
         val dynamic = source("ui/components/DynamicFilterSection.kt")
         val home = source("ui/screens/home/HomeScreen.kt")
+        val palette = source("ui/theme/RideCardPalette.kt")
 
-        assertTrue(theme.contains("private val DarkFilterCard = Color(0xFF263C2D)"))
+        assertTrue(theme.contains("private val DarkFilterCard = RideSoftBlueDark"))
         assertTrue(theme.contains("isSystemInDarkTheme() && enabled -> DarkFilterCard"))
         assertTrue(theme.contains("onSurface = NaturalCanvas"))
         assertTrue(theme.contains("fun rideBossFilterCardBackground(enabled: Boolean)"))
         assertTrue(theme.contains("fun rideBossFilterAccent()"))
         assertTrue(common.contains("containerColor = rideBossFilterCardBackground(enabled)"))
-        assertTrue(dynamic.contains("containerColor = rideBossFilterCardBackground(draft.enabled)"))
+        assertTrue(dynamic.contains("val palette = rideBossRotatingCardColors(if (extra) index + 10 else index)"))
+        assertTrue(dynamic.contains("containerColor = palette.background"))
+        assertTrue(dynamic.contains("color = palette.border"))
+        assertTrue(dynamic.contains("color = palette.chip"))
+        assertTrue(palette.contains("tone.lightBackground, tone.darkBackground"))
+        assertTrue(palette.contains("tone.lightBorder, tone.darkBorder"))
+        assertTrue(palette.contains("tone.lightChip, tone.darkChip"))
         assertTrue(common.contains("focusedTextColor = MaterialTheme.colorScheme.onSurface"))
         assertTrue(dynamic.contains("unfocusedTextColor = MaterialTheme.colorScheme.onSurface"))
         assertTrue(home.contains("color = rideBossFilterAccent()"))
@@ -43,7 +50,9 @@ class DarkThemeContrastContractTest {
         assertTrue(settings.contains("colors = rideBossSwitchColors()"))
         assertTrue(settings.contains("color = rideBossFilterCardBackground(config.pickupRejectGuardEnabled)"))
         assertTrue(settings.contains("pickup_reject_guard_toggle"))
-        assertTrue(filters.contains("containerColor = rideBossFilterCardBackground(config.isFastestModeEnabled)"))
+        assertTrue(filters.contains("val quickRandomColors = rideBossRotatingCardColors(15)"))
+        assertTrue(filters.contains("containerColor = quickRandomColors.background"))
+        assertTrue(filters.contains("SolidColor(quickRandomColors.border)"))
         assertTrue(filters.contains("colors = rideBossSwitchColors()"))
     }
 }
