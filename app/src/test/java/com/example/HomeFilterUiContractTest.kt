@@ -131,7 +131,7 @@ class HomeFilterUiContractTest {
     }
 
     @Test
-    fun homeAndFilters_useSameSharedFilterCardStyle() {
+    fun homeAndFilters_useStableDeepCardsWithSharedReadableControls() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
         val common = source("ui/components/CommonComponents.kt")
@@ -141,10 +141,12 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("DynamicFilterSection("))
         assertTrue(filters.contains("DynamicFilterSection("))
         assertTrue(common.contains("fun RideFilterSettingsCard("))
-        assertTrue(common.contains("rideBossFilterCardBackground(enabled)"))
-        assertTrue(dynamic.contains("rideBossFilterCardBackground(draft.enabled)"))
-        assertTrue(common.contains("rideBossFilterBorder(enabled)"))
-        assertTrue(dynamic.contains("rideBossFilterBorder(draft.enabled)"))
+        assertTrue(common.contains("val palette = rideBossCardColors(0)"))
+        assertTrue(common.contains("containerColor = palette.background"))
+        assertTrue(dynamic.contains("rideBossCardColors(if (extra) index + 10 else index)"))
+        assertTrue(dynamic.contains("containerColor = palette.background"))
+        assertTrue(common.contains("SolidColor(palette.border)"))
+        assertTrue(dynamic.contains("color = palette.border"))
         assertTrue(common.contains("rideBossSwitchColors()"))
         assertTrue(dynamic.contains("rideBossSwitchColors()"))
         assertTrue(theme.contains("isSystemInDarkTheme() && enabled -> DarkFilterCard"))
