@@ -1121,10 +1121,10 @@ private fun NoGoGroupCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
+            containerColor = palette.background
         ),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(rideBossSoftSurface(Color(0xFFBAD7EA), Color(0xFF526E87))),
+            brush = androidx.compose.ui.graphics.SolidColor(palette.border),
             width = 1.dp
         )
     ) {
@@ -1167,7 +1167,7 @@ private fun NoGoGroupCard(
                         Text(
                             text = "${group.areas.size} sub-areas",
                             fontSize = 12.sp,
-                            color = Slate500
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (hasMatchingCopy) {
                             Row(
