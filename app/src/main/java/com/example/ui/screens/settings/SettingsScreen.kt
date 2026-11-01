@@ -434,11 +434,20 @@ private fun AdminPickupGuardCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = "Max Pickup (km)",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
                     value = guardPickupDraft,
                     onValueChange = { guardPickupDraft = it; guardPickupEdited = true },
-                    label = { Text("Max Pickup (km)", fontSize = 11.sp) },
-                    modifier = Modifier.weight(1f).testTag("pickup_reject_guard_max_km"),
+                    modifier = Modifier.fillMaxWidth().testTag("pickup_reject_guard_max_km"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -452,7 +461,8 @@ private fun AdminPickupGuardCard(
                         cursorColor = accent
                     ),
                     singleLine = true
-                )
+                    )
+                }
                 Button(
                     onClick = ::saveGuardPickup,
                     enabled = guardPickupEdited,
