@@ -20,12 +20,19 @@ class RotatingPaletteUiContractTest {
             .findAll(palette).map { it.groupValues[1] }.toList()
         assertEquals(20, swatches.size)
         assertEquals("All 20 default light-theme backgrounds must be unique", 20, swatches.distinct().size)
+        val mainBackground = Regex("""MainFilterLightBackground = Color\\(0xFF([0-9A-F]{6})\\)""")
+            .find(palette)?.groupValues?.get(1)
+        assertTrue("Main Filter needs its own 21st dark background", mainBackground != null)
+        assertFalse("Main Filter must not reuse one of the 20 palette colors", swatches.contains(mainBackground))
+        assertEquals("Main + 20 shared card colors must all be distinct", 21,
+            (swatches + listOfNotNull(mainBackground)).distinct().size)
+        assertTrue(palette.contains("fun rideBossMainFilterCardColors()"))
         // Dark cards have enough luminance contrast for light foreground text.
         fun channel(value: Int): Double {
             val srgb = value / 255.0
             return if (srgb <= 0.04045) srgb / 12.92 else Math.pow((srgb + 0.055) / 1.055, 2.4)
         }
-        for (hex in swatches) {
+        for (hex in swatches + listOfNotNull(mainBackground)) {
             val red = channel(hex.substring(0, 2).toInt(16))
             val green = channel(hex.substring(2, 4).toInt(16))
             val blue = channel(hex.substring(4, 6).toInt(16))
