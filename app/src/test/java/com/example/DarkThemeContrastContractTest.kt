@@ -25,7 +25,7 @@ class DarkThemeContrastContractTest {
         assertTrue(theme.contains("onSurface = NaturalCanvas"))
         assertTrue(theme.contains("fun rideBossFilterCardBackground(enabled: Boolean)"))
         assertTrue(theme.contains("fun rideBossFilterAccent()"))
-        assertTrue(common.contains("val palette = rideBossCardColors(0)"))
+        assertTrue(common.contains("val palette = rideBossMainFilterCardColors()"))
         assertTrue(common.contains("containerColor = palette.background"))
         assertTrue(dynamic.contains("val palette = rideBossCardColors(if (extra) index + 10 else index)"))
         assertTrue(dynamic.contains("containerColor = palette.background"))
