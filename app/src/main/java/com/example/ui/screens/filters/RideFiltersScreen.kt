@@ -283,12 +283,21 @@ fun RideFiltersScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
+                    Text(
+                        text = "Maximum Pickup Distance (km)",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+
                     OutlinedTextField(
                         value = fastestMaxPickupText,
                         onValueChange = {
                             fastestMaxPickupText = it.filter { ch -> ch.isDigit() || ch == '.' }
                         },
-                        label = { Text("Maximum Pickup Distance (km)", fontSize = 11.sp) },
+                        // Fixed label above the input avoids outlined-field label cutout.
+                        label = null,
                         placeholder = { Text("1.0", fontSize = 12.sp) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
@@ -376,7 +385,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Bad Ride Alert",
-                            tint = if (config.isAutoRejectBadOrdersEnabled) Color(0xFFFFC3C8) else rideControlsColors.secondary,
+                            tint = if (config.isAutoRejectBadOrdersEnabled) CrimsonRed else rideControlsColors.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -422,7 +431,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Auto Reject",
-                            tint = if (config.isAutoDeclineBadRidesEnabled) Color(0xFFFFC3C8) else rideControlsColors.secondary,
+                            tint = if (config.isAutoDeclineBadRidesEnabled) CrimsonRed else rideControlsColors.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -468,7 +477,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.DirectionsCar,
                             contentDescription = "Bundle Orders",
-                            tint = if (config.isBundleOrdersEnabled) Color(0xFFBFF4D0) else rideControlsColors.secondary,
+                            tint = if (config.isBundleOrdersEnabled) PrimaryForest else rideControlsColors.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -514,7 +523,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.NearMe,
                             contentDescription = "Multi-Stop Orders",
-                            tint = if (config.isMultiStopOrdersEnabled) Color(0xFFBFF4D0) else rideControlsColors.secondary,
+                            tint = if (config.isMultiStopOrdersEnabled) PrimaryForest else rideControlsColors.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
