@@ -15,11 +15,17 @@ val RideSoftAmber = Color(0xFFFFF4E2)
 val RideSoftRose = Color(0xFFFCEDEF)
 val RideSoftLavender = Color(0xFFF2EDFF)
 
+// Area name chips stay clearly distinguishable from blue group cards.
+val RideAreaGoChip = Color(0xFFD6F2E2)
+val RideAreaNoGoChip = Color(0xFFFDE0E5)
+
 val RideSoftMintDark = Color(0xFF20392D)
 val RideSoftBlueDark = Color(0xFF1F3445)
 val RideSoftAmberDark = Color(0xFF3A3020)
 val RideSoftRoseDark = Color(0xFF3B282D)
 val RideSoftLavenderDark = Color(0xFF302841)
+val RideAreaGoChipDark = Color(0xFF24513C)
+val RideAreaNoGoChipDark = Color(0xFF50313C)
 
 val RideAccentBlue = Color(0xFF166EC2)
 val RideAccentAmber = Color(0xFFA65E00)
