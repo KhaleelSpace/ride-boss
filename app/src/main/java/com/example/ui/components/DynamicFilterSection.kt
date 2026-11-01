@@ -585,12 +585,20 @@ private fun DynamicFilterNumberField(
             currentOnCommit()
         }
     }
-    OutlinedTextField(
+    // The permanent label cannot overlap the outline or paint a strip outside the box.
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+        OutlinedTextField(
         value = value,
         onValueChange = { raw ->
             onValueChange(raw.filter { ch -> ch.isDigit() || ch == '.' })
         },
-        label = { Text(label, fontSize = 9.sp) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -605,9 +613,10 @@ private fun DynamicFilterNumberField(
             unfocusedBorderColor = MaterialTheme.colorScheme.outline,
             cursorColor = rideBossFilterAccent()
         ),
-        modifier = modifier.onFocusChanged { state ->
+        modifier = Modifier.fillMaxWidth().onFocusChanged { state ->
             if (hadFocus && !state.isFocused) currentOnCommit()
             hadFocus = state.isFocused
         }.testTag(testTag)
-    )
+        )
+    }
 }
