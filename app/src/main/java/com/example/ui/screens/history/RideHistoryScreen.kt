@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -166,13 +167,24 @@ fun RideHistoryScreen(
         Card(
             modifier = Modifier.fillMaxWidth().testTag("history_today_summary_card"),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(rideBossSoftSurface(Color(0xFFBAD7EA), Color(0xFF526E87))),
+                brush = androidx.compose.ui.graphics.SolidColor(
+                    rideBossSoftSurface(Color(0xFFC7DAD7), Color(0xFF647D87))
+                ),
                 width = 1.dp
             )
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            // Blend all four outcome tints around the four stronger stat tiles.
+            val todayBrush = Brush.horizontalGradient(
+                listOf(
+                    rideBossSoftSurface(RideHistoryTodayMint, RideHistoryTodayMintDark),
+                    rideBossSoftSurface(RideHistoryTodayRose, RideHistoryTodayRoseDark),
+                    rideBossSoftSurface(RideHistoryTodayAmber, RideHistoryTodayAmberDark),
+                    rideBossSoftSurface(RideHistoryTodayBlue, RideHistoryTodayBlueDark)
+                )
+            )
+            Column(modifier = Modifier.background(todayBrush).padding(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -196,7 +208,7 @@ fun RideHistoryScreen(
 
                     // Existing "XX Orders" pill/badge preserved as total count indicator
                     Surface(
-                        color = NaturalSageContainer,
+                        color = rideBossSoftSurface(RideSoftLavender, RideSoftLavenderDark),
                         shape = RoundedCornerShape(50)
                     ) {
                         val ordersLabel = if (weeklySummary.ridesDetected == 1) "1 Order" else "${weeklySummary.ridesDetected} Orders"
@@ -204,7 +216,7 @@ fun RideHistoryScreen(
                             text = ordersLabel,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NaturalTextPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
@@ -408,13 +420,37 @@ private fun RideHistoryItemCard(
     val screenshotFile = remember(item.screenshotRef) {
         item.screenshotRef?.let { File(it) }?.takeIf { it.exists() && it.length() > 0 }
     }
+    val isBundleOrder = item.decisionReason.contains("Bundle Order", ignoreCase = true) ||
+        item.pickupArea.contains("Bundle Order", ignoreCase = true) ||
+        item.dropArea.contains("Bundle Order", ignoreCase = true)
+    // Same classification as the status badge: only visual presentation changes.
+    val outcome = classifyRideHistoryOutcome(item.decision, item.decisionReason, isBundleOrder)
+    val cardColor = when (outcome) {
+        RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+        RideHistoryOutcome.FILTERED -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
+        RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
+        RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)
+    }
+    val cardBorderColor = when (outcome) {
+        RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(Color(0xFFB0DEC0), Color(0xFF507961))
+        RideHistoryOutcome.FILTERED -> rideBossSoftSurface(Color(0xFFF2C6D0), Color(0xFF85515F))
+        RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(Color(0xFFEBD7AC), Color(0xFF82704B))
+        RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(Color(0xFFB4D7F4), Color(0xFF5B83A1))
+    }
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val reasonColor = when (outcome) {
+        RideHistoryOutcome.ACCEPTED -> if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark
+        RideHistoryOutcome.FILTERED -> if (isDark) Color(0xFFFFA4AC) else CrimsonRed
+        RideHistoryOutcome.NOT_CONFIRMED -> if (isDark) Color(0xFFFFCE7A) else RideAccentAmber
+        RideHistoryOutcome.SKIPPED -> if (isDark) Color(0xFF98D4FF) else RideAccentBlue
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth().testTag("history_order_card"),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)),
+        colors = CardDefaults.cardColors(containerColor = cardColor),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(rideBossSoftSurface(Color(0xFFBAD7EA), Color(0xFF526E87))),
+            brush = androidx.compose.ui.graphics.SolidColor(cardBorderColor),
             width = 1.dp
         )
     ) {
@@ -426,10 +462,11 @@ private fun RideHistoryItemCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val platformBadgeColor = if (item.platform.equals("Rapido", ignoreCase = true)) {
-                        Color(0xFFFFF8D6)
-                    } else {
-                        NaturalSageContainer
+                    val platformBadgeColor = when (item.platform.trim().lowercase(Locale.ROOT)) {
+                        "rapido" -> rideBossSoftSurface(RideHistoryRapidoCream, RideHistoryRapidoCreamDark)
+                        "uber" -> rideBossSoftSurface(RideHistoryUberGray, RideHistoryUberGrayDark)
+                        "ola" -> rideBossSoftSurface(RideHistoryOlaLime, RideHistoryOlaLimeDark)
+                        else -> MaterialTheme.colorScheme.surfaceVariant
                     }
                     Surface(
                         color = platformBadgeColor,
@@ -439,7 +476,7 @@ private fun RideHistoryItemCard(
                             text = item.platform.uppercase(),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NaturalTextPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
@@ -447,21 +484,21 @@ private fun RideHistoryItemCard(
                     Text(
                         text = "${item.dateString} • ${item.timeString}",
                         fontSize = 11.sp,
-                        color = Slate500
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (item.decisionReason.startsWith("[MOCK SIMULATION]", ignoreCase = true)) {
                         Surface(
-                            color = Color(0xFFFFF3E0),
+                            color = rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark),
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
                                 text = "MOCK",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFE65100),
+                                color = if (isDark) Color(0xFFFFCE7A) else Color(0xFFE65100),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                             )
                         }
@@ -470,9 +507,7 @@ private fun RideHistoryItemCard(
                     StatusBadge(
                         decision = item.decision,
                         reason = item.decisionReason,
-                        isBundleOrder = item.decisionReason.contains("Bundle Order", ignoreCase = true) ||
-                            item.pickupArea.contains("Bundle Order", ignoreCase = true) ||
-                            item.dropArea.contains("Bundle Order", ignoreCase = true)
+                        isBundleOrder = isBundleOrder
                     )
                 }
             }
@@ -531,13 +566,13 @@ private fun RideHistoryItemCard(
                     Text(
                         text = "Total Fare",
                         fontSize = 11.sp,
-                        color = Slate500
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = "₹${item.fare.toInt()}",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Black,
-                        color = PrimaryForestDark
+                        color = if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark
                     )
                 }
 
@@ -547,14 +582,14 @@ private fun RideHistoryItemCard(
                 }
                 if (baseTipBreakdown != null) {
                     Surface(
-                        color = Color(0xFFE8F5E9),
+                        color = rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
                             text = baseTipBreakdown,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
-                            color = PrimaryForestDark,
+                            color = if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -581,12 +616,12 @@ private fun RideHistoryItemCard(
                         text = "Pickup ($pickupDistStr)",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Slate700
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = pickupLoc,
                         fontSize = 12.sp,
-                        color = Slate600,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 16.sp
                     )
                 }
@@ -612,12 +647,12 @@ private fun RideHistoryItemCard(
                         text = "Drop ($dropDistStr)",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Slate700
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = dropLoc,
                         fontSize = 12.sp,
-                        color = Slate600,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 16.sp
                     )
                 }
@@ -632,7 +667,7 @@ private fun RideHistoryItemCard(
                         text = cleanReason,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1565C0),
+                        color = reasonColor,
                         lineHeight = 15.sp,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
