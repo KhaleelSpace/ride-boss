@@ -62,4 +62,23 @@ class SoftEmeraldUiContractTest {
         assertTrue(contact.contains("contact_official_channels"))
         assertTrue(contact.contains("contact_tutorial_card"))
     }
+    @Test
+    fun enabledMainAndMultipleFiltersUseReadableBlueCards() {
+        val theme = source("java/com/example/ui/theme/Theme.kt")
+        assertTrue(theme.contains("enabled -> RideSoftBlue"))
+        assertTrue(theme.contains("private val DarkFilterCard = RideSoftBlueDark"))
+        val components = source("java/com/example/ui/components/CommonComponents.kt")
+        assertTrue(components.contains("containerColor = rideBossFilterCardBackground(enabled)"))
+    }
+
+    @Test
+    fun bothAreaTabsUseBlueCardsWithDistinctReadableSubAreaChips() {
+        val areas = source("java/com/example/ui/screens/areas/AreasScreen.kt")
+        assertTrue(areas.contains("containerColor = rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)"))
+        assertTrue(areas.contains("RideAreaGoChip, RideAreaGoChipDark"))
+        assertTrue(areas.contains("RideAreaNoGoChip, RideAreaNoGoChipDark"))
+        assertTrue(areas.contains("hasMatchingCopy = group.id in matchingCopies.first"))
+        assertTrue(areas.contains("hasMatchingCopy = area.id in matchingCopies.second"))
+    }
+
 }
