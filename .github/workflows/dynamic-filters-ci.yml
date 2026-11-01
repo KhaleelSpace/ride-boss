@@ -97,6 +97,31 @@ jobs:
             --tests com.example.RotatingPaletteUiContractTest \
             --tests com.example.SoftEmeraldUiContractTest
 
+      # Full suite, including UI contracts not selected by A-F. Keep real failures visible.
+      - name: G. Complete Android unit tests and exact totals
+        if: ${{ !cancelled() }}
+        run: |
+          set +e
+          ./gradlew :app:testDebugUnitTest --console=plain
+          result=$?
+          set -e
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          files = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+          total = failures = errors = skipped = 0
+          for path in files:
+              root = ET.parse(path).getroot()
+              total += int(root.attrib.get("tests", 0))
+              failures += int(root.attrib.get("failures", 0))
+              errors += int(root.attrib.get("errors", 0))
+              skipped += int(root.attrib.get("skipped", 0))
+          print(f"FULL_ANDROID_TEST_TOTALS Passed={total - failures - errors - skipped} Failed={failures + errors} Total={total} Skipped={skipped} XML_Reports={len(files)}", flush=True)
+          if not files:
+              raise SystemExit("Missing unit-test result XML files")
+          PY
+          exit "$result"
+
       - name: Compile debug only, no release APK distribution
         if: ${{ !cancelled() }}
         run: ./gradlew :app:assembleDebug
