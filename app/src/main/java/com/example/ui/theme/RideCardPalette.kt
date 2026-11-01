@@ -68,6 +68,20 @@ private val rideCardTones = listOf(
     RideCardTone(Color(0xFF8D5440), Color(0xFF41322D), Color(0xFFBD9C90), Color(0xFFAF8574), Color(0xFF96624F), Color(0xFF62473C))
 )
 
+/**
+ * Dedicated 21st card color. Main Filter must not duplicate any of the
+ * twenty named filter/group colors in the default system light theme.
+ * The pre-existing dark-theme main surface is left unchanged.
+ */
+private val MainFilterLightBackground = Color(0xFF3B427B) // Deep Indigo
+
+@Composable
+fun rideBossMainFilterCardColors(): RideCardColors = RideCardColors(
+    background = rideBossSoftSurface(MainFilterLightBackground, RideSoftBlueDark),
+    border = rideBossSoftSurface(Color(0xFFA5B2F3), Color(0xFF76BCE9)),
+    chip = rideBossSoftSurface(Color(0xFF4D5791), Color(0xFF304C65))
+)
+
 /** Pure index selection keeps the same color order across recompositions and app restarts. */
 internal fun rideCardToneCount(): Int = rideCardTones.size
 
