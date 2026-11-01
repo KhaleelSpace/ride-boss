@@ -82,4 +82,18 @@ class SoftEmeraldUiContractTest {
         assertTrue(areas.contains("hasMatchingCopy = area.id in matchingCopies.second"))
     }
 
+
+    @Test
+    fun historyTodaySummaryAndOrderCardsUseMatchingSoftBlueWhileStatusesRemainDistinct() {
+        val history = source("java/com/example/ui/screens/history/RideHistoryScreen.kt")
+        val background = "CardDefaults.cardColors(containerColor = rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark))"
+        assertTrue(history.split(background).size - 1 == 2)
+        assertTrue(history.contains("history_today_summary_card"))
+        assertTrue(history.contains("history_order_card"))
+        assertTrue(history.contains("\"Accepted\" -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)"))
+        assertTrue(history.contains("\"Filtered\" -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)"))
+        assertTrue(history.contains("\"Not Confirmed\" -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)"))
+        assertTrue(history.contains("\"Skipped\" -> rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)"))
+    }
+
 }
