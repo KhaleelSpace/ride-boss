@@ -82,6 +82,7 @@ import com.example.ui.theme.rideBossFilterCardBackground
 import com.example.ui.theme.rideBossFilterBorder
 import com.example.ui.theme.rideBossFilterSecondaryText
 import com.example.ui.theme.rideBossSwitchColors
+import com.example.ui.theme.rideBossRotatingCardColors
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -281,17 +282,18 @@ fun DynamicFilterSection(
             drafts.forEachIndexed { index, draft ->
                 key(draft.id) {
                     val visibleNumber = index + if (extra) 1 else 2
+                    val palette = rideBossRotatingCardColors(if (extra) index + 10 else index)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag((if (extra) "extra_rule_" else "normal_rule_") + draft.id),
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = rideBossFilterCardBackground(draft.enabled)
+                            containerColor = palette.background
                         ),
                         border = BorderStroke(
                             width = if (draft.enabled) 1.5.dp else 1.dp,
-                            color = rideBossFilterBorder(draft.enabled)
+                            color = palette.border
                         )
                     ) {
                         Column(
@@ -334,7 +336,7 @@ fun DynamicFilterSection(
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Surface(
-                                        color = Slate100,
+                                        color = palette.chip,
                                         shape = RoundedCornerShape(7.dp)
                                     ) {
                                         Text(
@@ -359,7 +361,7 @@ fun DynamicFilterSection(
                                     Text(
                                         text = if (extra) "Green +₹ amount rule" else "Additional ride option",
                                         fontSize = 10.sp,
-                                        color = Slate600
+                                        color = secondaryText
                                     )
                                 }
 
