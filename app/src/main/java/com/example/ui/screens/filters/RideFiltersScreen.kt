@@ -85,6 +85,7 @@ import com.example.ui.theme.RideSoftLavender
 import com.example.ui.theme.RideSoftLavenderDark
 import com.example.ui.theme.RideAccentLavender
 import com.example.ui.theme.rideBossSoftSurface
+import com.example.ui.theme.rideBossRotatingCardColors
 import com.example.ui.theme.ForestAccent
 import com.example.ui.theme.NaturalSageBorder
 import com.example.ui.theme.NaturalSageContainer
@@ -120,6 +121,8 @@ fun RideFiltersScreen(
     val context = LocalContext.current
     val accent = rideBossFilterAccent()
     val secondaryText = rideBossFilterSecondaryText()
+    val quickRandomColors = rideBossRotatingCardColors(15) // Turquoise
+    val rideControlsColors = rideBossRotatingCardColors(25) // Peach
 
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
@@ -181,11 +184,10 @@ fun RideFiltersScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(
-                containerColor = if (config.isFastestModeEnabled) rideBossFilterCardBackground(true)
-                    else rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
+                containerColor = quickRandomColors.background
             ),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(rideBossFilterBorder(config.isFastestModeEnabled)),
+                brush = androidx.compose.ui.graphics.SolidColor(quickRandomColors.border),
                 width = if (config.isFastestModeEnabled) 1.5.dp else 1.dp
             )
         ) {
@@ -316,9 +318,9 @@ fun RideFiltersScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)),
+            colors = CardDefaults.cardColors(containerColor = rideControlsColors.background),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(Slate300),
+                brush = androidx.compose.ui.graphics.SolidColor(rideControlsColors.border),
                 width = 1.dp
             )
         ) {
