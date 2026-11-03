@@ -82,7 +82,10 @@ data class UserSettingsBackupDto(
     @Json(name = "adminFlexFilterEnabled") val adminFlexFilterEnabled: Boolean = false,
     @Json(name = "adminFlexMinFareRupees") val adminFlexMinFareRupees: Float = 80f,
     @Json(name = "adminFlexMaxPickupKm") val adminFlexMaxPickupKm: Float = 0.7f,
-    @Json(name = "adminFlexMaxDropKm") val adminFlexMaxDropKm: Float = 6f
+    @Json(name = "adminFlexMaxDropKm") val adminFlexMaxDropKm: Float = 6f,
+    // Optional additions; older backups default to OFF with no blocked pickup addresses.
+    @Json(name = "adminPickupRejectEnabled") val adminPickupRejectEnabled: Boolean = false,
+    @Json(name = "adminPickupBlockedLocations") val adminPickupBlockedLocations: List<String> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)
