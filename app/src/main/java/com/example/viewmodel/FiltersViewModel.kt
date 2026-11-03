@@ -128,6 +128,33 @@ class FiltersViewModel(
         }
     }
 
+    /** Save the independent Admin Flex triple in one DataStore transaction. */
+    fun saveAdminFlexCriteria(minFareRaw: String, pickupRaw: String, dropRaw: String) {
+        val values = try {
+            listOf(minFareRaw, pickupRaw, dropRaw).map { raw ->
+                DirectSaveText.safeNumber(raw)
+                    ?: throw IllegalArgumentException("Enter all three Admin Flex values.")
+            }
+        } catch (e: IllegalArgumentException) {
+            reportValidationError(e.message ?: "Enter valid Admin Flex values.")
+            return
+        }
+        commit("Admin Flex Filter settings saved") {
+            val current = preferencesRepository.filterConfig.first()
+            if (current.adminFlexMinFareRupees == values[0] &&
+                current.adminFlexMaxPickupKm == values[1] &&
+                current.adminFlexMaxDropKm == values[2]) return@commit false
+            preferencesRepository.setAdminFlexCriteria(values[0], values[1], values[2])
+            val saved = preferencesRepository.filterConfig.first()
+            check(saved.adminFlexMinFareRupees == values[0] &&
+                saved.adminFlexMaxPickupKm == values[1] &&
+                saved.adminFlexMaxDropKm == values[2]) {
+                "Admin Flex settings could not be verified."
+            }
+            true
+        }
+    }
+
     fun setDirectDynamicRules(
         extra: Boolean,
         rules: List<DynamicFilterRule>,
