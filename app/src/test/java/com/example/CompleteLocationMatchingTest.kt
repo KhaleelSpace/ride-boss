@@ -134,6 +134,9 @@ class CompleteLocationMatchingTest {
         assertTrue(matcher.contains("return target in segments"))
         assertTrue(ruleEngine.contains("CompleteLocationMatcher.matches(dropSegments, subArea)"))
         assertTrue(ruleEngine.contains("CompleteLocationMatcher.destinationSegments(input.dropArea)"))
-        assertFalse(ruleEngine.contains("destinationSegments(input.pickupArea)"))
+        // Pickup exclusions are separate from the ordinary DROP/GO TO matching.
+        val normalDropRules = ruleEngine.substringAfter("private fun evaluateRideRules(")
+        assertFalse(normalDropRules.contains("destinationSegments(input.pickupArea)"))
+        assertTrue(ruleEngine.contains("destinationSegments(input.pickupArea)"))
     }
 }
