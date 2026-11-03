@@ -95,10 +95,27 @@ class RideRuleEngine {
             "PICKUP_GUARD_NO_GO_RULE",
             matchedArea = noGo.name
         )
+        val pickup = input.pickupDistanceKm
+        val maximum = config.pickupRejectGuardMaxPickupKm
+        if (pickup == null || !pickup.isFinite() || !maximum.isFinite() || maximum < 0f) {
+            return RideRuleResult(
+                RuleDecision.IGNORE,
+                "Manual Choice — Pickup distance unavailable; leave ride visible",
+                "PICKUP_GUARD_UNKNOWN_PICKUP_RULE"
+            )
+        }
+        // Pickup Guard always auto-rejects pickups beyond the saved limit;
+        // GO TO mismatch must never suppress that physical rejection.
+        if (pickup > maximum) return RideRuleResult(
+            RuleDecision.REJECT,
+            "Pickup Reject Guard — Pickup ${pickup} km exceeds ${maximum} km",
+            "PICKUP_GUARD_MAX_PICKUP_RULE"
+        )
+
         // GO TO does not auto-accept a nearby Manual Choice ride, but an active
         // GO TO mismatch may be rejected when Ride Controls → Auto Reject is ON.
         val activeGoToGroups = if (config.goToGroupsMasterEnabled)
-            goToGroups.filter { it.isEnabled && (it.name.isNotBlank() || it.areas.isNotEmpty()) }
+            goToGroups.filter { it.isEnabled && it.areas.isNotEmpty() }
         else emptyList()
         if (activeGoToGroups.isNotEmpty() &&
             findMatchedGoToGroups(segments, activeGoToGroups).isEmpty()) {
@@ -109,22 +126,8 @@ class RideRuleEngine {
             )
         }
 
-        val pickup = input.pickupDistanceKm
-        val maximum = config.pickupRejectGuardMaxPickupKm
-        if (pickup == null || !pickup.isFinite() || !maximum.isFinite() || maximum < 0f) {
-            return RideRuleResult(
-                RuleDecision.IGNORE,
-                "Manual Choice — Pickup distance unavailable; leave ride visible",
-                "PICKUP_GUARD_UNKNOWN_PICKUP_RULE"
-            )
-        }
-        // Both Rapido and saved limits are Float values. Equal values compare
-        // equal directly; no rounding or integer conversion is performed.
-        return if (pickup > maximum) RideRuleResult(
-            RuleDecision.REJECT,
-            "Pickup Reject Guard — Pickup ${pickup} km exceeds ${maximum} km",
-            "PICKUP_GUARD_MAX_PICKUP_RULE"
-        ) else RideRuleResult(
+        // Nearby eligible pickup remains visible for Admin manual selection.
+        return RideRuleResult(
             RuleDecision.SKIP,
             "Manual Choice — Pickup within ${maximum} km",
             "PICKUP_GUARD_MANUAL_CHOICE_RULE"
