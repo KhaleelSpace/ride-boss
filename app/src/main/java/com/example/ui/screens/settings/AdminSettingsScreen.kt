@@ -162,7 +162,7 @@ private fun AdminFlexFilterCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("ADMIN FLEX FILTER", fontSize = 14.sp,
                         fontWeight = FontWeight.Bold, color = palette.content)
-                    Text("Independent fare and distance criteria", fontSize = 11.sp,
+                    Text("Extra acceptance route with normal-filter fallback", fontSize = 11.sp,
                         color = palette.secondary)
                 }
                 Switch(
@@ -176,7 +176,7 @@ private fun AdminFlexFilterCard(
                     modifier = Modifier.testTag("admin_flex_filter_toggle")
                 )
             }
-            Text("Min Fare, Max Pickup and Max Drop must all match. GO TO / NO GO and other filters are ignored. Bundle, Multi-Stop, Alert and Auto Reject follow Ride Controls.",
+            Text("If all three Admin Flex limits match, accept without GO TO / NO GO. Otherwise, check Main, Additional and Extra Amount Filters with their normal GO TO / NO GO rules. Ride Controls still apply.",
                 fontSize = 11.sp, color = palette.secondary)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
@@ -225,7 +225,7 @@ private fun AdminFlexFilterCard(
                 }
             }
             if (config.adminFlexFilterEnabled) {
-                Text("ADMIN FLEX ACTIVE — Pickup Guard is temporarily overridden.",
+                Text("ADMIN FLEX ACTIVE • Normal filters remain available as fallback. Pickup Guard is temporarily overridden.",
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, color = palette.content)
             }
         }
