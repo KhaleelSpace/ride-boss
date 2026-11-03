@@ -275,14 +275,14 @@ class HomeFilterUiContractTest {
     }
 
     @Test
-    fun adminPickupGuard_isInSettingsNotHome_andReusesSavedDirectControls() {
+    fun adminPickupGuard_isInAdminSettingsNotHome_andReusesSavedDirectControls() {
         val home = source("ui/screens/home/HomeScreen.kt")
-        val settings = source("ui/screens/settings/SettingsScreen.kt")
+        val settings = source("ui/screens/settings/AdminSettingsScreen.kt")
         val navigation = source("ui/navigation/RideBossNavGraph.kt")
         val preferences = source("repository/RidePreferencesRepository.kt")
         assertFalse(home.contains("pickup_reject_guard_card"))
         assertFalse(home.contains("pickup_reject_guard_toggle"))
-        assertTrue(settings.contains("if (isAdmin) {\n            AdminPickupGuardCard("))
+        assertTrue(settings.contains("if (!isAdmin) return"))
         for (tag in listOf("pickup_reject_guard_card", "pickup_reject_guard_toggle",
             "pickup_reject_guard_max_km", "pickup_reject_guard_save")) {
             assertTrue(settings.contains(tag))
@@ -291,10 +291,10 @@ class HomeFilterUiContractTest {
         assertTrue(settings.contains("Rejects rides beyond your pickup limit."))
         assertTrue(settings.contains("colors = rideBossSwitchColors()"))
         assertTrue(navigation.contains("isAdmin = user?.isAdminAccount() == true"))
-        assertTrue(navigation.contains("pickupGuardConfig = pickupGuardConfig"))
+        assertTrue(navigation.contains("config = pickupGuardConfig"))
         assertTrue(navigation.contains("filtersViewModel.setDirectToggle(DirectFilterToggle.PICKUP_REJECT_GUARD, enabled)"))
         assertTrue(navigation.contains("filtersViewModel.setDirectNumeric(DirectNumericField.PICKUP_GUARD_MAX, raw)"))
-        assertTrue(navigation.contains("pickupGuardFeedback = filtersViewModel.uiToastEvent"))
+        assertTrue(navigation.contains("feedback = filtersViewModel.uiToastEvent"))
         assertTrue(preferences.contains("DirectFilterToggle.PICKUP_REJECT_GUARD -> Keys.PICKUP_REJECT_GUARD"))
         assertTrue(preferences.contains("DirectNumericField.PICKUP_GUARD_MAX -> Keys.PICKUP_GUARD_MAX_KM"))
     }
