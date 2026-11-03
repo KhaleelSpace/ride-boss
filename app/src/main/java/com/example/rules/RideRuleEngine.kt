@@ -106,11 +106,11 @@ class RideRuleEngine {
                 "Admin Flex — Fare ₹${input.fareInRupees.toInt()} below minimum ₹${config.adminFlexMinFareRupees.toInt()}" to "ADMIN_FLEX_MIN_FARE"
             input.pickupDistanceKm?.isFinite() != true ->
                 "Admin Flex — Pickup distance unavailable" to "ADMIN_FLEX_MISSING_PICKUP"
-            input.pickupDistanceKm > config.adminFlexMaxPickupKm ->
+            input.pickupDistanceKm?.let { it > config.adminFlexMaxPickupKm } == true ->
                 "Admin Flex — Pickup ${input.pickupDistanceKm} km exceeds ${config.adminFlexMaxPickupKm} km" to "ADMIN_FLEX_MAX_PICKUP"
             input.dropDistanceKm?.isFinite() != true ->
                 "Admin Flex — Drop distance unavailable" to "ADMIN_FLEX_MISSING_DROP"
-            input.dropDistanceKm > config.adminFlexMaxDropKm ->
+            input.dropDistanceKm?.let { it > config.adminFlexMaxDropKm } == true ->
                 "Admin Flex — Drop ${input.dropDistanceKm} km exceeds ${config.adminFlexMaxDropKm} km" to "ADMIN_FLEX_MAX_DROP"
             else -> null
         }
