@@ -28,6 +28,7 @@ import com.example.ui.screens.payment.PaymentProcessingScreen
 import com.example.ui.screens.payment.PaymentScreen
 import com.example.ui.screens.payment.PaymentSuccessScreen
 import com.example.ui.screens.settings.SettingsScreen
+import com.example.ui.screens.settings.AdminSettingsScreen
 import com.example.ui.screens.simulator.MockOrderSimulatorScreen
 import com.example.ui.screens.splash.SplashScreen
 import com.example.ui.screens.tutorial.TutorialScreen
@@ -162,6 +163,7 @@ fun RideBossNavGraph(
                     onNavigateToPaymentHistory = { navController.navigate(Screen.PaymentHistory.route) },
                     onNavigateToAccount = { navController.navigate(Screen.Profile.route) },
                     onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                    onNavigateToAdminSettings = { if (user?.isAdminAccount() == true) navController.navigate(Screen.AdminSettings.route) },
                     onNavigateToContact = { navController.navigate(Screen.Contact.route) },
                     onNavigateToTutorial = { navController.navigate(Screen.Tutorial.route) },
                     onNavigateToNativeInfo = { navController.navigate(Screen.NativeInfo.route) }
@@ -348,14 +350,6 @@ fun RideBossNavGraph(
                 },
                 onBack = { navController.popBackStack() },
                 isAdmin = user?.isAdminAccount() == true,
-                pickupGuardConfig = pickupGuardConfig,
-                onSetPickupGuardEnabled = { enabled ->
-                    filtersViewModel.setDirectToggle(DirectFilterToggle.PICKUP_REJECT_GUARD, enabled)
-                },
-                onSavePickupGuardMax = { raw ->
-                    filtersViewModel.setDirectNumeric(DirectNumericField.PICKUP_GUARD_MAX, raw)
-                },
-                pickupGuardFeedback = filtersViewModel.uiToastEvent,
                 isAdminTestDevice = user?.isAdminTestDevice == true,
                 onOpenMockOrderSimulator = {
                     navController.navigate(Screen.MockOrderSimulator.route)
@@ -371,6 +365,34 @@ fun RideBossNavGraph(
                     appViewModel.setSoundAlertsEnabled(enabled, onApplied)
                 }
             )
+        }
+
+        // Admin-only destination. Never draw Admin controls for regular accounts.
+        composable(Screen.AdminSettings.route) {
+            val adminAuthorized = user?.isAdminAccount() == true
+            LaunchedEffect(adminAuthorized) {
+                if (!adminAuthorized) navController.popBackStack()
+            }
+            if (adminAuthorized) {
+                AdminSettingsScreen(
+                    isAdmin = true,
+                    config = pickupGuardConfig,
+                    onSetAdminFlexEnabled = { enabled ->
+                        filtersViewModel.setDirectToggle(DirectFilterToggle.ADMIN_FLEX, enabled)
+                    },
+                    onSaveAdminFlex = { fare, pickup, drop ->
+                        filtersViewModel.saveAdminFlexCriteria(fare, pickup, drop)
+                    },
+                    onSetPickupGuardEnabled = { enabled ->
+                        filtersViewModel.setDirectToggle(DirectFilterToggle.PICKUP_REJECT_GUARD, enabled)
+                    },
+                    onSavePickupGuardMax = { raw ->
+                        filtersViewModel.setDirectNumeric(DirectNumericField.PICKUP_GUARD_MAX, raw)
+                    },
+                    feedback = filtersViewModel.uiToastEvent,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
 
         composable(Screen.MockOrderSimulator.route) {
