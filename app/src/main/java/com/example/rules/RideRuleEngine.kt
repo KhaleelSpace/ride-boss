@@ -39,10 +39,28 @@ class RideRuleEngine {
                 (input.pickupArea.isBlank() || input.pickupArea == "Not available") &&
                 !guardDistanceReject) return true
             if (guardDistanceReject) return false
-            if (config.adminFlexFilterEnabled) return input.fareInRupees <= 0f ||
-                !input.fareInRupees.isFinite() ||
-                input.pickupDistanceKm?.isFinite() != true ||
-                input.dropDistanceKm?.isFinite() != true
+            if (config.adminFlexFilterEnabled) {
+                // Admin Flex is an additional ACCEPT route, not a global override.
+                // A full Flex match bypasses Areas, but a non-match falls back to
+                // ordinary Main/Additional/Extra filters, which require location data.
+                val pickup = input.pickupDistanceKm
+                val drop = input.dropDistanceKm
+                val hasValidNumbers = input.fareInRupees.isFinite() &&
+                    input.fareInRupees > 0f &&
+                    pickup?.isFinite() == true && drop?.isFinite() == true
+                if (!hasValidNumbers) return true
+                val flexLimitsValid = listOf(config.adminFlexMinFareRupees,
+                    config.adminFlexMaxPickupKm, config.adminFlexMaxDropKm)
+                    .all { it.isFinite() && it >= 0f }
+                val flexMatches = flexLimitsValid &&
+                    input.fareInRupees >= config.adminFlexMinFareRupees &&
+                    pickup <= config.adminFlexMaxPickupKm &&
+                    drop <= config.adminFlexMaxDropKm
+                if (flexMatches) return false
+                // Fallback is the standard filter route, never Quick Random.
+                return input.pickupArea.isBlank() || input.pickupArea == "Not available" ||
+                    input.dropArea.isBlank() || input.dropArea == "Not available"
+            }
             if (config.pickupRejectGuardEnabled) return input.pickupDistanceKm?.isFinite() != true ||
                 input.dropArea.isBlank() || input.dropArea == "Not available"
             if (config.isFastestModeEnabled) return input.pickupDistanceKm == null
@@ -158,8 +176,9 @@ class RideRuleEngine {
 
     /**
      * Independent Admin-only acceptance criteria; active only after the coordinator
-     * strips the flag for non-Admin sessions. GO TO, NO GO, Main, Multiple, Extra and
-     * Quick Random never participate. Existing Bundle/Multi-Stop gates are retained.
+     * strips the flag for non-Admin sessions. A matched Flex offer bypasses GO TO /
+     * NO GO and normal filters. A non-match is eligible for standard-filter fallback
+     * in evaluateRide(). Bundle/Multi-Stop gates remain authoritative.
      */
     fun evaluateAdminFlex(input: RideRuleInput, config: RideFilterConfig): RideRuleResult {
         require(config.adminFlexFilterEnabled) { "Admin Flex must be enabled and role-authorized" }
@@ -214,9 +233,31 @@ class RideRuleEngine {
         goToGroups: List<GoToGroup> = emptyList()
     ): RideRuleResult {
         val result = evaluateAdminPickupReject(input, filterConfig)
-            ?: if (filterConfig.adminFlexFilterEnabled)
-                evaluateAdminFlex(input, filterConfig)
-            else evaluateRideRules(input, filterConfig, noGoAreas, goToGroups)
+            ?: if (filterConfig.adminFlexFilterEnabled) {
+                val flexResult = evaluateAdminFlex(input, filterConfig)
+                when {
+                    flexResult.decision == RuleDecision.ACCEPT -> flexResult
+                    // Disabled platforms and ride types must never be rescued by fallback.
+                    flexResult.appliedRule in setOf(
+                        "PLATFORM_DISABLED_RULE", "RAPIDO_BUNDLE_IGNORED",
+                        "RAPIDO_MULTI_STOP_IGNORED", "ADMIN_FLEX_INVALID_RULE",
+                        "ADMIN_FLEX_MISSING_FARE", "ADMIN_FLEX_MISSING_PICKUP",
+                        "ADMIN_FLEX_MISSING_DROP"
+                    ) -> flexResult
+                    else -> {
+                        // Keep the original Main/Additional/Extra OR evaluation and the
+                        // normal GO TO / NO GO restrictions. Quick Random must not
+                        // replace this fallback with pickup-only auto-acceptance.
+                        val normalConfig = filterConfig.copy(isFastestModeEnabled = false)
+                        val fallback = evaluateRideRules(
+                            input, normalConfig, noGoAreas, goToGroups
+                        )
+                        if (fallback.decision == RuleDecision.ACCEPT)
+                            fallback.copy(reason = "Admin Flex fallback • " + fallback.reason)
+                        else fallback
+                    }
+                }
+            } else evaluateRideRules(input, filterConfig, noGoAreas, goToGroups)
         // Keep the exact OFF reason for History and alerts. When enabled, expose each
         // offer type in History without changing any existing fare/area/filter decisions.
         if (result.appliedRule == "RAPIDO_BUNDLE_IGNORED" ||
