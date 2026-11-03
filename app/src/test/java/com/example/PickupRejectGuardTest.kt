@@ -196,10 +196,10 @@ class PickupRejectGuardTest {
             return listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
         }
         val home = source("ui/screens/home/HomeScreen.kt")
-        val settings = source("ui/screens/settings/SettingsScreen.kt")
+        val settings = source("ui/screens/settings/AdminSettingsScreen.kt")
         val navigation = source("ui/navigation/RideBossNavGraph.kt")
         assertFalse(home.contains("pickup_reject_guard_card"))
-        assertTrue(settings.contains("if (isAdmin) {\n            AdminPickupGuardCard("))
+        assertTrue(settings.contains("if (!isAdmin) return"))
         assertTrue(settings.contains("pickup_reject_guard_card"))
         assertTrue(settings.contains("pickup_reject_guard_toggle"))
         assertTrue(settings.contains("colors = rideBossSwitchColors()"))
@@ -221,7 +221,7 @@ class PickupRejectGuardTest {
     @Test fun adminPickupGuardIsIndependentFromMainAndMultipleFilterValues() {
         val path = "src/main/java/com/example/ui/screens/home/HomeScreen.kt"
         val home = listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
-        val settingsPath = "src/main/java/com/example/ui/screens/settings/SettingsScreen.kt"
+        val settingsPath = "src/main/java/com/example/ui/screens/settings/AdminSettingsScreen.kt"
         val settings = listOf(File(settingsPath), File("app/" + settingsPath))
             .first { it.isFile }.readText()
         assertTrue(home.contains("title = \"Main Filter\""))
