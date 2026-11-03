@@ -32,6 +32,7 @@ class DirectSaveControlsTest {
             DirectFilterToggle.QUICK_RANDOM to
                 ("Quick Random Mode ON • Pickup only" to "Quick Random Mode OFF"),
             DirectFilterToggle.PICKUP_REJECT_GUARD to ("Manual Choice Mode ON" to "Manual Choice Mode OFF"),
+            DirectFilterToggle.ADMIN_FLEX to ("Admin Flex Filter ON" to "Admin Flex Filter OFF"),
             DirectFilterToggle.BAD_RIDE_ALERT to ("Bad Ride Alert ON" to "Bad Ride Alert OFF"),
             DirectFilterToggle.AUTO_REJECT to ("Auto Reject ON" to "Auto Reject OFF"),
             DirectFilterToggle.BUNDLE to
