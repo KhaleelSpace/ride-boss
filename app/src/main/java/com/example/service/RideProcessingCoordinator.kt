@@ -937,9 +937,10 @@ class RideProcessingCoordinator(
         val alreadyProcessed = duplicateReason != null
         if (alreadyProcessed) {
             Log.i("RideBossDetection", "RAPIDO_DUPLICATE_SUPPRESSED_COORDINATOR: $duplicateReason")
-            val cachedRuleResult = if (offer.platform == RidePlatform.RAPIDO &&
+            val blockedPickup = ruleEngine.evaluateAdminPickupReject(offer, filterConfig)
+            val cachedRuleResult = blockedPickup ?: if (offer.platform == RidePlatform.RAPIDO &&
                 filterConfig.pickupRejectGuardEnabled && !filterConfig.adminFlexFilterEnabled) {
-                ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas)
+                ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas, goToGroups)
             } else ruleEngine.evaluateRide(
                 input = offer,
                 filterConfig = filterConfig,
@@ -961,9 +962,10 @@ class RideProcessingCoordinator(
         // Manual Choice overrides Quick Random, all auto-accept families,
         // Bundle/Multi-Stop OFF gates and global fare/drop Auto Reject.
         // NO GO is evaluated first by the same complete-location matcher.
-        val ruleResult = if (offer.platform == RidePlatform.RAPIDO &&
+        val blockedPickup = ruleEngine.evaluateAdminPickupReject(offer, filterConfig)
+        val ruleResult = blockedPickup ?: if (offer.platform == RidePlatform.RAPIDO &&
             filterConfig.pickupRejectGuardEnabled && !filterConfig.adminFlexFilterEnabled) {
-            ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas)
+            ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas, goToGroups)
         } else ruleEngine.evaluateRide(
             input = offer,
             filterConfig = filterConfig,
@@ -1017,11 +1019,20 @@ class RideProcessingCoordinator(
                                     authRepository.currentUserValue?.isAdminAccount() != true)
                                     RuleDecision.IGNORE else ruleResult.decision
                             } else {
-                                ruleEngine.evaluateRide(
-                                    offer,
-                                    latestRules.config.withAdminOnlyPickupGuard(authRepository.currentUserValue),
-                                    latestRules.noGo, latestRules.goTo
-                                ).decision
+                                val latestConfig = latestRules.config
+                                    .withAdminOnlyPickupGuard(authRepository.currentUserValue)
+                                (ruleEngine.evaluateAdminPickupReject(offer, latestConfig)
+                                    ?: if (offer.platform == RidePlatform.RAPIDO &&
+                                        latestConfig.pickupRejectGuardEnabled &&
+                                        !latestConfig.adminFlexFilterEnabled) {
+                                        ruleEngine.evaluatePickupRejectGuard(
+                                            offer, latestConfig, latestRules.noGo, latestRules.goTo
+                                        )
+                                    } else {
+                                        ruleEngine.evaluateRide(
+                                            offer, latestConfig, latestRules.noGo, latestRules.goTo
+                                        )
+                                    }).decision
                             }) == RuleDecision.ACCEPT)
                         val rapidoResult = when {
                             !latestAcceptable -> com.example.platform.RapidoAcceptResult.Failed(
@@ -1130,11 +1141,16 @@ class RideProcessingCoordinator(
                     !filterConfig.adminFlexFilterEnabled &&
                     ruleResult.decision == RuleDecision.REJECT &&
                     ruleResult.appliedRule.startsWith("PICKUP_GUARD_")
+                val isPickupBlockReject = filterConfig.adminPickupRejectEnabled &&
+                    ruleResult.decision == RuleDecision.REJECT &&
+                    ruleResult.appliedRule == "ADMIN_PICKUP_BLOCK_RULE"
+                // Both explicitly enabled Admin modes may physically reject.
+                // Unrelated failed-filter rejects still follow Ride Controls.
                 val shouldAutoDecline = offer.platform == RidePlatform.RAPIDO &&
-                    (isGuardReject || (filterConfig.isAutoDeclineBadRidesEnabled &&
-                        !isBlockedBundle))
-                val shouldShowBadRideAlert = (!filterConfig.pickupRejectGuardEnabled ||
-                    filterConfig.adminFlexFilterEnabled) &&
+                    (isGuardReject || isPickupBlockReject ||
+                        (filterConfig.isAutoDeclineBadRidesEnabled && !isBlockedBundle))
+                val shouldShowBadRideAlert = (isPickupBlockReject ||
+                    !filterConfig.pickupRejectGuardEnabled || filterConfig.adminFlexFilterEnabled) &&
                     (filterConfig.isAutoRejectBadOrdersEnabled || isBlockedBundle)
 
                 if (shouldAutoDecline) {
@@ -1143,16 +1159,24 @@ class RideProcessingCoordinator(
                     // An in-flight guard change may lower/raise the limit or
                     // disable Manual Choice while an offer is processed. Never
                     // reject using a stale guard decision.
-                    val latestGuardRules = if (isGuardReject && liveRuntime) cachedRules.value else null
+                    val latestGuardRules =
+                        if ((isGuardReject || isPickupBlockReject) && liveRuntime) cachedRules.value else null
                     val latestGuardConfig = latestGuardRules?.config
                         ?.withAdminOnlyPickupGuard(authRepository.currentUserValue)
                     val guardStillRejects = !isGuardReject || !liveRuntime ||
                         (latestGuardRules != null && latestGuardConfig != null &&
                             latestGuardConfig.pickupRejectGuardEnabled &&
+                            !latestGuardConfig.adminFlexFilterEnabled &&
                             ruleEngine.evaluatePickupRejectGuard(
-                                offer, latestGuardConfig, latestGuardRules.noGo
+                                offer, latestGuardConfig, latestGuardRules.noGo, latestGuardRules.goTo
                             ).decision == RuleDecision.REJECT)
-                    actionSuccess = if (!guardStillRejects) {
+                    val pickupBlockStillRejects = !isPickupBlockReject || !liveRuntime ||
+                        (latestGuardRules != null && latestGuardConfig != null &&
+                            latestGuardConfig.adminPickupRejectEnabled &&
+                            ruleEngine.evaluateAdminPickupReject(
+                                offer, latestGuardConfig
+                            )?.appliedRule == "ADMIN_PICKUP_BLOCK_RULE")
+                    actionSuccess = if (!guardStillRejects || !pickupBlockStillRejects) {
                         Log.i("RideBossRejectDiag",
                             "[GUARD] Stale reject cancelled before click: ${offer.bookingId}")
                         false
