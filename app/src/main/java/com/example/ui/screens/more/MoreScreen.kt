@@ -155,7 +155,7 @@ fun MoreScreen(
                 if (isAdmin) {
                     MoreMenuItem(
                         title = "Admin Settings",
-                        subtitle = "Admin Flex Filter and Pickup Guard",
+                        subtitle = "Admin Flex, Pickup Guard & Pickup Rejection",
                         icon = Icons.Default.Security,
                         iconColor = PrimaryForest,
                         onClick = onNavigateToAdminSettings
