@@ -11,16 +11,39 @@ import com.example.model.RuleDecision
 
 class RideRuleEngine {
     companion object {
-        /** In live Rapido, do not act on incomplete card data. Quick Random is pickup-only. */
+        private fun guardCanRejectByDistance(input: RideRuleInput, config: RideFilterConfig): Boolean {
+            val pickup = input.pickupDistanceKm
+            val maximum = config.pickupRejectGuardMaxPickupKm
+            return config.pickupRejectGuardEnabled && !config.adminFlexFilterEnabled &&
+                pickup != null && pickup.isFinite() && maximum.isFinite() &&
+                maximum >= 0f && pickup > maximum
+        }
+
+        private fun matchedBlockedPickup(input: RideRuleInput, config: RideFilterConfig): String? {
+            if (!config.adminPickupRejectEnabled || input.platform != RidePlatform.RAPIDO) return null
+            if (input.pickupArea.isBlank() || input.pickupArea == "Not available") return null
+            val pickupSegments = CompleteLocationMatcher.destinationSegments(input.pickupArea)
+            return config.adminPickupBlockedLocations.firstOrNull { saved ->
+                val targetSegments = CompleteLocationMatcher.destinationSegments(saved)
+                targetSegments.isNotEmpty() && targetSegments.all {
+                    CompleteLocationMatcher.matches(pickupSegments, it)
+                }
+            }
+        }
+
+        /** Never accept unknown ride data; allow independent Admin rejection vetoes. */
         fun isLiveOfferIncomplete(input: RideRuleInput, config: RideFilterConfig): Boolean {
-            // Never accept or decline a pickup-location exclusion using unknown pickup text.
+            if (matchedBlockedPickup(input, config) != null) return false
+            val guardDistanceReject = guardCanRejectByDistance(input, config)
             if (config.adminPickupRejectEnabled &&
-                (input.pickupArea.isBlank() || input.pickupArea == "Not available")) return true
+                (input.pickupArea.isBlank() || input.pickupArea == "Not available") &&
+                !guardDistanceReject) return true
+            if (guardDistanceReject) return false
             if (config.adminFlexFilterEnabled) return input.fareInRupees <= 0f ||
                 !input.fareInRupees.isFinite() ||
                 input.pickupDistanceKm?.isFinite() != true ||
                 input.dropDistanceKm?.isFinite() != true
-            if (config.pickupRejectGuardEnabled) return input.pickupDistanceKm == null ||
+            if (config.pickupRejectGuardEnabled) return input.pickupDistanceKm?.isFinite() != true ||
                 input.dropArea.isBlank() || input.dropArea == "Not available"
             if (config.isFastestModeEnabled) return input.pickupDistanceKm == null
             return input.pickupDistanceKm == null ||
@@ -47,17 +70,16 @@ class RideRuleEngine {
         if (!config.rapidoEnabled) return RideRuleResult(
             RuleDecision.IGNORE, "Rapido is disabled", "PLATFORM_DISABLED_RULE"
         )
-        if (input.pickupArea.isBlank() || input.pickupArea == "Not available") return RideRuleResult(
-            RuleDecision.IGNORE, "Pickup address unavailable; no automatic action",
-            "ADMIN_PICKUP_ADDRESS_UNKNOWN_RULE"
-        )
-        val pickupSegments = CompleteLocationMatcher.destinationSegments(input.pickupArea)
-        val blocked = config.adminPickupBlockedLocations.firstOrNull { saved ->
-            val targetSegments = CompleteLocationMatcher.destinationSegments(saved)
-            targetSegments.isNotEmpty() && targetSegments.all {
-                CompleteLocationMatcher.matches(pickupSegments, it)
-            }
-        } ?: return null
+        if (input.pickupArea.isBlank() || input.pickupArea == "Not available") {
+            // An unknown address must never trigger normal auto-accept, but the
+            // independent Pickup Guard can still reject a known over-limit distance.
+            if (guardCanRejectByDistance(input, config)) return null
+            return RideRuleResult(
+                RuleDecision.IGNORE, "Pickup address unavailable; no automatic action",
+                "ADMIN_PICKUP_ADDRESS_UNKNOWN_RULE"
+            )
+        }
+        val blocked = matchedBlockedPickup(input, config) ?: return null
         return RideRuleResult(
             RuleDecision.REJECT,
             "Blocked Pickup Area: '$blocked' • Manual pickup exclusion",
