@@ -389,6 +389,12 @@ fun RideBossNavGraph(
                     onSavePickupGuardMax = { raw ->
                         filtersViewModel.setDirectNumeric(DirectNumericField.PICKUP_GUARD_MAX, raw)
                     },
+                    onSetAdminPickupRejectEnabled = { enabled ->
+                        filtersViewModel.setDirectToggle(DirectFilterToggle.ADMIN_PICKUP_REJECT, enabled)
+                    },
+                    onSaveAdminPickupBlockedLocations = { raw ->
+                        filtersViewModel.saveAdminPickupBlockedLocations(raw)
+                    },
                     feedback = filtersViewModel.uiToastEvent,
                     onBack = { navController.popBackStack() }
                 )
