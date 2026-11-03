@@ -141,6 +141,26 @@ class AdminPickupRejectTest {
             engine.evaluateAdminPickupReject(ride(pickup = ""), base)?.appliedRule)
     }
 
+    @Test fun blockedPickupMayRejectEvenWhenPickupDistanceIsUnknown() {
+        val blocked = ride(pickupKm = null, pickup = "Tank Bund, Hyderabad")
+        assertFalse(RideRuleEngine.isLiveOfferIncomplete(blocked, base))
+        assertEquals("ADMIN_PICKUP_BLOCK_RULE",
+            engine.evaluateAdminPickupReject(blocked, base)?.appliedRule)
+        assertEquals(RuleDecision.REJECT, combined(blocked).decision)
+    }
+
+    @Test fun knownDistantPickupStillRejectsWhenPickupAddressIsMissing() {
+        val far = ride(pickupKm = 0.8f, pickup = "")
+        assertFalse(RideRuleEngine.isLiveOfferIncomplete(far, base))
+        assertNull(engine.evaluateAdminPickupReject(far, base))
+        val result = combined(far)
+        assertEquals("PICKUP_GUARD_MAX_PICKUP_RULE", result.appliedRule)
+        assertEquals(RuleDecision.REJECT, result.decision)
+        // Unknown pickup and nearby distance remain incomplete: never auto-accept.
+        assertTrue(RideRuleEngine.isLiveOfferIncomplete(
+            ride(pickupKm = 0.3f, pickup = ""), base))
+    }
+
     @Test fun onlyAdminRoleMayUseSavedBothTogglesAndNormalUsersRemainUnaffected() {
         val admin = UserProfile("admin", "Admin", "admin@example.invalid", adminRole = "ADMIN")
         val normal = UserProfile("driver", "Driver", "driver@example.invalid", adminRole = "DRIVER")
