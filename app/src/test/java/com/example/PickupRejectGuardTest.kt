@@ -82,17 +82,20 @@ class PickupRejectGuardTest {
                 noGo, "Tank Bund, Hyderabad").decision)
     }
 
-    @Test fun bundleAndMultiStopRespectIdenticalGuardBoundaryRegardlessOfOldToggles() {
+    @Test fun bundleAndMultiStopRespectRideControlsWithGuardOn() {
         for (offer in listOf(
             ride(0.6f).copy(isBundleOrder = true),
             ride(0.6f).copy(isMultiStopOrder = true),
             ride(0.6f).copy(isBundleOrder = true, isMultiStopOrder = true)
         )) {
-            assertEquals(RuleDecision.SKIP,
+            assertEquals(RuleDecision.IGNORE,
                 engine.evaluatePickupRejectGuard(offer, config, emptyList()).decision)
+            val allowed = config.copy(isBundleOrdersEnabled = true, isMultiStopOrdersEnabled = true)
+            assertEquals(RuleDecision.SKIP,
+                engine.evaluatePickupRejectGuard(offer, allowed, emptyList()).decision)
             assertEquals(RuleDecision.REJECT,
                 engine.evaluatePickupRejectGuard(offer.copy(pickupDistanceKm = 0.7f),
-                    config, emptyList()).decision)
+                    allowed, emptyList()).decision)
         }
     }
 
