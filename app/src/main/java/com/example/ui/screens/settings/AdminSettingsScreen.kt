@@ -170,15 +170,23 @@ private fun AdminFlexFilterCard(
             Text("Min Fare, Max Pickup and Max Drop must all match. GO TO / NO GO and other filters are ignored. Bundle, Multi-Stop, Alert and Auto Reject follow Ride Controls.",
                 fontSize = 11.sp, color = palette.secondary)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                @Composable
-                fun CriteriaField(title: String, value: String, tag: String, onChange: (String) -> Unit) {
+                listOf(
+                    Triple("Min Fare ₹", minFare, "admin_flex_min_fare"),
+                    Triple("Max Pickup (km)", maxPickup, "admin_flex_max_pickup"),
+                    Triple("Max Drop (km)", maxDrop, "admin_flex_max_drop")
+                ).forEachIndexed { index, (title, value, tag) ->
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(title, fontSize = 10.sp, maxLines = 2,
                             fontWeight = FontWeight.Medium, color = palette.content)
                         OutlinedTextField(
                             value = value,
                             onValueChange = { raw ->
-                                onChange(raw.filter { it.isDigit() || it == '.' })
+                                val cleaned = raw.filter { it.isDigit() || it == '.' }
+                                when (index) {
+                                    0 -> minFare = cleaned
+                                    1 -> maxPickup = cleaned
+                                    else -> maxDrop = cleaned
+                                }
                                 edited = true
                             },
                             singleLine = true,
@@ -196,9 +204,6 @@ private fun AdminFlexFilterCard(
                         )
                     }
                 }
-                CriteriaField("Min Fare ₹", minFare, "admin_flex_min_fare") { minFare = it }
-                CriteriaField("Max Pickup (km)", maxPickup, "admin_flex_max_pickup") { maxPickup = it }
-                CriteriaField("Max Drop (km)", maxDrop, "admin_flex_max_drop") { maxDrop = it }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Button(
