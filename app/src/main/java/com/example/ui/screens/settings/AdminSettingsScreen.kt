@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.AdminPickupLocations
 import com.example.model.DirectSaveText
 import com.example.model.RideFilterConfig
 import com.example.ui.theme.*
@@ -35,6 +36,8 @@ fun AdminSettingsScreen(
     onSaveAdminFlex: (String, String, String) -> Unit,
     onSetPickupGuardEnabled: (Boolean) -> Unit,
     onSavePickupGuardMax: (String) -> Unit,
+    onSetAdminPickupRejectEnabled: (Boolean) -> Unit,
+    onSaveAdminPickupBlockedLocations: (String) -> Unit,
     feedback: SharedFlow<String>?,
     onBack: () -> Unit
 ) {
@@ -91,6 +94,12 @@ fun AdminSettingsScreen(
                 config = config,
                 onSetEnabled = onSetPickupGuardEnabled,
                 onSaveMaxPickup = onSavePickupGuardMax,
+                onValidationError = ::validation
+            )
+            AdminPickupRejectCard(
+                config = config,
+                onSetEnabled = onSetAdminPickupRejectEnabled,
+                onSaveLocations = onSaveAdminPickupBlockedLocations,
                 onValidationError = ::validation
             )
         }
@@ -360,3 +369,117 @@ private fun AdminPickupGuardCard(
     }
 }
 
+
+/**
+ * This separate Admin pickup rejection switch is usable together with Pickup
+ * Guard. Fixed text labels, multiline input and a unique pale apricot card
+ * retain the light-theme legibility/overflow guarantees.
+ */
+@Composable
+private fun AdminPickupRejectCard(
+    config: RideFilterConfig,
+    onSetEnabled: (Boolean) -> Unit,
+    onSaveLocations: (String) -> Unit,
+    onValidationError: (String) -> Unit
+) {
+    var draft by remember { mutableStateOf(config.adminPickupBlockedLocations.joinToString("\n")) }
+    var edited by remember { mutableStateOf(false) }
+    LaunchedEffect(config.adminPickupBlockedLocations) {
+        val saved = config.adminPickupBlockedLocations.joinToString("\n")
+        if (!edited || draft == saved) {
+            draft = saved
+            edited = false
+        }
+    }
+    val colors = rideBossCardColors(3).copy(
+        background = rideBossSoftSurface(Color(0xFFFFF0DE), Color(0xFF604735))
+    ) // Unique light apricot: not used by Main, Multiple, Flex or Guard.
+    Surface(
+        color = colors.background,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().testTag("admin_pickup_reject_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("AUTO REJECT PICKUP ORDERS", fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp, color = colors.content)
+                    Text("Admin Only • Blocked pickup locations", fontSize = 11.sp,
+                        color = colors.secondary)
+                }
+                Switch(
+                    checked = config.adminPickupRejectEnabled,
+                    onCheckedChange = { enabled ->
+                        when {
+                            enabled && edited ->
+                                onValidationError("SAVE the blocked pickup list before turning ON.")
+                            enabled && config.adminPickupBlockedLocations.isEmpty() ->
+                                onValidationError("Add and SAVE at least one pickup location first.")
+                            else -> onSetEnabled(enabled)
+                        }
+                    },
+                    colors = rideBossSwitchColors(),
+                    modifier = Modifier.testTag("admin_pickup_reject_toggle")
+                )
+            }
+            Text(
+                "Reject rides picked up from these areas or addresses. Works together with " +
+                    "PICKUP GUARD, GO TO / NO GO and Ride Controls.",
+                fontSize = 11.sp, color = colors.secondary
+            )
+            Text("Blocked Pickup Areas / Addresses (one per line)",
+                fontWeight = FontWeight.Medium, fontSize = 11.sp, color = colors.content)
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it; edited = true },
+                modifier = Modifier.fillMaxWidth().testTag("admin_pickup_reject_locations"),
+                placeholder = {
+                    Text("Example: Tank Bund\nExample: Hyderabad Railway Station",
+                        fontSize = 11.sp)
+                },
+                minLines = 3,
+                maxLines = 7,
+                textStyle = TextStyle(fontSize = 13.sp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedContainerColor = Color(0xFFF9FAFD),
+                    unfocusedContainerColor = Color(0xFFF9FAFD),
+                    focusedBorderColor = PrimaryForest,
+                    unfocusedBorderColor = Color(0xFF899CA2)
+                )
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("${config.adminPickupBlockedLocations.size} saved",
+                    fontSize = 11.sp, color = colors.secondary)
+                Button(
+                    onClick = {
+                        val entries = try {
+                            AdminPickupLocations.parse(draft)
+                        } catch (e: IllegalArgumentException) {
+                            onValidationError(e.message ?: "Invalid pickup location.")
+                            return@Button
+                        }
+                        onSaveLocations(entries.joinToString("\n"))
+                    },
+                    enabled = edited,
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    modifier = Modifier.testTag("admin_pickup_reject_save")
+                ) {
+                    Text("SAVE", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+            if (config.adminPickupRejectEnabled) {
+                Text("PICKUP LOCATION AUTO REJECT ACTIVE",
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.content)
+            }
+        }
+    }
+}
