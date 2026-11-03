@@ -70,10 +70,6 @@ fun SettingsScreen(
     onRelaunchTutorial: () -> Unit,
     onBack: () -> Unit,
     isAdmin: Boolean = false,
-    pickupGuardConfig: RideFilterConfig = RideFilterConfig(),
-    onSetPickupGuardEnabled: (Boolean) -> Unit = {},
-    onSavePickupGuardMax: (String) -> Unit = {},
-    pickupGuardFeedback: SharedFlow<String>? = null,
     isAdminTestDevice: Boolean = false,
     onOpenMockOrderSimulator: () -> Unit = {},
     onSwitchGoogleAccount: () -> Unit = {},
@@ -91,14 +87,6 @@ fun SettingsScreen(
         if (current != null) {
             delay(1800)
             if (notice == current) notice = null
-        }
-    }
-
-    // Settings is a separate destination from Main, so consume direct-save feedback here.
-    LaunchedEffect(pickupGuardFeedback, isAdmin) {
-        if (isAdmin) pickupGuardFeedback?.collect { message ->
-            noticeCounter += 1
-            notice = noticeCounter to message
         }
     }
 
@@ -130,19 +118,6 @@ fun SettingsScreen(
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
-            )
-        }
-
-        // Admin-only placement; all saved values and ride decisions retain their existing code paths.
-        if (isAdmin) {
-            AdminPickupGuardCard(
-                config = pickupGuardConfig,
-                onSetEnabled = onSetPickupGuardEnabled,
-                onSaveMaxPickup = onSavePickupGuardMax,
-                onValidationError = { message ->
-                    noticeCounter += 1
-                    notice = noticeCounter to message
-                }
             )
         }
 
@@ -361,140 +336,6 @@ fun SettingsScreen(
     }
 }
 
-
-/** Same Admin-only Pickup Guard controls previously displayed below Home Main Filter. */
-@Composable
-private fun AdminPickupGuardCard(
-    config: RideFilterConfig,
-    onSetEnabled: (Boolean) -> Unit,
-    onSaveMaxPickup: (String) -> Unit,
-    onValidationError: (String) -> Unit
-) {
-    fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
-    var guardPickupDraft by remember {
-        mutableStateOf(config.pickupRejectGuardMaxPickupKm.displayValue())
-    }
-    var guardPickupEdited by remember { mutableStateOf(false) }
-    LaunchedEffect(config.pickupRejectGuardMaxPickupKm) {
-        val saved = config.pickupRejectGuardMaxPickupKm
-        if (!guardPickupEdited) guardPickupDraft = saved.displayValue()
-        else if (guardPickupDraft.toFloatOrNull() == saved) {
-            guardPickupEdited = false
-        }
-    }
-    fun saveGuardPickup() {
-        val entered = try { DirectSaveText.safeNumber(guardPickupDraft) }
-            catch (_: IllegalArgumentException) { null }
-        if (entered == null) {
-            onValidationError("Enter a valid Max Pickup (km).")
-            return
-        }
-        onSaveMaxPickup(guardPickupDraft)
-        // Saved DataStore emission will clear the edited marker.
-    }
-
-    val accent = rideBossFilterAccent()
-    val palette = rideBossCardColors(8) // Deep gray for Admin-only Pickup Guard
-    val secondaryText = palette.secondary
-    Surface(
-        modifier = Modifier.fillMaxWidth().testTag("pickup_reject_guard_card"),
-        shape = RoundedCornerShape(12.dp),
-        color = palette.background,
-        tonalElevation = 1.dp
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("PICKUP GUARD",
-                        fontWeight = FontWeight.Bold, fontSize = 12.sp,
-                        color = palette.content)
-                    Text("Manual Choice Mode",
-                        fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
-                        color = palette.content)
-                }
-                Switch(
-                    checked = config.pickupRejectGuardEnabled,
-                    onCheckedChange = { enabled ->
-                        if (enabled && guardPickupEdited) {
-                            onValidationError("Save Max Pickup before turning Manual Choice ON.")
-                        } else onSetEnabled(enabled)
-                    },
-                    colors = rideBossSwitchColors(),
-                    modifier = Modifier.testTag("pickup_reject_guard_toggle")
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text(
-                        text = "Max Pickup (km)",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                    value = guardPickupDraft,
-                    onValueChange = { guardPickupDraft = it; guardPickupEdited = true },
-                    modifier = Modifier.fillMaxWidth().testTag("pickup_reject_guard_max_km"),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        focusedContainerColor = Color(0xFFF9FAFD),
-                        unfocusedContainerColor = Color(0xFFF9FAFD),
-                        focusedLabelColor = accent,
-                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        focusedBorderColor = accent,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                        cursorColor = accent
-                    ),
-                    singleLine = true
-                    )
-                }
-                Button(
-                    onClick = ::saveGuardPickup,
-                    enabled = guardPickupEdited,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryForest,
-                        contentColor = Color.White,
-                        disabledContainerColor = NaturalSageContainer,
-                        disabledContentColor = PrimaryForestDark
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.height(36.dp).testTag("pickup_reject_guard_save")
-                ) {
-                    Text("SAVE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            Text(
-                "Rejects rides beyond your pickup limit. Nearby rides stay visible for manual selection.",
-                fontSize = 11.sp,
-                color = secondaryText
-            )
-            if (config.pickupRejectGuardEnabled) {
-                Text("MANUAL CHOICE MODE ACTIVE",
-                    fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    color = palette.content)
-                if (config.isFastestModeEnabled) {
-                    Text("Manual Choice takes priority over Quick Random Mode.",
-                        fontSize = 10.sp, color = secondaryText)
-                }
-            }
-        }
-    }
-}
 
 @Composable
 private fun SettingSwitchRow(
