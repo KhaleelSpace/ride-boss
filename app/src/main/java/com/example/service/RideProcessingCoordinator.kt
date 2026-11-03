@@ -938,7 +938,7 @@ class RideProcessingCoordinator(
         if (alreadyProcessed) {
             Log.i("RideBossDetection", "RAPIDO_DUPLICATE_SUPPRESSED_COORDINATOR: $duplicateReason")
             val cachedRuleResult = if (offer.platform == RidePlatform.RAPIDO &&
-                filterConfig.pickupRejectGuardEnabled) {
+                filterConfig.pickupRejectGuardEnabled && !filterConfig.adminFlexFilterEnabled) {
                 ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas)
             } else ruleEngine.evaluateRide(
                 input = offer,
@@ -962,7 +962,7 @@ class RideProcessingCoordinator(
         // Bundle/Multi-Stop OFF gates and global fare/drop Auto Reject.
         // NO GO is evaluated first by the same complete-location matcher.
         val ruleResult = if (offer.platform == RidePlatform.RAPIDO &&
-            filterConfig.pickupRejectGuardEnabled) {
+            filterConfig.pickupRejectGuardEnabled && !filterConfig.adminFlexFilterEnabled) {
             ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas)
         } else ruleEngine.evaluateRide(
             input = offer,
@@ -1015,7 +1015,9 @@ class RideProcessingCoordinator(
                                 ruleResult.decision
                             } else {
                                 ruleEngine.evaluateRide(
-                                    offer, latestRules.config, latestRules.noGo, latestRules.goTo
+                                    offer,
+                                    latestRules.config.withAdminOnlyPickupGuard(authRepository.currentUserValue),
+                                    latestRules.noGo, latestRules.goTo
                                 ).decision
                             }) == RuleDecision.ACCEPT)
                         val rapidoResult = when {
@@ -1118,15 +1120,18 @@ class RideProcessingCoordinator(
                     offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled)
             ) {
                 acceptState = AcceptState.IGNORED
-                val isBlockedBundle = !filterConfig.pickupRejectGuardEnabled &&
+                val isBlockedBundle = (!filterConfig.pickupRejectGuardEnabled ||
+                    filterConfig.adminFlexFilterEnabled) &&
                     offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled
                 val isGuardReject = filterConfig.pickupRejectGuardEnabled &&
+                    !filterConfig.adminFlexFilterEnabled &&
                     ruleResult.decision == RuleDecision.REJECT &&
                     ruleResult.appliedRule.startsWith("PICKUP_GUARD_")
                 val shouldAutoDecline = offer.platform == RidePlatform.RAPIDO &&
                     (isGuardReject || (filterConfig.isAutoDeclineBadRidesEnabled &&
                         !isBlockedBundle))
-                val shouldShowBadRideAlert = !filterConfig.pickupRejectGuardEnabled &&
+                val shouldShowBadRideAlert = (!filterConfig.pickupRejectGuardEnabled ||
+                    filterConfig.adminFlexFilterEnabled) &&
                     (filterConfig.isAutoRejectBadOrdersEnabled || isBlockedBundle)
 
                 if (shouldAutoDecline) {
