@@ -152,7 +152,7 @@ class PickupRejectGuardTest {
             return listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
         }
         val coordinator = source("service/RideProcessingCoordinator.kt")
-        val start = coordinator.indexOf("val ruleResult = if (offer.platform == RidePlatform.RAPIDO")
+        val start = coordinator.indexOf("val ruleResult = blockedPickup ?: if (offer.platform == RidePlatform.RAPIDO")
         val accept = coordinator.indexOf("if (ruleResult.decision == RuleDecision.ACCEPT)", start)
         assertTrue(start >= 0 && accept > start)
         assertTrue(coordinator.contains("ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas, goToGroups)"))
