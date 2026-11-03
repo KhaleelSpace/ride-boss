@@ -141,7 +141,8 @@ class AdminFlexFilterTest {
         assertTrue(nav.contains("onSaveAdminFlex = { fare, pickup, drop ->"))
         assertTrue(prefs.contains("suspend fun setAdminFlexCriteria(minFare: Float, maxPickup: Float, maxDrop: Float)"))
         assertTrue(backup.contains("adminFlexFilterEnabled"))
-        assertTrue(coordinator.contains("latestRules.config.withAdminOnlyPickupGuard(authRepository.currentUserValue)"))
+        assertTrue(coordinator.contains("val latestConfig = latestRules.config"))
+        assertTrue(coordinator.contains(".withAdminOnlyPickupGuard(authRepository.currentUserValue)"))
         assertTrue(coordinator.contains("!filterConfig.adminFlexFilterEnabled"))
     }
 }
