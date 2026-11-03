@@ -84,6 +84,10 @@ class RidePreferencesRepository(private val context: Context) {
 
         val PICKUP_REJECT_GUARD = booleanPreferencesKey("pickup_reject_guard_enabled_v1")
         val PICKUP_GUARD_MAX_KM = stringPreferencesKey("pickup_reject_guard_max_km_v1")
+        val ADMIN_FLEX_ENABLED = booleanPreferencesKey("admin_flex_filter_enabled_v1")
+        val ADMIN_FLEX_MIN_FARE = stringPreferencesKey("admin_flex_min_fare_v1")
+        val ADMIN_FLEX_MAX_PICKUP = stringPreferencesKey("admin_flex_max_pickup_v1")
+        val ADMIN_FLEX_MAX_DROP = stringPreferencesKey("admin_flex_max_drop_v1")
         val FASTEST_MODE = booleanPreferencesKey("fastest_mode_enabled")
         val FASTEST_MAX_PICKUP_KM = stringPreferencesKey("fastest_mode_max_pickup_km_val")
         val AUTO_REJECT_BAD_ORDERS = booleanPreferencesKey("auto_reject_bad_orders_enabled")
@@ -328,6 +332,10 @@ class RidePreferencesRepository(private val context: Context) {
                 maxPickupDistanceKm = filter6MaxPickup,
                 maxDropDistanceKm = filter6MaxDrop
             ),
+            adminFlexFilterEnabled = prefs[Keys.ADMIN_FLEX_ENABLED] ?: false,
+            adminFlexMinFareRupees = prefs[Keys.ADMIN_FLEX_MIN_FARE]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } ?: 80f,
+            adminFlexMaxPickupKm = prefs[Keys.ADMIN_FLEX_MAX_PICKUP]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } ?: 0.7f,
+            adminFlexMaxDropKm = prefs[Keys.ADMIN_FLEX_MAX_DROP]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } ?: 6f,
             pickupRejectGuardEnabled = prefs[Keys.PICKUP_REJECT_GUARD] ?: false,
             pickupRejectGuardMaxPickupKm = prefs[Keys.PICKUP_GUARD_MAX_KM]
                 ?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } ?: 0.6f,
@@ -409,6 +417,7 @@ class RidePreferencesRepository(private val context: Context) {
             DirectFilterToggle.NO_GO_MASTER -> Keys.NO_GO_GROUPS_MASTER
             DirectFilterToggle.QUICK_RANDOM -> Keys.FASTEST_MODE
             DirectFilterToggle.PICKUP_REJECT_GUARD -> Keys.PICKUP_REJECT_GUARD
+            DirectFilterToggle.ADMIN_FLEX -> Keys.ADMIN_FLEX_ENABLED
             DirectFilterToggle.BAD_RIDE_ALERT -> Keys.AUTO_REJECT_BAD_ORDERS
             DirectFilterToggle.AUTO_REJECT -> Keys.AUTO_DECLINE_BAD_RIDES
             DirectFilterToggle.BUNDLE -> Keys.BUNDLE_ORDERS_ENABLED
@@ -448,6 +457,17 @@ class RidePreferencesRepository(private val context: Context) {
         context.dataStore.edit { prefs -> prefs[key] = value?.toString() ?: "DISABLED" }
     }
 
+    /** Save all three Admin Flex criteria atomically, without altering any other filters. */
+    suspend fun setAdminFlexCriteria(minFare: Float, maxPickup: Float, maxDrop: Float) =
+        withContext(Dispatchers.IO) {
+            require(listOf(minFare, maxPickup, maxDrop).all { it.isFinite() && it >= 0f })
+            context.dataStore.edit { prefs ->
+                prefs[Keys.ADMIN_FLEX_MIN_FARE] = minFare.toString()
+                prefs[Keys.ADMIN_FLEX_MAX_PICKUP] = maxPickup.toString()
+                prefs[Keys.ADMIN_FLEX_MAX_DROP] = maxDrop.toString()
+            }
+        }
+
     /** Atomic replacement of only one dynamic rule list; no other setting changes. */
     suspend fun setDirectDynamicRules(extra: Boolean, rules: List<DynamicFilterRule>) = withContext(Dispatchers.IO) {
         require(DynamicFilterRules.allValid(rules)) { "Enter at least one filter value." }
@@ -475,6 +495,10 @@ class RidePreferencesRepository(private val context: Context) {
             // Keep the legacy key intact for backward compatibility; the 6-filter rule engine ignores it.
             prefs[Keys.DYNAMIC_NORMAL] = encodeRules(config.effectiveNormalFilters())
             prefs[Keys.DYNAMIC_EXTRA] = encodeRules(config.extraAmountFilters)
+            prefs[Keys.ADMIN_FLEX_ENABLED] = config.adminFlexFilterEnabled
+            prefs[Keys.ADMIN_FLEX_MIN_FARE] = config.adminFlexMinFareRupees.toString()
+            prefs[Keys.ADMIN_FLEX_MAX_PICKUP] = config.adminFlexMaxPickupKm.toString()
+            prefs[Keys.ADMIN_FLEX_MAX_DROP] = config.adminFlexMaxDropKm.toString()
             prefs[Keys.MULTIPLE_FILTERS_MASTER] = config.effectiveNormalFilters()
                 .let { it.isNotEmpty() && it.all { rule -> rule.enabled } }
             prefs[Keys.EXTRA_FILTERS_MASTER] = config.extraAmountFilters
@@ -587,6 +611,10 @@ class RidePreferencesRepository(private val context: Context) {
             filter6MinFareRupees = config.filter6FareFilterConfig.minFareRupees,
             filter6MaxPickupDistanceKm = config.filter6DistanceFilterConfig.maxPickupDistanceKm,
             filter6MaxDropDistanceKm = config.filter6DistanceFilterConfig.maxDropDistanceKm,
+            adminFlexFilterEnabled = config.adminFlexFilterEnabled,
+            adminFlexMinFareRupees = config.adminFlexMinFareRupees,
+            adminFlexMaxPickupKm = config.adminFlexMaxPickupKm,
+            adminFlexMaxDropKm = config.adminFlexMaxDropKm,
             pickupRejectGuardEnabled = config.pickupRejectGuardEnabled,
             pickupRejectGuardMaxPickupKm = config.pickupRejectGuardMaxPickupKm,
             fastestModeEnabled = config.isFastestModeEnabled,
@@ -662,6 +690,10 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.FILTER6_MAX_PICKUP_KM] = snapshot.filter6MaxPickupDistanceKm?.toString() ?: "DISABLED"
             prefs[Keys.FILTER6_MAX_DROP_KM] = snapshot.filter6MaxDropDistanceKm?.toString() ?: "DISABLED"
 
+            prefs[Keys.ADMIN_FLEX_ENABLED] = snapshot.adminFlexFilterEnabled
+            prefs[Keys.ADMIN_FLEX_MIN_FARE] = snapshot.adminFlexMinFareRupees.toString()
+            prefs[Keys.ADMIN_FLEX_MAX_PICKUP] = snapshot.adminFlexMaxPickupKm.toString()
+            prefs[Keys.ADMIN_FLEX_MAX_DROP] = snapshot.adminFlexMaxDropKm.toString()
             prefs[Keys.PICKUP_REJECT_GUARD] = snapshot.pickupRejectGuardEnabled
             prefs[Keys.PICKUP_GUARD_MAX_KM] = snapshot.pickupRejectGuardMaxPickupKm.toString()
             prefs[Keys.FASTEST_MODE] = snapshot.fastestModeEnabled
