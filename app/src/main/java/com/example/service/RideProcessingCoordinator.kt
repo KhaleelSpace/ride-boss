@@ -1011,8 +1011,11 @@ class RideProcessingCoordinator(
                         val latestRules = if (liveRuntime) cachedRules.value else null
                         val latestAcceptable = !liveRuntime || (latestRules != null &&
                             (if (latestRules === rules) {
-                                // Cached rule snapshot has not changed since evaluation.
-                                ruleResult.decision
+                                // Cached rule snapshot has not changed; still revoke an Admin
+                                // override if the authenticated role changed before the click.
+                                if (filterConfig.adminFlexFilterEnabled &&
+                                    authRepository.currentUserValue?.isAdminAccount() != true)
+                                    RuleDecision.IGNORE else ruleResult.decision
                             } else {
                                 ruleEngine.evaluateRide(
                                     offer,
