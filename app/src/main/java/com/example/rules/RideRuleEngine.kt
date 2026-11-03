@@ -13,6 +13,9 @@ class RideRuleEngine {
     companion object {
         /** In live Rapido, do not act on incomplete card data. Quick Random is pickup-only. */
         fun isLiveOfferIncomplete(input: RideRuleInput, config: RideFilterConfig): Boolean {
+            // Never accept or decline a pickup-location exclusion using unknown pickup text.
+            if (config.adminPickupRejectEnabled &&
+                (input.pickupArea.isBlank() || input.pickupArea == "Not available")) return true
             if (config.adminFlexFilterEnabled) return input.fareInRupees <= 0f ||
                 !input.fareInRupees.isFinite() ||
                 input.pickupDistanceKm?.isFinite() != true ||
@@ -28,6 +31,42 @@ class RideRuleEngine {
     }
 
     /**
+     * The Admin-only blocked-pickup list is a safety veto. It is checked BEFORE
+     * Admin Flex, Pickup Guard, and the normal GO TO / NO GO filter pipeline.
+     * Saved names must match complete pickup address segments, never substrings.
+     * One saved full address may span multiple comma-separated segments.
+     */
+    fun evaluateAdminPickupReject(input: RideRuleInput, config: RideFilterConfig): RideRuleResult? {
+        if (!config.adminPickupRejectEnabled || input.platform != RidePlatform.RAPIDO) return null
+        if (input.isBundleOrder && !config.isBundleOrdersEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Bundle Orders OFF", "RAPIDO_BUNDLE_IGNORED"
+        )
+        if (input.isMultiStopOrder && !config.isMultiStopOrdersEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Multi-Stop Orders OFF", "RAPIDO_MULTI_STOP_IGNORED"
+        )
+        if (!config.rapidoEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Rapido is disabled", "PLATFORM_DISABLED_RULE"
+        )
+        if (input.pickupArea.isBlank() || input.pickupArea == "Not available") return RideRuleResult(
+            RuleDecision.IGNORE, "Pickup address unavailable; no automatic action",
+            "ADMIN_PICKUP_ADDRESS_UNKNOWN_RULE"
+        )
+        val pickupSegments = CompleteLocationMatcher.destinationSegments(input.pickupArea)
+        val blocked = config.adminPickupBlockedLocations.firstOrNull { saved ->
+            val targetSegments = CompleteLocationMatcher.destinationSegments(saved)
+            targetSegments.isNotEmpty() && targetSegments.all {
+                CompleteLocationMatcher.matches(pickupSegments, it)
+            }
+        } ?: return null
+        return RideRuleResult(
+            RuleDecision.REJECT,
+            "Blocked Pickup Area: '$blocked' • Manual pickup exclusion",
+            "ADMIN_PICKUP_BLOCK_RULE",
+            matchedArea = blocked
+        )
+    }
+
+    /**
      * Manual Choice is an override, not another normal filter.
      * NO GO still wins; Bundle/Multi-Stop and Quick Random never auto-accept
      * while this mode is enabled. An unknown pickup always fails safe.
@@ -35,9 +74,17 @@ class RideRuleEngine {
     fun evaluatePickupRejectGuard(
         input: RideRuleInput,
         config: RideFilterConfig,
-        noGoAreas: List<NoGoArea>
+        noGoAreas: List<NoGoArea>,
+        goToGroups: List<GoToGroup> = emptyList()
     ): RideRuleResult {
         require(config.pickupRejectGuardEnabled) { "Manual Choice Mode must be enabled" }
+        // Manual Choice also follows the separate Bundle/Multi-Stop Ride Controls.
+        if (input.isBundleOrder && !config.isBundleOrdersEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Bundle Orders OFF", "RAPIDO_BUNDLE_IGNORED"
+        )
+        if (input.isMultiStopOrder && !config.isMultiStopOrdersEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Multi-Stop Orders OFF", "RAPIDO_MULTI_STOP_IGNORED"
+        )
         val segments = CompleteLocationMatcher.destinationSegments(input.dropArea)
         val noGo = if (config.noGoGroupsMasterEnabled) {
             findMatchedNoGoArea(segments, noGoAreas)
@@ -48,6 +95,20 @@ class RideRuleEngine {
             "PICKUP_GUARD_NO_GO_RULE",
             matchedArea = noGo.name
         )
+        // GO TO does not auto-accept a nearby Manual Choice ride, but an active
+        // GO TO mismatch may be rejected when Ride Controls → Auto Reject is ON.
+        val activeGoToGroups = if (config.goToGroupsMasterEnabled)
+            goToGroups.filter { it.isEnabled && (it.name.isNotBlank() || it.areas.isNotEmpty()) }
+        else emptyList()
+        if (activeGoToGroups.isNotEmpty() &&
+            findMatchedGoToGroups(segments, activeGoToGroups).isEmpty()) {
+            return RideRuleResult(
+                if (config.isAutoDeclineBadRidesEnabled) RuleDecision.REJECT else RuleDecision.IGNORE,
+                "Manual Choice — Drop area '${input.dropArea}' outside enabled GO TO areas",
+                "PICKUP_GUARD_GO_TO_MISMATCH_RULE"
+            )
+        }
+
         val pickup = input.pickupDistanceKm
         val maximum = config.pickupRejectGuardMaxPickupKm
         if (pickup == null || !pickup.isFinite() || !maximum.isFinite() || maximum < 0f) {
@@ -127,9 +188,10 @@ class RideRuleEngine {
         noGoAreas: List<NoGoArea> = emptyList(),
         goToGroups: List<GoToGroup> = emptyList()
     ): RideRuleResult {
-        val result = if (filterConfig.adminFlexFilterEnabled)
-            evaluateAdminFlex(input, filterConfig)
-        else evaluateRideRules(input, filterConfig, noGoAreas, goToGroups)
+        val result = evaluateAdminPickupReject(input, filterConfig)
+            ?: if (filterConfig.adminFlexFilterEnabled)
+                evaluateAdminFlex(input, filterConfig)
+            else evaluateRideRules(input, filterConfig, noGoAreas, goToGroups)
         // Keep the exact OFF reason for History and alerts. When enabled, expose each
         // offer type in History without changing any existing fare/area/filter decisions.
         if (result.appliedRule == "RAPIDO_BUNDLE_IGNORED" ||
