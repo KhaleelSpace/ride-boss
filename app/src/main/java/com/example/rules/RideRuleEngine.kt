@@ -13,6 +13,10 @@ class RideRuleEngine {
     companion object {
         /** In live Rapido, do not act on incomplete card data. Quick Random is pickup-only. */
         fun isLiveOfferIncomplete(input: RideRuleInput, config: RideFilterConfig): Boolean {
+            if (config.adminFlexFilterEnabled) return input.fareInRupees <= 0f ||
+                !input.fareInRupees.isFinite() ||
+                input.pickupDistanceKm?.isFinite() != true ||
+                input.dropDistanceKm?.isFinite() != true
             if (config.pickupRejectGuardEnabled) return input.pickupDistanceKm == null ||
                 input.dropArea.isBlank() || input.dropArea == "Not available"
             if (config.isFastestModeEnabled) return input.pickupDistanceKm == null
@@ -66,13 +70,66 @@ class RideRuleEngine {
         )
     }
 
+    /**
+     * Independent Admin-only acceptance criteria; active only after the coordinator
+     * strips the flag for non-Admin sessions. GO TO, NO GO, Main, Multiple, Extra and
+     * Quick Random never participate. Existing Bundle/Multi-Stop gates are retained.
+     */
+    fun evaluateAdminFlex(input: RideRuleInput, config: RideFilterConfig): RideRuleResult {
+        require(config.adminFlexFilterEnabled) { "Admin Flex must be enabled and role-authorized" }
+        if (input.isBundleOrder && !config.isBundleOrdersEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Bundle Orders OFF", "RAPIDO_BUNDLE_IGNORED"
+        )
+        if (input.isMultiStopOrder && !config.isMultiStopOrdersEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Multi-Stop Orders OFF", "RAPIDO_MULTI_STOP_IGNORED"
+        )
+        val platformEnabled = when (input.platform) {
+            RidePlatform.RAPIDO -> config.rapidoEnabled
+            RidePlatform.UBER -> config.uberEnabled
+            RidePlatform.OLA -> config.olaEnabled
+        }
+        if (!platformEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Platform disabled", "PLATFORM_DISABLED_RULE"
+        )
+        val failingDecision = if (config.isAutoRejectBadOrdersEnabled ||
+            config.isAutoDeclineBadRidesEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
+        val valuesValid = listOf(config.adminFlexMinFareRupees,
+            config.adminFlexMaxPickupKm, config.adminFlexMaxDropKm)
+            .all { it.isFinite() && it >= 0f }
+        if (!valuesValid) return RideRuleResult(
+            RuleDecision.IGNORE, "Admin Flex settings are invalid", "ADMIN_FLEX_INVALID_RULE"
+        )
+        val failure: Pair<String, String>? = when {
+            !input.fareInRupees.isFinite() || input.fareInRupees <= 0f ->
+                "Admin Flex — Fare unavailable" to "ADMIN_FLEX_MISSING_FARE"
+            input.fareInRupees < config.adminFlexMinFareRupees ->
+                "Admin Flex — Fare ₹${input.fareInRupees.toInt()} below minimum ₹${config.adminFlexMinFareRupees.toInt()}" to "ADMIN_FLEX_MIN_FARE"
+            input.pickupDistanceKm?.isFinite() != true ->
+                "Admin Flex — Pickup distance unavailable" to "ADMIN_FLEX_MISSING_PICKUP"
+            input.pickupDistanceKm > config.adminFlexMaxPickupKm ->
+                "Admin Flex — Pickup ${input.pickupDistanceKm} km exceeds ${config.adminFlexMaxPickupKm} km" to "ADMIN_FLEX_MAX_PICKUP"
+            input.dropDistanceKm?.isFinite() != true ->
+                "Admin Flex — Drop distance unavailable" to "ADMIN_FLEX_MISSING_DROP"
+            input.dropDistanceKm > config.adminFlexMaxDropKm ->
+                "Admin Flex — Drop ${input.dropDistanceKm} km exceeds ${config.adminFlexMaxDropKm} km" to "ADMIN_FLEX_MAX_DROP"
+            else -> null
+        }
+        return if (failure == null) RideRuleResult(
+            RuleDecision.ACCEPT,
+            "Admin Flex matched • Fare ₹${input.fareInRupees.toInt()}, Pickup ${input.pickupDistanceKm} km, Drop ${input.dropDistanceKm} km",
+            "ADMIN_FLEX_ACCEPT_RULE"
+        ) else RideRuleResult(failingDecision, failure.first, failure.second)
+    }
+
     fun evaluateRide(
         input: RideRuleInput,
         filterConfig: RideFilterConfig,
         noGoAreas: List<NoGoArea> = emptyList(),
         goToGroups: List<GoToGroup> = emptyList()
     ): RideRuleResult {
-        val result = evaluateRideRules(input, filterConfig, noGoAreas, goToGroups)
+        val result = if (filterConfig.adminFlexFilterEnabled)
+            evaluateAdminFlex(input, filterConfig)
+        else evaluateRideRules(input, filterConfig, noGoAreas, goToGroups)
         // Keep the exact OFF reason for History and alerts. When enabled, expose each
         // offer type in History without changing any existing fare/area/filter decisions.
         if (result.appliedRule == "RAPIDO_BUNDLE_IGNORED" ||
