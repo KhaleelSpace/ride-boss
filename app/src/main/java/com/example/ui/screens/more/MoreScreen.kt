@@ -51,6 +51,8 @@ fun MoreScreen(
     onNavigateToPaymentHistory: () -> Unit,
     onNavigateToAccount: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToAdminSettings: () -> Unit = {},
+    isAdmin: Boolean = false,
     onNavigateToContact: () -> Unit,
     onNavigateToTutorial: () -> Unit,
     onNavigateToNativeInfo: () -> Unit,
@@ -150,6 +152,16 @@ fun MoreScreen(
                     onClick = onNavigateToSettings
                 )
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                if (isAdmin) {
+                    MoreMenuItem(
+                        title = "Admin Settings",
+                        subtitle = "Admin Flex Filter and Pickup Guard",
+                        icon = Icons.Default.Security,
+                        iconColor = PrimaryForest,
+                        onClick = onNavigateToAdminSettings
+                    )
+                    HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                }
                 MoreMenuItem(
                     title = "Driver Tutorial",
                     subtitle = "3-step guide to filters & areas",
@@ -198,6 +210,9 @@ private fun MoreMenuItem(
         "My Membership" -> rideBossCardColors(13)
         "Payment History" -> rideBossCardColors(12)
         "Settings" -> rideBossCardColors(16)
+        "Admin Settings" -> rideBossCardColors(4).copy(
+            background = rideBossSoftSurface(Color(0xFFDFEDF5), Color(0xFF31475A))
+        ) // Unique icy blue-grey
         "Driver Tutorial" -> rideBossCardColors(3)
         else -> rideBossCardColors(15)
     }
