@@ -54,8 +54,8 @@ class RideRuleEngine {
                     .all { it.isFinite() && it >= 0f }
                 val flexMatches = flexLimitsValid &&
                     input.fareInRupees >= config.adminFlexMinFareRupees &&
-                    pickup <= config.adminFlexMaxPickupKm &&
-                    drop <= config.adminFlexMaxDropKm
+                    pickup?.let { it <= config.adminFlexMaxPickupKm } == true &&
+                    drop?.let { it <= config.adminFlexMaxDropKm } == true
                 if (flexMatches) return false
                 // Fallback is the standard filter route, never Quick Random.
                 return input.pickupArea.isBlank() || input.pickupArea == "Not available" ||
