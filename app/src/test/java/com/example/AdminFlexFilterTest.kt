@@ -1,5 +1,8 @@
 package com.example
 
+import com.example.model.DynamicFilterRule
+import com.example.model.DistanceFilterConfig
+import com.example.model.FareFilterConfig
 import com.example.model.GoToGroup
 import com.example.model.NoGoArea
 import com.example.model.RideFilterConfig
@@ -49,17 +52,125 @@ class AdminFlexFilterTest {
         assertTrue(result.reason.contains("Admin Flex"))
     }
 
-    @Test fun failingAdminFlexNeverFallsBackToMainMultipleExtraQuickRandomOrGoTo() {
-        for ((order, expectedRule) in listOf(
-            ride(fare = 99f) to "ADMIN_FLEX_MIN_FARE",
-            ride(pickup = 1.01f) to "ADMIN_FLEX_MAX_PICKUP",
-            ride(drop = 8.01f) to "ADMIN_FLEX_MAX_DROP"
+    /** Admin Flex and the existing filters are alternative acceptance paths. */
+    @Test fun lowerFareFallsBackToMainFilterRatherThanBeingFilteredByAdminFlex() {
+        val config = flex.copy(
+            adminFlexMinFareRupees = 200f,
+            isMainFilterEnabled = true,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 100f),
+            distanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = 1.2f, maxDropDistanceKm = 20f
+            ),
+            // This old pickup-only mode must not hijack the normal fallback.
+            isFastestModeEnabled = true,
+            fastestModeMaxPickupDistanceKm = 0.1f
+        )
+        val offer = ride(fare = 150f, pickup = 0.8f, drop = 5f)
+        val result = engine.evaluateRide(offer, config)
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("STANDARD_ACCEPT_RULE", result.appliedRule)
+        assertTrue(result.reason.contains("Admin Flex fallback"))
+        assertFalse(RideRuleEngine.isLiveOfferIncomplete(offer, config))
+    }
+
+    @Test fun lowerFareFallsBackToAdditionalNormalFilterIfMainDoesNotMatch() {
+        val config = flex.copy(
+            adminFlexMinFareRupees = 200f,
+            isMainFilterEnabled = true,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 300f),
+            additionalNormalFilters = listOf(
+                DynamicFilterRule("additional-2", enabled = true,
+                    minimumRupees = 110f, maxPickupKm = 1f, maxDropKm = 8f)
+            )
+        )
+        val result = engine.evaluateRide(ride(fare = 125f), config)
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("FILTER_2_ACCEPT_RULE", result.appliedRule)
+    }
+
+    @Test fun lowerFareFallsBackToVerifiedGreenExtraAmountNotTotalFare() {
+        val config = flex.copy(
+            adminFlexMinFareRupees = 200f,
+            isMainFilterEnabled = false,
+            additionalNormalFilters = emptyList(),
+            extraAmountFilters = listOf(
+                DynamicFilterRule("extra-1", enabled = true,
+                    minimumRupees = 35f, maxPickupKm = 1f, maxDropKm = 8f)
+            )
+        )
+        val withTip = ride(fare = 120f).copy(extraAmountInRupees = 40f)
+        val result = engine.evaluateRide(withTip, config)
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("EXTRA_FILTER_1_ACCEPT_RULE", result.appliedRule)
+        assertTrue(result.reason.contains("Header +₹40"))
+        assertNotEquals(RuleDecision.ACCEPT,
+            engine.evaluateRide(withTip.copy(extraAmountInRupees = null), config).decision)
+        assertNotEquals(RuleDecision.ACCEPT,
+            engine.evaluateRide(withTip.copy(extraAmountInRupees = 20f), config).decision)
+    }
+
+    @Test fun highFareMatchSkipsAreasAndUsesItsOwnPickupAndDropLimits() {
+        val config = flex.copy(adminFlexMinFareRupees = 200f,
+            adminFlexMaxPickupKm = 1.2f, adminFlexMaxDropKm = 20f)
+        val offer = ride(fare = 200f, pickup = 1.2f, drop = 20f)
+        val result = engine.evaluateRide(offer, config, blockedArea, mismatchGoTo)
+        assertEquals(RuleDecision.ACCEPT, result.decision)
+        assertEquals("ADMIN_FLEX_ACCEPT_RULE", result.appliedRule)
+        assertFalse(RideRuleEngine.isLiveOfferIncomplete(offer, config))
+    }
+
+    @Test fun failedAdminFlexPickupOrDropStillTriesNormalFilters() {
+        val config = flex.copy(adminFlexMinFareRupees = 200f,
+            adminFlexMaxPickupKm = 1.2f, adminFlexMaxDropKm = 20f,
+            isMainFilterEnabled = true,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 80f),
+            distanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = 3f, maxDropDistanceKm = 30f
+            ))
+        for (offer in listOf(
+            ride(fare = 220f, pickup = 1.5f, drop = 10f),
+            ride(fare = 220f, pickup = 0.8f, drop = 22f)
         )) {
-            val result = engine.evaluateRide(order, flex.copy(isMainFilterEnabled = true), blockedArea, mismatchGoTo)
-            assertEquals(RuleDecision.IGNORE, result.decision)
-            assertEquals(expectedRule, result.appliedRule)
-            assertFalse(result.appliedRule.contains("GO_TO"))
+            val result = engine.evaluateRide(offer, config)
+            assertEquals(RuleDecision.ACCEPT, result.decision)
+            assertEquals("STANDARD_ACCEPT_RULE", result.appliedRule)
         }
+    }
+
+    @Test fun fallbackPreservesNoGoAndGoToAndAutoReject() {
+        val config = flex.copy(adminFlexMinFareRupees = 200f,
+            isMainFilterEnabled = true,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 90f),
+            distanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = 2f, maxDropDistanceKm = 10f
+            ))
+        val offer = ride(fare = 150f)
+        assertEquals("NO_GO_AREA_RULE",
+            engine.evaluateRide(offer, config, blockedArea).appliedRule)
+        assertEquals("GO_TO_AREA_MISMATCH_RULE",
+            engine.evaluateRide(offer.copy(dropArea = "Elsewhere"), config,
+                emptyList(), mismatchGoTo).appliedRule)
+        assertEquals(RuleDecision.REJECT,
+            engine.evaluateRide(offer, config.copy(isAutoDeclineBadRidesEnabled = true),
+                blockedArea).decision)
+        // Incomplete location data on fallback must never produce a live accept.
+        assertTrue(RideRuleEngine.isLiveOfferIncomplete(
+            offer.copy(dropArea = ""), config))
+    }
+
+    @Test fun disabledPlatformAndBundleControlsDoNotBecomeEligibleViaFallback() {
+        val config = flex.copy(adminFlexMinFareRupees = 200f,
+            isMainFilterEnabled = true,
+            fareFilterConfig = FareFilterConfig(minFareRupees = 80f),
+            distanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = 2f, maxDropDistanceKm = 20f
+            ))
+        assertEquals("RAPIDO_BUNDLE_IGNORED",
+            engine.evaluateRide(ride(fare = 150f, bundle = true), config).appliedRule)
+        assertEquals("RAPIDO_MULTI_STOP_IGNORED",
+            engine.evaluateRide(ride(fare = 150f, multi = true), config).appliedRule)
+        assertEquals("PLATFORM_DISABLED_RULE",
+            engine.evaluateRide(ride(fare = 150f), config.copy(rapidoEnabled = false)).appliedRule)
     }
 
     @Test fun inclusiveLimitsMatchAndMissingDistancesNeverAccept() {
