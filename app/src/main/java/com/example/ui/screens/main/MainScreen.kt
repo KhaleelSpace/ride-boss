@@ -73,6 +73,7 @@ fun MainScreen(
     onNavigateToPaymentHistory: () -> Unit,
     onNavigateToAccount: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToAdminSettings: () -> Unit,
     onNavigateToContact: () -> Unit,
     onNavigateToTutorial: () -> Unit,
     onNavigateToNativeInfo: () -> Unit,
@@ -365,6 +366,8 @@ fun MainScreen(
                         onNavigateToPaymentHistory = onNavigateToPaymentHistory,
                         onNavigateToAccount = onNavigateToAccount,
                         onNavigateToSettings = onNavigateToSettings,
+                        onNavigateToAdminSettings = onNavigateToAdminSettings,
+                        isAdmin = currentUser?.isAdminAccount() == true,
                         onNavigateToContact = onNavigateToContact,
                         onNavigateToTutorial = onNavigateToTutorial,
                         onNavigateToNativeInfo = onNavigateToNativeInfo
