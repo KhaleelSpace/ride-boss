@@ -43,7 +43,7 @@ class DarkThemeContrastContractTest {
     @Test
     fun pickupGuardAndQuickRandomSwitchesKeepVisibleGreenTracks() {
         val theme = source("ui/theme/Theme.kt")
-        val settings = source("ui/screens/settings/SettingsScreen.kt")
+        val settings = source("ui/screens/settings/AdminSettingsScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
         assertTrue(theme.contains("private val DarkSwitchTrack = Color(0xFF347749)"))
         assertTrue(theme.contains("checkedThumbColor = Color.White"))
