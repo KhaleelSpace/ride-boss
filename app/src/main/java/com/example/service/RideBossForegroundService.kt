@@ -16,6 +16,8 @@ import androidx.core.app.ServiceCompat
 import com.example.MainActivity
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 /**
  * Native Android Foreground Service for continuous, battery-optimized ride rule processing.
@@ -103,6 +105,23 @@ class RideBossForegroundService : Service() {
         super.onCreate()
         RideOverlayManager.getInstance().attachContext(applicationContext)
         createNotificationChannel(this)
+        // Probe Android's user-enabled setting separately from onServiceConnected.
+        // Settings ON must never be treated as a live bound service.
+        RideRuntime.health.accessibilityPermission(
+            PermissionUtils.isAccessibilityServiceEnabled(applicationContext)
+        )
+        runtimeScope.launch {
+            // Low-frequency lifecycle-only monitor; never executed on the Rapido hot path.
+            while (isActive) {
+                if (RideRuntime.health.requested && !RideAccessibilityService.isServiceConnected) {
+                    RideRuntime.health.accessibilityPermission(
+                        PermissionUtils.isAccessibilityServiceEnabledInSettings(applicationContext)
+                    )
+                    RideRuntime.health.tick()
+                }
+                delay(5_000L)
+            }
+        }
         runtimeScope.launch {
             com.example.repository.RidePreferencesRepository(applicationContext).isRideBossRunning
                 .recoverRuntimeFlow { RideRuntime.health.recovering() }

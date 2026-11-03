@@ -8,6 +8,7 @@ import com.example.database.NoGoDao
 import com.example.database.NoGoGroupEntity
 import com.example.model.AreaAction
 import com.example.model.DistanceFilterConfig
+import com.example.model.DynamicFilterRule
 import com.example.model.FareFilterConfig
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
@@ -322,12 +323,71 @@ class UserDataSyncRepositoryTest {
         assertEquals(12f, restored.filter6DistanceFilterConfig.maxDropDistanceKm)
     }
 
+
+    @Test
+    fun sameAccountForegroundCannotReplaceNewerLocalFilterWithStaleRemoteSnapshot() = runBlocking {
+        val old = DynamicFilterRule("filter-two", true, 100f, 0.8f, 5.5f)
+        val latest = old.copy(maxPickupKm = 0.7f)
+        preferencesRepository.setDirectDynamicRules(false, listOf(old))
+        assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals(0.8f, api.remoteBackup!!.payload.settings.additionalNormalFilters!!.single().maxPickupKm)
+        // Simulate a remote read started before this session's metadata was initialized.
+        context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        api.duringRemoteFetch = {
+            preferencesRepository.setDirectDynamicRules(false, listOf(latest))
+            repository.markDirtyAndBackup().getOrThrow()
+        }
+        val result = repository.restoreOrSeedCurrentUser().getOrThrow()
+        assertEquals(UserDataSyncOutcome.ALREADY_SYNCED, result)
+        assertEquals(0.7f, RidePreferencesRepository(context).filterConfig.first()
+            .effectiveNormalFilters().single().maxPickupKm)
+        assertEquals(0.7f, api.remoteBackup!!.payload.settings.additionalNormalFilters!!.single().maxPickupKm)
+    }
+
+    @Test
+    fun trustedAdminAccountSwitchRestoresOnlyTargetAccountFilterValues() = runBlocking {
+        val accountA = DynamicFilterRule("filter-two-A", true, 100f, 0.8f, 5.5f)
+        val accountB = DynamicFilterRule("filter-two-B", false, 120f, 0.7f, 6f)
+        preferencesRepository.setDirectDynamicRules(false, listOf(accountA))
+        repository.restoreOrSeedCurrentUser().getOrThrow()
+        val backupA = api.remoteBackup!!
+        val backupB = backupA.copy(payload = backupA.payload.copy(
+            settings = backupA.payload.settings.copy(
+                additionalNormalFilters = listOf(accountB),
+                multipleFiltersMasterEnabled = false
+            )
+        ))
+        sessionManager.saveTokens(
+            accessToken = "second-access", refreshToken = "second-refresh",
+            userId = "user_backup_2", email = "second@example.com"
+        )
+        api.remoteBackup = backupB
+        assertEquals(UserDataSyncOutcome.RESTORED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        val b = RidePreferencesRepository(context).filterConfig.first()
+        assertEquals(listOf(accountB), b.effectiveNormalFilters())
+        assertFalse(b.multipleFiltersMasterEnabled)
+
+        sessionManager.saveTokens(
+            accessToken = "access", refreshToken = "refresh",
+            userId = "user_backup_1", email = "backup@example.com"
+        )
+        api.remoteBackup = backupA
+        assertEquals(UserDataSyncOutcome.RESTORED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        val a = RidePreferencesRepository(context).filterConfig.first()
+        assertEquals(listOf(accountA), a.effectiveNormalFilters())
+        assertEquals(true, a.multipleFiltersMasterEnabled)
+    }
+
     private class FakeUserDataApi : UserDataApi {
         var remoteBackup: UserDataBackupDto? = null
         var lastSavedRequest: UserDataBackupRequestDto? = null
+        var duringRemoteFetch: (suspend () -> Unit)? = null
 
         override suspend fun getUserData(): Response<ApiResponse<UserDataBackupDto>> {
-            return Response.success(ApiResponse(success = true, data = remoteBackup))
+            val fetched = remoteBackup // capture remote before an in-flight local edit
+            duringRemoteFetch?.invoke()
+            return Response.success(ApiResponse(success = true, data = fetched))
         }
 
         override suspend fun saveUserData(
@@ -373,6 +433,10 @@ class UserDataSyncRepositoryTest {
                 if (it.id == groupId) it.copy(isEnabled = isEnabled) else it
             }
         }
+
+        override suspend fun setAllGroupsEnabled(isEnabled: Boolean) {
+            rows.value = rows.value.map { it.copy(isEnabled = isEnabled) }
+        }
     }
 
     private class FakeNoGoDao : NoGoDao {
@@ -404,6 +468,10 @@ class UserDataSyncRepositoryTest {
             rows.value = rows.value.map {
                 if (it.id == groupId) it.copy(isEnabled = isEnabled) else it
             }
+        }
+
+        override suspend fun setAllNoGoGroupsEnabled(isEnabled: Boolean) {
+            rows.value = rows.value.map { it.copy(isEnabled = isEnabled) }
         }
     }
 }

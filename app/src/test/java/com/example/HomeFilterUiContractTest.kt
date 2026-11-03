@@ -9,37 +9,24 @@ class HomeFilterUiContractTest {
 
     @Test
     fun home_keepsCompactAutomation_filters1To3_andProfileLogo() {
-        val source = source("ui/screens/home/HomeScreen.kt")
-
-        assertFalse(source.contains("text = \"RIDE CONTROL\""))
-        assertTrue(source.contains("home_safety_reminder"))
-        assertTrue(source.contains("Set your Ride Boss preferences before starting your trip. Do not change settings while driving."))
-        assertTrue(source.contains("home_automation_card"))
-        assertTrue(source.contains("home_automation_status"))
-        assertTrue(source.contains("toggle_ride_boss_btn"))
-        assertTrue(source.indexOf("home_safety_reminder") < source.indexOf("home_automation_card"))
-        assertTrue(source.indexOf("home_automation_card") < source.indexOf("CompactHomeFilters("))
-        assertTrue(source.contains("Ride Boss Automation"))
-        assertTrue(source.contains("START RIDE BOSS"))
-        assertTrue(source.contains("SAVE FILTERS 1–3"))
-        assertTrue(source.contains("imageVector = Icons.Default.Check"))
-        assertTrue(source.contains("RIDE FILTERS"))
-        assertTrue(source.contains("FILTER 1"))
-        assertTrue(source.contains("Main Filter"))
-        assertTrue(source.contains("FILTER 2"))
-        assertTrue(source.contains("Filter 2"))
-        assertTrue(source.contains("FILTER 3"))
-        assertTrue(source.contains("Filter 3"))
-        assertTrue(source.contains("home_profile_logo"))
-
-        assertTrue(source.contains("isMainFilterEnabled"))
-        assertTrue(source.contains("isFilter2Enabled"))
-        assertTrue(source.contains("isFilter3Enabled"))
-        assertFalse(source.contains("FILTER 4"))
-        assertFalse(source.contains("FILTER 5"))
-        assertFalse(source.contains("FILTER 6"))
-        assertFalse(source.contains("Global Filter Mode"))
-        assertFalse(source.contains("Fare Only"))
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val dynamic = source("ui/components/DynamicFilterSection.kt")
+        assertTrue(home.contains("home_safety_reminder"))
+        assertTrue(home.contains("home_automation_card"))
+        assertTrue(home.contains("toggle_ride_boss_btn"))
+        assertTrue(home.indexOf("home_safety_reminder") < home.indexOf("home_automation_card"))
+        assertTrue(home.indexOf("home_automation_card") < home.indexOf("CompactHomeFilters("))
+        assertTrue(home.contains("START RIDE BOSS"))
+        assertTrue(home.contains("RIDE FILTERS"))
+        assertTrue(home.contains("badge = \"FILTER 1\""))
+        assertTrue(home.contains("title = \"Main Filter\""))
+        assertTrue(home.contains("title = \"Multiple Ride Filters\""))
+        assertTrue(home.contains("config.effectiveNormalFilters()"))
+        assertTrue(home.contains("DirectFilterToggle.MULTIPLE_MASTER"))
+        assertTrue(dynamic.contains("MAX_RULES"))
+        assertTrue(home.contains("home_profile_logo"))
+        assertFalse(home.contains("SAVE FILTERS 1–3"))
+        assertFalse(home.contains("pickup_reject_guard_card"))
     }
 
     @Test
@@ -56,8 +43,8 @@ class HomeFilterUiContractTest {
         assertTrue(automation.contains("color = Color.White.copy(alpha = 0.88f)"))
         assertTrue(automation.contains("!requestedRunning -> Color(0xFFFFB4AB)"))
         assertTrue(automation.contains("runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> Color(0xFFB8E6C8)"))
-        assertTrue(automation.contains("containerColor = if (isRideBossRunning) CrimsonRed else Color.Transparent"))
-        assertTrue(automation.contains("if (isRideBossRunning) Modifier"))
+        assertTrue(automation.contains("containerColor = if (requestedRunning) CrimsonRed else Color.Transparent"))
+        assertTrue(automation.contains("if (requestedRunning) Modifier"))
         assertTrue(source.contains("home_traffic_safety_badge"))
         assertTrue(source.contains("imageVector = Icons.Default.Warning"))
         assertTrue(source.contains("Color(0xFFFFA627)"))
@@ -70,7 +57,7 @@ class HomeFilterUiContractTest {
         assertTrue(automation.contains(".height(52.dp)"))
         assertTrue(automation.contains("shape = RoundedCornerShape(12.dp)"))
         assertTrue(automation.contains("Icons.Default.Pause else Icons.Default.PlayArrow"))
-        assertTrue(automation.contains("contentColor = if (isRideBossRunning) Color.White else Color(0xFF093921)"))
+        assertTrue(automation.contains("contentColor = if (requestedRunning) Color.White else Color(0xFF093921)"))
         assertTrue(automation.contains("fontWeight = FontWeight.Bold"))
         assertTrue(automation.contains("onClick = onToggleRideBoss"))
         assertTrue(automation.contains("onClick = onReconnectAccessibility"))
@@ -144,99 +131,88 @@ class HomeFilterUiContractTest {
     }
 
     @Test
-    fun homeAndFilters_useSameSharedFilterCardStyle() {
+    fun homeAndFilters_useStableDeepCardsWithSharedReadableControls() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
         val common = source("ui/components/CommonComponents.kt")
-
+        val dynamic = source("ui/components/DynamicFilterSection.kt")
+        val theme = source("ui/theme/Theme.kt")
         assertTrue(home.contains("RideFilterSettingsCard("))
-        assertTrue(filters.contains("RideFilterSettingsCard("))
+        assertTrue(home.contains("DynamicFilterSection("))
+        assertTrue(filters.contains("DynamicFilterSection("))
+        assertTrue(common.contains("fun RideFilterSettingsCard("))
+        assertTrue(common.contains("val palette = rideBossMainFilterCardColors()"))
+        assertTrue(common.contains("containerColor = palette.background"))
+        assertTrue(dynamic.contains("rideBossCardColors(if (extra) index + 10 else index)"))
+        assertTrue(dynamic.contains("containerColor = palette.background"))
+        assertTrue(common.contains("SolidColor(palette.border)"))
+        assertTrue(dynamic.contains("color = palette.border"))
+        assertTrue(common.contains("rideBossSwitchColors()"))
+        assertTrue(dynamic.contains("rideBossSwitchColors()"))
+        assertTrue(theme.contains("isSystemInDarkTheme() && enabled -> DarkFilterCard"))
         assertFalse(home.contains("private fun HomeFilterCard("))
         assertFalse(filters.contains("private fun SettingsFilterCard("))
-
-        assertTrue(common.contains("fun RideFilterSettingsCard("))
-        assertTrue(common.contains("containerColor = if (enabled) NaturalSageContainer else MaterialTheme.colorScheme.surface"))
-        assertTrue(common.contains("SolidColor(if (enabled) PrimaryForest else Slate300)"))
-        assertTrue(common.contains("width = if (enabled) 1.5.dp else 1.dp"))
-        assertTrue(common.contains("text = if (enabled) \"ON\" else \"OFF\""))
-        assertTrue(common.contains("checkedTrackColor = PrimaryForest"))
-        assertTrue(common.contains("focusedBorderColor = PrimaryForest"))
     }
 
     @Test
     fun supportedPlatforms_liveAtBottomOfHome_andRemainIndependentOfFilterSaveButtons() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
-
+        val main = source("ui/screens/main/MainScreen.kt")
+        val preferences = source("repository/RidePreferencesRepository.kt")
         assertTrue(home.contains("home_supported_platforms"))
         assertTrue(home.contains("Supported Platforms"))
         assertTrue(home.contains("name = \"Rapido\""))
-        assertTrue(home.contains("name = \"Uber — Coming Soon\""))
-        assertTrue(home.contains("name = \"Ola — Coming Soon\""))
-        assertTrue(home.contains("statusBadge = \"Experimental\""))
-        assertTrue(home.contains("isLocked = true"))
-        assertTrue(home.contains("onApplyMainFilter(filterConfig.copy(rapidoEnabled = enabled))"))
-        assertTrue(home.contains("val homeFilterDraftKey = config.copy(rapidoEnabled = false)"))
-        assertTrue(home.contains("remember(homeFilterDraftKey)"))
-        assertTrue(home.indexOf("SupportedPlatformsCard(\n            config = filterConfig") > home.indexOf("LimitedHomeDashboard("))
+        assertTrue(home.contains("onSetToggle(DirectFilterToggle.RAPIDO, enabled)"))
+        assertTrue(home.indexOf("SupportedPlatformsCard(\n            config = filterConfig") >
+            home.indexOf("LimitedHomeDashboard("))
+        assertTrue(main.contains("onSetToggle = filtersViewModel::setDirectToggle"))
+        assertTrue(preferences.contains("DirectFilterToggle.RAPIDO"))
         assertFalse(filters.contains("Supported Platforms"))
         assertFalse(filters.contains("CompactPlatformItem("))
-        assertFalse(filters.contains("rapidoEnabled = rapidoEnabled"))
-        assertTrue(filters.contains("SAVE FILTERS 4–6"))
-        assertTrue(home.contains("SAVE FILTERS 1–3"))
+        assertTrue(home.contains("DynamicFilterSection("))
+        assertTrue(filters.contains("DynamicFilterSection("))
     }
 
     @Test
     fun autoRejectToggle_persistsImmediately_withoutDiscardingUnsavedFilterDrafts() {
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
-
-        // The toggle commits only the reject flag, even before SAVE FILTERS 4–6 is pressed.
-        assertTrue(filters.contains("onApplyChanges(config.copy(isAutoDeclineBadRidesEnabled = enabled))"))
-        assertTrue(filters.contains("onCheckedChange = { enabled ->"))
-        assertTrue(filters.contains("val filterDraftKey = config.copy(isAutoDeclineBadRidesEnabled = false)"))
-        assertTrue(filters.contains("remember(filterDraftKey)"))
-        assertTrue(filters.contains("remember(config.isAutoDeclineBadRidesEnabled)"))
-        assertTrue(filters.contains("isAutoDeclineBadRidesEnabled = isAutoDeclineBadRides"))
+        val preferences = source("repository/RidePreferencesRepository.kt")
+        val main = source("ui/screens/main/MainScreen.kt")
+        assertTrue(filters.contains("checked = config.isAutoDeclineBadRidesEnabled"))
+        assertTrue(filters.contains("onSetToggle(DirectFilterToggle.AUTO_REJECT, it)"))
         assertTrue(filters.contains("toggle_auto_reject"))
+        assertTrue(preferences.contains("DirectFilterToggle.AUTO_REJECT -> Keys.AUTO_DECLINE_BAD_RIDES"))
+        assertTrue(main.contains("onSetToggle = filtersViewModel::setDirectToggle"))
+        assertTrue(filters.contains("onPersistDynamic(true, updated, message, before)"))
+        assertFalse(filters.contains("SAVE FILTERS 4–6"))
     }
 
     @Test
     fun filtersPage_ownsIndependentFilters4To6() {
-        val source = source("ui/screens/filters/RideFiltersScreen.kt")
-
-        assertTrue(source.contains("FILTER 4"))
-        assertTrue(source.contains("Filter 4"))
-        assertTrue(source.contains("isFilter4Enabled"))
-        assertTrue(source.contains("filter4FareFilterConfig = FareFilterConfig"))
-        assertTrue(source.contains("filter4DistanceFilterConfig = DistanceFilterConfig"))
-
-        assertTrue(source.contains("FILTER 5"))
-        assertTrue(source.contains("Filter 5"))
-        assertTrue(source.contains("isFilter5Enabled"))
-        assertTrue(source.contains("filter5FareFilterConfig = FareFilterConfig"))
-        assertTrue(source.contains("filter5DistanceFilterConfig = DistanceFilterConfig"))
-
-        assertTrue(source.contains("FILTER 6"))
-        assertTrue(source.contains("Filter 6"))
-        assertTrue(source.contains("isFilter6Enabled"))
-        assertTrue(source.contains("filter6FareFilterConfig = FareFilterConfig"))
-        assertTrue(source.contains("filter6DistanceFilterConfig = DistanceFilterConfig"))
-
-        assertTrue(source.contains("RideFilterSettingsCard("))
-        assertTrue(source.contains("SAVE FILTERS 4–6"))
-        assertTrue(source.contains("saveSettings()"))
-        assertFalse(source.contains("badge = \"FILTER 1\""))
-        assertFalse(source.contains("badge = \"FILTER 2\""))
-        assertFalse(source.contains("badge = \"FILTER 3\""))
-        assertFalse(source.contains("Global Filter Mode"))
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
+        val dynamic = source("ui/components/DynamicFilterSection.kt")
+        assertTrue(home.contains("title = \"Multiple Ride Filters\""))
+        assertTrue(home.contains("rules = config.effectiveNormalFilters()"))
+        assertTrue(filters.contains("config.extraAmountFilters"))
+        assertTrue(filters.contains("extra = true"))
+        assertTrue(filters.contains("filters_extra_amount_filters"))
+        assertTrue(filters.contains("DirectFilterToggle.EXTRA_MASTER"))
+        assertTrue(filters.contains("onPersistDynamic(true, updated, message, before)"))
+        assertTrue(dynamic.contains("MAX_RULES"))
+        assertTrue(dynamic.contains("onPersistRules"))
+        assertFalse(filters.contains("SAVE FILTERS 4–6"))
+        assertFalse(filters.contains("isFilter4Enabled"))
     }
 
     @Test
     fun filtersPage_vehicleIllustrationsAppearOnlyBelowSaveButton() {
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
-        assertTrue(filters.contains("SAVE FILTERS 4–6"))
         assertTrue(filters.contains("Supported Vehicle Types"))
-        assertTrue(filters.indexOf("Supported Vehicle Types") > filters.indexOf("SAVE FILTERS 4–6"))
+        assertTrue(filters.indexOf("Supported Vehicle Types") >
+            filters.indexOf("filters_extra_amount_filters"))
+        assertTrue(filters.contains("supported_vehicle_types"))
         assertTrue(filters.contains("vehicle_type_"))
         assertTrue(filters.contains("Auto Rickshaw"))
         assertTrue(filters.contains("Smart City Rides"))
@@ -248,13 +224,10 @@ class HomeFilterUiContractTest {
         assertTrue(filters.contains("private fun VehicleTypeInfoCard("))
         assertTrue(filters.contains("contentScale = ContentScale.Fit"))
         assertTrue(filters.contains(".height(84.dp)"))
-        assertFalse(filters.contains(".height(148.dp)"))
         assertTrue(filters.contains("modifier = Modifier.fillMaxWidth().height(38.dp)"))
-
         for (name in listOf("auto", "car", "bike")) {
             val path = "src/main/res/drawable/vehicle_${name}_illustration.xml"
-            val asset = File(path).takeIf { it.exists() }
-                ?: File("app/$path")
+            val asset = File(path).takeIf { it.exists() } ?: File("app/$path")
             assertTrue("Missing vehicle illustration: $name", asset.exists())
             val xml = asset.readText()
             assertTrue(xml.contains("<vector"))
@@ -299,6 +272,31 @@ class HomeFilterUiContractTest {
         assertTrue(source.contains("Current Plan"))
         assertTrue(source.contains("Membership"))
         assertTrue(source.contains("Admin Role"))
+    }
+
+    @Test
+    fun adminPickupGuard_isInAdminSettingsNotHome_andReusesSavedDirectControls() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val settings = source("ui/screens/settings/AdminSettingsScreen.kt")
+        val navigation = source("ui/navigation/RideBossNavGraph.kt")
+        val preferences = source("repository/RidePreferencesRepository.kt")
+        assertFalse(home.contains("pickup_reject_guard_card"))
+        assertFalse(home.contains("pickup_reject_guard_toggle"))
+        assertTrue(settings.contains("if (!isAdmin) return"))
+        for (tag in listOf("pickup_reject_guard_card", "pickup_reject_guard_toggle",
+            "pickup_reject_guard_max_km", "pickup_reject_guard_save")) {
+            assertTrue(settings.contains(tag))
+        }
+        assertTrue(settings.contains("Save Max Pickup before turning Manual Choice ON."))
+        assertTrue(settings.contains("Rejects rides beyond your pickup limit."))
+        assertTrue(settings.contains("colors = rideBossSwitchColors()"))
+        assertTrue(navigation.contains("isAdmin = user?.isAdminAccount() == true"))
+        assertTrue(navigation.contains("config = pickupGuardConfig"))
+        assertTrue(navigation.contains("filtersViewModel.setDirectToggle(DirectFilterToggle.PICKUP_REJECT_GUARD, enabled)"))
+        assertTrue(navigation.contains("filtersViewModel.setDirectNumeric(DirectNumericField.PICKUP_GUARD_MAX, raw)"))
+        assertTrue(navigation.contains("feedback = filtersViewModel.uiToastEvent"))
+        assertTrue(preferences.contains("DirectFilterToggle.PICKUP_REJECT_GUARD -> Keys.PICKUP_REJECT_GUARD"))
+        assertTrue(preferences.contains("DirectNumericField.PICKUP_GUARD_MAX -> Keys.PICKUP_GUARD_MAX_KM"))
     }
 
     private fun source(relative: String): String {

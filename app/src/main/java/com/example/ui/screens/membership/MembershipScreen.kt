@@ -220,8 +220,7 @@ fun MembershipScreen(
                                 fontWeight = FontWeight.Black,
                                 color = if (hasActiveAccess) Color.White else NaturalTextPrimary,
                                 modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                                softWrap = false
+                                softWrap = true
                             )
 
                             if (user != null) {
@@ -271,7 +270,7 @@ fun MembershipScreen(
                                         user.membershipSource.equals("FREE_TRIAL", ignoreCase = true) &&
                                             freeTrialStatus?.active == true ->
                                             formatTrialRemaining(trustedTrialRemaining)
-                                        else -> "${user.remainingDays} Days"
+                                        else -> "${user.remainingDays} ${if (user.remainingDays == 1) "Day" else "Days"}"
                                     },
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,

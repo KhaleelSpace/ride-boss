@@ -27,6 +27,8 @@ data class RideRuleInput(
     val detectedTimestamp: Long = System.currentTimeMillis(),
     val baseFareInRupees: Float? = null,
     val tipFareInRupees: Float? = null,
+    // ONLY the supplemental +₹ amount in the verified Rapido offer fare header.
+    val extraAmountInRupees: Float? = null,
     val isBundleOrder: Boolean = false,
     val isMultiStopOrder: Boolean = false
 )

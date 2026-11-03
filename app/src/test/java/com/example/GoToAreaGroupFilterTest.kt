@@ -26,10 +26,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.SQLiteMode
 import org.robolectric.RuntimeEnvironment
 
+// Robolectric SDK 36 requires JDK 21; the current isolated Android CI uses JDK 17.
+// Pin this sandbox to SDK 35, preserving all rule and Room assertions.
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 @SQLiteMode(SQLiteMode.Mode.LEGACY)
 class GoToAreaGroupFilterTest {
 
@@ -81,7 +85,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 0.7f,
             pickupArea = "Gachibowli",
             dropDistanceKm = 10.2f,
-            dropArea = "Shamshabad Airport"
+            dropArea = "Shamshabad Airport, Shamshabad, Hyderabad"
         )
 
         val result = engine.evaluateRide(
@@ -161,18 +165,26 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Charminar",
             dropDistanceKm = 4.0f,
-            dropArea = "Near Talabkatta Bus Stop"
+            dropArea = "Near Talabkatta, Hyderabad"
         )
 
         val result = engine.evaluateRide(
             input = ride,
-            filterConfig = RideFilterConfig(filterMode = FilterMode.BOTH),
+            filterConfig = RideFilterConfig(
+                filterMode = FilterMode.BOTH,
+                // The sub-area matches, and the Main Filter must independently pass.
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 1.5f,
+                    maxDropDistanceKm = 6.0f
+                )
+            ),
             noGoAreas = emptyList(),
             goToGroups = listOf(group)
         )
 
         assertEquals(RuleDecision.ACCEPT, result.decision)
         assertEquals("GO_TO_AREA_ACCEPT_RULE", result.appliedRule)
+        assertEquals("Home", result.matchedArea)
     }
 
     // Test 7: GO TO override toggle OFF uses Global criteria.
@@ -202,7 +214,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 2.5f,
             pickupArea = "Madhapur",
             dropDistanceKm = 5.0f,
-            dropArea = "Hitech City Phase 2"
+            dropArea = "Hitech City, Phase 2, Hyderabad"
         )
 
         val resultFail = engine.evaluateRide(
@@ -212,7 +224,8 @@ class GoToAreaGroupFilterTest {
             goToGroups = listOf(group)
         )
         assertEquals(RuleDecision.IGNORE, resultFail.decision)
-        assertEquals("MAX_PICKUP_DISTANCE_RULE", resultFail.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", resultFail.appliedRule)
+        assertTrue(resultFail.reason.contains("Main Filter: Pickup 2.5 km exceeds maximum 2.0 km"))
 
         // Ride with pickup 1.5 km (passes Global 2.0 km)
         val ridePasses = RideRuleInput(
@@ -221,7 +234,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 1.5f,
             pickupArea = "Madhapur",
             dropDistanceKm = 5.0f,
-            dropArea = "Hitech City Phase 2"
+            dropArea = "Hitech City, Phase 2, Hyderabad"
         )
         val resultPass = engine.evaluateRide(
             input = ridePasses,
@@ -230,6 +243,8 @@ class GoToAreaGroupFilterTest {
             goToGroups = listOf(group)
         )
         assertEquals(RuleDecision.ACCEPT, resultPass.decision)
+        assertEquals("GO_TO_AREA_ACCEPT_RULE", resultPass.appliedRule)
+        assertEquals("Work", resultPass.matchedArea)
     }
 
     // Test 8: GO TO override toggle ON with value uses GO TO criteria instead of Global.
@@ -259,7 +274,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 3.0f,
             pickupArea = "Madhapur",
             dropDistanceKm = 5.0f,
-            dropArea = "Hitech City Phase 2"
+            dropArea = "Hitech City, Phase 2, Hyderabad"
         )
 
         val result = engine.evaluateRide(
@@ -271,7 +286,8 @@ class GoToAreaGroupFilterTest {
 
         // Must accept because GO TO override replaced Global!
         assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("GO_TO_AREA_ACCEPT_RULE", result.appliedRule)
+        assertEquals("GO_TO_CUSTOM_ACCEPT_RULE", result.appliedRule)
+        assertEquals("Work", result.matchedArea)
     }
 
     // Test 9: GO TO override toggle ON with BLANK disables that criterion for that group.
@@ -301,7 +317,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 12.0f,
             pickupArea = "Old City",
             dropDistanceKm = 20.0f,
-            dropArea = "Airport Terminal 2"
+            dropArea = "Airport, Terminal 2, Hyderabad"
         )
 
         val result = engine.evaluateRide(
@@ -313,17 +329,18 @@ class GoToAreaGroupFilterTest {
 
         // Must accept because pickup criterion is completely disabled for this matched group!
         assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("GO_TO_AREA_ACCEPT_RULE", result.appliedRule)
+        assertEquals("GO_TO_CUSTOM_ACCEPT_RULE", result.appliedRule)
+        assertEquals("Airport", result.matchedArea)
     }
 
-    // Test 10: All 4 GO TO criteria overrides work independently (Pickup, Drop, Min Fare, Max Fare).
+    // Test 10: GO TO custom values are authoritative when enabled; legacy Max Fare is ignored.
     @Test
     fun test10_allFourCriteriaOverrides_workIndependently() {
         // Group with:
         // - Pickup: override ON (3.0 km)
-        // - Drop: override OFF (uses global)
+        // - Drop: override OFF (not evaluated in custom settings)
         // - Min Fare: override ON (80 Rs)
-        // - Max Fare: override OFF (uses global)
+        // - Max Fare: legacy field (not an active criterion)
         val group = GoToGroup(
             id = "four-criteria-group",
             name = "Independence Test",
@@ -332,11 +349,11 @@ class GoToAreaGroupFilterTest {
             maxPickupDistanceKm = 3.0f,
             overrideMaxPickupDistance = true,
             maxDropDistanceKm = 100.0f,
-            overrideMaxDropDistance = false, // OFF: uses global drop
+            overrideMaxDropDistance = false, // OFF: custom settings do not evaluate drop limit
             minFareRupees = 80f,
             overrideMinFare = true,
             maxFareRupees = 1000f,
-            overrideMaxFare = false // OFF: uses global max fare
+            overrideMaxFare = false // Legacy Max Fare is not evaluated
         )
 
         val config = RideFilterConfig(
@@ -348,15 +365,15 @@ class GoToAreaGroupFilterTest {
 
         // Ride:
         // Pickup = 2.5 km -> passes group override 3.0 km (would fail global 1.0 km)
-        // Drop = 10.0 km -> passes global 15.0 km
-        // Fare = 100 Rs -> passes group min fare 80 Rs (would fail global 150 Rs), passes global max 500 Rs
+        // Drop = 10.0 km -> not restricted by the OFF custom drop toggle
+        // Fare = 100 Rs -> passes group min fare 80 Rs (would fail global 150 Rs).
         val ride = RideRuleInput(
             platform = RidePlatform.RAPIDO,
             fareInRupees = 100f,
             pickupDistanceKm = 2.5f,
             pickupArea = "Madhapur",
             dropDistanceKm = 10.0f,
-            dropArea = "Kondapur Main Road"
+            dropArea = "Kondapur, Main Road, Hyderabad"
         )
 
         val result = engine.evaluateRide(
@@ -367,7 +384,8 @@ class GoToAreaGroupFilterTest {
         )
 
         assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("GO_TO_AREA_ACCEPT_RULE", result.appliedRule)
+        assertEquals("GO_TO_CUSTOM_ACCEPT_RULE", result.appliedRule)
+        assertEquals("Independence Test", result.matchedArea)
     }
 
     // Test 11: NO GO groups support master ON/OFF switch and sub-areas.
@@ -386,10 +404,17 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Banjara",
             dropDistanceKm = 5.0f,
-            dropArea = "Near Chandrayangutta Circle"
+            dropArea = "Near Chandrayangutta, Hyderabad"
         )
 
-        val config = RideFilterConfig(isAutoRejectBadOrdersEnabled = true)
+        val config = RideFilterConfig(
+            isAutoRejectBadOrdersEnabled = true,
+            // NO GO OFF restores normal filtering, not unconditional acceptance.
+            distanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = 1.5f,
+                maxDropDistanceKm = 6.0f
+            )
+        )
 
         // When NO GO is ON -> Rejected
         val resultOn = engine.evaluateRide(
@@ -409,6 +434,7 @@ class GoToAreaGroupFilterTest {
             goToGroups = emptyList()
         )
         assertEquals(RuleDecision.ACCEPT, resultOff.decision)
+        assertEquals("STANDARD_ACCEPT_RULE", resultOff.appliedRule)
     }
 
     // Test 12: NO GO group priority over GO TO: if drop matches both NO GO and GO TO, ride is rejected/ignored (NO GO wins).
@@ -435,7 +461,7 @@ class GoToAreaGroupFilterTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "City",
             dropDistanceKm = 20.0f,
-            dropArea = "Airport Terminal near VIP Cargo Gate"
+            dropArea = "Airport Terminal, Near VIP Cargo Gate, Hyderabad"
         )
 
         val result = engine.evaluateRide(

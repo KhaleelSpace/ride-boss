@@ -75,6 +75,23 @@ class UserDataSyncRepository(
             )
         }
 
+        // A local edit or account switch may have occurred while the network call
+        // was in flight. Never apply a stale response over those newer local settings.
+        if (sessionManager.getUserId() != userId) {
+            return@withContext Result.failure(IllegalStateException("Account changed during settings restore."))
+        }
+        val ownerAfterFetch = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
+        if (ownerAfterFetch == userId) {
+            return@withContext if (syncPrefs.getBoolean(KEY_DIRTY, false)) {
+                uploadCurrentSnapshot(userId).map { UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES }
+            } else {
+                Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
+            }
+        }
+        if (ownerAfterFetch != localOwner) {
+            return@withContext Result.failure(IllegalStateException("Settings owner changed during restore."))
+        }
+
         val remoteBackup = remoteResult.body()?.data
         if (remoteBackup != null) {
             if (remoteBackup.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
@@ -112,10 +129,13 @@ class UserDataSyncRepository(
             )
         }
 
-        syncPrefs.edit()
-            .putString(KEY_LOCAL_OWNER_USER_ID, userId)
-            .putBoolean(KEY_DIRTY, true)
-            .apply()
+        synchronized(syncPrefs) {
+            syncPrefs.edit()
+                .putString(KEY_LOCAL_OWNER_USER_ID, userId)
+                .putBoolean(KEY_DIRTY, true)
+                .putLong(KEY_LOCAL_REVISION, syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) + 1L)
+                .apply()
+        }
 
         uploadCurrentSnapshot(userId)
     }
@@ -131,10 +151,13 @@ class UserDataSyncRepository(
             )
         }
 
-        syncPrefs.edit()
-            .putString(KEY_LOCAL_OWNER_USER_ID, userId)
-            .putBoolean(KEY_DIRTY, true)
-            .apply()
+        synchronized(syncPrefs) {
+            syncPrefs.edit()
+                .putString(KEY_LOCAL_OWNER_USER_ID, userId)
+                .putBoolean(KEY_DIRTY, true)
+                .putLong(KEY_LOCAL_REVISION, syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) + 1L)
+                .apply()
+        }
 
         uploadCurrentSnapshot(userId)
     }
@@ -142,6 +165,7 @@ class UserDataSyncRepository(
     private suspend fun uploadCurrentSnapshot(userId: String): Result<Unit> = uploadMutex.withLock {
         // Capture inside the mutex so rapid toggle/reorder changes cannot race and
         // let an older snapshot overwrite a newer one on the server.
+        val uploadRevision = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L)
         val request = UserDataBackupRequestDto(
             schemaVersion = SUPPORTED_SCHEMA_VERSION,
             payload = capturePayload()
@@ -159,7 +183,15 @@ class UserDataSyncRepository(
             )
         }
 
-        markSyncedOwner(userId)
+        // A newer local change made during this upload must remain dirty
+        // until its own newer snapshot has been uploaded successfully.
+        synchronized(syncPrefs) {
+            if (sessionManager.getUserId() == userId &&
+                syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) == uploadRevision
+            ) {
+                markSyncedOwner(userId)
+            }
+        }
         Result.success(Unit)
     }
 
@@ -292,6 +324,7 @@ class UserDataSyncRepository(
         private const val KEY_LOCAL_OWNER_USER_ID = "local_owner_user_id"
         private const val KEY_DIRTY = "dirty"
         private const val KEY_LAST_SYNC_AT = "last_sync_at"
+        private const val KEY_LOCAL_REVISION = "local_change_revision"
 
         private const val AREA_ORDER_PREFS_NAME = "ride_boss_area_group_order"
         private const val GO_TO_ORDER_KEY = "go_to_group_order"

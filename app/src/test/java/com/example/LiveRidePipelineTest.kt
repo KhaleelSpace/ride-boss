@@ -150,7 +150,8 @@ class LiveRidePipelineTest {
 
         val result = coordinator.processOffer(lowFareOffer, overrideUser = authorizedUser)
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.ruleResult.reason.contains("Main Filter: Fare ₹120 is below minimum ₹200"))
 
         // Check history
         val history = historyRepository.historyList.first()
@@ -188,7 +189,8 @@ class LiveRidePipelineTest {
         val result = coordinator.processOffer(farPickupOffer, overrideUser = authorizedUser)
         // Since AutoReject is OFF, decision must be IGNORE
         assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
-        assertEquals("MAX_PICKUP_DISTANCE_RULE", result.ruleResult.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.ruleResult.reason.contains("Main Filter: Pickup 1.2 km exceeds maximum 0.7 km"))
 
         overlayManager.dismissPopup()
     }
@@ -224,7 +226,15 @@ class LiveRidePipelineTest {
     @Test
     fun testAreasConnected() = runTest {
         preferencesRepository.updateFilterConfig(
-            RideFilterConfig(isAutoRejectBadOrdersEnabled = true)
+            RideFilterConfig(
+                isAutoRejectBadOrdersEnabled = true,
+                // Keep the GO TO example eligible under current Main Filter rules.
+                // This also proves the matching NO GO restriction overrides valid filters.
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 2.0f,
+                    maxDropDistanceKm = 20.0f
+                )
+            )
         )
 
         // Add a NO GO area
@@ -242,7 +252,7 @@ class LiveRidePipelineTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "BTM",
             dropDistanceKm = 3.0f,
-            dropArea = "Silk Board Junction",
+            dropArea = "Silk Board, Bengaluru", // Complete saved locality segment, not a substring
             bookingId = "RP_NOGO"
         )
 
@@ -304,8 +314,13 @@ class LiveRidePipelineTest {
         // After cooldown (e.g. 9000ms later): NOT a duplicate (cooldown is 8000ms)
         assertFalse(service.isDuplicateOffer(offer, now = t0 + 9000L))
 
-        // Different offer: NOT a duplicate
-        val differentOffer = offer.copy(fareInRupees = 300f)
+        // The booking ID is the authoritative offer identity. A fare change alone
+        // must not bypass duplicate suppression for the same observed offer.
+        val sameBookingUpdatedFare = offer.copy(fareInRupees = 300f)
+        assertTrue(service.isDuplicateOffer(sameBookingUpdatedFare, now = t0 + 9500L))
+
+        // A different booking ID is a new offer, even with updated fare details.
+        val differentOffer = offer.copy(bookingId = "RP_DUP_OTHER", fareInRupees = 300f)
         assertFalse(service.isDuplicateOffer(differentOffer, now = t0 + 9500L))
     }
 

@@ -9,7 +9,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.text.TextUtils
 import android.util.Log
 import android.view.accessibility.AccessibilityManager
 import androidx.core.app.NotificationManagerCompat
@@ -40,68 +39,55 @@ enum class MissingPermissionType(
 object PermissionUtils {
 
     /**
-     * Checks whether the RideAccessibilityService is active or enabled in system settings.
-     * Uses multiple detection layers (in-memory connection state, AccessibilityManager system service,
-     * and Settings.Secure provider) to reliably detect enabled state across Android 14/15/16 and Samsung devices.
+     * An active binding is definitive evidence. Android Settings may also show the service
+     * enabled before the OS has actually bound it (especially after a process restart).
+     * The runtime health monitor separately requires onServiceConnected() before RUNNING.
      */
-    fun isAccessibilityServiceEnabled(context: Context): Boolean {
-        // Layer 1: In-memory live service connection
-        if (RideAccessibilityService.isServiceConnected) return true
+    fun isAccessibilityServiceEnabled(context: Context): Boolean =
+        RideAccessibilityService.isServiceConnected || isAccessibilityServiceEnabledInSettings(context)
 
-        // Layer 2: System AccessibilityManager enabled services query
+    /**
+     * Check only THIS app's exact AccessibilityService component. Never accept a
+     * similarly named service installed by another app.
+     *
+     * AccessibilityManager and Settings.Secure are alternative Android-provided views
+     * of the user's enabled setting; OEM builds may expose only one of them.
+     */
+    internal fun isAccessibilityServiceEnabledInSettings(context: Context): Boolean {
         try {
-            val accessibilityManager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
-            if (accessibilityManager != null) {
-                val enabledServices = accessibilityManager.getEnabledAccessibilityServiceList(
-                    AccessibilityServiceInfo.FEEDBACK_ALL_MASK or AccessibilityServiceInfo.FEEDBACK_GENERIC
-                )
-                if (enabledServices != null) {
-                    for (serviceInfo in enabledServices) {
-                        val sInfo = serviceInfo.resolveInfo?.serviceInfo
-                        val serviceName = sInfo?.name ?: serviceInfo.id ?: ""
-                        val pkgName = sInfo?.packageName ?: ""
-                        if (serviceName.contains("RideAccessibilityService", ignoreCase = true) ||
-                            serviceInfo.id?.contains("RideAccessibilityService", ignoreCase = true) == true ||
-                            (pkgName.equals(context.packageName, ignoreCase = true) && serviceName.contains("RideAccessibility", ignoreCase = true))
-                        ) {
-                            return true
-                        }
-                    }
-                }
-            }
+            val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+            val enabledServices = manager?.getEnabledAccessibilityServiceList(
+                AccessibilityServiceInfo.FEEDBACK_ALL_MASK
+            ).orEmpty()
+            if (enabledServices.any { info ->
+                    matchesRideAccessibilityService(context, info.id) ||
+                        info.resolveInfo?.serviceInfo?.let { resolved ->
+                            matchesRideAccessibilityService(
+                                context, "${resolved.packageName}/${resolved.name}"
+                            )
+                        } == true
+                }) return true
         } catch (e: Exception) {
             Log.w("PermissionUtils", "Error querying AccessibilityManager", e)
         }
 
-        // Layer 3: Settings.Secure provider fallback
         try {
-            val expectedComponentName = ComponentName(context, RideAccessibilityService::class.java)
-            val expectedFlatName = expectedComponentName.flattenToString()
-            val expectedShortFlatName = expectedComponentName.flattenToShortString()
-
-            val enabledServices = Settings.Secure.getString(
-                context.contentResolver,
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-            )
-            if (!enabledServices.isNullOrEmpty()) {
-                val splitter = TextUtils.SimpleStringSplitter(':')
-                splitter.setString(enabledServices)
-                while (splitter.hasNext()) {
-                    val service = splitter.next()
-                    if (service.equals(expectedFlatName, ignoreCase = true) ||
-                        service.equals(expectedShortFlatName, ignoreCase = true) ||
-                        service.contains("RideAccessibilityService", ignoreCase = true) ||
-                        (service.contains(context.packageName, ignoreCase = true) && service.contains("RideAccessibility", ignoreCase = true))
-                    ) {
-                        return true
-                    }
-                }
+            val configured = Settings.Secure.getString(
+                context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ).orEmpty()
+            if (configured.split(':').any { matchesRideAccessibilityService(context, it) }) {
+                return true
             }
         } catch (e: Exception) {
             Log.w("PermissionUtils", "Error reading ENABLED_ACCESSIBILITY_SERVICES", e)
         }
-
         return false
+    }
+
+    internal fun matchesRideAccessibilityService(context: Context, flattened: String?): Boolean {
+        val actual = ComponentName.unflattenFromString(flattened?.trim().orEmpty()) ?: return false
+        val expected = ComponentName(context, RideAccessibilityService::class.java)
+        return actual == expected
     }
 
     /**

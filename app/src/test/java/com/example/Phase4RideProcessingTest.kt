@@ -203,7 +203,11 @@ class Phase4RideProcessingTest {
 
     @Test
     fun testRideProcessingCoordinatorAccessGating() = runTest {
-        preferencesRepository.updateFilterConfig(RideFilterConfig(rapidoEnabled = true))
+        preferencesRepository.updateFilterConfig(RideFilterConfig(
+            rapidoEnabled = true,
+            // The test's 1.5 km pickup / 8 km drop must pass a configured filter.
+            distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 2.0f, maxDropDistanceKm = 10.0f)
+        ))
         val overlayManager = RideOverlayManager()
         val coordinator = RideProcessingCoordinator(
             ruleEngine = RideRuleEngine(),

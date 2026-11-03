@@ -230,7 +230,7 @@ class MainFilterAndFilter2Test {
 
         val result = evaluate(
             config(),
-            ride(fare = 100f, pickup = 0.5f, drop = 5f, dropArea = "Yakutpura Main Road"),
+            ride(fare = 100f, pickup = 0.5f, drop = 5f, dropArea = "Yakutpura, Main Road"),
             goTo = listOf(strict, passing)
         )
 
@@ -258,7 +258,7 @@ class MainFilterAndFilter2Test {
 
         val result = evaluate(
             config(f1 = true, f1Fare = 50f, f1Pickup = 5f, f1Drop = 20f),
-            ride(fare = 100f, pickup = 0.5f, drop = 5f, dropArea = "Yakutpura Main Road"),
+            ride(fare = 100f, pickup = 0.5f, drop = 5f, dropArea = "Yakutpura, Main Road"),
             goTo = listOf(strict, filterSettings)
         )
 
@@ -271,7 +271,7 @@ class MainFilterAndFilter2Test {
     fun repeatedNoGoArea_anyActiveMatchingGroupBlocks() {
         val result = evaluate(
             config(f1 = true, f1Fare = 50f, f1Pickup = 5f, f1Drop = 20f),
-            ride(fare = 100f, pickup = 0.5f, drop = 5f, dropArea = "Yakutpura Main Road"),
+            ride(fare = 100f, pickup = 0.5f, drop = 5f, dropArea = "Yakutpura, Main Road"),
             noGo = listOf(
                 NoGoGroup(id = "off", name = "Old Block", isEnabled = false, areas = listOf("Yakutpura")),
                 NoGoGroup(id = "on", name = "Danger Zone", isEnabled = true, areas = listOf("Yakutpura"))
@@ -525,9 +525,9 @@ class MainFilterAndFilter2Test {
         val matchingNames = listOf(
             "Uppuguda Station Road" to "Near UPPUGUDA STATION ROAD, Hyderabad",
             "Saleheen Colony" to "SALEHEEN-COLONY, Hyderabad",
-            "Banjara Hills" to "Banjara Hills Road No 12, Hyderabad",
-            "Afzal Gunj" to "Afzal Gunj Bus Stop, Hyderabad",
-            "Sultan Bazar" to "Sultan Bazar Shopping Street, Hyderabad",
+            "Banjara Hills" to "Banjara Hills, Road No 12, Hyderabad",
+            "Afzal Gunj" to "Afzal Gunj, Bus Stop, Hyderabad",
+            "Sultan Bazar" to "Sultan Bazar, Shopping Street, Hyderabad",
             "Begum Bazaar" to "Begum Bazaar, Hyderabad"
         )
         matchingNames.forEach { (savedSubArea, validDrop) ->
@@ -687,14 +687,18 @@ class MainFilterAndFilter2Test {
         assertTrue(service.contains("AccessibilityEvent.TYPE_WINDOWS_CHANGED"))
         assertTrue(service.contains("AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS"))
         assertTrue(service.contains("RAPIDO_WINDOW_ROOT_UNAVAILABLE"))
-        assertTrue(service.contains("RAPIDO_ROOT_PRESENT_OFFER_NOT_PARSED"))
+        assertTrue(service.contains("RAPIDO_EXACT_CARD_INCOMPLETE"))
+        assertTrue(service.contains("RAPIDO_EXACT_CARD_UNVERIFIED"))
         assertTrue(service.contains("longArrayOf(25L, 60L, 120L)"))
         assertTrue(service.contains("longArrayOf(35L, 75L, 150L)"))
         // Live forwarding stays on the original verified offer and foreground gates.
-        assertTrue(service.contains("if (detectedOffer != null && detectedOffer.platform == RidePlatform.RAPIDO)"))
+        assertTrue(service.contains("if (matchingAdapter.platform != RidePlatform.RAPIDO) return"))
+        assertTrue(service.contains("liveOfferIdentity.observeVisibleCards("))
+        assertTrue(service.contains("if (uniqueOffers.size != exactCards.size)"))
         assertTrue(service.contains("coordinator.processOffer("))
-        assertTrue(service.contains("rootNode = verifiedRoot"))
-        assertTrue(service.contains("if (!isDuplicateOffer(classifiedOffer))"))
+        assertTrue(service.contains("offer = offer, rootNode = verifiedRoot, liveRuntime = true"))
+        assertTrue(service.contains("if (isDuplicateOffer(offer)) continue"))
+        assertTrue(service.contains("if (isRapidoForegroundForAutomation())"))
     }
 
     @Test
@@ -793,8 +797,9 @@ class MainFilterAndFilter2Test {
         assertTrue(ui.contains("text = \"Multi-Stop Orders\""))
         assertTrue(ui.contains("testTag(\"toggle_bundle_orders\")"))
         assertTrue(ui.contains("testTag(\"toggle_multi_stop_orders\")"))
-        assertTrue(service.contains("detectedOffer.copy(isMultiStopOrder = true)"))
-        assertFalse(service.contains("detectedOffer.copy(isBundleOrder = true)"))
+        assertTrue(service.contains("parsed.copy(isMultiStopOrder = true)"))
+        assertTrue(service.contains("hasStopBadgeOnVerifiedOffer(freshRoot)"))
+        assertFalse(service.contains("parsed.copy(isBundleOrder = true)"))
         assertTrue(service.contains("RAPIDO_MULTI_STOP_IGNORED"))
         assertTrue(rule.contains("reason = \"Bundle Orders OFF\""))
         assertTrue(rule.contains("reason = \"Multi-Stop Orders OFF\""))
@@ -809,8 +814,10 @@ class MainFilterAndFilter2Test {
         assertTrue(service.contains("if (!isRapidoEvent && (!isWindowTransition || pkg !in FLOATING_WINDOW_EVENT_PACKAGES)) return"))
         assertTrue(service.contains("findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE) == null"))
         assertTrue(service.contains("pendingPackageName = RAPIDO_CAPTAIN_PACKAGE"))
-        assertTrue(service.contains("offer = classifiedOffer"))
-        assertTrue(service.contains("hasStopBadgeOnVerifiedOffer(verifiedRoot)"))
+        assertTrue(service.contains("offer = offer, rootNode = verifiedRoot, liveRuntime = true"))
+        assertTrue(service.contains("liveOfferIdentity.observeVisibleCards("))
+        assertTrue(service.contains("hasStopBadgeOnVerifiedOffer(freshRoot)"))
+        assertTrue(service.contains("parsed.copy(isMultiStopOrder = true)"))
         assertTrue(service.contains("windowList.firstOrNull"))
         assertTrue(service.contains("window.layer < topApplicationLayer"))
         assertTrue(service.contains("isMatchingPlatformPackage(winPkg, targetPackage)"))
@@ -864,10 +871,12 @@ class MainFilterAndFilter2Test {
         assertTrue(parser.contains("while (current != null && depth <= 8)"))
         assertTrue(parser.contains("if (current == rootNode) break"))
         assertTrue(service.contains("RAPIDO_RETRY_EXHAUSTED_ROOT"))
-        assertTrue(service.contains("RAPIDO_RETRY_EXHAUSTED_PARSER"))
-        assertTrue(service.contains("RAPIDO_RETRY_EXHAUSTED_INCOMPLETE"))
+        assertTrue(service.contains("RAPIDO_EXACT_CARD_INCOMPLETE"))
+        assertTrue(service.contains("RAPIDO_EXACT_CARD_UNVERIFIED"))
+        assertTrue(service.contains("RAPIDO_AMBIGUOUS_IDENTICAL_CARDS_SKIPPED"))
         assertTrue(service.contains("RAPIDO_DUPLICATE_SUPPRESSED_SERVICE"))
-        assertTrue(service.contains("liveOfferIdentity.observe(parsedWithStop, verifiedRoot.windowId)"))
+        assertTrue(service.contains("liveOfferIdentity.observeVisibleCards("))
+        assertTrue(service.contains("if (uniqueOffers.size != exactCards.size)"))
         assertTrue(hook.contains("result.appliedRule == \"RAPIDO_BUNDLE_IGNORED\""))
         assertTrue(hook.contains("RAPIDO_HISTORY_WRITE_SUCCESS"))
     }

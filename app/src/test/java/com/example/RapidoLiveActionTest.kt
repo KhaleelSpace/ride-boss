@@ -189,6 +189,9 @@ class RapidoLiveActionTest {
             RideFilterConfig(
                 filterMode = FilterMode.FARE,
                 fareFilterConfig = FareFilterConfig(minFareRupees = 100f),
+                // Main Filter evaluates pickup/drop even with legacy FARE mode.
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 2f, maxDropDistanceKm = 10f),
                 isFastestModeEnabled = false
             )
         )
@@ -420,7 +423,12 @@ class RapidoLiveActionTest {
     @Test
     fun testGoToAndNoGoAreaRulesWithLiveAction() = runTest {
         preferencesRepository.updateFilterConfig(
-            RideFilterConfig(isAutoRejectBadOrdersEnabled = true)
+            RideFilterConfig(
+                isAutoRejectBadOrdersEnabled = true,
+                // The eligible GO TO card must also pass Main pickup/drop limits.
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 2f, maxDropDistanceKm = 15f)
+            )
         )
 
         // Add NO GO Area
@@ -434,7 +442,7 @@ class RapidoLiveActionTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Indiranagar",
             dropDistanceKm = 10.0f,
-            dropArea = "Whitefield Main Road",
+            dropArea = "Whitefield, Bengaluru",
             bookingId = "RP_NOGO_LIVE"
         )
 
@@ -605,7 +613,7 @@ class RapidoLiveActionTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Nampally",
             dropDistanceKm = 5.0f,
-            dropArea = "Tolichowki Main Road",
+            dropArea = "Tolichowki, Hyderabad",
             bookingId = "RP_AUTO_DECLINE_GOTO_MATCH"
         )
 
@@ -816,14 +824,47 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.ruleResult.reason.contains("below minimum ₹75"))
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
+        assertEquals("Filtered card must have zero Accept calls", 0, mockExecutor.acceptCallCount)
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
         assertEquals(70f, history[0].fare, 0.01f)
         assertEquals("IGNORED", history[0].decision)
+    }
+
+    @Test
+    fun filteredCardAAndEligibleCardBOnlyDispatchForB() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.BOTH,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 75f, maxFareRupees = 999f),
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 5f, maxDropDistanceKm = 10f)
+            )
+        )
+        mockExecutor.customAcceptResult = RapidoAcceptResult.Confirmed
+        val a = RideRuleInput(
+            platform = RidePlatform.RAPIDO, fareInRupees = 52f,
+            pickupDistanceKm = 0.4f, pickupArea = "Abids",
+            dropDistanceKm = 3f, dropArea = "Koti", bookingId = "RL_CARD_A_FILTERED"
+        )
+        val b = a.copy(
+            fareInRupees = 95f, baseFareInRupees = 85f, tipFareInRupees = 10f,
+            dropArea = "Tank Bund", bookingId = "RL_CARD_B_ELIGIBLE"
+        )
+        val filtered = coordinator.processOffer(a, rootNode = Any(),
+            overrideUser = premiumUser, overrideBossRunning = true)
+        assertFalse(filtered.actionExecuted)
+        assertEquals(0, mockExecutor.acceptCallCount)
+        val accepted = coordinator.processOffer(b, rootNode = Any(),
+            overrideUser = premiumUser, overrideBossRunning = true)
+        assertEquals(RuleDecision.ACCEPT, accepted.ruleResult.decision)
+        assertEquals(1, mockExecutor.acceptCallCount)
+        assertEquals("RL_CARD_B_ELIGIBLE", mockExecutor.lastBookingId)
     }
 
     @Test
@@ -1214,7 +1255,7 @@ class RapidoLiveActionTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Nampally",
             dropDistanceKm = 6.0f,
-            dropArea = "Tolichowki Main Road",
+            dropArea = "Tolichowki, Hyderabad",
             bookingId = "RP_BUNDLE_ALLOWED_ACCEPT",
             isBundleOrder = true
         )
@@ -1264,7 +1305,8 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.ruleResult.reason.contains("below minimum ₹250"))
         assertTrue(result.actionExecuted)
         assertEquals(0, mockExecutor.acceptCallCount)
         assertEquals(1, mockExecutor.rejectCallCount)
@@ -1448,6 +1490,79 @@ class RapidoLiveActionTest {
     }
 
     @Test
+    fun directStrongConfirmationWritesAcceptedExactlyOnceAndShowsMatching300SecondPopup() = runTest {
+        preferencesRepository.updateFilterConfig(RideFilterConfig(isFastestModeEnabled = true))
+        mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 181f,
+            baseFareInRupees = 161f,
+            tipFareInRupees = 20f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "Abids",
+            dropDistanceKm = 4.2f,
+            dropArea = "Koti",
+            bookingId = "RL_DIRECT_STRONG_POPUP"
+        )
+        val first = coordinator.processOffer(
+            offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
+        assertEquals(com.example.model.AcceptState.PENDING_CONFIRMATION, first.acceptState)
+        assertNull(overlayManager.activePopup.value)
+        assertTrue(historyRepository.historyList.first().isEmpty())
+
+        // Rapido can jump directly to a completed assignment without a transitional page.
+        assertTrue(coordinator.checkPendingConfirmations(
+            listOf("Auto Order Details", "Order ID : #RD17911408225247363",
+                "Pickup and Drop info")))
+        assertFalse(coordinator.hasPendingConfirmations())
+        assertFalse(coordinator.checkPendingConfirmations(listOf("Go to Pickup Zone")))
+
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("SUCCESS-ACCEPTED", history.single().decision)
+        assertEquals(1, historyRepository.computeStats(history).accepted)
+        assertEquals(181f, history.single().fare, 0.01f)
+        val popup = overlayManager.activePopup.value
+        assertNotNull(popup)
+        assertEquals(offer.bookingId, popup?.bookingId)
+        assertEquals(offer.fareInRupees, popup?.fareInRupees)
+        assertEquals(offer.pickupArea, popup?.pickupArea)
+        assertEquals(offer.dropArea, popup?.dropArea)
+        assertEquals(offer.pickupDistanceKm, popup?.pickupDistanceKm)
+        assertEquals(offer.dropDistanceKm, popup?.dropDistanceKm)
+        assertEquals(offer.baseFareInRupees, popup?.baseFareInRupees)
+        assertEquals(offer.tipFareInRupees, popup?.tipFareInRupees)
+        assertEquals(300, popup?.autoDismissSeconds)
+        // Same existing close/X handling still dismisses immediately.
+        overlayManager.dismissPopup(source = "close_button")
+        assertNull(overlayManager.activePopup.value)
+        assertEquals(1, historyRepository.historyList.first().size)
+    }
+
+    @Test
+    fun explicitTakenByAnotherAfterDispatchedClickNeverCreatesAcceptedPopup() = runTest {
+        preferencesRepository.updateFilterConfig(RideFilterConfig(isFastestModeEnabled = true))
+        mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO, fareInRupees = 105f,
+            pickupDistanceKm = 0.6f, pickupArea = "Abids",
+            dropDistanceKm = 3f, dropArea = "Koti", bookingId = "RL_MISSED_ORDER"
+        )
+        val first = coordinator.processOffer(
+            offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
+        assertEquals(com.example.model.AcceptState.PENDING_CONFIRMATION, first.acceptState)
+        assertTrue(coordinator.checkPendingConfirmations(
+            listOf("You missed the order",
+                "Sorry, this order was accepted by another captain.", "Go to Pickup Zone")))
+        assertFalse(coordinator.hasPendingConfirmations())
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("ACCEPT DECISION", history.single().decision)
+        assertEquals(0, historyRepository.computeStats(history).accepted)
+        assertNull(overlayManager.activePopup.value)
+    }
+
+    @Test
     fun testF_DelayedConfirmation_TransitionalToConfirmed() = runTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(isFastestModeEnabled = true)
@@ -1513,6 +1628,65 @@ class RapidoLiveActionTest {
         val activePopup = overlayManager.activePopup.value
         assertNotNull("Accepted popup must be shown after confirmation", activePopup)
         assertEquals("Indiranagar 100ft Road", activePopup?.pickupArea)
+    }
+
+    @Test
+    fun confirmed85Plus10PendingOfferProducesOneAcceptedHistoryRow() = runTest {
+        preferencesRepository.updateFilterConfig(RideFilterConfig(isFastestModeEnabled = true))
+        mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO, fareInRupees = 95f,
+            baseFareInRupees = 85f, tipFareInRupees = 10f,
+            pickupDistanceKm = 0.4f, pickupArea = "Abids",
+            dropDistanceKm = 4f, dropArea = "Koti",
+            bookingId = "RP_85_PLUS_10_CONFIRM"
+        )
+        val first = coordinator.processOffer(offer, rootNode = Any(),
+            overrideUser = premiumUser, overrideBossRunning = true)
+        assertEquals(com.example.model.AcceptState.PENDING_CONFIRMATION, first.acceptState)
+        assertEquals(1, mockExecutor.acceptCallCount)
+        assertTrue(coordinator.hasPendingConfirmationForBooking(offer.bookingId))
+        assertFalse(coordinator.checkPendingConfirmations(
+            listOf("Thanks for accepting", "Checking order status")))
+        assertTrue(coordinator.checkPendingConfirmations(
+            listOf("Go to Pickup Zone", "Do not Cancel", "Message customer", "Arrived")))
+        assertFalse(coordinator.hasPendingConfirmationForBooking(offer.bookingId))
+        assertEquals(1, mockExecutor.acceptCallCount)
+        // A later failure, duplicate event or timeout cannot rewrite the claimed result.
+        assertFalse(coordinator.checkPendingConfirmations(
+            listOf("Sorry, order is already accepted by another captain")))
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("SUCCESS-ACCEPTED", history.single().decision)
+        assertEquals(95f, history.single().fare, 0.1f)
+        assertEquals(1, historyRepository.computeStats(history).accepted)
+    }
+
+    @Test
+    fun oneGlobalConfirmationCannotAcceptTwoPendingOfferIdentities() = runTest {
+        preferencesRepository.updateFilterConfig(RideFilterConfig(isFastestModeEnabled = true))
+        val a = RideRuleInput(
+            platform = RidePlatform.RAPIDO, fareInRupees = 85f,
+            pickupDistanceKm = 0.4f, pickupArea = "Abids",
+            dropDistanceKm = 2f, dropArea = "Koti", bookingId = "RL_PENDING_A"
+        )
+        val b = a.copy(
+            fareInRupees = 95f, tipFareInRupees = 10f,
+            dropArea = "Tank Bund", bookingId = "RL_PENDING_B"
+        )
+        val rule = RideRuleResult(
+            decision = RuleDecision.ACCEPT,
+            reason = "Eligible test offer",
+            appliedRule = "STANDARD_ACCEPT_RULE"
+        )
+        coordinator.registerPendingRapidoConfirmation(a, rule, "unique_a", maxWaitMs = 15_000L)
+        coordinator.registerPendingRapidoConfirmation(b, rule, "unique_b", maxWaitMs = 15_000L)
+        assertEquals(2, coordinator.getPendingConfirmationsCount())
+        assertFalse(coordinator.checkPendingConfirmations(
+            listOf("Go to Pickup Zone", "Arrived", "Message customer")))
+        assertEquals(2, coordinator.getPendingConfirmationsCount())
+        assertTrue(historyRepository.historyList.first().isEmpty())
+        coordinator.clearPendingConfirmationsForTesting()
     }
 
     @Test

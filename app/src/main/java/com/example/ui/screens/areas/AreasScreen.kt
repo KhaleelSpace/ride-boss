@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,9 +32,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,6 +49,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -79,6 +83,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.zIndex
 import com.example.model.findDuplicateSubAreaConflict
+import com.example.model.findAreaGroupSaveConflict
+import com.example.model.findMatchingAreaCopyIds
 import com.example.model.reorderSubArea
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -93,16 +99,74 @@ import androidx.compose.ui.unit.sp
 import com.example.model.AreaAction
 import com.example.model.AreaGroupSearchSide
 import com.example.model.GoToGroup
+import com.example.model.SavedAreaOwner
 import com.example.model.RideFilterConfig
 import com.example.model.NoGoGroup
-import com.example.model.findAreaGroupSearchMatches
 import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
 import com.example.model.parseBulkSubAreaNames
 import com.example.ui.components.EmptyStateView
-import com.example.ui.components.SectionHeader
-import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.*
+
+/** Read-only GO TO summary of saved Normal filters; no Area-owned preferences. */
+internal data class GoToNormalFilterSummary(
+    val name: String,
+    val enabled: Boolean,
+    val minFare: Float?,
+    val maxPickupKm: Float?,
+    val maxDropKm: Float?
+)
+
+internal fun goToNormalFilterSummaries(config: RideFilterConfig): List<GoToNormalFilterSummary> =
+    listOf(
+        GoToNormalFilterSummary(
+            name = "Main Filter",
+            enabled = config.isMainFilterEnabled,
+            minFare = config.fareFilterConfig.minFareRupees,
+            maxPickupKm = config.distanceFilterConfig.maxPickupDistanceKm,
+            maxDropKm = config.distanceFilterConfig.maxDropDistanceKm
+        )
+    ) + config.effectiveNormalFilters().mapIndexed { index, rule ->
+        GoToNormalFilterSummary(
+            name = "Filter ${index + 2}",
+            enabled = rule.enabled,
+            minFare = rule.minimumRupees,
+            maxPickupKm = rule.maxPickupKm,
+            maxDropKm = rule.maxDropKm
+        )
+    }
+
+/** The Extra Amount family shares authoritative saved filterConfig with Ride Filters. */
+internal data class GoToExtraFilterSummary(
+    val name: String,
+    val enabled: Boolean,
+    val minExtra: Float?,
+    val maxPickupKm: Float?,
+    val maxDropKm: Float?
+)
+
+internal fun goToExtraFilterSummaries(config: RideFilterConfig): List<GoToExtraFilterSummary> =
+    config.extraAmountFilters.mapIndexed { index, rule ->
+        GoToExtraFilterSummary(
+            name = "Extra Filter ${index + 1}",
+            enabled = rule.enabled,
+            minExtra = rule.minimumRupees,
+            maxPickupKm = rule.maxPickupKm,
+            maxDropKm = rule.maxDropKm
+        )
+    }
+
+internal fun goToExtraFiltersMasterStatus(config: RideFilterConfig): String =
+    if (config.extraAmountFilters.isNotEmpty() && config.extraAmountFilters.all { it.enabled })
+        "All Extra Filters · ON"
+    else "All Extra Filters · OFF"
+
+// This label and the individual filter rows are recomputed from the same saved config.
+internal fun goToMultipleFiltersMasterStatus(config: RideFilterConfig): String =
+    if (config.effectiveNormalFilters().isNotEmpty() &&
+        config.effectiveNormalFilters().all { it.enabled })
+        "All Multiple Filters · ON"
+    else "All Multiple Filters · OFF"
 
 @Composable
 fun AreasScreen(
@@ -130,6 +194,11 @@ fun AreasScreen(
     onDeleteNoGoGroup: (String) -> Unit,
     onToggleNoGoGroup: (String, Boolean) -> Unit,
     onReorderNoGoGroups: (List<String>) -> Unit,
+    onToggleGoToMaster: (Boolean) -> Unit,
+    onToggleNoGoMaster: (Boolean) -> Unit,
+    onCopyGroupToOpposite: (AreaGroupSearchSide, String, Boolean) -> Unit,
+    onRemoveRepeatedSubArea: (AreaGroupSearchSide, String, String) -> Unit,
+    onValidationError: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
@@ -138,16 +207,10 @@ fun AreasScreen(
     var editingGroup by remember { mutableStateOf<GoToGroup?>(null) }
     var editingNoGo by remember { mutableStateOf<NoGoGroup?>(null) }
     var itemToDelete by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    var areaSearchQuery by remember { mutableStateOf("") }
-
-    val areaSearchMatches = remember(areaSearchQuery, goToGroups, noGoAreas) {
-        findAreaGroupSearchMatches(
-            query = areaSearchQuery,
-            goToGroups = goToGroups,
-            noGoGroups = noGoAreas
-        )
-    }
-
+    var showRepeatedSubAreas by remember { mutableStateOf(false) }
+    var copyRequest by remember { mutableStateOf<Pair<AreaGroupSearchSide, String>?>(null) }
+    var removalRequest by remember { mutableStateOf<Pair<SavedAreaOwner, String>?>(null) }
+    val matchingCopies = remember(goToGroups, noGoAreas) { findMatchingAreaCopyIds(goToGroups, noGoAreas) }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -157,26 +220,57 @@ fun AreasScreen(
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
-            // Screen Header & Tab Selector
+            // Compact shared GO TO / NO GO controls: keep the group list prominent.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
             ) {
-                SectionHeader(
-                    title = "Area Preferences",
-                    helperText = "GO TO: Preferred drops • NO GO: Blocked drops.",
-                    eyebrow = "AREA RULES",
-                    icon = Icons.Default.Place,
-                    style = SectionHeaderStyle.ACCENT_BAR
-                )
-                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(PrimaryForest)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Area Preferences",
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "AREA RULES",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryForest
+                            )
+                        }
+                        Text(
+                            text = "GO TO: Preferred drops • NO GO: Blocked drops.",
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
+                            color = Slate600
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
 
+                // Keep full-size 48dp tap targets while removing surrounding whitespace.
                 TabRow(
                     selectedTabIndex = selectedTabIndex,
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = PrimaryForest,
                     modifier = Modifier
+                        .height(48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .border(1.dp, NaturalSageBorder, RoundedCornerShape(12.dp))
                 ) {
@@ -199,7 +293,7 @@ fun AreasScreen(
                                 )
                             }
                         },
-                        modifier = Modifier.testTag("tab_goto")
+                        modifier = Modifier.height(48.dp).testTag("tab_goto")
                     )
                     Tab(
                         selected = selectedTabIndex == 1,
@@ -220,113 +314,113 @@ fun AreasScreen(
                                 )
                             }
                         },
-                        modifier = Modifier.testTag("tab_nogo")
+                        modifier = Modifier.height(48.dp).testTag("tab_nogo")
                     )
                 }
+                Spacer(modifier = Modifier.height(4.dp))
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = areaSearchQuery,
-                    onValueChange = { areaSearchQuery = it },
-                    label = { Text("Find Sub-Area") },
-                    placeholder = { Text(if (selectedTabIndex == 0) "e.g. Charminar" else "e.g. Golconda") },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium,
+                // Master means all individual switches ON, not a temporary pause.
+                val selectedGoTo = selectedTabIndex == 0
+                val states = if (selectedGoTo) goToGroups.map { it.isEnabled }
+                    else noGoAreas.map { it.isEnabled }
+                val masterOn = states.isNotEmpty() && states.all { it }
+                val activeCount = if (selectedGoTo) goToGroups.count { it.isEnabled }
+                    else noGoAreas.count { it.isEnabled }
+                val totalCount = if (selectedGoTo) goToGroups.size else noGoAreas.size
+                val masterColor = if (selectedGoTo) PrimaryForest else CrimsonRed
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .testTag("input_area_search")
-                )
-
-                if (areaSearchQuery.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    if (areaSearchMatches.isEmpty()) {
-                        Text(
-                            text = "No matching area found",
-                            fontSize = 11.sp,
-                            color = Slate500,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                                .testTag("area_search_empty")
-                        )
-                    } else {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("area_search_results"),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            ),
-                            border = CardDefaults.outlinedCardBorder().copy(
-                                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
-                                width = 1.dp
+                        .padding(horizontal = 2.dp)
+                        .testTag(if (selectedGoTo) "go_to_master_row" else "no_go_master_row"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (selectedGoTo) "All GO TO Groups" else "All NO GO Groups",
+                                color = masterColor,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
                             )
-                        ) {
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 160.dp)
-                                    .padding(vertical = 4.dp)
-                            ) {
-                                items(
-                                    items = areaSearchMatches,
-                                    key = { match -> "${match.side}_${match.groupId}" }
-                                ) { match ->
-                                    val sideLabel = if (match.side == AreaGroupSearchSide.GO_TO) "GO TO" else "NO GO"
-                                    val stateLabel = if (match.isEnabled) "ON" else "OFF"
-                                    val sideColor = if (match.side == AreaGroupSearchSide.GO_TO) PrimaryForest else CrimsonRed
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                when (match.side) {
-                                                    AreaGroupSearchSide.GO_TO -> {
-                                                        goToGroups.firstOrNull { it.id == match.groupId }?.let { group ->
-                                                            selectedTabIndex = 0
-                                                            editingGroup = group
-                                                        }
-                                                    }
-                                                    AreaGroupSearchSide.NO_GO -> {
-                                                        noGoAreas.firstOrNull { it.id == match.groupId }?.let { group ->
-                                                            selectedTabIndex = 1
-                                                            editingNoGo = group
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                                            .testTag("area_search_result_${match.groupId}"),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "$sideLabel · ${match.groupName} · $stateLabel",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = sideColor
-                                        )
-                                    }
-                                }
-                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "$activeCount/$totalCount Active",
+                                color = Slate500,
+                                fontSize = 11.sp,
+                                modifier = Modifier.testTag(
+                                    if (selectedGoTo) "go_to_master_status" else "no_go_master_status"
+                                )
+                            )
                         }
+                        Text(
+                            text = if (selectedGoTo) {
+                                "Turn all GO TO groups ON or OFF."
+                            } else {
+                                "Turn all NO GO groups ON or OFF."
+                            },
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            color = Slate500,
+                            modifier = Modifier.testTag(
+                                if (selectedGoTo) "go_to_master_helper" else "no_go_master_helper"
+                            )
+                        )
                     }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Switch(
+                        checked = masterOn,
+                        onCheckedChange = { checked ->
+                            // Fresh Room/DataStore conflict audit runs before the bulk write.
+                            if (selectedGoTo) onToggleGoToMaster(checked)
+                            else onToggleNoGoMaster(checked)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = masterColor,
+                            checkedThumbColor = Color.White
+                        ),
+                        modifier = Modifier.testTag(
+                            if (selectedGoTo) "go_to_master_switch" else "no_go_master_switch"
+                        )
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // One compact entry point on both tabs; search and review share a dialog.
+                OutlinedButton(
+                    onClick = { showRepeatedSubAreas = true },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .testTag("find_review_subareas_button"),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = masterColor
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = "Find & Review Sub-Areas",
+                        fontSize = 13.sp,
+                        maxLines = 2,
+                        lineHeight = 16.sp,
+                        color = masterColor
+                    )
                 }
             }
 
             Text(
                 text = "Press & hold, then Drag & reorder",
-                fontSize = 12.sp,
+                fontSize = 10.sp,
                 color = Slate500,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 2.dp)
+                    .padding(horizontal = 16.dp, vertical = 0.dp)
                     .testTag("area_group_reorder_helper")
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(3.dp))
 
             // Tab Content
             if (selectedTabIndex == 0) {
@@ -349,11 +443,14 @@ fun AreasScreen(
                     ) { group, cardModifier, dragHandleModifier ->
                         GoToGroupCard(
                             group = group,
+                            hasMatchingCopy = group.id in matchingCopies.first,
+                            paletteIndex = goToGroups.indexOfFirst { it.id == group.id },
                             onToggle = { isChecked ->
                                 onToggleGoToGroup(group.id, isChecked)
                             },
                             onEdit = { editingGroup = group },
                             onDelete = { itemToDelete = Pair(group.id, true) },
+                            onCopy = { copyRequest = AreaGroupSearchSide.GO_TO to group.id },
                             modifier = cardModifier,
                             dragHandleModifier = dragHandleModifier
                         )
@@ -379,11 +476,14 @@ fun AreasScreen(
                     ) { area, cardModifier, dragHandleModifier ->
                         NoGoGroupCard(
                             group = area,
+                            hasMatchingCopy = area.id in matchingCopies.second,
+                            paletteIndex = noGoAreas.indexOfFirst { it.id == area.id } + 8,
                             onToggle = { isChecked ->
                                 onToggleNoGoGroup(area.id, isChecked)
                             },
                             onEdit = { editingNoGo = area },
                             onDelete = { itemToDelete = Pair(area.id, false) },
+                            onCopy = { copyRequest = AreaGroupSearchSide.NO_GO to area.id },
                             modifier = cardModifier,
                             dragHandleModifier = dragHandleModifier
                         )
@@ -417,6 +517,7 @@ fun AreasScreen(
         GoToGroupDialog(
             initialGroup = editingGroup,
             filterConfig = filterConfig,
+            onValidationError = onValidationError,
             onDismiss = {
                 showAddGroupDialog = false
                 editingGroup = null
@@ -452,6 +553,8 @@ fun AreasScreen(
     if (showAddNoGoDialog || editingNoGo != null) {
         NoGoGroupDialog(
             initialGroup = editingNoGo,
+            filterConfig = filterConfig,
+            onValidationError = onValidationError,
             onDismiss = {
                 showAddNoGoDialog = false
                 editingNoGo = null
@@ -513,6 +616,78 @@ fun AreasScreen(
             }
         )
     }
+
+    if (showRepeatedSubAreas) {
+        RepeatedSubAreasDialog(
+            goToGroups = goToGroups,
+            noGoGroups = noGoAreas,
+            onToggleGroup = { side, id, enabled ->
+                if (side == AreaGroupSearchSide.GO_TO) onToggleGoToGroup(id, enabled)
+                else onToggleNoGoGroup(id, enabled)
+            },
+            onViewGroup = { owner ->
+                showRepeatedSubAreas = false
+                if (owner.side == AreaGroupSearchSide.GO_TO) {
+                    goToGroups.firstOrNull { it.id == owner.groupId }?.let {
+                        selectedTabIndex = 0
+                        editingGroup = it
+                    }
+                } else {
+                    noGoAreas.firstOrNull { it.id == owner.groupId }?.let {
+                        selectedTabIndex = 1
+                        editingNoGo = it
+                    }
+                }
+            },
+            onRequestRemove = { owner, name ->
+                showRepeatedSubAreas = false
+                removalRequest = owner to name
+            },
+            onDismiss = { showRepeatedSubAreas = false }
+        )
+    }
+
+    removalRequest?.let { (owner, name) ->
+        AreaSubAreaRemovalDialog(
+            owner = owner,
+            subArea = name,
+            onConfirm = {
+                onRemoveRepeatedSubArea(owner.side, owner.groupId, name)
+                removalRequest = null
+            },
+            onDismiss = { removalRequest = null }
+        )
+    }
+
+    copyRequest?.let { (side, groupId) ->
+        val source = if (side == AreaGroupSearchSide.GO_TO) goToGroups.firstOrNull { it.id == groupId }
+        else null
+        val noGoSource = if (side == AreaGroupSearchSide.NO_GO) noGoAreas.firstOrNull { it.id == groupId }
+        else null
+        val name = source?.name ?: noGoSource?.name
+        val areaCount = source?.areas?.size ?: noGoSource?.areas?.size ?: 0
+        val destinationStates = if (name == null) emptyList<Boolean>()
+        else if (side == AreaGroupSearchSide.GO_TO) noGoAreas
+            .filter { normalizeAreaName(it.name) == normalizeAreaName(name) }.map { it.isEnabled }
+        else goToGroups
+            .filter { normalizeAreaName(it.name) == normalizeAreaName(name) }.map { it.isEnabled }
+        AreaGroupCopyDialog(
+            sourceName = name,
+            sourceSide = side,
+            areaCount = areaCount,
+            matchingTargetEnabledStates = destinationStates,
+            onCopy = {
+                onCopyGroupToOpposite(side, groupId, false)
+                copyRequest = null
+            },
+            onMerge = {
+                onCopyGroupToOpposite(side, groupId, true)
+                copyRequest = null
+            },
+            onDismiss = { copyRequest = null }
+        )
+    }
+
 }
 
 @Composable
@@ -737,18 +912,24 @@ private fun <T> DraggableAreaGroupList(
 @Composable
 private fun GoToGroupCard(
     group: GoToGroup,
+    hasMatchingCopy: Boolean,
+    paletteIndex: Int,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onCopy: () -> Unit,
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier
 ) {
+    val palette = rideBossCardColors(paletteIndex)
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(
+            containerColor = palette.background
+        ),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+            brush = androidx.compose.ui.graphics.SolidColor(palette.border),
             width = 1.dp
         )
     ) {
@@ -776,7 +957,7 @@ private fun GoToGroupCard(
                         Icon(
                             imageVector = Icons.Default.Place,
                             contentDescription = "Place",
-                            tint = PrimaryForest,
+                            tint = palette.content,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -786,22 +967,47 @@ private fun GoToGroupCard(
                             text = group.name,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (group.isEnabled) MaterialTheme.colorScheme.onSurface else Slate500
+                            color = palette.content
                         )
                         Text(
                             text = "${group.areas.size} sub-areas",
                             fontSize = 12.sp,
-                            color = Slate500
+                            color = palette.secondary
                         )
+                        if (hasMatchingCopy) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.testTag("matching_area_copy")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = "Matching copy exists on opposite side",
+                                    tint = RideAccentBlue,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = "Copied",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = RideAccentBlue
+                                )
+                            }
+                        }
                     }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onCopy, modifier = Modifier.size(32.dp).testTag("copy_area_group")) {
+                        Icon(imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy Group", tint = palette.secondary,
+                            modifier = Modifier.size(17.dp))
+                    }
                     IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Edit",
-                            tint = Slate600,
+                            tint = palette.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -837,14 +1043,14 @@ private fun GoToGroupCard(
                 ) {
                     group.areas.forEach { area ->
                         Surface(
-                            color = NaturalSageContainer,
+                            color = palette.chip,
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
                                 text = area,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = NaturalTextPrimary,
+                                color = palette.content,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -853,7 +1059,7 @@ private fun GoToGroupCard(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = Slate200, thickness = 1.dp)
+            HorizontalDivider(color = palette.border.copy(alpha = 0.55f), thickness = 1.dp)
             Spacer(modifier = Modifier.height(8.dp))
 
             val hasOverride = group.overrideMinFare || group.overrideMaxPickupDistance || group.overrideMaxDropDistance
@@ -868,7 +1074,7 @@ private fun GoToGroupCard(
                     text = filterStatus,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (hasOverride) PrimaryForest else Slate600
+                    color = if (hasOverride) PrimaryForest else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -883,14 +1089,14 @@ private fun GoToGroupCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(text = "Min Fare: $minFareDisplay", fontSize = 11.sp, color = Slate600)
-                        Text(text = "Max Pickup: $pickupDisplay", fontSize = 11.sp, color = Slate600)
+                        Text(text = "Min Fare: $minFareDisplay", fontSize = 11.sp, color = palette.secondary)
+                        Text(text = "Max Pickup: $pickupDisplay", fontSize = 11.sp, color = palette.secondary)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(text = "Max Drop: $dropDisplay", fontSize = 11.sp, color = Slate600)
+                        Text(text = "Max Drop: $dropDisplay", fontSize = 11.sp, color = palette.secondary)
                     }
                 }
             }
@@ -901,18 +1107,24 @@ private fun GoToGroupCard(
 @Composable
 private fun NoGoGroupCard(
     group: NoGoGroup,
+    hasMatchingCopy: Boolean,
+    paletteIndex: Int,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onCopy: () -> Unit,
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier
 ) {
+    val palette = rideBossCardColors(paletteIndex)
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(
+            containerColor = palette.background
+        ),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+            brush = androidx.compose.ui.graphics.SolidColor(palette.border),
             width = 1.dp
         )
     ) {
@@ -950,22 +1162,47 @@ private fun NoGoGroupCard(
                             text = group.name,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (group.isEnabled) MaterialTheme.colorScheme.onSurface else Slate500
+                            color = palette.content
                         )
                         Text(
                             text = "${group.areas.size} sub-areas",
                             fontSize = 12.sp,
-                            color = Slate500
+                            color = palette.secondary
                         )
+                        if (hasMatchingCopy) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.testTag("matching_area_copy")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = "Matching copy exists on opposite side",
+                                    tint = RideAccentBlue,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Text(
+                                    text = "Copied",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = RideAccentBlue
+                                )
+                            }
+                        }
                     }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onCopy, modifier = Modifier.size(32.dp).testTag("copy_area_group")) {
+                        Icon(imageVector = Icons.Default.ContentCopy,
+                            contentDescription = "Copy Group", tint = palette.secondary,
+                            modifier = Modifier.size(17.dp))
+                    }
                     IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Edit",
-                            tint = Slate600,
+                            tint = palette.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1002,10 +1239,10 @@ private fun NoGoGroupCard(
                     group.areas.forEach { areaName ->
                         Box(
                             modifier = Modifier
-                                .background(CrimsonRed.copy(alpha = 0.08f), RoundedCornerShape(6.dp))
+                                .background(palette.chip, RoundedCornerShape(6.dp))
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
-                            Text(text = areaName, fontSize = 11.sp, color = NaturalTextPrimary)
+                            Text(text = areaName, fontSize = 11.sp, color = palette.content)
                         }
                     }
                 }
@@ -1252,6 +1489,7 @@ private fun DraggableSubAreaList(
 private fun GoToGroupDialog(
     initialGroup: GoToGroup?,
     filterConfig: RideFilterConfig,
+    onValidationError: (String) -> Unit,
     onDismiss: () -> Unit,
     allGoToGroups: List<GoToGroup> = emptyList(),
     allNoGoGroups: List<NoGoGroup> = emptyList(),
@@ -1323,6 +1561,7 @@ private fun GoToGroupDialog(
         var updatedAreas = areasList
         var skippedCount = 0
         var firstConflictMessage: String? = null
+        var firstAdvisory: String? = null
 
         candidates.forEach { candidate ->
             val conflict = findDuplicateSubAreaConflict(
@@ -1330,10 +1569,12 @@ private fun GoToGroupDialog(
                 currentList = updatedAreas,
                 allGoToGroups = allGoToGroups.filter { it.id != initialGroup?.id },
                 allNoGoGroups = allNoGoGroups,
-                isCandidateGoTo = true
+                isCandidateGoTo = true,
+                oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled
             )
-            if (conflict == null) {
+            if (conflict?.isBlocking != true) {
                 updatedAreas = updatedAreas + candidate
+                if (conflict != null && firstAdvisory == null) firstAdvisory = conflict.userMessage
             } else {
                 skippedCount += 1
                 if (firstConflictMessage == null) firstConflictMessage = conflict.userMessage
@@ -1344,7 +1585,7 @@ private fun GoToGroupDialog(
         if (addedCount == 0) {
             val msg = firstConflictMessage ?: "No new Sub-Areas to add"
             areaError = msg
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            onValidationError(msg)
             return
         }
 
@@ -1356,7 +1597,9 @@ private fun GoToGroupDialog(
             null
         }
 
-        if (candidates.size > 1 || skippedCount > 0) {
+        (firstConflictMessage ?: firstAdvisory)?.let(onValidationError)
+        if ((candidates.size > 1 || skippedCount > 0) &&
+            firstConflictMessage == null && firstAdvisory == null) {
             val message = buildString {
                 append("Added $addedCount Sub-Area")
                 if (addedCount != 1) append("s")
@@ -1453,20 +1696,13 @@ private fun GoToGroupDialog(
                     }
                 }
 
-                // Show the live values of all six enabled/disabled independent filters.
-                // No duplicate editable fields for USE FILTER SETTINGS: the source of truth is Home/Filters.
+                // Read-only live saved Main, Multiple and Extra filters; no Area-owned fields.
                 if (!isOverride) {
                     fun displayFare(value: Float?): String = value?.let { "₹${it.toInt()}" } ?: "—"
                     fun displayKm(value: Float?): String = value?.let { "${it} km" } ?: "—"
 
-                    val configuredFilters = listOf(
-                        Triple("Main Filter", filterConfig.isMainFilterEnabled, filterConfig.fareFilterConfig to filterConfig.distanceFilterConfig),
-                        Triple("Filter 2", filterConfig.isFilter2Enabled, filterConfig.filter2FareFilterConfig to filterConfig.filter2DistanceFilterConfig),
-                        Triple("Filter 3", filterConfig.isFilter3Enabled, filterConfig.filter3FareFilterConfig to filterConfig.filter3DistanceFilterConfig),
-                        Triple("Filter 4", filterConfig.isFilter4Enabled, filterConfig.filter4FareFilterConfig to filterConfig.filter4DistanceFilterConfig),
-                        Triple("Filter 5", filterConfig.isFilter5Enabled, filterConfig.filter5FareFilterConfig to filterConfig.filter5DistanceFilterConfig),
-                        Triple("Filter 6", filterConfig.isFilter6Enabled, filterConfig.filter6FareFilterConfig to filterConfig.filter6DistanceFilterConfig)
-                    )
+                    val configuredFilters = goToNormalFilterSummaries(filterConfig)
+                    val configuredExtraFilters = goToExtraFilterSummaries(filterConfig)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1475,31 +1711,75 @@ private fun GoToGroupDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Any enabled Filter 1–6 may match (OR). Change values on Home or Filters.",
+                            text = "Orders matching any enabled filter will be accepted for this GO TO Area.",
                             fontSize = 11.sp,
                             color = Slate600
+                        )
+                        Text(
+                            text = "Manage filter values from Home or Filters.",
+                            fontSize = 11.sp,
+                            color = Slate600
+                        )
+                        Text(
+                            text = goToMultipleFiltersMasterStatus(filterConfig),
+                            fontSize = 11.sp,
+                            color = Slate600,
+                            modifier = Modifier.testTag("go_to_multiple_filters_master_status")
                         )
                         Text(
                             text = "Min Fare  •  Max Pickup  •  Max Drop",
                             fontSize = 11.sp,
                             color = Slate600
                         )
-                        configuredFilters.forEach { (name, enabled, values) ->
+                        configuredFilters.forEach { filter ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "$name · ${if (enabled) "ON" else "OFF"}",
+                                    text = "${filter.name} · ${if (filter.enabled) "ON" else "OFF"}",
                                     modifier = Modifier.weight(1f),
                                     fontSize = 11.sp,
-                                    color = if (enabled) PrimaryForest else Slate500
+                                    color = if (filter.enabled) PrimaryForest else Slate500
                                 )
                                 Text(
-                                    text = "${displayFare(values.first.minFareRupees)} · ${displayKm(values.second.maxPickupDistanceKm)} · ${displayKm(values.second.maxDropDistanceKm)}",
+                                    text = "${displayFare(filter.minFare)} · ${displayKm(filter.maxPickupKm)} · ${displayKm(filter.maxDropKm)}",
                                     fontSize = 11.sp,
-                                    color = if (enabled) NaturalTextPrimary else Slate500
+                                    color = if (filter.enabled) NaturalTextPrimary else Slate500
+                                )
+                            }
+                        }
+                        Text(
+                            text = goToExtraFiltersMasterStatus(filterConfig),
+                            fontSize = 11.sp,
+                            color = Slate600,
+                            modifier = Modifier.testTag("go_to_extra_filters_master_status")
+                        )
+                        if (configuredExtraFilters.isNotEmpty()) {
+                            Text(
+                                text = "Min Green +₹ Extra  •  Max Pickup  •  Max Drop",
+                                fontSize = 11.sp,
+                                color = Slate600
+                            )
+                        }
+                        configuredExtraFilters.forEachIndexed { index, filter ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .testTag("go_to_extra_filter_${index + 1}"),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${filter.name} · ${if (filter.enabled) "ON" else "OFF"}",
+                                    modifier = Modifier.weight(1f),
+                                    fontSize = 11.sp,
+                                    color = if (filter.enabled) PrimaryForest else Slate500
+                                )
+                                Text(
+                                    text = "${displayFare(filter.minExtra)} · ${displayKm(filter.maxPickupKm)} · ${displayKm(filter.maxDropKm)}",
+                                    fontSize = 11.sp,
+                                    color = if (filter.enabled) NaturalTextPrimary else Slate500
                                 )
                             }
                         }
@@ -1642,6 +1922,18 @@ private fun GoToGroupDialog(
             Button(
                 onClick = {
                     if (groupName.isNotBlank()) {
+                        val conflict = findAreaGroupSaveConflict(
+                            candidateAreas = areasList,
+                            originalAreas = initialGroup?.areas ?: emptyList(),
+                            allGoToGroups = allGoToGroups.filter { it.id != initialGroup?.id },
+                            allNoGoGroups = allNoGoGroups,
+                            isCandidateGoTo = true,
+                            oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled
+                        )
+                        if (conflict?.isBlocking == true) {
+                            onValidationError(conflict.userMessage)
+                            return@Button
+                        }
                         val parsedMaxPickup = maxPickupText.trim().toFloatOrNull()
                         val parsedMaxDrop = maxDropText.trim().toFloatOrNull()
                         val parsedMinFare = minFareText.trim().toFloatOrNull()
@@ -1715,14 +2007,16 @@ private fun GoToGroupDialog(
                             allGoToGroups = allGoToGroups.filter { it.id != initialGroup?.id },
                             allNoGoGroups = allNoGoGroups,
                             excludeOriginalName = originalName,
-                            isCandidateGoTo = true
+                            isCandidateGoTo = true,
+                            oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled
                         )
-                        if (conflict != null) {
+                        if (conflict?.isBlocking == true) {
                             val msg = conflict.userMessage
                             editingSubAreaError = msg
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            onValidationError(msg)
                             return@Button
                         }
+                        if (conflict != null) onValidationError(conflict.userMessage)
                         val updated = areasList.toMutableList()
                         updated[editingSubAreaIndex!!] = trimmed
                         areasList = updated
@@ -1775,6 +2069,8 @@ private fun GoToGroupDialog(
 @Composable
 private fun NoGoGroupDialog(
     initialGroup: NoGoGroup?,
+    filterConfig: RideFilterConfig,
+    onValidationError: (String) -> Unit,
     onDismiss: () -> Unit,
     allGoToGroups: List<GoToGroup> = emptyList(),
     allNoGoGroups: List<NoGoGroup> = emptyList(),
@@ -1806,6 +2102,7 @@ private fun NoGoGroupDialog(
         var updatedAreas = areasList
         var skippedCount = 0
         var firstConflictMessage: String? = null
+        var firstAdvisory: String? = null
 
         candidates.forEach { candidate ->
             val conflict = findDuplicateSubAreaConflict(
@@ -1813,10 +2110,12 @@ private fun NoGoGroupDialog(
                 currentList = updatedAreas,
                 allGoToGroups = allGoToGroups,
                 allNoGoGroups = allNoGoGroups.filter { it.id != initialGroup?.id },
-                isCandidateGoTo = false
+                isCandidateGoTo = false,
+                oppositeMasterEnabled = filterConfig.goToGroupsMasterEnabled
             )
-            if (conflict == null) {
+            if (conflict?.isBlocking != true) {
                 updatedAreas = updatedAreas + candidate
+                if (conflict != null && firstAdvisory == null) firstAdvisory = conflict.userMessage
             } else {
                 skippedCount += 1
                 if (firstConflictMessage == null) firstConflictMessage = conflict.userMessage
@@ -1827,7 +2126,7 @@ private fun NoGoGroupDialog(
         if (addedCount == 0) {
             val msg = firstConflictMessage ?: "No new Sub-Areas to add"
             areaError = msg
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            onValidationError(msg)
             return
         }
 
@@ -1839,7 +2138,9 @@ private fun NoGoGroupDialog(
             null
         }
 
-        if (candidates.size > 1 || skippedCount > 0) {
+        (firstConflictMessage ?: firstAdvisory)?.let(onValidationError)
+        if ((candidates.size > 1 || skippedCount > 0) &&
+            firstConflictMessage == null && firstAdvisory == null) {
             val message = buildString {
                 append("Added $addedCount Sub-Area")
                 if (addedCount != 1) append("s")
@@ -1961,6 +2262,18 @@ private fun NoGoGroupDialog(
             Button(
                 onClick = {
                     if (groupName.isNotBlank()) {
+                        val conflict = findAreaGroupSaveConflict(
+                            candidateAreas = areasList,
+                            originalAreas = initialGroup?.areas ?: emptyList(),
+                            allGoToGroups = allGoToGroups,
+                            allNoGoGroups = allNoGoGroups.filter { it.id != initialGroup?.id },
+                            isCandidateGoTo = false,
+                            oppositeMasterEnabled = filterConfig.goToGroupsMasterEnabled
+                        )
+                        if (conflict?.isBlocking == true) {
+                            onValidationError(conflict.userMessage)
+                            return@Button
+                        }
                         onSave(groupName, areasList, AreaAction.REJECT)
                     }
                 },
@@ -2020,14 +2333,16 @@ private fun NoGoGroupDialog(
                             allGoToGroups = allGoToGroups,
                             allNoGoGroups = allNoGoGroups.filter { it.id != initialGroup?.id },
                             excludeOriginalName = originalName,
-                            isCandidateGoTo = false
+                            isCandidateGoTo = false,
+                            oppositeMasterEnabled = filterConfig.goToGroupsMasterEnabled
                         )
-                        if (conflict != null) {
+                        if (conflict?.isBlocking == true) {
                             val msg = conflict.userMessage
                             editingSubAreaError = msg
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            onValidationError(msg)
                             return@Button
                         }
+                        if (conflict != null) onValidationError(conflict.userMessage)
                         val updated = areasList.toMutableList()
                         updated[editingSubAreaIndex!!] = trimmed
                         areasList = updated

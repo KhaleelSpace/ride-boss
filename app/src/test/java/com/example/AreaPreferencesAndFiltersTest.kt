@@ -10,6 +10,10 @@ import com.example.model.DuplicateConflictLocation
 import com.example.model.checkDuplicateSubAreaConflict
 import com.example.model.findDuplicateSubAreaConflict
 import com.example.model.findAreaGroupSearchMatches
+import com.example.model.findMatchingAreaCopyIds
+import com.example.model.findRepeatedSubAreas
+import com.example.model.findAllSubAreasForReview
+import com.example.model.filterSubAreasForReview
 import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
 import com.example.model.parseBulkSubAreaNames
@@ -31,8 +35,8 @@ import org.junit.Test
  * - Test G: New GO TO group criteria fields start blank
  * - Test H: Duplicate sub-area check - case-insensitive ("Nampally" vs "nampally")
  * - Test I: Duplicate sub-area check - whitespace-agnostic ("Nam pally", "N A M P A L L Y")
- * - Test J: Same sub-area may be reused across different GO TO groups
- * - Test K: Same sub-area may be reused across different NO GO groups
+ * - Test J: Same-side GO TO reuse across groups is allowed with advisory
+ * - Test K: Same-side NO GO reuse across groups is allowed with advisory
  * - Test L: Duplicate sub-area check cross-group (GO TO vs NO GO)
  * - Test M: Sub-area editing in GO TO group
  * - Test N: Sub-area editing in NO GO group
@@ -178,9 +182,9 @@ class AreaPreferencesAndFiltersTest {
         assertTrue(isDuplicateSubArea("  n a m   p a l l y  ", listOf("n a m p a l l y")))
     }
 
-    // Test J: Same sub-area is allowed in a different GO TO group
+    // Test J: Same sub-area can be reused in another GO TO group
     @Test
-    fun testJ_sameArea_allowedAcrossDifferentGoToGroups() {
+    fun testJ_sameArea_blockedAcrossDifferentGoToGroups() {
         val group1 = GoToGroup(id = "1", name = "Central", areas = listOf("Banjara Hills", "Jubilee Hills"))
         val group2 = GoToGroup(id = "2", name = "West", areas = listOf("Hitec City", "Madhapur"))
         val allGroups = listOf(group1, group2)
@@ -189,11 +193,17 @@ class AreaPreferencesAndFiltersTest {
         assertFalse(isDuplicateSubArea("banjara hills", emptyList(), allGoToGroups = allGroups, isCandidateGoTo = true))
         assertFalse(isDuplicateSubArea("madhapur", emptyList(), allGoToGroups = allGroups, isCandidateGoTo = true))
         assertFalse(isDuplicateSubArea("Gachibowli", emptyList(), allGoToGroups = allGroups, isCandidateGoTo = true))
+        val advisory = findDuplicateSubAreaConflict(
+            "banjara hills", emptyList(), allGoToGroups = allGroups, isCandidateGoTo = true
+        )
+        assertEquals(DuplicateConflictLocation.GO_TO, advisory?.location)
+        assertFalse(advisory?.isBlocking ?: true)
+        assertEquals("Already in GO TO · Central. You can still add it here.", advisory?.userMessage)
     }
 
-    // Test K: Same sub-area is allowed in a different NO GO group
+    // Test K: Same sub-area can be reused in another NO GO group
     @Test
-    fun testK_sameArea_allowedAcrossDifferentNoGoGroups() {
+    fun testK_sameArea_blockedAcrossDifferentNoGoGroups() {
         val nogo1 = NoGoGroup(id = "ng1", name = "Zone A", areas = listOf("Old City", "Charminar"))
         val allNoGo = listOf(nogo1)
 
@@ -202,6 +212,12 @@ class AreaPreferencesAndFiltersTest {
         assertFalse(isDuplicateSubArea("CHARMINAR", emptyList(), allNoGoGroups = allNoGo, isCandidateGoTo = false))
         assertFalse(isDuplicateSubArea("Char Minar", emptyList(), allNoGoGroups = allNoGo, isCandidateGoTo = false))
         assertFalse(isDuplicateSubArea("Abids", emptyList(), allNoGoGroups = allNoGo, isCandidateGoTo = false))
+        val advisory = findDuplicateSubAreaConflict(
+            "CHARMINAR", emptyList(), allNoGoGroups = allNoGo, isCandidateGoTo = false
+        )
+        assertEquals(DuplicateConflictLocation.NO_GO, advisory?.location)
+        assertFalse(advisory?.isBlocking ?: true)
+        assertEquals("Already in NO GO · Zone A. You can still add it here.", advisory?.userMessage)
     }
 
     // Test L: Duplicate sub-area check cross-group (GO TO vs NO GO)
@@ -406,7 +422,7 @@ class AreaPreferencesAndFiltersTest {
             isDuplicateSubArea(
                 candidate = "Charminar",
                 currentList = listOf("Charminar", "Tolichowki"),
-                allGoToGroups = listOf(goToGroup),
+                allGoToGroups = emptyList(), // editing dialog excludes current group
                 allNoGoGroups = listOf(noGoGroup),
                 excludeOriginalName = "Charminar",
                 isCandidateGoTo = true
@@ -646,7 +662,7 @@ class AreaPreferencesAndFiltersTest {
         val goToGroup = GoToGroup(id = "g1", name = "Central", areas = listOf("Banjara Hills", "Hitec City"))
         val noGoGroup = NoGoGroup(id = "ng1", name = "Zone A", areas = listOf("Old City", "Charminar"))
 
-        // 1. Same GO TO area in another GO TO group is allowed
+        // 1. Same GO TO area in another GO TO group is advisory, not blocking
         val sameSideGoTo = checkDuplicateSubAreaConflict(
             candidate = "banjara hills",
             currentList = emptyList(),
@@ -655,6 +671,13 @@ class AreaPreferencesAndFiltersTest {
             isCandidateGoTo = true
         )
         assertNull(sameSideGoTo)
+        val goToAdvisory = findDuplicateSubAreaConflict(
+            "banjara hills", emptyList(), allGoToGroups = listOf(goToGroup),
+            allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = true
+        )
+        assertEquals(DuplicateConflictLocation.GO_TO, goToAdvisory?.location)
+        assertFalse(goToAdvisory?.isBlocking ?: true)
+        assertEquals("Already in GO TO · Central. You can still add it here.", goToAdvisory?.userMessage)
 
         // 2. Conflict with existing NO GO area when adding to GO TO (cross-category)
         val conflictNoGoInGoTo = checkDuplicateSubAreaConflict(
@@ -678,7 +701,7 @@ class AreaPreferencesAndFiltersTest {
         assertEquals(DuplicateConflictLocation.GO_TO, conflictGoToInNoGo)
         assertEquals("This area already exists in GO TO", conflictGoToInNoGo?.userMessage)
 
-        // 4. Same NO GO area in another NO GO group is allowed
+        // 4. Same NO GO area in another NO GO group is advisory, not blocking
         val sameSideNoGo = checkDuplicateSubAreaConflict(
             candidate = "OLD CITY",
             currentList = emptyList(),
@@ -687,6 +710,13 @@ class AreaPreferencesAndFiltersTest {
             isCandidateGoTo = false
         )
         assertNull(sameSideNoGo)
+        val noGoAdvisory = findDuplicateSubAreaConflict(
+            "OLD CITY", emptyList(), allGoToGroups = listOf(goToGroup),
+            allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = false
+        )
+        assertEquals(DuplicateConflictLocation.NO_GO, noGoAdvisory?.location)
+        assertFalse(noGoAdvisory?.isBlocking ?: true)
+        assertEquals("Already in NO GO · Zone A. You can still add it here.", noGoAdvisory?.userMessage)
 
         // 5. Conflict within local current list in GO TO
         val localConflictGoTo = checkDuplicateSubAreaConflict(
@@ -710,7 +740,7 @@ class AreaPreferencesAndFiltersTest {
         assertEquals(DuplicateConflictLocation.NO_GO, localConflictNoGo)
         assertEquals("This area already exists in NO GO", localConflictNoGo?.userMessage)
 
-        // 7. User-facing behavior: same-side reuse is allowed across groups.
+        // 7. Same-side reuse in other groups is nonblocking.
         assertNull(
             checkDuplicateSubAreaConflict(
                 candidate = "Charminar",
@@ -754,8 +784,12 @@ class AreaPreferencesAndFiltersTest {
             isCandidateGoTo = false
         )
 
-        assertEquals("Already added in this group.", goToConflict?.userMessage)
-        assertEquals("Already added in this group.", noGoConflict?.userMessage)
+        assertEquals(DuplicateConflictLocation.GO_TO, goToConflict?.location)
+        assertEquals(DuplicateConflictLocation.NO_GO, noGoConflict?.location)
+        assertTrue(goToConflict?.isBlocking == true)
+        assertTrue(noGoConflict?.isBlocking == true)
+        assertEquals("Already added to this group.", goToConflict?.userMessage)
+        assertEquals("Already added to this group.", noGoConflict?.userMessage)
     }
 
     @Test
@@ -914,24 +948,30 @@ class AreaPreferencesAndFiltersTest {
     }
 
     @Test
-    fun testAreaSearch_uiIsBelowTabsAboveReorderHelper_andResultsOpenExactGroup() {
-        val screenFile = java.io.File("src/main/java/com/example/ui/screens/areas/AreasScreen.kt")
-        val content = if (screenFile.exists()) screenFile.readText() else {
+    fun testAreaSearch_combinedReviewBelowTabsAboveReorderHelperAndKeepsExactGroupActions() {
+        val areasFile = java.io.File("src/main/java/com/example/ui/screens/areas/AreasScreen.kt")
+        val content = if (areasFile.exists()) areasFile.readText() else {
             java.io.File("app/src/main/java/com/example/ui/screens/areas/AreasScreen.kt").readText()
+        }
+        val reviewFile = java.io.File("src/main/java/com/example/ui/screens/areas/RepeatedSubAreasDialog.kt")
+        val review = if (reviewFile.exists()) reviewFile.readText() else {
+            java.io.File("app/src/main/java/com/example/ui/screens/areas/RepeatedSubAreasDialog.kt").readText()
         }
 
         val tabsIndex = content.indexOf("tab_nogo")
-        val searchIndex = content.indexOf("input_area_search")
+        val searchIndex = content.indexOf("find_review_subareas_button")
         val reorderIndex = content.indexOf("area_group_reorder_helper")
-
         assertTrue(tabsIndex >= 0)
         assertTrue(searchIndex > tabsIndex)
         assertTrue(reorderIndex > searchIndex)
-        assertTrue(content.contains("sideLabel"))
-        assertTrue(content.contains("match.groupName"))
-        assertTrue(content.contains("stateLabel"))
-        assertTrue(content.contains("editingGroup = group"))
-        assertTrue(content.contains("editingNoGo = group"))
+        assertFalse(content.contains("input_area_search"))
+        assertTrue(content.contains("RepeatedSubAreasDialog("))
+        assertTrue(content.contains("editingGroup = it"))
+        assertTrue(content.contains("editingNoGo = it"))
+        assertTrue(review.contains("var repeatedOnly by remember { mutableStateOf(true) }"))
+        assertTrue(review.contains("filterSubAreasForReview(allAreas, searchQuery, repeatedOnly)"))
+        assertTrue(review.contains("onToggleGroup(owner.side, owner.groupId, !owner.isEnabled)"))
+        assertTrue(review.contains("onRequestRemove(owner, item.name)"))
     }
 
     // Test L: Long-distance multi-step reordering bottom to top in single continuous sequence
@@ -1098,6 +1138,171 @@ class AreaPreferencesAndFiltersTest {
         )
 
         assertEquals(listOf("Charminar", "Nampally", "Abids"), parsed)
+    }
+
+
+    @Test
+    fun areaMasterStatus_showsLiveActiveOverTotalWithCapitalActive() {
+        val paths = listOf(
+            java.io.File("src/main/java/com/example/ui/screens/areas/AreasScreen.kt"),
+            java.io.File("app/src/main/java/com/example/ui/screens/areas/AreasScreen.kt")
+        )
+        val source = paths.first { it.exists() }.readText()
+        assertTrue(source.contains("goToGroups.count { it.isEnabled }"))
+        assertTrue(source.contains("noGoAreas.count { it.isEnabled }"))
+        assertTrue(source.contains("val totalCount = if (selectedGoTo) goToGroups.size else noGoAreas.size"))
+        assertTrue(source.contains("text = \"\$activeCount/\$totalCount Active\""))
+        assertFalse(source.contains("text = \"\$activeCount active\""))
+    }
+
+
+    @Test
+    fun repeatedSubAreas_findsAllOwningGroupsWithoutSpellingGuessingOrWrites() {
+        val go = listOf(
+            GoToGroup("go1", "Central", true, listOf("  Abids  ", "Nampally")),
+            GoToGroup("go2", "West", false, listOf("ABIDS", "Old City"))
+        )
+        val no = listOf(
+            NoGoGroup("no1", "Traffic", false, listOf(" abids ", " Nam pally ")),
+            NoGoGroup("no2", "South", true, listOf("Old City"))
+        )
+        val originalGo = go.map { it.areas.toList() }
+        val originalNo = no.map { it.areas.toList() }
+        val duplicates = findRepeatedSubAreas(go, no)
+        assertEquals(2, duplicates.size)
+        val abids = duplicates.first { it.name.equals("Abids", ignoreCase = true) }
+        assertEquals(3, abids.owners.size)
+        assertEquals(2, abids.owners.count { it.side == AreaGroupSearchSide.GO_TO })
+        assertEquals(1, abids.owners.count { it.side == AreaGroupSearchSide.NO_GO })
+        assertEquals(listOf(true, false, false), abids.owners.map { it.isEnabled })
+        assertEquals(2, duplicates.first { it.name == "Old City" }.owners.size)
+        // Only the same normalized name counts. Nampally != Nam pally.
+        assertFalse(duplicates.any { it.name.equals("Nampally", true) })
+        assertEquals(originalGo, go.map { it.areas })
+        assertEquals(originalNo, no.map { it.areas })
+    }
+
+    @Test
+    fun repeatedSubAreas_excludesSingleOccurrenceAndSameGroupDuplicates() {
+        val go = listOf(GoToGroup("g", "Old City", true,
+            listOf("Abids", "ABIDS", "MGBS")))
+        assertTrue(findRepeatedSubAreas(go, emptyList()).isEmpty())
+    }
+
+    @Test
+    fun combinedFindReview_scansBothSidesAndIncludesUniqueNamesWhenSearched() {
+        val go = listOf(
+            GoToGroup(id = "g1", name = "Old City", isEnabled = true,
+                areas = listOf("Abids", "Charminar", "Nampally")),
+            GoToGroup(id = "g2", name = "New City", isEnabled = false,
+                areas = listOf("ABIDS"))
+        )
+        val no = listOf(
+            NoGoGroup(id = "n1", name = "Blocked", isEnabled = false,
+                areas = listOf("Abids", "Golconda"))
+        )
+        val originalGo = go.map { it.areas.toList() }
+        val originalNo = no.map { it.areas.toList() }
+        val indexed = findAllSubAreasForReview(go, no)
+
+        // Default repeated mode finds both OFF and ON group owners.
+        val repeated = filterSubAreasForReview(indexed, "", repeatedOnly = true)
+        assertEquals(1, repeated.size)
+        assertEquals(3, repeated.single().owners.size)
+        assertEquals(listOf(true, false, false), repeated.single().owners.map { it.isEnabled })
+
+        // All Areas requires a search and finds single-occurrence areas too.
+        assertTrue(filterSubAreasForReview(indexed, "", repeatedOnly = false).isEmpty())
+        val unique = filterSubAreasForReview(indexed, "char minar", repeatedOnly = false)
+        assertEquals(1, unique.size)
+        assertEquals("Charminar", unique.single().name)
+        assertEquals("Old City", unique.single().owners.single().groupName)
+        val noGoOnly = filterSubAreasForReview(indexed, "gol", repeatedOnly = false)
+        assertEquals(1, noGoOnly.size)
+        assertEquals(AreaGroupSearchSide.NO_GO, noGoOnly.single().owners.single().side)
+
+        // Repeated Only with query filters by name, never a spelling guess.
+        assertEquals(1, filterSubAreasForReview(indexed, "abi", repeatedOnly = true).size)
+        assertTrue(filterSubAreasForReview(indexed, "char", repeatedOnly = true).isEmpty())
+        assertEquals(originalGo, go.map { it.areas })
+        assertEquals(originalNo, no.map { it.areas })
+    }
+
+    @Test
+    fun copyAndRepeatedUi_contracts_preserveSourceAndSafetyChecks() {
+        val roots = listOf(
+            java.io.File("src/main/java/com/example"),
+            java.io.File("app/src/main/java/com/example")
+        )
+        val root = roots.first { it.exists() }
+        val vm = java.io.File(root, "viewmodel/AreasViewModel.kt").readText()
+        val ui = java.io.File(root, "ui/screens/areas/AreasScreen.kt").readText()
+        val repeated = java.io.File(root, "ui/screens/areas/RepeatedSubAreasDialog.kt").readText()
+        val main = java.io.File(root, "ui/screens/main/MainScreen.kt").readText()
+        assertTrue(vm.contains("fun copyGroupToOpposite("))
+        assertTrue(vm.contains("isEnabled = false"))
+        assertTrue(vm.contains("Turn the destination NO GO group OFF before merging."))
+        assertTrue(vm.contains("Turn the destination GO TO group OFF before merging."))
+        assertTrue(vm.contains("fun removeRepeatedSubArea("))
+        assertTrue(vm.contains("removeAt(index)"))
+        assertTrue(ui.contains("find_review_subareas_button"))
+        assertFalse(ui.contains("find_sub_area_button"))
+        assertFalse(ui.contains("find_repeated_subareas_button"))
+        assertFalse(ui.contains("input_area_search"))
+        assertTrue(ui.contains("Find & Review Sub-Areas"))
+        assertTrue(repeated.contains("var repeatedOnly by remember { mutableStateOf(true) }"))
+        assertTrue(repeated.contains("review_subareas_search"))
+        assertTrue(repeated.contains("Repeated Only"))
+        assertTrue(repeated.contains("All Areas"))
+        assertTrue(repeated.contains("review_repeated_only"))
+        assertTrue(repeated.contains("review_all_areas"))
+        assertTrue(repeated.contains("filterSubAreasForReview(allAreas, searchQuery, repeatedOnly)"))
+        assertTrue(ui.contains("onCopyGroupToOpposite(side, groupId, false)"))
+        assertTrue(ui.contains("onCopyGroupToOpposite(side, groupId, true)"))
+        assertTrue(ui.contains("AreaSubAreaRemovalDialog("))
+        assertTrue(repeated.contains("onToggleGroup(owner.side, owner.groupId, !owner.isEnabled)"))
+        assertTrue(repeated.contains("if (owner.isEnabled) \"ON\" else \"OFF\""))
+        assertFalse(repeated.contains("Switch("))
+        assertTrue(main.contains("onToggleGoToGroup ="))
+        assertTrue(main.contains("onToggleNoGoGroup ="))
+    }
+
+
+    @Test
+    fun matchingCopiedGroupsAreMarkedOnBothSidesEvenWhenOff() {
+        val original = GoToGroup(
+            id = "go-original",
+            name = "Old City",
+            isEnabled = true,
+            areas = listOf("MGBS", "Imlibun", "Gowliguda")
+        )
+        val copied = NoGoGroup(
+            id = "no-copy",
+            name = " old city ",
+            isEnabled = false,
+            areas = listOf("mgbs", "Imlibun", "GOWliguda")
+        )
+        val sameNameDifferentAreas = NoGoGroup(
+            id = "no-not-copy",
+            name = "Old City",
+            isEnabled = false,
+            areas = listOf("MGBS")
+        )
+        val (goIds, noIds) = findMatchingAreaCopyIds(
+            listOf(original), listOf(copied, sameNameDifferentAreas)
+        )
+        assertEquals(setOf("go-original"), goIds)
+        assertEquals(setOf("no-copy"), noIds)
+    }
+
+    @Test
+    fun matchingCopyDoesNotMarkUnrelatedOrEditedGroups() {
+        val go = GoToGroup(id = "go", name = "New City", areas = listOf("Koti", "Abids"))
+        val differentName = NoGoGroup(id = "n1", name = "Old City", areas = listOf("Koti", "Abids"))
+        val editedList = NoGoGroup(id = "n2", name = "New City", areas = listOf("Koti", "Nampally"))
+        val (goIds, noIds) = findMatchingAreaCopyIds(listOf(go), listOf(differentName, editedList))
+        assertTrue(goIds.isEmpty())
+        assertTrue(noIds.isEmpty())
     }
 
 }

@@ -3,6 +3,8 @@ package com.example.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -16,8 +18,8 @@ private val DarkColorScheme = darkColorScheme(
     onPrimary = Slate900,
     primaryContainer = PrimaryForestDark,
     onPrimaryContainer = ForestSubtle,
-    secondary = ForestAccent,
-    onSecondary = Color.White,
+    secondary = ForestSubtleDark,
+    onSecondary = Slate900,
     tertiary = AmberGoldLight,
     onTertiary = Slate900,
     background = Slate900,
@@ -26,7 +28,9 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = NaturalCanvas,
     surfaceVariant = Slate700,
     onSurfaceVariant = Slate200,
-    outline = Slate500
+    outline = Slate400,
+    outlineVariant = Slate500,
+    surfaceTint = Color.Transparent
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -47,6 +51,46 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = NaturalSageMuted,
     onSurfaceVariant = NaturalTextSecondary,
     outline = NaturalSageBorder
+)
+
+
+/** Keep enabled filter cards soft blue, with a contrasting dark-mode equivalent. */
+private val DarkFilterCard = RideSoftBlueDark
+private val DarkFilterBorder = Color(0xFF76BCE9)
+private val DarkSwitchTrack = Color(0xFF347749)
+
+/** Use the same branded contrast rules in Home, Filters and Admin Settings. */
+@Composable
+fun rideBossFilterCardBackground(enabled: Boolean): Color = when {
+    isSystemInDarkTheme() && enabled -> DarkFilterCard
+    enabled -> RideSoftBlue
+    else -> MaterialTheme.colorScheme.surface
+}
+
+@Composable
+fun rideBossFilterBorder(enabled: Boolean): Color = when {
+    isSystemInDarkTheme() && enabled -> DarkFilterBorder
+    enabled -> RideAccentBlue
+    else -> MaterialTheme.colorScheme.outline
+}
+
+@Composable
+fun rideBossFilterAccent(): Color =
+    if (isSystemInDarkTheme()) ForestSubtle else PrimaryForest
+
+@Composable
+fun rideBossFilterSecondaryText(): Color =
+    if (isSystemInDarkTheme()) Slate200 else Slate600
+
+/** A visible green ON switch and neutral but legible OFF switch in both themes. */
+@Composable
+fun rideBossSwitchColors(): SwitchColors = SwitchDefaults.colors(
+    checkedThumbColor = Color.White,
+    checkedTrackColor = if (isSystemInDarkTheme()) DarkSwitchTrack else PrimaryForest,
+    checkedBorderColor = if (isSystemInDarkTheme()) DarkFilterBorder else PrimaryForest,
+    uncheckedThumbColor = if (isSystemInDarkTheme()) Slate200 else Slate500,
+    uncheckedTrackColor = if (isSystemInDarkTheme()) Slate700 else Slate200,
+    uncheckedBorderColor = if (isSystemInDarkTheme()) Slate400 else Slate500
 )
 
 @Composable

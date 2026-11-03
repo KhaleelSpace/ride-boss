@@ -147,7 +147,9 @@ export class AuthController {
       currentSessionDevice?.status === DeviceStatus.ADMIN_TEST_DEVICE;
     const presentedDevice = isAdminTestDevice
       ? { ...currentSessionDevice, status: DeviceStatus.AUTHORIZED }
-      : user.devices[0] || currentSessionDevice || null;
+      : currentSessionDevice?.userId === user.id && currentSessionDevice?.status === DeviceStatus.AUTHORIZED
+        ? currentSessionDevice
+        : user.devices[0] || null;
 
     const [{ membershipServerNow }] = await prisma.$queryRaw<Array<{ membershipServerNow: Date }>>`
       SELECT CURRENT_TIMESTAMP AS "membershipServerNow"
@@ -195,6 +197,11 @@ export class AuthController {
       });
 
       const adminRole = await AuthService.getAdminRoleForEmail(updatedUser.email);
+      const currentSessionDevice = (req as any).currentDevice;
+      const presentedDevice = currentSessionDevice?.userId === updatedUser.id &&
+        currentSessionDevice?.status === DeviceStatus.AUTHORIZED
+        ? currentSessionDevice
+        : updatedUser.devices[0] || null;
       const [{ membershipServerNow }] = await prisma.$queryRaw<Array<{ membershipServerNow: Date }>>`
         SELECT CURRENT_TIMESTAMP AS "membershipServerNow"
       `;
@@ -212,8 +219,8 @@ export class AuthController {
           accountStatus: updatedUser.accountStatus,
           adminRole,
           createdAt: updatedUser.createdAt,
-          authorizedDevice: updatedUser.devices[0] || null,
-          device: updatedUser.devices[0] || null,
+          authorizedDevice: presentedDevice,
+          device: presentedDevice,
           membership: AuthService.formatMembershipResponse(
             updatedUser.membership,
             updatedUser.membership?.grants || (updatedUser as any).membershipGrants,

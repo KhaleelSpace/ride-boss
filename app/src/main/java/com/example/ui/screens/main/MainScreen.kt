@@ -15,11 +15,16 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,6 +41,11 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.BuildConfig
 import com.example.model.MembershipPlan
+import com.example.model.AREAS_VALIDATION_NOTICE_MS
+import com.example.model.isAreasValidationNotice
+import com.example.model.DirectFilterToggle
+import com.example.model.DirectNumericField
+import com.example.model.DynamicFilterRule
 import com.example.rules.AccessManager
 import com.example.ui.navigation.BottomTab
 import com.example.ui.screens.areas.AreasScreen
@@ -48,6 +58,9 @@ import com.example.viewmodel.AreasViewModel
 import com.example.viewmodel.FiltersViewModel
 import com.example.viewmodel.HistoryViewModel
 import com.example.viewmodel.RideBossViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
 @Composable
 fun MainScreen(
@@ -60,6 +73,7 @@ fun MainScreen(
     onNavigateToPaymentHistory: () -> Unit,
     onNavigateToAccount: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToAdminSettings: () -> Unit,
     onNavigateToContact: () -> Unit,
     onNavigateToTutorial: () -> Unit,
     onNavigateToNativeInfo: () -> Unit,
@@ -106,6 +120,32 @@ fun MainScreen(
     val currentUser = user
     val isPremiumAllowed = currentUser?.let { AccessManager.isPremiumAccessAllowed(it) } == true
 
+    val actionSnackbarHost = remember { SnackbarHostState() }
+    var noticeCounter by remember { mutableIntStateOf(0) }
+    var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    LaunchedEffect(filtersViewModel, areasViewModel) {
+        launch {
+            filtersViewModel.uiToastEvent.collect { message ->
+                noticeCounter += 1
+                notice = noticeCounter to message
+            }
+        }
+        launch {
+            areasViewModel.uiToastEvent.collect { message ->
+                noticeCounter += 1
+                notice = noticeCounter to message
+            }
+        }
+    }
+    LaunchedEffect(notice) {
+        val shown = notice
+        if (shown != null) {
+            delay(if (isAreasValidationNotice(shown.second))
+                AREAS_VALIDATION_NOTICE_MS else 1_800L)
+            if (notice == shown) notice = null
+        }
+    }
+
     // Reset to Home if current screen is locked due to membership expiry or revocation
     LaunchedEffect(isPremiumAllowed) {
         if (!isPremiumAllowed && (selectedTab == BottomTab.FILTERS || selectedTab == BottomTab.AREAS || selectedTab == BottomTab.HISTORY)) {
@@ -118,6 +158,16 @@ fun MainScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("main_screen"),
+        snackbarHost = {
+            Column {
+                SnackbarHost(hostState = actionSnackbarHost)
+                notice?.let { (_, message) ->
+                    Snackbar(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text(message)
+                    }
+                }
+            }
+        },
         bottomBar = {
             NavigationBar(
                 containerColor = Slate100,
@@ -210,9 +260,11 @@ fun MainScreen(
                         plans = plans,
                         isRideBossRunning = runtimeHealth == com.example.service.RuntimeHealth.HEALTHY,
                         filterConfig = filterConfig,
-                        onApplyMainFilter = { updatedConfig ->
-                            filtersViewModel.applyChanges(updatedConfig)
-                        },
+                        onSetToggle = filtersViewModel::setDirectToggle,
+                        onCommitNumber = filtersViewModel::setDirectNumeric,
+                        onPersistDynamic = filtersViewModel::setDirectDynamicRules,
+                        onValidationError = filtersViewModel::reportValidationError,
+                        actionSnackbarHost = actionSnackbarHost,
                         runtimeHealth = runtimeHealth,
                         requestedRunning = isRunning,
                         isEngineEnabled = appConfig.engineEnabled,
@@ -252,9 +304,11 @@ fun MainScreen(
                 BottomTab.FILTERS -> {
                     RideFiltersScreen(
                         config = filterConfig,
-                        onApplyChanges = { updatedConfig ->
-                            filtersViewModel.applyChanges(updatedConfig)
-                        },
+                        onSetToggle = filtersViewModel::setDirectToggle,
+                        onCommitNumber = filtersViewModel::setDirectNumeric,
+                        onPersistDynamic = filtersViewModel::setDirectDynamicRules,
+                        onValidationError = filtersViewModel::reportValidationError,
+                        actionSnackbarHost = actionSnackbarHost,
                         goToGroups = goToGroups,
                         noGoAreas = noGoAreas
                     )
@@ -287,7 +341,12 @@ fun MainScreen(
                         onUpdateNoGoGroup = { group -> areasViewModel.updateNoGoGroup(group) },
                         onDeleteNoGoGroup = { id -> areasViewModel.deleteNoGoGroup(id) },
                         onToggleNoGoGroup = { id, enabled -> areasViewModel.toggleNoGoGroup(id, enabled) },
-                        onReorderNoGoGroups = { orderedIds -> areasViewModel.reorderNoGoGroups(orderedIds) }
+                        onReorderNoGoGroups = { orderedIds -> areasViewModel.reorderNoGoGroups(orderedIds) },
+                        onToggleGoToMaster = areasViewModel::toggleAllGoToGroups,
+                        onToggleNoGoMaster = areasViewModel::toggleAllNoGoGroups,
+                        onCopyGroupToOpposite = areasViewModel::copyGroupToOpposite,
+                        onRemoveRepeatedSubArea = areasViewModel::removeRepeatedSubArea,
+                        onValidationError = filtersViewModel::reportValidationError
                     )
                 }
 
@@ -307,6 +366,8 @@ fun MainScreen(
                         onNavigateToPaymentHistory = onNavigateToPaymentHistory,
                         onNavigateToAccount = onNavigateToAccount,
                         onNavigateToSettings = onNavigateToSettings,
+                        onNavigateToAdminSettings = onNavigateToAdminSettings,
+                        isAdmin = currentUser?.isAdminAccount() == true,
                         onNavigateToContact = onNavigateToContact,
                         onNavigateToTutorial = onNavigateToTutorial,
                         onNavigateToNativeInfo = onNavigateToNativeInfo

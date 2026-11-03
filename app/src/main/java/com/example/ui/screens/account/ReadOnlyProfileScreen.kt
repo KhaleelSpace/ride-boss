@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material.icons.filled.ElectricRickshaw
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -46,8 +47,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -71,6 +74,7 @@ import com.example.ui.theme.*
 fun ReadOnlyProfileScreen(
     user: UserProfile?,
     onSaveProfile: (String, String, VehicleType) -> Unit,
+    onSignOut: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -84,6 +88,7 @@ fun ReadOnlyProfileScreen(
     var selectedState by remember(user?.userId, user?.state) { mutableStateOf(initialState) }
     var selectedVehicleType by remember(user?.userId, user?.vehicleType) { mutableStateOf(initialVehicleType) }
     var stateDropdownExpanded by remember { mutableStateOf(false) }
+    var confirmSignOut by remember(user?.userId) { mutableStateOf(false) }
 
     val indianStates = listOf(
         "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
@@ -287,7 +292,8 @@ fun ReadOnlyProfileScreen(
                                 Text(
                                     text = vehicleType.displayName,
                                     fontSize = 11.sp,
-                                    maxLines = 1
+                                    maxLines = 2,
+                                    softWrap = true
                                 )
                             },
                             leadingIcon = {
@@ -409,6 +415,47 @@ fun ReadOnlyProfileScreen(
                 }
             }
         }
+
+        // One universal Sign Out action, only on My Profile (not duplicated in Settings).
+        if (user != null) {
+            OutlinedButton(
+                onClick = { confirmSignOut = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_sign_out_btn"),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonRed)
+            ) {
+                Text("Sign Out", color = CrimsonRed, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+
+    if (confirmSignOut && user != null) {
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Sign out of Ride Boss?") },
+            text = { Text("Ride Boss automation will stop. Your saved settings and device authorization will remain unchanged.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmSignOut = false
+                        onSignOut()
+                    },
+                    modifier = Modifier.testTag("profile_sign_out_confirm_btn")
+                ) {
+                    Text("Sign Out", color = CrimsonRed)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmSignOut = false },
+                    modifier = Modifier.testTag("profile_sign_out_cancel_btn")
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
