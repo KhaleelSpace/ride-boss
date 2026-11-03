@@ -2,6 +2,7 @@ package com.example.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.model.AdminPickupLocations
 import com.example.model.RideFilterConfig
 import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
@@ -129,6 +130,26 @@ class FiltersViewModel(
     }
 
     /** Save the independent Admin Flex triple in one DataStore transaction. */
+    /** Commit Admin pickup exclusions without changing any other filter or group. */
+    fun saveAdminPickupBlockedLocations(raw: String) {
+        val parsed = try {
+            AdminPickupLocations.parse(raw)
+        } catch (e: IllegalArgumentException) {
+            reportValidationError(e.message ?: "Enter valid pickup addresses.")
+            return
+        }
+        commit("Blocked pickup locations saved") {
+            val current = preferencesRepository.filterConfig.first()
+            if (current.adminPickupBlockedLocations == parsed) return@commit false
+            preferencesRepository.setAdminPickupBlockedLocations(parsed)
+            val saved = preferencesRepository.filterConfig.first()
+            check(saved.adminPickupBlockedLocations == parsed) {
+                "Blocked pickup locations could not be verified."
+            }
+            true
+        }
+    }
+
     fun saveAdminFlexCriteria(minFareRaw: String, pickupRaw: String, dropRaw: String) {
         val values = try {
             listOf(minFareRaw, pickupRaw, dropRaw).map { raw ->
