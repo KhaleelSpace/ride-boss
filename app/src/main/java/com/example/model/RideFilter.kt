@@ -88,7 +88,10 @@ data class RideFilterConfig(
     val adminFlexFilterEnabled: Boolean = false,
     val adminFlexMinFareRupees: Float = 80f,
     val adminFlexMaxPickupKm: Float = 0.7f,
-    val adminFlexMaxDropKm: Float = 6.0f
+    val adminFlexMaxDropKm: Float = 6.0f,
+    // Explicit Admin-only pickup exclusions; never affect ordinary driver accounts.
+    val adminPickupRejectEnabled: Boolean = false,
+    val adminPickupBlockedLocations: List<String> = emptyList()
 ) {
     fun effectiveNormalFilters(): List<DynamicFilterRule> =
         additionalNormalFilters ?: DynamicFilterRules.fromLegacy(this)
@@ -101,4 +104,5 @@ data class RideFilterConfig(
  */
 fun RideFilterConfig.withAdminOnlyPickupGuard(user: UserProfile?): RideFilterConfig =
     if (user?.isAdminAccount() == true) this
-    else copy(pickupRejectGuardEnabled = false, adminFlexFilterEnabled = false)
+    else copy(pickupRejectGuardEnabled = false, adminFlexFilterEnabled = false,
+        adminPickupRejectEnabled = false)
