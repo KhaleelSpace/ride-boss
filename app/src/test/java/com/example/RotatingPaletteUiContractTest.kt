@@ -63,7 +63,7 @@ class RotatingPaletteUiContractTest {
         val main = source("ui/components/CommonComponents.kt")
         val dynamic = source("ui/components/DynamicFilterSection.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
-        val settings = source("ui/screens/settings/SettingsScreen.kt")
+        val settings = source("ui/screens/settings/AdminSettingsScreen.kt")
         val mainInput = main.substringAfter("private fun RideFilterNumberField(")
         val dynamicInput = dynamic.substringAfter("private fun DynamicFilterNumberField(")
         for (input in listOf(mainInput, dynamicInput)) {
