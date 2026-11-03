@@ -197,6 +197,33 @@ class AdminPickupRejectTest {
         assertFalse(repo.filterConfig.first().adminPickupRejectEnabled)
     }
 
+    @Test fun adminFlexValuesAreEditableRepeatedlyWithoutOverwritingOtherSettings() = runBlocking {
+        val repo = RidePreferencesRepository(ApplicationProvider.getApplicationContext<Context>())
+        repo.restoreBackupSnapshot(UserSettingsBackupDto())
+        repo.setDirectToggle(DirectFilterToggle.ADMIN_FLEX, true)
+        repo.setDirectToggle(DirectFilterToggle.PICKUP_REJECT_GUARD, true)
+        for ((fare, pickup, drop) in listOf(
+            Triple(200f, 1.2f, 20f),
+            Triple(250f, 1.5f, 25f),
+            Triple(175f, 0.8f, 12f)
+        )) {
+            repo.setAdminFlexCriteria(fare, pickup, drop)
+            val saved = repo.filterConfig.first()
+            assertEquals(fare, saved.adminFlexMinFareRupees)
+            assertEquals(pickup, saved.adminFlexMaxPickupKm)
+            assertEquals(drop, saved.adminFlexMaxDropKm)
+            assertTrue(saved.adminFlexFilterEnabled)
+            assertTrue(saved.pickupRejectGuardEnabled)
+        }
+        val restored = RidePreferencesRepository(
+            ApplicationProvider.getApplicationContext<Context>()
+        ).filterConfig.first()
+        assertEquals(175f, restored.adminFlexMinFareRupees)
+        assertEquals(0.8f, restored.adminFlexMaxPickupKm)
+        assertEquals(12f, restored.adminFlexMaxDropKm)
+        repo.restoreBackupSnapshot(UserSettingsBackupDto())
+    }
+
     @Test fun adminPickupSettingsUIAndPhysicalRecheckStayRoleGated() {
         fun source(path: String) = listOf(
             File("src/main/java/com/example/$path"), File("app/src/main/java/com/example/$path")
