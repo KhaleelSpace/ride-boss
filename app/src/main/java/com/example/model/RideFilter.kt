@@ -82,7 +82,13 @@ data class RideFilterConfig(
     val noGoGroupsMasterEnabled: Boolean = true,
     // Independent manual choice mode. OFF preserves all established auto-accept rules.
     val pickupRejectGuardEnabled: Boolean = false,
-    val pickupRejectGuardMaxPickupKm: Float = 0.6f
+    val pickupRejectGuardMaxPickupKm: Float = 0.6f,
+    // Independent Admin-only alternative. Defaults OFF and requires all three criteria.
+    // Area groups, Main/Multiple/Extra and Quick Random are ignored only while enabled.
+    val adminFlexFilterEnabled: Boolean = false,
+    val adminFlexMinFareRupees: Float = 80f,
+    val adminFlexMaxPickupKm: Float = 0.7f,
+    val adminFlexMaxDropKm: Float = 6.0f
 ) {
     fun effectiveNormalFilters(): List<DynamicFilterRule> =
         additionalNormalFilters ?: DynamicFilterRules.fromLegacy(this)
@@ -95,4 +101,4 @@ data class RideFilterConfig(
  */
 fun RideFilterConfig.withAdminOnlyPickupGuard(user: UserProfile?): RideFilterConfig =
     if (user?.isAdminAccount() == true) this
-    else copy(pickupRejectGuardEnabled = false)
+    else copy(pickupRejectGuardEnabled = false, adminFlexFilterEnabled = false)
