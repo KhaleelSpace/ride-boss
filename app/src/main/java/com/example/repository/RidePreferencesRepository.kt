@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.AdminPickupLocations
 import com.example.model.DynamicFilterRule
 import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
@@ -88,6 +89,8 @@ class RidePreferencesRepository(private val context: Context) {
         val ADMIN_FLEX_MIN_FARE = stringPreferencesKey("admin_flex_min_fare_v1")
         val ADMIN_FLEX_MAX_PICKUP = stringPreferencesKey("admin_flex_max_pickup_v1")
         val ADMIN_FLEX_MAX_DROP = stringPreferencesKey("admin_flex_max_drop_v1")
+        val ADMIN_PICKUP_REJECT_ENABLED = booleanPreferencesKey("admin_pickup_reject_enabled_v1")
+        val ADMIN_PICKUP_BLOCKED_LOCATIONS = stringPreferencesKey("admin_pickup_blocked_locations_v1")
         val FASTEST_MODE = booleanPreferencesKey("fastest_mode_enabled")
         val FASTEST_MAX_PICKUP_KM = stringPreferencesKey("fastest_mode_max_pickup_km_val")
         val AUTO_REJECT_BAD_ORDERS = booleanPreferencesKey("auto_reject_bad_orders_enabled")
@@ -332,6 +335,12 @@ class RidePreferencesRepository(private val context: Context) {
                 maxPickupDistanceKm = filter6MaxPickup,
                 maxDropDistanceKm = filter6MaxDrop
             ),
+            adminPickupRejectEnabled = prefs[Keys.ADMIN_PICKUP_REJECT_ENABLED] ?: false,
+            adminPickupBlockedLocations = try {
+                AdminPickupLocations.parse(prefs[Keys.ADMIN_PICKUP_BLOCKED_LOCATIONS].orEmpty())
+            } catch (_: IllegalArgumentException) {
+                emptyList()
+            },
             adminFlexFilterEnabled = prefs[Keys.ADMIN_FLEX_ENABLED] ?: false,
             adminFlexMinFareRupees = prefs[Keys.ADMIN_FLEX_MIN_FARE]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } ?: 80f,
             adminFlexMaxPickupKm = prefs[Keys.ADMIN_FLEX_MAX_PICKUP]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } ?: 0.7f,
@@ -418,6 +427,7 @@ class RidePreferencesRepository(private val context: Context) {
             DirectFilterToggle.QUICK_RANDOM -> Keys.FASTEST_MODE
             DirectFilterToggle.PICKUP_REJECT_GUARD -> Keys.PICKUP_REJECT_GUARD
             DirectFilterToggle.ADMIN_FLEX -> Keys.ADMIN_FLEX_ENABLED
+            DirectFilterToggle.ADMIN_PICKUP_REJECT -> Keys.ADMIN_PICKUP_REJECT_ENABLED
             DirectFilterToggle.BAD_RIDE_ALERT -> Keys.AUTO_REJECT_BAD_ORDERS
             DirectFilterToggle.AUTO_REJECT -> Keys.AUTO_DECLINE_BAD_RIDES
             DirectFilterToggle.BUNDLE -> Keys.BUNDLE_ORDERS_ENABLED
@@ -441,7 +451,14 @@ class RidePreferencesRepository(private val context: Context) {
                 prefs[key] = updated.isNotEmpty() && updated.all { it.enabled }
             }
         } else {
-            context.dataStore.edit { prefs -> prefs[key] = enabled }
+            context.dataStore.edit { prefs ->
+                if (setting == DirectFilterToggle.ADMIN_PICKUP_REJECT && enabled) {
+                    require(AdminPickupLocations.parse(
+                        prefs[Keys.ADMIN_PICKUP_BLOCKED_LOCATIONS].orEmpty()
+                    ).isNotEmpty()) { "Save at least one blocked pickup location first." }
+                }
+                prefs[key] = enabled
+            }
         }
     }
 
@@ -465,6 +482,17 @@ class RidePreferencesRepository(private val context: Context) {
                 prefs[Keys.ADMIN_FLEX_MIN_FARE] = minFare.toString()
                 prefs[Keys.ADMIN_FLEX_MAX_PICKUP] = maxPickup.toString()
                 prefs[Keys.ADMIN_FLEX_MAX_DROP] = maxDrop.toString()
+            }
+        }
+
+    /** Atomic Admin pickup-exclusion list; turning OFF is explicit and independent. */
+    suspend fun setAdminPickupBlockedLocations(locations: List<String>) =
+        withContext(Dispatchers.IO) {
+            val clean = AdminPickupLocations.normalize(locations)
+            context.dataStore.edit { prefs ->
+                prefs[Keys.ADMIN_PICKUP_BLOCKED_LOCATIONS] = clean.joinToString("\n")
+                // Never keep pickup rejection ON with an empty list.
+                if (clean.isEmpty()) prefs[Keys.ADMIN_PICKUP_REJECT_ENABLED] = false
             }
         }
 
@@ -495,6 +523,10 @@ class RidePreferencesRepository(private val context: Context) {
             // Keep the legacy key intact for backward compatibility; the 6-filter rule engine ignores it.
             prefs[Keys.DYNAMIC_NORMAL] = encodeRules(config.effectiveNormalFilters())
             prefs[Keys.DYNAMIC_EXTRA] = encodeRules(config.extraAmountFilters)
+            prefs[Keys.ADMIN_PICKUP_BLOCKED_LOCATIONS] =
+                AdminPickupLocations.normalize(config.adminPickupBlockedLocations).joinToString("\n")
+            prefs[Keys.ADMIN_PICKUP_REJECT_ENABLED] =
+                config.adminPickupRejectEnabled && config.adminPickupBlockedLocations.isNotEmpty()
             prefs[Keys.ADMIN_FLEX_ENABLED] = config.adminFlexFilterEnabled
             prefs[Keys.ADMIN_FLEX_MIN_FARE] = config.adminFlexMinFareRupees.toString()
             prefs[Keys.ADMIN_FLEX_MAX_PICKUP] = config.adminFlexMaxPickupKm.toString()
@@ -611,6 +643,8 @@ class RidePreferencesRepository(private val context: Context) {
             filter6MinFareRupees = config.filter6FareFilterConfig.minFareRupees,
             filter6MaxPickupDistanceKm = config.filter6DistanceFilterConfig.maxPickupDistanceKm,
             filter6MaxDropDistanceKm = config.filter6DistanceFilterConfig.maxDropDistanceKm,
+            adminPickupRejectEnabled = config.adminPickupRejectEnabled,
+            adminPickupBlockedLocations = AdminPickupLocations.normalize(config.adminPickupBlockedLocations),
             adminFlexFilterEnabled = config.adminFlexFilterEnabled,
             adminFlexMinFareRupees = config.adminFlexMinFareRupees,
             adminFlexMaxPickupKm = config.adminFlexMaxPickupKm,
@@ -690,6 +724,12 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.FILTER6_MAX_PICKUP_KM] = snapshot.filter6MaxPickupDistanceKm?.toString() ?: "DISABLED"
             prefs[Keys.FILTER6_MAX_DROP_KM] = snapshot.filter6MaxDropDistanceKm?.toString() ?: "DISABLED"
 
+            val pickupExclusions = try {
+                AdminPickupLocations.normalize(snapshot.adminPickupBlockedLocations)
+            } catch (_: IllegalArgumentException) { emptyList() }
+            prefs[Keys.ADMIN_PICKUP_BLOCKED_LOCATIONS] = pickupExclusions.joinToString("\n")
+            prefs[Keys.ADMIN_PICKUP_REJECT_ENABLED] =
+                snapshot.adminPickupRejectEnabled && pickupExclusions.isNotEmpty()
             prefs[Keys.ADMIN_FLEX_ENABLED] = snapshot.adminFlexFilterEnabled
             prefs[Keys.ADMIN_FLEX_MIN_FARE] = snapshot.adminFlexMinFareRupees.toString()
             prefs[Keys.ADMIN_FLEX_MAX_PICKUP] = snapshot.adminFlexMaxPickupKm.toString()
