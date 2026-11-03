@@ -155,7 +155,7 @@ class PickupRejectGuardTest {
         val start = coordinator.indexOf("val ruleResult = if (offer.platform == RidePlatform.RAPIDO")
         val accept = coordinator.indexOf("if (ruleResult.decision == RuleDecision.ACCEPT)", start)
         assertTrue(start >= 0 && accept > start)
-        assertTrue(coordinator.contains("ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas)"))
+        assertTrue(coordinator.contains("ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas, goToGroups)"))
         assertTrue(coordinator.contains("performRejectForExactCard("))
         assertTrue(coordinator.contains("val isGuardReject ="))
         val engine = source("rules/RideRuleEngine.kt")
