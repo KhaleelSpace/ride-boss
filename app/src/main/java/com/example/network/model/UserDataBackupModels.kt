@@ -77,7 +77,12 @@ data class UserSettingsBackupDto(
     @Json(name = "noGoGroupsMasterEnabled") val noGoGroupsMasterEnabled: Boolean = true,
     // Additive Android-client backup fields. Older backups safely default to OFF.
     @Json(name = "pickupRejectGuardEnabled") val pickupRejectGuardEnabled: Boolean = false,
-    @Json(name = "pickupRejectGuardMaxPickupKm") val pickupRejectGuardMaxPickupKm: Float = 0.6f
+    @Json(name = "pickupRejectGuardMaxPickupKm") val pickupRejectGuardMaxPickupKm: Float = 0.6f,
+    // Additive v1 fields; older backups default to OFF and conservative limits.
+    @Json(name = "adminFlexFilterEnabled") val adminFlexFilterEnabled: Boolean = false,
+    @Json(name = "adminFlexMinFareRupees") val adminFlexMinFareRupees: Float = 80f,
+    @Json(name = "adminFlexMaxPickupKm") val adminFlexMaxPickupKm: Float = 0.7f,
+    @Json(name = "adminFlexMaxDropKm") val adminFlexMaxDropKm: Float = 6f
 )
 
 @JsonClass(generateAdapter = true)
