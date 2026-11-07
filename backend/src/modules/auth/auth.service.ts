@@ -60,9 +60,9 @@ export interface AuthSessionResult {
 }
 
 export function normalizeIndianMobileNumber(value: string): string {
-  const digits = value.replace(/\\D/g, '');
+  const digits = value.replace(/\D/g, '');
   const national = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
-  if (!/^[6-9]\\d{9}$/.test(national)) {
+  if (!/^[6-9]\d{9}$/.test(national)) {
     throw { code: 'INVALID_MOBILE_NUMBER', message: 'Enter a valid 10-digit Indian mobile number.' };
   }
   return national;
