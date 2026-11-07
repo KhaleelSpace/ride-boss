@@ -316,20 +316,27 @@ class HomeFilterUiContractTest {
     }
 
     @Test
-    fun membershipCurrentStatusCardUsesResponsiveNoWrapDetails() {
+    fun membershipCurrentStatusCardUsesStackedFullWidthReadableDetails() {
         val membership = source("ui/screens/membership/MembershipScreen.kt")
         val currentStatus = membership.substringAfter("membership_current_status_card")
             .substringBefore("val showTrialCard")
+        val detailRows = currentStatus.substringAfter("if (hasActiveAccess && user != null)")
+            .substringBefore("} else {")
+        val expiryDetails = detailRows.substringAfter("text = \"Expires\"")
 
         assertTrue(membership.contains("membership_active_plan_value"))
         assertTrue(membership.contains("membership_remaining_value"))
         assertTrue(membership.contains("membership_expiry_value"))
-        assertTrue(currentStatus.contains("modifier = Modifier.fillMaxWidth()"))
-        assertTrue(currentStatus.contains("modifier = Modifier.weight(1f)"))
-        assertTrue(currentStatus.contains("text = \"Expires\""))
-        assertTrue(currentStatus.contains("maxLines = 1"))
-        assertTrue(currentStatus.contains("softWrap = false"))
-        assertTrue(currentStatus.contains("overflow = TextOverflow.Ellipsis"))
+        assertTrue(detailRows.contains("verticalArrangement = Arrangement.spacedBy(10.dp)"))
+        assertTrue(detailRows.contains("text = \"Active Plan\""))
+        assertTrue(detailRows.contains("text = \"Remaining\""))
+        assertTrue(detailRows.contains("text = \"Expires\""))
+        assertFalse(detailRows.contains("Row("))
+        assertFalse(detailRows.contains("Modifier.weight(1f)"))
+        assertTrue(detailRows.contains(".fillMaxWidth()"))
+        assertTrue(detailRows.contains("maxLines = 1"))
+        assertTrue(detailRows.contains("softWrap = false"))
+        assertFalse(expiryDetails.contains("TextOverflow.Ellipsis"))
     }
 
     private fun source(relative: String): String {
