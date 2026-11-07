@@ -28,8 +28,8 @@ export class ConfigService {
       });
     }
 
-    // Telegram Update Bridge: report the latest explicitly current release only.
-    // No schema change, version tracking, hosting or mandatory enforcement.
+    // Version policy: prefer the explicitly current release, while keeping the
+    // minimum supported version visible to legacy APKs with an existing update banner.
     const currentVersion = await prisma.appVersion.findFirst({
       where: { isCurrent: true },
       orderBy: { versionCode: 'desc' },
