@@ -18,20 +18,22 @@ function recoveryHelpers() {
 }
 
 const plans = [
-  { id: 'p30', name: '30 Days Access', durationDays: 30, pricePaise: 24900, displayOrder: 4, isEnabled: true },
-  { id: 'p7', name: '7 Days Access', durationDays: 7, pricePaise: 8900, displayOrder: 2, isEnabled: true },
-  { id: 'disabled', name: '3 Days Access', durationDays: 3, pricePaise: 7900, displayOrder: 0, isEnabled: false },
+  { id: 'p30', name: '30 Days Access', durationDays: 30, pricePaise: 24900, displayOrder: 5, isEnabled: true },
+  { id: 'p7', name: '7 Days Access', durationDays: 7, pricePaise: 9900, displayOrder: 3, isEnabled: true },
+  { id: 'p3', name: '3 Days Access', durationDays: 3, pricePaise: 5900, displayOrder: 2, isEnabled: true },
   { id: 'p1', name: '1 Day Access', durationDays: 1, pricePaise: 2900, displayOrder: 1, isEnabled: true },
-  { id: 'p15', name: '15 Days Access', durationDays: 15, pricePaise: 14900, displayOrder: 3, isEnabled: true },
+  { id: 'p15', name: '15 Days Access', durationDays: 15, pricePaise: 14900, displayOrder: 4, isEnabled: true },
+  { id: 'disabled', name: '2 Days Access', durationDays: 2, pricePaise: 5000, displayOrder: 0, isEnabled: false },
 ];
 
 test('Payment recovery shows all current enabled paid plans in live display order', () => {
   const h = recoveryHelpers();
   const active = h.activeRecoveryPlans(plans);
-  assert.deepEqual(Array.from(active, p => p.id), ['p1', 'p7', 'p15', 'p30']);
+  assert.deepEqual(Array.from(active, p => p.id), ['p1', 'p3', 'p7', 'p15', 'p30']);
   assert.deepEqual(Array.from(active, p => h.recoveryPlanLabel(p)), [
     '1 Day Access — ₹29',
-    '7 Days Access — ₹89',
+    '3 Days Access — ₹59',
+    '7 Days Access — ₹99',
     '15 Days Access — ₹149',
     '30 Days Access — ₹249',
   ]);
@@ -52,8 +54,8 @@ test('Payment recovery excludes disabled, free, invalid, and archived catalog en
 
 test('A changed active plan price is displayed from the API without a client release', () => {
   const h = recoveryHelpers();
-  const updated = { ...plans[1], pricePaise: 9900 };
-  assert.equal(h.recoveryPlanLabel(updated), '7 Days Access — ₹99');
+  const updated = { ...plans[1], pricePaise: 10500 };
+  assert.equal(h.recoveryPlanLabel(updated), '7 Days Access — ₹105');
 });
 
 test('Recovery modal fetches live plans and never grants using a hardcoded plan list', () => {
