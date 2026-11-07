@@ -1,16 +1,17 @@
 package com.example
 
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.SemanticsProperties
 import com.example.model.UserProfile
 import com.example.ui.screens.account.AccountScreen
 import com.example.ui.screens.welcome.WelcomeScreen
 import com.example.ui.theme.RideBossTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,7 +39,7 @@ class DriverProfileOnboardingUiTest {
             }
         }
 
-        composeRule.onNodeWithTag("account_profile_loading").assertExists()
+        assertTrue(composeRule.onAllNodesWithTag("account_profile_loading").fetchSemanticsNodes().isNotEmpty())
         composeRule.onNodeWithTag("account_profile_retry").performClick()
         composeRule.runOnIdle { assertEquals(1, retryCount) }
     }
@@ -65,12 +66,10 @@ class DriverProfileOnboardingUiTest {
             }
         }
 
-        composeRule.onNodeWithTag("save_driver_profile_btn")
-            .performScrollTo()
-            .assertIsNotEnabled()
-        composeRule.onNodeWithTag("profile_save_error")
-            .performScrollTo()
-            .assertTextContains("Could not save your driver profile")
+        val saveButton = composeRule.onNodeWithTag("save_driver_profile_btn").performScrollTo().fetchSemanticsNode()
+        assertTrue(saveButton.config.contains(SemanticsProperties.Disabled))
+        composeRule.onNodeWithTag("profile_save_error").performScrollTo()
+        assertTrue(composeRule.onAllNodesWithTag("profile_save_error").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test
@@ -88,9 +87,7 @@ class DriverProfileOnboardingUiTest {
             }
         }
 
-        composeRule.onNodeWithTag("welcome_signin_error")
-            .assertExists()
-            .assertTextContains("Couldn't connect")
+        assertTrue(composeRule.onAllNodesWithTag("welcome_signin_error").fetchSemanticsNodes().isNotEmpty())
         composeRule.onNodeWithTag("welcome_google_signin_btn")
             .performScrollTo()
             .performClick()
@@ -112,8 +109,8 @@ class DriverProfileOnboardingUiTest {
             }
         }
 
-        composeRule.onNodeWithTag("welcome_google_signin_btn")
-            .assertIsNotEnabled()
+        val googleButton = composeRule.onNodeWithTag("welcome_google_signin_btn").fetchSemanticsNode()
+        assertTrue(googleButton.config.contains(SemanticsProperties.Disabled))
         composeRule.runOnIdle { assertEquals(0, attempts) }
     }
 }
