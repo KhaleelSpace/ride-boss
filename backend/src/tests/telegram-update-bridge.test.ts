@@ -12,6 +12,10 @@ describe('Telegram Update Bridge — existing AppVersion/config only', () => {
     await app.ready();
     // This test runs ONLY on disposable CI PostgreSQL.
     await prisma.appVersion.deleteMany();
+    await prisma.appConfig.update({
+      where: { id: 'singleton_config' },
+      data: { minAppVersion: 1, forceUpdate: false },
+    });
   });
 
   after(async () => {
@@ -44,6 +48,10 @@ describe('Telegram Update Bridge — existing AppVersion/config only', () => {
   });
 
   it('advertises only the explicitly current AppVersion without mandatory enforcement', async () => {
+    await prisma.appConfig.update({
+      where: { id: 'singleton_config' },
+      data: { minAppVersion: 1, forceUpdate: false },
+    });
     await prisma.appVersion.create({
       data: { versionCode: 2, versionName: '1.1', isCurrent: false },
     });
