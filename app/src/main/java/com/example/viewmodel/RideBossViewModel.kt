@@ -73,6 +73,11 @@ data class DriverProfileSaveUiState(
     val errorMessage: String? = null
 )
 
+data class SignInUiState(
+    val isSigningIn: Boolean = false,
+    val errorMessage: String? = null
+)
+
 class RideBossViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = RideBossDatabase.getInstance(application.applicationContext)
@@ -134,6 +139,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     private val _driverProfileSaveState = MutableStateFlow(DriverProfileSaveUiState())
     val driverProfileSaveState: StateFlow<DriverProfileSaveUiState> = _driverProfileSaveState.asStateFlow()
+
+    private val _signInUiState = MutableStateFlow(SignInUiState())
+    val signInUiState: StateFlow<SignInUiState> = _signInUiState.asStateFlow()
 
     val dashboardStats: StateFlow<RideDashboardStats> = historyRepository.dashboardStats
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RideDashboardStats())
@@ -244,23 +252,35 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
      * The same job is shared by cold-start and onResume so two concurrent requests
      * cannot race and publish different profile snapshots.
      */
+    fun retryAuthenticatedSession() {
+        refreshAuthenticatedSession()
+    }
+
     private fun refreshAuthenticatedSession() {
         if (!sessionManager.isLoggedIn()) return
         if (sessionRefreshJob?.isActive == true) return
 
         sessionRefreshJob = viewModelScope.launch {
             Log.i("RideBossAuthStartup", "SESSION_RESTORE_BEGIN")
-            var result = authRepository.refreshProfile()
-
-            // A cold backend/network wake-up can fail once. Retry one transient AuthError
-            // without forcing the driver to close and reopen the application.
-            if (result.isFailure &&
-                authRepository.authStateValue is AuthState.AuthError &&
-                sessionManager.isLoggedIn()
-            ) {
-                Log.w("RideBossAuthStartup", "SESSION_RESTORE_RETRY")
-                delay(1_500L)
+            var attempt = 0
+            var result: Result<UserProfile>
+            while (true) {
+                attempt += 1
                 result = authRepository.refreshProfile()
+                val stateAfterAttempt = authRepository.authStateValue
+                val terminalAuthState = stateAfterAttempt is AuthState.DeviceUnauthorized ||
+                    stateAfterAttempt is AuthState.AccountLocked
+
+                if (result.isSuccess || terminalAuthState ||
+                    !sessionManager.isLoggedIn() || attempt >= 3
+                ) {
+                    break
+                }
+
+                // Retry transient network/backend wake-up failures in the same open app.
+                // Never retry authoritative device/account rejection.
+                Log.w("RideBossAuthStartup", "SESSION_RESTORE_RETRY attempt=$attempt")
+                delay(1_500L * attempt)
             }
 
             if (result.isSuccess) {
@@ -269,12 +289,23 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 _authState.value = AuthState.LoggedIn(profile)
                 Log.i("RideBossAuthStartup", "SESSION_PROFILE_READY")
             } else {
-                // Preserve repository decisions such as AccountLocked/DeviceUnauthorized.
+                // Preserve cached user and repository decisions; a transient outage must not
+                // erase a usable local session or force the driver to close/reopen the app.
                 _currentUser.value = authRepository.currentUserValue
-                _authState.value = authRepository.authStateValue
+                val repositoryState = authRepository.authStateValue
+                _authState.value = if (
+                    repositoryState is AuthState.SigningIn ||
+                    repositoryState is AuthState.AuthError
+                ) {
+                    AuthState.AuthError(
+                        "Ride Boss couldn't load your session. Check your internet connection and tap Retry."
+                    )
+                } else {
+                    repositoryState
+                }
                 Log.w(
                     "RideBossAuthStartup",
-                    "SESSION_RESTORE_FAILED: ${result.exceptionOrNull()?.javaClass?.simpleName ?: "Unknown"}"
+                    "SESSION_RESTORE_FAILED after $attempt attempts: ${result.exceptionOrNull()?.javaClass?.simpleName ?: "Unknown"}"
                 )
             }
 
@@ -336,20 +367,25 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         devMockToken: String? = null,
         onSuccess: ((UserProfile) -> Unit)? = null
     ) {
+        if (_signInUiState.value.isSigningIn) return
+        _signInUiState.value = SignInUiState(isSigningIn = true)
+
         viewModelScope.launch {
-            val result = authRepository.signInWithGoogle(context, devMockToken)
+            val result: Result<UserProfile> = try {
+                authRepository.signInWithGoogle(context, devMockToken)
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+
             if (result.isSuccess) {
                 val signedInProfile = result.getOrThrow()
-
-                // Publish and navigate from the authoritative sign-in response immediately.
                 _currentUser.value = signedInProfile
                 _authState.value = AuthState.LoggedIn(signedInProfile)
+                _signInUiState.value = SignInUiState()
                 _uiToastEvent.emit("Signed in successfully as ${signedInProfile.displayName}")
                 onSuccess?.invoke(signedInProfile)
 
-                // Backup restore and live membership/trial refresh are non-critical for
-                // choosing the first screen. Run them after navigation so slower devices
-                // and networks are not held on the Google-login transition.
+                // Restore user data and membership only after the login screen has navigated.
                 viewModelScope.launch {
                     userDataSyncRepository.restoreOrSeedCurrentUser()
                         .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after sign-in", it) }
@@ -363,8 +399,13 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                     refreshFreeTrialStatusInternal()
                 }
             } else {
-                val errorMsg = result.exceptionOrNull()?.message ?: "Sign in failed"
-                _uiToastEvent.emit(errorMsg)
+                val errorMsg = result.exceptionOrNull()?.message
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Google Sign-In couldn't finish. Please try again."
+                _signInUiState.value = SignInUiState(
+                    isSigningIn = false,
+                    errorMessage = errorMsg
+                )
             }
         }
     }

@@ -86,6 +86,7 @@ import com.example.ui.theme.*
 fun AccountScreen(
     user: UserProfile?,
     onSignOut: () -> Unit,
+    onRetryProfile: () -> Unit = {},
     onUpdateDriverPreferences: (VehicleType, Set<RidePlatform>) -> Unit = { _, _ -> },
     onSaveProfile: (String, String, VehicleType, String) -> Unit = { _, _, _, _ -> },
     isSavingProfile: Boolean = false,
@@ -190,13 +191,13 @@ fun AccountScreen(
                         color = Slate600
                     )
                     Button(
-                        onClick = onSignOut,
+                        onClick = onRetryProfile,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("account_profile_retry_signin"),
+                            .testTag("account_profile_retry"),
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
                     ) {
-                        Text("Back to Sign In")
+                        Text("Retry Loading")
                     }
                 }
             }

@@ -71,6 +71,7 @@ fun RideBossNavGraph(
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val pickupGuardConfig by filtersViewModel.filterConfig.collectAsState()
     val driverProfileSaveState by appViewModel.driverProfileSaveState.collectAsState()
+    val signInUiState by appViewModel.signInUiState.collectAsState()
 
     // Retain legacy app-wide notices; filter/area confirmations belong to MainScreen's
     // in-app Scaffold Snackbar, not duplicate Android system Toasts.
@@ -162,6 +163,8 @@ fun RideBossNavGraph(
         composable(Screen.Welcome.route) {
             WelcomeScreen(
                 plans = plans,
+                isSigningIn = signInUiState.isSigningIn,
+                signInErrorMessage = signInUiState.errorMessage,
                 onContinueWithGoogle = {
                     startupSessionRestorePending = false
                     appViewModel.signInWithGoogle(context = context, onSuccess = { signedInUser ->
@@ -326,6 +329,7 @@ fun RideBossNavGraph(
         composable(Screen.Account.route) {
             AccountScreen(
                 user = user,
+                onRetryProfile = { appViewModel.retryAuthenticatedSession() },
                 isSavingProfile = driverProfileSaveState.isSaving,
                 profileSaveError = driverProfileSaveState.errorMessage,
                 onSignOut = {

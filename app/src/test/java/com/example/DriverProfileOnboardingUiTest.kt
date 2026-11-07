@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.example.model.UserProfile
 import com.example.ui.screens.account.AccountScreen
+import com.example.ui.screens.welcome.WelcomeScreen
 import com.example.ui.theme.RideBossTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -30,7 +31,8 @@ class DriverProfileOnboardingUiTest {
             RideBossTheme {
                 AccountScreen(
                     user = null,
-                    onSignOut = { retryCount++ },
+                    onSignOut = { error("Retry must not sign out the driver") },
+                    onRetryProfile = { retryCount++ },
                     onSetAccountStateForTesting = {},
                     onBack = {}
                 )
@@ -38,7 +40,7 @@ class DriverProfileOnboardingUiTest {
         }
 
         composeRule.onNodeWithTag("account_profile_loading").assertExists()
-        composeRule.onNodeWithTag("account_profile_retry_signin").performClick()
+        composeRule.onNodeWithTag("account_profile_retry").performClick()
         composeRule.runOnIdle { assertEquals(1, retryCount) }
     }
 
@@ -70,5 +72,49 @@ class DriverProfileOnboardingUiTest {
         composeRule.onNodeWithTag("profile_save_error")
             .performScrollTo()
             .assertTextContains("Could not save your driver profile")
+    }
+
+    @Test
+    fun googleSignInFailureIsVisibleAndButtonCanBeRetriedWithoutRestartingApp() {
+        var attempts = 0
+        composeRule.setContent {
+            RideBossTheme {
+                WelcomeScreen(
+                    plans = emptyList(),
+                    onContinueWithGoogle = { attempts++ },
+                    onSelectPlanBeforeLogin = {},
+                    onContactClick = {},
+                    signInErrorMessage = "Couldn't connect. Please try again."
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("welcome_signin_error")
+            .assertExists()
+            .assertTextContains("Couldn't connect")
+        composeRule.onNodeWithTag("welcome_google_signin_btn")
+            .performScrollTo()
+            .performClick()
+        composeRule.runOnIdle { assertEquals(1, attempts) }
+    }
+
+    @Test
+    fun googleSignInButtonIsDisabledWhileCredentialFlowIsRunning() {
+        var attempts = 0
+        composeRule.setContent {
+            RideBossTheme {
+                WelcomeScreen(
+                    plans = emptyList(),
+                    onContinueWithGoogle = { attempts++ },
+                    onSelectPlanBeforeLogin = {},
+                    onContactClick = {},
+                    isSigningIn = true
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("welcome_google_signin_btn")
+            .assertIsNotEnabled()
+        composeRule.runOnIdle { assertEquals(0, attempts) }
     }
 }

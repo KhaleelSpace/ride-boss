@@ -33,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -67,6 +68,8 @@ fun WelcomeScreen(
     onContinueWithGoogle: () -> Unit,
     onSelectPlanBeforeLogin: (MembershipPlan) -> Unit,
     onContactClick: () -> Unit,
+    isSigningIn: Boolean = false,
+    signInErrorMessage: String? = null,
     modifier: Modifier = Modifier
 ) {
     var showSignInPromptDialog by remember { mutableStateOf(false) }
@@ -135,6 +138,7 @@ fun WelcomeScreen(
 
                     // Primary Google Sign-In Button (Large & High Contrast)
                     Button(
+                        enabled = !isSigningIn,
                         onClick = onContinueWithGoogle,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -147,18 +151,46 @@ fun WelcomeScreen(
                         shape = RoundedCornerShape(14.dp),
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = "Google Sign In",
-                            tint = PrimaryForest,
-                            modifier = Modifier.size(24.dp)
-                        )
+                        if (isSigningIn) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                color = PrimaryForest,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.AccountCircle,
+                                contentDescription = "Google Sign In",
+                                tint = PrimaryForest,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = "Continue with Google",
+                            text = if (isSigningIn) "Signing in..." else "Continue with Google",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = NaturalTextPrimary
+                        )
+                    }
+
+                    if (signInErrorMessage?.isNotBlank() == true) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = signInErrorMessage,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("welcome_signin_error"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFFFFD6D6),
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "Check your connection, then tap Continue with Google to retry.",
+                            fontSize = 11.sp,
+                            color = ForestSubtle,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
