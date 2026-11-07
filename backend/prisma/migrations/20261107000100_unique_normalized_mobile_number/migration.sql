@@ -8,11 +8,11 @@ WITH cleaned AS (
   SELECT
     id,
     CASE
-      WHEN length(regexp_replace("mobileNumber", '\\D', '', 'g')) = 12
-        AND left(regexp_replace("mobileNumber", '\\D', '', 'g'), 2) = '91'
-      THEN right(regexp_replace("mobileNumber", '\\D', '', 'g'), 10)
-      WHEN length(regexp_replace("mobileNumber", '\\D', '', 'g')) = 10
-      THEN regexp_replace("mobileNumber", '\\D', '', 'g')
+      WHEN length(regexp_replace("mobileNumber", '[^0-9]', '', 'g')) = 12
+        AND left(regexp_replace("mobileNumber", '[^0-9]', '', 'g'), 2) = '91'
+      THEN right(regexp_replace("mobileNumber", '[^0-9]', '', 'g'), 10)
+      WHEN length(regexp_replace("mobileNumber", '[^0-9]', '', 'g')) = 10
+      THEN regexp_replace("mobileNumber", '[^0-9]', '', 'g')
       ELSE NULL
     END AS normalized
   FROM "User"
