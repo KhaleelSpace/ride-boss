@@ -327,8 +327,8 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         url: '/api/v1/auth/google',
         payload: {
           idToken: 'dev_mock_token_mobileowner@gmail.com',
-          installationUuid: `mobile-owner-${suffix}`,
-          deviceFingerprint: `mobile-owner-fingerprint-${suffix}`,
+          installationUuid: 'mobile-owner-test-device',
+          deviceFingerprint: 'mobile-owner-test-fingerprint',
         },
       });
       assert.equal(firstLogin.statusCode, 200);
@@ -347,8 +347,8 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         url: '/api/v1/auth/google',
         payload: {
           idToken: 'dev_mock_token_mobileclaimant@gmail.com',
-          installationUuid: `mobile-claimant-${suffix}`,
-          deviceFingerprint: `mobile-claimant-fingerprint-${suffix}`,
+          installationUuid: 'mobile-claimant-test-device',
+          deviceFingerprint: 'mobile-claimant-test-fingerprint',
         },
       });
       assert.equal(secondLogin.statusCode, 200);
