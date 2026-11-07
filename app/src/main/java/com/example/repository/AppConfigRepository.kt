@@ -5,6 +5,7 @@ import com.example.network.model.AnnouncementDto
 import com.example.network.model.AppConfigDto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class AppConfigRepository(
@@ -12,6 +13,12 @@ class AppConfigRepository(
 ) {
     private val _appConfig = MutableStateFlow(AppConfigDto())
     val appConfig: Flow<AppConfigDto> = _appConfig.asStateFlow()
+
+    private val _hasLoadedAppConfig = MutableStateFlow(false)
+    val hasLoadedAppConfig: StateFlow<Boolean> = _hasLoadedAppConfig.asStateFlow()
+
+    private val _hasCompletedInitialFetch = MutableStateFlow(false)
+    val hasCompletedInitialFetch: StateFlow<Boolean> = _hasCompletedInitialFetch.asStateFlow()
 
     private val _announcements = MutableStateFlow<List<AnnouncementDto>>(emptyList())
     val announcements: Flow<List<AnnouncementDto>> = _announcements.asStateFlow()
@@ -22,6 +29,7 @@ class AppConfigRepository(
             if (response.isSuccessful && response.body()?.success == true) {
                 val data = response.body()!!.data ?: AppConfigDto()
                 _appConfig.value = data
+                _hasLoadedAppConfig.value = true
                 Result.success(data)
             } else {
                 Result.failure(Exception(response.body()?.error?.message ?: "Failed to fetch remote config"))
@@ -29,6 +37,8 @@ class AppConfigRepository(
         } catch (e: Exception) {
             // Graceful fallback to default config
             Result.failure(e)
+        } finally {
+            _hasCompletedInitialFetch.value = true
         }
     }
 

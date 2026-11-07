@@ -1,6 +1,8 @@
 package com.example.ui.navigation
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -11,6 +13,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.BuildConfig
 import com.example.model.PaymentState
 import com.example.repository.AuthState
 import com.example.ui.screens.account.AccountScreen
@@ -29,6 +32,7 @@ import com.example.ui.screens.settings.SettingsScreen
 import com.example.ui.screens.simulator.MockOrderSimulatorScreen
 import com.example.ui.screens.splash.SplashScreen
 import com.example.ui.screens.tutorial.TutorialScreen
+import com.example.ui.screens.update.UpdateRequiredScreen
 import com.example.ui.screens.welcome.WelcomeScreen
 import com.example.viewmodel.AreasViewModel
 import com.example.viewmodel.FiltersViewModel
@@ -57,6 +61,9 @@ fun RideBossNavGraph(
     val mockOrderSimulation by appViewModel.mockOrderSimulation.collectAsState()
     val isRideBossRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
+    val appConfig by appViewModel.appConfig.collectAsState()
+    val hasLoadedAppConfig by appViewModel.appConfigRepository.hasLoadedAppConfig.collectAsState()
+    val hasCompletedInitialConfigFetch by appViewModel.appConfigRepository.hasCompletedInitialFetch.collectAsState()
 
     // Global Toast listener
     LaunchedEffect(Unit) {
@@ -86,11 +93,12 @@ fun RideBossNavGraph(
         }
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = Screen.Splash.route,
-        modifier = modifier
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        NavHost(
+            navController = navController,
+            startDestination = Screen.Splash.route,
+            modifier = Modifier.fillMaxSize()
+        ) {
         // Splash Screen
         composable(Screen.Splash.route) {
             SplashScreen(
@@ -449,6 +457,13 @@ fun RideBossNavGraph(
                 }
             }
         )
+        }
+        if (!hasCompletedInitialConfigFetch) {
+            // Keep the splash screen visible until the first remote version-policy check completes.
+            SplashScreen(onSplashFinished = {})
+        } else if (hasLoadedAppConfig && appConfig.versionPolicy.requiresMandatoryUpdate(BuildConfig.VERSION_CODE)) {
+            UpdateRequiredScreen(modifier = Modifier.fillMaxSize())
+        }
     }
 
     // Handle Account Locked / Disabled State

@@ -51,6 +51,9 @@ data class VersionPolicyDto(
 ) {
     fun isUpdateAvailable(installedVersionCode: Int): Boolean =
         latestVersionCode > installedVersionCode
+
+    fun requiresMandatoryUpdate(installedVersionCode: Int): Boolean =
+        forceUpdate && minSupportedVersion > installedVersionCode
 }
 
 // --- Plans ---
