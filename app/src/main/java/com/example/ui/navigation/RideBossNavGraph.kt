@@ -145,7 +145,9 @@ fun RideBossNavGraph(
                 // If a session token exists but restoration is still pending or had a
                 // transient error, keep an automatic continuation armed. A late success
                 // will navigate from Welcome without requiring an app restart.
-                startupSessionRestorePending = appViewModel.sessionManager.isLoggedIn()
+                startupSessionRestorePending =
+                    appViewModel.sessionManager.isLoggedIn() &&
+                        (startupUser == null || startupUser.requiresDriverProfileCompletion())
 
                 val destination = when {
                     startupUser == null -> Screen.Welcome.route
