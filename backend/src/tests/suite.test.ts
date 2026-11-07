@@ -93,22 +93,23 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const json = JSON.parse(res.payload);
       assert.equal(json.success, true);
       assert.ok(Array.isArray(json.data));
-      assert.ok(json.data.length >= 3);
+      assert.equal(json.data.length, 5);
 
-      const p3 = json.data.find((p: any) => p.durationDays === 3);
-      assert.ok(p3);
-      assert.equal(p3.pricePaise, 7900);
-      assert.equal(p3.priceRupees, 79);
+      const expectedPlans = [
+        { durationDays: 1, name: '1 Day Access', pricePaise: 2900, priceRupees: 29, displayOrder: 1 },
+        { durationDays: 3, name: '3 Days Access', pricePaise: 5900, priceRupees: 59, displayOrder: 2 },
+        { durationDays: 7, name: '7 Days Access', pricePaise: 9900, priceRupees: 99, displayOrder: 3 },
+        { durationDays: 15, name: '15 Days Access', pricePaise: 14900, priceRupees: 149, displayOrder: 4 },
+        { durationDays: 30, name: '30 Days Access', pricePaise: 24900, priceRupees: 249, displayOrder: 5 },
+      ];
 
-      const p15 = json.data.find((p: any) => p.durationDays === 15);
-      assert.ok(p15);
-      assert.equal(p15.pricePaise, 19900);
-      assert.equal(p15.priceRupees, 199);
-
-      const p30 = json.data.find((p: any) => p.durationDays === 30);
-      assert.ok(p30);
-      assert.equal(p30.pricePaise, 34900);
-      assert.equal(p30.priceRupees, 349);
+      expectedPlans.forEach((expected, index) => {
+        assert.equal(json.data[index].durationDays, expected.durationDays);
+        assert.equal(json.data[index].name, expected.name);
+        assert.equal(json.data[index].pricePaise, expected.pricePaise);
+        assert.equal(json.data[index].priceRupees, expected.priceRupees);
+        assert.equal(json.data[index].displayOrder, expected.displayOrder);
+      });
     });
   });
 
