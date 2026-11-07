@@ -301,6 +301,44 @@ class HomeFilterUiContractTest {
         assertTrue(source.contains("Admin Role"))
     }
 
+    @Test
+    fun homeShowsActiveLifetimeFreePlanSummary() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val freePlanGate = home.substringAfter("// Keep Lifetime Free entitlement visible on Home")
+            .substringBefore("// Check if user has active membership")
+
+        assertTrue(freePlanGate.contains("user != null && !user.isAdminAccount()"))
+        assertTrue(freePlanGate.contains("premiumAccessAllowed && AccessManager.isLifetimeUser(user)"))
+        assertTrue(home.contains("home_free_plan_card"))
+        assertTrue(home.contains("text = \"FREE PLAN\""))
+        assertTrue(home.contains("Lifetime access • No expiry"))
+        assertTrue(home.contains("text = \"ACTIVE\""))
+    }
+
+    @Test
+    fun membershipCurrentStatusCardUsesStackedFullWidthReadableDetails() {
+        val membership = source("ui/screens/membership/MembershipScreen.kt")
+        val currentStatus = membership.substringAfter("membership_current_status_card")
+            .substringBefore("val showTrialCard")
+        val detailRows = currentStatus.substringAfter("if (hasActiveAccess && user != null)")
+            .substringBefore("\n                    } else {")
+        val expiryDetails = detailRows.substringAfter("text = \"Expires\"")
+
+        assertTrue(membership.contains("membership_active_plan_value"))
+        assertTrue(membership.contains("membership_remaining_value"))
+        assertTrue(membership.contains("membership_expiry_value"))
+        assertTrue(detailRows.contains("verticalArrangement = Arrangement.spacedBy(10.dp)"))
+        assertTrue(detailRows.contains("else \"Active Plan\""))
+        assertTrue(detailRows.contains("text = \"Remaining\""))
+        assertTrue(detailRows.contains("text = \"Expires\""))
+        assertFalse(detailRows.contains("Row("))
+        assertFalse(detailRows.contains("Modifier.weight(1f)"))
+        assertTrue(detailRows.contains(".fillMaxWidth()"))
+        assertTrue(detailRows.contains("maxLines = 1"))
+        assertTrue(detailRows.contains("softWrap = false"))
+        assertFalse(expiryDetails.contains("TextOverflow.Ellipsis"))
+    }
+
     private fun source(relative: String): String {
         val direct = File("src/main/java/com/example/$relative")
         return if (direct.exists()) direct.readText()

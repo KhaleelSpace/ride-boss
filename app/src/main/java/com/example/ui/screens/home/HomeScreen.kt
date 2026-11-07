@@ -247,6 +247,11 @@ fun HomeScreen(
             )
         }
 
+        // Keep Lifetime Free entitlement visible on Home, not only in More -> My Membership.
+        if (user != null && !user.isAdminAccount() && premiumAccessAllowed && AccessManager.isLifetimeUser(user)) {
+            HomeFreePlanCard()
+        }
+
         // Check if user has active membership
         if (premiumAccessAllowed && user != null) {
             // ================= ACTIVE HOME DASHBOARD =================
@@ -1182,6 +1187,69 @@ private fun StatMetricTile(
                 maxLines = 1,
                 textAlign = TextAlign.Center
             )
+        }
+    }
+}
+
+@Composable
+private fun HomeFreePlanCard() {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_free_plan_card"),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = PrimaryForest)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "FREE PLAN",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Black,
+                    color = Color.White
+                )
+                Text(
+                    text = "Lifetime access • No expiry",
+                    fontSize = 12.sp,
+                    color = Color.White.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Surface(
+                color = Color(0xFF0C3B25),
+                shape = RoundedCornerShape(50)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = Color(0xFFB8E6C8),
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "ACTIVE",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
         }
     }
 }
