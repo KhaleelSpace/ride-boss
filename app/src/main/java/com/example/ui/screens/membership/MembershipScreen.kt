@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.MembershipPlan
@@ -183,7 +184,9 @@ fun MembershipScreen(
 
         item {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("membership_current_status_card"),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = if (hasActiveAccess) PrimaryForest else NaturalSageContainer
@@ -245,52 +248,89 @@ fun MembershipScreen(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Column {
-                                Text(text = if (isAdmin) "Access Type" else "Active Plan", fontSize = 11.sp, color = ForestSubtle)
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = if (isAdmin) "Access Type" else "Active Plan",
+                                    fontSize = 11.sp,
+                                    color = ForestSubtle
+                                )
                                 Text(
                                     text = when {
                                         isAdmin -> "Ride Boss Admin"
                                         user.isLifetimeFree -> user.currentPlanName ?: "Free User"
                                         else -> user.currentPlanName ?: "Membership Plan"
                                     },
-                                    fontSize = 15.sp,
+                                    modifier = Modifier.testTag("membership_active_plan_value"),
+                                    fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Column {
-                                Text(text = "Remaining", fontSize = 11.sp, color = ForestSubtle)
-                                Text(
-                                    text = when {
-                                        isAdmin -> "No Expiry"
-                                        user.isLifetimeFree -> "No Expiry"
-                                        user.membershipSource.equals("FREE_TRIAL", ignoreCase = true) &&
-                                            freeTrialStatus?.active == true ->
-                                            formatTrialRemaining(trustedTrialRemaining)
-                                        else -> "${user.remainingDays} Days"
-                                    },
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ForestSubtle
-                                )
-                            }
-                            Column {
-                                Text(text = "Expires On", fontSize = 11.sp, color = ForestSubtle)
-                                val dateStr = if (isAdmin || user.isLifetimeFree) {
-                                    "No Expiry"
-                                } else {
-                                    user.expiryDate?.let(IndiaDateTimeFormatter::formatEpochDate) ?: "N/A"
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = "Remaining",
+                                        fontSize = 11.sp,
+                                        color = ForestSubtle
+                                    )
+                                    Text(
+                                        text = when {
+                                            isAdmin || user.isLifetimeFree -> "No Expiry"
+                                            user.membershipSource.equals("FREE_TRIAL", ignoreCase = true) &&
+                                                freeTrialStatus?.active == true ->
+                                                formatTrialRemaining(trustedTrialRemaining)
+                                            else -> "${user.remainingDays} Days"
+                                        },
+                                        modifier = Modifier.testTag("membership_remaining_value"),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
-                                Text(
-                                    text = dateStr,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White
-                                )
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = "Expires",
+                                        fontSize = 11.sp,
+                                        color = ForestSubtle
+                                    )
+                                    val dateStr = if (isAdmin || user.isLifetimeFree) {
+                                        "No Expiry"
+                                    } else {
+                                        user.expiryDate?.let(IndiaDateTimeFormatter::formatEpochDate) ?: "N/A"
+                                    }
+                                    Text(
+                                        text = dateStr,
+                                        modifier = Modifier.testTag("membership_expiry_value"),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     } else {
