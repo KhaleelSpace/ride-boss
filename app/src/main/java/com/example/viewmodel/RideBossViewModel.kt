@@ -68,6 +68,11 @@ data class FreeTrialUiState(
     val syncedElapsedRealtime: Long? = null
 )
 
+data class DriverProfileSaveUiState(
+    val isSaving: Boolean = false,
+    val errorMessage: String? = null
+)
+
 class RideBossViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = RideBossDatabase.getInstance(application.applicationContext)
@@ -91,11 +96,13 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         areaRepository = areaRepository
     )
 
-    val currentUser: StateFlow<UserProfile?> = authRepository.currentUser
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    // Seed synchronously from the repository's cached/authenticated state. This avoids
+    // a transient null/LoggedOut StateFlow value during cold start or post-login navigation.
+    private val _currentUser = MutableStateFlow(authRepository.currentUserValue)
+    val currentUser: StateFlow<UserProfile?> = _currentUser.asStateFlow()
 
-    val authState: StateFlow<AuthState> = authRepository.authState
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AuthState.LoggedOut)
+    private val _authState = MutableStateFlow(authRepository.authStateValue)
+    val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
     val membershipPlans: StateFlow<List<MembershipPlan>> = planRepository.plans
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -125,6 +132,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     private val _freeTrialUiState = MutableStateFlow(FreeTrialUiState())
     val freeTrialUiState: StateFlow<FreeTrialUiState> = _freeTrialUiState.asStateFlow()
 
+    private val _driverProfileSaveState = MutableStateFlow(DriverProfileSaveUiState())
+    val driverProfileSaveState: StateFlow<DriverProfileSaveUiState> = _driverProfileSaveState.asStateFlow()
+
     val dashboardStats: StateFlow<RideDashboardStats> = historyRepository.dashboardStats
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RideDashboardStats())
 
@@ -141,6 +151,15 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     private var lastObservedEngineEnabled: Boolean? = null
 
     init {
+        // Keep the ViewModel's StateFlows aligned with the repository while also allowing
+        // authentication/profile mutations below to publish synchronously before navigation.
+        viewModelScope.launch {
+            authRepository.currentUser.collect { _currentUser.value = it }
+        }
+        viewModelScope.launch {
+            authRepository.authState.collect { _authState.value = it }
+        }
+
         viewModelScope.launch {
             preferencesRepository.isRideBossRunning.recoverRuntimeFlow()
                 .collect { com.example.service.RideRuntime.health.request(it) }
@@ -227,6 +246,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     fun updateDriverPreferences(vehicleType: VehicleType, platforms: Set<com.example.model.RidePlatform>) {
         authRepository.updateDriverPreferences(vehicleType, platforms)
+        _currentUser.value = authRepository.currentUserValue
         viewModelScope.launch {
             _uiToastEvent.emit("Driver profile updated: ${vehicleType.displayName}")
         }
@@ -237,8 +257,11 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         mobileNumber: String? = null,
         vehicleType: VehicleType? = null,
         state: String? = null,
-        onSuccess: (() -> Unit)? = null
+        onSuccess: ((UserProfile) -> Unit)? = null
     ) {
+        if (_driverProfileSaveState.value.isSaving) return
+        _driverProfileSaveState.value = DriverProfileSaveUiState(isSaving = true)
+
         viewModelScope.launch {
             val result = authRepository.updateDriverProfile(
                 name = name,
@@ -247,25 +270,56 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 state = state
             )
             if (result.isSuccess) {
+                val updated = result.getOrThrow()
+                // Publish the exact backend-confirmed profile before invoking navigation.
+                _currentUser.value = updated
+                _authState.value = AuthState.LoggedIn(updated)
+                _driverProfileSaveState.value = DriverProfileSaveUiState()
                 _uiToastEvent.emit("Driver profile saved successfully")
-                onSuccess?.invoke()
+                onSuccess?.invoke(updated)
             } else {
-                _uiToastEvent.emit("Profile saved locally")
-                onSuccess?.invoke()
+                val message = result.exceptionOrNull()?.message
+                    ?: "Couldn't save your driver profile. Please try again."
+                _driverProfileSaveState.value = DriverProfileSaveUiState(
+                    isSaving = false,
+                    errorMessage = message
+                )
+                _uiToastEvent.emit(message)
             }
         }
     }
 
-    fun signInWithGoogle(context: Context? = null, devMockToken: String? = null, onSuccess: (() -> Unit)? = null) {
+    fun signInWithGoogle(
+        context: Context? = null,
+        devMockToken: String? = null,
+        onSuccess: ((UserProfile) -> Unit)? = null
+    ) {
         viewModelScope.launch {
             val result = authRepository.signInWithGoogle(context, devMockToken)
             if (result.isSuccess) {
-                val profile = result.getOrNull()
-                userDataSyncRepository.restoreOrSeedCurrentUser()
-                    .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after sign-in", it) }
-                refreshFreeTrialStatusInternal()
-                _uiToastEvent.emit("Signed in successfully as ${profile?.displayName}")
-                onSuccess?.invoke()
+                val signedInProfile = result.getOrThrow()
+
+                // Publish and navigate from the authoritative sign-in response immediately.
+                _currentUser.value = signedInProfile
+                _authState.value = AuthState.LoggedIn(signedInProfile)
+                _uiToastEvent.emit("Signed in successfully as ${signedInProfile.displayName}")
+                onSuccess?.invoke(signedInProfile)
+
+                // Backup restore and live membership/trial refresh are non-critical for
+                // choosing the first screen. Run them after navigation so slower devices
+                // and networks are not held on the Google-login transition.
+                viewModelScope.launch {
+                    userDataSyncRepository.restoreOrSeedCurrentUser()
+                        .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after sign-in", it) }
+                    authRepository.syncLiveMembership()
+                        .onFailure { Log.w("RideBossViewModel", "Live membership sync unavailable after sign-in", it) }
+                    val refreshedProfile = authRepository.currentUserValue
+                    if (refreshedProfile != null) {
+                        _currentUser.value = refreshedProfile
+                        _authState.value = AuthState.LoggedIn(refreshedProfile)
+                    }
+                    refreshFreeTrialStatusInternal()
+                }
             } else {
                 val errorMsg = result.exceptionOrNull()?.message ?: "Sign in failed"
                 _uiToastEvent.emit(errorMsg)

@@ -42,6 +42,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -87,6 +88,8 @@ fun AccountScreen(
     onSignOut: () -> Unit,
     onUpdateDriverPreferences: (VehicleType, Set<RidePlatform>) -> Unit = { _, _ -> },
     onSaveProfile: (String, String, VehicleType, String) -> Unit = { _, _, _, _ -> },
+    isSavingProfile: Boolean = false,
+    profileSaveError: String? = null,
     onSetAccountStateForTesting: (AccountStatus) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -158,6 +161,45 @@ fun AccountScreen(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
             )
+        }
+
+        if (user == null) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("account_profile_loading"),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(color = PrimaryForest)
+                    Text(
+                        text = "Loading your driver profile...",
+                        fontWeight = FontWeight.SemiBold,
+                        color = NaturalTextPrimary
+                    )
+                    Text(
+                        text = "If your profile does not load, return to Google Sign-In and try again.",
+                        fontSize = 12.sp,
+                        color = Slate600
+                    )
+                    Button(
+                        onClick = onSignOut,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("account_profile_retry_signin"),
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+                    ) {
+                        Text("Back to Sign In")
+                    }
+                }
+            }
         }
 
         if (user != null) {
@@ -405,6 +447,7 @@ fun AccountScreen(
 
                     // Save Profile Button
                     Button(
+                        enabled = !isSavingProfile,
                         onClick = {
                             val trimmedName = driverName.trim()
                             val trimmedMobile = mobileNumber.trim()
@@ -457,9 +500,31 @@ fun AccountScreen(
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
                     ) {
-                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                        if (isSavingProfile) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Save Profile Details", fontWeight = FontWeight.Bold)
+                        Text(
+                            if (isSavingProfile) "Saving Profile..." else "Save Profile Details",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    profileSaveError?.takeIf { it.isNotBlank() }?.let { message ->
+                        Text(
+                            text = message,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("profile_save_error"),
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             }

@@ -67,6 +67,7 @@ class AuthRepository(
     )
     override val currentUser: Flow<UserProfile?> = _currentUser.asStateFlow()
     val currentUserValue: UserProfile? get() = _currentUser.value
+    val authStateValue: AuthState get() = _authState.value
 
     private val _authState = MutableStateFlow<AuthState>(
         if (sessionManager.isLoggedIn()) {
@@ -190,24 +191,14 @@ class AuthRepository(
                         isAdminTestDevice = authData.isAdminTestDevice
                     )
 
-                    // Authoritatively sync live membership from /api/v1/membership/me.
-                    val finalProfile = try {
-                        val memResponse = apiService.getLiveMembership("Bearer ${authData.accessToken}")
-                        if (memResponse.isSuccessful && memResponse.body()?.success == true) {
-                            applyLiveMembership(userProfile, memResponse.body()!!.data!!)
-                        } else {
-                            userProfile
-                        }
-                    } catch (_: Exception) {
-                        userProfile
-                    }
-
-                    // Persist both the session and cached profile before observers can see LoggedIn.
-                    sessionManager.saveCachedUserProfile(finalProfile)
-                    _currentUser.value = finalProfile
-                    _authState.value = AuthState.LoggedIn(finalProfile)
+                    // Persist the authenticated profile immediately. The login response already
+                    // contains its membership snapshot; the separate live-membership refresh is
+                    // optional and must not delay navigation to the driver's next screen.
+                    sessionManager.saveCachedUserProfile(userProfile)
+                    _currentUser.value = userProfile
+                    _authState.value = AuthState.LoggedIn(userProfile)
                     Log.d(TAG, "AUTH_3 Backend sign-in succeeded; session persisted before LoggedIn")
-                    Result.success(finalProfile)
+                    Result.success(userProfile)
                 } else {
                     val errorDto = response.body()?.error ?: parseErrorDto(response.errorBody())
                     val errorCode = errorDto?.code ?: if (response.code() == 403) "DEVICE_MISMATCH" else "AUTH_FAILED"
@@ -368,10 +359,19 @@ class AuthRepository(
                         _authState.value = AuthState.DeviceUnauthorized(deviceMsg, supportHandle)
                         Result.failure(Exception(deviceMsg))
                     } else {
-                        Result.failure(Exception(errorDto?.message ?: "Failed to refresh profile"))
+                        val message = errorDto?.message ?: "Failed to refresh profile"
+                        if (_currentUser.value == null && _authState.value is AuthState.SigningIn) {
+                            _authState.value = AuthState.AuthError(message)
+                        }
+                        Result.failure(Exception(message))
                     }
                 }
             } catch (e: Exception) {
+                if (_currentUser.value == null && _authState.value is AuthState.SigningIn) {
+                    _authState.value = AuthState.AuthError(
+                        "Could not restore your Ride Boss session. Check your internet connection and try again."
+                    )
+                }
                 Result.failure(e)
             }
         }
@@ -607,6 +607,13 @@ class AuthRepository(
         vehicleType: VehicleType? = null,
         state: String? = null
     ): Result<UserProfile> = withContext(Dispatchers.IO) {
+        val token = sessionManager.getAccessToken()
+        if (token.isNullOrBlank()) {
+            return@withContext Result.failure(
+                IllegalStateException("Your session has expired. Please sign in again.")
+            )
+        }
+
         val current = _currentUser.value
         val vehicleTypeString = when (vehicleType) {
             VehicleType.AUTO_RICKSHAW -> "AUTO"
@@ -615,44 +622,52 @@ class AuthRepository(
             null -> null
         }
 
-        val token = sessionManager.getAccessToken()
-        if (!token.isNullOrBlank()) {
-            try {
-                val req = com.example.network.model.UpdateProfileRequest(
-                    name = name,
-                    mobileNumber = mobileNumber,
-                    vehicleType = vehicleTypeString,
-                    state = state
-                )
-                val response = apiService.updateProfile("Bearer $token", req)
-                if (response.isSuccessful && response.body()?.success == true && response.body()?.data != null) {
-                    val updated = mapProfileDtoToUserProfile(response.body()!!.data!!, current)
-                    _currentUser.value = updated
-                    _authState.value = AuthState.LoggedIn(updated)
-                    sessionManager.saveCachedUserProfile(updated)
-                    return@withContext Result.success(updated)
-                }
-            } catch (e: Exception) {
-                // Fallback to local update if network is transiently failing
-            }
-        }
+        try {
+            val req = com.example.network.model.UpdateProfileRequest(
+                name = name,
+                mobileNumber = mobileNumber,
+                vehicleType = vehicleTypeString,
+                state = state
+            )
+            val response = apiService.updateProfile("Bearer $token", req)
+            val body = response.body()
 
-        // Local state update fallback
-        val base = current ?: UserProfile(
-            userId = "usr_local",
-            displayName = name ?: "Driver",
-            email = "driver@example.com"
-        )
-        val updated = base.copy(
-            displayName = name ?: base.displayName,
-            mobileNumber = mobileNumber ?: base.mobileNumber,
-            vehicleType = vehicleType ?: base.vehicleType,
-            state = state ?: base.state
-        )
-        _currentUser.value = updated
-        _authState.value = AuthState.LoggedIn(updated)
-        sessionManager.saveCachedUserProfile(updated)
-        Result.success(updated)
+            if (!response.isSuccessful || body?.success != true) {
+                val errorDto = body?.error ?: parseErrorDto(response.errorBody())
+                val message = errorDto?.message
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Could not save your driver profile. Check your connection and try again."
+                return@withContext Result.failure(IllegalStateException(message))
+            }
+
+            val profileDto = body.data ?: return@withContext Result.failure(
+                IllegalStateException("The server did not return your updated profile. Please try again.")
+            )
+            val updated = mapProfileDtoToUserProfile(profileDto, current)
+
+            // Customers may enter the dashboard only after the backend response confirms
+            // every mandatory driver field. Admin accounts retain their existing bypass.
+            if (current?.isAdminAccount() != true && !updated.hasCompletedProfile()) {
+                return@withContext Result.failure(
+                    IllegalStateException(
+                        "The server did not confirm all required driver details. Please review and save again."
+                    )
+                )
+            }
+
+            _currentUser.value = updated
+            _authState.value = AuthState.LoggedIn(updated)
+            sessionManager.saveCachedUserProfile(updated)
+            Result.success(updated)
+        } catch (e: Exception) {
+            Log.w(TAG, "AUTH_PROFILE Driver profile update failed: ${e::class.java.simpleName}")
+            Result.failure(
+                IllegalStateException(
+                    "Couldn't save your driver profile. Check your internet connection and try again.",
+                    e
+                )
+            )
+        }
     }
 
     private fun mapToUserProfile(

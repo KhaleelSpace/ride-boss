@@ -1,6 +1,8 @@
 package com.example
 
 import android.os.Bundle
+import android.os.Build
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,6 +20,10 @@ import com.example.viewmodel.HistoryViewModel
 import com.example.viewmodel.RideBossViewModel
 
 class MainActivity : ComponentActivity() {
+
+    companion object {
+        private const val STARTUP_TAG = "RideBossStartup"
+    }
 
     private val appViewModel: RideBossViewModel by viewModels()
 
@@ -57,20 +63,31 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        com.example.service.RideOverlayManager.getInstance().attachContext(applicationContext)
-        enableEdgeToEdge()
-        setContent {
-            RideBossTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    RideBossNavGraph(
-                        appViewModel = appViewModel,
-                        filtersViewModel = filtersViewModel,
-                        areasViewModel = areasViewModel,
-                        historyViewModel = historyViewModel
-                    )
+        try {
+            super.onCreate(savedInstanceState)
+            Log.i(
+                STARTUP_TAG,
+                "MAIN_ACTIVITY_CREATE manufacturer=${Build.MANUFACTURER} model=${Build.MODEL} " +
+                    "sdk=${Build.VERSION.SDK_INT} version=${BuildConfig.VERSION_NAME}(${BuildConfig.VERSION_CODE})"
+            )
+            com.example.service.RideOverlayManager.getInstance().attachContext(applicationContext)
+            enableEdgeToEdge()
+            setContent {
+                RideBossTheme {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        RideBossNavGraph(
+                            appViewModel = appViewModel,
+                            filtersViewModel = filtersViewModel,
+                            areasViewModel = areasViewModel,
+                            historyViewModel = historyViewModel
+                        )
+                    }
                 }
             }
+            Log.i(STARTUP_TAG, "MAIN_ACTIVITY_CONTENT_SET")
+        } catch (error: Throwable) {
+            Log.e(STARTUP_TAG, "MAIN_ACTIVITY_ON_CREATE_FAILED", error)
+            throw error
         }
     }
 

@@ -5,6 +5,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
@@ -38,6 +41,8 @@ import com.example.viewmodel.FiltersViewModel
 import com.example.viewmodel.HistoryViewModel
 import com.example.viewmodel.RideBossViewModel
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun RideBossNavGraph(
@@ -61,6 +66,7 @@ fun RideBossNavGraph(
     val isRideBossRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val pickupGuardConfig by filtersViewModel.filterConfig.collectAsState()
+    val driverProfileSaveState by appViewModel.driverProfileSaveState.collectAsState()
 
     // Retain legacy app-wide notices; filter/area confirmations belong to MainScreen's
     // in-app Scaffold Snackbar, not duplicate Android system Toasts.
@@ -87,28 +93,33 @@ fun RideBossNavGraph(
         startDestination = Screen.Splash.route,
         modifier = modifier
     ) {
-        // Splash Screen
+        // Splash Screen. Keep the splash visible while an existing session is
+        // being restored; do not mistake the initial SigningIn state for LoggedOut.
         composable(Screen.Splash.route) {
+            var minimumSplashElapsed by remember { mutableStateOf(false) }
             SplashScreen(
-                onSplashFinished = {
-                    if (authState is AuthState.LoggedIn) {
-                        val loggedInUser = (authState as AuthState.LoggedIn).user
-                        if (loggedInUser.canEnterRideBossMain()) {
-                            navController.navigate(Screen.Main.route) {
-                                popUpTo(Screen.Splash.route) { inclusive = true }
-                            }
-                        } else {
-                            navController.navigate(Screen.Account.route) {
-                                popUpTo(Screen.Splash.route) { inclusive = true }
-                            }
-                        }
-                    } else {
-                        navController.navigate(Screen.Welcome.route) {
-                            popUpTo(Screen.Splash.route) { inclusive = true }
-                        }
-                    }
-                }
+                onSplashFinished = { minimumSplashElapsed = true }
             )
+            LaunchedEffect(minimumSplashElapsed) {
+                if (!minimumSplashElapsed) return@LaunchedEffect
+
+                val resolvedAuthState = withTimeoutOrNull(12_000L) {
+                    appViewModel.authState.first { it !is AuthState.SigningIn }
+                } ?: appViewModel.authState.value
+
+                val startupUser = (resolvedAuthState as? AuthState.LoggedIn)?.user
+                    ?: appViewModel.currentUser.value
+
+                val destination = when {
+                    startupUser == null -> Screen.Welcome.route
+                    startupUser.canEnterRideBossMain() -> Screen.Main.route
+                    else -> Screen.Account.route
+                }
+                navController.navigate(destination) {
+                    popUpTo(Screen.Splash.route) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
         }
 
         // Welcome Screen (Public)
@@ -116,16 +127,15 @@ fun RideBossNavGraph(
             WelcomeScreen(
                 plans = plans,
                 onContinueWithGoogle = {
-                    appViewModel.signInWithGoogle(context = context, onSuccess = {
-                        val currentUser = appViewModel.currentUser.value
-                        if (currentUser != null && currentUser.canEnterRideBossMain()) {
-                            navController.navigate(Screen.Main.route) {
-                                popUpTo(Screen.Welcome.route) { inclusive = true }
-                            }
+                    appViewModel.signInWithGoogle(context = context, onSuccess = { signedInUser ->
+                        val destination = if (signedInUser.canEnterRideBossMain()) {
+                            Screen.Main.route
                         } else {
-                            navController.navigate(Screen.Account.route) {
-                                popUpTo(Screen.Welcome.route) { inclusive = true }
-                            }
+                            Screen.Account.route
+                        }
+                        navController.navigate(destination) {
+                            popUpTo(Screen.Welcome.route) { inclusive = true }
+                            launchSingleTop = true
                         }
                     })
                 },
@@ -140,7 +150,10 @@ fun RideBossNavGraph(
 
         // Main Dashboard Screen
         composable(Screen.Main.route) {
-            val isProfileIncomplete = user != null && user!!.requiresDriverProfileCompletion()
+            // Read the synchronously published repository snapshot as well as Compose state;
+            // this prevents an older collected value from bouncing a just-completed driver back.
+            val latestUser = appViewModel.currentUser.value ?: user
+            val isProfileIncomplete = latestUser != null && latestUser.requiresDriverProfileCompletion()
             LaunchedEffect(isProfileIncomplete) {
                 if (isProfileIncomplete) {
                     navController.navigate(Screen.Account.route) {
@@ -163,7 +176,7 @@ fun RideBossNavGraph(
                     onNavigateToPaymentHistory = { navController.navigate(Screen.PaymentHistory.route) },
                     onNavigateToAccount = { navController.navigate(Screen.Profile.route) },
                     onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
-                    onNavigateToAdminSettings = { if (user?.isAdminAccount() == true) navController.navigate(Screen.AdminSettings.route) },
+                    onNavigateToAdminSettings = { if (latestUser?.isAdminAccount() == true) navController.navigate(Screen.AdminSettings.route) },
                     onNavigateToContact = { navController.navigate(Screen.Contact.route) },
                     onNavigateToTutorial = { navController.navigate(Screen.Tutorial.route) },
                     onNavigateToNativeInfo = { navController.navigate(Screen.NativeInfo.route) }
@@ -276,6 +289,8 @@ fun RideBossNavGraph(
         composable(Screen.Account.route) {
             AccountScreen(
                 user = user,
+                isSavingProfile = driverProfileSaveState.isSaving,
+                profileSaveError = driverProfileSaveState.errorMessage,
                 onSignOut = {
                     if (user?.isAdminTestDevice == true) {
                         appViewModel.switchGoogleAccount(context) {
@@ -299,9 +314,18 @@ fun RideBossNavGraph(
                         mobileNumber = mobile,
                         vehicleType = vehicleType,
                         state = state,
-                        onSuccess = {
-                            navController.navigate(Screen.Main.route) {
-                                popUpTo(Screen.Account.route) { inclusive = true }
+                        onSuccess = { savedProfile ->
+                            if (savedProfile.canEnterRideBossMain()) {
+                                navController.navigate(Screen.Main.route) {
+                                    popUpTo(Screen.Account.route) { inclusive = true }
+                                    launchSingleTop = true
+                                }
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Your driver profile is still incomplete. Please review the required fields.",
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
                         }
                     )
