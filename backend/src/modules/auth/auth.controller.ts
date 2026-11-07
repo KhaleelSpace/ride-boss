@@ -223,10 +223,11 @@ export class AuthController {
         },
       });
     } catch (err: any) {
-      return reply.status(400).send({
+      const isDuplicateMobile = err.code === 'MOBILE_NUMBER_ALREADY_REGISTERED';
+      return reply.status(isDuplicateMobile ? 409 : 400).send({
         success: false,
         error: {
-          code: ErrorCodes.VALIDATION_ERROR,
+          code: err.code || ErrorCodes.VALIDATION_ERROR,
           message: err.message || 'Failed to update profile',
         },
       });
