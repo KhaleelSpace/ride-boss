@@ -85,19 +85,25 @@ fun RideBossNavGraph(
     // continue automatically from Welcome. Drivers must not have to close/reopen Ride Boss.
     LaunchedEffect(authState, currentRoute, startupSessionRestorePending) {
         val restoredUser = (authState as? AuthState.LoggedIn)?.user
-        if (startupSessionRestorePending &&
-            currentRoute == Screen.Welcome.route &&
-            restoredUser != null
-        ) {
-            startupSessionRestorePending = false
+        if (startupSessionRestorePending && restoredUser != null) {
             val destination = if (restoredUser.canEnterRideBossMain()) {
                 Screen.Main.route
             } else {
                 Screen.Account.route
             }
-            navController.navigate(destination) {
-                popUpTo(Screen.Welcome.route) { inclusive = true }
-                launchSingleTop = true
+            val shouldContinue = when (currentRoute) {
+                Screen.Welcome.route -> true
+                // A cached incomplete profile may be stale. If the authoritative startup
+                // refresh confirms it is complete, continue automatically to Main.
+                Screen.Account.route -> destination == Screen.Main.route
+                else -> false
+            }
+            if (shouldContinue) {
+                startupSessionRestorePending = false
+                navController.navigate(destination) {
+                    popUpTo(currentRoute!!) { inclusive = true }
+                    launchSingleTop = true
+                }
             }
         }
     }
@@ -138,8 +144,7 @@ fun RideBossNavGraph(
                 // If a session token exists but restoration is still pending or had a
                 // transient error, keep an automatic continuation armed. A late success
                 // will navigate from Welcome without requiring an app restart.
-                startupSessionRestorePending =
-                    startupUser == null && appViewModel.sessionManager.isLoggedIn()
+                startupSessionRestorePending = appViewModel.sessionManager.isLoggedIn()
 
                 val destination = when {
                     startupUser == null -> Screen.Welcome.route
@@ -341,6 +346,7 @@ fun RideBossNavGraph(
                     appViewModel.updateDriverPreferences(vehicleType, platforms)
                 },
                 onSaveProfile = { name, mobile, vehicleType, state ->
+                    startupSessionRestorePending = false
                     appViewModel.updateDriverProfile(
                         name = name,
                         mobileNumber = mobile,
