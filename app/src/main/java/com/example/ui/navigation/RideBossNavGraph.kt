@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.model.PaymentState
@@ -55,6 +56,9 @@ fun RideBossNavGraph(
 ) {
     val context = LocalContext.current
     val authState by appViewModel.authState.collectAsState()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    var startupSessionRestorePending by remember { mutableStateOf(false) }
     val user by appViewModel.currentUser.collectAsState()
     val plans by appViewModel.membershipPlans.collectAsState()
     val selectedPlan by appViewModel.selectedPlanForPayment.collectAsState()
@@ -74,6 +78,27 @@ fun RideBossNavGraph(
     LaunchedEffect(Unit) {
         appViewModel.uiToastEvent.collectLatest { msg ->
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // If a slow first-launch session restore finishes after the splash timeout,
+    // continue automatically from Welcome. Drivers must not have to close/reopen Ride Boss.
+    LaunchedEffect(authState, currentRoute, startupSessionRestorePending) {
+        val restoredUser = (authState as? AuthState.LoggedIn)?.user
+        if (startupSessionRestorePending &&
+            currentRoute == Screen.Welcome.route &&
+            restoredUser != null
+        ) {
+            startupSessionRestorePending = false
+            val destination = if (restoredUser.canEnterRideBossMain()) {
+                Screen.Main.route
+            } else {
+                Screen.Account.route
+            }
+            navController.navigate(destination) {
+                popUpTo(Screen.Welcome.route) { inclusive = true }
+                launchSingleTop = true
+            }
         }
     }
 
@@ -103,12 +128,18 @@ fun RideBossNavGraph(
             LaunchedEffect(minimumSplashElapsed) {
                 if (!minimumSplashElapsed) return@LaunchedEffect
 
-                val resolvedAuthState = withTimeoutOrNull(12_000L) {
+                val resolved = withTimeoutOrNull(12_000L) {
                     appViewModel.authState.first { it !is AuthState.SigningIn }
-                } ?: appViewModel.authState.value
-
+                }
+                val resolvedAuthState = resolved ?: appViewModel.authState.value
                 val startupUser = (resolvedAuthState as? AuthState.LoggedIn)?.user
                     ?: appViewModel.currentUser.value
+
+                // If a session token exists but restoration is still pending or had a
+                // transient error, keep an automatic continuation armed. A late success
+                // will navigate from Welcome without requiring an app restart.
+                startupSessionRestorePending =
+                    startupUser == null && appViewModel.sessionManager.isLoggedIn()
 
                 val destination = when {
                     startupUser == null -> Screen.Welcome.route
@@ -127,6 +158,7 @@ fun RideBossNavGraph(
             WelcomeScreen(
                 plans = plans,
                 onContinueWithGoogle = {
+                    startupSessionRestorePending = false
                     appViewModel.signInWithGoogle(context = context, onSuccess = { signedInUser ->
                         val destination = if (signedInUser.canEnterRideBossMain()) {
                             Screen.Main.route

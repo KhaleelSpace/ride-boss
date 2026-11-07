@@ -149,6 +149,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     private var engineMonitoringJob: Job? = null
     private var lastObservedEngineEnabled: Boolean? = null
+    private var sessionRefreshJob: Job? = null
 
     init {
         // Keep the ViewModel's StateFlows aligned with the repository while also allowing
@@ -175,19 +176,17 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             historyRepository.purgeRecordsOlderThanToday(getApplication())
         }
 
-        // Synchronize remote config, plans, and session on launch
+        // Non-critical remote configuration must never delay restoring an existing login.
         viewModelScope.launch {
             appConfigRepository.fetchAppConfig()
             appConfigRepository.fetchAnnouncements()
             planRepository.fetchPlansFromBackend()
+        }
 
-            if (sessionManager.isLoggedIn()) {
-                authRepository.refreshProfile()
-                userDataSyncRepository.restoreOrSeedCurrentUser()
-                    .onFailure { Log.w("RideBossViewModel", "User data sync unavailable on launch", it) }
-                refreshFreeTrialStatusInternal()
-            }
+        // Start authenticated-session restoration immediately on cold launch.
+        refreshAuthenticatedSession()
 
+        viewModelScope.launch {
             if (isRideBossRunning.value || RideBossForegroundService.isRunning) {
                 startEngineMonitoring(getApplication())
             }
@@ -235,10 +234,53 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             historyRepository.purgeRecordsOlderThanToday(getApplication())
             appConfigRepository.fetchAppConfig()
-            if (sessionManager.isLoggedIn()) {
-                authRepository.refreshProfile()
+        }
+        // Do not wait for remote configuration before refreshing the current session.
+        refreshAuthenticatedSession()
+    }
+
+    /**
+     * Restores the authenticated profile independently of app-config/plan requests.
+     * The same job is shared by cold-start and onResume so two concurrent requests
+     * cannot race and publish different profile snapshots.
+     */
+    private fun refreshAuthenticatedSession() {
+        if (!sessionManager.isLoggedIn()) return
+        if (sessionRefreshJob?.isActive == true) return
+
+        sessionRefreshJob = viewModelScope.launch {
+            Log.i("RideBossAuthStartup", "SESSION_RESTORE_BEGIN")
+            var result = authRepository.refreshProfile()
+
+            // A cold backend/network wake-up can fail once. Retry one transient AuthError
+            // without forcing the driver to close and reopen the application.
+            if (result.isFailure &&
+                authRepository.authStateValue is AuthState.AuthError &&
+                sessionManager.isLoggedIn()
+            ) {
+                Log.w("RideBossAuthStartup", "SESSION_RESTORE_RETRY")
+                delay(1_500L)
+                result = authRepository.refreshProfile()
+            }
+
+            if (result.isSuccess) {
+                val profile = result.getOrThrow()
+                _currentUser.value = profile
+                _authState.value = AuthState.LoggedIn(profile)
+                Log.i("RideBossAuthStartup", "SESSION_PROFILE_READY")
+            } else {
+                // Preserve repository decisions such as AccountLocked/DeviceUnauthorized.
+                _currentUser.value = authRepository.currentUserValue
+                _authState.value = authRepository.authStateValue
+                Log.w(
+                    "RideBossAuthStartup",
+                    "SESSION_RESTORE_FAILED: ${result.exceptionOrNull()?.javaClass?.simpleName ?: "Unknown"}"
+                )
+            }
+
+            if (authRepository.authStateValue is AuthState.LoggedIn) {
                 userDataSyncRepository.restoreOrSeedCurrentUser()
-                    .onFailure { Log.w("RideBossViewModel", "User data sync unavailable on foreground", it) }
+                    .onFailure { Log.w("RideBossViewModel", "User data sync unavailable during session restore", it) }
                 refreshFreeTrialStatusInternal()
             }
         }
