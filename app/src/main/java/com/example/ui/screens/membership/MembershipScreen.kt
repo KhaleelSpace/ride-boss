@@ -250,9 +250,12 @@ fun MembershipScreen(
 
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
                                 Text(
                                     text = if (isAdmin) "Access Type" else "Active Plan",
                                     fontSize = 11.sp,
@@ -264,7 +267,9 @@ fun MembershipScreen(
                                         user.isLifetimeFree -> user.currentPlanName ?: "Free User"
                                         else -> user.currentPlanName ?: "Membership Plan"
                                     },
-                                    modifier = Modifier.testTag("membership_active_plan_value"),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("membership_active_plan_value"),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -274,63 +279,59 @@ fun MembershipScreen(
                                 )
                             }
 
-                            Row(
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.Top
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        text = "Remaining",
-                                        fontSize = 11.sp,
-                                        color = ForestSubtle
-                                    )
-                                    Text(
-                                        text = when {
-                                            isAdmin || user.isLifetimeFree -> "No Expiry"
-                                            user.membershipSource.equals("FREE_TRIAL", ignoreCase = true) &&
-                                                freeTrialStatus?.active == true ->
-                                                formatTrialRemaining(trustedTrialRemaining)
-                                            else -> "${user.remainingDays} Days"
-                                        },
-                                        modifier = Modifier.testTag("membership_remaining_value"),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Text(
+                                    text = "Remaining",
+                                    fontSize = 11.sp,
+                                    color = ForestSubtle
+                                )
+                                Text(
+                                    text = when {
+                                        isAdmin || user.isLifetimeFree -> "No Expiry"
+                                        user.membershipSource.equals("FREE_TRIAL", ignoreCase = true) &&
+                                            freeTrialStatus?.active == true ->
+                                            formatTrialRemaining(trustedTrialRemaining)
+                                        else -> "${user.remainingDays} Days"
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("membership_remaining_value"),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
 
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        text = "Expires",
-                                        fontSize = 11.sp,
-                                        color = ForestSubtle
-                                    )
-                                    val dateStr = if (isAdmin || user.isLifetimeFree) {
-                                        "No Expiry"
-                                    } else {
-                                        user.expiryDate?.let(IndiaDateTimeFormatter::formatEpochDate) ?: "N/A"
-                                    }
-                                    Text(
-                                        text = dateStr,
-                                        modifier = Modifier.testTag("membership_expiry_value"),
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = "Expires",
+                                    fontSize = 11.sp,
+                                    color = ForestSubtle
+                                )
+                                val dateStr = if (isAdmin || user.isLifetimeFree) {
+                                    "No Expiry"
+                                } else {
+                                    user.expiryDate?.let(IndiaDateTimeFormatter::formatEpochDate) ?: "N/A"
                                 }
+                                Text(
+                                    text = dateStr,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("membership_expiry_value"),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                     } else {
