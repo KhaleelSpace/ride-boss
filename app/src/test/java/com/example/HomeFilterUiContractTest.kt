@@ -301,6 +301,37 @@ class HomeFilterUiContractTest {
         assertTrue(source.contains("Admin Role"))
     }
 
+    @Test
+    fun homeShowsActiveLifetimeFreePlanSummary() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val freePlanGate = home.substringAfter("// Keep Lifetime Free entitlement visible on Home")
+            .substringBefore("// Check if user has active membership")
+
+        assertTrue(freePlanGate.contains("user != null && !user.isAdminAccount()"))
+        assertTrue(freePlanGate.contains("premiumAccessAllowed && AccessManager.isLifetimeUser(user)"))
+        assertTrue(home.contains("home_free_plan_card"))
+        assertTrue(home.contains("text = \"FREE PLAN\""))
+        assertTrue(home.contains("Lifetime access • No expiry"))
+        assertTrue(home.contains("text = \"ACTIVE\""))
+    }
+
+    @Test
+    fun membershipCurrentStatusCardUsesResponsiveNoWrapDetails() {
+        val membership = source("ui/screens/membership/MembershipScreen.kt")
+        val currentStatus = membership.substringAfter("membership_current_status_card")
+            .substringBefore("val showTrialCard")
+
+        assertTrue(membership.contains("membership_active_plan_value"))
+        assertTrue(membership.contains("membership_remaining_value"))
+        assertTrue(membership.contains("membership_expiry_value"))
+        assertTrue(currentStatus.contains("modifier = Modifier.fillMaxWidth()"))
+        assertTrue(currentStatus.contains("modifier = Modifier.weight(1f)"))
+        assertTrue(currentStatus.contains("text = \"Expires\""))
+        assertTrue(currentStatus.contains("maxLines = 1"))
+        assertTrue(currentStatus.contains("softWrap = false"))
+        assertTrue(currentStatus.contains("overflow = TextOverflow.Ellipsis"))
+    }
+
     private fun source(relative: String): String {
         val direct = File("src/main/java/com/example/$relative")
         return if (direct.exists()) direct.readText()
