@@ -63,6 +63,7 @@ fun RideBossNavGraph(
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val appConfig by appViewModel.appConfig.collectAsState()
     val hasLoadedAppConfig by appViewModel.appConfigRepository.hasLoadedAppConfig.collectAsState()
+    val hasCompletedInitialConfigFetch by appViewModel.appConfigRepository.hasCompletedInitialFetch.collectAsState()
 
     // Global Toast listener
     LaunchedEffect(Unit) {
@@ -457,7 +458,10 @@ fun RideBossNavGraph(
             }
         )
         }
-        if (hasLoadedAppConfig && appConfig.versionPolicy.requiresMandatoryUpdate(BuildConfig.VERSION_CODE)) {
+        if (!hasCompletedInitialConfigFetch) {
+            // Keep the splash screen visible until the first remote version-policy check completes.
+            SplashScreen(onSplashFinished = {})
+        } else if (hasLoadedAppConfig && appConfig.versionPolicy.requiresMandatoryUpdate(BuildConfig.VERSION_CODE)) {
             UpdateRequiredScreen(modifier = Modifier.fillMaxSize())
         }
     }
