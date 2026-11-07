@@ -59,6 +59,15 @@ export interface AuthSessionResult {
   } | null;
 }
 
+export function normalizeIndianMobileNumber(value: string): string {
+  const digits = value.replace(/\\D/g, '');
+  const national = digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+  if (!/^[6-9]\\d{9}$/.test(national)) {
+    throw { code: 'INVALID_MOBILE_NUMBER', message: 'Enter a valid 10-digit Indian mobile number.' };
+  }
+  return national;
+}
+
 export class AuthService {
   private static googleClient = new OAuth2Client();
 
@@ -719,7 +728,35 @@ export class AuthService {
       updateData.name = data.name.trim();
     }
     if (data.mobileNumber !== undefined) {
-      updateData.mobileNumber = data.mobileNumber ? data.mobileNumber.trim() : null;
+      const suppliedMobile = data.mobileNumber ? data.mobileNumber.trim() : '';
+      if (!suppliedMobile) {
+        updateData.mobileNumber = null;
+        updateData.normalizedMobileNumber = null;
+      } else {
+        const normalizedMobileNumber = normalizeIndianMobileNumber(suppliedMobile);
+        // Legacy rows may not yet have a normalized value. Check their stored numbers
+        // as well as the unique normalized column before claiming this number.
+        const otherUsers = await prisma.user.findMany({
+          where: { id: { not: userId }, mobileNumber: { not: null } },
+          select: { id: true, mobileNumber: true },
+        });
+        const alreadyUsed = otherUsers.some((candidate) => {
+          if (!candidate.mobileNumber) return false;
+          try {
+            return normalizeIndianMobileNumber(candidate.mobileNumber) === normalizedMobileNumber;
+          } catch {
+            return false;
+          }
+        });
+        if (alreadyUsed) {
+          throw {
+            code: 'MOBILE_NUMBER_ALREADY_REGISTERED',
+            message: 'This mobile number is already registered with another Ride Boss account.',
+          };
+        }
+        updateData.mobileNumber = suppliedMobile;
+        updateData.normalizedMobileNumber = normalizedMobileNumber;
+      }
     }
     if (data.vehicleType !== undefined && data.vehicleType.trim().length > 0) {
       updateData.vehicleType = data.vehicleType.trim();
@@ -728,10 +765,12 @@ export class AuthService {
       updateData.state = data.state ? data.state.trim() : null;
     }
 
-    const updatedUser = await prisma.user.update({
-      where: { id: userId },
-      data: updateData,
-      include: {
+    let updatedUser;
+    try {
+      updatedUser = await prisma.user.update({
+        where: { id: userId },
+        data: updateData,
+        include: {
         devices: {
           where: { status: DeviceStatus.AUTHORIZED },
         },
@@ -743,9 +782,19 @@ export class AuthService {
             },
           },
         },
-        freeTrialClaim: true,
-      },
-    });
+          freeTrialClaim: true,
+        },
+      });
+    } catch (error: any) {
+      // The database unique index is the final guard against concurrent claims.
+      if (error?.code === 'P2002' && updateData.normalizedMobileNumber) {
+        throw {
+          code: 'MOBILE_NUMBER_ALREADY_REGISTERED',
+          message: 'This mobile number is already registered with another Ride Boss account.',
+        };
+      }
+      throw error;
+    }
 
     return updatedUser;
   }
