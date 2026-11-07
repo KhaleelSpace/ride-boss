@@ -328,7 +328,7 @@ class HomeFilterUiContractTest {
         assertTrue(membership.contains("membership_remaining_value"))
         assertTrue(membership.contains("membership_expiry_value"))
         assertTrue(detailRows.contains("verticalArrangement = Arrangement.spacedBy(10.dp)"))
-        assertTrue(detailRows.contains("text = \"Active Plan\""))
+        assertTrue(detailRows.contains("else \"Active Plan\""))
         assertTrue(detailRows.contains("text = \"Remaining\""))
         assertTrue(detailRows.contains("text = \"Expires\""))
         assertFalse(detailRows.contains("Row("))
