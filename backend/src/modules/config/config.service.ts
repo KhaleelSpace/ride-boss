@@ -60,7 +60,9 @@ export class ConfigService {
         message: configRecord.maintenanceMessage,
       },
       versionPolicy: {
-        latestVersionCode: currentVersion?.versionCode ?? 0,
+        // Fall back to the minimum supported version so older installed APKs can
+        // display their existing update notice even when AppVersion has no current row.
+        latestVersionCode: Math.max(currentVersion?.versionCode ?? 0, configRecord.minAppVersion),
         minSupportedVersion: configRecord.minAppVersion,
         forceUpdate: configRecord.forceUpdate,
         updateMessage: configRecord.updateMessage,
