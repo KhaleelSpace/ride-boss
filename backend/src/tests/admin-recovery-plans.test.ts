@@ -47,7 +47,7 @@ test('Payment recovery excludes disabled, free, invalid, and archived catalog en
     { id: 'invalid', name: 'Invalid', durationDays: 0, pricePaise: 100, isEnabled: true },
     { id: 'archived', name: 'Archived', durationDays: 2, pricePaise: 5000, isEnabled: false, isArchived: true },
   ];
-  assert.deepEqual(Array.from(h.activeRecoveryPlans(catalog), p => p.id), ['p1', 'p7', 'p15', 'p30']);
+  assert.deepEqual(Array.from(h.activeRecoveryPlans(catalog), p => p.id), ['p1', 'p3', 'p7', 'p15', 'p30']);
   assert.equal(h.activeRecoveryPlans(null).length, 0);
   assert.equal(h.activeRecoveryPlans({ plans }).length, 0);
 });
@@ -77,8 +77,8 @@ test('Installed Admin PWA version is refreshed to load the dynamic recovery help
   const html = readPublic('index.html');
   const sw = readPublic('sw.js');
   assert.match(html, /admin-plan-recovery\.js\?v=20261102-live-plans/);
-  assert.match(html, /admin\.js\?v=20261102-live-plans/);
+  assert.match(html, /admin\.js\?v=20261107-five-plan-catalog/);
   assert.match(sw, /rb-admin-v2\.11-live-plans/);
   assert.match(sw, /admin-plan-recovery\.js\?v=20261102-live-plans/);
-  assert.match(sw, /admin\.js\?v=20261102-live-plans/);
+  assert.match(sw, /admin\.js\?v=20261107-five-plan-catalog/);
 });
