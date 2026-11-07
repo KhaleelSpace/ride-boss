@@ -20,13 +20,27 @@ describe('Telegram Update Bridge — existing AppVersion/config only', () => {
     await prisma.$disconnect();
   });
 
-  it('does not advertise an update when no current AppVersion is configured', async () => {
+  it('falls back to the minimum supported version when no current AppVersion is configured', async () => {
     const response = await app.inject({ method: 'GET', url: '/api/v1/app-config' });
     assert.equal(response.statusCode, 200);
     const data = JSON.parse(response.payload).data;
-    assert.equal(data.versionPolicy.latestVersionCode, 0);
+    assert.equal(data.versionPolicy.latestVersionCode, 1);
+    assert.equal(data.versionPolicy.minSupportedVersion, 1);
     assert.equal(data.telegramHandle, '@RideBossSupport');
     assert.equal(data.versionPolicy.forceUpdate, false);
+  });
+
+  it('advertises the minimum supported version when mandatory enforcement is configured', async () => {
+    await prisma.appConfig.update({
+      where: { id: 'singleton_config' },
+      data: { minAppVersion: 4, forceUpdate: true },
+    });
+    const response = await app.inject({ method: 'GET', url: '/api/v1/app-config' });
+    assert.equal(response.statusCode, 200);
+    const data = JSON.parse(response.payload).data;
+    assert.equal(data.versionPolicy.latestVersionCode, 4);
+    assert.equal(data.versionPolicy.minSupportedVersion, 4);
+    assert.equal(data.versionPolicy.forceUpdate, true);
   });
 
   it('advertises only the explicitly current AppVersion without mandatory enforcement', async () => {
