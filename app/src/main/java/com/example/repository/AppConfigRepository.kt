@@ -17,6 +17,9 @@ class AppConfigRepository(
     private val _hasLoadedAppConfig = MutableStateFlow(false)
     val hasLoadedAppConfig: StateFlow<Boolean> = _hasLoadedAppConfig.asStateFlow()
 
+    private val _hasCompletedInitialFetch = MutableStateFlow(false)
+    val hasCompletedInitialFetch: StateFlow<Boolean> = _hasCompletedInitialFetch.asStateFlow()
+
     private val _announcements = MutableStateFlow<List<AnnouncementDto>>(emptyList())
     val announcements: Flow<List<AnnouncementDto>> = _announcements.asStateFlow()
 
@@ -34,6 +37,8 @@ class AppConfigRepository(
         } catch (e: Exception) {
             // Graceful fallback to default config
             Result.failure(e)
+        } finally {
+            _hasCompletedInitialFetch.value = true
         }
     }
 
