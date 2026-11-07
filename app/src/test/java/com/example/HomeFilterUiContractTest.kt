@@ -321,7 +321,7 @@ class HomeFilterUiContractTest {
         val currentStatus = membership.substringAfter("membership_current_status_card")
             .substringBefore("val showTrialCard")
         val detailRows = currentStatus.substringAfter("if (hasActiveAccess && user != null)")
-            .substringBefore("} else {")
+            .substringBefore("\n                    } else {")
         val expiryDetails = detailRows.substringAfter("text = \"Expires\"")
 
         assertTrue(membership.contains("membership_active_plan_value"))
