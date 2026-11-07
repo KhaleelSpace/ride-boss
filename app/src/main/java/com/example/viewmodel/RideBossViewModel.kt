@@ -288,6 +288,15 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 _currentUser.value = profile
                 _authState.value = AuthState.LoggedIn(profile)
                 Log.i("RideBossAuthStartup", "SESSION_PROFILE_READY")
+
+                // Membership remains authoritative but is not needed to choose the first
+                // screen. Refresh it asynchronously against this exact account session.
+                viewModelScope.launch {
+                    authRepository.syncLiveMembership(profile.userId)
+                        .onFailure {
+                            Log.w("RideBossAuthStartup", "BACKGROUND_MEMBERSHIP_SYNC_FAILED", it)
+                        }
+                }
             } else {
                 // Preserve cached user and repository decisions; a transient outage must not
                 // erase a usable local session or force the driver to close/reopen the app.

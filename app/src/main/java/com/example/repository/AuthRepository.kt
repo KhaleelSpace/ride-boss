@@ -327,19 +327,10 @@ class AuthRepository(
                 if (response.isSuccessful && response.body()?.success == true) {
                     val profileDto = response.body()!!.data!!
                     val previousProfile = _currentUser.value ?: sessionManager.getCachedUserProfile()
-                    var userProfile = mapProfileDtoToUserProfile(profileDto, previousProfile)
-
-                    // /membership/me is authoritative for membership/device access. If it is
-                    // temporarily unavailable, keep the last verified access state rather than
-                    // downgrading an active Admin/Lifetime Free/Paid user to "Membership Required".
-                    try {
-                        val memResponse = apiService.getLiveMembership("Bearer $token")
-                        if (memResponse.isSuccessful && memResponse.body()?.success == true) {
-                            userProfile = applyLiveMembership(userProfile, memResponse.body()!!.data!!)
-                        }
-                    } catch (_: Exception) {
-                        // Keep the profile/last-known-good membership state on transient failure.
-                    }
+                    // /me already carries the profile and membership snapshot. Publish it
+                    // immediately; the separate live-membership endpoint is refreshed in the
+                    // background so its latency cannot block first-screen navigation.
+                    val userProfile = mapProfileDtoToUserProfile(profileDto, previousProfile)
 
                     _currentUser.value = userProfile
                     _authState.value = AuthState.LoggedIn(userProfile)
@@ -377,12 +368,23 @@ class AuthRepository(
         }
     }
 
-    suspend fun syncLiveMembership(): Result<UserProfile> {
+    suspend fun syncLiveMembership(expectedUserId: String? = null): Result<UserProfile> {
         val token = sessionManager.getAccessToken() ?: return Result.failure(Exception("Not logged in"))
+        val requestUserId = expectedUserId ?: sessionManager.getUserId()
+        if (requestUserId.isNullOrBlank() || sessionManager.getUserId() != requestUserId) {
+            return Result.failure(IllegalStateException("Ride Boss account changed before membership sync."))
+        }
         return withContext(Dispatchers.IO) {
             try {
                 val memResponse = apiService.getLiveMembership("Bearer $token")
                 if (memResponse.isSuccessful && memResponse.body()?.success == true) {
+                    if (sessionManager.getUserId() != requestUserId ||
+                        _currentUser.value?.userId != requestUserId
+                    ) {
+                        return@withContext Result.failure(
+                            IllegalStateException("Ride Boss account changed during membership sync.")
+                        )
+                    }
                     val liveMem = memResponse.body()!!.data!!
                     val base = _currentUser.value ?: UserProfile(
                         userId = sessionManager.getUserId() ?: "unknown",
