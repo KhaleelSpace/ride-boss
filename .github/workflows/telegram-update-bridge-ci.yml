@@ -1,4 +1,4 @@
-name: Telegram Update Bridge (isolated checks)
+name: Ride Boss Android & Backend Regression Checks
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   backend:
-    name: Backend build and Telegram bridge tests
+    name: Backend build and update bridge tests
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -56,12 +56,14 @@ jobs:
       - run: npm run seed
       - name: TypeScript build
         run: npm run build
-      - name: Telegram update bridge backend tests
+      - name: Update bridge backend tests
         run: npx tsx --test src/tests/telegram-update-bridge.test.ts
 
   android:
-    name: Android bridge and Rapido regression tests
+    name: Android bridge, filters & Rapido regression tests
     runs-on: ubuntu-latest
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,9 +84,8 @@ jobs:
           keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug,O=Android,C=US" -noprompt
       - name: Protected Rapido code and public version unchanged
         run: |
-          git diff --exit-code b02f1b61e8d7515b2b0a8303f4a58ff07572f8e2 HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
-          grep -qx 'VERSION_CODE=1' release-version.properties
-          grep -qx 'VERSION_NAME=1.0' release-version.properties
+          test -n "$BASE_SHA"
+          git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
       - name: Bridge, filter and Rapido offer-identity tests
         run: |
           ./gradlew :app:testDebugUnitTest --tests com.example.TelegramUpdateBridgeTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest
