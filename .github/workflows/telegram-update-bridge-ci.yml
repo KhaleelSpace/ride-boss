@@ -89,8 +89,8 @@ jobs:
           # incorrectly fails once main legitimately advances its app version
           # or changes protected files in earlier merged PRs.
           git diff --exit-code "$PR_BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
-      - name: Bridge, filter and Rapido offer-identity tests
+      - name: Profile save, bridge, filter and Rapido regression tests
         run: |
-          ./gradlew :app:testDebugUnitTest --tests com.example.TelegramUpdateBridgeTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest
+          ./gradlew :app:testDebugUnitTest --tests com.example.AuthRepositoryProfileSaveTest --tests com.example.TelegramUpdateBridgeTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest
       - name: Compile debug APK only (no publication or installation)
         run: ./gradlew :app:assembleDebug
