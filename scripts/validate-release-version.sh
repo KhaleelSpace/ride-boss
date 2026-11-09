@@ -9,7 +9,7 @@ fi
 
 read_property() {
   local key="$1"
-  sed -n "s/^\${key}=//p" "$VERSION_FILE" | head -n 1
+  sed -n "s/^${key}=//p" "$VERSION_FILE" | head -n 1
 }
 
 VERSION_CODE="$(read_property VERSION_CODE)"
