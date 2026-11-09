@@ -1,4 +1,4 @@
-name: Telegram Update Bridge (isolated checks)
+name: Ride Boss Android & Backend Regression Checks
 
 on:
   push:
@@ -9,13 +9,15 @@ on:
       - 'backend/**'
       - 'app/**'
       - '.github/workflows/telegram-update-bridge-ci.yml'
+      - 'release-version.properties'
+      - 'scripts/validate-release-version.sh'
 
 permissions:
   contents: read
 
 jobs:
   backend:
-    name: Backend build and Telegram bridge tests
+    name: Backend build and update bridge tests
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -56,12 +58,14 @@ jobs:
       - run: npm run seed
       - name: TypeScript build
         run: npm run build
-      - name: Telegram update bridge backend tests
+      - name: Update bridge backend tests
         run: npx tsx --test src/tests/telegram-update-bridge.test.ts
 
   android:
-    name: Android bridge and Rapido regression tests
+    name: Android bridge, filters & Rapido regression tests
     runs-on: ubuntu-latest
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,16 +84,16 @@ jobs:
       - name: Disposable debug signing only
         run: |
           keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug,O=Android,C=US" -noprompt
-      - name: Protected Rapido code and public version unchanged
-        if: github.event_name == 'pull_request'
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - name: Protected Rapido code and release metadata validation
         run: |
-          # Compare only this PR with its actual base. A historical fixed SHA
-          # incorrectly fails once main legitimately advances its app version
-          # or changes protected files in earlier merged PRs.
-          git diff --exit-code "$PR_BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
-      - name: Profile save, bridge, filter and Rapido regression tests
+          test -n "$BASE_SHA"
+          if [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" ]]; then
+            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts
+            bash scripts/validate-release-version.sh
+          else
+            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
+          fi
+      - name: Bridge, filter and Rapido offer-identity tests
         run: |
           ./gradlew :app:testDebugUnitTest --tests com.example.AuthRepositoryProfileSaveTest --tests com.example.TelegramUpdateBridgeTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest
       - name: Compile debug APK only (no publication or installation)
