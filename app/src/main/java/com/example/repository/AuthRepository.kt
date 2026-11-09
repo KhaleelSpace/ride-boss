@@ -616,43 +616,36 @@ class AuthRepository(
         }
 
         val token = sessionManager.getAccessToken()
-        if (!token.isNullOrBlank()) {
-            try {
-                val req = com.example.network.model.UpdateProfileRequest(
-                    name = name,
-                    mobileNumber = mobileNumber,
-                    vehicleType = vehicleTypeString,
-                    state = state
-                )
-                val response = apiService.updateProfile("Bearer $token", req)
-                if (response.isSuccessful && response.body()?.success == true && response.body()?.data != null) {
-                    val updated = mapProfileDtoToUserProfile(response.body()!!.data!!, current)
-                    _currentUser.value = updated
-                    _authState.value = AuthState.LoggedIn(updated)
-                    sessionManager.saveCachedUserProfile(updated)
-                    return@withContext Result.success(updated)
-                }
-            } catch (e: Exception) {
-                // Fallback to local update if network is transiently failing
-            }
+        if (token.isNullOrBlank()) {
+            return@withContext Result.failure(Exception("Your login session has expired. Please sign in again."))
         }
 
-        // Local state update fallback
-        val base = current ?: UserProfile(
-            userId = "usr_local",
-            displayName = name ?: "Driver",
-            email = "driver@example.com"
-        )
-        val updated = base.copy(
-            displayName = name ?: base.displayName,
-            mobileNumber = mobileNumber ?: base.mobileNumber,
-            vehicleType = vehicleType ?: base.vehicleType,
-            state = state ?: base.state
-        )
-        _currentUser.value = updated
-        _authState.value = AuthState.LoggedIn(updated)
-        sessionManager.saveCachedUserProfile(updated)
-        Result.success(updated)
+        try {
+            val req = com.example.network.model.UpdateProfileRequest(
+                name = name,
+                mobileNumber = mobileNumber,
+                vehicleType = vehicleTypeString,
+                state = state
+            )
+            val response = apiService.updateProfile("Bearer $token", req)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                val updated = mapProfileDtoToUserProfile(body.data, current)
+                _currentUser.value = updated
+                _authState.value = AuthState.LoggedIn(updated)
+                sessionManager.saveCachedUserProfile(updated)
+                return@withContext Result.success(updated)
+            }
+
+            val errorDto = body?.error ?: parseErrorDto(response.errorBody())
+            val message = errorDto?.message?.takeIf { it.isNotBlank() }
+                ?: "Could not save your profile (HTTP ${response.code()}). Please try again."
+            Result.failure(Exception(message))
+        } catch (e: Exception) {
+            val message = e.localizedMessage?.takeIf { it.isNotBlank() }
+                ?: "Could not connect to Ride Boss. Check your internet connection and try again."
+            Result.failure(Exception(message, e))
+        }
     }
 
     private fun mapToUserProfile(
