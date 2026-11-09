@@ -1,4 +1,4 @@
-name: Telegram Update Bridge (isolated checks)
+name: Ride Boss Android & Backend Regression Checks
 
 on:
   push:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   backend:
-    name: Backend build and Telegram bridge tests
+    name: Backend build and update bridge tests
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -56,11 +56,11 @@ jobs:
       - run: npm run seed
       - name: TypeScript build
         run: npm run build
-      - name: Telegram update bridge backend tests
+      - name: Update bridge backend tests
         run: npx tsx --test src/tests/telegram-update-bridge.test.ts
 
   android:
-    name: Android bridge and Rapido regression tests
+    name: Android bridge, filters & Rapido regression tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
