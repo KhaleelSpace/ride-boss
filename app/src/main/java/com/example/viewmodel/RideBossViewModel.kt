@@ -250,8 +250,10 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 _uiToastEvent.emit("Driver profile saved successfully")
                 onSuccess?.invoke()
             } else {
-                _uiToastEvent.emit("Profile saved locally")
-                onSuccess?.invoke()
+                val errorMessage = result.exceptionOrNull()?.message
+                    ?: "Could not save your profile. Please try again."
+                _uiToastEvent.emit(errorMessage)
+                Log.w("RideBossViewModel", "Driver profile save failed: $errorMessage")
             }
         }
     }
