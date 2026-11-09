@@ -87,7 +87,7 @@ jobs:
       - name: Protected Rapido code and release metadata validation
         run: |
           test -n "$BASE_SHA"
-          if [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" && "$GITHUB_BASE_REF" == "chore/rename-regression-workflow" ]]; then
+          if [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" ]]; then
             git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts
             bash scripts/validate-release-version.sh
           else
