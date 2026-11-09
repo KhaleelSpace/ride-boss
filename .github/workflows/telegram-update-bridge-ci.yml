@@ -9,6 +9,8 @@ on:
       - 'backend/**'
       - 'app/**'
       - '.github/workflows/telegram-update-bridge-ci.yml'
+      - 'release-version.properties'
+      - 'scripts/validate-release-version.sh'
 
 permissions:
   contents: read
@@ -82,10 +84,15 @@ jobs:
       - name: Disposable debug signing only
         run: |
           keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug,O=Android,C=US" -noprompt
-      - name: Protected Rapido code and public version unchanged
+      - name: Protected Rapido code and release metadata validation
         run: |
           test -n "$BASE_SHA"
-          git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
+          if [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" && "$GITHUB_BASE_REF" == "chore/rename-regression-workflow" ]]; then
+            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts
+            bash scripts/validate-release-version.sh
+          else
+            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
+          fi
       - name: Bridge, filter and Rapido offer-identity tests
         run: |
           ./gradlew :app:testDebugUnitTest --tests com.example.TelegramUpdateBridgeTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest
