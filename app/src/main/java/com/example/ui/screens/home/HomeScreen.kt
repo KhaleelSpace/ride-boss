@@ -924,7 +924,7 @@ private fun ActiveHomeDashboard(
                 }
 
                 if (runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED ||
-                    runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_UNAVAILABLE) {
+                    runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED) {
                     OutlinedButton(
                         onClick = onReconnectAccessibility,
                         modifier = Modifier.fillMaxWidth(),
