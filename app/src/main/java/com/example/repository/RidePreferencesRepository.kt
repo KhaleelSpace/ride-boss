@@ -71,6 +71,16 @@ class RidePreferencesRepository(private val context: Context) {
         val AUTO_ACCEPT_ENABLED = booleanPreferencesKey("auto_accept_enabled")
 
         val SOUND_ALERTS_ENABLED = booleanPreferencesKey("sound_alerts_enabled")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+    }
+
+    val themeMode: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.THEME_MODE] ?: "SYSTEM"
+    }
+
+    suspend fun setThemeMode(mode: String) {
+        val safeMode = mode.takeIf { it in setOf("SYSTEM", "LIGHT", "DARK") } ?: "SYSTEM"
+        context.dataStore.edit { prefs -> prefs[Keys.THEME_MODE] = safeMode }
     }
 
     val soundAlertsEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
