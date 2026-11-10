@@ -7,6 +7,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -16,6 +20,7 @@ import com.example.viewmodel.AreasViewModel
 import com.example.viewmodel.FiltersViewModel
 import com.example.viewmodel.HistoryViewModel
 import com.example.viewmodel.RideBossViewModel
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -60,13 +65,24 @@ class MainActivity : ComponentActivity() {
         com.example.service.RideOverlayManager.getInstance().attachContext(applicationContext)
         enableEdgeToEdge()
         setContent {
-            RideBossTheme {
+            val themeMode by appViewModel.preferencesRepository.themeMode.collectAsState(initial = "SYSTEM")
+            val themeScope = rememberCoroutineScope()
+            val darkTheme = when (themeMode) {
+                "LIGHT" -> false
+                "DARK" -> true
+                else -> isSystemInDarkTheme()
+            }
+            RideBossTheme(darkTheme = darkTheme) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     RideBossNavGraph(
                         appViewModel = appViewModel,
                         filtersViewModel = filtersViewModel,
                         areasViewModel = areasViewModel,
-                        historyViewModel = historyViewModel
+                        historyViewModel = historyViewModel,
+                        themeMode = themeMode,
+                        onThemeModeChanged = { mode ->
+                            themeScope.launch { appViewModel.preferencesRepository.setThemeMode(mode) }
+                        }
                     )
                 }
             }
