@@ -1,6 +1,6 @@
 package com.example.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
@@ -57,4 +57,4 @@ val RideAccentOrange = Color(0xFFBD6100)
 /** Use only for UI surfaces, not filtering or ride decisions. */
 @Composable
 fun rideBossSoftSurface(light: Color, dark: Color): Color =
-    if (isSystemInDarkTheme()) dark else light
+    if (MaterialTheme.colorScheme.background == Slate900) dark else light
