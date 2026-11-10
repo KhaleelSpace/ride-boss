@@ -246,7 +246,7 @@ fun AreasScreen(
                         Text(
                             text = "No matching area found",
                             fontSize = 11.sp,
-                            color = Slate500,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
@@ -320,7 +320,7 @@ fun AreasScreen(
             Text(
                 text = "Press & hold, then Drag & reorder",
                 fontSize = 12.sp,
-                color = Slate500,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 2.dp)
@@ -791,7 +791,7 @@ private fun GoToGroupCard(
                         Text(
                             text = "${group.areas.size} sub-areas",
                             fontSize = 12.sp,
-                            color = Slate500
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -883,14 +883,14 @@ private fun GoToGroupCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(text = "Min Fare: $minFareDisplay", fontSize = 11.sp, color = Slate600)
-                        Text(text = "Max Pickup: $pickupDisplay", fontSize = 11.sp, color = Slate600)
+                        Text(text = "Min Fare: $minFareDisplay", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(text = "Max Pickup: $pickupDisplay", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(text = "Max Drop: $dropDisplay", fontSize = 11.sp, color = Slate600)
+                        Text(text = "Max Drop: $dropDisplay", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -955,7 +955,7 @@ private fun NoGoGroupCard(
                         Text(
                             text = "${group.areas.size} sub-areas",
                             fontSize = 12.sp,
-                            color = Slate500
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -1401,7 +1401,7 @@ private fun GoToGroupDialog(
                     Text(
                         text = "Use your filter settings or set different rules for this area.",
                         fontSize = 12.sp,
-                        color = Slate500
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -1477,12 +1477,12 @@ private fun GoToGroupDialog(
                         Text(
                             text = "Any enabled Filter 1–6 may match (OR). Change values on Home or Filters.",
                             fontSize = 11.sp,
-                            color = Slate600
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = "Min Fare  •  Max Pickup  •  Max Drop",
                             fontSize = 11.sp,
-                            color = Slate600
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         configuredFilters.forEach { (name, enabled, values) ->
                             Row(
@@ -1568,7 +1568,7 @@ private fun GoToGroupDialog(
                         Text(
                             text = "Press & hold, then drag to reorder",
                             fontSize = 12.sp,
-                            color = Slate500
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -1611,7 +1611,7 @@ private fun GoToGroupDialog(
                     } else {
                         Text(
                             text = "Bulk paste supported: comma, line break, semicolon, pipe, bullet, or spaced dash ( - ).",
-                            color = Slate500,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 11.sp,
                             modifier = Modifier.padding(start = 4.dp, top = 2.dp)
                         )
@@ -1667,7 +1667,7 @@ private fun GoToGroupDialog(
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("Cancel", color = Slate600)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )
@@ -1736,7 +1736,7 @@ private fun GoToGroupDialog(
             },
             dismissButton = {
                 OutlinedButton(onClick = { editingSubAreaIndex = null }) {
-                    Text("Cancel", color = Slate600)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -1765,7 +1765,7 @@ private fun GoToGroupDialog(
                     onClick = { subAreaToDelete = null },
                     modifier = Modifier.testTag("btn_cancel_delete_subarea")
                 ) {
-                    Text("Cancel", color = Slate600)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -1912,7 +1912,7 @@ private fun NoGoGroupDialog(
                     } else {
                         Text(
                             text = "Bulk paste supported: comma, line break, semicolon, pipe, bullet, or spaced dash ( - ).",
-                            color = Slate500,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 11.sp,
                             modifier = Modifier.padding(start = 4.dp, top = 2.dp)
                         )
@@ -1935,7 +1935,7 @@ private fun NoGoGroupDialog(
                             Text(
                                 text = "Press & hold, then drag to reorder",
                                 fontSize = 12.sp,
-                                color = Slate500
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -1972,7 +1972,7 @@ private fun NoGoGroupDialog(
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("Cancel", color = Slate600)
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     )
@@ -2041,7 +2041,7 @@ private fun NoGoGroupDialog(
             },
             dismissButton = {
                 OutlinedButton(onClick = { editingSubAreaIndex = null }) {
-                    Text("Cancel", color = Slate600)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -2070,7 +2070,7 @@ private fun NoGoGroupDialog(
                     onClick = { subAreaToDelete = null },
                     modifier = Modifier.testTag("btn_cancel_delete_nogo_subarea")
                 ) {
-                    Text("Cancel", color = Slate600)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
