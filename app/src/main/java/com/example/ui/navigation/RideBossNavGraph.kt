@@ -5,14 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.model.PaymentState
@@ -42,8 +38,6 @@ import com.example.viewmodel.FiltersViewModel
 import com.example.viewmodel.HistoryViewModel
 import com.example.viewmodel.RideBossViewModel
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun RideBossNavGraph(
@@ -58,9 +52,6 @@ fun RideBossNavGraph(
 ) {
     val context = LocalContext.current
     val authState by appViewModel.authState.collectAsState()
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route
-    var startupSessionRestorePending by remember { mutableStateOf(false) }
     val user by appViewModel.currentUser.collectAsState()
     val plans by appViewModel.membershipPlans.collectAsState()
     val selectedPlan by appViewModel.selectedPlanForPayment.collectAsState()
@@ -72,42 +63,21 @@ fun RideBossNavGraph(
     val isRideBossRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val pickupGuardConfig by filtersViewModel.filterConfig.collectAsState()
-    val driverProfileSaveState by appViewModel.driverProfileSaveState.collectAsState()
-    val signInUiState by appViewModel.signInUiState.collectAsState()
 
-    // Retain legacy app-wide notices; filter/area confirmations belong to MainScreen's
-    // in-app Scaffold Snackbar, not duplicate Android system Toasts.
     // Global Toast listener
     LaunchedEffect(Unit) {
         appViewModel.uiToastEvent.collectLatest { msg ->
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
-
-    // If a slow first-launch session restore finishes after the splash timeout,
-    // continue automatically from Welcome. Drivers must not have to close/reopen Ride Boss.
-    LaunchedEffect(authState, currentRoute, startupSessionRestorePending) {
-        val restoredUser = (authState as? AuthState.LoggedIn)?.user
-        if (startupSessionRestorePending && restoredUser != null) {
-            val destination = if (restoredUser.canEnterRideBossMain()) {
-                Screen.Main.route
-            } else {
-                Screen.Account.route
-            }
-            val shouldContinue = when (currentRoute) {
-                Screen.Welcome.route -> true
-                // A cached incomplete profile may be stale. If the authoritative startup
-                // refresh confirms it is complete, continue automatically to Main.
-                Screen.Account.route -> destination == Screen.Main.route
-                else -> false
-            }
-            if (shouldContinue) {
-                startupSessionRestorePending = false
-                navController.navigate(destination) {
-                    popUpTo(currentRoute!!) { inclusive = true }
-                    launchSingleTop = true
-                }
-            }
+    LaunchedEffect(Unit) {
+        filtersViewModel.uiToastEvent.collectLatest { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+    LaunchedEffect(Unit) {
+        areasViewModel.uiToastEvent.collectLatest { msg ->
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -127,59 +97,45 @@ fun RideBossNavGraph(
         startDestination = Screen.Splash.route,
         modifier = modifier
     ) {
-        // Splash Screen. Keep the splash visible while an existing session is
-        // being restored; do not mistake the initial SigningIn state for LoggedOut.
+        // Splash Screen
         composable(Screen.Splash.route) {
-            var minimumSplashElapsed by remember { mutableStateOf(false) }
             SplashScreen(
-                onSplashFinished = { minimumSplashElapsed = true }
+                onSplashFinished = {
+                    if (authState is AuthState.LoggedIn) {
+                        val loggedInUser = (authState as AuthState.LoggedIn).user
+                        if (loggedInUser.canEnterRideBossMain()) {
+                            navController.navigate(Screen.Main.route) {
+                                popUpTo(Screen.Splash.route) { inclusive = true }
+                            }
+                        } else {
+                            navController.navigate(Screen.Account.route) {
+                                popUpTo(Screen.Splash.route) { inclusive = true }
+                            }
+                        }
+                    } else {
+                        navController.navigate(Screen.Welcome.route) {
+                            popUpTo(Screen.Splash.route) { inclusive = true }
+                        }
+                    }
+                }
             )
-            LaunchedEffect(minimumSplashElapsed) {
-                if (!minimumSplashElapsed) return@LaunchedEffect
-
-                val resolved = withTimeoutOrNull(12_000L) {
-                    appViewModel.authState.first { it !is AuthState.SigningIn }
-                }
-                val resolvedAuthState = resolved ?: appViewModel.authState.value
-                val startupUser = (resolvedAuthState as? AuthState.LoggedIn)?.user
-                    ?: appViewModel.currentUser.value
-
-                // If a session token exists but restoration is still pending or had a
-                // transient error, keep an automatic continuation armed. A late success
-                // will navigate from Welcome without requiring an app restart.
-                startupSessionRestorePending =
-                    appViewModel.sessionManager.isLoggedIn() &&
-                        (startupUser == null || startupUser.requiresDriverProfileCompletion())
-
-                val destination = when {
-                    startupUser == null -> Screen.Welcome.route
-                    startupUser.canEnterRideBossMain() -> Screen.Main.route
-                    else -> Screen.Account.route
-                }
-                navController.navigate(destination) {
-                    popUpTo(Screen.Splash.route) { inclusive = true }
-                    launchSingleTop = true
-                }
-            }
         }
 
         // Welcome Screen (Public)
         composable(Screen.Welcome.route) {
             WelcomeScreen(
                 plans = plans,
-                isSigningIn = signInUiState.isSigningIn,
-                signInErrorMessage = signInUiState.errorMessage,
                 onContinueWithGoogle = {
-                    startupSessionRestorePending = false
-                    appViewModel.signInWithGoogle(context = context, onSuccess = { signedInUser ->
-                        val destination = if (signedInUser.canEnterRideBossMain()) {
-                            Screen.Main.route
+                    appViewModel.signInWithGoogle(context = context, onSuccess = {
+                        val currentUser = appViewModel.currentUser.value
+                        if (currentUser != null && currentUser.canEnterRideBossMain()) {
+                            navController.navigate(Screen.Main.route) {
+                                popUpTo(Screen.Welcome.route) { inclusive = true }
+                            }
                         } else {
-                            Screen.Account.route
-                        }
-                        navController.navigate(destination) {
-                            popUpTo(Screen.Welcome.route) { inclusive = true }
-                            launchSingleTop = true
+                            navController.navigate(Screen.Account.route) {
+                                popUpTo(Screen.Welcome.route) { inclusive = true }
+                            }
                         }
                     })
                 },
@@ -194,10 +150,7 @@ fun RideBossNavGraph(
 
         // Main Dashboard Screen
         composable(Screen.Main.route) {
-            // Read the synchronously published repository snapshot as well as Compose state;
-            // this prevents an older collected value from bouncing a just-completed driver back.
-            val latestUser = appViewModel.currentUser.value ?: user
-            val isProfileIncomplete = latestUser != null && latestUser.requiresDriverProfileCompletion()
+            val isProfileIncomplete = user != null && user!!.requiresDriverProfileCompletion()
             LaunchedEffect(isProfileIncomplete) {
                 if (isProfileIncomplete) {
                     navController.navigate(Screen.Account.route) {
@@ -222,7 +175,7 @@ fun RideBossNavGraph(
                     onNavigateToPaymentHistory = { navController.navigate(Screen.PaymentHistory.route) },
                     onNavigateToAccount = { navController.navigate(Screen.Profile.route) },
                     onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
-                    onNavigateToAdminSettings = { if (latestUser?.isAdminAccount() == true) navController.navigate(Screen.AdminSettings.route) },
+                    onNavigateToAdminSettings = { if (user?.isAdminAccount() == true) navController.navigate(Screen.AdminSettings.route) },
                     onNavigateToContact = { navController.navigate(Screen.Contact.route) },
                     onNavigateToTutorial = { navController.navigate(Screen.Tutorial.route) },
                     onNavigateToNativeInfo = { navController.navigate(Screen.NativeInfo.route) }
@@ -335,9 +288,6 @@ fun RideBossNavGraph(
         composable(Screen.Account.route) {
             AccountScreen(
                 user = user,
-                onRetryProfile = { appViewModel.retryAuthenticatedSession() },
-                isSavingProfile = driverProfileSaveState.isSaving,
-                profileSaveError = driverProfileSaveState.errorMessage,
                 onSignOut = {
                     if (user?.isAdminTestDevice == true) {
                         appViewModel.switchGoogleAccount(context) {
@@ -356,24 +306,14 @@ fun RideBossNavGraph(
                     appViewModel.updateDriverPreferences(vehicleType, platforms)
                 },
                 onSaveProfile = { name, mobile, vehicleType, state ->
-                    startupSessionRestorePending = false
                     appViewModel.updateDriverProfile(
                         name = name,
                         mobileNumber = mobile,
                         vehicleType = vehicleType,
                         state = state,
-                        onSuccess = { savedProfile ->
-                            if (savedProfile.canEnterRideBossMain()) {
-                                navController.navigate(Screen.Main.route) {
-                                    popUpTo(Screen.Account.route) { inclusive = true }
-                                    launchSingleTop = true
-                                }
-                            } else {
-                                Toast.makeText(
-                                    context,
-                                    "Your driver profile is still incomplete. Please review the required fields.",
-                                    Toast.LENGTH_LONG
-                                ).show()
+                        onSuccess = {
+                            navController.navigate(Screen.Main.route) {
+                                popUpTo(Screen.Account.route) { inclusive = true }
                             }
                         }
                     )
@@ -403,13 +343,6 @@ fun RideBossNavGraph(
                         state = state
                     )
                 },
-                onSignOut = {
-                    appViewModel.signOut()
-                    navController.navigate(Screen.Welcome.route) {
-                        popUpTo(Screen.Main.route) { inclusive = true }
-                        launchSingleTop = true
-                    }
-                },
                 onBack = { navController.popBackStack() }
             )
         }
@@ -433,13 +366,13 @@ fun RideBossNavGraph(
                         }
                     }
                 },
-                onSoundAlertsChanged = { enabled, onApplied ->
-                    appViewModel.setSoundAlertsEnabled(enabled, onApplied)
+                onSoundAlertsChanged = { enabled ->
+                    appViewModel.setSoundAlertsEnabled(enabled)
                 }
             )
         }
 
-        // Admin-only destination. Never draw Admin controls for regular accounts.
+        // Admin-only destination; regular customer accounts cannot open this screen.
         composable(Screen.AdminSettings.route) {
             val adminAuthorized = user?.isAdminAccount() == true
             LaunchedEffect(adminAuthorized) {
