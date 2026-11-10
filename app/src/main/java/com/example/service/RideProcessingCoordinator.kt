@@ -772,13 +772,28 @@ class RideProcessingCoordinator(
         val tRule = System.currentTimeMillis()
 
         // Rapido matching rides should auto-accept whenever Ride Boss is actively running.
-        // The old AUTO_ACCEPT_ENABLED preference is no longer exposed in the Filters UI, so a
-        // stale saved false value must not silently disable the live Accept action.
-        val isAutoAcceptEnabled = overrideAutoAccept ?: isBossRunning
-        val autoAcceptSource = if (overrideAutoAccept != null) {
-            "overrideAutoAccept"
-        } else {
-            "Ride Boss running($isBossRunning); hidden legacy autoAccept preference ignored"
+        // A stale legacy AUTO_ACCEPT_ENABLED=false value must not silently disable Rapido Accept.
+        // Other platforms retain their explicit legacy preference gate.
+        val isAutoAcceptEnabled = overrideAutoAccept ?: when (offer.platform) {
+            RidePlatform.RAPIDO -> isBossRunning
+            else -> filterConfig.autoAcceptEnabled && isBossRunning
+        }
+        val autoAcceptSource = when {
+            overrideAutoAccept != null -> "overrideAutoAccept"
+            offer.platform == RidePlatform.RAPIDO ->
+                "Rapido matching ride + isBossRunning($isBossRunning); legacy autoAccept preference ignored"
+            else ->
+                "filterConfig.autoAcceptEnabled(${filterConfig.autoAcceptEnabled}) && isBossRunning($isBossRunning)"
+        }
+        if (
+            offer.platform == RidePlatform.RAPIDO &&
+            overrideAutoAccept == null &&
+            !filterConfig.autoAcceptEnabled
+        ) {
+            Log.w(
+                "RideBossRapidoSpeed",
+                "[AUTO ACCEPT RECOVERY] Ignoring stale legacy autoAcceptEnabled=false for matching Rapido ride " + offer.bookingId
+            )
         }
 
 
