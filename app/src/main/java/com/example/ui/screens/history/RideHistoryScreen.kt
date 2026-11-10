@@ -223,8 +223,8 @@ fun RideHistoryScreen(
                 ) {
                     StatItem(label = "Accepted", value = "$accepted", color = PrimaryForest)
                     StatItem(label = "Filtered", value = "$filtered", color = CrimsonRed)
-                    StatItem(label = "Not Confirmed", value = "$notConfirmed", color = Slate600)
-                    StatItem(label = "Skipped", value = "$skipped", color = Slate700)
+                    StatItem(label = "Not Confirmed", value = "$notConfirmed", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    StatItem(label = "Skipped", value = "$skipped", color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
@@ -429,7 +429,7 @@ private fun RideHistoryItemCard(
                     Text(
                         text = "${item.dateString} • ${item.timeString}",
                         fontSize = 11.sp,
-                        color = Slate500
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -513,13 +513,13 @@ private fun RideHistoryItemCard(
                     Text(
                         text = "Total Fare",
                         fontSize = 11.sp,
-                        color = Slate500
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = "₹${item.fare.toInt()}",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Black,
-                        color = PrimaryForestDark
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
 
@@ -536,7 +536,7 @@ private fun RideHistoryItemCard(
                             text = baseTipBreakdown,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
-                            color = PrimaryForestDark,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -563,12 +563,12 @@ private fun RideHistoryItemCard(
                         text = "Pickup ($pickupDistStr)",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Slate700
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = pickupLoc,
                         fontSize = 12.sp,
-                        color = Slate600,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 16.sp
                     )
                 }
@@ -594,12 +594,12 @@ private fun RideHistoryItemCard(
                         text = "Drop ($dropDistStr)",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Slate700
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = dropLoc,
                         fontSize = 12.sp,
-                        color = Slate600,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 16.sp
                     )
                 }
@@ -732,7 +732,7 @@ private fun StatItem(
         Text(
             text = label,
             fontSize = 10.sp,
-            color = Slate600,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             maxLines = 2
         )
