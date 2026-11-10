@@ -203,10 +203,17 @@ private fun MoreMenuItem(
     onClick: () -> Unit,
     featured: Boolean = false
 ) {
+    val rowColors = if (title == "Admin Settings") {
+        rideBossCardColors(4).copy(
+            background = rideBossSoftSurface(Color(0xFFDFEDF5), Color(0xFF31475A))
+        )
+    } else null
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(0.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        shape = RoundedCornerShape(if (rowColors != null) 12.dp else 0.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = rowColors?.background ?: Color.Transparent
+        ),
         onClick = onClick
     ) {
         Row(
@@ -237,12 +244,12 @@ private fun MoreMenuItem(
                     text = title,
                     fontSize = 15.sp,
                     fontWeight = if (featured) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (featured) PrimaryForestDark else MaterialTheme.colorScheme.onSurface
+                    color = rowColors?.content ?: if (featured) PrimaryForestDark else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = subtitle,
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = rowColors?.secondary ?: MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp
                 )
             }
@@ -250,7 +257,7 @@ private fun MoreMenuItem(
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = "Open",
-                tint = Slate400,
+                tint = rowColors?.content ?: Slate400,
                 modifier = Modifier.size(20.dp)
             )
         }
