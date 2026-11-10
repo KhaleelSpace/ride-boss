@@ -42,7 +42,7 @@ class DirectSaveUiContractsTest {
     @Test fun filterAndAreaConfirmationsHaveOneInAppSnackbarConsumer() {
         val navigation = source("ui/navigation/RideBossNavGraph.kt")
         val main = source("ui/screens/main/MainScreen.kt")
-        val settings = source("ui/screens/settings/SettingsScreen.kt")
+        val settings = source("ui/screens/settings/AdminSettingsScreen.kt")
         // The internal uiToastEvent name is fine: UI feedback must not use system Toast.
         assertFalse(navigation.contains("filtersViewModel.uiToastEvent.collectLatest"))
         assertFalse(navigation.contains("areasViewModel.uiToastEvent.collectLatest"))
