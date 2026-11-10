@@ -421,7 +421,10 @@ class RapidoLiveActionTest {
     @Test
     fun testGoToAndNoGoAreaRulesWithLiveAction() = runTest {
         preferencesRepository.updateFilterConfig(
-            RideFilterConfig(isAutoRejectBadOrdersEnabled = true)
+            RideFilterConfig(
+                isAutoRejectBadOrdersEnabled = true,
+                distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1.5f, maxDropDistanceKm = 6.0f)
+            )
         )
 
         // Add NO GO Area
