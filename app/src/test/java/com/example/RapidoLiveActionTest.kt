@@ -1215,7 +1215,7 @@ class RapidoLiveActionTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Nampally",
             dropDistanceKm = 6.0f,
-            dropArea = "Tolichowki Main Road",
+            dropArea = "Tolichowki, Hyderabad",
             bookingId = "RP_BUNDLE_ALLOWED_ACCEPT",
             isBundleOrder = true
         )
