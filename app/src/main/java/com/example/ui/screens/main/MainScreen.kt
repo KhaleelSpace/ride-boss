@@ -63,6 +63,8 @@ fun MainScreen(
     onNavigateToContact: () -> Unit,
     onNavigateToTutorial: () -> Unit,
     onNavigateToNativeInfo: () -> Unit,
+    themeMode: String = "SYSTEM",
+    onThemeModeChanged: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -215,6 +217,8 @@ fun MainScreen(
                         },
                         runtimeHealth = runtimeHealth,
                         requestedRunning = isRunning,
+                        themeMode = themeMode,
+                        onThemeModeChanged = onThemeModeChanged,
                         isEngineEnabled = appConfig.engineEnabled,
                         updateAvailable = appConfig.versionPolicy.isUpdateAvailable(BuildConfig.VERSION_CODE),
                         dashboardStats = dashboardStats,
