@@ -1811,4 +1811,38 @@ class RapidoLiveActionTest {
         overlayManager.dismissPopup(source = "close_button")
         assertNull("Popup cleared after close button clicked", overlayManager.activePopup.value)
     }
+
+    @Test
+    fun testRapidoMatchingRideStillAttemptsAcceptWhenLegacyAutoAcceptPreferenceIsFalse() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                isFastestModeEnabled = true,
+                autoAcceptEnabled = false
+            )
+        )
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 81f,
+            pickupDistanceKm = 0.4f,
+            pickupArea = "Charminar",
+            dropDistanceKm = 3.2f,
+            dropArea = "Moghalpura",
+            bookingId = "RP_LEGACY_AUTO_ACCEPT_FALSE"
+        )
+
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertEquals(com.example.model.AcceptState.ACCEPT_CONFIRMED, result.acceptState)
+        assertTrue("A matching Rapido ride must attempt Accept while Ride Boss is running", result.actionExecuted)
+        assertEquals("Exactly one Accept action should be dispatched", 1, mockExecutor.acceptCallCount)
+        assertEquals("RP_LEGACY_AUTO_ACCEPT_FALSE", mockExecutor.lastBookingId)
+    }
+
 }
