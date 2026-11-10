@@ -70,16 +70,6 @@ fun RideBossNavGraph(
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
-    LaunchedEffect(Unit) {
-        filtersViewModel.uiToastEvent.collectLatest { msg ->
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-        }
-    }
-    LaunchedEffect(Unit) {
-        areasViewModel.uiToastEvent.collectLatest { msg ->
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-        }
-    }
 
     // Payment state watcher to navigate between payment sub-screens
     LaunchedEffect(paymentState) {
