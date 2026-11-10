@@ -52,12 +52,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -163,15 +165,26 @@ fun RideHistoryScreen(
 
         // Today Summary Card
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("history_today_summary_card"),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                brush = androidx.compose.ui.graphics.SolidColor(
+                    rideBossSoftSurface(Color(0xFFC7DAD7), Color(0xFF647D87))
+                ),
                 width = 1.dp
             )
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            // Blend all four outcome tints around the four stronger stat tiles.
+            val todayBrush = Brush.horizontalGradient(
+                listOf(
+                    rideBossSoftSurface(RideHistoryTodayMint, RideHistoryTodayMintDark),
+                    rideBossSoftSurface(RideHistoryTodayRose, RideHistoryTodayRoseDark),
+                    rideBossSoftSurface(RideHistoryTodayAmber, RideHistoryTodayAmberDark),
+                    rideBossSoftSurface(RideHistoryTodayBlue, RideHistoryTodayBlueDark)
+                )
+            )
+            Column(modifier = Modifier.background(todayBrush).padding(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -195,7 +208,7 @@ fun RideHistoryScreen(
 
                     // Existing "XX Orders" pill/badge preserved as total count indicator
                     Surface(
-                        color = NaturalSageContainer,
+                        color = rideBossSoftSurface(RideSoftLavender, RideSoftLavenderDark),
                         shape = RoundedCornerShape(50)
                     ) {
                         val ordersLabel = if (weeklySummary.ridesDetected == 1) "1 Order" else "${weeklySummary.ridesDetected} Orders"
@@ -203,7 +216,7 @@ fun RideHistoryScreen(
                             text = ordersLabel,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NaturalTextPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
@@ -223,8 +236,8 @@ fun RideHistoryScreen(
                 ) {
                     StatItem(label = "Accepted", value = "$accepted", color = PrimaryForest)
                     StatItem(label = "Filtered", value = "$filtered", color = CrimsonRed)
-                    StatItem(label = "Not Confirmed", value = "$notConfirmed", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    StatItem(label = "Skipped", value = "$skipped", color = MaterialTheme.colorScheme.onSurface)
+                    StatItem(label = "Not Confirmed", value = "$notConfirmed", color = RideAccentAmber)
+                    StatItem(label = "Skipped", value = "$skipped", color = RideAccentBlue)
                 }
             }
         }
@@ -312,74 +325,91 @@ fun RideHistoryScreen(
 }
 
 internal fun sanitizeDisplayReason(reason: String): String {
-    val goToMismatchRegex = Regex(
+    // Display-only: keep RideHistoryEntity.decisionReason intact for debugging.
+    // Walk the engine's original evaluation order and show only its first real reason.
+    val filterPrefix = Regex(
+        """^(?:(?:Main Filter|Filter \d+|Extra Filter \d+|GO TO Custom)\s*:\s*)+""",
+        RegexOption.IGNORE_CASE
+    )
+    val number = """([0-9]+(?:\.[0-9]+)?)"""
+    val pickupTooFar = Regex(
+        """\bPickup\s+${number}\s*km\s*(?:exceeds\s+maximum|>\s*Max)\s*${number}\s*km""",
+        RegexOption.IGNORE_CASE
+    )
+    val dropTooFar = Regex(
+        """\bDrop\s+${number}\s*km\s*(?:exceeds\s+maximum|>\s*Max)\s*${number}\s*km""",
+        RegexOption.IGNORE_CASE
+    )
+    val fareTooLow = Regex(
+        """\bFare\s*₹\s*${number}\s*is\s+below\s+minimum\s*₹\s*${number}""",
+        RegexOption.IGNORE_CASE
+    )
+    val extraTooLow = Regex(
+        """\bHeader\s+extra\s*₹\s*${number}\s*below\s+minimum\s*₹\s*${number}""",
+        RegexOption.IGNORE_CASE
+    )
+    val goToMismatch = Regex(
         """^Drop area '(.+)' does not match any enabled GO TO area$""",
         RegexOption.IGNORE_CASE
     )
 
-    val parts = reason.split("•")
-        .map { it.trim() }
+    val meaningful = reason.split("•").asSequence()
+        .map { filterPrefix.replace(it.trim(), "").trim() }
         .filter { part ->
-            val lower = part.lowercase()
-            !lower.startsWith("latency") &&
-            !lower.startsWith("clicks") &&
-            !lower.contains("latency:") &&
-            !lower.contains("clicks:")
+            part.isNotEmpty() &&
+                !part.equals("No enabled filter matched", ignoreCase = true) &&
+                !part.startsWith("Latency", ignoreCase = true) &&
+                !part.startsWith("Clicks", ignoreCase = true) &&
+                !part.contains("latency:", ignoreCase = true) &&
+                !part.contains("clicks:", ignoreCase = true) &&
+                !part.matches(Regex("""(?i)Bundle Order(?:\s*\+\s*Multi-Stop Order)?|Multi-Stop Order"""))
+        }
+        .firstOrNull() ?: return if (reason.contains("No enabled filter matched", ignoreCase = true)) {
+            "No matching filter"
+        } else {
+            ""
         }
 
-    val hasNoEnabledFilterMatch = parts.any {
-        it.equals("No enabled filter matched", ignoreCase = true)
+    fun String.shortNumber(): String =
+        if (contains('.')) trimEnd('0').trimEnd('.') else this
+
+    pickupTooFar.find(meaningful)?.let { match ->
+        return "Pickup too far: ${match.groupValues[1].shortNumber()} km • Max ${match.groupValues[2].shortNumber()} km"
     }
-    val filterFailureRegex = Regex(
-        """^(Main Filter|Filter [2-6]):\s*(.+)$""",
-        RegexOption.IGNORE_CASE
-    )
+    dropTooFar.find(meaningful)?.let { match ->
+        return "Drop too far: ${match.groupValues[1].shortNumber()} km • Max ${match.groupValues[2].shortNumber()} km"
+    }
+    fareTooLow.find(meaningful)?.let { match ->
+        return "Fare too low: ₹${match.groupValues[1].shortNumber()} • Min ₹${match.groupValues[2].shortNumber()}"
+    }
+    extraTooLow.find(meaningful)?.let { match ->
+        return "Extra too low: ₹${match.groupValues[1].shortNumber()} • Min ₹${match.groupValues[2].shortNumber()}"
+    }
+    if (meaningful.contains("No verified +₹ extra", ignoreCase = true)) return "No extra amount found"
+    if (meaningful.contains("Bundle Orders OFF", ignoreCase = true) ||
+        meaningful.contains("Bundle ride", ignoreCase = true)
+    ) return "Bundle ride"
+    if (meaningful.contains("Pickup distance missing", ignoreCase = true) ||
+        meaningful.contains("Pickup distance unknown", ignoreCase = true)
+    ) return "Pickup distance missing"
+    if (meaningful.contains("Drop distance missing", ignoreCase = true)) return "Drop distance missing"
+    if (meaningful.contains("Accept not confirmed", ignoreCase = true)) return "Accept not confirmed"
 
-    val displayParts = if (hasNoEnabledFilterMatch) {
-        val firstFailure = parts.firstNotNullOfOrNull { part ->
-            filterFailureRegex.matchEntire(part)?.groupValues?.get(2)?.trim()
-        }
-
-        buildList {
-            add("No enabled filter matched")
-            if (!firstFailure.isNullOrBlank()) {
-                add(firstFailure)
-            }
-            addAll(
-                parts.filter { part ->
-                    !part.equals("No enabled filter matched", ignoreCase = true) &&
-                        !filterFailureRegex.matches(part)
-                }
-            )
-        }
-    } else {
-        parts
+    val goTo = goToMismatch.matchEntire(meaningful)
+    if (goTo != null) {
+        val area = goTo.groupValues[1].substringBefore(" - ").substringBefore(",").trim()
+        return "Drop not in GO TO area: $area"
     }
 
-    return displayParts
-        .map { part ->
-            when {
-                part.contains("Accept not confirmed", ignoreCase = true) ->
-                    "Accept attempted — final result not confirmed"
-
-                else -> {
-                    val goToMismatch = goToMismatchRegex.matchEntire(part)
-                    if (goToMismatch != null) {
-                        val fullDropArea = goToMismatch.groupValues[1].trim()
-                        val shortDropArea = fullDropArea
-                            .substringBefore(" - ")
-                            .substringBefore(",")
-                            .trim()
-                            .ifBlank { fullDropArea }
-
-                        "Drop area '$shortDropArea' does not match any enabled GO TO area"
-                    } else {
-                        part
-                    }
-                }
-            }
-        }
-        .joinToString(" • ")
+    // Older/unknown reasons remain visible, without a filter-name list.
+    // The History Text below also limits the result to two rendered lines.
+    return meaningful
+        .replace("<", "")
+        .replace(">", "")
+        .replace(Regex("""(?i)\bminimum\b"""), "Min")
+        .replace(Regex("""(?i)\bmaximum\b"""), "Max")
+        .take(100)
+        .trim()
 }
 
 @Composable
@@ -390,13 +420,37 @@ private fun RideHistoryItemCard(
     val screenshotFile = remember(item.screenshotRef) {
         item.screenshotRef?.let { File(it) }?.takeIf { it.exists() && it.length() > 0 }
     }
+    val isBundleOrder = item.decisionReason.contains("Bundle Order", ignoreCase = true) ||
+        item.pickupArea.contains("Bundle Order", ignoreCase = true) ||
+        item.dropArea.contains("Bundle Order", ignoreCase = true)
+    // Same classification as the status badge: only visual presentation changes.
+    val outcome = classifyRideHistoryOutcome(item.decision, item.decisionReason, isBundleOrder)
+    val cardColor = when (outcome) {
+        RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+        RideHistoryOutcome.FILTERED -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
+        RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
+        RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)
+    }
+    val cardBorderColor = when (outcome) {
+        RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(Color(0xFFB0DEC0), Color(0xFF507961))
+        RideHistoryOutcome.FILTERED -> rideBossSoftSurface(Color(0xFFF2C6D0), Color(0xFF85515F))
+        RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(Color(0xFFEBD7AC), Color(0xFF82704B))
+        RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(Color(0xFFB4D7F4), Color(0xFF5B83A1))
+    }
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val reasonColor = when (outcome) {
+        RideHistoryOutcome.ACCEPTED -> if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark
+        RideHistoryOutcome.FILTERED -> if (isDark) Color(0xFFFFA4AC) else CrimsonRed
+        RideHistoryOutcome.NOT_CONFIRMED -> if (isDark) Color(0xFFFFCE7A) else RideAccentAmber
+        RideHistoryOutcome.SKIPPED -> if (isDark) Color(0xFF98D4FF) else RideAccentBlue
+    }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("history_order_card"),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = cardColor),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+            brush = androidx.compose.ui.graphics.SolidColor(cardBorderColor),
             width = 1.dp
         )
     ) {
@@ -408,10 +462,11 @@ private fun RideHistoryItemCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val platformBadgeColor = if (item.platform.equals("Rapido", ignoreCase = true)) {
-                        Color(0xFFFFF8D6)
-                    } else {
-                        NaturalSageContainer
+                    val platformBadgeColor = when (item.platform.trim().lowercase(Locale.ROOT)) {
+                        "rapido" -> rideBossSoftSurface(RideHistoryRapidoCream, RideHistoryRapidoCreamDark)
+                        "uber" -> rideBossSoftSurface(RideHistoryUberGray, RideHistoryUberGrayDark)
+                        "ola" -> rideBossSoftSurface(RideHistoryOlaLime, RideHistoryOlaLimeDark)
+                        else -> MaterialTheme.colorScheme.surfaceVariant
                     }
                     Surface(
                         color = platformBadgeColor,
@@ -421,7 +476,7 @@ private fun RideHistoryItemCard(
                             text = item.platform.uppercase(),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NaturalTextPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
@@ -436,14 +491,14 @@ private fun RideHistoryItemCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (item.decisionReason.startsWith("[MOCK SIMULATION]", ignoreCase = true)) {
                         Surface(
-                            color = Color(0xFFFFF3E0),
+                            color = rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark),
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
                                 text = "MOCK",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFE65100),
+                                color = if (isDark) Color(0xFFFFCE7A) else Color(0xFFE65100),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                             )
                         }
@@ -452,9 +507,7 @@ private fun RideHistoryItemCard(
                     StatusBadge(
                         decision = item.decision,
                         reason = item.decisionReason,
-                        isBundleOrder = item.decisionReason.contains("Bundle Order", ignoreCase = true) ||
-                            item.pickupArea.contains("Bundle Order", ignoreCase = true) ||
-                            item.dropArea.contains("Bundle Order", ignoreCase = true)
+                        isBundleOrder = isBundleOrder
                     )
                 }
             }
@@ -519,7 +572,7 @@ private fun RideHistoryItemCard(
                         text = "₹${item.fare.toInt()}",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.primary
+                        color = if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark
                     )
                 }
 
@@ -529,14 +582,14 @@ private fun RideHistoryItemCard(
                 }
                 if (baseTipBreakdown != null) {
                     Surface(
-                        color = Color(0xFFE8F5E9),
+                        color = rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
                             text = baseTipBreakdown,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -614,8 +667,10 @@ private fun RideHistoryItemCard(
                         text = cleanReason,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1565C0),
-                        lineHeight = 15.sp
+                        color = reasonColor,
+                        lineHeight = 15.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -631,15 +686,24 @@ private fun StatusBadge(
 ) {
     val outcome = classifyRideHistoryOutcome(decision, reason, isBundleOrder)
 
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
     val (label, containerColor, textColor) = when (outcome) {
-        RideHistoryOutcome.ACCEPTED ->
-            Triple("ACCEPTED", Color(0xFFE8F5E9), PrimaryForestDark)
-        RideHistoryOutcome.FILTERED ->
-            Triple("FILTERED", Color(0xFFFFEBEE), CrimsonRed)
-        RideHistoryOutcome.NOT_CONFIRMED ->
-            Triple("NOT CONFIRMED", Color(0xFFF1F3F1), Slate600)
-        RideHistoryOutcome.SKIPPED ->
-            Triple("SKIPPED", Slate100, Slate700)
+        RideHistoryOutcome.ACCEPTED -> Triple(
+            "ACCEPTED", rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
+            if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark
+        )
+        RideHistoryOutcome.FILTERED -> Triple(
+            "FILTERED", rideBossSoftSurface(RideSoftRose, RideSoftRoseDark),
+            if (isDark) Color(0xFFFFA4AC) else CrimsonRed
+        )
+        RideHistoryOutcome.NOT_CONFIRMED -> Triple(
+            "NOT CONFIRMED", rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark),
+            if (isDark) Color(0xFFFFCE7A) else RideAccentAmber
+        )
+        RideHistoryOutcome.SKIPPED -> Triple(
+            "SKIPPED", rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark),
+            if (isDark) Color(0xFF98D4FF) else RideAccentBlue
+        )
     }
 
     Surface(
@@ -724,15 +788,34 @@ private fun StatItem(
     value: String,
     color: Color
 ) {
+    val tileBackground = when (label) {
+        "Accepted" -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+        "Filtered" -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
+        "Not Confirmed" -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
+        "Skipped" -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val metricColor = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+        when (label) {
+            "Accepted" -> Color(0xFFA3F0BE)
+            "Filtered" -> Color(0xFFFFA4AC)
+            "Not Confirmed" -> Color(0xFFFFCE7A)
+            "Skipped" -> Color(0xFF98D4FF)
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+    } else color
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.widthIn(min = 64.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(tileBackground)
+            .padding(horizontal = 4.dp, vertical = 8.dp)
     ) {
-        Text(text = value, fontSize = 16.sp, fontWeight = FontWeight.Black, color = color)
+        Text(text = value, fontSize = 16.sp, fontWeight = FontWeight.Black, color = metricColor)
         Text(
             text = label,
             fontSize = 10.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             maxLines = 2
         )
