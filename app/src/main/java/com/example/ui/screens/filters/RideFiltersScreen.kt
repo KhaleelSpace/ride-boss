@@ -232,7 +232,7 @@ fun RideFiltersScreen(
                 Text(
                     text = "Filters 4–6 • independent ride options",
                     fontSize = 13.sp,
-                    color = Slate600
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -392,7 +392,7 @@ fun RideFiltersScreen(
                             Text(
                                 text = "Alerts for rides that don’t match your settings.",
                                 fontSize = 11.sp,
-                                color = Slate600,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 lineHeight = 14.sp
                             )
                         }
@@ -438,7 +438,7 @@ fun RideFiltersScreen(
                             Text(
                                 text = "Rejects non-matching Rapido rides. Applies immediately.",
                                 fontSize = 11.sp,
-                                color = Slate600,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 lineHeight = 14.sp
                             )
                         }
@@ -488,7 +488,7 @@ fun RideFiltersScreen(
                             Text(
                                 text = "When ON, apply filters and areas to bundle rides.",
                                 fontSize = 11.sp,
-                                color = Slate600,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 lineHeight = 14.sp
                             )
                         }
@@ -534,7 +534,7 @@ fun RideFiltersScreen(
                             Text(
                                 text = "1 Stop, 2 Stops or more. When ON, use filters and areas.",
                                 fontSize = 11.sp,
-                                color = Slate600,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 lineHeight = 14.sp
                             )
                         }
@@ -565,7 +565,7 @@ fun RideFiltersScreen(
         Text(
             text = "Choose the ride rules that suit you.",
             fontSize = 11.sp,
-            color = Slate600
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         RideFilterSettingsCard(
@@ -723,7 +723,7 @@ private fun VehicleTypeInfoCard(
             )
             Text(
                 text = title,
-                color = PrimaryForestDark,
+                color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
                 maxLines = 1,
@@ -732,7 +732,7 @@ private fun VehicleTypeInfoCard(
             )
             Text(
                 text = note,
-                color = Slate600,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 9.sp,
                 lineHeight = 10.sp,
                 maxLines = 2,
