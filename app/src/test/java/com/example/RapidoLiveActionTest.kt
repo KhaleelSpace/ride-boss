@@ -189,6 +189,7 @@ class RapidoLiveActionTest {
             RideFilterConfig(
                 filterMode = FilterMode.FARE,
                 fareFilterConfig = FareFilterConfig(minFareRupees = 100f),
+                distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1.5f, maxDropDistanceKm = 6.0f),
                 isFastestModeEnabled = false
             )
         )
@@ -434,7 +435,7 @@ class RapidoLiveActionTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Indiranagar",
             dropDistanceKm = 10.0f,
-            dropArea = "Whitefield Main Road",
+            dropArea = "Whitefield",
             bookingId = "RP_NOGO_LIVE"
         )
 
@@ -605,7 +606,7 @@ class RapidoLiveActionTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Nampally",
             dropDistanceKm = 5.0f,
-            dropArea = "Tolichowki Main Road",
+            dropArea = "Tolichowki, Hyderabad",
             bookingId = "RP_AUTO_DECLINE_GOTO_MATCH"
         )
 
@@ -816,7 +817,7 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
 
@@ -1264,7 +1265,7 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
         assertTrue(result.actionExecuted)
         assertEquals(0, mockExecutor.acceptCallCount)
         assertEquals(1, mockExecutor.rejectCallCount)
