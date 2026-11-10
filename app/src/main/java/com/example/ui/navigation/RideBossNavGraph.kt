@@ -42,6 +42,8 @@ fun RideBossNavGraph(
     filtersViewModel: FiltersViewModel,
     areasViewModel: AreasViewModel,
     historyViewModel: HistoryViewModel,
+    themeMode: String = "SYSTEM",
+    onThemeModeChanged: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
@@ -159,6 +161,8 @@ fun RideBossNavGraph(
                     filtersViewModel = filtersViewModel,
                     areasViewModel = areasViewModel,
                     historyViewModel = historyViewModel,
+                    themeMode = themeMode,
+                    onThemeModeChanged = onThemeModeChanged,
                     onNavigateToMembership = { navController.navigate(Screen.Membership.route) },
                     onNavigateToPayment = { plan ->
                         appViewModel.selectPlanForPayment(plan)
