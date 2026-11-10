@@ -68,6 +68,16 @@ data class FreeTrialUiState(
     val syncedElapsedRealtime: Long? = null
 )
 
+data class DriverProfileSaveUiState(
+    val isSaving: Boolean = false,
+    val errorMessage: String? = null
+)
+
+data class SignInUiState(
+    val isSigningIn: Boolean = false,
+    val errorMessage: String? = null
+)
+
 class RideBossViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = RideBossDatabase.getInstance(application.applicationContext)
@@ -91,11 +101,13 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         areaRepository = areaRepository
     )
 
-    val currentUser: StateFlow<UserProfile?> = authRepository.currentUser
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    // Seed synchronously from the repository's cached/authenticated state. This avoids
+    // a transient null/LoggedOut StateFlow value during cold start or post-login navigation.
+    private val _currentUser = MutableStateFlow(authRepository.currentUserValue)
+    val currentUser: StateFlow<UserProfile?> = _currentUser.asStateFlow()
 
-    val authState: StateFlow<AuthState> = authRepository.authState
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AuthState.LoggedOut)
+    private val _authState = MutableStateFlow(authRepository.authStateValue)
+    val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
     val membershipPlans: StateFlow<List<MembershipPlan>> = planRepository.plans
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -125,6 +137,12 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     private val _freeTrialUiState = MutableStateFlow(FreeTrialUiState())
     val freeTrialUiState: StateFlow<FreeTrialUiState> = _freeTrialUiState.asStateFlow()
 
+    private val _driverProfileSaveState = MutableStateFlow(DriverProfileSaveUiState())
+    val driverProfileSaveState: StateFlow<DriverProfileSaveUiState> = _driverProfileSaveState.asStateFlow()
+
+    private val _signInUiState = MutableStateFlow(SignInUiState())
+    val signInUiState: StateFlow<SignInUiState> = _signInUiState.asStateFlow()
+
     val dashboardStats: StateFlow<RideDashboardStats> = historyRepository.dashboardStats
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RideDashboardStats())
 
@@ -139,8 +157,18 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     private var engineMonitoringJob: Job? = null
     private var lastObservedEngineEnabled: Boolean? = null
+    private var sessionRefreshJob: Job? = null
 
     init {
+        // Keep the ViewModel's StateFlows aligned with the repository while also allowing
+        // authentication/profile mutations below to publish synchronously before navigation.
+        viewModelScope.launch {
+            authRepository.currentUser.collect { _currentUser.value = it }
+        }
+        viewModelScope.launch {
+            authRepository.authState.collect { _authState.value = it }
+        }
+
         viewModelScope.launch {
             preferencesRepository.isRideBossRunning.recoverRuntimeFlow()
                 .collect { com.example.service.RideRuntime.health.request(it) }
@@ -156,19 +184,17 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             historyRepository.purgeRecordsOlderThanToday(getApplication())
         }
 
-        // Synchronize remote config, plans, and session on launch
+        // Non-critical remote configuration must never delay restoring an existing login.
         viewModelScope.launch {
             appConfigRepository.fetchAppConfig()
             appConfigRepository.fetchAnnouncements()
             planRepository.fetchPlansFromBackend()
+        }
 
-            if (sessionManager.isLoggedIn()) {
-                authRepository.refreshProfile()
-                userDataSyncRepository.restoreOrSeedCurrentUser()
-                    .onFailure { Log.w("RideBossViewModel", "User data sync unavailable on launch", it) }
-                refreshFreeTrialStatusInternal()
-            }
+        // Start authenticated-session restoration immediately on cold launch.
+        refreshAuthenticatedSession()
 
+        viewModelScope.launch {
             if (isRideBossRunning.value || RideBossForegroundService.isRunning) {
                 startEngineMonitoring(getApplication())
             }
@@ -216,10 +242,85 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             historyRepository.purgeRecordsOlderThanToday(getApplication())
             appConfigRepository.fetchAppConfig()
-            if (sessionManager.isLoggedIn()) {
-                authRepository.refreshProfile()
+        }
+        // Do not wait for remote configuration before refreshing the current session.
+        refreshAuthenticatedSession()
+    }
+
+    /**
+     * Restores the authenticated profile independently of app-config/plan requests.
+     * The same job is shared by cold-start and onResume so two concurrent requests
+     * cannot race and publish different profile snapshots.
+     */
+    fun retryAuthenticatedSession() {
+        refreshAuthenticatedSession()
+    }
+
+    private fun refreshAuthenticatedSession() {
+        if (!sessionManager.isLoggedIn()) return
+        if (sessionRefreshJob?.isActive == true) return
+
+        sessionRefreshJob = viewModelScope.launch {
+            Log.i("RideBossAuthStartup", "SESSION_RESTORE_BEGIN")
+            var attempt = 0
+            var result: Result<UserProfile>
+            while (true) {
+                attempt += 1
+                result = authRepository.refreshProfile()
+                val stateAfterAttempt = authRepository.authStateValue
+                val terminalAuthState = stateAfterAttempt is AuthState.DeviceUnauthorized ||
+                    stateAfterAttempt is AuthState.AccountLocked
+
+                if (result.isSuccess || terminalAuthState ||
+                    !sessionManager.isLoggedIn() || attempt >= 3
+                ) {
+                    break
+                }
+
+                // Retry transient network/backend wake-up failures in the same open app.
+                // Never retry authoritative device/account rejection.
+                Log.w("RideBossAuthStartup", "SESSION_RESTORE_RETRY attempt=$attempt")
+                delay(1_500L * attempt)
+            }
+
+            if (result.isSuccess) {
+                val profile = result.getOrThrow()
+                _currentUser.value = profile
+                _authState.value = AuthState.LoggedIn(profile)
+                Log.i("RideBossAuthStartup", "SESSION_PROFILE_READY")
+
+                // Membership remains authoritative but is not needed to choose the first
+                // screen. Refresh it asynchronously against this exact account session.
+                viewModelScope.launch {
+                    authRepository.syncLiveMembership(profile.userId)
+                        .onFailure {
+                            Log.w("RideBossAuthStartup", "BACKGROUND_MEMBERSHIP_SYNC_FAILED", it)
+                        }
+                }
+            } else {
+                // Preserve cached user and repository decisions; a transient outage must not
+                // erase a usable local session or force the driver to close/reopen the app.
+                _currentUser.value = authRepository.currentUserValue
+                val repositoryState = authRepository.authStateValue
+                _authState.value = if (
+                    repositoryState is AuthState.SigningIn ||
+                    repositoryState is AuthState.AuthError
+                ) {
+                    AuthState.AuthError(
+                        "Ride Boss couldn't load your session. Check your internet connection and tap Retry."
+                    )
+                } else {
+                    repositoryState
+                }
+                Log.w(
+                    "RideBossAuthStartup",
+                    "SESSION_RESTORE_FAILED after $attempt attempts: ${result.exceptionOrNull()?.javaClass?.simpleName ?: "Unknown"}"
+                )
+            }
+
+            if (authRepository.authStateValue is AuthState.LoggedIn) {
                 userDataSyncRepository.restoreOrSeedCurrentUser()
-                    .onFailure { Log.w("RideBossViewModel", "User data sync unavailable on foreground", it) }
+                    .onFailure { Log.w("RideBossViewModel", "User data sync unavailable during session restore", it) }
                 refreshFreeTrialStatusInternal()
             }
         }
@@ -227,6 +328,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     fun updateDriverPreferences(vehicleType: VehicleType, platforms: Set<com.example.model.RidePlatform>) {
         authRepository.updateDriverPreferences(vehicleType, platforms)
+        _currentUser.value = authRepository.currentUserValue
         viewModelScope.launch {
             _uiToastEvent.emit("Driver profile updated: ${vehicleType.displayName}")
         }
@@ -237,8 +339,11 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         mobileNumber: String? = null,
         vehicleType: VehicleType? = null,
         state: String? = null,
-        onSuccess: (() -> Unit)? = null
+        onSuccess: ((UserProfile) -> Unit)? = null
     ) {
+        if (_driverProfileSaveState.value.isSaving) return
+        _driverProfileSaveState.value = DriverProfileSaveUiState(isSaving = true)
+
         viewModelScope.launch {
             val result = authRepository.updateDriverProfile(
                 name = name,
@@ -247,28 +352,69 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 state = state
             )
             if (result.isSuccess) {
+                val updated = result.getOrThrow()
+                // Publish the exact backend-confirmed profile before invoking navigation.
+                _currentUser.value = updated
+                _authState.value = AuthState.LoggedIn(updated)
+                _driverProfileSaveState.value = DriverProfileSaveUiState()
                 _uiToastEvent.emit("Driver profile saved successfully")
-                onSuccess?.invoke()
+                onSuccess?.invoke(updated)
             } else {
-                _uiToastEvent.emit("Profile saved locally")
-                onSuccess?.invoke()
+                val message = result.exceptionOrNull()?.message
+                    ?: "Couldn't save your driver profile. Please try again."
+                _driverProfileSaveState.value = DriverProfileSaveUiState(
+                    isSaving = false,
+                    errorMessage = message
+                )
+                _uiToastEvent.emit(message)
             }
         }
     }
 
-    fun signInWithGoogle(context: Context? = null, devMockToken: String? = null, onSuccess: (() -> Unit)? = null) {
+    fun signInWithGoogle(
+        context: Context? = null,
+        devMockToken: String? = null,
+        onSuccess: ((UserProfile) -> Unit)? = null
+    ) {
+        if (_signInUiState.value.isSigningIn) return
+        _signInUiState.value = SignInUiState(isSigningIn = true)
+
         viewModelScope.launch {
-            val result = authRepository.signInWithGoogle(context, devMockToken)
+            val result: Result<UserProfile> = try {
+                authRepository.signInWithGoogle(context, devMockToken)
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+
             if (result.isSuccess) {
-                val profile = result.getOrNull()
-                userDataSyncRepository.restoreOrSeedCurrentUser()
-                    .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after sign-in", it) }
-                refreshFreeTrialStatusInternal()
-                _uiToastEvent.emit("Signed in successfully as ${profile?.displayName}")
-                onSuccess?.invoke()
+                val signedInProfile = result.getOrThrow()
+                _currentUser.value = signedInProfile
+                _authState.value = AuthState.LoggedIn(signedInProfile)
+                _signInUiState.value = SignInUiState()
+                _uiToastEvent.emit("Signed in successfully as ${signedInProfile.displayName}")
+                onSuccess?.invoke(signedInProfile)
+
+                // Restore user data and membership only after the login screen has navigated.
+                viewModelScope.launch {
+                    userDataSyncRepository.restoreOrSeedCurrentUser()
+                        .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after sign-in", it) }
+                    authRepository.syncLiveMembership()
+                        .onFailure { Log.w("RideBossViewModel", "Live membership sync unavailable after sign-in", it) }
+                    val refreshedProfile = authRepository.currentUserValue
+                    if (refreshedProfile != null) {
+                        _currentUser.value = refreshedProfile
+                        _authState.value = AuthState.LoggedIn(refreshedProfile)
+                    }
+                    refreshFreeTrialStatusInternal()
+                }
             } else {
-                val errorMsg = result.exceptionOrNull()?.message ?: "Sign in failed"
-                _uiToastEvent.emit(errorMsg)
+                val errorMsg = result.exceptionOrNull()?.message
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Google Sign-In couldn't finish. Please try again."
+                _signInUiState.value = SignInUiState(
+                    isSigningIn = false,
+                    errorMessage = errorMsg
+                )
             }
         }
     }
@@ -609,7 +755,12 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             return false
         }
 
-        // 3. Permission checks (Accessibility, Overlay, Notification)
+        // 3. Permission checks (Accessibility, Overlay, Notification).
+        // An enabled service can still be awaiting Android's asynchronous binding callback.
+        // Avoid briefly reporting ACCESSIBILITY REQUIRED for that legitimate startup window.
+        com.example.service.RideRuntime.health.accessibilityPermission(
+            PermissionUtils.isAccessibilityServiceEnabled(context)
+        )
         val missingPermission = PermissionUtils.getFirstMissingPermission(context)
         if (missingPermission != null) {
             onMissingPermission(missingPermission)
@@ -716,11 +867,17 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setSoundAlertsEnabled(enabled: Boolean) {
+    fun setSoundAlertsEnabled(enabled: Boolean, onApplied: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            preferencesRepository.setSoundAlertsEnabled(enabled)
-            userDataSyncRepository.markDirtyAndBackup()
-                .onFailure { Log.w("RideBossViewModel", "Could not back up sound preference", it) }
+            try {
+                preferencesRepository.setSoundAlertsEnabled(enabled)
+                onApplied(true)
+                userDataSyncRepository.markDirtyAndBackup()
+                    .onFailure { Log.w("RideBossViewModel", "Could not back up sound preference", it) }
+            } catch (error: Exception) {
+                Log.w("RideBossViewModel", "Could not save sound preference", error)
+                onApplied(false)
+            }
         }
     }
 
