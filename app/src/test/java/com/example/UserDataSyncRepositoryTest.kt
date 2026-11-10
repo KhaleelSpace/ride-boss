@@ -373,6 +373,10 @@ class UserDataSyncRepositoryTest {
                 if (it.id == groupId) it.copy(isEnabled = isEnabled) else it
             }
         }
+
+        override suspend fun setAllGroupsEnabled(isEnabled: Boolean) {
+            rows.value = rows.value.map { it.copy(isEnabled = isEnabled) }
+        }
     }
 
     private class FakeNoGoDao : NoGoDao {
@@ -404,6 +408,10 @@ class UserDataSyncRepositoryTest {
             rows.value = rows.value.map {
                 if (it.id == groupId) it.copy(isEnabled = isEnabled) else it
             }
+        }
+
+        override suspend fun setAllNoGoGroupsEnabled(isEnabled: Boolean) {
+            rows.value = rows.value.map { it.copy(isEnabled = isEnabled) }
         }
     }
 }
