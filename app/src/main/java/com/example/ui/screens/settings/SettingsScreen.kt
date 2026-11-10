@@ -146,25 +146,25 @@ fun SettingsScreen(
                     text = "Ride Boss",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = PrimaryForestDark
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Smart ride preference assistant for drivers.",
                     fontSize = 13.sp,
-                    color = Slate600
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = "Helps apply your saved fare, distance, and area settings while you work.",
                     fontSize = 13.sp,
-                    color = Slate600
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Ride Boss v${BuildConfig.VERSION_NAME}",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Slate600
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -190,7 +190,7 @@ fun SettingsScreen(
                     Text(
                         text = "Run synthetic ride offers through the same filters and GO TO / NO GO rules without tapping any real driver app.",
                         fontSize = 13.sp,
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedButton(
@@ -230,7 +230,7 @@ fun SettingsScreen(
                     Text(
                         text = "This trusted device can temporarily test another Google account without replacing that customer's normal Ride Boss device binding.",
                         fontSize = 13.sp,
-                        color = Slate600,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 18.sp
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -273,7 +273,7 @@ fun SettingsScreen(
                 Text(
                     text = "Review how to configure pickup limits, drop limits, and area groups.",
                     fontSize = 13.sp,
-                    color = Slate600
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedButton(
@@ -316,7 +316,7 @@ private fun SettingSwitchRow(
             Text(
                 text = subtitle,
                 fontSize = 12.sp,
-                color = Slate600,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 16.sp
             )
         }
