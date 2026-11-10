@@ -182,7 +182,7 @@ fun HomeScreen(
                     Text(
                         text = "Smart Ride Preferences",
                         fontSize = 12.sp,
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -262,11 +262,11 @@ fun HomeScreen(
                     Text(
                         text = "New Ride Boss Update Available",
                         fontWeight = FontWeight.Bold,
-                        color = PrimaryForestDark
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text = "Please update to the latest version.",
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
                         onClick = {
@@ -384,7 +384,7 @@ fun HomeScreen(
                     text = permissionType.description,
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
-                    color = Slate700,
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             },
@@ -978,7 +978,7 @@ private fun CompactHomeFilters(
         Text(
             text = "Choose the ride rules that suit you.",
             fontSize = 11.sp,
-            color = Slate600
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         if (config.isFastestModeEnabled) {
@@ -990,7 +990,7 @@ private fun CompactHomeFilters(
                     text = "Quick Random Mode ON • pickup-only mode is active",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Slate700,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                 )
             }
@@ -1195,13 +1195,13 @@ private fun RideStatsDashboardCard(
                 StatMetricTile(
                     label = "Not Confirmed",
                     value = "$notConfirmed",
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
                 StatMetricTile(
                     label = "Skipped",
                     value = "$skipped",
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -1235,7 +1235,7 @@ private fun StatMetricTile(
             Text(
                 text = label,
                 fontSize = 11.sp,
-                color = Slate600,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 textAlign = TextAlign.Center
             )
@@ -1341,7 +1341,7 @@ private fun LimitedHomeDashboard(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Locked",
-                        tint = PrimaryForestDark,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -1364,7 +1364,7 @@ private fun LimitedHomeDashboard(
                 Text(
                     text = "Active membership required to start Ride Boss and process automated ride preferences.",
                     fontSize = 13.sp,
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     lineHeight = 18.sp
                 )
@@ -1487,7 +1487,7 @@ private fun ShortcutCard(
             Text(
                 text = subtitle,
                 fontSize = 11.sp,
-                color = Slate600
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
