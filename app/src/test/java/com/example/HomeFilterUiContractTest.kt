@@ -149,7 +149,7 @@ class HomeFilterUiContractTest {
         assertTrue(dynamic.contains("color = palette.border"))
         assertTrue(common.contains("rideBossSwitchColors()"))
         assertTrue(dynamic.contains("rideBossSwitchColors()"))
-        assertTrue(theme.contains("isSystemInDarkTheme() && enabled -> DarkFilterCard"))
+        assertTrue(theme.contains("MaterialTheme.colorScheme.background == Slate900 && enabled -> DarkFilterCard"))
         assertFalse(home.contains("private fun HomeFilterCard("))
         assertFalse(filters.contains("private fun SettingsFilterCard("))
     }
