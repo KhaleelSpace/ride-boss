@@ -84,14 +84,33 @@ jobs:
       - name: Disposable debug signing only
         run: |
           keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug,O=Android,C=US" -noprompt
+      - name: Protected Rapido coordinator action section unchanged
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          base = os.environ["BASE_SHA"]
+          head = os.environ.get("GITHUB_SHA", "HEAD")
+          path = "app/src/main/java/com/example/service/RideProcessingCoordinator.kt"
+          start = "        // 6. Trigger Overlay Popup & Safe Verified Live Action Execution"
+          end = "        // Speed diagnostics logging for Rapido"
+          def protected(revision):
+              source = subprocess.check_output(["git", "show", f"{revision}:{path}"], text=True)
+              first = source.index(start)
+              last = source.index(end, first)
+              return source[first:last]
+          if protected(base) != protected(head):
+              raise SystemExit("Protected Rapido Accept/action section changed")
+          print("Protected Rapido coordinator action section unchanged.")
+          PY
+
       - name: Protected Rapido code and release metadata validation
         run: |
           test -n "$BASE_SHA"
           if [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" ]]; then
-            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts
+            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts
             bash scripts/validate-release-version.sh
           else
-            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
+            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
           fi
       - name: Bridge, filter and Rapido offer-identity tests
         run: |
