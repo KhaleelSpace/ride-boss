@@ -844,9 +844,9 @@ private fun ActiveHomeDashboard(
                         !requestedRunning -> "Start Ride Boss to apply your distance, fare & area preferences."
                         runtimeHealth == com.example.service.RuntimeHealth.HEALTHY ->
                             "Ride Boss is applying your distance, fare & area preferences."
-                        runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_CONNECTING ->
+                        runtimeHealth == com.example.service.RuntimeHealth.STARTING ->
                             "Android is connecting Ride Boss Accessibility. Automation is not ready yet."
-                        runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_UNAVAILABLE ->
+                        runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED ->
                             "Accessibility is enabled but has not connected. Check Android Accessibility Settings."
                         else -> "Ride Boss is starting or needs attention. Check service status."
                     },
