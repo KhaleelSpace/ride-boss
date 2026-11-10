@@ -171,12 +171,12 @@ fun MoreScreen(
                 text = "Ride Boss",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                color = Slate600
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
                 text = "Version 1.0 • Native Android Foundation",
                 fontSize = 12.sp,
-                color = Slate500
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -230,7 +230,7 @@ private fun MoreMenuItem(
                 Text(
                     text = subtitle,
                     fontSize = 12.sp,
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp
                 )
             }
