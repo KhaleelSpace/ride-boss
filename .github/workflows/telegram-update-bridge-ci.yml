@@ -95,6 +95,16 @@ jobs:
           fi
       - name: Bridge, filter and Rapido offer-identity tests
         run: |
-          ./gradlew :app:testDebugUnitTest --tests com.example.TelegramUpdateBridgeTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.example.TelegramUpdateBridgeTest \
+            --tests com.example.DynamicExtraAmountFiltersTest \
+            --tests com.example.DynamicFilterMasterToggleTest \
+            --tests com.example.DynamicFilterValidationTest \
+            --tests com.example.NormalExtraOrCompositionTest \
+            --tests com.example.HomeFilterUiContractTest \
+            --tests com.example.MainFilterPersistenceRegressionTest \
+            --tests com.example.CompleteLocationMatchingTest \
+            --tests com.example.LiveRapidoOfferIdentityTest \
+            --tests com.example.RapidoLiveActionTest
       - name: Compile debug APK only (no publication or installation)
         run: ./gradlew :app:assembleDebug
