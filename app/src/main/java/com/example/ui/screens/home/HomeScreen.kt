@@ -131,7 +131,9 @@ fun HomeScreen(
     onSelectPlanForPayment: (MembershipPlan) -> Unit,
     modifier: Modifier = Modifier,
     runtimeHealth: com.example.service.RuntimeHealth = com.example.service.RuntimeHealth.STOPPED,
-    requestedRunning: Boolean = isRideBossRunning
+    requestedRunning: Boolean = isRideBossRunning,
+    themeMode: String = "SYSTEM",
+    onThemeModeChanged: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
@@ -192,6 +194,53 @@ fun HomeScreen(
                     isLifetimeFree = user.isLifetimeFree,
                     adminRole = user.adminRole
                 )
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag("home_theme_selector"),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outline),
+                width = 1.dp
+            )
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Appearance",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Choose your app theme",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(
+                        selected = themeMode == "SYSTEM",
+                        onClick = { onThemeModeChanged("SYSTEM") },
+                        label = { Text("System") }
+                    )
+                    FilterChip(
+                        selected = themeMode == "LIGHT",
+                        onClick = { onThemeModeChanged("LIGHT") },
+                        label = { Text("Light") }
+                    )
+                    FilterChip(
+                        selected = themeMode == "DARK",
+                        onClick = { onThemeModeChanged("DARK") },
+                        label = { Text("Dark") }
+                    )
+                }
             }
         }
 
