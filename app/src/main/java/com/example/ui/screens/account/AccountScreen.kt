@@ -492,7 +492,20 @@ fun AccountScreen(
                                 }
                             }
                         }
-                    }                    if (vehicleErr            // Save Profile Button — placed after Vehicle Category so all required choices come first.
+                    }
+
+                    if (vehicleError != null) {
+                        Text(
+                            text = vehicleError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            }
+
+            // Save Profile Button — placed after Vehicle Category so all required choices come first.
             Button(
                 onClick = {
                     if (isSavingProfile || isNavigatingHome) return@Button
@@ -570,18 +583,6 @@ fun AccountScreen(
                     Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Save Profile Details", fontWeight = FontWeight.Bold)
-                }
-            }
-
-or != null) {
-                        Text(
-                            text = vehicleError!!,
-                            color = MaterialTheme.colorScheme.error,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                    }
-
                 }
             }
 
