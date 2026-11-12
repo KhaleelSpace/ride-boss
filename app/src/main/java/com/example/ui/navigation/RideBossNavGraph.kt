@@ -292,6 +292,9 @@ fun RideBossNavGraph(
                         }
                     }
                 },
+                onUpdateDriverPreferences = { vehicleType, platforms ->
+                    appViewModel.updateDriverPreferences(vehicleType, platforms)
+                },
                 onSaveProfile = { name, mobile, vehicleType, state, onComplete ->
                     appViewModel.updateDriverProfile(
                         name = name,
