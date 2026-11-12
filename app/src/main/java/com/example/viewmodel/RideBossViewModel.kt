@@ -237,22 +237,30 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         mobileNumber: String? = null,
         vehicleType: VehicleType? = null,
         state: String? = null,
-        onSuccess: (() -> Unit)? = null
+        requireRemoteSave: Boolean = false,
+        onComplete: ((Result<UserProfile>) -> Unit)? = null
     ) {
         viewModelScope.launch {
-            val result = authRepository.updateDriverProfile(
-                name = name,
-                mobileNumber = mobileNumber,
-                vehicleType = vehicleType,
-                state = state
-            )
-            if (result.isSuccess) {
-                _uiToastEvent.emit("Driver profile saved successfully")
-                onSuccess?.invoke()
-            } else {
-                _uiToastEvent.emit("Profile saved locally")
-                onSuccess?.invoke()
+            val result: Result<UserProfile> = try {
+                authRepository.updateDriverProfile(
+                    name = name,
+                    mobileNumber = mobileNumber,
+                    vehicleType = vehicleType,
+                    state = state,
+                    requireRemoteSave = requireRemoteSave
+                )
+            } catch (error: Exception) {
+                Result.failure(error)
             }
+
+            if (onComplete == null) {
+                if (result.isSuccess) {
+                    _uiToastEvent.emit("Driver profile saved successfully")
+                } else {
+                    _uiToastEvent.emit("Profile could not be saved. Please try again.")
+                }
+            }
+            onComplete?.invoke(result)
         }
     }
 
