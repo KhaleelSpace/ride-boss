@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeout
 
 data class MockOrderSimulationResult(
@@ -255,6 +256,10 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 }
             } catch (error: TimeoutCancellationException) {
                 Result.failure(IllegalStateException("Saving took too long. Check your internet connection and try again."))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
             }
 
             if (onComplete == null) {
