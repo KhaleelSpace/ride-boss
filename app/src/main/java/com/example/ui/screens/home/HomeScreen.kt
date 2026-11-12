@@ -216,27 +216,31 @@ fun HomeScreen(
         Card(
             modifier = Modifier.fillMaxWidth().testTag("home_theme_selector"),
             shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outline),
-                width = 1.dp
-            )
+            // A cool blue appearance panel is visually distinct from the green automation card.
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FF)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB9D2EE))
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         text = "Appearance",
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF183B63)
                     )
                     Text(
                         text = "Choose your app theme",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        fontSize = 11.sp,
+                        color = Color(0xFF526B87),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Row(
@@ -247,17 +251,35 @@ fun HomeScreen(
                     FilterChip(
                         selected = themeMode == "SYSTEM",
                         onClick = { onThemeModeChanged("SYSTEM") },
-                        label = { Text("System") }
+                        label = { Text("System") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color(0xFFDCEBFA),
+                            labelColor = Color(0xFF254665),
+                            selectedContainerColor = Color(0xFF245A83),
+                            selectedLabelColor = Color.White
+                        )
                     )
                     FilterChip(
                         selected = themeMode == "LIGHT",
                         onClick = { onThemeModeChanged("LIGHT") },
-                        label = { Text("Light") }
+                        label = { Text("Light") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color(0xFFDCEBFA),
+                            labelColor = Color(0xFF254665),
+                            selectedContainerColor = Color(0xFF245A83),
+                            selectedLabelColor = Color.White
+                        )
                     )
                     FilterChip(
                         selected = themeMode == "DARK",
                         onClick = { onThemeModeChanged("DARK") },
-                        label = { Text("Dark") }
+                        label = { Text("Dark") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color(0xFFDCEBFA),
+                            labelColor = Color(0xFF254665),
+                            selectedContainerColor = Color(0xFF245A83),
+                            selectedLabelColor = Color.White
+                        )
                     )
                 }
             }
@@ -801,9 +823,9 @@ private fun ActiveHomeDashboard(
                 .fillMaxWidth()
                 .testTag("home_automation_card"),
             shape = RoundedCornerShape(18.dp),
-            // Match the read-only Driver Profile card without changing runtime state.
-            colors = CardDefaults.cardColors(containerColor = PrimaryForest),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+            // Deep teal separates automation controls from the app's green driver/profile surfaces.
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF123F49)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF75C9C5).copy(alpha = 0.72f))
         ) {
             Column(
                 modifier = Modifier
