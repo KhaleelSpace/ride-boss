@@ -11,7 +11,8 @@ val releaseVersionProperties = Properties().apply {
   }
 }
 val rideBossVersionCode = releaseVersionProperties.getProperty("VERSION_CODE", "1").toInt()
-// Keep the displayed app version synced to the latest Release build date in India.\nval rideBossVersionName = LocalDate.now(ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))
+// Keep the displayed app version synced to the latest Release build date in India.
+val rideBossVersionName = LocalDate.now(ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))
 
 // Developer/test-only PC screenshot mirror. Disabled for every normal build unless
 // this one-process environment variable is explicitly set before Gradle starts.
