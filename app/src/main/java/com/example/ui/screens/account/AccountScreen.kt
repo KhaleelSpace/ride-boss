@@ -550,6 +550,7 @@ fun AccountScreen(
                     onSaveProfile(trimmedName, normalizedMobile, chosenVehicleType!!, trimmedState) { result ->
                         isSavingProfile = false
                         if (result.isSuccess) {
+                            onUpdateDriverPreferences(chosenVehicleType!!, user.preferredPlatforms)
                             isNavigatingHome = true
                             Toast.makeText(context, "Profile details saved successfully", Toast.LENGTH_SHORT).show()
                             saveScope.launch {
