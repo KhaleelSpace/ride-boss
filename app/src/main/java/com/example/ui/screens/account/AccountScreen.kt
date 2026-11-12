@@ -88,6 +88,7 @@ import kotlinx.coroutines.launch
 fun AccountScreen(
     user: UserProfile?,
     onSignOut: () -> Unit,
+    onUpdateDriverPreferences: (VehicleType, Set<RidePlatform>) -> Unit = { _, _ -> },
     onSaveProfile: (String, String, VehicleType, String, (Result<UserProfile>) -> Unit) -> Unit = { _, _, _, _, onComplete ->
         onComplete(Result.failure(IllegalStateException("Profile save is unavailable")))
     },
