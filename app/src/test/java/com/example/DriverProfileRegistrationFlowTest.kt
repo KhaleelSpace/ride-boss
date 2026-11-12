@@ -35,6 +35,7 @@ class DriverProfileRegistrationFlowTest {
         assertTrue(screen.contains("onProfileSaved()"))
         assertTrue(navigation.contains("requireRemoteSave = user?.requiresDriverProfileCompletion() == true"))
         assertTrue(viewModel.contains("onComplete?.invoke(result)"))
+        assertTrue(viewModel.contains("withTimeout(20_000L)"))
 
         val strictSave = repository.indexOf("if (requireRemoteSave)")
         val localFallback = repository.indexOf("// Existing profile-edit flows retain their previous local fallback behavior.")
