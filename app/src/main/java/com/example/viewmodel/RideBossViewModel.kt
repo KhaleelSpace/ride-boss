@@ -54,6 +54,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeout
 
 data class MockOrderSimulationResult(
     val input: RideRuleInput,
@@ -242,15 +244,17 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     ) {
         viewModelScope.launch {
             val result: Result<UserProfile> = try {
-                authRepository.updateDriverProfile(
-                    name = name,
-                    mobileNumber = mobileNumber,
-                    vehicleType = vehicleType,
-                    state = state,
-                    requireRemoteSave = requireRemoteSave
-                )
-            } catch (error: Exception) {
-                Result.failure(error)
+                withTimeout(20_000L) {
+                    authRepository.updateDriverProfile(
+                        name = name,
+                        mobileNumber = mobileNumber,
+                        vehicleType = vehicleType,
+                        state = state,
+                        requireRemoteSave = requireRemoteSave
+                    )
+                }
+            } catch (error: TimeoutCancellationException) {
+                Result.failure(IllegalStateException("Saving took too long. Check your internet connection and try again."))
             }
 
             if (onComplete == null) {
