@@ -811,11 +811,11 @@ private fun ActiveHomeDashboard(
             runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> "ON"
             else -> runtimeHealth.label
         }
-        // Bright status indicators remain visible against the Driver Profile green.
+        // Muted Terracotta card with clear semantic status colors.
         val automationStatusColor = when {
-            !requestedRunning -> Color(0xFFFFB4AB)
-            runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> Color(0xFFB8E6C8)
-            else -> Color(0xFFFFD28A)
+            !requestedRunning -> Color(0xFFC62828)
+            runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> Color(0xFF18834B)
+            else -> Color(0xFF8A5A00)
         }
 
         Card(
@@ -823,9 +823,9 @@ private fun ActiveHomeDashboard(
                 .fillMaxWidth()
                 .testTag("home_automation_card"),
             shape = RoundedCornerShape(18.dp),
-            // Deep teal separates automation controls from the app's green driver/profile surfaces.
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF123F49)),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF75C9C5).copy(alpha = 0.72f))
+            // Muted Terracotta distinguishes automation from the light-blue Appearance panel.
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF0DFD8)),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD8B7A9))
         ) {
             Column(
                 modifier = Modifier
@@ -838,7 +838,7 @@ private fun ActiveHomeDashboard(
                     text = "Ride Boss Automation",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
+                    color = Color(0xFF61392D),
                     textAlign = TextAlign.Center
                 )
 
@@ -856,7 +856,7 @@ private fun ActiveHomeDashboard(
                         text = automationStatus,
                         fontSize = 23.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = automationStatusColor,
                         modifier = Modifier.testTag("home_automation_status")
                     )
                 }
@@ -874,7 +874,7 @@ private fun ActiveHomeDashboard(
                     },
                     fontSize = 12.sp,
                     lineHeight = 20.sp,
-                    color = Color.White.copy(alpha = 0.88f),
+                    color = Color(0xFF704B40),
                     textAlign = TextAlign.Center
                 )
 
