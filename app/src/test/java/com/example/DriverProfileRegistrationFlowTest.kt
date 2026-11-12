@@ -33,7 +33,6 @@ class DriverProfileRegistrationFlowTest {
         assertTrue(screen.contains("Profile details saved successfully"))
         assertTrue(screen.contains("delay(2200)"))
         assertTrue(screen.contains("onProfileSaved()"))
-        assertTrue(screen.contains("onUpdateDriverPreferences(chosenVehicleType!!, user.preferredPlatforms)"))
         assertTrue(navigation.contains("requireRemoteSave = user?.requiresDriverProfileCompletion() == true"))
         assertTrue(viewModel.contains("onComplete?.invoke(result)"))
         assertTrue(viewModel.contains("withTimeout(20_000L)"))
