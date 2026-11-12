@@ -12,6 +12,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.model.PaymentState
+import com.example.model.DirectFilterToggle
+import com.example.model.DirectNumericField
 import com.example.repository.AuthState
 import com.example.ui.screens.account.AccountScreen
 import com.example.ui.screens.account.ReadOnlyProfileScreen
@@ -26,6 +28,7 @@ import com.example.ui.screens.payment.PaymentProcessingScreen
 import com.example.ui.screens.payment.PaymentScreen
 import com.example.ui.screens.payment.PaymentSuccessScreen
 import com.example.ui.screens.settings.SettingsScreen
+import com.example.ui.screens.settings.AdminSettingsScreen
 import com.example.ui.screens.simulator.MockOrderSimulatorScreen
 import com.example.ui.screens.splash.SplashScreen
 import com.example.ui.screens.tutorial.TutorialScreen
@@ -42,6 +45,8 @@ fun RideBossNavGraph(
     filtersViewModel: FiltersViewModel,
     areasViewModel: AreasViewModel,
     historyViewModel: HistoryViewModel,
+    themeMode: String = "SYSTEM",
+    onThemeModeChanged: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController()
 ) {
@@ -57,20 +62,11 @@ fun RideBossNavGraph(
     val mockOrderSimulation by appViewModel.mockOrderSimulation.collectAsState()
     val isRideBossRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
+    val pickupGuardConfig by filtersViewModel.filterConfig.collectAsState()
 
     // Global Toast listener
     LaunchedEffect(Unit) {
         appViewModel.uiToastEvent.collectLatest { msg ->
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-        }
-    }
-    LaunchedEffect(Unit) {
-        filtersViewModel.uiToastEvent.collectLatest { msg ->
-            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-        }
-    }
-    LaunchedEffect(Unit) {
-        areasViewModel.uiToastEvent.collectLatest { msg ->
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
@@ -159,6 +155,8 @@ fun RideBossNavGraph(
                     filtersViewModel = filtersViewModel,
                     areasViewModel = areasViewModel,
                     historyViewModel = historyViewModel,
+                    themeMode = themeMode,
+                    onThemeModeChanged = onThemeModeChanged,
                     onNavigateToMembership = { navController.navigate(Screen.Membership.route) },
                     onNavigateToPayment = { plan ->
                         appViewModel.selectPlanForPayment(plan)
@@ -167,6 +165,7 @@ fun RideBossNavGraph(
                     onNavigateToPaymentHistory = { navController.navigate(Screen.PaymentHistory.route) },
                     onNavigateToAccount = { navController.navigate(Screen.Profile.route) },
                     onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                    onNavigateToAdminSettings = { if (user?.isAdminAccount() == true) navController.navigate(Screen.AdminSettings.route) },
                     onNavigateToContact = { navController.navigate(Screen.Contact.route) },
                     onNavigateToTutorial = { navController.navigate(Screen.Tutorial.route) },
                     onNavigateToNativeInfo = { navController.navigate(Screen.NativeInfo.route) }
@@ -357,10 +356,44 @@ fun RideBossNavGraph(
                         }
                     }
                 },
-                onSoundAlertsChanged = { enabled ->
-                    appViewModel.setSoundAlertsEnabled(enabled)
+                onSoundAlertsChanged = { enabled, onApplied ->
+                    appViewModel.setSoundAlertsEnabled(enabled, onApplied)
                 }
             )
+        }
+
+        // Admin-only destination; regular customer accounts cannot open this screen.
+        composable(Screen.AdminSettings.route) {
+            val adminAuthorized = user?.isAdminAccount() == true
+            LaunchedEffect(adminAuthorized) {
+                if (!adminAuthorized) navController.popBackStack()
+            }
+            if (adminAuthorized) {
+                AdminSettingsScreen(
+                    isAdmin = true,
+                    config = pickupGuardConfig,
+                    onSetAdminFlexEnabled = { enabled ->
+                        filtersViewModel.setDirectToggle(DirectFilterToggle.ADMIN_FLEX, enabled)
+                    },
+                    onSaveAdminFlex = { fare, pickup, drop ->
+                        filtersViewModel.saveAdminFlexCriteria(fare, pickup, drop)
+                    },
+                    onSetPickupGuardEnabled = { enabled ->
+                        filtersViewModel.setDirectToggle(DirectFilterToggle.PICKUP_REJECT_GUARD, enabled)
+                    },
+                    onSavePickupGuardMax = { raw ->
+                        filtersViewModel.setDirectNumeric(DirectNumericField.PICKUP_GUARD_MAX, raw)
+                    },
+                    onSetAdminPickupRejectEnabled = { enabled ->
+                        filtersViewModel.setDirectToggle(DirectFilterToggle.ADMIN_PICKUP_REJECT, enabled)
+                    },
+                    onSaveAdminPickupBlockedLocations = { raw ->
+                        filtersViewModel.saveAdminPickupBlockedLocations(raw)
+                    },
+                    feedback = filtersViewModel.uiToastEvent,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
 
         composable(Screen.MockOrderSimulator.route) {

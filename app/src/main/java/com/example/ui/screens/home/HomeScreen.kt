@@ -10,12 +10,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -57,12 +60,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -96,6 +101,12 @@ import com.example.model.RideDashboardStats
 import com.example.model.RideFilterConfig
 import com.example.model.FareFilterConfig
 import com.example.model.DistanceFilterConfig
+import com.example.model.DirectFilterToggle
+import com.example.model.DirectNumericField
+import com.example.model.DirectSaveText
+import com.example.model.DynamicFilterRule
+import com.example.model.DynamicFilterRules
+import com.example.ui.components.DynamicFilterSection
 import com.example.model.FilterMode
 import com.example.model.RidePeriodStats
 import com.example.model.UserProfile
@@ -103,6 +114,7 @@ import com.example.rules.AccessManager
 import com.example.service.MissingPermissionType
 import com.example.ui.components.PlanCard
 import com.example.ui.components.RideFilterSettingsCard
+import com.example.ui.components.isCompletedMainFilterNumberDraft
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.components.StatusBadge
@@ -116,7 +128,11 @@ fun HomeScreen(
     plans: List<MembershipPlan>,
     isRideBossRunning: Boolean,
     filterConfig: RideFilterConfig,
-    onApplyMainFilter: (RideFilterConfig) -> Unit,
+    onSetToggle: (DirectFilterToggle, Boolean) -> Unit,
+    onCommitNumber: (DirectNumericField, String) -> Unit,
+    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String, List<DynamicFilterRule>) -> Unit,
+    onValidationError: (String) -> Unit,
+    actionSnackbarHost: SnackbarHostState,
     isEngineEnabled: Boolean = true,
     updateAvailable: Boolean = false,
     dashboardStats: RideDashboardStats = RideDashboardStats(),
@@ -131,7 +147,9 @@ fun HomeScreen(
     onSelectPlanForPayment: (MembershipPlan) -> Unit,
     modifier: Modifier = Modifier,
     runtimeHealth: com.example.service.RuntimeHealth = com.example.service.RuntimeHealth.STOPPED,
-    requestedRunning: Boolean = isRideBossRunning
+    requestedRunning: Boolean = isRideBossRunning,
+    themeMode: String = "SYSTEM",
+    onThemeModeChanged: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
@@ -180,7 +198,7 @@ fun HomeScreen(
                     Text(
                         text = "Smart Ride Preferences",
                         fontSize = 12.sp,
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -192,6 +210,56 @@ fun HomeScreen(
                     isLifetimeFree = user.isLifetimeFree,
                     adminRole = user.adminRole
                 )
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag("home_theme_selector"),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outline),
+                width = 1.dp
+            )
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Column {
+                    Text(
+                        text = "Appearance",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Choose your app theme",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = themeMode == "SYSTEM",
+                        onClick = { onThemeModeChanged("SYSTEM") },
+                        label = { Text("System") }
+                    )
+                    FilterChip(
+                        selected = themeMode == "LIGHT",
+                        onClick = { onThemeModeChanged("LIGHT") },
+                        label = { Text("Light") }
+                    )
+                    FilterChip(
+                        selected = themeMode == "DARK",
+                        onClick = { onThemeModeChanged("DARK") },
+                        label = { Text("Dark") }
+                    )
+                }
             }
         }
 
@@ -210,11 +278,11 @@ fun HomeScreen(
                     Text(
                         text = "New Ride Boss Update Available",
                         fontWeight = FontWeight.Bold,
-                        color = PrimaryForestDark
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text = "Please update to the latest version.",
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
                         onClick = {
@@ -247,11 +315,6 @@ fun HomeScreen(
             )
         }
 
-        // Keep Lifetime Free entitlement visible on Home, not only in More -> My Membership.
-        if (user != null && !user.isAdminAccount() && premiumAccessAllowed && AccessManager.isLifetimeUser(user)) {
-            HomeFreePlanCard()
-        }
-
         // Check if user has active membership
         if (premiumAccessAllowed && user != null) {
             // ================= ACTIVE HOME DASHBOARD =================
@@ -262,7 +325,11 @@ fun HomeScreen(
                 requestedRunning = requestedRunning,
                 onReconnectAccessibility = { onOpenPermissionSettings(MissingPermissionType.ACCESSIBILITY) },
                 filterConfig = filterConfig,
-                onApplyMainFilter = onApplyMainFilter,
+                onSetToggle = onSetToggle,
+                onCommitNumber = onCommitNumber,
+                onPersistDynamic = onPersistDynamic,
+                onValidationError = onValidationError,
+                actionSnackbarHost = actionSnackbarHost,
                 isEngineEnabled = isEngineEnabled,
                 dashboardStats = dashboardStats,
                 onToggleRideBoss = {
@@ -289,7 +356,7 @@ fun HomeScreen(
         SupportedPlatformsCard(
             config = filterConfig,
             onRapidoToggle = { enabled ->
-                onApplyMainFilter(filterConfig.copy(rapidoEnabled = enabled))
+                onSetToggle(DirectFilterToggle.RAPIDO, enabled)
             }
         )
     }
@@ -332,7 +399,7 @@ fun HomeScreen(
                     text = permissionType.description,
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
-                    color = Slate700,
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             },
@@ -642,7 +709,11 @@ private fun ActiveHomeDashboard(
     requestedRunning: Boolean,
     onReconnectAccessibility: () -> Unit,
     filterConfig: RideFilterConfig,
-    onApplyMainFilter: (RideFilterConfig) -> Unit,
+    onSetToggle: (DirectFilterToggle, Boolean) -> Unit,
+    onCommitNumber: (DirectNumericField, String) -> Unit,
+    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String, List<DynamicFilterRule>) -> Unit,
+    onValidationError: (String) -> Unit,
+    actionSnackbarHost: SnackbarHostState,
     isEngineEnabled: Boolean = true,
     dashboardStats: RideDashboardStats,
     onToggleRideBoss: () -> Unit,
@@ -656,9 +727,9 @@ private fun ActiveHomeDashboard(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("home_safety_reminder"),
-            color = Color(0xFFF4F6EC),
+            color = rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark),
             shape = RoundedCornerShape(14.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, NaturalSageBorder)
+            border = androidx.compose.foundation.BorderStroke(1.dp, rideBossSoftSurface(Color(0xFFE6D8B7), Color(0xFF796441)))
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -706,7 +777,7 @@ private fun ActiveHomeDashboard(
                     text = "Set your Ride Boss preferences before starting your trip. Do not change settings while driving.",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
-                    color = NaturalTextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -773,6 +844,10 @@ private fun ActiveHomeDashboard(
                         !requestedRunning -> "Start Ride Boss to apply your distance, fare & area preferences."
                         runtimeHealth == com.example.service.RuntimeHealth.HEALTHY ->
                             "Ride Boss is applying your distance, fare & area preferences."
+                        runtimeHealth == com.example.service.RuntimeHealth.STARTING ->
+                            "Android is connecting Ride Boss Accessibility. Automation is not ready yet."
+                        runtimeHealth == com.example.service.RuntimeHealth.ACCESSIBILITY_REQUIRED ->
+                            "Accessibility is enabled but has not connected. Check Android Accessibility Settings."
                         else -> "Ride Boss is starting or needs attention. Check service status."
                     },
                     fontSize = 12.sp,
@@ -788,7 +863,7 @@ private fun ActiveHomeDashboard(
                         .height(52.dp)
                         // Only START gets the light mint finish. PAUSE stays unchanged.
                         .then(
-                            if (isRideBossRunning) Modifier
+                            if (requestedRunning) Modifier
                             else Modifier
                                 .shadow(
                                     elevation = 5.dp,
@@ -815,13 +890,13 @@ private fun ActiveHomeDashboard(
                         .testTag("toggle_ride_boss_btn"),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isRideBossRunning) CrimsonRed else Color.Transparent,
-                        contentColor = if (isRideBossRunning) Color.White else Color(0xFF093921)
+                        containerColor = if (requestedRunning) CrimsonRed else Color.Transparent,
+                        contentColor = if (requestedRunning) Color.White else Color(0xFF093921)
                     )
                 ) {
                     Icon(
-                        imageVector = if (isRideBossRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isRideBossRunning) "Pause" else "Start",
+                        imageVector = if (requestedRunning) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (requestedRunning) "Pause" else "Start",
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -863,7 +938,11 @@ private fun ActiveHomeDashboard(
 
         CompactHomeFilters(
             config = filterConfig,
-            onApplyChanges = onApplyMainFilter
+            onSetToggle = onSetToggle,
+            onCommitNumber = onCommitNumber,
+            onPersistDynamic = onPersistDynamic,
+            onValidationError = onValidationError,
+            actionSnackbarHost = actionSnackbarHost
         )
     }
 }
@@ -871,46 +950,66 @@ private fun ActiveHomeDashboard(
 @Composable
 private fun CompactHomeFilters(
     config: RideFilterConfig,
-    onApplyChanges: (RideFilterConfig) -> Unit,
+    onSetToggle: (DirectFilterToggle, Boolean) -> Unit,
+    onCommitNumber: (DirectNumericField, String) -> Unit,
+    onPersistDynamic: (Boolean, List<DynamicFilterRule>, String, List<DynamicFilterRule>) -> Unit,
+    onValidationError: (String) -> Unit,
+    actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier
 ) {
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
-    // Changes to Rapido platform must not reset unsaved Home Filters 1–3 edits.
-    val homeFilterDraftKey = config.copy(rapidoEnabled = false)
+    // Keep drafts independent from async DataStore emissions while the user edits.
+    // An earlier saved value must never replace a newer unsaved keystroke.
+    var mainMinFare by remember { mutableStateOf(config.fareFilterConfig.minFareRupees?.displayValue() ?: "") }
+    var mainMaxPickup by remember { mutableStateOf(config.distanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "") }
+    var mainMaxDrop by remember { mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "") }
+    var mainFareEdited by remember { mutableStateOf(false) }
+    var mainPickupEdited by remember { mutableStateOf(false) }
+    var mainDropEdited by remember { mutableStateOf(false) }
+    LaunchedEffect(config.fareFilterConfig.minFareRupees) {
+        val saved = config.fareFilterConfig.minFareRupees
+        if (!mainFareEdited) mainMinFare = saved?.displayValue() ?: ""
+        else if (isCompletedMainFilterNumberDraft(mainMinFare) &&
+            DirectSaveText.safeNumber(mainMinFare) == saved) mainFareEdited = false
+    }
+    LaunchedEffect(config.distanceFilterConfig.maxPickupDistanceKm) {
+        val saved = config.distanceFilterConfig.maxPickupDistanceKm
+        if (!mainPickupEdited) mainMaxPickup = saved?.displayValue() ?: ""
+        else if (isCompletedMainFilterNumberDraft(mainMaxPickup) &&
+            DirectSaveText.safeNumber(mainMaxPickup) == saved) mainPickupEdited = false
+    }
+    LaunchedEffect(config.distanceFilterConfig.maxDropDistanceKm) {
+        val saved = config.distanceFilterConfig.maxDropDistanceKm
+        if (!mainDropEdited) mainMaxDrop = saved?.displayValue() ?: ""
+        else if (isCompletedMainFilterNumberDraft(mainMaxDrop) &&
+            DirectSaveText.safeNumber(mainMaxDrop) == saved) mainDropEdited = false
+    }
+    var showMainDuplicateDialog by remember { mutableStateOf(false) }
+    fun commitMain(field: DirectNumericField, raw: String) {
+        if (!isCompletedMainFilterNumberDraft(raw)) return
+        val value = try { DirectSaveText.safeNumber(raw) }
+        catch (_: IllegalArgumentException) {
+            onValidationError("Enter a valid filter value.")
+            return
+        }
+        val before = DynamicFilterRule("main-filter", config.isMainFilterEnabled,
+            config.fareFilterConfig.minFareRupees,
+            config.distanceFilterConfig.maxPickupDistanceKm,
+            config.distanceFilterConfig.maxDropDistanceKm)
+        val after = when (field) {
+            DirectNumericField.MAIN_FARE -> before.copy(minimumRupees = value)
+            DirectNumericField.MAIN_PICKUP -> before.copy(maxPickupKm = value)
+            DirectNumericField.MAIN_DROP -> before.copy(maxDropKm = value)
+            else -> before
+        }
+        if (before.normalizedCriteria() == after.normalizedCriteria()) return
+        if (DynamicFilterRules.mainEditIntroducesDuplicate(before, after, config.effectiveNormalFilters())) {
+            showMainDuplicateDialog = true
+        } else onCommitNumber(field, raw)
+    }
 
-    var mainEnabled by remember(homeFilterDraftKey) { mutableStateOf(config.isMainFilterEnabled) }
-    var mainMinFare by remember(homeFilterDraftKey) {
-        mutableStateOf(config.fareFilterConfig.minFareRupees?.displayValue() ?: "")
-    }
-    var mainMaxPickup by remember(homeFilterDraftKey) {
-        mutableStateOf(config.distanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
-    }
-    var mainMaxDrop by remember(homeFilterDraftKey) {
-        mutableStateOf(config.distanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
-    }
 
-    var filter2Enabled by remember(homeFilterDraftKey) { mutableStateOf(config.isFilter2Enabled) }
-    var filter2MinFare by remember(homeFilterDraftKey) {
-        mutableStateOf(config.filter2FareFilterConfig.minFareRupees?.displayValue() ?: "")
-    }
-    var filter2MaxPickup by remember(homeFilterDraftKey) {
-        mutableStateOf(config.filter2DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
-    }
-    var filter2MaxDrop by remember(homeFilterDraftKey) {
-        mutableStateOf(config.filter2DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
-    }
-
-    var filter3Enabled by remember(homeFilterDraftKey) { mutableStateOf(config.isFilter3Enabled) }
-    var filter3MinFare by remember(homeFilterDraftKey) {
-        mutableStateOf(config.filter3FareFilterConfig.minFareRupees?.displayValue() ?: "")
-    }
-    var filter3MaxPickup by remember(homeFilterDraftKey) {
-        mutableStateOf(config.filter3DistanceFilterConfig.maxPickupDistanceKm?.displayValue() ?: "")
-    }
-    var filter3MaxDrop by remember(homeFilterDraftKey) {
-        mutableStateOf(config.filter3DistanceFilterConfig.maxDropDistanceKm?.displayValue() ?: "")
-    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -920,13 +1019,13 @@ private fun CompactHomeFilters(
             text = "RIDE FILTERS",
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            color = PrimaryForest,
+            color = rideBossFilterAccent(),
             letterSpacing = 0.6.sp
         )
         Text(
             text = "Choose the ride rules that suit you.",
             fontSize = 11.sp,
-            color = Slate600
+            color = rideBossFilterSecondaryText()
         )
 
         if (config.isFastestModeEnabled) {
@@ -938,7 +1037,7 @@ private fun CompactHomeFilters(
                     text = "Quick Random Mode ON • pickup-only mode is active",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Slate700,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                 )
             }
@@ -948,49 +1047,52 @@ private fun CompactHomeFilters(
             badge = "FILTER 1",
             title = "Main Filter",
             helper = "Primary ride rules",
-            enabled = mainEnabled,
-            onEnabledChange = { mainEnabled = it },
+            enabled = config.isMainFilterEnabled,
+            onEnabledChange = { onSetToggle(DirectFilterToggle.MAIN, it) },
             minFare = mainMinFare,
-            onMinFareChange = { mainMinFare = it },
+            onMinFareChange = { mainMinFare = it; mainFareEdited = true },
+            onMinFareCommit = { commitMain(DirectNumericField.MAIN_FARE, mainMinFare) },
             maxPickup = mainMaxPickup,
-            onMaxPickupChange = { mainMaxPickup = it },
+            onMaxPickupChange = { mainMaxPickup = it; mainPickupEdited = true },
+            onMaxPickupCommit = { commitMain(DirectNumericField.MAIN_PICKUP, mainMaxPickup) },
             maxDrop = mainMaxDrop,
-            onMaxDropChange = { mainMaxDrop = it },
+            onMaxDropChange = { mainMaxDrop = it; mainDropEdited = true },
+            onMaxDropCommit = { commitMain(DirectNumericField.MAIN_DROP, mainMaxDrop) },
             tagPrefix = "home_main"
         )
 
-        RideFilterSettingsCard(
-            badge = "FILTER 2",
-            title = "Filter 2",
-            helper = "Second ride option",
-            enabled = filter2Enabled,
-            onEnabledChange = { filter2Enabled = it },
-            minFare = filter2MinFare,
-            onMinFareChange = { filter2MinFare = it },
-            maxPickup = filter2MaxPickup,
-            onMaxPickupChange = { filter2MaxPickup = it },
-            maxDrop = filter2MaxDrop,
-            onMaxDropChange = { filter2MaxDrop = it },
-            tagPrefix = "home_filter2"
+        // Admin Pickup Guard controls are available under More → Settings.
+
+        DynamicFilterSection(
+            title = "Multiple Ride Filters",
+            helper = "Additional independent normal fare/pickup/drop choices.",
+            extra = false,
+            rules = config.effectiveNormalFilters(),
+            peerRules = listOf(
+                DynamicFilterRule(
+                    id = "main-filter",
+                    enabled = config.isMainFilterEnabled,
+                    minimumRupees = config.fareFilterConfig.minFareRupees,
+                    maxPickupKm = config.distanceFilterConfig.maxPickupDistanceKm,
+                    maxDropKm = config.distanceFilterConfig.maxDropDistanceKm
+                )
+            ),
+            onPersistRules = { updated, message, before ->
+                onPersistDynamic(false, updated, message, before)
+            },
+            onValidationError = onValidationError,
+            actionSnackbarHost = actionSnackbarHost,
+            masterEnabled = config.multipleFiltersMasterEnabled,
+            onMasterEnabledChange = { enabled ->
+                onSetToggle(DirectFilterToggle.MULTIPLE_MASTER, enabled)
+            },
+            modifier = Modifier.testTag("home_multiple_ride_filters")
         )
 
-        RideFilterSettingsCard(
-            badge = "FILTER 3",
-            title = "Filter 3",
-            helper = "Third ride option",
-            enabled = filter3Enabled,
-            onEnabledChange = { filter3Enabled = it },
-            minFare = filter3MinFare,
-            onMinFareChange = { filter3MinFare = it },
-            maxPickup = filter3MaxPickup,
-            onMaxPickupChange = { filter3MaxPickup = it },
-            maxDrop = filter3MaxDrop,
-            onMaxDropChange = { filter3MaxDrop = it },
-            tagPrefix = "home_filter3"
-        )
+        if (!config.isMainFilterEnabled &&
+            config.effectiveNormalFilters().none { it.enabled } &&
+            config.extraAmountFilters.none { it.enabled }
 
-        if (!mainEnabled && !filter2Enabled && !filter3Enabled &&
-            !config.isFilter4Enabled && !config.isFilter5Enabled && !config.isFilter6Enabled
         ) {
             Surface(
                 color = Color(0xFFFFF3CD),
@@ -1007,55 +1109,18 @@ private fun CompactHomeFilters(
             }
         }
 
-        Button(
-            onClick = {
-                onApplyChanges(
-                    config.copy(
-                        isMainFilterEnabled = mainEnabled,
-                        fareFilterConfig = FareFilterConfig(
-                            minFareRupees = mainMinFare.trim().toFloatOrNull(),
-                            maxFareRupees = null
-                        ),
-                        distanceFilterConfig = DistanceFilterConfig(
-                            maxPickupDistanceKm = mainMaxPickup.trim().toFloatOrNull(),
-                            maxDropDistanceKm = mainMaxDrop.trim().toFloatOrNull()
-                        ),
-                        isFilter2Enabled = filter2Enabled,
-                        filter2FareFilterConfig = FareFilterConfig(
-                            minFareRupees = filter2MinFare.trim().toFloatOrNull(),
-                            maxFareRupees = null
-                        ),
-                        filter2DistanceFilterConfig = DistanceFilterConfig(
-                            maxPickupDistanceKm = filter2MaxPickup.trim().toFloatOrNull(),
-                            maxDropDistanceKm = filter2MaxDrop.trim().toFloatOrNull()
-                        ),
-                        isFilter3Enabled = filter3Enabled,
-                        filter3FareFilterConfig = FareFilterConfig(
-                            minFareRupees = filter3MinFare.trim().toFloatOrNull(),
-                            maxFareRupees = null
-                        ),
-                        filter3DistanceFilterConfig = DistanceFilterConfig(
-                            maxPickupDistanceKm = filter3MaxPickup.trim().toFloatOrNull(),
-                            maxDropDistanceKm = filter3MaxDrop.trim().toFloatOrNull()
-                        )
-                    )
-                )
+    }
+    if (showMainDuplicateDialog) {
+        AlertDialog(
+            onDismissRequest = { showMainDuplicateDialog = false },
+            title = { Text(DynamicFilterRules.DUPLICATE_DIALOG_TITLE) },
+            text = {
+                Text("Main Filter has the same Min Fare, Max Pickup and Max Drop as an existing Normal Filter.")
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(46.dp)
-                .testTag("home_btn_save_filters"),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("SAVE FILTERS 1–3", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        }
+            confirmButton = {
+                Button(onClick = { showMainDuplicateDialog = false }) { Text("OK") }
+            }
+        )
     }
 }
 
@@ -1143,13 +1208,13 @@ private fun RideStatsDashboardCard(
                 StatMetricTile(
                     label = "Not Confirmed",
                     value = "$notConfirmed",
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
                 StatMetricTile(
                     label = "Skipped",
                     value = "$skipped",
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -1164,9 +1229,25 @@ private fun StatMetricTile(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    val tileBackground = when (label) {
+        "Accepted" -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+        "Filtered" -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
+        "Not Confirmed" -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
+        "Skipped" -> rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val metricTextColor = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+        when (label) {
+            "Accepted" -> Color(0xFFA3F0BE)
+            "Filtered" -> Color(0xFFFFA4AC)
+            "Not Confirmed" -> Color(0xFFFFCE7A)
+            "Skipped" -> Color(0xFF98D4FF)
+            else -> MaterialTheme.colorScheme.onSurface
+        }
+    } else color
     Surface(
         modifier = modifier,
-        color = Slate100,
+        color = tileBackground,
         shape = RoundedCornerShape(10.dp)
     ) {
         Column(
@@ -1177,79 +1258,16 @@ private fun StatMetricTile(
                 text = value,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
-                color = color
+                color = metricTextColor
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = label,
                 fontSize = 11.sp,
-                color = Slate600,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 textAlign = TextAlign.Center
             )
-        }
-    }
-}
-
-@Composable
-private fun HomeFreePlanCard() {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("home_free_plan_card"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = PrimaryForest)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = "FREE PLAN",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color.White
-                )
-                Text(
-                    text = "Lifetime access • No expiry",
-                    fontSize = 12.sp,
-                    color = Color.White.copy(alpha = 0.88f),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Surface(
-                color = Color(0xFF0C3B25),
-                shape = RoundedCornerShape(50)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = null,
-                        tint = Color(0xFFB8E6C8),
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = "ACTIVE",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-            }
         }
     }
 }
@@ -1289,7 +1307,7 @@ private fun LimitedHomeDashboard(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Locked",
-                        tint = PrimaryForestDark,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -1312,7 +1330,7 @@ private fun LimitedHomeDashboard(
                 Text(
                     text = "Active membership required to start Ride Boss and process automated ride preferences.",
                     fontSize = 13.sp,
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     lineHeight = 18.sp
                 )
@@ -1435,7 +1453,7 @@ private fun ShortcutCard(
             Text(
                 text = subtitle,
                 fontSize = 11.sp,
-                color = Slate600
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

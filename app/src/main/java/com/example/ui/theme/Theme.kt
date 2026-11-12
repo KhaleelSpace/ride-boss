@@ -3,6 +3,8 @@ package com.example.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -47,6 +49,43 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = NaturalSageMuted,
     onSurfaceVariant = NaturalTextSecondary,
     outline = NaturalSageBorder
+)
+
+
+private val DarkFilterCard = RideSoftBlueDark
+private val DarkFilterBorder = Color(0xFF76BCE9)
+private val DarkSwitchTrack = Color(0xFF347749)
+
+@Composable
+fun rideBossFilterCardBackground(enabled: Boolean): Color = when {
+    MaterialTheme.colorScheme.background == Slate900 && enabled -> DarkFilterCard
+    enabled -> RideSoftBlue
+    else -> MaterialTheme.colorScheme.surface
+}
+
+@Composable
+fun rideBossFilterBorder(enabled: Boolean): Color = when {
+    MaterialTheme.colorScheme.background == Slate900 && enabled -> DarkFilterBorder
+    enabled -> RideAccentBlue
+    else -> MaterialTheme.colorScheme.outline
+}
+
+@Composable
+fun rideBossFilterAccent(): Color =
+    if (MaterialTheme.colorScheme.background == Slate900) ForestSubtle else PrimaryForest
+
+@Composable
+fun rideBossFilterSecondaryText(): Color =
+    if (MaterialTheme.colorScheme.background == Slate900) Slate200 else Slate600
+
+@Composable
+fun rideBossSwitchColors(): SwitchColors = SwitchDefaults.colors(
+    checkedThumbColor = Color.White,
+    checkedTrackColor = if (MaterialTheme.colorScheme.background == Slate900) DarkSwitchTrack else PrimaryForest,
+    checkedBorderColor = if (MaterialTheme.colorScheme.background == Slate900) DarkFilterBorder else PrimaryForest,
+    uncheckedThumbColor = if (MaterialTheme.colorScheme.background == Slate900) Slate200 else Slate500,
+    uncheckedTrackColor = if (MaterialTheme.colorScheme.background == Slate900) Slate700 else Slate200,
+    uncheckedBorderColor = if (MaterialTheme.colorScheme.background == Slate900) Slate400 else Slate500
 )
 
 @Composable

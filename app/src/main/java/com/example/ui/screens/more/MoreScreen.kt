@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.*
@@ -51,6 +52,8 @@ fun MoreScreen(
     onNavigateToPaymentHistory: () -> Unit,
     onNavigateToAccount: () -> Unit,
     onNavigateToSettings: () -> Unit,
+    onNavigateToAdminSettings: () -> Unit = {},
+    isAdmin: Boolean = false,
     onNavigateToContact: () -> Unit,
     onNavigateToTutorial: () -> Unit,
     onNavigateToNativeInfo: () -> Unit,
@@ -150,6 +153,16 @@ fun MoreScreen(
                     onClick = onNavigateToSettings
                 )
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                if (isAdmin) {
+                    MoreMenuItem(
+                        title = "Admin Settings",
+                        subtitle = "Admin Flex, Pickup Guard & Pickup Rejection",
+                        icon = Icons.Default.Security,
+                        iconColor = PrimaryForest,
+                        onClick = onNavigateToAdminSettings
+                    )
+                    HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                }
                 MoreMenuItem(
                     title = "Driver Tutorial",
                     subtitle = "3-step guide to filters & areas",
@@ -171,12 +184,12 @@ fun MoreScreen(
                 text = "Ride Boss",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                color = Slate600
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "Version 1.0 • Native Android Foundation",
+                text = "Version ${BuildConfig.VERSION_NAME}",
                 fontSize = 12.sp,
-                color = Slate500
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -191,10 +204,17 @@ private fun MoreMenuItem(
     onClick: () -> Unit,
     featured: Boolean = false
 ) {
+    val rowColors = if (title == "Admin Settings") {
+        rideBossCardColors(4).copy(
+            background = rideBossSoftSurface(Color(0xFFDFEDF5), Color(0xFF31475A))
+        )
+    } else null
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(0.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        shape = RoundedCornerShape(if (rowColors != null) 12.dp else 0.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = rowColors?.background ?: Color.Transparent
+        ),
         onClick = onClick
     ) {
         Row(
@@ -225,12 +245,12 @@ private fun MoreMenuItem(
                     text = title,
                     fontSize = 15.sp,
                     fontWeight = if (featured) FontWeight.Bold else FontWeight.SemiBold,
-                    color = if (featured) PrimaryForestDark else MaterialTheme.colorScheme.onSurface
+                    color = rowColors?.content ?: if (featured) PrimaryForestDark else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = subtitle,
                     fontSize = 12.sp,
-                    color = Slate600,
+                    color = rowColors?.secondary ?: MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp
                 )
             }
@@ -238,7 +258,7 @@ private fun MoreMenuItem(
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = "Open",
-                tint = Slate400,
+                tint = rowColors?.content ?: Slate400,
                 modifier = Modifier.size(20.dp)
             )
         }

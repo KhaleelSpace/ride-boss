@@ -1,6 +1,7 @@
 package com.example.network.model
 
 import com.squareup.moshi.Json
+import com.example.model.DynamicFilterRule
 import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
@@ -65,7 +66,26 @@ data class UserSettingsBackupDto(
     @Json(name = "autoAcceptEnabled") val autoAcceptEnabled: Boolean = true,
     @Json(name = "soundAlertsEnabled") val soundAlertsEnabled: Boolean = true,
     // Absent in older snapshots: OFF. Existing Bundle value is preserved.
-    @Json(name = "multiStopOrdersEnabled") val multiStopOrdersEnabled: Boolean = false
+    @Json(name = "multiStopOrdersEnabled") val multiStopOrdersEnabled: Boolean = false,
+    // Optional v1 JSON payload extensions: older customer backups continue to decode.
+    @Json(name = "additionalNormalFilters") val additionalNormalFilters: List<DynamicFilterRule>? = null,
+    @Json(name = "extraAmountFilters") val extraAmountFilters: List<DynamicFilterRule> = emptyList(),
+    // Optional backward-compatible fields, absent in old backups => ON.
+    @Json(name = "multipleFiltersMasterEnabled") val multipleFiltersMasterEnabled: Boolean = true,
+    @Json(name = "extraFiltersMasterEnabled") val extraFiltersMasterEnabled: Boolean = true,
+    @Json(name = "goToGroupsMasterEnabled") val goToGroupsMasterEnabled: Boolean = true,
+    @Json(name = "noGoGroupsMasterEnabled") val noGoGroupsMasterEnabled: Boolean = true,
+    // Additive Android-client backup fields. Older backups safely default to OFF.
+    @Json(name = "pickupRejectGuardEnabled") val pickupRejectGuardEnabled: Boolean = false,
+    @Json(name = "pickupRejectGuardMaxPickupKm") val pickupRejectGuardMaxPickupKm: Float = 0.6f,
+    // Additive v1 fields; older backups default to OFF and conservative limits.
+    @Json(name = "adminFlexFilterEnabled") val adminFlexFilterEnabled: Boolean = false,
+    @Json(name = "adminFlexMinFareRupees") val adminFlexMinFareRupees: Float = 80f,
+    @Json(name = "adminFlexMaxPickupKm") val adminFlexMaxPickupKm: Float = 0.7f,
+    @Json(name = "adminFlexMaxDropKm") val adminFlexMaxDropKm: Float = 6f,
+    // Optional additions; older backups default to OFF with no blocked pickup addresses.
+    @Json(name = "adminPickupRejectEnabled") val adminPickupRejectEnabled: Boolean = false,
+    @Json(name = "adminPickupBlockedLocations") val adminPickupBlockedLocations: List<String> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)

@@ -1,0 +1,485 @@
+package com.example.ui.screens.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.model.AdminPickupLocations
+import com.example.model.DirectSaveText
+import com.example.model.RideFilterConfig
+import com.example.ui.theme.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.collect
+
+/** Server-authorized role is checked in navigation AND in the live coordinator. */
+@Composable
+fun AdminSettingsScreen(
+    isAdmin: Boolean,
+    config: RideFilterConfig,
+    onSetAdminFlexEnabled: (Boolean) -> Unit,
+    onSaveAdminFlex: (String, String, String) -> Unit,
+    onSetPickupGuardEnabled: (Boolean) -> Unit,
+    onSavePickupGuardMax: (String) -> Unit,
+    onSetAdminPickupRejectEnabled: (Boolean) -> Unit,
+    onSaveAdminPickupBlockedLocations: (String) -> Unit,
+    feedback: SharedFlow<String>?,
+    onBack: () -> Unit
+) {
+    if (!isAdmin) return
+    var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var noticeCounter by remember { mutableIntStateOf(0) }
+    fun validation(message: String) {
+        noticeCounter++
+        notice = noticeCounter to message
+    }
+    LaunchedEffect(feedback) {
+        feedback?.collect { message -> validation(message) }
+    }
+    LaunchedEffect(notice) {
+        val n = notice
+        if (n != null) {
+            delay(1800)
+            if (notice == n) notice = null
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)
+                .testTag("admin_settings_screen"),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Back",
+                        tint = MaterialTheme.colorScheme.onBackground)
+                }
+                Text("Admin Settings", fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground)
+            }
+            Surface(
+                color = rideBossSoftSurface(Color(0xFFDFEDF5), Color(0xFF31475A)), // Icy blue-grey: unique Admin Settings color.
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Admin-only controls. Normal driver accounts cannot access this page.",
+                    modifier = Modifier.padding(12.dp), fontSize = 12.sp,
+                    color = rideBossSoftSurface(Color(0xFF1E2D38), Color.White))
+            }
+            AdminFlexFilterCard(
+                config = config,
+                onSetEnabled = onSetAdminFlexEnabled,
+                onSaveCriteria = onSaveAdminFlex,
+                onValidationError = ::validation
+            )
+            AdminPickupGuardCard(
+                config = config,
+                onSetEnabled = onSetPickupGuardEnabled,
+                onSaveMaxPickup = onSavePickupGuardMax,
+                onValidationError = ::validation
+            )
+            AdminPickupRejectCard(
+                config = config,
+                onSetEnabled = onSetAdminPickupRejectEnabled,
+                onSaveLocations = onSaveAdminPickupBlockedLocations,
+                onValidationError = ::validation
+            )
+        }
+        notice?.let { (_, message) ->
+            Snackbar(modifier = Modifier.align(Alignment.BottomCenter)
+                .padding(horizontal = 12.dp, vertical = 8.dp)) { Text(message) }
+        }
+    }
+}
+
+private fun adminFlexNumber(value: Float): String =
+    if (value % 1f == 0f) value.toInt().toString() else value.toString()
+
+@Composable
+private fun AdminFlexFilterCard(
+    config: RideFilterConfig,
+    onSetEnabled: (Boolean) -> Unit,
+    onSaveCriteria: (String, String, String) -> Unit,
+    onValidationError: (String) -> Unit
+) {
+    var minFare by remember { mutableStateOf(adminFlexNumber(config.adminFlexMinFareRupees)) }
+    var maxPickup by remember { mutableStateOf(adminFlexNumber(config.adminFlexMaxPickupKm)) }
+    var maxDrop by remember { mutableStateOf(adminFlexNumber(config.adminFlexMaxDropKm)) }
+    var edited by remember { mutableStateOf(false) }
+    LaunchedEffect(config.adminFlexMinFareRupees, config.adminFlexMaxPickupKm, config.adminFlexMaxDropKm) {
+        val saved = listOf(config.adminFlexMinFareRupees, config.adminFlexMaxPickupKm, config.adminFlexMaxDropKm)
+        val drafts = listOf(minFare, maxPickup, maxDrop).map { it.toFloatOrNull() }
+        if (!edited || drafts == saved) {
+            minFare = adminFlexNumber(saved[0])
+            maxPickup = adminFlexNumber(saved[1])
+            maxDrop = adminFlexNumber(saved[2])
+            edited = false
+        }
+    }
+    fun save() {
+        val raw = listOf(minFare, maxPickup, maxDrop)
+        val valid = try {
+            raw.map { DirectSaveText.safeNumber(it) }
+                .all { it != null }
+        } catch (_: IllegalArgumentException) { false }
+        if (!valid) {
+            onValidationError("Enter valid Min Fare, Max Pickup and Max Drop before saving.")
+            return
+        }
+        onSaveCriteria(minFare, maxPickup, maxDrop)
+    }
+    val palette = rideBossCardColors(2).copy(
+        background = rideBossSoftSurface(Color(0xFFE2F3DA), Color(0xFF38523A))
+    ) // Unique light lime-sage; not part of Main/Multiple filter palette.
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("admin_flex_filter_card"),
+        shape = RoundedCornerShape(12.dp),
+        color = palette.background
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("ADMIN FLEX FILTER", fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold, color = palette.content)
+                    Text("Extra acceptance route with normal-filter fallback", fontSize = 11.sp,
+                        color = palette.secondary)
+                }
+                Switch(
+                    checked = config.adminFlexFilterEnabled,
+                    onCheckedChange = { enabled ->
+                        if (enabled && edited) {
+                            onValidationError("Save Admin Flex values before turning it ON.")
+                        } else onSetEnabled(enabled)
+                    },
+                    colors = rideBossSwitchColors(),
+                    modifier = Modifier.testTag("admin_flex_filter_toggle")
+                )
+            }
+            Text("If all three Admin Flex limits match, accept without GO TO / NO GO. Otherwise, check Main, Additional and Extra Amount Filters with their normal GO TO / NO GO rules. Ride Controls still apply.",
+                fontSize = 11.sp, color = palette.secondary)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    Triple("Min Fare ₹", minFare, "admin_flex_min_fare"),
+                    Triple("Max Pickup (km)", maxPickup, "admin_flex_max_pickup"),
+                    Triple("Max Drop (km)", maxDrop, "admin_flex_max_drop")
+                ).forEachIndexed { index, (title, value, tag) ->
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(title, fontSize = 10.sp, maxLines = 2,
+                            fontWeight = FontWeight.Medium, color = palette.content)
+                        OutlinedTextField(
+                            value = value,
+                            onValueChange = { raw ->
+                                val cleaned = raw.filter { it.isDigit() || it == '.' }
+                                when (index) {
+                                    0 -> minFare = cleaned
+                                    1 -> maxPickup = cleaned
+                                    else -> maxDrop = cleaned
+                                }
+                                edited = true
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            textStyle = TextStyle(fontSize = 14.sp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                focusedContainerColor = Color(0xFFF9FAFD),
+                                unfocusedContainerColor = Color(0xFFF9FAFD),
+                                focusedBorderColor = PrimaryForest,
+                                unfocusedBorderColor = Color(0xFF899CA2)
+                            ),
+                            modifier = Modifier.fillMaxWidth().testTag(tag)
+                        )
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Button(
+                    onClick = ::save,
+                    enabled = edited,
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    modifier = Modifier.testTag("admin_flex_save")
+                ) {
+                    Text("SAVE", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (config.adminFlexFilterEnabled) {
+                Text("ADMIN FLEX ACTIVE • Normal filters remain available as fallback. Pickup Guard is temporarily overridden.",
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, color = palette.content)
+            }
+        }
+    }
+}
+
+/** Same Admin-only Pickup Guard controls previously displayed below Home Main Filter. */
+@Composable
+private fun AdminPickupGuardCard(
+    config: RideFilterConfig,
+    onSetEnabled: (Boolean) -> Unit,
+    onSaveMaxPickup: (String) -> Unit,
+    onValidationError: (String) -> Unit
+) {
+    fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
+    var guardPickupDraft by remember {
+        mutableStateOf(config.pickupRejectGuardMaxPickupKm.displayValue())
+    }
+    var guardPickupEdited by remember { mutableStateOf(false) }
+    LaunchedEffect(config.pickupRejectGuardMaxPickupKm) {
+        val saved = config.pickupRejectGuardMaxPickupKm
+        if (!guardPickupEdited) guardPickupDraft = saved.displayValue()
+        else if (guardPickupDraft.toFloatOrNull() == saved) {
+            guardPickupEdited = false
+        }
+    }
+    fun saveGuardPickup() {
+        val entered = try { DirectSaveText.safeNumber(guardPickupDraft) }
+            catch (_: IllegalArgumentException) { null }
+        if (entered == null) {
+            onValidationError("Enter a valid Max Pickup (km).")
+            return
+        }
+        onSaveMaxPickup(guardPickupDraft)
+        // Saved DataStore emission will clear the edited marker.
+    }
+
+    val accent = rideBossFilterAccent()
+    val palette = rideBossCardColors(8).copy(background = rideBossSoftSurface(Color(0xFFF3E3F5), Color(0xFF4E3655))) // Unique light orchid
+    val secondaryText = palette.secondary
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("pickup_reject_guard_card"),
+        shape = RoundedCornerShape(12.dp),
+        color = palette.background,
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("PICKUP GUARD",
+                        fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                        color = palette.content)
+                    Text("Manual Choice Mode",
+                        fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
+                        color = palette.content)
+                }
+                Switch(
+                    checked = config.pickupRejectGuardEnabled,
+                    onCheckedChange = { enabled ->
+                        if (enabled && guardPickupEdited) {
+                            onValidationError("Save Max Pickup before turning Manual Choice ON.")
+                        } else onSetEnabled(enabled)
+                    },
+                    colors = rideBossSwitchColors(),
+                    modifier = Modifier.testTag("pickup_reject_guard_toggle")
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = "Max Pickup (km)",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                    value = guardPickupDraft,
+                    onValueChange = { guardPickupDraft = it; guardPickupEdited = true },
+                    modifier = Modifier.fillMaxWidth().testTag("pickup_reject_guard_max_km"),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        focusedContainerColor = Color(0xFFF9FAFD),
+                        unfocusedContainerColor = Color(0xFFF9FAFD),
+                        focusedLabelColor = accent,
+                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        focusedBorderColor = accent,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                        cursorColor = accent
+                    ),
+                    singleLine = true
+                    )
+                }
+                Button(
+                    onClick = ::saveGuardPickup,
+                    enabled = guardPickupEdited,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PrimaryForest,
+                        contentColor = Color.White,
+                        disabledContainerColor = NaturalSageContainer,
+                        disabledContentColor = PrimaryForestDark
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.height(36.dp).testTag("pickup_reject_guard_save")
+                ) {
+                    Text("SAVE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(
+                "Rejects rides beyond your pickup limit. Nearby rides stay visible for manual selection.",
+                fontSize = 11.sp,
+                color = secondaryText
+            )
+            if (config.pickupRejectGuardEnabled) {
+                Text("MANUAL CHOICE MODE ACTIVE",
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    color = palette.content)
+                if (config.adminFlexFilterEnabled) {
+                    Text("Admin Flex has priority while ON.", fontSize = 10.sp, color = secondaryText)
+                }
+                if (config.isFastestModeEnabled && !config.adminFlexFilterEnabled) {
+                    Text("Manual Choice takes priority over Quick Random Mode.",
+                        fontSize = 10.sp, color = secondaryText)
+                }
+            }
+        }
+    }
+}
+
+
+/**
+ * This separate Admin pickup rejection switch is usable together with Pickup
+ * Guard. Fixed text labels, multiline input and a unique pale apricot card
+ * retain the light-theme legibility/overflow guarantees.
+ */
+@Composable
+private fun AdminPickupRejectCard(
+    config: RideFilterConfig,
+    onSetEnabled: (Boolean) -> Unit,
+    onSaveLocations: (String) -> Unit,
+    onValidationError: (String) -> Unit
+) {
+    var draft by remember { mutableStateOf(config.adminPickupBlockedLocations.joinToString("\n")) }
+    var edited by remember { mutableStateOf(false) }
+    LaunchedEffect(config.adminPickupBlockedLocations) {
+        val saved = config.adminPickupBlockedLocations.joinToString("\n")
+        if (!edited || draft == saved) {
+            draft = saved
+            edited = false
+        }
+    }
+    val colors = rideBossCardColors(3).copy(
+        background = rideBossSoftSurface(Color(0xFFFFF0DE), Color(0xFF604735))
+    ) // Unique light apricot: not used by Main, Multiple, Flex or Guard.
+    Surface(
+        color = colors.background,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().testTag("admin_pickup_reject_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("AUTO REJECT PICKUP ORDERS", fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp, color = colors.content)
+                    Text("Admin Only • Blocked pickup locations", fontSize = 11.sp,
+                        color = colors.secondary)
+                }
+                Switch(
+                    checked = config.adminPickupRejectEnabled,
+                    onCheckedChange = { enabled ->
+                        when {
+                            enabled && edited ->
+                                onValidationError("SAVE the blocked pickup list before turning ON.")
+                            enabled && config.adminPickupBlockedLocations.isEmpty() ->
+                                onValidationError("Add and SAVE at least one pickup location first.")
+                            else -> onSetEnabled(enabled)
+                        }
+                    },
+                    colors = rideBossSwitchColors(),
+                    modifier = Modifier.testTag("admin_pickup_reject_toggle")
+                )
+            }
+            Text(
+                "Reject rides picked up from these areas or addresses. Works together with " +
+                    "PICKUP GUARD, GO TO / NO GO and Ride Controls.",
+                fontSize = 11.sp, color = colors.secondary
+            )
+            Text("Blocked Pickup Areas / Addresses (one per line)",
+                fontWeight = FontWeight.Medium, fontSize = 11.sp, color = colors.content)
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it; edited = true },
+                modifier = Modifier.fillMaxWidth().testTag("admin_pickup_reject_locations"),
+                placeholder = {
+                    Text("Example: Tank Bund\nExample: Hyderabad Railway Station",
+                        fontSize = 11.sp)
+                },
+                minLines = 3,
+                maxLines = 7,
+                textStyle = TextStyle(fontSize = 13.sp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedContainerColor = Color(0xFFF9FAFD),
+                    unfocusedContainerColor = Color(0xFFF9FAFD),
+                    focusedBorderColor = PrimaryForest,
+                    unfocusedBorderColor = Color(0xFF899CA2)
+                )
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("${config.adminPickupBlockedLocations.size} saved",
+                    fontSize = 11.sp, color = colors.secondary)
+                Button(
+                    onClick = {
+                        val entries = try {
+                            AdminPickupLocations.parse(draft)
+                        } catch (e: IllegalArgumentException) {
+                            onValidationError(e.message ?: "Invalid pickup location.")
+                            return@Button
+                        }
+                        onSaveLocations(entries.joinToString("\n"))
+                    },
+                    enabled = edited,
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    modifier = Modifier.testTag("admin_pickup_reject_save")
+                ) {
+                    Text("SAVE", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+            if (config.adminPickupRejectEnabled) {
+                Text("PICKUP LOCATION AUTO REJECT ACTIVE",
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.content)
+            }
+        }
+    }
+}

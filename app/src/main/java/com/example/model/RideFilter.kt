@@ -69,5 +69,40 @@ data class RideFilterConfig(
     // Dedicated Fastest Mode pickup limit. Kept separate so Filters 1–6 remain independent.
     val fastestModeMaxPickupDistanceKm: Float? = 3.0f,
     // Independent, safe-by-default choice for 1 Stop / 2 Stops / higher-stop offers.
-    val isMultiStopOrdersEnabled: Boolean = false
-)
+    val isMultiStopOrdersEnabled: Boolean = false,
+    // null = legacy settings not yet migrated; an explicit empty list means no extra rules.
+    val additionalNormalFilters: List<DynamicFilterRule>? = null,
+    val extraAmountFilters: List<DynamicFilterRule> = emptyList(),
+    // Independent group-wide effective gates. Defaults ON to preserve all existing drivers' rules.
+    // Individual rule toggles, values, IDs and order are never modified by these flags.
+    val multipleFiltersMasterEnabled: Boolean = true,
+    val extraFiltersMasterEnabled: Boolean = true,
+    // Area masters gate effective matching only; stored area groups are not modified.
+    val goToGroupsMasterEnabled: Boolean = true,
+    val noGoGroupsMasterEnabled: Boolean = true,
+    // Independent manual choice mode. OFF preserves all established auto-accept rules.
+    val pickupRejectGuardEnabled: Boolean = false,
+    val pickupRejectGuardMaxPickupKm: Float = 0.6f,
+    // Independent Admin-only alternative. Defaults OFF and requires all three criteria.
+    // Area groups, Main/Multiple/Extra and Quick Random are ignored only while enabled.
+    val adminFlexFilterEnabled: Boolean = false,
+    val adminFlexMinFareRupees: Float = 80f,
+    val adminFlexMaxPickupKm: Float = 0.7f,
+    val adminFlexMaxDropKm: Float = 6.0f,
+    // Explicit Admin-only pickup exclusions; never affect ordinary driver accounts.
+    val adminPickupRejectEnabled: Boolean = false,
+    val adminPickupBlockedLocations: List<String> = emptyList()
+) {
+    fun effectiveNormalFilters(): List<DynamicFilterRule> =
+        additionalNormalFilters ?: DynamicFilterRules.fromLegacy(this)
+}
+
+/**
+ * Apply the existing authenticated Admin role to Pickup Guard in memory only.
+ * Customer sessions cannot use a Guard preference left by an Admin session;
+ * the persisted preference is unchanged when returning to Admin.
+ */
+fun RideFilterConfig.withAdminOnlyPickupGuard(user: UserProfile?): RideFilterConfig =
+    if (user?.isAdminAccount() == true) this
+    else copy(pickupRejectGuardEnabled = false, adminFlexFilterEnabled = false,
+        adminPickupRejectEnabled = false)

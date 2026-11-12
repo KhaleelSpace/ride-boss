@@ -1326,6 +1326,8 @@ class RapidoAdapter(
             bookingId = bookingId,
             baseFareInRupees = fareDetails.baseFare,
             tipFareInRupees = fareDetails.tipFare,
+            // Only the verified fare-header +₹ split is eligible for Extra Amount rules.
+            extraAmountInRupees = fareDetails.tipFare,
             isBundleOrder = isBundle
         )
     }
@@ -1632,7 +1634,9 @@ class RapidoAdapter(
 
     private fun isUnrelatedFareContext(text: String): Boolean {
         val lower = text.lowercase().trim()
-        return lower.contains("today's earnings") ||
+        return lower.contains("customer added") ||
+                lower.contains("extra from customer") ||
+                lower.contains("today's earnings") ||
                 lower.contains("todays earnings") ||
                 lower.contains("today earnings") ||
                 lower.contains("earnings") ||
@@ -1649,6 +1653,25 @@ class RapidoAdapter(
 
     fun extractRapidoFareDetails(cleanTexts: List<String>): RapidoFareDetails? {
         if (isNonOrderScreen(cleanTexts)) return null
+
+        // Some verified Rapido fare cards render "Base ₹81 + Tip ₹40" in one
+        // accessibility node. The plain split pattern cannot cross the "Tip" label.
+        // Require explicit Base + Tip labels AND the + connector; do not infer an
+        // extra from Total Fare or independent customer-tip banners.
+        val labeledHeaderSplit = Regex(
+            """\bbase(?:\s+fare)?\s*(?:₹|Rs\.?|INR)\s*([0-9]{1,5}(?:\.[0-9]{1,2})?)\s*\+\s*tip\s*(?:₹|Rs\.?|INR)\s*([0-9]{1,5}(?:\.[0-9]{1,2})?)""",
+            RegexOption.IGNORE_CASE
+        )
+        for (node in cleanTexts) {
+            if (isUnrelatedFareContext(node)) continue
+            val split = labeledHeaderSplit.find(node) ?: continue
+            val base = split.groupValues[1].toFloatOrNull() ?: continue
+            val extra = split.groupValues[2].toFloatOrNull() ?: continue
+            val total = base + extra
+            if (total in 5f..10000f) {
+                return RapidoFareDetails(totalFare = total, baseFare = base, tipFare = extra)
+            }
+        }
 
         val splitRegex = Regex("""(?:₹|Rs\.?|INR)?\s*([0-9]{1,5}(?:\.[0-9]{1,2})?)\s*\+\s*(?:₹|Rs\.?|INR)?\s*([0-9]{1,5}(?:\.[0-9]{1,2})?)""", RegexOption.IGNORE_CASE)
 
