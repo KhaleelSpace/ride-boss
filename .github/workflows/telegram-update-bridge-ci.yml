@@ -74,6 +74,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Set up Android SDK 36.1
+        uses: amyu/setup-android@09345fc2cbed5b3a92beea84d843a22eac6cc841
+        with:
+          sdk-version: "36.1"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
