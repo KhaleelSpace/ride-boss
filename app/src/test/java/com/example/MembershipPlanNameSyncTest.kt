@@ -60,6 +60,7 @@ class MembershipPlanNameSyncTest {
 
         listOf(
             3 to "3 Days Access",
+            7 to "7 Days Access",
             15 to "15 Days Access",
             30 to "30 Days Access"
         ).forEach { (days, planName) ->
