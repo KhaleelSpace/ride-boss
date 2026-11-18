@@ -78,5 +78,5 @@ test('Installed Admin PWA version is refreshed to load the dynamic recovery help
   assert.match(html, /admin\.js\?v=20261118-four-plan-catalog/);
   assert.match(sw, /rb-admin-v2\.13-four-plan-catalog/);
   assert.match(sw, /admin-plan-recovery\.js\?v=20261102-live-plans/);
-  assert.match(sw, /admin\.js\?v=20261107-five-plan-catalog/);
+  assert.match(sw, /admin\.js\?v=20261118-four-plan-catalog/);
 });
