@@ -1,15 +1,16 @@
 name: Driver Profile Registration Regression
 
 on:
-  push:
-    branches:
-      - fix/driver-profile-registration-save-flow
   pull_request:
     branches:
       - main
     paths:
       - 'app/**'
       - '.github/workflows/driver-profile-registration-ci.yml'
+
+concurrency:
+  group: ride-boss-driver-registration-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
