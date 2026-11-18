@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.BuildConfig
 import com.example.model.MembershipPlan
+import com.example.network.model.FreeTrialStatusDto
 import com.example.rules.AccessManager
 import com.example.ui.navigation.BottomTab
 import com.example.ui.screens.areas.AreasScreen
@@ -89,6 +90,7 @@ fun MainScreen(
 
     val user by appViewModel.currentUser.collectAsState()
     val plans by appViewModel.membershipPlans.collectAsState()
+    val freeTrialUiState by appViewModel.freeTrialUiState.collectAsState()
     val isRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val appConfig by appViewModel.appConfig.collectAsState()
@@ -208,6 +210,9 @@ fun MainScreen(
                     HomeScreen(
                         user = user,
                         plans = plans,
+                        freeTrialStatus = freeTrialUiState.status,
+                        freeTrialStarting = freeTrialUiState.isStarting,
+                        onStartFreeTrial = { appViewModel.startFreeTrial() },
                         isRideBossRunning = runtimeHealth == com.example.service.RuntimeHealth.HEALTHY,
                         filterConfig = filterConfig,
                         onApplyMainFilter = { updatedConfig ->
