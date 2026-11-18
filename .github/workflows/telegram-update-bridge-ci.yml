@@ -63,6 +63,8 @@ jobs:
   android:
     name: Android bridge and Rapido regression tests
     runs-on: ubuntu-latest
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -81,9 +83,10 @@ jobs:
       - name: Disposable debug signing only
         run: |
           keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug,O=Android,C=US" -noprompt
-      - name: Protected Rapido code and Android build configuration unchanged
+      - name: Protected Rapido code, Android build configuration and release version unchanged
         run: |
-          git diff --exit-code b02f1b61e8d7515b2b0a8303f4a58ff07572f8e2 HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts
+          test -n "$BASE_SHA"
+          git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideProcessingCoordinator.kt app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
       - name: Bridge, filter and Rapido offer-identity tests
         run: |
           ./gradlew :app:testDebugUnitTest --tests com.example.TelegramUpdateBridgeTest --tests com.example.MainFilterAndFilter2Test --tests com.example.LiveRapidoOfferIdentityTest
