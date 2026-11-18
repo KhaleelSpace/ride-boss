@@ -11,8 +11,17 @@ data class MembershipPlan(
     val displayOrder: Int = 0
 )
 
-// Approved paid catalog; the one-day free trial is separate.
+// Approved paid catalog; the one-day free trial is a separate entitlement.
 val DEFAULT_MEMBERSHIP_PLANS = listOf(
+    MembershipPlan(
+        id = "plan_1_day",
+        name = "1 Day Access",
+        durationDays = 1,
+        priceInRupees = 29,
+        isPopular = false,
+        description = "One-day paid access pass",
+        displayOrder = 1
+    ),
     MembershipPlan(
         id = "plan_7_days",
         name = "7 Days Access",
@@ -20,7 +29,7 @@ val DEFAULT_MEMBERSHIP_PLANS = listOf(
         priceInRupees = 89,
         isPopular = false,
         description = "Weekly access pass for regular ride preference management",
-        displayOrder = 1
+        displayOrder = 2
     ),
     MembershipPlan(
         id = "plan_15_days",
@@ -29,7 +38,7 @@ val DEFAULT_MEMBERSHIP_PLANS = listOf(
         priceInRupees = 149,
         isPopular = true,
         description = "Popular bi-weekly plan for regular drivers",
-        displayOrder = 2
+        displayOrder = 3
     ),
     MembershipPlan(
         id = "plan_30_days",
@@ -38,6 +47,6 @@ val DEFAULT_MEMBERSHIP_PLANS = listOf(
         priceInRupees = 249,
         isPopular = false,
         description = "Best value monthly pass for full-time drivers",
-        displayOrder = 3
+        displayOrder = 4
     )
 )
