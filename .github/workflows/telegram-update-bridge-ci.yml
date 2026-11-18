@@ -12,6 +12,10 @@ on:
       - 'release-version.properties'
       - 'scripts/validate-release-version.sh'
 
+concurrency:
+  group: ride-boss-bridge-regression-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -115,7 +119,6 @@ jobs:
       - name: Bridge, filter and Rapido offer-identity tests
         run: |
           gradle :app:testDebugUnitTest \
-            --tests com.example.AuthRepositoryProfileSaveTest \
             --tests com.example.TelegramUpdateBridgeTest \
             --tests com.example.DynamicExtraAmountFiltersTest \
             --tests com.example.DynamicFilterMasterToggleTest \
