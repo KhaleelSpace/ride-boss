@@ -720,6 +720,130 @@ export class AdminService {
    * Multiple trusted devices are allowed so the Ride Boss Super Admin can use their own phones.
    * Customer device bindings are never modified by this operation.
    */
+  /**
+   * Registers another trusted Admin test device using the identity of an
+   * already-authorized source device. The source customer's device row is
+   * never modified; a separate device row is created for the technical Admin.
+   */
+  static async registerAdminTestDevice(params: {
+    adminId: string;
+    sourceDeviceId: string;
+    reason: string;
+  }) {
+    const { adminId, sourceDeviceId, reason } = params;
+    if (!reason || reason.trim().length < 3) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'A reason of at least 3 characters is required.' };
+    }
+
+    const source = await prisma.device.findUnique({
+      where: { id: sourceDeviceId },
+      include: { user: true },
+    });
+    if (!source) throw { code: ErrorCodes.NOT_FOUND, message: 'Source device not found.' };
+    if (source.status !== DeviceStatus.AUTHORIZED) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Only an AUTHORIZED source device can be registered as an Admin Test Device.' };
+    }
+
+    // Only devices already owned by a Ride Boss Admin account may be copied
+    // into the technical Admin driver account. Never clone a customer device.
+    const sourceEmail = (source.user.email || '').trim().toLowerCase();
+    const sourceAdminRecord = await prisma.admin.findFirst({
+      where: { email: { equals: sourceEmail, mode: 'insensitive' } },
+      select: { role: true },
+    });
+    const sourceIsSuperAdminOwned =
+      this.isAdminDriverEmail(sourceEmail) ||
+      sourceEmail === this.officialAdminEmail() ||
+      sourceAdminRecord?.role === AdminRole.SUPER_ADMIN;
+    if (!sourceIsSuperAdminOwned) {
+      throw {
+        code: ErrorCodes.FORBIDDEN,
+        message: 'Only a device already registered to the Ride Boss Super Admin account can be registered as an Admin Test Device.',
+      };
+    }
+    if (!source.installationUuid || !source.deviceFingerprint) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Source device is missing its installation UUID or stable fingerprint.' };
+    }
+
+    const adminEmail = this.adminDriverLoginEmail();
+    if (!adminEmail) throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Admin driver login email is not configured.' };
+
+    const adminUser = await prisma.user.findFirst({
+      where: { email: { equals: adminEmail, mode: 'insensitive' } },
+    });
+    if (!adminUser) throw { code: ErrorCodes.NOT_FOUND, message: 'Technical Admin driver account was not found.' };
+
+    // The source must be a different Admin-owned account. If it already belongs
+    // to the technical Admin target, the composite key below would resolve to
+    // the source row itself and mutate it instead of creating a separate row.
+    if (source.userId === adminUser.id) {
+      throw {
+        code: ErrorCodes.VALIDATION_ERROR,
+        message: 'Choose a source device from the separate official Admin account; the technical Admin device cannot be copied onto itself.',
+      };
+    }
+
+    const device = await prisma.$transaction(async (tx) => {
+      const existing = await tx.device.findUnique({
+        where: {
+          userId_installationUuid: {
+            userId: adminUser.id,
+            installationUuid: source.installationUuid,
+          },
+        },
+      });
+      if (existing && existing.deviceFingerprint !== source.deviceFingerprint) {
+        throw { code: ErrorCodes.VALIDATION_ERROR, message: 'An Admin device already uses this installation UUID with a different fingerprint.' };
+      }
+
+      const registered = existing
+        ? await tx.device.update({
+            where: { id: existing.id },
+            data: {
+              status: DeviceStatus.ADMIN_TEST_DEVICE,
+              model: source.model,
+              androidVersion: source.androidVersion,
+              lastSeenAt: new Date(),
+            },
+          })
+        : await tx.device.create({
+            data: {
+              userId: adminUser.id,
+              installationUuid: source.installationUuid,
+              deviceFingerprint: source.deviceFingerprint,
+              model: source.model || 'Android Device',
+              androidVersion: source.androidVersion || 'Unknown',
+              status: DeviceStatus.ADMIN_TEST_DEVICE,
+            },
+          });
+
+      // Keep the trusted-device change and its audit trail in the same transaction.
+      await this.writeAuditLog({
+        adminId,
+        action: 'ADMIN_TEST_DEVICE_REGISTERED',
+        targetType: 'Device',
+        targetId: registered.id,
+        previousValue: existing ? { status: existing.status } : null,
+        newValue: {
+          status: DeviceStatus.ADMIN_TEST_DEVICE,
+          adminUserId: adminUser.id,
+          sourceDeviceId: source.id,
+          installationUuid: source.installationUuid,
+        },
+        reason,
+      }, tx);
+
+      return registered;
+    });
+
+    return {
+      deviceId: device.id,
+      sourceDeviceId: source.id,
+      model: device.model,
+      status: device.status,
+    };
+  }
+
   static async setAdminTestDevice(params: {
     adminId: string;
     deviceId: string;
