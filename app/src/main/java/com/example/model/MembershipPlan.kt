@@ -11,7 +11,7 @@ data class MembershipPlan(
     val displayOrder: Int = 0
 )
 
-// Paid catalog; the one-day free trial is a separate entitlement.
+// Approved paid catalogue. The separate one-day free trial is not a paid plan.
 val DEFAULT_MEMBERSHIP_PLANS = listOf(
     MembershipPlan(
         id = "plan_3_days",
