@@ -1235,6 +1235,13 @@ private fun StatMetricTile(
     }
 }
 
+internal fun shouldShowHomeFreeTrialOffer(
+    user: UserProfile?,
+    status: FreeTrialStatusDto?
+): Boolean =
+    user?.isAdminAccount() != true &&
+        status?.let { it.eligible && !it.claimed && !it.active } == true
+
 @Composable
 private fun HomeFreeTrialOfferCard(
     isStarting: Boolean,
@@ -1320,13 +1327,7 @@ private fun LimitedHomeDashboard(
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Offer the separate one-time trial before any paid plan. Once claimed,
         // the backend returns claimed=true and this Home card is removed.
-        if (
-            user?.isAdminAccount() != true &&
-            freeTrialStatus != null &&
-            freeTrialStatus.eligible &&
-            !freeTrialStatus.claimed &&
-            !freeTrialStatus.active
-        ) {
+        if (shouldShowHomeFreeTrialOffer(user, freeTrialStatus)) {
             HomeFreeTrialOfferCard(
                 isStarting = freeTrialStarting,
                 onStart = onRequestStartFreeTrial
