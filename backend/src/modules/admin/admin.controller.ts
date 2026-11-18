@@ -164,10 +164,15 @@ export class AdminController {
     const admin = (req as any).adminSession;
     const body = (req.body as any) || {};
 
-    if (!body.sourceDeviceId || !body.reason) {
+    if (
+      typeof body.sourceDeviceId !== 'string' ||
+      !body.sourceDeviceId.trim() ||
+      typeof body.reason !== 'string' ||
+      body.reason.trim().length < 3
+    ) {
       return reply.status(400).send({
         success: false,
-        error: { code: ErrorCodes.VALIDATION_ERROR, message: 'sourceDeviceId and reason are required' },
+        error: { code: ErrorCodes.VALIDATION_ERROR, message: 'A valid sourceDeviceId and a reason of at least 3 characters are required.' },
       });
     }
 
