@@ -87,7 +87,7 @@ jobs:
           gradle-version: '9.3.1'
       - name: CI-only Gradle wrapper
         run: |
-          gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+          gradle wrapper --gradle-version 9.3.1 --distribution-type bin --no-validate-url --gradle-distribution-sha256-sum b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06
           chmod +x ./gradlew
       - name: Disposable debug signing only
         run: |
