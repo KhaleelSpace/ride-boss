@@ -37,17 +37,18 @@ class MembershipPlanNameSyncTest {
     )
 
     @Test
-    fun `fallback membership catalog matches the approved three paid plans and order`() {
+    fun `fallback membership catalog matches the approved four paid plans and order`() {
         assertEquals(
             listOf(
-                "3 Days Access" to 79,
-                "15 Days Access" to 199,
-                "30 Days Access" to 349
+                "3 Days Access" to 59,
+                "7 Days Access" to 99,
+                "15 Days Access" to 149,
+                "30 Days Access" to 249
             ),
             DEFAULT_MEMBERSHIP_PLANS.map { it.name to it.priceInRupees }
         )
         assertEquals(
-            listOf(1, 2, 3),
+            listOf(1, 2, 3, 4),
             DEFAULT_MEMBERSHIP_PLANS.map { it.displayOrder }
         )
     }
