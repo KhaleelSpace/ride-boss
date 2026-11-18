@@ -31,10 +31,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
-      - name: CI-only Gradle wrapper
-        run: |
-          gradle wrapper --gradle-version 9.3.1 --distribution-type bin
-          chmod +x ./gradlew
       - name: Protect release and Rapido action code
         run: |
           test -n "$BASE_SHA"
@@ -44,6 +40,6 @@ jobs:
             app/build.gradle.kts release-version.properties
       - name: Driver profile registration and repository regression tests
         run: |
-          ./gradlew :app:testDebugUnitTest \
+          gradle :app:testDebugUnitTest \
             --tests com.example.AuthRepositoryProfileSaveTest \
             --tests com.example.DriverProfileRegistrationFlowTest
