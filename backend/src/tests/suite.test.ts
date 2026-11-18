@@ -93,13 +93,12 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const json = JSON.parse(res.payload);
       assert.equal(json.success, true);
       assert.ok(Array.isArray(json.data));
-      assert.equal(json.data.length, 4);
+      assert.equal(json.data.length, 3);
 
       const expectedPlans = [
-        { durationDays: 1, name: '1 Day Access', pricePaise: 2900, priceRupees: 29, displayOrder: 1 },
-        { durationDays: 7, name: '7 Days Access', pricePaise: 8900, priceRupees: 89, displayOrder: 2 },
-        { durationDays: 15, name: '15 Days Access', pricePaise: 14900, priceRupees: 149, displayOrder: 3 },
-        { durationDays: 30, name: '30 Days Access', pricePaise: 24900, priceRupees: 249, displayOrder: 4 },
+        { durationDays: 3, name: '3 Days Access', pricePaise: 7900, priceRupees: 79, displayOrder: 1 },
+        { durationDays: 15, name: '15 Days Access', pricePaise: 19900, priceRupees: 199, displayOrder: 2 },
+        { durationDays: 30, name: '30 Days Access', pricePaise: 34900, priceRupees: 349, displayOrder: 3 },
       ];
 
       expectedPlans.forEach((expected, index) => {
@@ -468,8 +467,8 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       });
 
       assert.ok(payment.orderId.startsWith('RB_ORD_'));
-      assert.equal(payment.amountPaise, 14900);
-      assert.equal(payment.pricePaiseSnapshot, 14900);
+      assert.equal(payment.amountPaise, 19900);
+      assert.equal(payment.pricePaiseSnapshot, 19900);
       assert.equal(payment.durationDaysSnapshot, 15);
       testOrderId = payment.orderId;
     });
@@ -494,10 +493,10 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
           orderId,
           userId: paymentUser.id,
           planId: (await prisma.plan.findFirst({ where: { durationDays: 15 } }))!.id,
-          amountPaise: 14900,
+          amountPaise: 19900,
           currency: 'INR',
           planNameSnapshot: '15 Days Access',
-          pricePaiseSnapshot: 14900,
+          pricePaiseSnapshot: 19900,
           durationDaysSnapshot: 15,
           status: PaymentStatus.PENDING,
           provider: 'PHONEPE',
@@ -511,7 +510,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const activation = await PaymentService.applyVerifiedPaymentMembership({
         orderId: testOrderId,
         providerTransactionId: auditTxnId,
-        amountPaise: 14900,
+        amountPaise: 19900,
       });
 
       assert.equal(activation.alreadyApplied, false);
@@ -523,7 +522,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.ok(activation.grant?.id);
       assert.equal(activation.grant?.source, GrantSource.PAYMENT);
       assert.equal(activation.grant?.durationDaysSnapshot, 15);
-      assert.equal(activation.grant?.pricePaiseSnapshot, 14900);
+      assert.equal(activation.grant?.pricePaiseSnapshot, 19900);
 
       // Verify User status updated to ACTIVE
       const user = await prisma.user.findUnique({ where: { id: paymentUser.id } });
@@ -534,7 +533,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const duplicateAttempt = await PaymentService.applyVerifiedPaymentMembership({
         orderId: testOrderId,
         providerTransactionId: auditTxnId,
-        amountPaise: 14900,
+        amountPaise: 19900,
       });
 
       assert.equal(duplicateAttempt.alreadyApplied, true);
@@ -559,10 +558,10 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
           orderId: renewalOrderId,
           userId: paymentUser.id,
           planId: plan30!.id,
-          amountPaise: 24900,
+          amountPaise: 34900,
           currency: 'INR',
           planNameSnapshot: '30 Days Access',
-          pricePaiseSnapshot: 24900,
+          pricePaiseSnapshot: 34900,
           durationDaysSnapshot: 30,
           status: PaymentStatus.PENDING,
           provider: 'PHONEPE',
@@ -574,7 +573,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const renewalResult = await PaymentService.applyVerifiedPaymentMembership({
         orderId: renewalOrderId,
         providerTransactionId: renewTxnId,
-        amountPaise: 24900,
+        amountPaise: 34900,
       });
 
       assert.equal(renewalResult.alreadyApplied, false);
