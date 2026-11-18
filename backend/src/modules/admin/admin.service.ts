@@ -773,6 +773,16 @@ export class AdminService {
     });
     if (!adminUser) throw { code: ErrorCodes.NOT_FOUND, message: 'Technical Admin driver account was not found.' };
 
+    // The source must be a different Admin-owned account. If it already belongs
+    // to the technical Admin target, the composite key below would resolve to
+    // the source row itself and mutate it instead of creating a separate row.
+    if (source.userId === adminUser.id) {
+      throw {
+        code: ErrorCodes.VALIDATION_ERROR,
+        message: 'Choose a source device from the separate official Admin account; the technical Admin device cannot be copied onto itself.',
+      };
+    }
+
     const existing = await prisma.device.findUnique({
       where: {
         userId_installationUuid: {
