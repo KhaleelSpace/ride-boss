@@ -96,9 +96,10 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(json.data.length, 5);
 
       const expectedPlans = [
-        { durationDays: 7, name: '7 Days Access', pricePaise: 8900, priceRupees: 89, displayOrder: 1 },
-        { durationDays: 15, name: '15 Days Access', pricePaise: 14900, priceRupees: 149, displayOrder: 2 },
-        { durationDays: 30, name: '30 Days Access', pricePaise: 24900, priceRupees: 249, displayOrder: 3 },
+        { durationDays: 1, name: '1 Day Access', pricePaise: 2900, priceRupees: 29, displayOrder: 1 },
+        { durationDays: 7, name: '7 Days Access', pricePaise: 8900, priceRupees: 89, displayOrder: 2 },
+        { durationDays: 15, name: '15 Days Access', pricePaise: 14900, priceRupees: 149, displayOrder: 3 },
+        { durationDays: 30, name: '30 Days Access', pricePaise: 24900, priceRupees: 249, displayOrder: 4 },
       ];
 
       expectedPlans.forEach((expected, index) => {
