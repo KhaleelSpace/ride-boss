@@ -197,7 +197,7 @@ function App() {
   const [actionModal, setActionModal] = useState(null); // { type: 'lock'|'grant'|'reset_device'|'edit_plan'|'create_announcement'|'activate_paid_plan', data: {} }
   const [actionReason, setActionReason] = useState('');
   const [actionDays, setActionDays] = useState(15);
-  const [actionPlanForm, setActionPlanForm] = useState({ name: '', priceRupees: 79, durationDays: 3, displayOrder: 1, isEnabled: true });
+  const [actionPlanForm, setActionPlanForm] = useState({ name: '', priceRupees: 59, durationDays: 3, displayOrder: 1, isEnabled: true });
   const [actionAnnouncementForm, setActionAnnouncementForm] = useState({ title: '', message: '', startDate: '', endDate: '', isEnabled: true, actionText: '', actionUrl: '' });
   const [recoveryPlans, setRecoveryPlans] = useState([]);
   const [recoveryPlanId, setRecoveryPlanId] = useState('');
@@ -1703,7 +1703,7 @@ function App() {
                 </div>
                 <button
                   onClick={() => {
-                    setActionPlanForm({ name: '', priceRupees: 79, durationDays: 3, displayOrder: Math.max(0, ...plans.map(p => Number.isSafeInteger(p.displayOrder) ? p.displayOrder : 0)) + 1, isEnabled: true });
+                    setActionPlanForm({ name: '', priceRupees: 59, durationDays: 3, displayOrder: Math.max(0, ...plans.map(p => Number.isSafeInteger(p.displayOrder) ? p.displayOrder : 0)) + 1, isEnabled: true });
                     setActionModal({ type: 'create_plan' });
                   }}
                   className="px-4 py-2 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl text-sm shadow"
