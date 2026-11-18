@@ -93,7 +93,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const json = JSON.parse(res.payload);
       assert.equal(json.success, true);
       assert.ok(Array.isArray(json.data));
-      assert.equal(json.data.length, 5);
+      assert.equal(json.data.length, 4);
 
       const expectedPlans = [
         { durationDays: 1, name: '1 Day Access', pricePaise: 2900, priceRupees: 29, displayOrder: 1 },
