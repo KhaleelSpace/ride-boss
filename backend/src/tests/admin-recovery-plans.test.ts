@@ -50,7 +50,7 @@ test('Payment recovery excludes disabled, free, invalid, and archived catalog en
 
 test('A changed active plan price is displayed from the API without a client release', () => {
   const h = recoveryHelpers();
-  const updated = { ...plans[1], pricePaise: 10500 };
+  const updated = { ...plans[2], pricePaise: 10500 };
   assert.equal(h.recoveryPlanLabel(updated), '15 Days Access — ₹105');
 });
 
