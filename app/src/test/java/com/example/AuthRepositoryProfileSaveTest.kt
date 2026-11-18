@@ -34,11 +34,11 @@ class AuthRepositoryProfileSaveTest {
         context.getSharedPreferences("ride_boss_session_prefs", Context.MODE_PRIVATE)
             .edit().clear().commit()
         sessionManager = SessionManager(context)
+        // Keep an authenticated session token without seeding a cached user profile.
+        // These tests cover first-time registration and verify failed saves do not create a profile.
         sessionManager.saveTokens(
             accessToken = "profile-save-test-token",
-            refreshToken = "refresh",
-            userId = "profile-save-test-user",
-            email = "profile-save-test@example.com"
+            refreshToken = "refresh"
         )
     }
 
