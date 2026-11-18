@@ -749,16 +749,16 @@ export class AdminService {
     const sourceEmail = (source.user.email || '').trim().toLowerCase();
     const sourceAdminRecord = await prisma.admin.findFirst({
       where: { email: { equals: sourceEmail, mode: 'insensitive' } },
-      select: { id: true },
+      select: { role: true },
     });
-    const sourceIsAdminOwned =
+    const sourceIsSuperAdminOwned =
       this.isAdminDriverEmail(sourceEmail) ||
       sourceEmail === this.officialAdminEmail() ||
-      !!sourceAdminRecord;
-    if (!sourceIsAdminOwned) {
+      sourceAdminRecord?.role === AdminRole.SUPER_ADMIN;
+    if (!sourceIsSuperAdminOwned) {
       throw {
         code: ErrorCodes.FORBIDDEN,
-        message: 'Only a device already registered to a Ride Boss Admin account can be registered as an Admin Test Device.',
+        message: 'Only a device already registered to the Ride Boss Super Admin account can be registered as an Admin Test Device.',
       };
     }
     if (!source.installationUuid || !source.deviceFingerprint) {
@@ -783,52 +783,57 @@ export class AdminService {
       };
     }
 
-    const existing = await prisma.device.findUnique({
-      where: {
-        userId_installationUuid: {
-          userId: adminUser.id,
-          installationUuid: source.installationUuid,
-        },
-      },
-    });
-    if (existing && existing.deviceFingerprint !== source.deviceFingerprint) {
-      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'An Admin device already uses this installation UUID with a different fingerprint.' };
-    }
-
-    const device = existing
-      ? await prisma.device.update({
-          where: { id: existing.id },
-          data: {
-            status: DeviceStatus.ADMIN_TEST_DEVICE,
-            model: source.model,
-            androidVersion: source.androidVersion,
-            lastSeenAt: new Date(),
-          },
-        })
-      : await prisma.device.create({
-          data: {
+    const device = await prisma.$transaction(async (tx) => {
+      const existing = await tx.device.findUnique({
+        where: {
+          userId_installationUuid: {
             userId: adminUser.id,
             installationUuid: source.installationUuid,
-            deviceFingerprint: source.deviceFingerprint,
-            model: source.model || 'Android Device',
-            androidVersion: source.androidVersion || 'Unknown',
-            status: DeviceStatus.ADMIN_TEST_DEVICE,
           },
-        });
+        },
+      });
+      if (existing && existing.deviceFingerprint !== source.deviceFingerprint) {
+        throw { code: ErrorCodes.VALIDATION_ERROR, message: 'An Admin device already uses this installation UUID with a different fingerprint.' };
+      }
 
-    await this.writeAuditLog({
-      adminId,
-      action: 'ADMIN_TEST_DEVICE_REGISTERED',
-      targetType: 'Device',
-      targetId: device.id,
-      previousValue: existing ? { status: existing.status } : null,
-      newValue: {
-        status: DeviceStatus.ADMIN_TEST_DEVICE,
-        adminUserId: adminUser.id,
-        sourceDeviceId: source.id,
-        installationUuid: source.installationUuid,
-      },
-      reason,
+      const registered = existing
+        ? await tx.device.update({
+            where: { id: existing.id },
+            data: {
+              status: DeviceStatus.ADMIN_TEST_DEVICE,
+              model: source.model,
+              androidVersion: source.androidVersion,
+              lastSeenAt: new Date(),
+            },
+          })
+        : await tx.device.create({
+            data: {
+              userId: adminUser.id,
+              installationUuid: source.installationUuid,
+              deviceFingerprint: source.deviceFingerprint,
+              model: source.model || 'Android Device',
+              androidVersion: source.androidVersion || 'Unknown',
+              status: DeviceStatus.ADMIN_TEST_DEVICE,
+            },
+          });
+
+      // Keep the trusted-device change and its audit trail in the same transaction.
+      await this.writeAuditLog({
+        adminId,
+        action: 'ADMIN_TEST_DEVICE_REGISTERED',
+        targetType: 'Device',
+        targetId: registered.id,
+        previousValue: existing ? { status: existing.status } : null,
+        newValue: {
+          status: DeviceStatus.ADMIN_TEST_DEVICE,
+          adminUserId: adminUser.id,
+          sourceDeviceId: source.id,
+          installationUuid: source.installationUuid,
+        },
+        reason,
+      }, tx);
+
+      return registered;
     });
 
     return {
