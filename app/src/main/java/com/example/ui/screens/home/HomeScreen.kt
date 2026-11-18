@@ -1322,7 +1322,8 @@ private fun LimitedHomeDashboard(
         // the backend returns claimed=true and this Home card is removed.
         if (
             user?.isAdminAccount() != true &&
-            freeTrialStatus?.eligible == true &&
+            freeTrialStatus != null &&
+            freeTrialStatus.eligible &&
             !freeTrialStatus.claimed &&
             !freeTrialStatus.active
         ) {
