@@ -47,3 +47,9 @@ jobs:
           gradle :app:testDebugUnitTest \
             --tests com.example.AuthRepositoryProfileSaveTest \
             --tests com.example.DriverProfileRegistrationFlowTest
+
+      - name: Print unit test failure details
+        if: failure()
+        run: |
+          echo "---- Unit test XML failure details ----"
+          find app/build/test-results/testDebugUnitTest -maxdepth 1 -type f -name '*.xml' -print -exec sed -n '1,220p' {} \;
