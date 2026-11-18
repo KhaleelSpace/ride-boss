@@ -115,6 +115,7 @@ jobs:
       - name: Bridge, filter and Rapido offer-identity tests
         run: |
           ./gradlew :app:testDebugUnitTest \
+            --tests com.example.AuthRepositoryProfileSaveTest \
             --tests com.example.TelegramUpdateBridgeTest \
             --tests com.example.DynamicExtraAmountFiltersTest \
             --tests com.example.DynamicFilterMasterToggleTest \
