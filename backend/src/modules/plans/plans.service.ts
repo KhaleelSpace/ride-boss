@@ -1,9 +1,10 @@
 import { prisma } from '../../db/prisma.js';
 
 const DEFAULT_PLANS = [
-  { name: '7 Days Access', pricePaise: 8900, durationDays: 7, displayOrder: 1 },
-  { name: '15 Days Access', pricePaise: 14900, durationDays: 15, displayOrder: 2 },
-  { name: '30 Days Access', pricePaise: 24900, durationDays: 30, displayOrder: 3 },
+  { name: '1 Day Access', pricePaise: 2900, durationDays: 1, displayOrder: 1 },
+  { name: '7 Days Access', pricePaise: 8900, durationDays: 7, displayOrder: 2 },
+  { name: '15 Days Access', pricePaise: 14900, durationDays: 15, displayOrder: 3 },
+  { name: '30 Days Access', pricePaise: 24900, durationDays: 30, displayOrder: 4 },
 ] as const;
 
 export class PlansService {
