@@ -8,7 +8,6 @@ on:
     paths:
       - 'backend/**'
       - 'app/**'
-      - '.github/workflows/telegram-update-bridge-ci.yml'
       - 'release-version.properties'
       - 'scripts/validate-release-version.sh'
 
@@ -128,6 +127,15 @@ jobs:
             --tests com.example.MainFilterPersistenceRegressionTest \
             --tests com.example.CompleteLocationMatchingTest \
             --tests com.example.LiveRapidoOfferIdentityTest \
-            --tests com.example.RapidoLiveActionTest
+            --tests com.example.RapidoLiveActionTest \
+            --tests com.example.AuthRepositoryProfileSaveTest \
+            --tests com.example.DriverProfileRegistrationFlowTest
+
+      - name: Print unit test failure details
+        if: failure()
+        run: |
+          echo "---- Unit test XML failure details ----"
+          find app/build/test-results/testDebugUnitTest -maxdepth 1 -type f -name '*.xml' -print -exec sed -n '1,220p' {} \;
+
       - name: Compile debug APK only (no publication or installation)
         run: gradle :app:assembleDebug
