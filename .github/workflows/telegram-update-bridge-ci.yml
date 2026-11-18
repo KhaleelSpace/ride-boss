@@ -12,7 +12,7 @@ on:
       - 'scripts/validate-release-version.sh'
 
 concurrency:
-  group: ride-boss-bridge-regression-${{ github.head_ref || github.ref_name }}
+  group: ride-boss-bridge-regression-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
