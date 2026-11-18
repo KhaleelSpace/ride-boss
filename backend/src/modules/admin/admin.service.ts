@@ -737,10 +737,29 @@ export class AdminService {
 
     const source = await prisma.device.findUnique({
       where: { id: sourceDeviceId },
+      include: { user: true },
     });
     if (!source) throw { code: ErrorCodes.NOT_FOUND, message: 'Source device not found.' };
     if (source.status !== DeviceStatus.AUTHORIZED) {
       throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Only an AUTHORIZED source device can be registered as an Admin Test Device.' };
+    }
+
+    // Only devices already owned by a Ride Boss Admin account may be copied
+    // into the technical Admin driver account. Never clone a customer device.
+    const sourceEmail = (source.user.email || '').trim().toLowerCase();
+    const sourceAdminRecord = await prisma.admin.findFirst({
+      where: { email: { equals: sourceEmail, mode: 'insensitive' } },
+      select: { id: true },
+    });
+    const sourceIsAdminOwned =
+      this.isAdminDriverEmail(sourceEmail) ||
+      sourceEmail === this.officialAdminEmail() ||
+      !!sourceAdminRecord;
+    if (!sourceIsAdminOwned) {
+      throw {
+        code: ErrorCodes.FORBIDDEN,
+        message: 'Only a device already registered to a Ride Boss Admin account can be registered as an Admin Test Device.',
+      };
     }
     if (!source.installationUuid || !source.deviceFingerprint) {
       throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Source device is missing its installation UUID or stable fingerprint.' };
