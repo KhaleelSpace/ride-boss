@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -60,6 +61,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.runtime.Composable
@@ -99,6 +101,7 @@ import com.example.model.DistanceFilterConfig
 import com.example.model.FilterMode
 import com.example.model.RidePeriodStats
 import com.example.model.UserProfile
+import com.example.network.model.FreeTrialStatusDto
 import com.example.rules.AccessManager
 import com.example.service.MissingPermissionType
 import com.example.ui.components.PlanCard
@@ -131,12 +134,16 @@ fun HomeScreen(
     onSelectPlanForPayment: (MembershipPlan) -> Unit,
     modifier: Modifier = Modifier,
     runtimeHealth: com.example.service.RuntimeHealth = com.example.service.RuntimeHealth.STOPPED,
-    requestedRunning: Boolean = isRideBossRunning
+    requestedRunning: Boolean = isRideBossRunning,
+    freeTrialStatus: FreeTrialStatusDto? = null,
+    freeTrialStarting: Boolean = false,
+    onStartFreeTrial: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
     var missingPermissionDialog by remember { mutableStateOf<MissingPermissionType?>(null) }
     var showDriverProfileSummary by remember { mutableStateOf(false) }
+    var showFreeTrialConfirmation by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -274,6 +281,9 @@ fun HomeScreen(
             LimitedHomeDashboard(
                 user = user,
                 plans = plans,
+                freeTrialStatus = freeTrialStatus,
+                freeTrialStarting = freeTrialStarting,
+                onRequestStartFreeTrial = { showFreeTrialConfirmation = true },
                 onNavigateToPlans = onNavigateToPlans,
                 onSelectPlanForPayment = onSelectPlanForPayment,
                 onNavigateToContact = onNavigateToContact
@@ -293,6 +303,45 @@ fun HomeScreen(
         DriverProfileSummaryDialog(
             user = user,
             onDismiss = { showDriverProfileSummary = false }
+        )
+    }
+
+    if (showFreeTrialConfirmation) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!freeTrialStarting) showFreeTrialConfirmation = false
+            },
+            title = {
+                Text("Start your 1-Day Free Trial?", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Get full Ride Boss access for the next 24 hours.")
+                    Text(
+                        "No payment required. One free trial per eligible account/device.",
+                        color = Slate600
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showFreeTrialConfirmation = false },
+                    enabled = !freeTrialStarting
+                ) {
+                    Text("CANCEL")
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showFreeTrialConfirmation = false
+                        onStartFreeTrial()
+                    },
+                    enabled = !freeTrialStarting
+                ) {
+                    Text(if (freeTrialStarting) "STARTING..." else "START FREE TRIAL")
+                }
+            }
         )
     }
 
@@ -1187,14 +1236,102 @@ private fun StatMetricTile(
 }
 
 @Composable
+private fun HomeFreeTrialOfferCard(
+    isStarting: Boolean,
+    onStart: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_free_trial_card"),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = CardDefaults.outlinedCardBorder().copy(
+            brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest),
+            width = 1.5.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "1 Day Free Trial",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Black,
+                        color = PrimaryForestDark
+                    )
+                    Text(
+                        text = "24 hours full Ride Boss access",
+                        fontSize = 12.5.sp,
+                        color = Slate600
+                    )
+                }
+                Text(
+                    text = "₹0",
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Black,
+                    color = PrimaryForest
+                )
+            }
+            Text(
+                text = "Try all Ride Boss features free for 24 hours. No payment required.",
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = Slate600
+            )
+            Button(
+                onClick = onStart,
+                enabled = !isStarting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_start_free_trial_button"),
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    text = if (isStarting) "STARTING..." else "START FREE TRIAL",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun LimitedHomeDashboard(
     user: UserProfile?,
     plans: List<MembershipPlan>,
+    freeTrialStatus: FreeTrialStatusDto?,
+    freeTrialStarting: Boolean,
+    onRequestStartFreeTrial: () -> Unit,
     onNavigateToPlans: () -> Unit,
     onSelectPlanForPayment: (MembershipPlan) -> Unit,
     onNavigateToContact: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Offer the separate one-time trial before any paid plan. Once claimed,
+        // the backend returns claimed=true and this Home card is removed.
+        if (
+            user?.isAdminAccount() != true &&
+            freeTrialStatus?.eligible == true &&
+            !freeTrialStatus.claimed &&
+            !freeTrialStatus.active
+        ) {
+            HomeFreeTrialOfferCard(
+                isStarting = freeTrialStarting,
+                onStart = onRequestStartFreeTrial
+            )
+        }
+
         // Membership Required Card
         Card(
             modifier = Modifier.fillMaxWidth(),
