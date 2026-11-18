@@ -650,7 +650,9 @@ class AuthRepository(
                         return@withContext Result.success(updated)
                     }
                 } else {
-                    remoteSaveFailure = "The server could not save your profile. Please try again."
+                    val errorDto = responseBody?.error ?: parseErrorDto(response.errorBody())
+                    remoteSaveFailure = errorDto?.message?.takeIf { it.isNotBlank() }
+                        ?: "The server could not save your profile. Please try again."
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
