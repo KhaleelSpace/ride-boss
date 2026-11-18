@@ -1,0 +1,49 @@
+name: Driver Profile Registration Regression
+
+on:
+  push:
+    branches:
+      - fix/driver-profile-registration-save-flow
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - '.github/workflows/driver-profile-registration-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  android-registration-tests:
+    name: Android driver registration tests
+    runs-on: ubuntu-latest
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+      - name: CI-only Gradle wrapper
+        run: |
+          gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+          chmod +x ./gradlew
+      - name: Protect release and Rapido action code
+        run: |
+          test -n "$BASE_SHA"
+          git diff --exit-code "$BASE_SHA" HEAD -- \
+            app/src/main/java/com/example/service/RideProcessingCoordinator.kt \
+            app/src/main/java/com/example/service/RideAccessibilityService.kt \
+            app/build.gradle.kts release-version.properties
+      - name: Driver profile registration and repository regression tests
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.example.AuthRepositoryProfileSaveTest \
+            --tests com.example.DriverProfileRegistrationFlowTest
