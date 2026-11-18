@@ -18,7 +18,8 @@ permissions:
 jobs:
   backend:
     name: Backend build and update bridge tests
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, x64]
     services:
       postgres:
         image: postgres:16
@@ -27,7 +28,7 @@ jobs:
           POSTGRES_PASSWORD: telegram_bridge_ci_only
           POSTGRES_DB: rideboss_bridge_ci
         ports:
-          - 5432:5432
+          - 5432
         options: >-
           --health-cmd "pg_isready -U telegram_bridge_ci -d rideboss_bridge_ci"
           --health-interval 10s
@@ -35,7 +36,6 @@ jobs:
           --health-retries 5
     env:
       NODE_ENV: test
-      DATABASE_URL: postgresql://telegram_bridge_ci:telegram_bridge_ci_only@localhost:5432/rideboss_bridge_ci?schema=public
       JWT_ACCESS_SECRET: bridge-ci-access-secret-123456789
       JWT_REFRESH_SECRET: bridge-ci-refresh-secret-123456789
       ADMIN_SESSION_SECRET: bridge-ci-admin-secret-123456789
@@ -46,6 +46,9 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v4
+      - name: Configure disposable PostgreSQL port
+        run: |
+          echo "DATABASE_URL=postgresql://telegram_bridge_ci:telegram_bridge_ci_only@localhost:${{ job.services.postgres.ports[5432] }}/rideboss_bridge_ci?schema=public" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -63,7 +66,8 @@ jobs:
 
   android:
     name: Android bridge, filters & Rapido regression tests
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, x64]
     env:
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
@@ -74,12 +78,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+      - name: Install Android SDK 36.1 and Build Tools 36.0.0
+        run: sdkmanager "platforms;android-36.1" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
       - name: CI-only Gradle wrapper
         run: |
-          gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+          gradle wrapper --gradle-version 9.3.1 --distribution-type bin --no-validate-url --gradle-distribution-sha256-sum b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06
           chmod +x ./gradlew
       - name: Disposable debug signing only
         run: |
