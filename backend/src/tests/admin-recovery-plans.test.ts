@@ -18,20 +18,22 @@ function recoveryHelpers() {
 }
 
 const plans = [
-  { id: 'p30', name: '30 Days Access', durationDays: 30, pricePaise: 34900, displayOrder: 3, isEnabled: true },
-  { id: 'p3', name: '3 Days Access', durationDays: 3, pricePaise: 7900, displayOrder: 1, isEnabled: true },
-  { id: 'p15', name: '15 Days Access', durationDays: 15, pricePaise: 19900, displayOrder: 2, isEnabled: true },
+  { id: 'p30', name: '30 Days Access', durationDays: 30, pricePaise: 24900, displayOrder: 4, isEnabled: true },
+  { id: 'p7', name: '7 Days Access', durationDays: 7, pricePaise: 9900, displayOrder: 2, isEnabled: true },
+  { id: 'p3', name: '3 Days Access', durationDays: 3, pricePaise: 5900, displayOrder: 1, isEnabled: true },
+  { id: 'p15', name: '15 Days Access', durationDays: 15, pricePaise: 14900, displayOrder: 3, isEnabled: true },
   { id: 'disabled', name: '2 Days Access', durationDays: 2, pricePaise: 5000, displayOrder: 0, isEnabled: false },
 ];
 
 test('Payment recovery shows all current enabled paid plans in live display order', () => {
   const h = recoveryHelpers();
   const active = h.activeRecoveryPlans(plans);
-  assert.deepEqual(Array.from(active, p => p.id), ['p3', 'p15', 'p30']);
+  assert.deepEqual(Array.from(active, p => p.id), ['p3', 'p7', 'p15', 'p30']);
   assert.deepEqual(Array.from(active, p => h.recoveryPlanLabel(p)), [
-    '3 Days Access — ₹79',
-    '15 Days Access — ₹199',
-    '30 Days Access — ₹349',
+    '3 Days Access — ₹59',
+    '7 Days Access — ₹99',
+    '15 Days Access — ₹149',
+    '30 Days Access — ₹249',
   ]);
 });
 
@@ -43,15 +45,15 @@ test('Payment recovery excludes disabled, free, invalid, and archived catalog en
     { id: 'invalid', name: 'Invalid', durationDays: 0, pricePaise: 100, isEnabled: true },
     { id: 'archived', name: 'Archived', durationDays: 2, pricePaise: 5000, displayOrder: 0, isEnabled: false, isArchived: true },
   ];
-  assert.deepEqual(Array.from(h.activeRecoveryPlans(catalog), p => p.id), ['p3', 'p15', 'p30']);
+  assert.deepEqual(Array.from(h.activeRecoveryPlans(catalog), p => p.id), ['p3', 'p7', 'p15', 'p30']);
   assert.equal(h.activeRecoveryPlans(null).length, 0);
   assert.equal(h.activeRecoveryPlans({ plans }).length, 0);
 });
 
 test('A changed active plan price is displayed from the API without a client release', () => {
   const h = recoveryHelpers();
-  const updated = { ...plans[2], pricePaise: 10500 };
-  assert.equal(h.recoveryPlanLabel(updated), '15 Days Access — ₹105');
+  const updated = { ...plans[1], pricePaise: 10500 };
+  assert.equal(h.recoveryPlanLabel(updated), '7 Days Access — ₹105');
 });
 
 test('Recovery modal fetches live plans and never grants using a hardcoded plan list', () => {
@@ -73,8 +75,8 @@ test('Installed Admin PWA version is refreshed to load the dynamic recovery help
   const html = readPublic('index.html');
   const sw = readPublic('sw.js');
   assert.match(html, /admin-plan-recovery\.js\?v=20261102-live-plans/);
-  assert.match(html, /admin\.js\?v=20261118-three-plan-catalog/);
-  assert.match(sw, /rb-admin-v2\.14-three-plan-catalog/);
+  assert.match(html, /admin\.js\?v=20261118-four-plan-catalog/);
+  assert.match(sw, /rb-admin-v2\.15-four-plan-catalog/);
   assert.match(sw, /admin-plan-recovery\.js\?v=20261102-live-plans/);
-  assert.match(sw, /admin\.js\?v=20261118-three-plan-catalog/);
+  assert.match(sw, /admin\.js\?v=20261118-four-plan-catalog/);
 });
