@@ -6,11 +6,12 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('--- Seeding Ride Boss Phase 2 Database ---');
 
-  // 1. Seed the approved paid-plan catalog; the one-day free trial is separate.
+  // 1. Seed the approved four paid plans; the one-day free trial is separate.
   const defaultPlans = [
-    { name: '7 Days Access', pricePaise: 8900, durationDays: 7, displayOrder: 1, isEnabled: true },
-    { name: '15 Days Access', pricePaise: 14900, durationDays: 15, displayOrder: 2, isEnabled: true },
-    { name: '30 Days Access', pricePaise: 24900, durationDays: 30, displayOrder: 3, isEnabled: true },
+    { name: '1 Day Access', pricePaise: 2900, durationDays: 1, displayOrder: 1, isEnabled: true },
+    { name: '7 Days Access', pricePaise: 8900, durationDays: 7, displayOrder: 2, isEnabled: true },
+    { name: '15 Days Access', pricePaise: 14900, durationDays: 15, displayOrder: 3, isEnabled: true },
+    { name: '30 Days Access', pricePaise: 24900, durationDays: 30, displayOrder: 4, isEnabled: true },
   ];
 
   for (const plan of defaultPlans) {
