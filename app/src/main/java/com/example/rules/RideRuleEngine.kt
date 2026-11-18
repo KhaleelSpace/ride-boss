@@ -11,8 +11,58 @@ import com.example.model.RuleDecision
 
 class RideRuleEngine {
     companion object {
-        /** In live Rapido, do not act on incomplete card data. Quick Random is pickup-only. */
+        private fun guardCanRejectByDistance(input: RideRuleInput, config: RideFilterConfig): Boolean {
+            val pickup = input.pickupDistanceKm
+            val maximum = config.pickupRejectGuardMaxPickupKm
+            return config.pickupRejectGuardEnabled && !config.adminFlexFilterEnabled &&
+                pickup != null && pickup.isFinite() && maximum.isFinite() &&
+                maximum >= 0f && pickup > maximum
+        }
+
+        private fun matchedBlockedPickup(input: RideRuleInput, config: RideFilterConfig): String? {
+            if (!config.adminPickupRejectEnabled || input.platform != RidePlatform.RAPIDO) return null
+            if (input.pickupArea.isBlank() || input.pickupArea == "Not available") return null
+            val pickupSegments = CompleteLocationMatcher.destinationSegments(input.pickupArea)
+            return config.adminPickupBlockedLocations.firstOrNull { saved ->
+                val targetSegments = CompleteLocationMatcher.destinationSegments(saved)
+                targetSegments.isNotEmpty() && targetSegments.all {
+                    CompleteLocationMatcher.matches(pickupSegments, it)
+                }
+            }
+        }
+
+        /** Never accept unknown ride data; allow independent Admin rejection vetoes. */
         fun isLiveOfferIncomplete(input: RideRuleInput, config: RideFilterConfig): Boolean {
+            if (matchedBlockedPickup(input, config) != null) return false
+            val guardDistanceReject = guardCanRejectByDistance(input, config)
+            if (config.adminPickupRejectEnabled &&
+                (input.pickupArea.isBlank() || input.pickupArea == "Not available") &&
+                !guardDistanceReject) return true
+            if (guardDistanceReject) return false
+            if (config.adminFlexFilterEnabled) {
+                // Admin Flex is an additional ACCEPT route, not a global override.
+                // A full Flex match bypasses Areas, but a non-match falls back to
+                // ordinary Main/Additional/Extra filters, which require location data.
+                val pickup = input.pickupDistanceKm
+                val drop = input.dropDistanceKm
+                val hasValidNumbers = input.fareInRupees.isFinite() &&
+                    input.fareInRupees > 0f &&
+                    pickup?.isFinite() == true && drop?.isFinite() == true
+                if (!hasValidNumbers) return true
+                val flexLimitsValid = listOf(config.adminFlexMinFareRupees,
+                    config.adminFlexMaxPickupKm, config.adminFlexMaxDropKm)
+                    .all { it.isFinite() && it >= 0f }
+                val flexMatches = flexLimitsValid &&
+                    input.fareInRupees >= config.adminFlexMinFareRupees &&
+                    pickup?.let { it <= config.adminFlexMaxPickupKm } == true &&
+                    drop?.let { it <= config.adminFlexMaxDropKm } == true
+                if (flexMatches) return false
+                // Fallback is the standard filter route, never Quick Random.
+                return input.pickupArea.isBlank() || input.pickupArea == "Not available" ||
+                    input.dropArea.isBlank() || input.dropArea == "Not available"
+            }
+            if (config.pickupRejectGuardEnabled) return input.pickupDistanceKm?.isFinite() != true ||
+                input.dropArea.isBlank() || input.dropArea == "Not available"
             if (config.isFastestModeEnabled) return input.pickupDistanceKm == null
             return input.pickupDistanceKm == null ||
                 input.dropDistanceKm == null ||
@@ -21,13 +71,193 @@ class RideRuleEngine {
         }
     }
 
+    /**
+     * The Admin-only blocked-pickup list is a safety veto. It is checked BEFORE
+     * Admin Flex, Pickup Guard, and the normal GO TO / NO GO filter pipeline.
+     * Saved names must match complete pickup address segments, never substrings.
+     * One saved full address may span multiple comma-separated segments.
+     */
+    fun evaluateAdminPickupReject(input: RideRuleInput, config: RideFilterConfig): RideRuleResult? {
+        if (!config.adminPickupRejectEnabled || input.platform != RidePlatform.RAPIDO) return null
+        if (input.isBundleOrder && !config.isBundleOrdersEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Bundle Orders OFF", "RAPIDO_BUNDLE_IGNORED"
+        )
+        if (input.isMultiStopOrder && !config.isMultiStopOrdersEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Multi-Stop Orders OFF", "RAPIDO_MULTI_STOP_IGNORED"
+        )
+        if (!config.rapidoEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Rapido is disabled", "PLATFORM_DISABLED_RULE"
+        )
+        if (input.pickupArea.isBlank() || input.pickupArea == "Not available") {
+            // An unknown address must never trigger normal auto-accept, but the
+            // independent Pickup Guard can still reject a known over-limit distance.
+            if (guardCanRejectByDistance(input, config)) return null
+            return RideRuleResult(
+                RuleDecision.IGNORE, "Pickup address unavailable; no automatic action",
+                "ADMIN_PICKUP_ADDRESS_UNKNOWN_RULE"
+            )
+        }
+        val blocked = matchedBlockedPickup(input, config) ?: return null
+        return RideRuleResult(
+            RuleDecision.REJECT,
+            "Blocked Pickup Area: '$blocked' • Manual pickup exclusion",
+            "ADMIN_PICKUP_BLOCK_RULE",
+            matchedArea = blocked
+        )
+    }
+
+    /**
+     * Manual Choice is an override, not another normal filter.
+     * NO GO still wins; Bundle/Multi-Stop and Quick Random never auto-accept
+     * while this mode is enabled. An unknown pickup always fails safe.
+     */
+    fun evaluatePickupRejectGuard(
+        input: RideRuleInput,
+        config: RideFilterConfig,
+        noGoAreas: List<NoGoArea>,
+        goToGroups: List<GoToGroup> = emptyList()
+    ): RideRuleResult {
+        require(config.pickupRejectGuardEnabled) { "Manual Choice Mode must be enabled" }
+        // Manual Choice also follows the separate Bundle/Multi-Stop Ride Controls.
+        if (input.isBundleOrder && !config.isBundleOrdersEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Bundle Orders OFF", "RAPIDO_BUNDLE_IGNORED"
+        )
+        if (input.isMultiStopOrder && !config.isMultiStopOrdersEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Multi-Stop Orders OFF", "RAPIDO_MULTI_STOP_IGNORED"
+        )
+        val segments = CompleteLocationMatcher.destinationSegments(input.dropArea)
+        val noGo = if (config.noGoGroupsMasterEnabled) {
+            findMatchedNoGoArea(segments, noGoAreas)
+        } else null
+        if (noGo != null) return RideRuleResult(
+            RuleDecision.REJECT,
+            "Manual Choice — NO GO Drop Area: '${noGo.name}'",
+            "PICKUP_GUARD_NO_GO_RULE",
+            matchedArea = noGo.name
+        )
+        val pickup = input.pickupDistanceKm
+        val maximum = config.pickupRejectGuardMaxPickupKm
+        if (pickup == null || !pickup.isFinite() || !maximum.isFinite() || maximum < 0f) {
+            return RideRuleResult(
+                RuleDecision.IGNORE,
+                "Manual Choice — Pickup distance unavailable; leave ride visible",
+                "PICKUP_GUARD_UNKNOWN_PICKUP_RULE"
+            )
+        }
+        // Pickup Guard always auto-rejects pickups beyond the saved limit;
+        // GO TO mismatch must never suppress that physical rejection.
+        if (pickup > maximum) return RideRuleResult(
+            RuleDecision.REJECT,
+            "Pickup Reject Guard — Pickup ${pickup} km exceeds ${maximum} km",
+            "PICKUP_GUARD_MAX_PICKUP_RULE"
+        )
+
+        // GO TO does not auto-accept a nearby Manual Choice ride, but an active
+        // GO TO mismatch may be rejected when Ride Controls → Auto Reject is ON.
+        val activeGoToGroups = if (config.goToGroupsMasterEnabled)
+            goToGroups.filter { it.isEnabled && it.areas.isNotEmpty() }
+        else emptyList()
+        if (activeGoToGroups.isNotEmpty() &&
+            findMatchedGoToGroups(segments, activeGoToGroups).isEmpty()) {
+            return RideRuleResult(
+                if (config.isAutoDeclineBadRidesEnabled) RuleDecision.REJECT else RuleDecision.IGNORE,
+                "Manual Choice — Drop area '${input.dropArea}' outside enabled GO TO areas",
+                "PICKUP_GUARD_GO_TO_MISMATCH_RULE"
+            )
+        }
+
+        // Nearby eligible pickup remains visible for Admin manual selection.
+        return RideRuleResult(
+            RuleDecision.SKIP,
+            "Manual Choice — Pickup within ${maximum} km",
+            "PICKUP_GUARD_MANUAL_CHOICE_RULE"
+        )
+    }
+
+    /**
+     * Independent Admin-only acceptance criteria; active only after the coordinator
+     * strips the flag for non-Admin sessions. A matched Flex offer bypasses GO TO /
+     * NO GO and normal filters. A non-match is eligible for standard-filter fallback
+     * in evaluateRide(). Bundle/Multi-Stop gates remain authoritative.
+     */
+    fun evaluateAdminFlex(input: RideRuleInput, config: RideFilterConfig): RideRuleResult {
+        require(config.adminFlexFilterEnabled) { "Admin Flex must be enabled and role-authorized" }
+        if (input.isBundleOrder && !config.isBundleOrdersEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Bundle Orders OFF", "RAPIDO_BUNDLE_IGNORED"
+        )
+        if (input.isMultiStopOrder && !config.isMultiStopOrdersEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Multi-Stop Orders OFF", "RAPIDO_MULTI_STOP_IGNORED"
+        )
+        val platformEnabled = when (input.platform) {
+            RidePlatform.RAPIDO -> config.rapidoEnabled
+            RidePlatform.UBER -> config.uberEnabled
+            RidePlatform.OLA -> config.olaEnabled
+        }
+        if (!platformEnabled) return RideRuleResult(
+            RuleDecision.IGNORE, "Platform disabled", "PLATFORM_DISABLED_RULE"
+        )
+        val failingDecision = if (config.isAutoRejectBadOrdersEnabled ||
+            config.isAutoDeclineBadRidesEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
+        val valuesValid = listOf(config.adminFlexMinFareRupees,
+            config.adminFlexMaxPickupKm, config.adminFlexMaxDropKm)
+            .all { it.isFinite() && it >= 0f }
+        if (!valuesValid) return RideRuleResult(
+            RuleDecision.IGNORE, "Admin Flex settings are invalid", "ADMIN_FLEX_INVALID_RULE"
+        )
+        val failure: Pair<String, String>? = when {
+            !input.fareInRupees.isFinite() || input.fareInRupees <= 0f ->
+                "Admin Flex — Fare unavailable" to "ADMIN_FLEX_MISSING_FARE"
+            input.fareInRupees < config.adminFlexMinFareRupees ->
+                "Admin Flex — Fare ₹${input.fareInRupees.toInt()} below minimum ₹${config.adminFlexMinFareRupees.toInt()}" to "ADMIN_FLEX_MIN_FARE"
+            input.pickupDistanceKm?.isFinite() != true ->
+                "Admin Flex — Pickup distance unavailable" to "ADMIN_FLEX_MISSING_PICKUP"
+            input.pickupDistanceKm?.let { it > config.adminFlexMaxPickupKm } == true ->
+                "Admin Flex — Pickup ${input.pickupDistanceKm} km exceeds ${config.adminFlexMaxPickupKm} km" to "ADMIN_FLEX_MAX_PICKUP"
+            input.dropDistanceKm?.isFinite() != true ->
+                "Admin Flex — Drop distance unavailable" to "ADMIN_FLEX_MISSING_DROP"
+            input.dropDistanceKm?.let { it > config.adminFlexMaxDropKm } == true ->
+                "Admin Flex — Drop ${input.dropDistanceKm} km exceeds ${config.adminFlexMaxDropKm} km" to "ADMIN_FLEX_MAX_DROP"
+            else -> null
+        }
+        return if (failure == null) RideRuleResult(
+            RuleDecision.ACCEPT,
+            "Admin Flex matched • Fare ₹${input.fareInRupees.toInt()}, Pickup ${input.pickupDistanceKm} km, Drop ${input.dropDistanceKm} km",
+            "ADMIN_FLEX_ACCEPT_RULE"
+        ) else RideRuleResult(failingDecision, failure.first, failure.second)
+    }
+
     fun evaluateRide(
         input: RideRuleInput,
         filterConfig: RideFilterConfig,
         noGoAreas: List<NoGoArea> = emptyList(),
         goToGroups: List<GoToGroup> = emptyList()
     ): RideRuleResult {
-        val result = evaluateRideRules(input, filterConfig, noGoAreas, goToGroups)
+        val result = evaluateAdminPickupReject(input, filterConfig)
+            ?: if (filterConfig.adminFlexFilterEnabled) {
+                val flexResult = evaluateAdminFlex(input, filterConfig)
+                when {
+                    flexResult.decision == RuleDecision.ACCEPT -> flexResult
+                    // Disabled platforms and ride types must never be rescued by fallback.
+                    flexResult.appliedRule in setOf(
+                        "PLATFORM_DISABLED_RULE", "RAPIDO_BUNDLE_IGNORED",
+                        "RAPIDO_MULTI_STOP_IGNORED", "ADMIN_FLEX_INVALID_RULE",
+                        "ADMIN_FLEX_MISSING_FARE", "ADMIN_FLEX_MISSING_PICKUP",
+                        "ADMIN_FLEX_MISSING_DROP"
+                    ) -> flexResult
+                    else -> {
+                        // Keep the original Main/Additional/Extra OR evaluation and the
+                        // normal GO TO / NO GO restrictions. Quick Random must not
+                        // replace this fallback with pickup-only auto-acceptance.
+                        val normalConfig = filterConfig.copy(isFastestModeEnabled = false)
+                        val fallback = evaluateRideRules(
+                            input, normalConfig, noGoAreas, goToGroups
+                        )
+                        if (fallback.decision == RuleDecision.ACCEPT)
+                            fallback.copy(reason = "Admin Flex fallback • " + fallback.reason)
+                        else fallback
+                    }
+                }
+            } else evaluateRideRules(input, filterConfig, noGoAreas, goToGroups)
         // Keep the exact OFF reason for History and alerts. When enabled, expose each
         // offer type in History without changing any existing fare/area/filter decisions.
         if (result.appliedRule == "RAPIDO_BUNDLE_IGNORED" ||
@@ -128,6 +358,10 @@ class RideRuleEngine {
             )
         }
 
+        // Parse true Drop/Destination into complete address segments once.
+        // The same immutable segments are used for NO GO and GO TO.
+        val dropSegments = CompleteLocationMatcher.destinationSegments(input.dropArea)
+
         // 3. PRIORITY 1: NO GO Areas Check
         // When a NO GO area is enabled:
         // any order whose Drop matches that enabled NO GO area must NEVER be accepted.
@@ -135,7 +369,9 @@ class RideRuleEngine {
         // NO GO has higher priority than GO TO.
         // If an order matches both: NO GO wins -> do not Accept.
         // Auto-Reject ON -> RuleDecision.REJECT, Auto-Reject OFF -> RuleDecision.IGNORE.
-        val matchedNoGo = findMatchedNoGoArea(input.dropArea, noGoAreas)
+        val matchedNoGo = if (filterConfig.noGoGroupsMasterEnabled) {
+            findMatchedNoGoArea(dropSegments, noGoAreas)
+        } else null
         if (matchedNoGo != null) {
             val decision = badRideDecision
             return RideRuleResult(
@@ -152,11 +388,13 @@ class RideRuleEngine {
         // Ride Boss should ACCEPT only orders whose Drop/Destination area matches one of the enabled GO TO areas.
         // Orders going to other areas are NOT eligible for Accept.
         // If the same Sub-Area exists in multiple active GO TO groups, evaluate ALL matching groups.
-        val enabledGoToGroups = goToGroups.filter { it.isEnabled && (it.name.isNotBlank() || it.areas.isNotEmpty()) }
+        val enabledGoToGroups = if (filterConfig.goToGroupsMasterEnabled) {
+            goToGroups.filter { it.isEnabled && (it.name.isNotBlank() || it.areas.isNotEmpty()) }
+        } else emptyList()
         val matchedGoToGroups = if (enabledGoToGroups.isEmpty()) {
             emptyList()
         } else {
-            findMatchedGoToGroups(input.dropArea, enabledGoToGroups)
+            findMatchedGoToGroups(dropSegments, enabledGoToGroups)
         }
         if (enabledGoToGroups.isNotEmpty() && matchedGoToGroups.isEmpty()) {
             return RideRuleResult(
@@ -235,7 +473,7 @@ class RideRuleEngine {
         val matchedFilterSettingsGoToGroups = matchedGoToGroups.filterNot(::usesCustomGoToSettings)
 
         // If every matching GO TO group uses Custom Area Settings and all of them failed,
-        // filters 1–6 must not rescue the ride. Choose a stable failure independent of list order.
+        // Home Normal/Extra filters must not rescue the ride. Choose a stable failure independent of list order.
         if (matchedGoToGroups.isNotEmpty() && matchedFilterSettingsGoToGroups.isEmpty()) {
             val (failedGroup, failure) = customGoToEvaluations
                 .filter { (_, failure) -> failure != null }
@@ -256,10 +494,20 @@ class RideRuleEngine {
         fun evaluateFilterSet(
             label: String,
             fareConfig: com.example.model.FareFilterConfig,
-            distanceConfig: com.example.model.DistanceFilterConfig
+            distanceConfig: com.example.model.DistanceFilterConfig,
+            extraOnly: Boolean = false
         ): Pair<String, String>? {
             val minFare = fareConfig.minFareRupees
-            if (minFare != null && input.fareInRupees < minFare) {
+            if (extraOnly) {
+                // Extra rules never rescue an ordinary order without a verified +₹ header.
+                val extra = if (input.platform == RidePlatform.RAPIDO) input.extraAmountInRupees else null
+                if (extra == null) {
+                    return "$label: No verified +₹ extra in Rapido offer header" to "MISSING_EXTRA_AMOUNT_RULE"
+                }
+                if (minFare != null && extra < minFare) {
+                    return "$label: Header extra ₹${extra.toInt()} below minimum ₹${minFare.toInt()}" to "MIN_EXTRA_AMOUNT_FILTER_RULE"
+                }
+            } else if (minFare != null && input.fareInRupees < minFare) {
                 return "$label: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
             }
 
@@ -289,7 +537,8 @@ class RideRuleEngine {
             val fareConfig: com.example.model.FareFilterConfig,
             val distanceConfig: com.example.model.DistanceFilterConfig,
             val acceptRule: String,
-            val goToAcceptRule: String
+            val goToAcceptRule: String,
+            val extraOnly: Boolean = false
         )
 
         val candidates = listOf(
@@ -300,48 +549,27 @@ class RideRuleEngine {
                 distanceConfig = filterConfig.distanceFilterConfig,
                 acceptRule = "STANDARD_ACCEPT_RULE",
                 goToAcceptRule = "GO_TO_AREA_ACCEPT_RULE"
-            ),
-            FilterCandidate(
-                label = "Filter 2",
-                enabled = filterConfig.isFilter2Enabled,
-                fareConfig = filterConfig.filter2FareFilterConfig,
-                distanceConfig = filterConfig.filter2DistanceFilterConfig,
-                acceptRule = "FILTER_2_ACCEPT_RULE",
-                goToAcceptRule = "GO_TO_FILTER_2_ACCEPT_RULE"
-            ),
-            FilterCandidate(
-                label = "Filter 3",
-                enabled = filterConfig.isFilter3Enabled,
-                fareConfig = filterConfig.filter3FareFilterConfig,
-                distanceConfig = filterConfig.filter3DistanceFilterConfig,
-                acceptRule = "FILTER_3_ACCEPT_RULE",
-                goToAcceptRule = "GO_TO_FILTER_3_ACCEPT_RULE"
-            ),
-            FilterCandidate(
-                label = "Filter 4",
-                enabled = filterConfig.isFilter4Enabled,
-                fareConfig = filterConfig.filter4FareFilterConfig,
-                distanceConfig = filterConfig.filter4DistanceFilterConfig,
-                acceptRule = "FILTER_4_ACCEPT_RULE",
-                goToAcceptRule = "GO_TO_FILTER_4_ACCEPT_RULE"
-            ),
-            FilterCandidate(
-                label = "Filter 5",
-                enabled = filterConfig.isFilter5Enabled,
-                fareConfig = filterConfig.filter5FareFilterConfig,
-                distanceConfig = filterConfig.filter5DistanceFilterConfig,
-                acceptRule = "FILTER_5_ACCEPT_RULE",
-                goToAcceptRule = "GO_TO_FILTER_5_ACCEPT_RULE"
-            ),
-            FilterCandidate(
-                label = "Filter 6",
-                enabled = filterConfig.isFilter6Enabled,
-                fareConfig = filterConfig.filter6FareFilterConfig,
-                distanceConfig = filterConfig.filter6DistanceFilterConfig,
-                acceptRule = "FILTER_6_ACCEPT_RULE",
-                goToAcceptRule = "GO_TO_FILTER_6_ACCEPT_RULE"
             )
-        )
+        ) + filterConfig.effectiveNormalFilters().mapIndexed { index, rule ->
+            FilterCandidate(
+                label = "Filter ${index + 2}",
+                enabled = rule.enabled && rule.isValid(),
+                fareConfig = com.example.model.FareFilterConfig(rule.minimumRupees),
+                distanceConfig = com.example.model.DistanceFilterConfig(rule.maxPickupKm, rule.maxDropKm),
+                acceptRule = "FILTER_${index + 2}_ACCEPT_RULE",
+                goToAcceptRule = "GO_TO_FILTER_${index + 2}_ACCEPT_RULE"
+            )
+        } + filterConfig.extraAmountFilters.mapIndexed { index, rule ->
+            FilterCandidate(
+                label = "Extra Filter ${index + 1}",
+                enabled = rule.enabled && rule.isValid(),
+                fareConfig = com.example.model.FareFilterConfig(rule.minimumRupees),
+                distanceConfig = com.example.model.DistanceFilterConfig(rule.maxPickupKm, rule.maxDropKm),
+                acceptRule = "EXTRA_FILTER_${index + 1}_ACCEPT_RULE",
+                goToAcceptRule = "GO_TO_EXTRA_FILTER_${index + 1}_ACCEPT_RULE",
+                extraOnly = true
+            )
+        }
 
         val matchedFilterSettingsGoToGroup = matchedFilterSettingsGoToGroups
             .minWithOrNull(compareBy<GoToGroup>({ it.name.lowercase() }, { it.id }))
@@ -361,7 +589,8 @@ class RideRuleEngine {
             candidate to evaluateFilterSet(
                 label = candidate.label,
                 fareConfig = candidate.fareConfig,
-                distanceConfig = candidate.distanceConfig
+                distanceConfig = candidate.distanceConfig,
+                extraOnly = candidate.extraOnly
             )
         }
 
@@ -381,11 +610,16 @@ class RideRuleEngine {
         }
 
         val details = "Fare: ₹${input.fareInRupees.toInt()}, Pickup: ${input.pickupDistanceKm?.toString() ?: "unknown"} km, Drop: ${input.dropDistanceKm?.toString() ?: "unknown"} km"
+        // History must identify which value qualified an Extra rule: +₹, not
+        // the unrelated total/base fare. This does not affect eligibility.
+        val winningDetails = if (matchedCandidate.extraOnly) {
+            input.extraAmountInRupees?.let { "Header +₹${it.toInt()} extra, $details" } ?: details
+        } else details
 
         if (matchedFilterSettingsGoToGroup != null) {
             return RideRuleResult(
                 decision = RuleDecision.ACCEPT,
-                reason = "Matched GO TO '${matchedFilterSettingsGoToGroup.name}' + Filter Settings / ${matchedCandidate.label} ($details)",
+                reason = "Matched GO TO '${matchedFilterSettingsGoToGroup.name}' + Filter Settings / ${matchedCandidate.label} ($winningDetails)",
                 appliedRule = matchedCandidate.goToAcceptRule,
                 processingTimeMs = System.currentTimeMillis() - startTime,
                 matchedArea = matchedFilterSettingsGoToGroup.name
@@ -394,70 +628,34 @@ class RideRuleEngine {
 
         return RideRuleResult(
             decision = RuleDecision.ACCEPT,
-            reason = "Ride meets ${matchedCandidate.label} ($details)",
+            reason = "Ride meets ${matchedCandidate.label} ($winningDetails)",
             appliedRule = matchedCandidate.acceptRule,
             processingTimeMs = System.currentTimeMillis() - startTime
         )
     }
 
-    // Both GO TO and NO GO require complete, distinguishing sub-area names.
-    // Generic address words alone (e.g. "Station", "Colony", "Hills")
-    // must never identify a destination.
-    private val genericAddressWords = setOf(
-        "station", "road", "colony", "street", "lane", "nagar", "city",
-        "metro", "bus", "stop", "junction", "circle", "building",
-        "apartment", "apartments", "hotel", "market", "gunj", "bazar",
-        "bazaar", "hills"
-    )
-
-    // Compile patterns once: a ride can be checked against hundreds of sub-areas.
-    private val areaAddressSeparators = Regex("""[^\p{L}\p{N}]+""")
-    private val areaRepeatedSpaces = Regex("""\s+""")
-
-    private fun normalizeAreaForMatching(text: String): String =
-        text.lowercase()
-            .replace(areaAddressSeparators, " ")
-            .trim()
-            .replace(areaRepeatedSpaces, " ")
-
-    private fun matchesConfiguredSubArea(paddedDrop: String, areaName: String): Boolean {
-        val target = normalizeAreaForMatching(areaName)
-        return target.isNotEmpty() &&
-            target.split(' ').any { it !in genericAddressWords } &&
-            paddedDrop.contains(" $target ")
-    }
-
+    // ONE authoritative, exact-segment matcher for live GO TO and NO GO.
+    // Group names never participate; only a real Drop/Destination segment may match.
     private fun findMatchedNoGoArea(
-        dropArea: String,
+        dropSegments: Set<String>,
         noGoAreas: List<NoGoArea>
     ): NoGoArea? {
-        // Only the DROP is examined, never the pickup.
-        val cleanDrop = normalizeAreaForMatching(dropArea)
-        if (cleanDrop.isEmpty()) return null
-        val paddedDrop = " $cleanDrop "
-
+        if (dropSegments.isEmpty()) return null
         return noGoAreas.firstOrNull { group ->
-            if (!group.isEnabled) return@firstOrNull false
-            // Group headings never match. Require an entire sub-area phrase,
-            // on word boundaries, even within a longer drop address.
-            group.areas.any { areaName ->
-                matchesConfiguredSubArea(paddedDrop, areaName)
+            group.isEnabled && group.areas.any { subArea ->
+                CompleteLocationMatcher.matches(dropSegments, subArea)
             }
         }
     }
 
     private fun findMatchedGoToGroups(
-        dropArea: String,
+        dropSegments: Set<String>,
         goToGroups: List<GoToGroup>
     ): List<GoToGroup> {
-        val cleanDrop = normalizeAreaForMatching(dropArea)
-        if (cleanDrop.isEmpty()) return emptyList()
-        val paddedDrop = " $cleanDrop "
-
+        if (dropSegments.isEmpty()) return emptyList()
         return goToGroups.filter { group ->
-            // Only complete Sub-Area Names match; group names and generic address words do not.
-            group.isEnabled && group.areas.any { areaName ->
-                matchesConfiguredSubArea(paddedDrop, areaName)
+            group.isEnabled && group.areas.any { subArea ->
+                CompleteLocationMatcher.matches(dropSegments, subArea)
             }
         }
     }

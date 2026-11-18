@@ -19,6 +19,7 @@ import com.example.model.RideRuleInput
 import com.example.model.RideRuleResult
 import com.example.model.RuleDecision
 import com.example.model.UserProfile
+import com.example.model.withAdminOnlyPickupGuard
 import com.example.platform.RideOfferDetector
 import com.example.repository.AppConfigRepository
 import com.example.repository.AreaRepository
@@ -705,11 +706,13 @@ class RideProcessingCoordinator(
 
         // 3. Fetch Active Filter Configuration & Area Rules
         // Live service only forwards after readiness; awaiting is for initialization/test callers.
-        val rules = if (liveRuntime) cachedRules.value ?: cachedRules.filterNotNull().first()
+        val latestRules = if (liveRuntime) cachedRules.value ?: cachedRules.filterNotNull().first()
             else RuntimeRules(preferencesRepository.filterConfig.first(), areaRepository.noGoAreas.first(), areaRepository.goToGroups.first())
-        val filterConfig = rules.config
-        val noGoAreas = rules.noGo
-        val goToGroups = rules.goTo
+        val latestConfig = latestRules.config
+        // Admin-only filter overrides are active only for the authenticated Admin session.
+        val filterConfig = latestConfig.withAdminOnlyPickupGuard(authRepository.currentUserValue)
+        val noGoAreas = latestRules.noGo
+        val goToGroups = latestRules.goTo
 
         // 4. Platform Enabled Gate Check (Early exit: disabled platform != ignored ride)
         val isPlatformEnabled = when (offer.platform) {
@@ -734,6 +737,18 @@ class RideProcessingCoordinator(
             )
         }
 
+        // Admin pickup exclusions are a veto. Manual Pickup Guard applies only
+        // when enabled and never overrides an active, role-authorized Admin Flex rule.
+        fun evaluateConfiguredRide(): RideRuleResult {
+            ruleEngine.evaluateAdminPickupReject(offer, filterConfig)?.let { return it }
+            return if (offer.platform == RidePlatform.RAPIDO &&
+                filterConfig.pickupRejectGuardEnabled && !filterConfig.adminFlexFilterEnabled) {
+                ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas, goToGroups)
+            } else {
+                ruleEngine.evaluateRide(offer, filterConfig, noGoAreas, goToGroups)
+            }
+        }
+
         // 5. Evaluate Rule Engine Deterministically (Fastest Mode, Filters, Areas)
         val offerFingerprint = generateOfferFingerprint(offer)
         val duplicateReason = when {
@@ -745,12 +760,7 @@ class RideProcessingCoordinator(
         val alreadyProcessed = duplicateReason != null
         if (alreadyProcessed) {
             Log.i("RideBossDetection", "RAPIDO_DUPLICATE_SUPPRESSED_COORDINATOR: $duplicateReason")
-            val cachedRuleResult = ruleEngine.evaluateRide(
-                input = offer,
-                filterConfig = filterConfig,
-                noGoAreas = noGoAreas,
-                goToGroups = goToGroups
-            )
+            val cachedRuleResult = evaluateConfiguredRide()
             return RideProcessingResult(
                 offer = offer,
                 ruleResult = cachedRuleResult,
@@ -763,12 +773,7 @@ class RideProcessingCoordinator(
         }
         markOfferProcessed(offerFingerprint)
 
-        val ruleResult = ruleEngine.evaluateRide(
-            input = offer,
-            filterConfig = filterConfig,
-            noGoAreas = noGoAreas,
-            goToGroups = goToGroups
-        )
+        val ruleResult = evaluateConfiguredRide()
         val tRule = System.currentTimeMillis()
 
         // Rapido matching rides should auto-accept whenever Ride Boss is actively running.

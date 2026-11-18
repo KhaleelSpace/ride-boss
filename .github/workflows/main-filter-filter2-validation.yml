@@ -1,4 +1,4 @@
-name: Six Filter validation
+name: Dynamic filters, Area Search and Admin validation
 
 on:
   pull_request:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.head_ref == 'feature-main-filter-and-filter2'
+    if: github.head_ref == 'fix/recover-latest-home-filters-areas-admin'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -68,8 +68,32 @@ jobs:
           print("Protected Rapido Accept routines unchanged.")
           PY
 
-      - name: Six filter regression tests
-        run: ./gradlew :app:testDebugUnitTest --tests com.example.MainFilterAndFilter2Test --tests com.example.UserDataSyncRepositoryTest --tests com.example.HomeFilterUiContractTest --tests com.example.AreaPreferencesAndFiltersTest --tests com.example.RideHistoryOutcomeTest --tests com.example.RideHistoryDisplayReasonTest --tests com.example.LiveRapidoOfferIdentityTest --tests com.example.RapidoLiveActionTest.testB_BundleOrderDetectedShowsBadRideOverlayAndBlocked --tests com.example.RapidoLiveActionTest.testBundleOrdersOnBadRideFilterCanAlertWithoutAutoReject
+      - name: Dynamic filters, Area Search, History and Admin regression tests
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.example.DynamicExtraAmountFiltersTest \
+            --tests com.example.DynamicFilterMasterToggleTest \
+            --tests com.example.DynamicFilterValidationTest \
+            --tests com.example.NormalExtraOrCompositionTest \
+            --tests com.example.AreaAllOnOffRegressionTest \
+            --tests com.example.AreaDuplicateConflictAuditTest \
+            --tests com.example.AreaGroupMasterToggleTest \
+            --tests com.example.AreaPreferencesAndFiltersTest \
+            --tests com.example.CompleteLocationMatchingTest \
+            --tests com.example.DirectSaveControlsTest \
+            --tests com.example.DirectSaveUiContractsTest \
+            --tests com.example.GoToAreaGroupFilterTest \
+            --tests com.example.GoToDynamicFilterSummaryTest \
+            --tests com.example.GoToSavedFilterLiveSyncTest \
+            --tests com.example.HistoryCompactReasonTest \
+            --tests com.example.HomeFilterUiContractTest \
+            --tests com.example.MainFilterPersistenceRegressionTest \
+            --tests com.example.RideHistoryDisplayReasonTest \
+            --tests com.example.RideHistoryOutcomeTest \
+            --tests com.example.AdminFlexFilterTest \
+            --tests com.example.UserDataSyncRepositoryTest \
+            --tests com.example.LiveRapidoOfferIdentityTest \
+            --tests com.example.RapidoLiveActionTest
 
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug

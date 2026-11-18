@@ -34,6 +34,10 @@ interface GoToDao {
 
     @Query("UPDATE goto_groups SET isEnabled = :isEnabled WHERE id = :groupId")
     suspend fun toggleGroup(groupId: String, isEnabled: Boolean)
+
+    /** One SQLite update atomically changes every GO TO group state. */
+    @Query("UPDATE goto_groups SET isEnabled = :isEnabled")
+    suspend fun setAllGroupsEnabled(isEnabled: Boolean)
 }
 
 @Dao
@@ -58,6 +62,10 @@ interface NoGoDao {
 
     @Query("UPDATE nogo_groups SET isEnabled = :isEnabled WHERE id = :groupId")
     suspend fun toggleNoGoGroup(groupId: String, isEnabled: Boolean)
+
+    /** One SQLite update atomically changes every NO GO group state. */
+    @Query("UPDATE nogo_groups SET isEnabled = :isEnabled")
+    suspend fun setAllNoGoGroupsEnabled(isEnabled: Boolean)
 
     // Backward compatibility aliases
     fun getAllNoGoAreas(): Flow<List<NoGoGroupEntity>> = getAllNoGoGroups()

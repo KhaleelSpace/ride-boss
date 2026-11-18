@@ -2,7 +2,9 @@ package com.example.ui.screens.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,15 +22,23 @@ import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,6 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,8 +55,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.repository.RidePreferencesRepository
+import com.example.model.DirectSaveText
+import com.example.model.DirectFilterToggle
+import com.example.model.RideFilterConfig
+import com.example.model.DirectNumericField
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.collect
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 @Composable
 fun SettingsScreen(
@@ -54,16 +73,26 @@ fun SettingsScreen(
     isAdminTestDevice: Boolean = false,
     onOpenMockOrderSimulator: () -> Unit = {},
     onSwitchGoogleAccount: () -> Unit = {},
-    onSoundAlertsChanged: (Boolean) -> Unit = {},
+    onSoundAlertsChanged: (Boolean, (Boolean) -> Unit) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val preferencesRepository = remember { RidePreferencesRepository(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val soundAlertsEnabled by preferencesRepository.soundAlertsEnabled.collectAsStateWithLifecycle(initialValue = true)
+    var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var noticeCounter by remember { mutableStateOf(0) }
+    LaunchedEffect(notice) {
+        val current = notice
+        if (current != null) {
+            delay(1800)
+            if (notice == current) notice = null
+        }
+    }
 
+    Box(modifier = modifier.fillMaxSize()) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
@@ -116,7 +145,14 @@ fun SettingsScreen(
                     subtitle = "Play a chime or vibration for an accepted ride decision",
                     isChecked = soundAlertsEnabled,
                     onCheckedChange = { isChecked ->
-                        onSoundAlertsChanged(isChecked)
+                        onSoundAlertsChanged(isChecked) { applied ->
+                            noticeCounter += 1
+                            notice = noticeCounter to if (applied) {
+                                DirectSaveText.toggle(DirectFilterToggle.SOUND_ALERTS, isChecked)
+                            } else {
+                                "Could not save Sound Alerts. Please retry."
+                            }
+                        }
                     }
                 )
             }
@@ -146,25 +182,25 @@ fun SettingsScreen(
                     text = "Ride Boss",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = PrimaryForestDark
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Smart ride preference assistant for drivers.",
                     fontSize = 13.sp,
-                    color = Slate600
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = "Helps apply your saved fare, distance, and area settings while you work.",
                     fontSize = 13.sp,
-                    color = Slate600
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Ride Boss v${BuildConfig.VERSION_NAME}",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Slate600
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -190,7 +226,7 @@ fun SettingsScreen(
                     Text(
                         text = "Run synthetic ride offers through the same filters and GO TO / NO GO rules without tapping any real driver app.",
                         fontSize = 13.sp,
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedButton(
@@ -230,7 +266,7 @@ fun SettingsScreen(
                     Text(
                         text = "This trusted device can temporarily test another Google account without replacing that customer's normal Ride Boss device binding.",
                         fontSize = 13.sp,
-                        color = Slate600,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 18.sp
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -273,7 +309,7 @@ fun SettingsScreen(
                 Text(
                     text = "Review how to configure pickup limits, drop limits, and area groups.",
                     fontSize = 13.sp,
-                    color = Slate600
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedButton(
@@ -290,7 +326,16 @@ fun SettingsScreen(
         }
 
     }
+    notice?.let { (_, message) ->
+        Snackbar(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) { Text(message) }
+    }
+    }
 }
+
 
 @Composable
 private fun SettingSwitchRow(
@@ -316,7 +361,7 @@ private fun SettingSwitchRow(
             Text(
                 text = subtitle,
                 fontSize = 12.sp,
-                color = Slate600,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 16.sp
             )
         }
