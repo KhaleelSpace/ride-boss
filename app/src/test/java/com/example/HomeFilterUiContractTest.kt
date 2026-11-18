@@ -144,6 +144,30 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun homeFreeTrial_isFirstOnLimitedHome_andDisappearsAfterClaim() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val main = source("ui/screens/main/MainScreen.kt")
+
+        val limitedDashboard = home.substringAfter("private fun LimitedHomeDashboard(")
+        val trialOffer = limitedDashboard.indexOf("HomeFreeTrialOfferCard(")
+        val membershipCard = limitedDashboard.indexOf("// Membership Required Card")
+        val paidPlanList = limitedDashboard.indexOf("plans.forEach { plan ->")
+
+        assertTrue(trialOffer >= 0)
+        assertTrue(membershipCard > trialOffer)
+        assertTrue(paidPlanList > trialOffer)
+        assertTrue(limitedDashboard.contains("freeTrialStatus?.eligible == true"))
+        assertTrue(limitedDashboard.contains("!freeTrialStatus.claimed"))
+        assertTrue(limitedDashboard.contains("!freeTrialStatus.active"))
+        assertTrue(home.contains("home_free_trial_card"))
+        assertTrue(home.contains("home_start_free_trial_button"))
+        assertTrue(home.contains("1 Day Free Trial"))
+        assertTrue(home.contains("onStartFreeTrial()"))
+        assertTrue(main.contains("freeTrialStatus = freeTrialUiState.status"))
+        assertTrue(main.contains("onStartFreeTrial = { appViewModel.startFreeTrial() }"))
+    }
+
+    @Test
     fun homeAndFilters_useSameSharedFilterCardStyle() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
