@@ -243,7 +243,7 @@ run_self_tests() {
   write_fixture "$file" 000101001 2100.01.01.001 2100-01-01 991231999 2099-12-31
   expect_result "two-digit-year rollover rejected" fail 2100-01-01
 
-  write_fixture "$file" 991231999 2099.12.31.999 2099-12-31 991230999 2099-12-30
+  write_fixture "$file" 991231999 2099.12.31.999 2099-12-31 991231998 2099-12-31
   expect_result "last supported year remains within Android version-code limit" pass 2099-12-31
 
   printf '\nSelf-test summary: %s tests, %s failures.\n' "$tests_run" "$tests_failed"
