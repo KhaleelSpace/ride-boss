@@ -32,7 +32,7 @@ is_valid_india_date() {
   local value="$1"
   local normalized
 
-  [[ "$value" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}$ ]] || return 1
+  [[ "$value" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
   normalized="$(TZ=Asia/Kolkata date --date="$value 12:00:00" +%F 2>/dev/null)" || return 1
   [[ "$normalized" == "$value" ]]
 }
@@ -79,8 +79,8 @@ validate_file() {
 
   release_year="$(printf '%s' "$release_date" | cut -c1-4)"
   last_year="$(printf '%s' "$last_date" | cut -c1-4)"
-  if (( 10#$release_year >= 2100 || 10#$last_year >= 2100 )); then
-    printf 'ERROR: The YY date prefix is unsupported from year 2100; a reviewed version-code migration is required.\n' >&2
+  if (( 10#$release_year < 2000 || 10#$last_year < 2000 || 10#$release_year >= 2100 || 10#$last_year >= 2100 )); then
+    printf 'ERROR: The YY date prefix supports only years 2000–2099; a reviewed version-code migration is required before 2100.\n' >&2
     return 1
   fi
 
