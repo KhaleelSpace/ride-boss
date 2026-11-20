@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.model.VehicleType
 import com.example.network.RideBossApi
 import com.example.network.SessionManager
+import com.example.network.model.ApiErrorDto
 import com.example.network.model.ApiResponse
 import com.example.network.model.UserProfileDto
 import com.example.repository.AuthRepository
@@ -102,6 +103,34 @@ class AuthRepositoryProfileSaveTest {
     }
 
     @Test
+    fun `backend rejection in successful HTTP response fails registration with server message`() = runBlocking {
+        val api = fakeApi { _, _ ->
+            Response.success(
+                ApiResponse<UserProfileDto>(
+                    success = false,
+                    error = ApiErrorDto(
+                        code = "PROFILE_INVALID",
+                        message = "Operating state is not supported"
+                    )
+                )
+            )
+        }
+        val repository = AuthRepository(sessionManager, api)
+
+        val result = repository.updateDriverProfile(
+            name = "Test Driver",
+            mobileNumber = "6302816008",
+            vehicleType = VehicleType.BIKE,
+            state = "Telangana",
+            requireRemoteSave = true
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals("Operating state is not supported", result.exceptionOrNull()?.message)
+        assertEquals(null, repository.currentUserValue)
+    }
+
+    @Test
     fun `network exception fails registration instead of local success`() = runBlocking {
         val api = fakeApi { _, _ -> throw java.io.IOException("network unavailable") }
         val repository = AuthRepository(sessionManager, api)
@@ -141,6 +170,24 @@ class AuthRepositoryProfileSaveTest {
         assertFalse(apiCalled)
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("session expired"))
         assertEquals(null, repository.currentUserValue)
+    }
+
+    @Test
+    fun `ordinary profile edit retains local fallback when backend is unavailable`() = runBlocking {
+        val api = fakeApi { _, _ -> throw java.io.IOException("network unavailable") }
+        val repository = AuthRepository(sessionManager, api)
+
+        val result = repository.updateDriverProfile(
+            name = "Updated Driver",
+            mobileNumber = "6302816008",
+            vehicleType = VehicleType.CAR,
+            state = "Telangana"
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("Updated Driver", result.getOrThrow().displayName)
+        assertEquals(VehicleType.CAR, result.getOrThrow().vehicleType)
+        assertEquals(result.getOrNull(), repository.currentUserValue)
     }
 
     @Suppress("UNCHECKED_CAST")

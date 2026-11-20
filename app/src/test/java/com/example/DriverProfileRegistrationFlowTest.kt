@@ -18,8 +18,16 @@ class DriverProfileRegistrationFlowTest {
         assertTrue(save > vehicle)
         assertTrue(platforms > save)
         assertTrue(screen.contains("mutableStateOf(if (isProfileIncomplete) null else user?.vehicleType)"))
+        assertTrue(screen.contains("Mobile Number *"))
+        assertTrue(screen.contains("Operating State *"))
+        assertTrue(screen.contains("trimmedMobile.isBlank()"))
+        assertTrue(screen.contains("trimmedState.isBlank()"))
         assertTrue(screen.contains("Please select your vehicle category"))
         assertTrue(screen.contains("enabled = !isSavingProfile && !isNavigatingHome"))
+        assertTrue(screen.contains("profileSaveError = null"))
+        assertTrue(screen.contains("profileSaveError = message"))
+        assertTrue(screen.contains("\"Saving...\""))
+        assertTrue(screen.contains("testTag(\"profile_save_error\")"))
         assertFalse(screen.contains("user?.vehicleType ?: VehicleType.AUTO_RICKSHAW"))
     }
 

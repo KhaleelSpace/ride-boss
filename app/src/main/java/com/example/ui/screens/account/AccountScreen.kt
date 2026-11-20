@@ -121,6 +121,7 @@ fun AccountScreen(
     var mobileError by remember { mutableStateOf<String?>(null) }
     var stateError by remember { mutableStateOf<String?>(null) }
     var vehicleError by remember { mutableStateOf<String?>(null) }
+    var profileSaveError by remember { mutableStateOf<String?>(null) }
     var isSavingProfile by remember { mutableStateOf(false) }
     var isNavigatingHome by remember { mutableStateOf(false) }
 
@@ -546,6 +547,7 @@ fun AccountScreen(
                         return@Button
                     }
 
+                    profileSaveError = null
                     isSavingProfile = true
                     onSaveProfile(trimmedName, normalizedMobile, chosenVehicleType!!, trimmedState) { result ->
                         isSavingProfile = false
@@ -560,6 +562,7 @@ fun AccountScreen(
                             val message = result.exceptionOrNull()?.message
                                 ?.takeIf { it.isNotBlank() }
                                 ?: "Could not save profile. Please check your internet and try again."
+                            profileSaveError = message
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }
                     }
@@ -585,6 +588,17 @@ fun AccountScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Save Profile Details", fontWeight = FontWeight.Bold)
                 }
+            }
+
+            profileSaveError?.let { message ->
+                Text(
+                    text = message,
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_save_error")
+                )
             }
 
             // Driver Configuration: Preferred Platforms
