@@ -41,7 +41,7 @@ validate_file() {
   local file="$1"
   local today_india="$2"
   local version_code version_name release_date last_code last_date
-  local release_year last_year expected_prefix actual_prefix sequence
+  local release_year last_year today_year expected_prefix actual_prefix sequence
   local expected_name last_prefix last_sequence next_sequence expected_sequence
 
   if [[ ! -f "$file" ]]; then
@@ -86,6 +86,11 @@ validate_file() {
 
   if ! is_valid_india_date "$today_india"; then
     printf 'ERROR: Internal Asia/Kolkata date is invalid: %s\n' "$today_india" >&2
+    return 1
+  fi
+  today_year="$(printf '%s' "$today_india" | cut -c1-4)"
+  if (( 10#$today_year < 2000 || 10#$today_year >= 2100 )); then
+    printf 'ERROR: The YY version-code format is unsupported at or after the 2100 rollover.\n' >&2
     return 1
   fi
   if [[ "$release_date" > "$today_india" ]]; then
@@ -244,6 +249,9 @@ run_self_tests() {
 
   write_fixture "$file" 991231999 2099.12.31.999 2099-12-31 991231998 2099-12-31
   expect_result "last supported year remains within Android version-code limit" pass 2099-12-31
+
+  write_fixture "$file" 991231999 2099.12.31.999 2099-12-31 991231998 2099-12-31
+  expect_result "runtime date after the two-digit-year rollover is rejected" fail 2100-01-01
 
   printf '\nSelf-test summary: %s tests, %s failures.\n' "$tests_run" "$tests_failed"
   rm -rf "$temp_dir"
