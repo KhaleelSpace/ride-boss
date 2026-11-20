@@ -82,7 +82,7 @@ if ! printf '%s\n' "$SIGNATURE_REPORT" | grep -Fq 'Number of signers: 1'; then
   exit 1
 fi
 
-ACTUAL_CERTIFICATE="$(printf '%s\n' "$SIGNATURE_REPORT" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
+ACTUAL_CERTIFICATE="$(printf '%s\n' "$SIGNATURE_REPORT" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr -d '[:space:]:' | tr '[:lower:]' '[:upper:]')"
 EXPECTED_CERTIFICATE="60753A250C7E500819D5A04A2D1B62D5A432CD79151AE47567DE940C40EEDBB0"
 if [[ "$ACTUAL_CERTIFICATE" != "$EXPECTED_CERTIFICATE" ]]; then
   printf 'ERROR: APK signer does not match the authorized original Ride Boss Release certificate.\n' >&2
