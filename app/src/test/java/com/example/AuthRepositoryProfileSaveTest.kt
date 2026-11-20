@@ -190,6 +190,41 @@ class AuthRepositoryProfileSaveTest {
         assertEquals(result.getOrNull(), repository.currentUserValue)
     }
 
+    @Test
+    fun `ordinary profile edit retains local fallback after network timeout`() = runBlocking {
+        val api = fakeApi { _, _ -> throw java.net.SocketTimeoutException("read timed out") }
+        val repository = AuthRepository(sessionManager, api)
+
+        val result = repository.updateDriverProfile(
+            name = "Updated Driver",
+            mobileNumber = "6302816008",
+            vehicleType = VehicleType.CAR,
+            state = "Telangana"
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("Updated Driver", result.getOrThrow().displayName)
+        assertEquals(VehicleType.CAR, result.getOrThrow().vehicleType)
+        assertEquals(result.getOrNull(), repository.currentUserValue)
+    }
+
+    @Test
+    fun `registration network timeout fails without local fallback`() = runBlocking {
+        val api = fakeApi { _, _ -> throw java.net.SocketTimeoutException("read timed out") }
+        val repository = AuthRepository(sessionManager, api)
+
+        val result = repository.updateDriverProfile(
+            name = "Test Driver",
+            mobileNumber = "6302816008",
+            vehicleType = VehicleType.BIKE,
+            state = "Telangana",
+            requireRemoteSave = true
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(null, repository.currentUserValue)
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun fakeApi(
         update: (String, com.example.network.model.UpdateProfileRequest) -> Response<ApiResponse<UserProfileDto>>

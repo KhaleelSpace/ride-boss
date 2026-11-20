@@ -54,9 +54,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class MockOrderSimulationResult(
     val input: RideRuleInput,
@@ -70,6 +69,26 @@ data class FreeTrialUiState(
     val errorMessage: String? = null,
     val syncedElapsedRealtime: Long? = null
 )
+
+internal suspend fun saveDriverProfileWithPolicy(
+    requireRemoteSave: Boolean,
+    saveProfile: suspend () -> Result<UserProfile>
+): Result<UserProfile> {
+    return try {
+        if (requireRemoteSave) {
+            withTimeoutOrNull(20_000L) { saveProfile() }
+                ?: Result.failure(
+                    IllegalStateException("Saving took too long. Check your internet connection and try again.")
+                )
+        } else {
+            saveProfile()
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+}
 
 class RideBossViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -244,22 +263,14 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         onComplete: ((Result<UserProfile>) -> Unit)? = null
     ) {
         viewModelScope.launch {
-            val result: Result<UserProfile> = try {
-                withTimeout(20_000L) {
-                    authRepository.updateDriverProfile(
-                        name = name,
-                        mobileNumber = mobileNumber,
-                        vehicleType = vehicleType,
-                        state = state,
-                        requireRemoteSave = requireRemoteSave
-                    )
-                }
-            } catch (error: TimeoutCancellationException) {
-                Result.failure(IllegalStateException("Saving took too long. Check your internet connection and try again."))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Result.failure(error)
+            val result = saveDriverProfileWithPolicy(requireRemoteSave) {
+                authRepository.updateDriverProfile(
+                    name = name,
+                    mobileNumber = mobileNumber,
+                    vehicleType = vehicleType,
+                    state = state,
+                    requireRemoteSave = requireRemoteSave
+                )
             }
 
             if (onComplete == null) {
