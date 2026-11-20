@@ -1,39 +1,152 @@
-# Ride Boss release versioning
+# Ride Boss customer Release versioning and signing
 
-Ride Boss uses a date-based version name and a compact, monotonically increasing Android version code.
+## Frozen production compatibility baseline
 
-## Format
+The authoritative production APK is `RideBoss-2026.11.15.apk`.
 
-- `VERSION_NAME`: `YYYY.MM.DD` (the release date), for example `2026.11.10`.
-- `VERSION_CODE`: `YYMMDDNNN`, for example `261110001`.
-  - `YYMMDD` is the same release date.
-  - `NNN` is the three-digit release sequence for that date, starting at `001`.
-- `RELEASE_DATE`: `YYYY-MM-DD`, matching both values.
+- Application ID: `com.aistudio.rideboss.rkpvw`
+- Version name: `2026.11.15`
+- Version code: `261110001`
+- APK SHA-256: `0C60146D1844010AC3FFF9732368896D139E19DDC4A07CD06E5C31F6EB81052E`
+- Authorized Release certificate SHA-256: `60753a250c7e500819d5a04a2d1b62d5a432cd79151ae47567de940c40eedbb0`
 
-Three sequence digits allow up to 999 distinct builds/releases on one date. A later date always produces a higher code. Android's version code is a signed integer with a maximum supported value of 2,100,000,000; the nine-digit format remains below one billion, avoiding the 2030 overflow that a `YYYYMMDDNN` code would cause.
+This historical APK is byte-for-byte identical to the APK extracted from the OPPO production installation. Never rewrite, replace, or discard this baseline as part of version-system changes.
 
-## Release procedure
+The historical release name `2026.11.15` predates the new sequence suffix convention. Its version code `261110001` has a `261110` prefix that does not encode the displayed November 15 release date. The validator recognizes only this exact code/date pair as a historical exception. It does not require the historical APK's version name to be changed.
 
-1. For the first release on a date, set the sequence to `001`.
-2. For another release on the same date, increment it (`002`, `003`, etc.). Never reuse a code.
-3. On a later date, use that date's `YYMMDD` prefix and restart the sequence at `001`.
-4. Run `bash scripts/validate-release-version.sh` before building.
-5. Keep the same application ID and signing key so existing installations can update in place.
+## Permanent version format for new Releases
 
-The displayed version name intentionally remains the date only. Same-day builds are distinguished by Android's version code and release records.
+New customer Releases use:
 
-## Existing installations and update policy
+- `VERSION_CODE=YYMMDDNNN`
+- `VERSION_NAME=YYYY.MM.DD.NNN`
+- `RELEASE_DATE=YYYY-MM-DD`
 
-Changing the version format does not require uninstalling the app or clearing user data. Android accepts an update when the package/application ID and signing identity match and the new version code is greater than the installed version code.
+The date is assigned using `Asia/Kolkata`. `NNN` starts at `001` for the first production Release on a later date and increments by exactly one for each additional distributed Release on the same date.
 
-A newer release should be offered as a normal update. Do not raise a minimum supported version or enable a mandatory-update gate just because a new release exists. Only consider blocking an older version for a separately reviewed critical security or compatibility reason, after a compatible update is available to users.
-
-## Current proposed metadata
+Example candidate after the historical baseline:
 
 ```properties
-VERSION_CODE=261110001
-VERSION_NAME=2026.11.10
-RELEASE_DATE=2026-11-10
+VERSION_CODE=261120001
+VERSION_NAME=2026.11.20.001
+RELEASE_DATE=2026-11-20
+LAST_DISTRIBUTED_VERSION_CODE=261110001
+LAST_DISTRIBUTED_RELEASE_DATE=2026-11-15
 ```
 
-This is a proposed release metadata change in a draft PR. It does not publish an APK, deploy a backend, change production configuration, or activate mandatory updates.
+For subsequent releases on November 20:
+
+- Second: `261120002` / `2026.11.20.002`
+- Third: `261120003` / `2026.11.20.003`
+
+The next day's first Release is `261121001` / `2026.11.21.001`, if it is greater than the distributed high-water mark.
+
+All version fields in `release-version.properties` are the single source of truth for Gradle. Gradle must not derive the version name from the current build date.
+
+## High-water mark and candidate reservation
+
+`LAST_DISTRIBUTED_VERSION_CODE` and `LAST_DISTRIBUTED_RELEASE_DATE` record the most recently published customer Release. They are not advanced by a build or by an unpublished artifact upload.
+
+The candidate version in the same file is a reservation. Rebuilding an unpublished candidate retains its version code and version name.
+
+After a candidate has been publicly distributed:
+
+1. Verify the public download serves that exact candidate.
+2. Update the last-distributed code/date to the published candidate.
+3. Advance the next candidate: increment `NNN` on the same date, or use `001` on a later date.
+4. Submit that metadata update through the normal reviewed branch/PR process before dispatching another customer Release.
+
+Never reuse a version code that has been publicly distributed. A rollback must use a new, higher version code, not the old code.
+
+The validator checks unique required properties, valid calendar dates, the India-timezone date policy, the `YYMMDD` prefix, exact `YYYY.MM.DD.NNN` version name, a sequence from `001` to `999`, strictly increasing numeric version codes, and the Android version-code limit of 2,100,000,000. Since nine-digit values are inherently below that Android limit, the limit check remains an explicit safety guard.
+
+The validator permits rebuilding an assigned candidate after midnight because it checks that the assigned date is valid, not in the future, and not older than the last distributed release date. The assigned date itself is never recalculated during a rebuild.
+
+The two-digit-year format is not valid beyond 2099. The validator fails closed for dates in 2100 or later; a separately reviewed version-code migration is required before that boundary.
+
+Run the deterministic validator tests and validate the current candidate with:
+
+```bash
+bash scripts/validate-release-version.sh --self-test
+bash scripts/validate-release-version.sh release-version.properties
+```
+
+## Debug and customer Release separation
+
+Debug builds remain internal. They use the separate Debug signing configuration and do not modify or consume the production release sequence or high-water mark.
+
+Customer Releases must use `:app:assembleRelease` and the original `upload` signing identity. Do not distribute Debug APKs.
+
+## Original customer Release signing identity
+
+The only authorized customer Release certificate is:
+
+`60753a250c7e500819d5a04a2d1b62d5a432cd79151ae47567de940c40eedbb0`
+
+Local Release builds use the recovered keystore through `KEYSTORE_PATH`, with `STORE_PASSWORD` and `KEY_PASSWORD` supplied privately to Gradle. The alias remains `upload`.
+
+GitHub Actions uses three distinct protected environment secrets:
+
+- `RIDE_BOSS_RELEASE_KEYSTORE_BASE64`
+- `RIDE_BOSS_RELEASE_STORE_PASSWORD`
+- `RIDE_BOSS_RELEASE_KEY_PASSWORD`
+
+The keystore is decoded into temporary runner storage with restrictive permissions and removed after the job. The existing Debug secret is not reused. No signing password, private key, or keystore content belongs in the repository or logs.
+
+## GitHub customer Release workflow
+
+`.github/workflows/customer-release-apk.yml` is manually triggered only. It:
+
+1. Requires the workflow run to originate from the current `main` head.
+2. Uses the protected `customer-release` environment.
+3. Runs validator self-tests and validates the assigned candidate.
+4. Restores the protected Release keystore temporarily.
+5. Builds with `:app:assembleRelease`.
+6. Verifies the APK signature, original certificate fingerprint, application ID, version fields, SDK levels, and non-debuggable manifest.
+7. Uploads a named customer Release artifact and verification report only.
+
+It does not publish a GitHub Release, upload to Google Drive, or install an APK.
+
+The repository administrator must configure the `customer-release` environment in GitHub repository Settings before the first workflow run. Add required reviewers and create the three secrets as environment secrets. The YAML references the environment but does not itself create its reviewer protection rules or secrets.
+
+The workflow uses a shared concurrency group with `queue: max` and `cancel-in-progress: false`, so customer Release builds run one at a time and pending runs are queued. The workflow does not allocate version numbers: every run reads the committed candidate. Repeated builds of the same unpublished candidate are allowed. The main-head check rejects queued runs pinned to a commit that is no longer the current `main` revision.
+
+Concurrency does not itself publish or consume a version code. Publication is a separate manual operation. After publication, update the high-water mark before dispatching another Release. Keep pending queues clear before publication/high-water advancement so no stale candidate run can be mistaken for the next Release.
+
+## Candidate verification
+
+After a Release build, run:
+
+```bash
+bash scripts/verify-customer-release-apk.sh app/build/outputs/apk/release/app-release.apk
+```
+
+The verifier checks:
+
+- APK SHA-256.
+- Valid APK signature and verified v2 signature scheme.
+- Exactly one signer with the authorized original certificate fingerprint.
+- Application ID `com.aistudio.rideboss.rkpvw`.
+- Exact version code and version name from the properties file.
+- Minimum SDK 24 and target SDK 36.
+- `android:debuggable` is false or absent (the Android default is false).
+- The APK is at the Gradle Release output path.
+
+The workflow's exact Gradle task and output path establish that the artifact is the Release variant. The verification report and SHA-256 checksum accompany the artifact.
+
+## Manual publication procedure
+
+Publication is not part of GitHub Actions.
+
+Before publication:
+
+1. Review the candidate verification report and checksum.
+2. Test a clean install and an in-place update from the frozen November 15 baseline on an approved test device.
+3. Preserve the November 15 baseline APK as a separate backup.
+4. Obtain explicit owner approval for the specific candidate and its SHA-256.
+
+Only after that approval may the existing Google Drive customer file be replaced. Then download it again, verify its hash, signature and metadata, and confirm the public `/download` endpoint delivers the intended APK. Finally update the distributed high-water properties as described above.
+
+## Customer installation troubleshooting
+
+A version downgrade blocks an update from an installed higher version, but that does not explain every clean-install package-conflict report. Investigate clean installs separately using the exact APK hash and certificate, Android version/device model, Android user/work-profile inventory, installed package state per user, and PackageManager/PackageInstaller failure status and log detail. Do not ask customers to uninstall Ride Boss or clear app data as a shortcut.
