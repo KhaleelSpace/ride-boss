@@ -183,7 +183,6 @@ run_self_tests() {
   local tests_failed=0
 
   temp_dir="$(mktemp -d)"
-  trap 'rm -rf "$temp_dir"' EXIT
   file="$temp_dir/release-version.properties"
 
   expect_result() {
@@ -247,6 +246,7 @@ run_self_tests() {
   expect_result "last supported year remains within Android version-code limit" pass 2099-12-31
 
   printf '\nSelf-test summary: %s tests, %s failures.\n' "$tests_run" "$tests_failed"
+  rm -rf "$temp_dir"
   [[ "$tests_failed" -eq 0 ]]
 }
 
