@@ -11,96 +11,93 @@ export interface DeviceRegisterInput {
 
 export class DeviceService {
   /**
-   * Registers or updates device record for the authenticated user
+   * Multiple AUTHORIZED records are allowed. Registration is serialized with
+   * login/session replacement using the owning User row.
    */
   static async registerOrUpdateDevice(input: DeviceRegisterInput) {
     const { userId, installationUuid, deviceFingerprint, model, androidVersion } = input;
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe('SELECT "id" FROM "User" WHERE "id" = $1 FOR UPDATE', userId);
 
-    // Check if an authorized device already exists for this user
-    const existingAuthorized = await prisma.device.findFirst({
-      where: {
-        userId,
-        status: DeviceStatus.AUTHORIZED,
-      },
-    });
-
-    let device = await prisma.device.findUnique({
-      where: {
-        userId_installationUuid: {
-          userId,
-          installationUuid,
-        },
-      },
-    });
-
-    if (device) {
-      // Device already exists in DB
-      device = await prisma.device.update({
-        where: { id: device.id },
-        data: {
-          deviceFingerprint: deviceFingerprint || device.deviceFingerprint,
-          model: model || device.model,
-          androidVersion: androidVersion || device.androidVersion,
-          lastSeenAt: new Date(),
-        },
+      const existing = await tx.device.findUnique({
+        where: { userId_installationUuid: { userId, installationUuid } },
       });
-    } else if (
-      existingAuthorized &&
-      deviceFingerprint &&
-      existingAuthorized.deviceFingerprint &&
-      existingAuthorized.deviceFingerprint === deviceFingerprint
-    ) {
-      // Reinstall on the same physical device: update installationUuid
-      device = await prisma.device.update({
-        where: { id: existingAuthorized.id },
-        data: {
-          installationUuid,
-          model: model || existingAuthorized.model,
-          androidVersion: androidVersion || existingAuthorized.androidVersion,
-          lastSeenAt: new Date(),
-        },
-      });
-    } else {
-      // New device record
-      const status = existingAuthorized ? DeviceStatus.LOCKED : DeviceStatus.AUTHORIZED;
-      device = await prisma.device.create({
+      if (existing) {
+        if (existing.status !== DeviceStatus.AUTHORIZED) {
+          throw {
+            code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+            message: 'This device is not authorized for this Ride Boss account.',
+            details: { deviceId: existing.id, status: existing.status },
+          };
+        }
+        if (existing.deviceFingerprint && deviceFingerprint && existing.deviceFingerprint !== deviceFingerprint) {
+          throw {
+            code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+            message: 'The device identity does not match this registered installation.',
+            details: { deviceId: existing.id },
+          };
+        }
+        return tx.device.update({
+          where: { id: existing.id },
+          data: {
+            deviceFingerprint: existing.deviceFingerprint || deviceFingerprint || null,
+            model: model || existing.model,
+            androidVersion: androidVersion || existing.androidVersion,
+            lastSeenAt: new Date(),
+          },
+        });
+      }
+
+      const lockedFingerprintDevice = deviceFingerprint
+        ? await tx.device.findFirst({ where: { userId, deviceFingerprint, status: DeviceStatus.LOCKED } })
+        : null;
+      if (lockedFingerprintDevice) {
+        throw {
+          code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+          message: 'This physical device has an administrative restriction and cannot be registered.',
+          details: { deviceId: lockedFingerprintDevice.id, status: lockedFingerprintDevice.status },
+        };
+      }
+
+      const samePhysicalDevice = deviceFingerprint
+        ? await tx.device.findFirst({
+            where: { userId, deviceFingerprint, status: DeviceStatus.AUTHORIZED },
+            orderBy: { lastSeenAt: 'desc' },
+          })
+        : null;
+      if (samePhysicalDevice) {
+        const rebound = await tx.device.update({
+          where: { id: samePhysicalDevice.id },
+          data: {
+            installationUuid,
+            model: model || samePhysicalDevice.model,
+            androidVersion: androidVersion || samePhysicalDevice.androidVersion,
+            lastSeenAt: new Date(),
+          },
+        });
+        await tx.session.updateMany({
+          where: { deviceId: samePhysicalDevice.id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        return rebound;
+      }
+
+      return tx.device.create({
         data: {
           userId,
           installationUuid,
           deviceFingerprint: deviceFingerprint || null,
           model: model || 'Android Device',
           androidVersion: androidVersion || 'Android 14',
-          status,
+          status: DeviceStatus.AUTHORIZED,
         },
       });
-    }
-
-    if (device.status !== DeviceStatus.AUTHORIZED) {
-      throw {
-        code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
-        message: 'This device is not authorized for this Ride Boss account. Please contact support (@RideBossSupport) to request an admin device reset.',
-        details: {
-          deviceId: device.id,
-          status: device.status,
-        },
-      };
-    }
-
-    return device;
+    }, { maxWait: 10_000, timeout: 20_000 });
   }
 
-  /**
-   * Gets device authorization status
-   */
   static async getDeviceStatus(deviceId: string) {
-    const device = await prisma.device.findUnique({
-      where: { id: deviceId },
-    });
-
-    if (!device) {
-      throw { code: ErrorCodes.DEVICE_NOT_FOUND, message: 'Device not found' };
-    }
-
+    const device = await prisma.device.findUnique({ where: { id: deviceId } });
+    if (!device) throw { code: ErrorCodes.DEVICE_NOT_FOUND, message: 'Device not found' };
     return {
       id: device.id,
       installationUuid: device.installationUuid,
