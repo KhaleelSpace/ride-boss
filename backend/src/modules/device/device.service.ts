@@ -148,13 +148,13 @@ export class DeviceService {
         });
       }
 
-      if (!isOwnerAdminDriver && hasOtherActiveSession) {
-        // Explicitly confirmed: revoke active sessions only. Never change any
-        // previous Device.status, installationUuid, or deviceFingerprint.
+      if (!isOwnerAdminDriver) {
+        // Maintain one active session per customer, including a re-login on the
+        // same phone. Any other-device session could reach this point only after
+        // explicit confirmation. Never change historical Device identity fields.
         await tx.session.updateMany({
           where: {
             userId,
-            deviceId: { not: result.id },
             revokedAt: null,
             expiresAt: { gt: new Date() },
           },
