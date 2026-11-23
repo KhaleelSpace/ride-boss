@@ -2,14 +2,10 @@ package com.example.ui.screens.main
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -121,7 +117,18 @@ fun MainScreen(
     val selectedChip by historyViewModel.selectedChip.collectAsState()
 
     val currentUser = user
-    val isPremiumAllowed = currentUser?.let { AccessManager.isPremiumAccessAllowed(it) } == true
+    val isBasicNavigationAllowed =
+        currentUser?.let { AccessManager.isBasicNavigationAccessAllowed(it) } == true
+
+    fun navigateToBasicTab(tab: BottomTab) {
+        if (isBasicNavigationAllowed) {
+            navigateToTab(tab)
+        } else {
+            val reason = currentUser?.let { AccessManager.getAccessDenialReason(it) }
+                ?: "Sign in with Google to continue."
+            Toast.makeText(context, reason, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val actionSnackbarHost = remember { SnackbarHostState() }
     var noticeCounter by remember { mutableIntStateOf(0) }
@@ -149,9 +156,14 @@ fun MainScreen(
         }
     }
 
-    // Reset to Home if current screen is locked due to membership expiry or revocation
-    LaunchedEffect(isPremiumAllowed) {
-        if (!isPremiumAllowed && (selectedTab == BottomTab.FILTERS || selectedTab == BottomTab.AREAS || selectedTab == BottomTab.HISTORY)) {
+    // Only authentication/device/account-security revocation can redirect away
+    // from basic tabs. Membership expiry must never interrupt Filters, Areas or History.
+    LaunchedEffect(isBasicNavigationAllowed) {
+        if (!isBasicNavigationAllowed &&
+            (selectedTab == BottomTab.FILTERS ||
+                selectedTab == BottomTab.AREAS ||
+                selectedTab == BottomTab.HISTORY)
+        ) {
             selectedTabName = BottomTab.HOME.name
             tabHistory = arrayListOf()
         }
@@ -178,10 +190,13 @@ fun MainScreen(
             ) {
                 BottomTab.entries.forEach { tab ->
                     val isSelected = selectedTab == tab
-                    val isLocked = !isPremiumAllowed && (tab == BottomTab.FILTERS || tab == BottomTab.AREAS || tab == BottomTab.HISTORY)
+                    val requiresBasicNavigationAccess =
+                        tab == BottomTab.FILTERS ||
+                            tab == BottomTab.AREAS ||
+                            tab == BottomTab.HISTORY
 
-                    // Option C: locally bundled detailed vectors, with the existing
-                    // selection, membership locks, labels and navigation behavior.
+                    // Keep the three basic customer screens visible and free of
+                    // membership locks. Security access is checked only on navigation.
                     val (iconRes, label) = when (tab) {
                         BottomTab.HOME -> Pair(R.drawable.nav_premium_home, "Home")
                         BottomTab.FILTERS -> Pair(R.drawable.nav_premium_filters, "Filters")
@@ -193,43 +208,20 @@ fun MainScreen(
                     NavigationBarItem(
                         selected = isSelected,
                         onClick = {
-                            if (isLocked) {
-                                Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
+                            if (requiresBasicNavigationAccess) {
+                                navigateToBasicTab(tab)
                             } else {
                                 navigateToTab(tab)
                             }
                         },
                         icon = {
-                            Box(
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(id = iconRes),
-                                    contentDescription = label,
-                                    // Preserve the layered colors of all five premium vectors
-                                    // even when a tab is not selected. A grey tint flattens
-                                    // each detailed icon into a faint single-color silhouette.
-                                    // The selection pill and text still distinguish the active tab.
-                                    tint = Color.Unspecified,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                                if (isLocked) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .size(11.dp)
-                                            .background(CrimsonRed, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Lock,
-                                            contentDescription = "Locked",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(7.dp)
-                                        )
-                                    }
-                                }
-                            }
+                            Icon(
+                                painter = painterResource(id = iconRes),
+                                contentDescription = label,
+                                // Preserve the layered colors of all five detailed vectors.
+                                tint = Color.Unspecified,
+                                modifier = Modifier.size(28.dp)
+                            )
                         },
                         label = {
                             Text(
@@ -242,8 +234,8 @@ fun MainScreen(
                             selectedIconColor = Color(0xFF00210A),
                             selectedTextColor = PrimaryForest,
                             indicatorColor = ForestSubtle,
-                            unselectedIconColor = if (isLocked) Slate400 else Slate500,
-                            unselectedTextColor = if (isLocked) Slate500 else Slate600
+                            unselectedIconColor = Slate500,
+                            unselectedTextColor = Slate600
                         ),
                         modifier = Modifier.testTag("bottom_nav_${tab.name.lowercase()}")
                     )
@@ -283,18 +275,10 @@ fun MainScreen(
                         },
                         onNavigateToPlans = onNavigateToMembership,
                         onNavigateToFilters = {
-                            if (isPremiumAllowed) {
-                                navigateToTab(BottomTab.FILTERS)
-                            } else {
-                                Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
-                            }
+                            navigateToBasicTab(BottomTab.FILTERS)
                         },
                         onNavigateToAreas = {
-                            if (isPremiumAllowed) {
-                                navigateToTab(BottomTab.AREAS)
-                            } else {
-                                Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
-                            }
+                            navigateToBasicTab(BottomTab.AREAS)
                         },
                         onNavigateToContact = onNavigateToContact,
                         onNavigateToSettings = onNavigateToSettings,
