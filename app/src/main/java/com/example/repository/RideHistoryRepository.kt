@@ -11,6 +11,9 @@ import com.example.model.RideRuleResult
 import com.example.model.RuleDecision
 import com.example.model.WeeklySummaryData
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.Calendar
 import java.text.SimpleDateFormat
@@ -18,8 +21,26 @@ import java.util.Date
 import java.util.Locale
 
 class RideHistoryRepository(
-    private val rideHistoryDao: RideHistoryDao
+    private val rideHistoryDao: RideHistoryDao,
+    initialAccountUserId: String? = null
 ) {
+    private val currentAccountUserId = MutableStateFlow(initialAccountUserId.orEmpty())
+
+    fun setCurrentAccountUserId(userId: String?) {
+        currentAccountUserId.value = userId.orEmpty()
+    }
+
+    /**
+     * Old rows created before local account partitioning are claimed only when
+     * this repository was initialized with an already-authenticated account.
+     * A newly logged-in different account never sees unowned legacy rows.
+     */
+    suspend fun claimLegacyHistoryForCurrentAccount() {
+        val userId = currentAccountUserId.value
+        if (userId.isNotBlank()) {
+            rideHistoryDao.claimUnownedHistoryForAccount(userId)
+        }
+    }
 
     private fun RideHistoryEntity.isMockSimulation(): Boolean =
         id.startsWith("RH_MOCK-", ignoreCase = true) ||
@@ -38,7 +59,12 @@ class RideHistoryRepository(
             pickupArea.contains("Bundle Order", ignoreCase = true) ||
             dropArea.contains("Bundle Order", ignoreCase = true)
 
-    val historyList: Flow<List<RideHistoryEntity>> = rideHistoryDao.getAllHistory()
+    val historyList: Flow<List<RideHistoryEntity>> = combine(
+        rideHistoryDao.getAllHistory(),
+        currentAccountUserId
+    ) { records, accountUserId ->
+        records.filter { it.accountUserId == accountUserId }
+    }
 
     val dashboardStats: Flow<RideDashboardStats> = historyList.map { records ->
         if (records.isEmpty()) {
@@ -180,7 +206,9 @@ class RideHistoryRepository(
     }
 
     suspend fun recordRideHistory(ride: RideHistoryEntity) {
-        rideHistoryDao.insertRide(ride)
+        rideHistoryDao.insertRide(
+            ride.copy(accountUserId = currentAccountUserId.value)
+        )
     }
 
     suspend fun recordMockSimulation(
@@ -215,6 +243,7 @@ class RideHistoryRepository(
             decisionReason = "[MOCK SIMULATION] ${result.reason}",
             processingTimeMs = result.processingTimeMs,
             screenshotRef = null,
+            accountUserId = currentAccountUserId.value,
             timestamp = input.detectedTimestamp
         )
         rideHistoryDao.insertRide(entity)
@@ -230,7 +259,8 @@ class RideHistoryRepository(
         val startOfToday = cal.timeInMillis
 
         try {
-            val oldRecords = rideHistoryDao.getRecordsOlderThan(startOfToday)
+            val accountUserId = currentAccountUserId.value
+            val oldRecords = rideHistoryDao.getRecordsOlderThanForAccount(startOfToday, accountUserId)
             if (oldRecords.isNotEmpty()) {
                 if (context != null) {
                     val oldScreenshotRefs = oldRecords.mapNotNull { it.screenshotRef }
@@ -238,7 +268,7 @@ class RideHistoryRepository(
                         com.example.service.RealOrderScreenshotManager.purgeFiles(context, oldScreenshotRefs)
                     }
                 }
-                rideHistoryDao.deleteOlderThan(startOfToday)
+                rideHistoryDao.deleteOlderThanForAccount(startOfToday, accountUserId)
             }
         } catch (e: Exception) {
             android.util.Log.w("RideHistoryRepository", "Failed during purgeRecordsOlderThanToday", e)
@@ -246,9 +276,12 @@ class RideHistoryRepository(
     }
 
     suspend fun clearHistory(context: android.content.Context? = null) {
-        rideHistoryDao.clearAllHistory()
-        if (context != null) {
-            com.example.service.RealOrderScreenshotManager.purgeAll(context)
+        val accountUserId = currentAccountUserId.value
+        val accountRecords = historyList.first()
+        rideHistoryDao.clearHistoryForAccount(accountUserId)
+        val screenshotRefs = accountRecords.mapNotNull { it.screenshotRef }
+        if (context != null && screenshotRefs.isNotEmpty()) {
+            com.example.service.RealOrderScreenshotManager.purgeFiles(context, screenshotRefs)
         }
     }
 }
