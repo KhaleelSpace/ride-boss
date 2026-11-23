@@ -6,6 +6,7 @@ import { prisma } from '../db/prisma.js';
 import { CryptoUtils } from '../utils/crypto.js';
 import { PaymentService } from '../modules/payment/payment.service.js';
 import { AuthService } from '../modules/auth/auth.service.js';
+import { config } from '../config/env.js';
 import { AdminService } from '../modules/admin/admin.service.js';
 import { phonePeProvider } from '../modules/payment/phonepe.provider.js';
 import { AccountStatus, DeviceStatus, GrantSource, PaymentStatus } from '../types/index.js';
@@ -309,6 +310,149 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(res.statusCode, 409);
       const json = JSON.parse(res.payload);
       assert.equal(json.error.code, 'SESSION_TAKEOVER_REQUIRED');
+    });
+
+    it('allows unlimited independent normal sessions on both configured owner Admin accounts', async () => {
+      const officialEmail = config.ADMIN_INITIAL_EMAIL.toLowerCase();
+      const driverEmail = config.ADMIN_DRIVER_LOGIN_EMAIL.toLowerCase();
+      const previousOwnerAdmin = await prisma.admin.findUnique({ where: { email: officialEmail } });
+      const createdOwnerAdmin = !previousOwnerAdmin;
+      const priorRole = previousOwnerAdmin?.role ?? null;
+      const adminPasswordHash = await CryptoUtils.hashPassword('TemporaryTestAdminPassword123!');
+
+      await prisma.admin.upsert({
+        where: { email: officialEmail },
+        create: {
+          email: officialEmail,
+          passwordHash: adminPasswordHash,
+          name: 'Ride Boss Test Owner',
+          role: 'SUPER_ADMIN',
+          mustChangePassword: false,
+        },
+        update: { role: 'SUPER_ADMIN' },
+      });
+
+      const createdGoogleSubs: string[] = [];
+      try {
+        for (const [accountEmail, accountTag] of [
+          [officialEmail, 'official-owner'],
+          [driverEmail, 'admin-driver'],
+        ] as const) {
+          const googleSub = `test-unlimited-admin-${accountTag}-${Date.now()}`;
+          createdGoogleSubs.push(googleSub);
+          const tokenPayload = Buffer.from(JSON.stringify({
+            sub: googleSub,
+            email: accountEmail,
+            email_verified: true,
+            name: 'Ride Boss Test Admin',
+          })).toString('base64url');
+          const idToken = `e30.${tokenPayload}.test-signature`;
+
+          const sessionIds: string[] = [];
+          const deviceIds: string[] = [];
+          for (let index = 1; index <= 3; index += 1) {
+            const login = await app.inject({
+              method: 'POST',
+              url: '/api/v1/auth/google',
+              payload: {
+                idToken,
+                installationUuid: `test-${accountTag}-installation-${index}`,
+                deviceFingerprint: `test-${accountTag}-fingerprint-${index}-abcdef0123456789`,
+                deviceModel: `Admin Test Phone ${index}`,
+                androidVersion: 'Android 14',
+              },
+            });
+
+            assert.equal(login.statusCode, 200, `${accountEmail} phone ${index} should not need takeover confirmation`);
+            const loginJson = JSON.parse(login.payload);
+            assert.equal(loginJson.success, true);
+            assert.equal(loginJson.data.user.email, accountEmail);
+            assert.equal(loginJson.data.isAdminTestDevice, false);
+            deviceIds.push(loginJson.data.device.id);
+            sessionIds.push(loginJson.data.tokens.refreshToken.split('.')[0]);
+          }
+
+          assert.equal(new Set(deviceIds).size, 3, 'each physical phone must have its own Device row');
+          assert.equal(new Set(sessionIds).size, 3, 'each Admin phone must have its own session');
+
+          const accountUser = await prisma.user.findUnique({ where: { googleSub } });
+          assert.ok(accountUser);
+          const activeSessions = await prisma.session.findMany({
+            where: {
+              userId: accountUser!.id,
+              revokedAt: null,
+              expiresAt: { gt: new Date() },
+            },
+          });
+          assert.equal(activeSessions.length, 3, 'all three Admin sessions must remain active simultaneously');
+
+          const accountDevices = await prisma.device.findMany({
+            where: { userId: accountUser!.id, status: DeviceStatus.AUTHORIZED },
+          });
+          assert.equal(accountDevices.length, 3, 'all three Admin device records must remain authorized');
+        }
+
+        assert.equal(
+          await AuthService.hasUnlimitedAdminDevices('normal-customer@gmail.com'),
+          false,
+          'an ordinary customer must not inherit the Admin exception'
+        );
+      } finally {
+        for (const googleSub of createdGoogleSubs) {
+          const user = await prisma.user.findUnique({ where: { googleSub } });
+          if (user) {
+            await prisma.session.deleteMany({ where: { userId: user.id } });
+            await prisma.device.deleteMany({ where: { userId: user.id } });
+            await prisma.user.delete({ where: { id: user.id } });
+          }
+        }
+
+        if (previousOwnerAdmin) {
+          await prisma.admin.update({
+            where: { id: previousOwnerAdmin.id },
+            data: { role: priorRole ?? previousOwnerAdmin.role },
+          });
+        } else {
+          await prisma.admin.deleteMany({ where: { email: officialEmail } });
+        }
+      }
+    });
+
+    it('does not grant unlimited sessions from a client-supplied Admin claim', async () => {
+      const first = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_untrustedcustomer@gmail.com',
+          installationUuid: 'untrusted-admin-claim-device-a',
+          deviceFingerprint: 'untrusted-admin-claim-fingerprint-a',
+          adminRole: 'SUPER_ADMIN',
+          isAdmin: true,
+        },
+      });
+      assert.equal(first.statusCode, 200);
+      const userId = JSON.parse(first.payload).data.user.id;
+
+      const second = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_untrustedcustomer@gmail.com',
+          installationUuid: 'untrusted-admin-claim-device-b',
+          deviceFingerprint: 'untrusted-admin-claim-fingerprint-b',
+          adminRole: 'SUPER_ADMIN',
+          isAdmin: true,
+        },
+      });
+
+      assert.equal(second.statusCode, 409);
+      assert.equal(JSON.parse(second.payload).error.code, 'SESSION_TAKEOVER_REQUIRED');
+      assert.equal(
+        await prisma.session.count({
+          where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
+        }),
+        1
+      );
     });
 
     it('LEGACY MIGRATION: should safely bootstrap deviceFingerprint when existing authorized device has null fingerprint and incoming UUID matches', async () => {
