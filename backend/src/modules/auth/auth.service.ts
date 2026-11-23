@@ -521,15 +521,6 @@ export class AuthService {
           };
         }
 
-        // A new physical install cannot bypass device identity checks by omitting
-        // its fingerprint. Existing same-installation sessions remain compatible.
-        if (!deviceFingerprint && !sameInstallation && normalDevices.length > 0) {
-          throw {
-            code: ErrorCodes.DEVICE_MISMATCH,
-            message: 'A device fingerprint is required to register another physical phone securely.',
-          };
-        }
-
         const targetDeviceId = isReusableExistingDevice ? targetExistingDevice!.id : null;
         const hasOtherActiveDeviceSession = activeSessions.some(
           (session) => session.deviceId !== targetDeviceId
@@ -644,13 +635,14 @@ export class AuthService {
           });
         }
 
-        if (!isOwnerAdminDriver && hasOtherActiveDeviceSession) {
-          // Confirmation is explicit on the retry request. Preserve all Device rows,
-          // status values, installation UUIDs, and fingerprints; revoke sessions only.
+        if (!isOwnerAdminDriver) {
+          // Exactly one active customer session, including repeated login on the
+          // same phone. The takeover check above guarantees another-device sessions
+          // reach this point only after explicit confirmation. Device rows and
+          // their identity fields are intentionally untouched.
           await tx.session.updateMany({
             where: {
               userId: user.id,
-              deviceId: { not: currentDevice.id },
               revokedAt: null,
               expiresAt: { gt: new Date() },
             },
