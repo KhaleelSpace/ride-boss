@@ -473,6 +473,48 @@ export class AdminController {
     return reply.send({ success: true, data: updated });
   }
 
+  static async getAppVersions(_req: FastifyRequest, reply: FastifyReply) {
+    try {
+      const releases = await AdminService.getAppVersions();
+      return reply.send({ success: true, data: releases });
+    } catch (err: any) {
+      return reply.status(500).send({
+        success: false,
+        error: { code: err.code || ErrorCodes.INTERNAL_ERROR, message: err.message || 'Unable to load APK release history' },
+      });
+    }
+  }
+
+  static async publishAppVersion(req: FastifyRequest, reply: FastifyReply) {
+    const admin = (req as any).adminSession;
+    const body = (req.body as any) || {};
+
+    if (typeof body.versionCode !== 'number' || !Number.isSafeInteger(body.versionCode) ||
+        typeof body.versionName !== 'string') {
+      return reply.status(400).send({
+        success: false,
+        error: { code: ErrorCodes.VALIDATION_ERROR, message: 'A numeric whole versionCode and versionName are required.' },
+      });
+    }
+
+    try {
+      const release = await AdminService.publishAppVersion({
+        adminId: admin.sub,
+        versionCode: body.versionCode,
+        versionName: body.versionName,
+        releaseNotes: typeof body.releaseNotes === 'string' ? body.releaseNotes : undefined,
+        ipAddress: req.ip,
+      });
+      return reply.status(201).send({ success: true, data: release });
+    } catch (err: any) {
+      const statusCode = err.code === ErrorCodes.VALIDATION_ERROR ? 400 : 500;
+      return reply.status(statusCode).send({
+        success: false,
+        error: { code: err.code || ErrorCodes.INTERNAL_ERROR, message: err.message || 'Unable to publish APK update notice' },
+      });
+    }
+  }
+
   static async getFeatureFlags(_req: FastifyRequest, reply: FastifyReply) {
     const flags = await AdminService.getFeatureFlags();
     return reply.send({ success: true, data: flags });
