@@ -334,10 +334,16 @@ class RideHistoryRepository(
         }
     }
 
+    suspend fun clearLocalHistory() {
+        rideHistoryDao.clearAllHistory()
+        context?.let { com.example.service.RealOrderScreenshotManager.purgeAll(it.applicationContext) }
+    }
+
     suspend fun clearHistory(context: android.content.Context? = null) {
         rideHistoryDao.clearAllHistory()
-        if (context != null) {
-            com.example.service.RealOrderScreenshotManager.purgeAll(context)
+        val cleanupContext = context ?: this.context
+        if (cleanupContext != null) {
+            com.example.service.RealOrderScreenshotManager.purgeAll(cleanupContext.applicationContext)
         }
         // Propagate an account-level tombstone after the local clear succeeds.
         onAccountHistoryCleared?.invoke(System.currentTimeMillis())
