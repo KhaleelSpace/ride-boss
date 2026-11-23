@@ -556,7 +556,7 @@ private fun RideHistoryItemCard(
                             .fillMaxWidth()
                             .height(130.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, NaturalSageBorder, RoundedCornerShape(10.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
                             .clickable { onViewScreenshot(screenshotFile) }
                     ) {
                         Image(
@@ -787,7 +787,7 @@ private fun ScreenshotPreviewDialog(
 
                 Button(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Icon(imageVector = Icons.Default.Close, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
