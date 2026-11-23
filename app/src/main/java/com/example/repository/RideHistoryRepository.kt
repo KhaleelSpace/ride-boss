@@ -2,7 +2,6 @@ package com.example.repository
 
 import com.example.database.RideHistoryDao
 import com.example.database.RideHistoryEntity
-import com.example.network.model.RideHistoryBackupDto
 import com.example.model.RideDashboardStats
 import com.example.model.RideHistoryOutcome
 import com.example.model.classifyRideHistoryOutcome
@@ -19,91 +18,8 @@ import java.util.Date
 import java.util.Locale
 
 class RideHistoryRepository(
-    private val rideHistoryDao: RideHistoryDao,
-    private val context: android.content.Context? = null
+    private val rideHistoryDao: RideHistoryDao
 ) {
-    @Volatile private var onAccountHistoryChanged: (() -> Unit)? = null
-    @Volatile private var onAccountHistoryCleared: ((Long) -> Unit)? = null
-
-    fun attachAccountSyncCallbacks(
-        onChanged: () -> Unit,
-        onCleared: (Long) -> Unit
-    ) {
-        onAccountHistoryChanged = onChanged
-        onAccountHistoryCleared = onCleared
-    }
-
-    /** Snapshot only account-level fields; screenshot references stay on this phone. */
-    suspend fun accountHistorySnapshot(): List<RideHistoryBackupDto> =
-        historyList.first()
-            .filterNot { it.id.startsWith("RH_MOCK-", ignoreCase = true) ||
-                it.decisionReason.startsWith("[MOCK SIMULATION]", ignoreCase = true) }
-            .map { row ->
-                RideHistoryBackupDto(
-                    id = row.id,
-                    platform = row.platform,
-                    dateString = row.dateString,
-                    timeString = row.timeString,
-                    fare = row.fare,
-                    pickupDistance = row.pickupDistance,
-                    pickupArea = row.pickupArea,
-                    dropDistance = row.dropDistance,
-                    dropArea = row.dropArea,
-                    decision = row.decision,
-                    decisionReason = row.decisionReason,
-                    processingTimeMs = row.processingTimeMs,
-                    timestamp = row.timestamp
-                )
-            }
-
-    /**
-     * Merge is additive and idempotent. Existing local rows (and their local-only
-     * screenshot references) are retained; only missing account history is inserted.
-     */
-    suspend fun mergeAccountHistory(
-        rows: List<RideHistoryBackupDto>,
-        historyClearedAt: Long?
-    ) {
-        if (historyClearedAt != null) {
-            val clearThrough = if (historyClearedAt == Long.MAX_VALUE) Long.MAX_VALUE else historyClearedAt + 1L
-            val rowsToRemove = rideHistoryDao.getRecordsOlderThan(clearThrough)
-            if (rowsToRemove.isNotEmpty()) {
-                val screenshotRefs = rowsToRemove.mapNotNull { it.screenshotRef }
-                if (screenshotRefs.isNotEmpty() && context != null) {
-                    com.example.service.RealOrderScreenshotManager.purgeFiles(
-                        context.applicationContext, screenshotRefs
-                    )
-                }
-                rideHistoryDao.deleteOlderThan(clearThrough)
-            }
-        }
-
-        val localById = historyList.first().associateBy { it.id }
-        rows.asSequence()
-            .filter { it.timestamp > (historyClearedAt ?: Long.MIN_VALUE) }
-            .filter { it.id !in localById }
-            .forEach { row ->
-                rideHistoryDao.insertRide(
-                    RideHistoryEntity(
-                        id = row.id,
-                        platform = row.platform,
-                        dateString = row.dateString,
-                        timeString = row.timeString,
-                        fare = row.fare,
-                        pickupDistance = row.pickupDistance,
-                        pickupArea = row.pickupArea,
-                        dropDistance = row.dropDistance,
-                        dropArea = row.dropArea,
-                        decision = row.decision,
-                        decisionReason = row.decisionReason,
-                        processingTimeMs = row.processingTimeMs,
-                        screenshotRef = null,
-                        timestamp = row.timestamp
-                    )
-                )
-            }
-    }
-
 
     private fun RideHistoryEntity.isMockSimulation(): Boolean =
         id.startsWith("RH_MOCK-", ignoreCase = true) ||
@@ -265,11 +181,6 @@ class RideHistoryRepository(
 
     suspend fun recordRideHistory(ride: RideHistoryEntity) {
         rideHistoryDao.insertRide(ride)
-        if (!ride.id.startsWith("RH_MOCK-", ignoreCase = true) &&
-            !ride.decisionReason.startsWith("[MOCK SIMULATION]", ignoreCase = true)
-        ) {
-            onAccountHistoryChanged?.invoke()
-        }
     }
 
     suspend fun recordMockSimulation(
@@ -334,19 +245,11 @@ class RideHistoryRepository(
         }
     }
 
-    suspend fun clearLocalHistory() {
-        rideHistoryDao.clearAllHistory()
-        context?.let { com.example.service.RealOrderScreenshotManager.purgeAll(it.applicationContext) }
-    }
-
     suspend fun clearHistory(context: android.content.Context? = null) {
         rideHistoryDao.clearAllHistory()
-        val cleanupContext = context ?: this.context
-        if (cleanupContext != null) {
-            com.example.service.RealOrderScreenshotManager.purgeAll(cleanupContext.applicationContext)
+        if (context != null) {
+            com.example.service.RealOrderScreenshotManager.purgeAll(context)
         }
-        // Propagate an account-level tombstone after the local clear succeeds.
-        onAccountHistoryCleared?.invoke(System.currentTimeMillis())
     }
 }
 
