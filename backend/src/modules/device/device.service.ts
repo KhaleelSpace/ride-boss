@@ -1,4 +1,5 @@
 import { prisma } from '../../db/prisma.js';
+import { AuthService } from '../auth/auth.service.js';
 import { DeviceStatus, ErrorCodes } from '../../types/index.js';
 
 export interface DeviceRegisterInput {
@@ -11,69 +12,119 @@ export interface DeviceRegisterInput {
 
 export class DeviceService {
   /**
-   * Registers or updates device record for the authenticated user
+   * Registers or updates a normal authorized device. This uses the same
+   * configured-owner policy and User-row lock as AuthService so concurrent
+   * login/device-registration requests cannot exceed the account's limit.
    */
   static async registerOrUpdateDevice(input: DeviceRegisterInput) {
     const { userId, installationUuid, deviceFingerprint, model, androidVersion } = input;
 
-    // Check if an authorized device already exists for this user
-    const existingAuthorized = await prisma.device.findFirst({
-      where: {
-        userId,
-        status: DeviceStatus.AUTHORIZED,
-      },
-    });
+    const device = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE
+      `;
 
-    let device = await prisma.device.findUnique({
-      where: {
-        userId_installationUuid: {
-          userId,
-          installationUuid,
-        },
-      },
-    });
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        select: { id: true, email: true },
+      });
+      if (!user) {
+        throw { code: ErrorCodes.NOT_FOUND, message: 'Ride Boss account not found.' };
+      }
 
-    if (device) {
-      // Device already exists in DB
-      device = await prisma.device.update({
-        where: { id: device.id },
-        data: {
-          deviceFingerprint: deviceFingerprint || device.deviceFingerprint,
-          model: model || device.model,
-          androidVersion: androidVersion || device.androidVersion,
-          lastSeenAt: new Date(),
-        },
+      const deviceLimit = await AuthService.getAuthorizedDeviceLimitForEmail(user.email);
+      const authorizedDevices = await tx.device.findMany({
+        where: { userId, status: DeviceStatus.AUTHORIZED },
+        orderBy: { registeredAt: 'asc' },
       });
-    } else if (
-      existingAuthorized &&
-      deviceFingerprint &&
-      existingAuthorized.deviceFingerprint &&
-      existingAuthorized.deviceFingerprint === deviceFingerprint
-    ) {
-      // Reinstall on the same physical device: update installationUuid
-      device = await prisma.device.update({
-        where: { id: existingAuthorized.id },
-        data: {
-          installationUuid,
-          model: model || existingAuthorized.model,
-          androidVersion: androidVersion || existingAuthorized.androidVersion,
-          lastSeenAt: new Date(),
-        },
+      const existingInstallationDevice = await tx.device.findUnique({
+        where: { userId_installationUuid: { userId, installationUuid } },
       });
-    } else {
-      // New device record
-      const status = existingAuthorized ? DeviceStatus.LOCKED : DeviceStatus.AUTHORIZED;
-      device = await prisma.device.create({
+
+      const sameInstallation = authorizedDevices.find(
+        (item) => item.installationUuid === installationUuid
+      );
+      if (sameInstallation) {
+        return tx.device.update({
+          where: { id: sameInstallation.id },
+          data: {
+            deviceFingerprint: deviceFingerprint || sameInstallation.deviceFingerprint,
+            model: model || sameInstallation.model,
+            androidVersion: androidVersion || sameInstallation.androidVersion,
+            lastSeenAt: new Date(),
+          },
+        });
+      }
+
+      const samePhysicalDevice = deviceFingerprint
+        ? authorizedDevices.find(
+            (item) => !!item.deviceFingerprint && item.deviceFingerprint === deviceFingerprint
+          )
+        : undefined;
+
+      if (samePhysicalDevice) {
+        if (existingInstallationDevice && existingInstallationDevice.id !== samePhysicalDevice.id) {
+          throw {
+            code: ErrorCodes.DEVICE_MISMATCH,
+            message: 'This installation is already associated with a different device record.',
+          };
+        }
+
+        const rebound = await tx.device.update({
+          where: { id: samePhysicalDevice.id },
+          data: {
+            installationUuid,
+            model: model || samePhysicalDevice.model,
+            androidVersion: androidVersion || samePhysicalDevice.androidVersion,
+            lastSeenAt: new Date(),
+          },
+        });
+
+        // Revoke only sessions owned by the physical device being re-bound.
+        await tx.session.updateMany({
+          where: { userId, deviceId: samePhysicalDevice.id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+
+        return rebound;
+      }
+
+      if (authorizedDevices.length < deviceLimit) {
+        if (existingInstallationDevice) {
+          // Keep previously locked/reset records blocked when another normal
+          // device is still authorized; do not silently reactivate them.
+          return existingInstallationDevice;
+        }
+
+        return tx.device.create({
+          data: {
+            userId,
+            installationUuid,
+            deviceFingerprint: deviceFingerprint || null,
+            model: model || 'Android Device',
+            androidVersion: androidVersion || 'Android 14',
+            status: DeviceStatus.AUTHORIZED,
+          },
+        });
+      }
+
+      // Preserve the existing audit behavior for rejected new installations.
+      // Historic accounts already above the limit are not modified or disabled.
+      if (existingInstallationDevice) {
+        return existingInstallationDevice;
+      }
+
+      return tx.device.create({
         data: {
           userId,
           installationUuid,
           deviceFingerprint: deviceFingerprint || null,
           model: model || 'Android Device',
           androidVersion: androidVersion || 'Android 14',
-          status,
+          status: DeviceStatus.LOCKED,
         },
       });
-    }
+    });
 
     if (device.status !== DeviceStatus.AUTHORIZED) {
       throw {
