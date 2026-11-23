@@ -145,12 +145,6 @@ class UserDataSyncRepository(
 
         val remoteBackup = remoteResult.body()?.data
 
-        if (remoteBackup != null && remoteBackup.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
-            return@withContext fail(
-                IllegalStateException("Unsupported Ride Boss backup format. Local settings were preserved.")
-            )
-        }
-
         var unassignedLocalSettingsPreserved = false
         if (localOwner == null && remoteBackup != null && !isDefaultPayload(capturePayload())) {
             val legacySnapshot = try {
@@ -186,6 +180,12 @@ class UserDataSyncRepository(
             lastRemoteUpdatedAt = null
             accountSwitchedThisSync = true
             unassignedLocalSettingsPreserved = true
+        }
+
+        if (remoteBackup != null && remoteBackup.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
+            return@withContext fail(
+                IllegalStateException("Unsupported Ride Boss backup format. Local settings were preserved. Unassigned legacy settings, if present, remain saved locally.")
+            )
         }
 
         // If this account had pending offline edits stored during an earlier switch,
