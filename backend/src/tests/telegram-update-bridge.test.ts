@@ -133,6 +133,23 @@ describe('Telegram Update Bridge — manual Super Admin release publishing', () 
     assert.equal(auditCount, 2);
   });
 
+  it('serializes concurrent publish attempts so only one release remains current', async () => {
+    const headers = { Authorization: `Bearer ${adminToken}` };
+    const publish = (versionCode: number) => app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/app-versions/publish',
+      headers,
+      payload: { versionCode, versionName: `concurrent-${versionCode}` },
+    });
+
+    const results = await Promise.all([publish(1003), publish(1004)]);
+    assert.ok(results.every((result) => result.statusCode === 201 || result.statusCode === 400));
+
+    const current = await prisma.appVersion.findMany({ where: { isCurrent: true } });
+    assert.equal(current.length, 1);
+    assert.equal(current[0].versionCode, 1004);
+  });
+
   it('rejects reused or non-increasing version codes and malformed metadata', async () => {
     const headers = { Authorization: `Bearer ${adminToken}` };
 
