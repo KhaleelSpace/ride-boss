@@ -297,8 +297,8 @@ class RideAccessibilityService : AccessibilityService() {
         val authRepo = AuthRepository.getInstance(applicationContext)
         val prefRepo = RidePreferencesRepository(applicationContext)
         val areaRepo = AreaRepository(db.goToDao(), db.noGoDao())
-        val historyRepo = RideHistoryRepository(db.rideHistoryDao())
         val sessionManager = SessionManager(applicationContext)
+        val historyRepo = RideHistoryRepository(db.rideHistoryDao(), sessionManager.getUserId())
         val apiService = NetworkClient.getApiService(sessionManager)
         val appConfigRepo = com.example.repository.AppConfigRepository(apiService)
 
