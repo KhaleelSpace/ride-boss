@@ -7,7 +7,7 @@ describe('Initial Admin seed credential and role preservation', () => {
     assert.deepEqual(decideInitialAdminSeed(true, false, undefined), { action: 'preserve-existing' });
   });
 
-  it('refuses to rename another existing Super Admin or create a Co-Admin', () => {
+  it('refuses to create a new Admin when any other Admin identity already exists', () => {
     assert.throws(
       () => decideInitialAdminSeed(false, true, 'this-is-a-ci-only-long-password-12345'),
       /will not rename, reset, or promote an existing Admin/
