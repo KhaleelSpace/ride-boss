@@ -9,6 +9,7 @@ export interface DeviceRegisterInput {
   model?: string;
   androidVersion?: string;
   confirmSessionTakeover?: boolean;
+  expectedActiveSessionIds?: string[];
 }
 
 export class DeviceService {
@@ -69,7 +70,7 @@ export class DeviceService {
       const target = sameInstallation || samePhysicalDevice;
       const activeSessions = await tx.session.findMany({
         where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
-        select: { deviceId: true },
+        select: { id: true, deviceId: true },
       });
       const hasOtherActiveSession = activeSessions.some(
         (session) => session.deviceId !== target?.id
@@ -82,8 +83,29 @@ export class DeviceService {
         throw {
           code: 'SESSION_TAKEOVER_REQUIRED',
           message: 'Your account is active on another device. Continue here and sign out the previous device?',
-          details: { currentDeviceModel: activeDevice?.model ?? 'another device' },
+          details: {
+            currentDeviceModel: activeDevice?.model ?? 'another device',
+            expectedActiveSessionIds: activeSessions.map((active) => active.id).sort(),
+          },
         };
+      }
+
+      if (!isOwnerAdminDriver && input.confirmSessionTakeover) {
+        const expectedIds = [...(input.expectedActiveSessionIds ?? [])].sort();
+        const currentIds = activeSessions.map((active) => active.id).sort();
+        if (expectedIds.length === 0 || expectedIds.join('|') !== currentIds.join('|')) {
+          const activeDevice = normalDevices.find(
+            (item) => item.id === activeSessions[0]?.deviceId
+          );
+          throw {
+            code: 'SESSION_TAKEOVER_REQUIRED',
+            message: 'Your account became active on another device while you were confirming. Review the current device and confirm again.',
+            details: {
+              currentDeviceModel: activeDevice?.model ?? 'another device',
+              expectedActiveSessionIds: currentIds,
+            },
+          };
+        }
       }
 
 
