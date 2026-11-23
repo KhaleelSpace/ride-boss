@@ -440,8 +440,8 @@ export class AuthService {
         SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE
       `;
 
-      // Trusted Admin Test Device behavior is intentionally kept as a separate
-      // server-authorized path and does not consume normal device slots.
+      // Trusted Admin Test Device remains a separate server-authorized device-binding path.
+      // It does not bypass customer session takeover or single-active-session enforcement.
       const trustedAdminTestDevice = deviceFingerprint
         ? await tx.device.findFirst({
             where: {
@@ -482,16 +482,70 @@ export class AuthService {
         };
       }
 
-      const activeSessions = trustedAdminTestDevice
-        ? []
-        : await tx.session.findMany({
-            where: {
-              userId: user.id,
-              revokedAt: null,
-              expiresAt: { gt: new Date() },
+      const activeSessions = await tx.session.findMany({
+        where: {
+          userId: user.id,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        select: { id: true, deviceId: true },
+      });
+
+      // ADMIN_TEST_DEVICE affects device binding only. Resolve the target phone
+      // and enforce the same customer session policy before either device path.
+      const sameInstallation = normalDevices.find(
+        (device) => device.installationUuid === installationUuid
+      );
+      const samePhysicalDevice = deviceFingerprint
+        ? normalDevices.find(
+            (device) => !!device.deviceFingerprint && device.deviceFingerprint === deviceFingerprint
+          )
+        : undefined;
+      const targetExistingDevice = sameInstallation || samePhysicalDevice;
+      const targetDeviceId = trustedAdminTestDevice?.id ?? targetExistingDevice?.id ?? null;
+      const hasOtherActiveDeviceSession = activeSessions.some(
+        (session) => session.deviceId !== targetDeviceId
+      );
+
+      if (!isOwnerAdminDriver && hasOtherActiveDeviceSession && !input.confirmSessionTakeover) {
+        const activeDevice = activeSessions[0]
+          ? await tx.device.findUnique({
+              where: { id: activeSessions[0].deviceId },
+              select: { id: true, model: true },
+            })
+          : null;
+        throw {
+          code: 'SESSION_TAKEOVER_REQUIRED',
+          message: 'Your account is active on another device. Continue here and sign out the previous device?',
+          details: {
+            currentDeviceModel: activeDevice?.model ?? 'another device',
+            currentDeviceId: activeDevice?.id ?? null,
+            expectedActiveSessionIds: activeSessions.map((active) => active.id).sort(),
+          },
+        };
+      }
+
+      if (!isOwnerAdminDriver && input.confirmSessionTakeover) {
+        const expectedIds = [...(input.expectedActiveSessionIds ?? [])].sort();
+        const currentIds = activeSessions.map((active) => active.id).sort();
+        if (expectedIds.length === 0 || expectedIds.join('|') !== currentIds.join('|')) {
+          const activeDevice = activeSessions[0]
+            ? await tx.device.findUnique({
+                where: { id: activeSessions[0].deviceId },
+                select: { id: true, model: true },
+              })
+            : null;
+          throw {
+            code: 'SESSION_TAKEOVER_REQUIRED',
+            message: 'Your account became active on another device while you were confirming. Review the current device and confirm again.',
+            details: {
+              currentDeviceModel: activeDevice?.model ?? 'another device',
+              currentDeviceId: activeDevice?.id ?? null,
+              expectedActiveSessionIds: currentIds,
             },
-            select: { id: true, deviceId: true },
-          });
+          };
+        }
+      }
 
       let currentDevice: any;
       const isAdminTestDeviceSession = !!trustedAdminTestDevice;
@@ -526,7 +580,7 @@ export class AuthService {
                   installationUuid: trustedAdminTestDevice.installationUuid,
                   accountEmail: user.email,
                 },
-                reason: 'Trusted Admin Test Device temporary binding bypass; normal customer device binding unchanged',
+                reason: 'Trusted Admin Test Device device-binding exception; customer active-session policy still enforced',
                 ipAddress,
               },
               tx
@@ -536,15 +590,9 @@ export class AuthService {
           console.warn('Audit log write error for Admin Test Device login:', auditErr);
         }
       } else {
-        const sameInstallation = normalDevices.find(
-          (device) => device.installationUuid === installationUuid
-        );
-        const samePhysicalDevice = deviceFingerprint
-          ? normalDevices.find(
-              (device) => !!device.deviceFingerprint && device.deviceFingerprint === deviceFingerprint
-            )
-          : undefined;
-        const targetExistingDevice = sameInstallation || samePhysicalDevice;
+        // The customer takeover challenge was checked above for normal and
+        // trusted Admin Test Device login paths. Explicit RESET/REVOKED bindings
+        // were rejected before that check.
         const isReusableExistingDevice =
           !!targetExistingDevice &&
           targetExistingDevice.status !== DeviceStatus.RESET &&
@@ -557,51 +605,6 @@ export class AuthService {
             details: { deviceId: targetExistingDevice.id, status: targetExistingDevice.status },
           };
         }
-
-        const targetDeviceId = isReusableExistingDevice ? targetExistingDevice!.id : null;
-        const hasOtherActiveDeviceSession = activeSessions.some(
-          (session) => session.deviceId !== targetDeviceId
-        );
-
-        // Customers retain their previous AUTHORIZED Device records. A new phone
-        // only takes over the single active session after the user confirms.
-        // Both configured owner Admin identities receive unlimited normal sessions.
-        if (!isOwnerAdminDriver && hasOtherActiveDeviceSession && !input.confirmSessionTakeover) {
-          const currentSessionDevice = normalDevices.find(
-            (device) => device.id === activeSessions[0]?.deviceId
-          );
-          throw {
-            code: 'SESSION_TAKEOVER_REQUIRED',
-            message: 'Your account is active on another device. Continue here and sign out the previous device?',
-            details: {
-              currentDeviceModel: currentSessionDevice?.model ?? 'another device',
-              currentDeviceId: currentSessionDevice?.id ?? null,
-              expectedActiveSessionIds: activeSessions.map((active) => active.id).sort(),
-            },
-          };
-        }
-
-        if (!isOwnerAdminDriver && input.confirmSessionTakeover) {
-          const expectedIds = [...(input.expectedActiveSessionIds ?? [])].sort();
-          const currentIds = activeSessions.map((active) => active.id).sort();
-          if (expectedIds.length === 0 || expectedIds.join('|') !== currentIds.join('|')) {
-            const currentSessionDevice = normalDevices.find(
-              (device) => device.id === activeSessions[0]?.deviceId
-            );
-            throw {
-              // Re-issue a fresh challenge; stale consent must never sign out a
-              // session that was not active when the confirmation was displayed.
-              code: 'SESSION_TAKEOVER_REQUIRED',
-              message: 'Your account became active on another device while you were confirming. Review the current device and confirm again.',
-              details: {
-                currentDeviceModel: currentSessionDevice?.model ?? 'another device',
-                currentDeviceId: currentSessionDevice?.id ?? null,
-                expectedActiveSessionIds: currentIds,
-              },
-            };
-          }
-        }
-
 
         if (sameInstallation) {
           currentDevice = await tx.device.update({
@@ -694,20 +697,20 @@ export class AuthService {
           });
         }
 
-        if (!isOwnerAdminDriver) {
-          // Exactly one active customer session, including repeated login on the
-          // same phone. The takeover check above guarantees another-device sessions
-          // reach this point only after explicit confirmation. Device rows and
-          // their identity fields are intentionally untouched.
-          await tx.session.updateMany({
-            where: {
-              userId: user.id,
-              revokedAt: null,
-              expiresAt: { gt: new Date() },
-            },
-            data: { revokedAt: new Date() },
-          });
-        }
+      }
+
+      if (!isOwnerAdminDriver) {
+        // Exactly one active customer session for every device-binding path,
+        // including ADMIN_TEST_DEVICE. Only sessions are revoked; historic Device
+        // rows and their installation UUIDs/fingerprints remain reusable.
+        await tx.session.updateMany({
+          where: {
+            userId: user.id,
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+          data: { revokedAt: new Date() },
+        });
       }
 
       const session = await tx.session.create({
