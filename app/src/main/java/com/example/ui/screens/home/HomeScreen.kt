@@ -303,7 +303,7 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Please update to the latest version.",
+                        text = "Download the latest APK from our official Telegram channel.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
@@ -314,7 +314,7 @@ fun HomeScreen(
                         },
                         modifier = Modifier.fillMaxWidth().testTag("home_update_app_btn")
                     ) {
-                        Text("UPDATE APP")
+                        Text("OPEN TELEGRAM TO UPDATE")
                     }
                 }
             }
