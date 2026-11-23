@@ -190,8 +190,9 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("Supported Platforms"))
         assertTrue(home.contains("name = \"Rapido\""))
         assertTrue(home.contains("onSetToggle(DirectFilterToggle.RAPIDO, enabled)"))
-        assertTrue(home.indexOf("SupportedPlatformsCard(\n            config = filterConfig") >
-            home.indexOf("LimitedHomeDashboard("))
+        val supportedPlatformsCall = Regex("""SupportedPlatformsCard\(\s*config\s*= filterConfig""").find(home)
+        assertTrue(supportedPlatformsCall != null)
+        assertTrue(supportedPlatformsCall!!.range.first > home.indexOf("LimitedHomeDashboard("))
         assertTrue(main.contains("onSetToggle = filtersViewModel::setDirectToggle"))
         assertTrue(preferences.contains("DirectFilterToggle.RAPIDO"))
         assertFalse(filters.contains("Supported Platforms"))
