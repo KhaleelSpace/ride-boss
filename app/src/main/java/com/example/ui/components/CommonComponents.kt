@@ -574,6 +574,7 @@ fun FeatureCard(
     iconColor: Color = PrimaryForest,
     modifier: Modifier = Modifier
 ) {
+    val resolvedIconColor = if (iconColor == PrimaryForest) MaterialTheme.colorScheme.primary else iconColor
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -592,13 +593,13 @@ fun FeatureCard(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(iconColor.copy(alpha = 0.12f)),
+                    .background(resolvedIconColor.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = iconColor,
+                    tint = resolvedIconColor,
                     modifier = Modifier.size(24.dp)
                 )
             }
