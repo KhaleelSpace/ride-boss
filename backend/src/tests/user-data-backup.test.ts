@@ -19,6 +19,18 @@ describe('Account user-data backup privacy and backward compatibility', () => {
       deviceFingerprint: 'local-fingerprint',
       accessToken: 'token',
       refreshToken: 'refresh',
+      sessionId: 'server-session',
+      googleIdToken: 'google-token',
+      deviceId: 'device-record',
+      deviceModel: 'Pixel test phone',
+      hardwareFingerprint: 'hardware-fingerprint',
+      installationId: 'install-id',
+      accessibilityService: true,
+      overlayPermission: true,
+      notificationPermission: true,
+      foregroundServiceState: 'RUNNING',
+      automationState: 'ACTIVE',
+      screenshotUrl: '/private/screenshot.jpg',
     }) as Record<string, any>;
 
     assert.equal(sanitized.rideHistory, undefined);
@@ -29,6 +41,18 @@ describe('Account user-data backup privacy and backward compatibility', () => {
     assert.equal(sanitized.refreshToken, undefined);
     assert.equal(sanitized.settings.isRideBossRunning, undefined);
     assert.equal(sanitized.settings.accessibilityPermissions, undefined);
+    assert.equal(sanitized.sessionId, undefined);
+    assert.equal(sanitized.googleIdToken, undefined);
+    assert.equal(sanitized.deviceId, undefined);
+    assert.equal(sanitized.deviceModel, undefined);
+    assert.equal(sanitized.hardwareFingerprint, undefined);
+    assert.equal(sanitized.installationId, undefined);
+    assert.equal(sanitized.accessibilityService, undefined);
+    assert.equal(sanitized.overlayPermission, undefined);
+    assert.equal(sanitized.notificationPermission, undefined);
+    assert.equal(sanitized.foregroundServiceState, undefined);
+    assert.equal(sanitized.automationState, undefined);
+    assert.equal(sanitized.screenshotUrl, undefined);
     assert.equal(sanitized.settings.themeMode, 'DARK');
   });
 
