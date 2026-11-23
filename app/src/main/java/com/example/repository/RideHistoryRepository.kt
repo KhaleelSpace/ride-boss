@@ -19,7 +19,8 @@ import java.util.Date
 import java.util.Locale
 
 class RideHistoryRepository(
-    private val rideHistoryDao: RideHistoryDao
+    private val rideHistoryDao: RideHistoryDao,
+    private val context: android.content.Context? = null
 ) {
     @Volatile private var onAccountHistoryChanged: (() -> Unit)? = null
     @Volatile private var onAccountHistoryCleared: ((Long) -> Unit)? = null
@@ -68,9 +69,9 @@ class RideHistoryRepository(
             val rowsToRemove = rideHistoryDao.getRecordsOlderThan(clearThrough)
             if (rowsToRemove.isNotEmpty()) {
                 val screenshotRefs = rowsToRemove.mapNotNull { it.screenshotRef }
-                if (screenshotRefs.isNotEmpty()) {
+                if (screenshotRefs.isNotEmpty() && context != null) {
                     com.example.service.RealOrderScreenshotManager.purgeFiles(
-                        appContextForHistory(), screenshotRefs
+                        context.applicationContext, screenshotRefs
                     )
                 }
                 rideHistoryDao.deleteOlderThan(clearThrough)
@@ -103,13 +104,6 @@ class RideHistoryRepository(
             }
     }
 
-    // Set by the Android app through attachAccountSyncCallbacks; tests can run
-    // repository history merges without an Activity or screenshot cleanup context.
-    private var historyContext: android.content.Context? = null
-    fun attachHistoryContext(context: android.content.Context) {
-        historyContext = context.applicationContext
-    }
-    private fun appContextForHistory(): android.content.Context? = historyContext
 
     private fun RideHistoryEntity.isMockSimulation(): Boolean =
         id.startsWith("RH_MOCK-", ignoreCase = true) ||
