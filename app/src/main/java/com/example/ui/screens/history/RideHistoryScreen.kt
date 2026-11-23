@@ -376,7 +376,7 @@ internal fun sanitizeDisplayReason(reason: String): String {
         RegexOption.IGNORE_CASE
     )
 
-    val meaningful = reason.split("•").asSequence()
+    val meaningfulParts = reason.split("•")
         .map { filterPrefix.replace(it.trim(), "").trim() }
         .filter { part ->
             part.isNotEmpty() &&
@@ -387,11 +387,25 @@ internal fun sanitizeDisplayReason(reason: String): String {
                 !part.contains("clicks:", ignoreCase = true) &&
                 !part.matches(Regex("""(?i)Bundle Order(?:\s*\+\s*Multi-Stop Order)?|Multi-Stop Order"""))
         }
-        .firstOrNull() ?: return if (reason.contains("No enabled filter matched", ignoreCase = true)) {
+    val meaningful = meaningfulParts.firstOrNull()
+        ?: return if (reason.contains("No enabled filter matched", ignoreCase = true)) {
             "No matching filter"
         } else {
             ""
         }
+
+    // Preserve the matched GO TO group and its Main Filter / Filter Settings attribution.
+    val matchedGoTo = meaningfulParts.firstOrNull {
+        it.contains("Matched preferred GO TO", ignoreCase = true) ||
+            it.contains("Matched GO TO", ignoreCase = true)
+    }
+    val selectedFilter = meaningfulParts.firstOrNull {
+        it.contains("Filter Settings", ignoreCase = true) ||
+            it.contains("Main Filter", ignoreCase = true)
+    }
+    if (matchedGoTo != null && selectedFilter != null) {
+        return "$matchedGoTo • $selectedFilter".take(150)
+    }
 
     fun String.shortNumber(): String =
         if (contains('.')) trimEnd('0').trimEnd('.') else this
@@ -431,7 +445,7 @@ internal fun sanitizeDisplayReason(reason: String): String {
         .replace(">", "")
         .replace(Regex("""(?i)\bminimum\b"""), "Min")
         .replace(Regex("""(?i)\bmaximum\b"""), "Max")
-        .take(100)
+        .take(150)
         .trim()
 }
 
@@ -596,7 +610,7 @@ private fun RideHistoryItemCard(
                 }
                 if (baseTipBreakdown != null) {
                     Surface(
-                        color = rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
+                        color = historyOutcomeBackgroundColor(outcome, isDark),
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
