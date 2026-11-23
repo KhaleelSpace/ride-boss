@@ -10,6 +10,7 @@ import com.example.network.model.GoToGroupBackupDto
 import com.example.network.model.NoGoGroupBackupDto
 import com.example.network.model.UserDataBackupRequestDto
 import com.example.network.model.UserDataPayloadDto
+import com.example.network.model.UserSettingsBackupDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,7 +70,7 @@ class UserDataSyncRepository(
         val remoteResult = try {
             api.getUserData()
         } catch (e: Exception) {
-            return@withContext Result.failure(e)
+            return@withContext fail(e)
         }
 
         if (!remoteResult.isSuccessful || remoteResult.body()?.success != true) {
@@ -107,7 +108,7 @@ class UserDataSyncRepository(
             // If this is the first backup for the current user, preserve that
             // account's local data and create the cloud row only if it is still absent.
             if (localOwner == userId && dirtyBeforeFetch && lastRemoteUpdatedAt != null) {
-                return@withContext Result.failure(
+                return@withContext fail(
                     UserDataSyncConflictException("The cloud backup was removed or reset after your last sync. Local settings were preserved.")
                 )
             }
@@ -142,13 +143,14 @@ class UserDataSyncRepository(
                     val localPayload = capturePayload()
                     if (localPayload == remoteBackup.payload) {
                         markSyncedOwner(userId, remoteBackup.updatedAt)
-                        return@withContext Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
+                        _syncWarning.value = null
+            return@withContext Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
                     }
                     return@withContext fail(UserDataSyncConflictException())
                 }
 
                 if (remoteBackup.updatedAt != lastRemoteUpdatedAt) {
-                    return@withContext Result.failure(UserDataSyncConflictException())
+                    return@withContext fail(UserDataSyncConflictException())
                 }
 
                 return@withContext uploadCurrentSnapshot(
@@ -166,7 +168,7 @@ class UserDataSyncRepository(
                     markSyncedOwner(userId, remoteBackup.updatedAt)
                     Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
                 } else {
-                    Result.failure(
+                    fail(
                         UserDataSyncConflictException("This phone has no saved cloud version marker and its settings differ from the cloud backup. Local settings were preserved.")
                     )
                 }
@@ -178,8 +180,10 @@ class UserDataSyncRepository(
                 )
 
             when {
-                remoteUpdatedAt == lastRemoteUpdatedAt ->
+                remoteUpdatedAt == lastRemoteUpdatedAt -> {
+                    _syncWarning.value = null
                     return@withContext Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
+                }
 
                 isTimestampNewer(remoteUpdatedAt, lastRemoteUpdatedAt) -> {
                     // Clean local state + newer remote timestamp: safe to apply
@@ -187,6 +191,7 @@ class UserDataSyncRepository(
                     // deliberately absent from UserDataPayloadDto and restore logic.
                     applyPayload(remoteBackup.payload)
                     markSyncedOwner(userId, remoteUpdatedAt)
+                    _syncWarning.value = null
                     return@withContext Result.success(UserDataSyncOutcome.RESTORED)
                 }
 
