@@ -160,7 +160,7 @@ fun RideFiltersScreen(
             Icon(
                 imageVector = Icons.Default.Tune,
                 contentDescription = "Ride Filters",
-                tint = PrimaryForest,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
@@ -228,14 +228,14 @@ fun RideFiltersScreen(
                         }
                         Spacer(modifier = Modifier.width(4.dp))
                         Surface(
-                            color = if (config.isFastestModeEnabled) PrimaryForest else Slate200,
+                            color = if (config.isFastestModeEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                             shape = RoundedCornerShape(50)
                         ) {
                             Text(
                                 text = if (config.isFastestModeEnabled) "ACTIVE" else "OFF",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (config.isFastestModeEnabled) Color.White else Slate600,
+                                color = if (config.isFastestModeEnabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
@@ -260,7 +260,7 @@ fun RideFiltersScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest.copy(alpha = 0.6f)),
+                    brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
                     width = 1.dp
                 )
             ) {
@@ -269,7 +269,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.NearMe,
                             contentDescription = "Pickup Only Mode Criteria",
-                            tint = PrimaryForest,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -338,7 +338,7 @@ fun RideFiltersScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
-                        Surface(color = NaturalSageContainer, shape = RoundedCornerShape(6.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(6.dp)) {
                             Text(
                                 text = "RIDE CONTROLS",
                                 fontSize = 8.sp,
@@ -377,7 +377,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Bad Ride Alert",
-                            tint = if (config.isAutoRejectBadOrdersEnabled) CrimsonRed else rideControlsColors.secondary,
+                            tint = if (config.isAutoRejectBadOrdersEnabled) MaterialTheme.colorScheme.error else rideControlsColors.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -400,8 +400,11 @@ fun RideFiltersScreen(
                         checked = config.isAutoRejectBadOrdersEnabled,
                         onCheckedChange = { onSetToggle(DirectFilterToggle.BAD_RIDE_ALERT, it) },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = CrimsonRed
+                            checkedThumbColor = MaterialTheme.colorScheme.onError,
+                            checkedTrackColor = MaterialTheme.colorScheme.error,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                            uncheckedBorderColor = MaterialTheme.colorScheme.outline
                         ),
                         modifier = Modifier
                             .scale(0.86f)
@@ -423,7 +426,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.Cancel,
                             contentDescription = "Auto Reject",
-                            tint = if (config.isAutoDeclineBadRidesEnabled) CrimsonRed else rideControlsColors.secondary,
+                            tint = if (config.isAutoDeclineBadRidesEnabled) MaterialTheme.colorScheme.error else rideControlsColors.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -447,7 +450,7 @@ fun RideFiltersScreen(
                         onCheckedChange = { onSetToggle(DirectFilterToggle.AUTO_REJECT, it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = CrimsonRed
+                            checkedTrackColor = MaterialTheme.colorScheme.error
                         ),
                         modifier = Modifier
                             .scale(0.86f)
@@ -469,7 +472,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.DirectionsCar,
                             contentDescription = "Bundle Orders",
-                            tint = if (config.isBundleOrdersEnabled) PrimaryForest else rideControlsColors.secondary,
+                            tint = if (config.isBundleOrdersEnabled) MaterialTheme.colorScheme.primary else rideControlsColors.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -491,10 +494,7 @@ fun RideFiltersScreen(
                     Switch(
                         checked = config.isBundleOrdersEnabled,
                         onCheckedChange = { onSetToggle(DirectFilterToggle.BUNDLE, it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = PrimaryForest
-                        ),
+                        colors = rideBossSwitchColors(),
                         modifier = Modifier
                             .scale(0.86f)
                             .testTag("toggle_bundle_orders")
@@ -515,7 +515,7 @@ fun RideFiltersScreen(
                         Icon(
                             imageVector = Icons.Default.NearMe,
                             contentDescription = "Multi-Stop Orders",
-                            tint = if (config.isMultiStopOrdersEnabled) PrimaryForest else rideControlsColors.secondary,
+                            tint = if (config.isMultiStopOrdersEnabled) MaterialTheme.colorScheme.primary else rideControlsColors.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -539,7 +539,7 @@ fun RideFiltersScreen(
                         onCheckedChange = { onSetToggle(DirectFilterToggle.MULTI_STOP, it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = PrimaryForest
+                            checkedTrackColor = MaterialTheme.colorScheme.primary
                         ),
                         modifier = Modifier
                             .scale(0.86f)
@@ -562,7 +562,7 @@ fun RideFiltersScreen(
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFFCFB8FF) else RideAccentLavender,
+                color = rideBossSemanticPalette().accentPurple,
                 letterSpacing = 0.6.sp
             )
             Text(
@@ -600,7 +600,7 @@ fun RideFiltersScreen(
             config.extraAmountFilters.none { it.enabled }
         ) {
             Surface(
-                color = Color(0xFFFFF3CD),
+                color = rideBossSemanticPalette().notConfirmedSurface,
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -608,7 +608,7 @@ fun RideFiltersScreen(
                     text = "Turn on at least one filter",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF856404),
+                    color = rideBossSemanticPalette().notConfirmedForeground,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                 )
             }
@@ -667,8 +667,8 @@ private fun VehicleTypeInfoCard(
             .height(84.dp)
             .testTag("vehicle_type_${title.lowercase().replace(" ", "_")}"),
         shape = RoundedCornerShape(14.dp),
-        color = NaturalSageContainer,
-        border = androidx.compose.foundation.BorderStroke(1.dp, NaturalSageBorder)
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 4.dp),
