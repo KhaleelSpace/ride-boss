@@ -94,14 +94,24 @@ class HistoryVisualScreenshotTest {
         expectedTabs.forEach { (tag, label) ->
             val chip = composeTestRule.onNodeWithTag("history_chip_$tag")
             chip.assertIsDisplayed()
-            val bounds = chip.fetchSemanticsNode().boundsInRoot
-            assertTrue("$label chip has no visible width: $bounds", bounds.width > 0f)
-            assertTrue("$label chip is clipped at the left edge: $bounds", bounds.left >= 0f)
+            val chipBounds = chip.fetchSemanticsNode().boundsInRoot
+            assertTrue("$label chip has no visible width: $chipBounds", chipBounds.width > 0f)
+            assertTrue("$label chip is clipped at the left edge: $chipBounds", chipBounds.left >= 0f)
             assertTrue(
-                "$label chip extends beyond the 320dp content width: $bounds",
-                bounds.right <= contentWidthPx + 0.5f
+                "$label chip extends beyond the 320dp content width: $chipBounds",
+                chipBounds.right <= contentWidthPx + 0.5f
             )
-            tabTopPositions += bounds.top
+
+            val labelNode = composeTestRule.onNodeWithTag(
+                "history_chip_label_$tag",
+                useUnmergedTree = true
+            )
+            labelNode.assertIsDisplayed()
+            val labelBounds = labelNode.fetchSemanticsNode().boundsInRoot
+            assertTrue("$label text is clipped at the left edge: $labelBounds", labelBounds.left >= 0f)
+            assertTrue("$label text extends beyond 320dp: $labelBounds", labelBounds.right <= contentWidthPx + 0.5f)
+            assertTrue("$label text has no visible width: $labelBounds", labelBounds.width > 0f)
+            tabTopPositions += chipBounds.top
         }
 
         assertTrue(
