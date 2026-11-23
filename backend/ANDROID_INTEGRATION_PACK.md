@@ -45,7 +45,7 @@ When the driver signs in via Google Credential Manager:
    - A successful normal login revokes all active sessions for the account and creates the replacement session in the same transaction.
    - The previous device is rejected by the session middleware and must sign in again; its revoked refresh token cannot restore access.
    - Repeated login on the same device remains supported. Reinstall handling continues to use the stable device fingerprint.
-   - `LOCKED` device records remain restricted; account `LOCKED`/`DISABLED` controls are unchanged.
+   - Account `LOCKED`/`DISABLED` controls remain unchanged. An ambiguous `LOCKED` Device record stays restricted until an Admin reviews that one device; a different new device may sign in without an account-wide reset.
    - Trusted Admin Test Device sessions retain their separately audited exception.
 
 ---
@@ -334,7 +334,12 @@ class RideBossTokenAuthenticator(
 | `ACCOUNT_DISABLED` | 403 | Keep the account blocked and direct the user to support. |
 | `MAINTENANCE_MODE` | 503 | Show Maintenance screen with dynamic message from `app-config`. |
 | `FORCE_UPDATE_REQUIRED` | 426 | Block app usage and display direct Play Store / APK update button. |
-| `SESSION_REPLACED` | 401 | Clear access/refresh tokens and cached profile, stop Ride Boss, show: *"Your Ride Boss account was signed in on another device. Please log in again."* |
+| `SESSION_REPLACED` | 401 | Clear only access/refresh credentials while preserving cached profile and local settings, stop Ride Boss, show: *"Your Ride Boss account was signed in on another device. You have been logged out. Please sign in again."* |
 | `AUTH_REQUIRED` / `INVALID_TOKEN` | 401 | Interceptor will attempt refresh; if failed, transition user to Sign In screen. |
 | `INVALID_PLAN` | 400 | Refresh plans list via `GET /api/v1/plans`. |
 | `PAYMENT_FAILED` | 400 | Show payment failure snackbar with retry option. |
+
+
+## Session lease
+
+During automation, Android confirms the normal customer session through protected GET /api/v1/me every 30 seconds. Each successful server response renews a 90-second lease. Live offer processing checks the lease before automatic actions. A transient network failure preserves credentials and local customer data; automatic actions pause when the last confirmed lease expires. Successful validation after connectivity returns renews the lease. SESSION_REPLACED clears only authentication credentials, stops Ride Boss, and returns the app to sign-in; it does not clear saved filters, GO TO / NO GO areas, history, profile drafts, membership, payment, trial data, or Android Accessibility permission.

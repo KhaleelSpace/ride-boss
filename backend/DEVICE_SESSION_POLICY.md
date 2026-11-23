@@ -2,41 +2,39 @@
 
 ## Customer accounts
 
-- An account may have multiple \`AUTHORIZED\` Device records.
-- Only one normal customer session is active per account at a time.
-- Google login locks the owning PostgreSQL \`User\` row, revokes all active customer sessions, and creates the replacement session in the same transaction.
-- Login and refresh use the same user-row lock. A refresh racing a device switch cannot rotate a revoked refresh token back into an active session.
-- The authentication middleware reads the session row on every protected request. Revoked, expired, mismatched, or administratively restricted sessions are rejected.
-- Reinstall detection continues to use the stable fingerprint and rebinds the matching authorized Device record to the new installation UUID.
+- A customer may have multiple AUTHORIZED Device records.
+- Only one normal customer session per account may remain active.
+- A successful normal Google login serializes on the PostgreSQL User row, revokes all existing active customer sessions, and inserts the new session in the same transaction.
+- Login, refresh, device registration, Admin Reset, and account status changes use the same User-row lock where they mutate session/device/account state.
+- Protected API calls read the session row. A revoked session is rejected; a newer active session identifies the old session as SESSION_REPLACED.
+- Refresh token rotation locks the User row and Session row and cannot restore a revoked session.
+- Reinstall detection continues to use the stable device fingerprint and matching installation UUID logic.
 
-## Trusted Admin Test Device
+## Trusted Admin Test Device exception
 
-A trusted Admin Test Device still requires an exact server-stored installation UUID and fingerprint match. It does not create or rewrite a customer's normal Device record, retains the \`ADMIN_TEST_DEVICE_LOGIN\` audit event, and remains outside normal customer-session replacement so the established multi-account test workflow is preserved.
+The trusted Admin Test Device is a separate existing exception. Login requires an exact server-stored installation UUID and fingerprint match. It does not create or rewrite the customer's normal Device record and writes the existing ADMIN_TEST_DEVICE_LOGIN audit event. Using the trusted test device does not revoke a customer's normal active session. A later normal customer login still applies normal session replacement to all active sessions owned by that customer account, including any test session previously created for that account. The exception remains globally scoped to the single Admin-designated test Device and is not applied to ordinary customer devices.
 
-## Legacy LOCKED device records
+## Legacy LOCKED Device records
 
-The old one-device registration path could create \`LOCKED\` records automatically, but the database does not store a reliable reason distinguishing those records from a genuine administrative restriction. This feature therefore never bulk-unlocks or silently reauthorizes a \`LOCKED\` record. A different, previously unregistered device can register normally; a login/reinstall matching a \`LOCKED\` record remains blocked.
+The old DeviceService assigned LOCKED automatically to a second device when another AUTHORIZED device already existed. The persisted schema does not record the reason for a LOCKED status, and the repository has no separate device-lock audit action that can reliably distinguish an old automatic lock from a genuine manual security restriction. Timestamps and current sibling-device status are not reliable authorization evidence.
 
-Use this read-only query in a separately approved, read-only database review to identify records for manual classification. It does not prove why a record was locked:
+Therefore:
 
-~~~sql
-SELECT
-  locked.id,
-  locked."userId",
-  locked."installationUuid",
-  locked."deviceFingerprint",
-  locked.model,
-  locked."registeredAt",
-  EXISTS (
-    SELECT 1
-    FROM "Device" AS authorized
-    WHERE authorized."userId" = locked."userId"
-      AND authorized.status = 'AUTHORIZED'
-      AND authorized."registeredAt" < locked."registeredAt"
-  ) AS may_be_legacy_one_device_lock
-FROM "Device" AS locked
-WHERE locked.status = 'LOCKED'
-ORDER BY locked."registeredAt" ASC;
-~~~
+- Customer login never unlocks a LOCKED record and never bulk-unlocks records.
+- A different, previously unregistered device can still register as AUTHORIZED and become the active device without an Admin Reset.
+- A specific ambiguous LOCKED record can be considered only through Admin-reviewed recovery: POST /api/v1/admin/devices/:deviceId/recover-legacy-locked.
+- That endpoint requires an Admin or Super Admin, a reason, a single device ID, the owning User-row lock, and writes an ADMIN_REVIEWED_LEGACY_DEVICE_UNLOCK audit entry with the previous device identity.
+- This recovery route does not reset the account, and it does not change any sibling Device record.
+- If evidence is insufficient to distinguish an old automatic lock from a genuine security restriction, leave that device LOCKED and let the customer use another device. No automated status inference is performed.
 
-Do not use the heuristic column to automatically unlock rows. Review account/device history and any available administrative records before changing a status. No production database query or mutation is part of this feature branch.
+No production database query, SQL update, or migration is part of this feature branch.
+
+## Server-confirmed session lease and offline behavior
+
+While Ride Boss automation is running, Android calls the protected GET /api/v1/me endpoint every 30 seconds. A successful response confirms the current session row and renews a 90-second local lease. The foreground service and the live offer action coordinator require a valid lease before automatic accept/reject actions.
+
+A transient network failure does not clear access credentials, cached profile data, filters, areas, ride history, membership/payment/trial records, or Accessibility permission. Automatic actions are paused when the last successful lease expires. The service continues low-frequency validation; when connectivity returns, successful server validation renews the lease and automation can resume. A replaced session is authoritative: SESSION_REPLACED clears only active authentication credentials, stops the automation service, and requires a fresh Google sign-in. The expected replacement detection interval is normally within one renewal interval plus request/processing time; a network outage can delay detection, but the 90-second lease prevents indefinite offline auto-acceptance.
+
+## Admin Reset and account controls
+
+Admin Reset changes device states and revokes sessions in one transaction under the same User-row lock used by login and refresh. Account LOCKED/DISABLED status changes and session revocation are also atomic under that lock. Concurrent operations therefore serialize; a login after a completed Admin Reset may intentionally re-register an authorized device, while an Admin Reset or account lock that commits after login revokes the session created before it.
