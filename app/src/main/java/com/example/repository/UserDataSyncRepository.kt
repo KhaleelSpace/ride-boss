@@ -77,7 +77,9 @@ class UserDataSyncRepository(
      * this account was already stored locally. A clean local snapshot may accept
      * a newer remote backup; a dirty local snapshot is never silently overwritten.
      */
-    suspend fun restoreOrSeedCurrentUser(): Result<UserDataSyncOutcome> = withContext(Dispatchers.IO) {
+    suspend fun restoreOrSeedCurrentUser(): Result<UserDataSyncOutcome> =
+        withContext(Dispatchers.IO) {
+            PROCESS_RESTORE_MUTEX.withLock {
         val userId = sessionManager.getUserId()
             ?: return@withContext Result.success(UserDataSyncOutcome.NO_SESSION)
 
@@ -370,7 +372,8 @@ class UserDataSyncRepository(
                 clearSyncWarning()
             }
         }
-    }
+            }
+        }
 
     suspend fun markDirtyAndBackup(): Result<Unit> = withContext(Dispatchers.IO) {
         val userId = sessionManager.getUserId()
@@ -695,6 +698,7 @@ class UserDataSyncRepository(
         private const val UNASSIGNED_LOCAL_ACCOUNT_KEY = "__unassigned_local_settings__"
 
         private val PROCESS_UPLOAD_MUTEX = Mutex()
+        private val PROCESS_RESTORE_MUTEX = Mutex()
 
         private const val AREA_ORDER_PREFS_NAME = "ride_boss_area_group_order"
         private const val GO_TO_ORDER_KEY = "go_to_group_order"
