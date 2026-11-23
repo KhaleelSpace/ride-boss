@@ -178,6 +178,32 @@ class DeviceBindingReinstallTest {
     }
 
     @Test
+    fun confirmSessionLeaseRecognizesSessionReplacedAndPreservesCachedProfile() = runBlocking {
+        val message = "Your Ride Boss account was signed in on another device. You have been logged out. Please sign in again."
+        sessionManager.saveTokens("lease-old-access", "lease-old-session.lease-old-refresh", "usr_lease", "lease@rideboss.app")
+        sessionManager.saveCachedUserProfile(
+            UserProfile(userId = "usr_lease", displayName = "Lease Driver", email = "lease@rideboss.app")
+        )
+        val api = object : MockDeviceBindingApi() {
+            override suspend fun getUserProfile(bearerToken: String): Response<ApiResponse<UserProfileDto>> {
+                val body = """{"success":false,"error":{"code":"SESSION_REPLACED","message":"$message","details":{}}}"""
+                return Response.error(401, body.toResponseBody("application/json".toMediaType()))
+            }
+        }
+        val authRepo = AuthRepository(sessionManager, api)
+
+        val result = authRepo.confirmSessionLease()
+
+        assertTrue(result.isFailure)
+        assertFalse(sessionManager.isLoggedIn())
+        assertEquals(null, sessionManager.getAccessToken())
+        assertEquals("usr_lease", sessionManager.getCachedUserProfile()?.userId)
+        val state = authRepo.authState.first()
+        assertTrue(state is AuthState.SessionReplaced)
+        assertEquals(message, (state as AuthState.SessionReplaced).message)
+    }
+
+    @Test
     fun delayedReplacementResponseCannotClearANewerLoginOnTheSamePhone() {
         sessionManager.saveTokens(
             "fresh-access",
