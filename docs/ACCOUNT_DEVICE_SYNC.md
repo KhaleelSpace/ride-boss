@@ -129,8 +129,8 @@ settings-save/sync cycle.
 - The seed never resets an existing Admin password, changes an existing Admin
   role, renames another Super Admin, or creates a separate Admin row for the
   driver-login alias.
-- It creates the initial `SUPER_ADMIN` only when no configured Admin or other
-  `SUPER_ADMIN` exists and `ADMIN_INITIAL_PASSWORD` is explicitly configured
+- It creates the initial `SUPER_ADMIN` only when no Admin identity exists
+  and `ADMIN_INITIAL_PASSWORD` is explicitly configured
   with at least 20 characters. There is no fallback password.
 - If any other Admin identity exists but the configured official identity is
   absent, seed fails safely and requires a separately reviewed identity-mapping
