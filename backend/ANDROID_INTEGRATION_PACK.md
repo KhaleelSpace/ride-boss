@@ -29,20 +29,24 @@ This integration pack provides complete, copy-paste ready specifications, Kotlin
 
 ---
 
-## 2. Authentication & One-Device Binding Flow
+## 2. Authentication & Single Active Device Session
 
-### Device Binding Architecture
-Every driver installation must generate a persistent `installationUuid` stored in encrypted `DataStore` or `SharedPreferences`.
+### Device and Session Architecture
+Each legitimate physical device may have its own `AUTHORIZED` Device record for the same Ride Boss account. The account has only one active normal customer session at a time.
 
 When the driver signs in via Google Credential Manager:
 1. Android gets the Google `idToken`.
-2. Android gathers device metadata: `installationUuid`, `deviceModel` (e.g., `Build.MODEL`), `androidVersion` (e.g., `Build.VERSION.RELEASE`).
+2. Android gathers device metadata: `installationUuid`, `deviceFingerprint`, `deviceModel`, and `androidVersion`.
 3. Android posts to `POST /api/v1/auth/google`.
 4. **Backend Rules**:
-   - If this is the user's first login: binds this device as `AUTHORIZED`.
-   - If user is logging in on the **same** device: returns fresh session tokens.
-   - If user attempts login from a **different device**: returns `403 DEVICE_NOT_AUTHORIZED` with support instructions (`@RideBossSupport`).
-   - If user account is `LOCKED` or `DISABLED`: returns `403 ACCOUNT_LOCKED`.
+   - First login creates an `AUTHORIZED` device record and a session.
+   - Login from another legitimate device is allowed without an Admin reset.
+   - The backend serializes login and refresh by locking the account's PostgreSQL `User` row.
+   - A successful normal login revokes all active sessions for the account and creates the replacement session in the same transaction.
+   - The previous device is rejected by the session middleware and must sign in again; its revoked refresh token cannot restore access.
+   - Repeated login on the same device remains supported. Reinstall handling continues to use the stable device fingerprint.
+   - `LOCKED` device records remain restricted; account `LOCKED`/`DISABLED` controls are unchanged.
+   - Trusted Admin Test Device sessions retain their separately audited exception.
 
 ---
 
@@ -325,10 +329,10 @@ class RideBossTokenAuthenticator(
 
 | Error Code | HTTP Status | Recommended Android Action |
 |:---|:---:|:---|
-| `DEVICE_NOT_AUTHORIZED` | 403 | Show locked dialog: *"Account linked to another device. Contact @RideBossSupport for device transfer."* |
+| `DEVICE_NOT_AUTHORIZED` | 403 | Show a per-device restriction message and direct the user to support; this is not the normal second-device login path. |
 | `ACCOUNT_LOCKED` | 403 | Show locked banner: *"Account is suspended. Please contact support."* |
 | `MAINTENANCE_MODE` | 503 | Show Maintenance screen with dynamic message from `app-config`. |
 | `FORCE_UPDATE_REQUIRED` | 426 | Block app usage and display direct Play Store / APK update button. |
-| `AUTH_REQUIRED` / `INVALID_TOKEN` | 401 | Interceptor will attempt refresh; if failed, transition user to Sign In screen. |
+| `SESSION_REPLACED` | 401 | Clear access/refresh tokens and cached profile, stop Ride Boss, show: *"Your Ride Boss account was signed in on another device. Please log in again."* |\n| `AUTH_REQUIRED` / `INVALID_TOKEN` | 401 | Interceptor will attempt refresh; if failed, transition user to Sign In screen. |
 | `INVALID_PLAN` | 400 | Refresh plans list via `GET /api/v1/plans`. |
 | `PAYMENT_FAILED` | 400 | Show payment failure snackbar with retry option. |

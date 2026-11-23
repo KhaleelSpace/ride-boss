@@ -395,7 +395,9 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(bootJson.data.device.deviceFingerprint, legacyFingerprint);
 
       // Verify DB has stored fingerprint and audit log was recorded
-      const devAfter = await prisma.device.findFirst({ where: { userId: legacyUser.id, status: 'AUTHORIZED' } });
+      const devAfter = await prisma.device.findUnique({
+        where: { userId_installationUuid: { userId: legacyUser.id, installationUuid: legacyUuid } },
+      });
       assert.equal(devAfter?.deviceFingerprint, legacyFingerprint);
 
       const auditLog = await prisma.adminAuditLog.findFirst({

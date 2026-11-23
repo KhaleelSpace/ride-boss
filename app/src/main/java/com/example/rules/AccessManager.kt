@@ -96,7 +96,7 @@ object AccessManager {
             !user.isAuthenticated -> "Sign in with Google to continue."
             user.accountStatus == AccountStatus.LOCKED -> "Your account is locked by administrator. Contact Ride Boss support."
             user.accountStatus == AccountStatus.DISABLED -> "Your account has been disabled. Contact Ride Boss support."
-            !user.isDeviceAuthorized -> "Device authorization error. One Google account is tied to one authorized device."
+            !user.isDeviceAuthorized -> "This device session is no longer authorized. Please sign in again."
             user.membershipSource.equals("FREE_TRIAL", ignoreCase = true) &&
                     user.trustedTrialRemainingSeconds() == null ->
                 "Connect to the internet to verify your Free Trial access."

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../db/prisma.js';
 import { AuthService } from '../modules/auth/auth.service.js';
+import { DeviceService } from '../modules/device/device.service.js';
 import { AdminService } from '../modules/admin/admin.service.js';
 import { FreeTrialService } from '../modules/trial/free-trial.service.js';
 import {
@@ -164,6 +165,20 @@ describe('Trusted Admin Test Device multi-account binding exception', () => {
     assert.ok(previous?.revokedAt);
     const devices = await prisma.device.findMany({ where: { userId: user.id, status: DeviceStatus.AUTHORIZED } });
     assert.equal(devices.length, 2);
+  });
+
+  it('DeviceService registers another legitimate device as AUTHORIZED', async () => {
+    const email = 'device-service-multi-' + randomUUID() + '@example.com';
+    const { user } = await createUser(email, true);
+    const second = await DeviceService.registerOrUpdateDevice({
+      userId: user.id,
+      installationUuid: 'device-service-second-' + randomUUID(),
+      deviceFingerprint: 'device-service-fingerprint-' + randomUUID(),
+      model: 'Second Test Phone',
+      androidVersion: 'Android Test',
+    });
+    assert.equal(second.status, DeviceStatus.AUTHORIZED);
+    assert.equal(await prisma.device.count({ where: { userId: user.id, status: DeviceStatus.AUTHORIZED } }), 2);
   });
 
   it('does not silently unlock a LOCKED device, while allowing a different new device', async () => {
