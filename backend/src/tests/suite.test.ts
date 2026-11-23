@@ -916,6 +916,82 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       }
     });
 
+    it('Admin Reset and a concurrent login serialize without leaving multiple sessions', async () => {
+      const newUuid = 'admin-reset-race-device-' + Date.now();
+      const [loginResponse, resetResponse] = await Promise.all([
+        app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/google',
+          payload: {
+            idToken: 'dev_mock_token_' + targetUser.email,
+            installationUuid: newUuid,
+            deviceFingerprint: 'admin-reset-race-fingerprint-' + Date.now(),
+            deviceModel: 'Admin Reset Race Phone',
+          },
+        }),
+        app.inject({
+          method: 'POST',
+          url: '/api/v1/admin/users/' + targetUser.id + '/reset-device',
+          headers: { Authorization: 'Bearer ' + adminToken },
+          payload: { reason: 'Concurrency regression: Admin reset racing customer login' },
+        }),
+      ]);
+
+      assert.equal(resetResponse.statusCode, 200);
+      assert.ok([200, 403].includes(loginResponse.statusCode));
+      const activeSessions = await prisma.session.findMany({
+        where: { userId: targetUser.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      });
+      assert.ok(activeSessions.length <= 1);
+      const latestReset = await prisma.adminAuditLog.findFirst({
+        where: { targetId: targetUser.id, action: 'ADMIN_DEVICE_RESET' },
+        orderBy: { timestamp: 'desc' },
+      });
+      assert.ok(latestReset);
+      if (activeSessions.length === 1) {
+        assert.ok(activeSessions[0].createdAt >= latestReset!.timestamp);
+        const activeDevice = await prisma.device.findUnique({ where: { id: activeSessions[0].deviceId } });
+        assert.equal(activeDevice?.status, 'AUTHORIZED');
+      }
+    });
+
+    it('account lock racing a login leaves the account locked and all sessions revoked', async () => {
+      const [loginResponse, lockResponse] = await Promise.all([
+        app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/google',
+          payload: {
+            idToken: 'dev_mock_token_' + targetUser.email,
+            installationUuid: 'account-lock-race-device-' + Date.now(),
+            deviceFingerprint: 'account-lock-race-fingerprint-' + Date.now(),
+            deviceModel: 'Account Lock Race Phone',
+          },
+        }),
+        app.inject({
+          method: 'PATCH',
+          url: '/api/v1/admin/users/' + targetUser.id + '/status',
+          headers: { Authorization: 'Bearer ' + adminToken },
+          payload: { status: 'LOCKED', reason: 'Concurrency regression: account lock racing login' },
+        }),
+      ]);
+
+      assert.equal(lockResponse.statusCode, 200);
+      assert.ok([200, 403].includes(loginResponse.statusCode));
+      const lockedUser = await prisma.user.findUnique({ where: { id: targetUser.id } });
+      assert.equal(lockedUser?.accountStatus, AccountStatus.LOCKED);
+      const activeSessions = await prisma.session.count({
+        where: { userId: targetUser.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      });
+      assert.equal(activeSessions, 0);
+
+      await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/admin/users/' + targetUser.id + '/status',
+        headers: { Authorization: 'Bearer ' + adminToken },
+        payload: { status: 'PENDING_PAYMENT', reason: 'Restore test fixture after lock race test' },
+      });
+    });
+
     it('Admin can update remote App Configuration without Android APK rebuild', async () => {
       const res = await app.inject({
         method: 'PUT',
