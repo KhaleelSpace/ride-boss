@@ -645,38 +645,40 @@ export class AdminService {
     reason: string;
   }) {
     const { adminId, userId, newStatus, reason } = params;
-    const user = await prisma.user.findUnique({ where: { id: userId } });
-    if (!user) throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
+    return prisma.$transaction(async (tx) => {
+      // Share the same per-account lock as customer login and refresh.
+      await tx.$queryRawUnsafe('SELECT "id" FROM "User" WHERE "id" = $1 FOR UPDATE', userId);
+      const user = await tx.user.findUnique({ where: { id: userId } });
+      if (!user) throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
 
-    const previousStatus = user.accountStatus;
-    const updated = await prisma.user.update({
-      where: { id: userId },
-      data: { accountStatus: newStatus },
-    });
-
-    // If locked or disabled, revoke all active sessions
-    if (newStatus === AccountStatus.LOCKED || newStatus === AccountStatus.DISABLED) {
-      await prisma.session.updateMany({
-        where: { userId, revokedAt: null },
-        data: { revokedAt: new Date() },
+      const updated = await tx.user.update({
+        where: { id: userId },
+        data: { accountStatus: newStatus },
       });
-    }
 
-    await this.writeAuditLog({
-      adminId,
-      action: `USER_STATUS_CHANGE_${newStatus}`,
-      targetType: 'User',
-      targetId: userId,
-      previousValue: { accountStatus: previousStatus },
-      newValue: { accountStatus: newStatus },
-      reason,
-    });
+      if (newStatus === AccountStatus.LOCKED || newStatus === AccountStatus.DISABLED) {
+        await tx.session.updateMany({
+          where: { userId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
 
-    return updated;
+      await this.writeAuditLog({
+        adminId,
+        action: 'USER_STATUS_CHANGE_' + newStatus,
+        targetType: 'User',
+        targetId: userId,
+        previousValue: { accountStatus: user.accountStatus },
+        newValue: { accountStatus: newStatus },
+        reason,
+      }, tx);
+
+      return updated;
+    }, { maxWait: 10_000, timeout: 20_000 });
   }
 
   /**
-   * Reset User Authorized Device (Admin Device Reset)
+   * Admin device reset is serialized with login and refresh on the same User row.
    */
   static async resetUserDevice(params: {
     adminId: string;
@@ -684,35 +686,92 @@ export class AdminService {
     reason: string;
   }) {
     const { adminId, userId, reason } = params;
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      include: { devices: true },
-    });
-    if (!user) throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe('SELECT "id" FROM "User" WHERE "id" = $1 FOR UPDATE', userId);
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+        include: { devices: true },
+      });
+      if (!user) throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
 
-    // Set all user's devices to RESET
-    await prisma.device.updateMany({
-      where: { userId },
-      data: { status: DeviceStatus.RESET },
-    });
+      const now = new Date();
+      await tx.device.updateMany({
+        where: { userId },
+        data: { status: DeviceStatus.RESET },
+      });
+      await tx.session.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
 
-    // Revoke all active sessions so user must re-register
-    await prisma.session.updateMany({
-      where: { userId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+      await this.writeAuditLog({
+        adminId,
+        action: 'ADMIN_DEVICE_RESET',
+        targetType: 'User',
+        targetId: userId,
+        previousValue: { devicesCount: user.devices.length },
+        newValue: { status: 'RESET', revokedSessionsAt: now.toISOString() },
+        reason,
+      }, tx);
 
-    await this.writeAuditLog({
-      adminId,
-      action: 'ADMIN_DEVICE_RESET',
-      targetType: 'User',
-      targetId: userId,
-      previousValue: { devicesCount: user.devices.length },
-      newValue: { status: 'RESET' },
-      reason,
-    });
+      return { success: true, message: 'User device bindings have been reset. Next login will bind a device.' };
+    }, { maxWait: 10_000, timeout: 20_000 });
+  }
 
-    return { success: true, message: 'User device bindings have been reset. Next login will bind new device.' };
+  /**
+   * Explicit Admin-reviewed recovery for one ambiguous legacy LOCKED device.
+   * This is never called by customer login and never runs in bulk.
+   */
+  static async recoverLegacyLockedDevice(params: {
+    adminId: string;
+    deviceId: string;
+    reason: string;
+  }) {
+    const { adminId, deviceId, reason } = params;
+    if (!reason || reason.trim().length < 5) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'A review reason of at least five characters is required.' };
+    }
+
+    const initial = await prisma.device.findUnique({
+      where: { id: deviceId },
+      select: { userId: true },
+    });
+    if (!initial) throw { code: ErrorCodes.NOT_FOUND, message: 'Device not found' };
+
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe('SELECT "id" FROM "User" WHERE "id" = $1 FOR UPDATE', initial.userId);
+      const target = await tx.device.findUnique({ where: { id: deviceId } });
+      if (!target || target.userId !== initial.userId) {
+        throw { code: ErrorCodes.NOT_FOUND, message: 'Device not found' };
+      }
+      if (target.status !== DeviceStatus.LOCKED) {
+        throw {
+          code: ErrorCodes.VALIDATION_ERROR,
+          message: 'Only a LOCKED device can be considered for legacy recovery.',
+          details: { currentStatus: target.status },
+        };
+      }
+
+      const recovered = await tx.device.update({
+        where: { id: deviceId },
+        data: { status: DeviceStatus.AUTHORIZED, lastSeenAt: new Date() },
+      });
+      await this.writeAuditLog({
+        adminId,
+        action: 'ADMIN_REVIEWED_LEGACY_DEVICE_UNLOCK',
+        targetType: 'Device',
+        targetId: deviceId,
+        previousValue: {
+          status: DeviceStatus.LOCKED,
+          userId: target.userId,
+          installationUuid: target.installationUuid,
+          deviceFingerprint: target.deviceFingerprint,
+        },
+        newValue: { status: DeviceStatus.AUTHORIZED },
+        reason: reason.trim(),
+      }, tx);
+      return { deviceId: recovered.id, status: recovered.status, userId: recovered.userId };
+    }, { maxWait: 10_000, timeout: 20_000 });
   }
 
   /**

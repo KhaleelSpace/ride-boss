@@ -160,6 +160,33 @@ export class AdminController {
     }
   }
 
+  static async recoverLegacyLockedDevice(req: FastifyRequest, reply: FastifyReply) {
+    const admin = (req as any).adminSession;
+    const { deviceId } = req.params as { deviceId: string };
+    const body = (req.body as any) || {};
+    if (!body.reason) {
+      return reply.status(400).send({
+        success: false,
+        error: { code: ErrorCodes.VALIDATION_ERROR, message: 'A review reason is required.' },
+      });
+    }
+
+    try {
+      const result = await AdminService.recoverLegacyLockedDevice({
+        adminId: admin.sub,
+        deviceId,
+        reason: body.reason,
+      });
+      return reply.send({ success: true, data: result });
+    } catch (err: any) {
+      const statusCode = err.code === ErrorCodes.FORBIDDEN ? 403 : 400;
+      return reply.status(statusCode).send({
+        success: false,
+        error: { code: err.code || ErrorCodes.INTERNAL_ERROR, message: err.message, details: err.details },
+      });
+    }
+  }
+
   static async setAdminTestDevice(req: FastifyRequest, reply: FastifyReply) {
     const admin = (req as any).adminSession;
     const { deviceId } = req.params as { deviceId: string };

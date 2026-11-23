@@ -606,15 +606,18 @@ export class AuthService {
       if (!session) return { kind: 'expired' as const };
 
       const adminTestSession = session.device.status === DeviceStatus.ADMIN_TEST_DEVICE;
+      if (session.user.accountStatus === AccountStatus.LOCKED) return { kind: 'account-locked' as const };
+      if (session.user.accountStatus === AccountStatus.DISABLED) return { kind: 'account-disabled' as const };
+
       if (session.revokedAt || session.expiresAt <= now) {
         if (session.revokedAt) {
           const replacement = await tx.session.findFirst({
             where: {
               userId: session.userId,
               id: { not: session.id },
-              deviceId: { not: session.deviceId },
               revokedAt: null,
               expiresAt: { gt: now },
+              createdAt: { gt: session.createdAt },
             },
             select: { id: true },
           });
@@ -623,8 +626,6 @@ export class AuthService {
         return { kind: 'expired' as const };
       }
 
-      if (session.user.accountStatus === AccountStatus.LOCKED) return { kind: 'account-locked' as const };
-      if (session.user.accountStatus === AccountStatus.DISABLED) return { kind: 'account-disabled' as const };
       if (!adminTestSession && session.device.userId !== session.userId) return { kind: 'device-invalid' as const };
       if (session.device.status !== DeviceStatus.AUTHORIZED && !adminTestSession) return { kind: 'device-invalid' as const };
 
@@ -633,7 +634,6 @@ export class AuthService {
           where: {
             userId: session.userId,
             id: { not: session.id },
-            deviceId: { not: session.deviceId },
             revokedAt: null,
             expiresAt: { gt: now },
           },

@@ -33,14 +33,27 @@ export async function verifyUserAuth(req: FastifyRequest, reply: FastifyReply) {
       });
     }
 
+    if (session.user.accountStatus === AccountStatus.LOCKED) {
+      return reply.status(403).send({
+        success: false,
+        error: { code: ErrorCodes.ACCOUNT_LOCKED, message: 'Account is locked. Please contact support (@RideBossSupport).' },
+      });
+    }
+    if (session.user.accountStatus === AccountStatus.DISABLED) {
+      return reply.status(403).send({
+        success: false,
+        error: { code: ErrorCodes.ACCOUNT_DISABLED, message: 'Account is disabled.' },
+      });
+    }
+
     if (session.revokedAt) {
       const replacement = await prisma.session.findFirst({
         where: {
           userId: session.userId,
           id: { not: session.id },
-          deviceId: { not: session.deviceId },
           revokedAt: null,
           expiresAt: { gt: now },
+          createdAt: { gt: session.createdAt },
         },
         select: { id: true },
       });
@@ -49,7 +62,7 @@ export async function verifyUserAuth(req: FastifyRequest, reply: FastifyReply) {
         error: replacement
           ? {
               code: ErrorCodes.SESSION_REPLACED,
-              message: 'Your Ride Boss account was signed in on another device. Please log in again.',
+              message: 'Your Ride Boss account was signed in on another device. You have been logged out. Please sign in again.',
             }
           : {
               code: ErrorCodes.TOKEN_EXPIRED,
@@ -62,19 +75,6 @@ export async function verifyUserAuth(req: FastifyRequest, reply: FastifyReply) {
       return reply.status(401).send({
         success: false,
         error: { code: ErrorCodes.TOKEN_EXPIRED, message: 'Session has expired. Please login again.' },
-      });
-    }
-
-    if (session.user.accountStatus === AccountStatus.LOCKED) {
-      return reply.status(403).send({
-        success: false,
-        error: { code: ErrorCodes.ACCOUNT_LOCKED, message: 'Account is locked. Please contact support (@RideBossSupport).' },
-      });
-    }
-    if (session.user.accountStatus === AccountStatus.DISABLED) {
-      return reply.status(403).send({
-        success: false,
-        error: { code: ErrorCodes.ACCOUNT_DISABLED, message: 'Account is disabled.' },
       });
     }
 
