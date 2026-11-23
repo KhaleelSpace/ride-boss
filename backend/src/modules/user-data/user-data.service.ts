@@ -3,6 +3,15 @@ import { prisma } from '../../db/prisma.js';
 export const USER_DATA_SCHEMA_VERSION = 1;
 export const MAX_USER_DATA_PAYLOAD_BYTES = 256 * 1024;
 
+export class UserDataBackupConflictError extends Error {
+  readonly code = 'USER_DATA_SYNC_CONFLICT';
+
+  constructor() {
+    super('Ride Boss settings changed on another device. Refresh the cloud backup before uploading local changes.');
+    this.name = 'UserDataBackupConflictError';
+  }
+}
+
 export class UserDataService {
   static async getBackup(userId: string) {
     return prisma.userDataBackup.findUnique({
@@ -10,19 +19,74 @@ export class UserDataService {
     });
   }
 
-  static async saveBackup(userId: string, schemaVersion: number, payload: unknown) {
-    return prisma.userDataBackup.upsert({
-      where: { userId },
-      create: {
+  static async saveBackup(
+    userId: string,
+    schemaVersion: number,
+    payload: unknown,
+    expectedUpdatedAt?: string
+  ) {
+    // Backward compatibility: legacy APKs don't send an expected version.
+    // Preserve their established upsert behavior while new APKs opt into CAS.
+    if (expectedUpdatedAt === undefined) {
+      return prisma.userDataBackup.upsert({
+        where: { userId },
+        create: {
+          userId,
+          schemaVersion,
+          payload: payload as any,
+        },
+        update: {
+          schemaVersion,
+          payload: payload as any,
+        },
+      });
+    }
+
+    if (expectedUpdatedAt === '') {
+      // Empty string means the client observed no backup and may create one only.
+      try {
+        return await prisma.userDataBackup.create({
+          data: {
+            userId,
+            schemaVersion,
+            payload: payload as any,
+          },
+        });
+      } catch (error: any) {
+        if (error?.code === 'P2002') {
+          throw new UserDataBackupConflictError();
+        }
+        throw error;
+      }
+    }
+
+    const expectedDate = new Date(expectedUpdatedAt);
+    if (Number.isNaN(expectedDate.getTime())) {
+      throw new UserDataBackupConflictError();
+    }
+
+    // Compare-and-swap by the existing server updatedAt timestamp. updateMany
+    // avoids silently overwriting a backup changed since the caller's last read.
+    const result = await prisma.userDataBackup.updateMany({
+      where: {
         userId,
-        schemaVersion,
-        payload: payload as any,
+        updatedAt: expectedDate,
       },
-      update: {
+      data: {
         schemaVersion,
         payload: payload as any,
       },
     });
+
+    if (result.count !== 1) {
+      throw new UserDataBackupConflictError();
+    }
+
+    const updated = await prisma.userDataBackup.findUnique({ where: { userId } });
+    if (!updated) {
+      throw new UserDataBackupConflictError();
+    }
+    return updated;
   }
 
   static serialize(backup: any) {
