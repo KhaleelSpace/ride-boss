@@ -272,6 +272,7 @@ fun RideHistoryScreen(
                 FilterChip(
                     selected = selectedChip == chip,
                     onClick = { onSelectChip(chip) },
+                    modifier = Modifier.testTag("history_chip_${chip.name.lowercase()}"),
                     label = { Text(chip.label, fontSize = 12.sp, maxLines = 1, softWrap = false) },
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -331,9 +332,12 @@ fun RideHistoryScreen(
                         showClearConfirmation = false
                         onClearHistory()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
                 ) {
-                    Text("Clear All")
+                    Text("Clear All", color = MaterialTheme.colorScheme.onError)
                 }
             },
             dismissButton = {
