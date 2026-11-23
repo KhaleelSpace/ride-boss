@@ -15,6 +15,7 @@ export interface GoogleAuthInput {
   userAgent?: string;
   ipAddress?: string;
   confirmSessionTakeover?: boolean;
+  expectedActiveSessionIds?: string[];
 }
 
 export interface AuthSessionResult {
@@ -539,8 +540,30 @@ export class AuthService {
             details: {
               currentDeviceModel: currentSessionDevice?.model ?? 'another device',
               currentDeviceId: currentSessionDevice?.id ?? null,
+              expectedActiveSessionIds: activeSessions.map((active) => active.id).sort(),
             },
           };
+        }
+
+        if (!isOwnerAdminDriver && input.confirmSessionTakeover) {
+          const expectedIds = [...(input.expectedActiveSessionIds ?? [])].sort();
+          const currentIds = activeSessions.map((active) => active.id).sort();
+          if (expectedIds.length === 0 || expectedIds.join('|') !== currentIds.join('|')) {
+            const currentSessionDevice = normalDevices.find(
+              (device) => device.id === activeSessions[0]?.deviceId
+            );
+            throw {
+              // Re-issue a fresh challenge; stale consent must never sign out a
+              // session that was not active when the confirmation was displayed.
+              code: 'SESSION_TAKEOVER_REQUIRED',
+              message: 'Your account became active on another device while you were confirming. Review the current device and confirm again.',
+              details: {
+                currentDeviceModel: currentSessionDevice?.model ?? 'another device',
+                currentDeviceId: currentSessionDevice?.id ?? null,
+                expectedActiveSessionIds: currentIds,
+              },
+            };
+          }
         }
 
 
