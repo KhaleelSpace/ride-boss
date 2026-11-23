@@ -1782,7 +1782,7 @@ export class AdminService {
       if (currentVersion && versionCode <= currentVersion.versionCode) {
         throw {
           code: ErrorCodes.VALIDATION_ERROR,
-          message: `Version code must be greater than the current published version (\u001b[0m${currentVersion.versionCode}).`,
+          message: `Version code must be greater than the current published version (${currentVersion.versionCode}).`,
         };
       }
 
