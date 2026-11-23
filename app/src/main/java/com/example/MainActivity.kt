@@ -5,12 +5,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.ui.navigation.RideBossNavGraph
@@ -64,6 +71,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val themeMode by appViewModel.preferencesRepository.themeMode.collectAsState(initial = "SYSTEM")
+            val accountDataReady by appViewModel.accountDataReady.collectAsState()
+            val syncWarning by appViewModel.userDataSyncWarning.collectAsState()
             val darkTheme = when (themeMode) {
                 "LIGHT" -> false
                 "DARK" -> true
@@ -71,14 +80,45 @@ class MainActivity : ComponentActivity() {
             }
             RideBossTheme(darkTheme = darkTheme) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    RideBossNavGraph(
-                        appViewModel = appViewModel,
-                        filtersViewModel = filtersViewModel,
-                        areasViewModel = areasViewModel,
-                        historyViewModel = historyViewModel,
-                        themeMode = themeMode,
-                        onThemeModeChanged = appViewModel::setThemeMode
-                    )
+                    if (accountDataReady) {
+                        RideBossNavGraph(
+                            appViewModel = appViewModel,
+                            filtersViewModel = filtersViewModel,
+                            areasViewModel = areasViewModel,
+                            historyViewModel = historyViewModel,
+                            themeMode = themeMode,
+                            onThemeModeChanged = appViewModel::setThemeMode
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Preparing your Ride Boss account settings",
+                                style = androidx.compose.material3.MaterialTheme.typography.titleLarge
+                            )
+                            Text(
+                                text = syncWarning
+                                    ?: "Separating this account's settings before opening the app. Your other account's local settings will not be shown here.",
+                                modifier = Modifier.padding(top = 12.dp),
+                                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
+                            )
+                            Button(
+                                onClick = appViewModel::retryUserDataSync,
+                                modifier = Modifier.padding(top = 20.dp)
+                            ) {
+                                Text("RETRY SETTINGS SYNC")
+                            }
+                            Button(
+                                onClick = appViewModel::signOut,
+                                modifier = Modifier.padding(top = 8.dp)
+                            ) {
+                                Text("SIGN OUT")
+                            }
+                        }
+                    }
                 }
             }
         }
