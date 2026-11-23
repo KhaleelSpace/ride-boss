@@ -393,7 +393,7 @@ export class AuthService {
         // even when the same physical device presents a different installation UUID.
         const lockedFingerprintDevice = deviceFingerprint
           ? await tx.device.findFirst({
-              where: { userId: user.id, deviceFingerprint, status: DeviceStatus.LOCKED },
+              where: { userId: user.id, deviceFingerprint, status: { in: [DeviceStatus.LOCKED, DeviceStatus.REVOKED] } },
             })
           : null;
         if (lockedFingerprintDevice) {

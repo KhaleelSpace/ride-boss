@@ -199,6 +199,30 @@ describe('Trusted Admin Test Device multi-account binding exception', () => {
     assert.equal(await prisma.device.count({ where: { userId: user.id, status: DeviceStatus.AUTHORIZED } }), 1);
   });
 
+  it('Admin Reset does not clear genuine LOCKED or REVOKED device restrictions', async () => {
+    const admin = await createTrustedAdminDevice();
+    const email = 'reset-preserves-restrictions-' + randomUUID() + '@example.com';
+    const { user, device } = await createUser(email, true);
+    await prisma.device.update({
+      where: { id: device!.id },
+      data: { status: DeviceStatus.LOCKED },
+    });
+
+    await AdminService.resetUserDevice({
+      adminId: admin.admin.id,
+      userId: user.id,
+      reason: 'Regression: reset must preserve genuine device restrictions',
+    });
+
+    const lockedAfterReset = await prisma.device.findUnique({ where: { id: device!.id } });
+    assert.equal(lockedAfterReset?.status, DeviceStatus.LOCKED);
+
+    const newDevice = await login(email, 'post-reset-new-' + randomUUID(), 'post-reset-fingerprint-' + randomUUID());
+    assert.equal(newDevice.device.status, DeviceStatus.AUTHORIZED);
+    assert.equal(await prisma.session.count({ where: { userId: user.id, revokedAt: null } }), 1);
+    assert.equal(await prisma.device.count({ where: { userId: user.id, status: DeviceStatus.LOCKED } }), 1);
+  });
+
   it('recovers one ambiguous LOCKED device only after an explicit Admin review and audit', async () => {
     const email = 'legacy-lock-review-' + randomUUID() + '@example.com';
     const { user, device } = await createUser(email, true);

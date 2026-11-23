@@ -22,7 +22,7 @@ export class DeviceService {
       // Do this check before the existing-installation branch as well: reinstalling
       // a LOCKED physical device must not bypass a sibling record's Admin restriction.
       const lockedFingerprintDevice = deviceFingerprint
-        ? await tx.device.findFirst({ where: { userId, deviceFingerprint, status: DeviceStatus.LOCKED } })
+        ? await tx.device.findFirst({ where: { userId, deviceFingerprint, status: { in: [DeviceStatus.LOCKED, DeviceStatus.REVOKED] } } })
         : null;
       if (lockedFingerprintDevice) {
         throw {
