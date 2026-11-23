@@ -94,14 +94,19 @@ export class AuthService {
   }
 
   /**
-   * Unlimited simultaneous normal sessions are reserved for the server-configured
-   * Admin driver identity and only when the existing server-side role resolver
+   * Unlimited simultaneous normal sessions are reserved for the two server-configured
+   * Ride Boss owner identities, and only while the existing server-side role resolver
    * verifies SUPER_ADMIN. The caller's request body is never used for this decision.
    */
-  static async hasUnlimitedAdminDriverDevices(email: string, resolvedRole?: string | null): Promise<boolean> {
+  static async hasUnlimitedAdminDevices(email: string, resolvedRole?: string | null): Promise<boolean> {
     const normalizedEmail = email.trim().toLowerCase();
-    const configuredDriverEmail = config.ADMIN_DRIVER_LOGIN_EMAIL.trim().toLowerCase();
-    if (!normalizedEmail || normalizedEmail !== configuredDriverEmail) {
+    const configuredOwnerEmails = new Set(
+      [config.ADMIN_INITIAL_EMAIL, config.ADMIN_DRIVER_LOGIN_EMAIL]
+        .map((value) => value.trim().toLowerCase())
+        .filter(Boolean)
+    );
+
+    if (!normalizedEmail || !configuredOwnerEmails.has(normalizedEmail)) {
       return false;
     }
 
@@ -377,7 +382,7 @@ export class AuthService {
     // Only the configured driver login with a verified SUPER_ADMIN role bypasses
     // customer session takeover; no client-supplied role/email is trusted.
     const adminRole = await this.getAdminRoleForEmail(user.email);
-    const isOwnerAdminDriver = await this.hasUnlimitedAdminDriverDevices(user.email, adminRole);
+    const isOwnerAdminDriver = await this.hasUnlimitedAdminDevices(user.email, adminRole);
 
     const rawRefreshToken = CryptoUtils.generateRandomToken(48);
     const refreshTokenHash = CryptoUtils.hashToken(rawRefreshToken);
