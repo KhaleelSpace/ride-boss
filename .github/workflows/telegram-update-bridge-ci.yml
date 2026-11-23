@@ -41,7 +41,8 @@ jobs:
       ADMIN_SESSION_SECRET: bridge-ci-admin-secret-123456789
       ADMIN_INITIAL_EMAIL: ridebossofficial@gmail.com
       ADMIN_DRIVER_LOGIN_EMAIL: khaleelspace@gmail.com
-      ADMIN_INITIAL_PASSWORD: ChangeMeImmediately123!
+      # Unique to this disposable GitHub-hosted test run; never a production credential.
+      ADMIN_INITIAL_PASSWORD: rb-ci-only-${{ github.run_id }}-ephemeral-test-password
     defaults:
       run:
         working-directory: backend
@@ -64,10 +65,12 @@ jobs:
       - name: Owner Admin and customer device-session regressions
         run: >-
           npx tsx --test
-          --test-name-pattern="allows unlimited independent normal sessions|does not grant unlimited sessions|rejects stale concurrent takeover confirmation|syncs customer settings in both directions"
+          --test-name-pattern="allows unlimited independent normal sessions|does not grant unlimited sessions|rejects stale concurrent takeover confirmation|syncs customer settings in both directions|does not let ADMIN_TEST_DEVICE bypass customer single-active-session confirmation|strips legacy History and tombstones on both user-data save and GET serialization paths|serializes legacy and modern backup writes per account without losing newer additive fields"
           src/tests/suite.test.ts
-      - name: User data backup privacy and legacy compatibility
-        run: npx tsx --test src/tests/user-data-backup.test.ts
+      - name: User data backup privacy, serialization and seed-policy regressions
+        run: |
+          npx tsx --test src/tests/user-data-backup.test.ts
+          npx tsx --test src/tests/admin-seed-policy.test.ts
 
   android:
     name: Android bridge, filters & Rapido regression tests
