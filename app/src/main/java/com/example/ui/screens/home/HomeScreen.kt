@@ -912,7 +912,7 @@ private fun ActiveHomeDashboard(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (requestedRunning) MaterialTheme.colorScheme.error else Color.Transparent,
-                        contentColor = if (requestedRunning) Color.White else uiPalette.startButtonText
+                        contentColor = if (requestedRunning) MaterialTheme.colorScheme.onError else uiPalette.startButtonText
                     )
                 ) {
                     Icon(
