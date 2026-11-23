@@ -93,6 +93,15 @@ class UserDataSyncRepositoryTest {
 
         assertFalse("rideHistory" in payloadFields)
         assertFalse("historyClearedAt" in payloadFields)
+        assertFalse("screenshotRef" in payloadFields)
+        assertFalse("screenshots" in payloadFields)
+        assertFalse("installationUuid" in payloadFields)
+        assertFalse("deviceFingerprint" in payloadFields)
+        assertFalse("accessToken" in payloadFields)
+        assertFalse("refreshToken" in payloadFields)
+        assertFalse("accessibilityPermissions" in payloadFields)
+        assertFalse("runtimeActive" in payloadFields)
+        assertFalse("isRideBossRunning" in payloadFields)
         assertFalse(
             UserDataSyncRepository::class.java.declaredFields.any {
                 it.type == com.example.repository.RideHistoryRepository::class.java
