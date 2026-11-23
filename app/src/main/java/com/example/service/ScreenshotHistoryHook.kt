@@ -11,9 +11,11 @@ import androidx.core.content.ContextCompat
 import com.example.database.RideHistoryEntity
 import com.example.model.RideRuleInput
 import com.example.model.RideRuleResult
+import com.example.network.SessionManager
 import com.example.repository.RideHistoryRepository
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Collections
 import java.util.Date
@@ -39,33 +41,48 @@ object RealOrderScreenshotManager {
     private const val PC_SYNC_DIR = "pc_screenshot_sync"
     private val capturedBookings = Collections.synchronizedSet(mutableSetOf<String>())
 
-    private fun historyScreenshotDir(context: Context): File {
-        val dir = File(context.filesDir, SCREENSHOT_DIR)
+    /**
+     * History screenshot files are private to the currently signed-in account on
+     * this phone. A hashed account namespace avoids storing the raw account ID in
+     * paths while preventing two accounts with the same booking ID colliding.
+     */
+    private fun accountScopeKey(context: Context): String {
+        val userId = SessionManager(context.applicationContext).getUserId()
+            ?: return "unassigned"
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(userId.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }.take(24)
+    }
+
+    private fun historyScreenshotDir(context: Context, accountScope: String): File {
+        val parent = File(context.filesDir, SCREENSHOT_DIR)
+        val dir = File(parent, accountScope)
         if (!dir.exists() && !dir.mkdirs()) {
             Log.w(TAG, "Could not create private History screenshot directory: ${dir.absolutePath}")
         }
         return dir
     }
 
-    private fun pcSyncDir(context: Context): File? {
-        val dir = context.getExternalFilesDir(PC_SYNC_DIR) ?: return null
+    private fun pcSyncDir(context: Context, accountScope: String): File? {
+        val parent = context.getExternalFilesDir(PC_SYNC_DIR) ?: return null
+        val dir = File(parent, accountScope)
         if (!dir.exists() && !dir.mkdirs()) {
-            Log.w(TAG, "Could not create PC sync mirror directory: ${dir.absolutePath}")
+            Log.w(TAG, "Could not create account-scoped PC sync mirror directory: ${dir.absolutePath}")
             return null
         }
         return dir
     }
 
-    private fun queuePcSyncCopy(context: Context, sourceFile: File) {
+    private fun queuePcSyncCopy(context: Context, sourceFile: File, accountScope: String) {
         if (!com.example.BuildConfig.ENABLE_PC_SCREENSHOT_SYNC) {
             return
         }
-        val mirrorDir = pcSyncDir(context) ?: return
+        val mirrorDir = pcSyncDir(context, accountScope) ?: return
         val mirrorFile = File(mirrorDir, sourceFile.name)
         Thread {
             try {
                 sourceFile.copyTo(mirrorFile, overwrite = true)
-                Log.d(TAG, "Prepared PC sync copy: ${mirrorFile.absolutePath}")
+                Log.d(TAG, "Prepared account-scoped PC sync copy: ${mirrorFile.absolutePath}")
             } catch (e: Exception) {
                 Log.w(TAG, "Could not prepare PC sync copy; History screenshot remains safe", e)
             }
@@ -74,7 +91,7 @@ object RealOrderScreenshotManager {
 
     fun isAlreadyCaptured(bookingId: String): Boolean {
         val cleanBooking = bookingId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
-        return capturedBookings.contains(cleanBooking)
+        return capturedBookings.any { it.endsWith("::${cleanBooking}") }
     }
 
     fun captureScreenshot(
@@ -84,13 +101,15 @@ object RealOrderScreenshotManager {
         onCaptured: ((String?) -> Unit)? = null
     ): String? {
         val cleanBooking = bookingId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
-        if (capturedBookings.contains(cleanBooking)) {
-            Log.d(TAG, "Screenshot already captured for $cleanBooking")
+        val accountScope = accountScopeKey(service)
+        val captureKey = "$accountScope::$cleanBooking"
+        if (capturedBookings.contains(captureKey)) {
+            Log.d(TAG, "Screenshot already captured for this account and booking $cleanBooking")
             return null
         }
-        capturedBookings.add(cleanBooking)
+        capturedBookings.add(captureKey)
 
-        val dir = historyScreenshotDir(service)
+        val dir = historyScreenshotDir(service, accountScope)
         val targetFile = File(dir, "snap_${platformName.lowercase()}_${cleanBooking}.jpg")
         val targetPath = targetFile.absolutePath
 
@@ -119,7 +138,7 @@ object RealOrderScreenshotManager {
                                     Log.i(TAG, "Successfully captured real order screenshot: $targetPath")
                                     onCaptured?.invoke(targetPath)
                                     // Keep History behavior/path unchanged; mirror only after the private file is safe.
-                                    queuePcSyncCopy(service, targetFile)
+                                    queuePcSyncCopy(service, targetFile, accountScope)
                                 }
                             } catch (e: Exception) {
                                 Log.e(TAG, "Failed to write screenshot bitmap to file", e)
@@ -147,7 +166,7 @@ object RealOrderScreenshotManager {
 
     fun purgeFiles(context: Context, filePathsOrNames: List<String>) {
         try {
-            val dir = historyScreenshotDir(context)
+            val dir = historyScreenshotDir(context, accountScopeKey(context))
             filePathsOrNames.forEach { pathOrName ->
                 try {
                     val file = if (pathOrName.startsWith("/")) File(pathOrName) else File(dir, pathOrName)
@@ -163,8 +182,9 @@ object RealOrderScreenshotManager {
 
     fun purgeAll(context: Context) {
         try {
-            capturedBookings.clear()
-            val dir = historyScreenshotDir(context)
+            val accountScope = accountScopeKey(context)
+            capturedBookings.removeAll { it.startsWith("$accountScope::") }
+            val dir = historyScreenshotDir(context, accountScope)
             if (dir.exists()) {
                 dir.listFiles()?.forEach { it.delete() }
             }
