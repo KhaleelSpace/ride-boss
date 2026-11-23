@@ -195,7 +195,7 @@ fun SectionHeader(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = PrimaryForest,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -247,7 +247,7 @@ fun SectionHeader(
                         text = eyebrow,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = PrimaryForest
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text = title,
@@ -279,7 +279,7 @@ fun SectionHeader(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = PrimaryForest,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(9.dp))
@@ -400,7 +400,7 @@ fun PlanCard(
                 Icon(
                     imageVector = Icons.Default.CalendarMonth,
                     contentDescription = null,
-                    tint = PrimaryForest,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(17.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
@@ -414,7 +414,7 @@ fun PlanCard(
                 )
                 if (plan.isPopular) {
                     Surface(
-                        color = PrimaryForest,
+                        color = MaterialTheme.colorScheme.primary,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.padding(start = 8.dp)
                     ) {
@@ -440,7 +440,7 @@ fun PlanCard(
                     text = "₹${plan.priceInRupees}",
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Black,
-                    color = PrimaryForest
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     text = " / ${plan.durationDays} ${if (plan.durationDays == 1) "Day" else "Days"}",
@@ -470,8 +470,8 @@ fun PlanCard(
                     .height(46.dp)
                     .testTag("select_plan_btn_${plan.id}"),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isSelected) PrimaryForestDark else PrimaryForest,
-                    contentColor = Color.White
+                    containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary,
+                    contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary
                 ),
                 shape = RoundedCornerShape(12.dp)
             ) {
@@ -505,7 +505,7 @@ fun DriverSafetyBanner(
             Icon(
                 imageVector = Icons.Default.Shield,
                 contentDescription = "Driver Safety",
-                tint = PrimaryForest,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -676,7 +676,10 @@ fun EmptyStateView(
                     .height(48.dp)
                     .testTag("empty_state_action_btn"),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
             ) {
                 Text(
                     text = buttonText,
@@ -732,14 +735,14 @@ fun RideFilterSettingsCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Surface(
-                        color = Slate100,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(7.dp)
                     ) {
                         Text(
                             text = badge,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PrimaryForest,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
