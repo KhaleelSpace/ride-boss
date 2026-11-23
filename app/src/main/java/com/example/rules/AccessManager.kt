@@ -21,6 +21,21 @@ object AccessManager {
     }
 
     /**
+     * Basic navigation access for authenticated customers.
+     *
+     * Filters, Areas and History are configuration/viewing screens and do not
+     * require a paid plan. Authentication, device authorization and hard
+     * account-security restrictions still apply. Membership, trial and
+     * account-expiry states are intentionally not evaluated here.
+     */
+    fun isBasicNavigationAccessAllowed(user: UserProfile): Boolean {
+        return user.isAuthenticated &&
+                user.isDeviceAuthorized &&
+                !isAccountLocked(user) &&
+                !isAccountDisabled(user)
+    }
+
+    /**
      * Centralized Single Source of Truth for Premium Feature Access.
      * Premium ride processing, active dashboard controls, and automated filter rules
      * are strictly locked unless all required conditions evaluate to true.
