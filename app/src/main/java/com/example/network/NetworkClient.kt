@@ -142,7 +142,8 @@ object NetworkClient {
                                 val refreshError = refreshResponse.errorBody()?.string().orEmpty()
                                 if (refreshError.contains("SESSION_REPLACED")) {
                                     sessionManager.handleSessionReplaced(
-                                        "Your Ride Boss account was signed in on another device. You have been logged out. Please sign in again."
+                                        "Your Ride Boss account was signed in on another device. You have been logged out. Please sign in again.",
+                                        expectedSessionId = refreshToken.substringBefore('.')
                                     )
                                 } else if (refreshResponse.code() == 401 || refreshResponse.code() == 403) {
                                     sessionManager.clearSession()

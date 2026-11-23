@@ -178,6 +178,26 @@ class DeviceBindingReinstallTest {
     }
 
     @Test
+    fun delayedReplacementResponseCannotClearANewerLoginOnTheSamePhone() {
+        sessionManager.saveTokens(
+            "fresh-access",
+            "new-session-id.fresh-refresh",
+            "usr_new",
+            "new@rideboss.app"
+        )
+
+        val cleared = sessionManager.handleSessionReplaced(
+            "Your Ride Boss account was signed in on another device. You have been logged out. Please sign in again.",
+            expectedSessionId = "old-session-id"
+        )
+
+        assertFalse(cleared)
+        assertTrue(sessionManager.isLoggedIn())
+        assertEquals("fresh-access", sessionManager.getAccessToken())
+        assertEquals("new-session-id.fresh-refresh", sessionManager.getRefreshToken())
+    }
+
+    @Test
     fun transientSessionLeaseNetworkFailureKeepsTokensAndCachedProfile() = runBlocking {
         sessionManager.saveTokens("lease-access", "lease-refresh", "usr_lease", "lease@rideboss.app")
         sessionManager.saveCachedUserProfile(

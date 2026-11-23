@@ -346,6 +346,7 @@ class AuthRepository(
     suspend fun confirmSessionLease(): Result<Unit> = withContext(Dispatchers.IO) {
         val token = sessionManager.getAccessToken()
             ?: return@withContext Result.failure(Exception("No active Ride Boss session"))
+        val expectedSessionId = sessionManager.getRefreshToken()?.substringBefore('.')
 
         try {
             val response = apiService.getUserProfile("Bearer " + token)
@@ -361,7 +362,8 @@ class AuthRepository(
             val errorDto = response.body()?.error ?: parseErrorDto(response.errorBody())
             if (errorDto?.code == "SESSION_REPLACED") {
                 sessionManager.handleSessionReplaced(
-                    "Your Ride Boss account was signed in on another device. You have been logged out. Please sign in again."
+                    "Your Ride Boss account was signed in on another device. You have been logged out. Please sign in again.",
+                    expectedSessionId = expectedSessionId
                 )
             }
             Result.failure(Exception(errorDto?.message ?: "Ride Boss session could not be verified"))

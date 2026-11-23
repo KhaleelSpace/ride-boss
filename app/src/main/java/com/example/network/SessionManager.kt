@@ -232,9 +232,19 @@ class SessionManager(context: Context) {
      * Session replacement is not an app-data reset. Keep cached profile/drafts and
      * all other application preferences; remove only authentication identity/tokens.
      */
-    fun handleSessionReplaced(message: String) {
+    /**
+     * Ignore a delayed replacement response if this app has already signed in again.
+     * Refresh tokens rotate, so compare the stable server Session ID, not token contents.
+     */
+    @Synchronized
+    fun handleSessionReplaced(message: String, expectedSessionId: String? = null): Boolean {
+        if (expectedSessionId != null) {
+            val currentSessionId = getRefreshToken()?.substringBefore('.')
+            if (currentSessionId != expectedSessionId) return false
+        }
         clearAuthenticationTokensPreservingCachedProfile()
         onSessionReplaced?.invoke(message)
+        return true
     }
 
     fun clearAuthenticationTokensPreservingCachedProfile() {
