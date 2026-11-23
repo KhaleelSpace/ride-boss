@@ -1,0 +1,122 @@
+name: Single active device session validation
+
+on:
+  push:
+    branches:
+      - feature/single-active-device-session
+
+permissions:
+  contents: read
+
+concurrency:
+  group: single-active-device-session-validation
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend TypeScript and PostgreSQL session integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: rideboss_test
+          POSTGRES_PASSWORD: rideboss_test_only
+          POSTGRES_DB: rideboss_session_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rideboss_test -d rideboss_session_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://rideboss_test:rideboss_test_only@localhost:5432/rideboss_session_test?schema=public
+      JWT_ACCESS_SECRET: rideboss-ci-access-secret-not-production
+      JWT_REFRESH_SECRET: rideboss-ci-refresh-secret-not-production
+      ADMIN_SESSION_SECRET: rideboss-ci-admin-secret-not-production
+      ADMIN_INITIAL_EMAIL: admin@rideboss.app
+      ADMIN_INITIAL_PASSWORD: ChangeMeImmediately123!
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Generate Prisma client
+        working-directory: backend
+        run: npx prisma generate
+
+      - name: Create ephemeral PostgreSQL test schema
+        working-directory: backend
+        run: npx prisma db push --skip-generate
+
+      - name: Seed disposable test plans and Admin fixture
+        working-directory: backend
+        run: npx tsx prisma/seed.ts
+
+      - name: Build backend TypeScript
+        working-directory: backend
+        run: npm run build
+
+      - name: Run authentication and Admin regression suite
+        working-directory: backend
+        run: npx tsx --test src/tests/suite.test.ts
+
+      - name: Run device/session and trusted Admin Test Device integration tests
+        working-directory: backend
+        run: npx tsx --test src/tests/admin-test-device.test.ts
+
+  android:
+    name: Android compilation and authentication/automation regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Read project Gradle version
+        run: |
+          GRADLE_VERSION=$(sed -n 's#.*gradle-\\([0-9.]*\\)-\\(bin\\|all\\)\\.zip.*#\\1#p' gradle/wrapper/gradle-wrapper.properties)
+          echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Generate wrapper in runner
+        run: |
+          gradle wrapper --gradle-version "$GRADLE_VERSION" --distribution-type bin
+          chmod +x ./gradlew
+
+      - name: Create disposable debug keystore
+        run: |
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Validation" -keyalg RSA -keysize 2048 -validity 2
+
+      - name: Run Android unit and Robolectric tests
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Compile Android debug variant
+        run: ./gradlew :app:compileDebugKotlin
+
+      - name: Assemble debug APK for compile verification only
+        run: ./gradlew :app:assembleDebug
