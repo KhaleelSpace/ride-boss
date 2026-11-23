@@ -307,6 +307,70 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       userTokens = JSON.parse(confirmed.payload).data.tokens;
     });
 
+    it('rejects stale concurrent takeover confirmation without signing out the newly active phone', async () => {
+      const payloadB = {
+        idToken: 'dev_mock_token_auditdriver@gmail.com',
+        installationUuid: 'test-customer-concurrent-phone-b',
+        deviceFingerprint: 'test-customer-concurrent-fingerprint-b',
+        deviceModel: 'Phone B',
+        androidVersion: 'Android 14',
+      };
+      const payloadC = {
+        idToken: 'dev_mock_token_auditdriver@gmail.com',
+        installationUuid: 'test-customer-concurrent-phone-c',
+        deviceFingerprint: 'test-customer-concurrent-fingerprint-c',
+        deviceModel: 'Phone C',
+        androidVersion: 'Android 14',
+      };
+
+      const [challengeB, challengeC] = await Promise.all([
+        app.inject({ method: 'POST', url: '/api/v1/auth/google', payload: payloadB }),
+        app.inject({ method: 'POST', url: '/api/v1/auth/google', payload: payloadC }),
+      ]);
+      assert.equal(challengeB.statusCode, 409);
+      assert.equal(challengeC.statusCode, 409);
+
+      const originalSessionId = userTokens.refreshToken.split('.')[0];
+      const expectedOriginalIds = JSON.parse(challengeB.payload).error.details.expectedActiveSessionIds as string[];
+      assert.ok(expectedOriginalIds.includes(originalSessionId));
+
+      const confirmedB = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: { ...payloadB, confirmSessionTakeover: true, expectedActiveSessionIds: expectedOriginalIds },
+      });
+      assert.equal(confirmedB.statusCode, 200);
+      const tokensB = JSON.parse(confirmedB.payload).data.tokens;
+      const sessionBId = tokensB.refreshToken.split('.')[0];
+
+      const staleConfirmC = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: { ...payloadC, confirmSessionTakeover: true, expectedActiveSessionIds: expectedOriginalIds },
+      });
+      assert.equal(staleConfirmC.statusCode, 409);
+      const refreshedChallenge = JSON.parse(staleConfirmC.payload);
+      assert.equal(refreshedChallenge.error.code, 'SESSION_TAKEOVER_REQUIRED');
+      const expectedSessionBIds = refreshedChallenge.error.details.expectedActiveSessionIds as string[];
+      assert.deepEqual(expectedSessionBIds, [sessionBId]);
+
+      const stillActiveB = await prisma.session.findUnique({ where: { id: sessionBId } });
+      assert.equal(stillActiveB?.revokedAt, null, 'stale confirmation must not terminate the newly active phone');
+
+      const confirmedC = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: { ...payloadC, confirmSessionTakeover: true, expectedActiveSessionIds: expectedSessionBIds },
+      });
+      assert.equal(confirmedC.statusCode, 200);
+      const sessionCId = JSON.parse(confirmedC.payload).data.tokens.refreshToken.split('.')[0];
+      const endedB = await prisma.session.findUnique({ where: { id: sessionBId } });
+      const activeC = await prisma.session.findUnique({ where: { id: sessionCId } });
+      assert.ok(endedB?.revokedAt);
+      assert.equal(activeC?.revokedAt, null);
+      userTokens = JSON.parse(confirmedC.payload).data.tokens;
+    });
+
     it('requests session confirmation for an unknown phone even when its fingerprint is unavailable', async () => {
       const res = await app.inject({
         method: 'POST',
