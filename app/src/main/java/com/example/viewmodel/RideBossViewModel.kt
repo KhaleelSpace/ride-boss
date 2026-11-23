@@ -164,6 +164,22 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     init {
         viewModelScope.launch {
+            authRepository.authState.collect { state ->
+                if (state is AuthState.SessionReplaced) {
+                    com.example.service.RideRuntime.health.request(false)
+                    engineMonitoringJob?.cancel()
+                    engineMonitoringJob = null
+                    try {
+                        RideBossForegroundService.stopMonitoring(getApplication())
+                    } catch (error: Exception) {
+                        Log.w("RideBossViewModel", "Could not stop Ride Boss after session replacement", error)
+                    }
+                    preferencesRepository.setRideBossRunning(false)
+                    _freeTrialUiState.value = FreeTrialUiState()
+                }
+            }
+        }
+        viewModelScope.launch {
             preferencesRepository.isRideBossRunning.recoverRuntimeFlow()
                 .collect { com.example.service.RideRuntime.health.request(it) }
         }

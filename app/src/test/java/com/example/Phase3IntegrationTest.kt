@@ -228,7 +228,7 @@ class Phase3IntegrationTest {
         assertTrue(state is AuthState.DeviceUnauthorized)
         val devState = state as AuthState.DeviceUnauthorized
         assertEquals(
-            "This account is already linked to another Ride Boss installation. Ask Admin to reset the device binding.",
+            "This device is not authorized for this Ride Boss account. Please contact Ride Boss support if you believe this is an error.",
             devState.message
         )
     }

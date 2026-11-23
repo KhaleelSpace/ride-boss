@@ -44,6 +44,7 @@ sealed interface AuthState {
     data object SigningIn : AuthState
     data class LoggedIn(val user: UserProfile) : AuthState
     data class DeviceUnauthorized(val message: String, val supportHandle: String = "@RideBossSupport") : AuthState
+    data class SessionReplaced(val message: String = "Your Ride Boss account was signed in on another device. Please log in again.") : AuthState
     data class AccountLocked(val message: String) : AuthState
     data class AuthError(val message: String) : AuthState
 }
@@ -78,6 +79,13 @@ class AuthRepository(
         }
     )
     override val authState: Flow<AuthState> = _authState.asStateFlow()
+
+    init {
+        sessionManager.onSessionReplaced = { message ->
+            _currentUser.value = null
+            _authState.value = AuthState.SessionReplaced(message)
+        }
+    }
 
     companion object {
         private const val TAG = "RideBossAuth"
@@ -217,7 +225,7 @@ class AuthRepository(
 
                     when {
                         errorCode == "DEVICE_NOT_AUTHORIZED" || errorCode == "DEVICE_MISMATCH" || errorCode == "DEVICE_REVOKED" || (response.code() == 403 && errorCode != "ACCOUNT_LOCKED" && errorCode != "ACCOUNT_DISABLED") -> {
-                            val deviceMsg = "This account is already linked to another Ride Boss installation. Ask Admin to reset the device binding."
+                            val deviceMsg = "This device is not authorized for this Ride Boss account. Please contact Ride Boss support if you believe this is an error."
                             _authState.value = AuthState.DeviceUnauthorized(deviceMsg, supportHandle)
                             Result.failure(Exception(deviceMsg))
                         }

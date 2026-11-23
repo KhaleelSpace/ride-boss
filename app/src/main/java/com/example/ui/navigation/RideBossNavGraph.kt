@@ -16,6 +16,7 @@ import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
 import com.example.repository.AuthState
 import com.example.ui.screens.account.AccountScreen
+import com.example.ui.components.SessionReplacedDialog
 import com.example.ui.screens.account.ReadOnlyProfileScreen
 import com.example.ui.screens.contact.ContactScreen
 import com.example.ui.screens.main.MainScreen
@@ -445,6 +446,14 @@ fun RideBossNavGraph(
                 onBack = { navController.popBackStack() }
             )
         }
+    }
+
+    if (authState is AuthState.SessionReplaced) {
+        val state = authState as AuthState.SessionReplaced
+        SessionReplacedDialog(
+            message = state.message,
+            onContinue = { appViewModel.signOut() }
+        )
     }
 
     // Handle Unauthorized Device State (One-device enforcement)

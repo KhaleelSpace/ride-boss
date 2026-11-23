@@ -11,6 +11,9 @@ import java.util.UUID
 
 class SessionManager(context: Context) {
 
+    @Volatile
+    var onSessionReplaced: ((String) -> Unit)? = null
+
     private val appContext: Context = context.applicationContext
 
     private val prefs: SharedPreferences =
@@ -223,6 +226,11 @@ class SessionManager(context: Context) {
             isAdminTestDevice = isAdminTestDevice,
             isAuthenticated = true
         )
+    }
+
+    fun handleSessionReplaced(message: String) {
+        clearSession()
+        onSessionReplaced?.invoke(message)
     }
 
     fun clearSession() {

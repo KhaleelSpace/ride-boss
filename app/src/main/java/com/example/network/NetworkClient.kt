@@ -136,10 +136,15 @@ object NetworkClient {
                                     .header("Authorization", "Bearer ${newTokens.accessToken}")
                                     .build()
                             } else {
-                                // Never destroy a valid customer session because Render/backend is
-                                // temporarily unavailable. Only an authoritative authentication
-                                // rejection means the refresh token/session is no longer valid.
-                                if (refreshResponse.code() == 401 || refreshResponse.code() == 403) {
+                                // A device switch is an authoritative revocation. Clear all
+                                // cached profile/session state and notify the app so it can stop
+                                // Ride Boss and display the re-login message.
+                                val refreshError = refreshResponse.errorBody()?.string().orEmpty()
+                                if (refreshError.contains("SESSION_REPLACED")) {
+                                    sessionManager.handleSessionReplaced(
+                                        "Your Ride Boss account was signed in on another device. Please log in again."
+                                    )
+                                } else if (refreshResponse.code() == 401 || refreshResponse.code() == 403) {
                                     sessionManager.clearSession()
                                 }
                                 null

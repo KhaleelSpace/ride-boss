@@ -118,46 +118,63 @@ class DeviceBindingReinstallTest {
     }
 
     @Test
-    fun `different device fingerprint is blocked with DEVICE_MISMATCH`() = runBlocking {
+    fun differentDeviceFingerprintIsAllowedByTheMultiDeviceLoginContract() = runBlocking {
         val mockApi = object : MockDeviceBindingApi() {
             override suspend fun authenticateWithGoogle(request: GoogleLoginRequest): Response<ApiResponse<AuthResponseDto>> {
-                val errorBody = "{\"success\":false,\"error\":{\"code\":\"DEVICE_MISMATCH\",\"message\":\"This Ride Boss account is already bound to another device. Please contact support (@RideBossSupport) to perform a device reset.\",\"details\":{\"currentAuthorizedModel\":\"Pixel 8 Pro\"}}}"
-                return Response.error(403, errorBody.toResponseBody("application/json".toMediaType()))
+                val authDto = AuthResponseDto(
+                    accessToken = "jwt_second_device_access",
+                    refreshToken = "jwt_second_device_refresh",
+                    expiresIn = 3600,
+                    user = UserDto(
+                        id = "usr_multi_device_001",
+                        name = "Driver",
+                        email = "driver@rideboss.app",
+                        accountStatus = "ACTIVE"
+                    ),
+                    device = DeviceDto(
+                        installationUuid = request.installationUuid,
+                        deviceFingerprint = request.deviceFingerprint,
+                        deviceModel = request.deviceModel,
+                        status = "AUTHORIZED"
+                    ),
+                    membership = MembershipDto(
+                        status = "ACTIVE",
+                        startDate = "2026-08-27T00:00:00.000Z",
+                        expiryDate = "2026-09-27T00:00:00.000Z",
+                        isActive = true,
+                        daysRemaining = 30
+                    )
+                )
+                return Response.success(ApiResponse(success = true, data = authDto))
             }
         }
 
         val authRepo = AuthRepository(sessionManager, mockApi)
-        val result = authRepo.signInWithGoogle(context, "token_different_phone")
+        val result = authRepo.signInWithGoogle(context, "token_second_device")
 
-        assertTrue(result.isFailure)
-        assertFalse(sessionManager.isLoggedIn())
-
-        val state = authRepo.authState.first()
-        assertTrue(state is AuthState.DeviceUnauthorized)
-        val devState = state as AuthState.DeviceUnauthorized
-        assertEquals(
-            "This account is already linked to another Ride Boss installation. Ask Admin to reset the device binding.",
-            devState.message
-        )
+        assertTrue(result.isSuccess)
+        assertTrue(sessionManager.isLoggedIn())
+        assertEquals("jwt_second_device_access", sessionManager.getAccessToken())
+        assertTrue(authRepo.authState.first() is AuthState.LoggedIn)
     }
 
     @Test
-    fun `missing fingerprint does not bypass security and is rejected`() = runBlocking {
-        val mockApi = object : MockDeviceBindingApi() {
-            override suspend fun authenticateWithGoogle(request: GoogleLoginRequest): Response<ApiResponse<AuthResponseDto>> {
-                val errorBody = "{\"success\":false,\"error\":{\"code\":\"DEVICE_MISMATCH\",\"message\":\"Account bound to another device. Missing or mismatched fingerprint.\",\"details\":{}}}"
-                return Response.error(403, errorBody.toResponseBody("application/json".toMediaType()))
-            }
-        }
+    fun replacedSessionClearsCachedIdentityAndUpdatesAuthState() = runBlocking {
+        val message = "Your Ride Boss account was signed in on another device. Please log in again."
+        sessionManager.saveTokens("old-access", "old-refresh", "usr_old", "driver@rideboss.app")
+        sessionManager.saveCachedUserProfile(
+            UserProfile(userId = "usr_old", displayName = "Driver", email = "driver@rideboss.app")
+        )
+        val authRepo = AuthRepository(sessionManager, object : MockDeviceBindingApi() {})
 
-        val authRepo = AuthRepository(sessionManager, mockApi)
-        val result = authRepo.signInWithGoogle(context, "token_missing_fingerprint")
+        sessionManager.handleSessionReplaced(message)
 
-        assertTrue(result.isFailure)
         assertFalse(sessionManager.isLoggedIn())
-
+        assertEquals(null, sessionManager.getCachedUserProfile())
         val state = authRepo.authState.first()
-        assertTrue(state is AuthState.DeviceUnauthorized)
+        assertTrue(state is AuthState.SessionReplaced)
+        assertEquals(message, (state as AuthState.SessionReplaced).message)
+        assertEquals(null, authRepo.currentUser.first())
     }
 
     @Test
