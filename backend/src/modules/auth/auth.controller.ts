@@ -25,6 +25,9 @@ export class AuthController {
           deviceModel: body.deviceModel,
           androidVersion: body.androidVersion,
           confirmSessionTakeover: body.confirmSessionTakeover === true,
+          expectedActiveSessionIds: Array.isArray(body.expectedActiveSessionIds)
+            ? body.expectedActiveSessionIds.filter((value: unknown): value is string => typeof value === 'string')
+            : undefined,
           userAgent: req.headers['user-agent'],
           ipAddress: req.ip,
         },
