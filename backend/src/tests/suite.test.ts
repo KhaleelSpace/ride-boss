@@ -420,6 +420,43 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.deepEqual(after, before);
     });
 
+    it('rejects expired access and refresh sessions without confusing them with device replacement', async () => {
+      const sessionId = userTokens.refreshToken.split('.')[0];
+      await prisma.session.update({
+        where: { id: sessionId },
+        data: { expiresAt: new Date(Date.now() - 5_000) },
+      });
+
+      const expiredAccess = await app.inject({
+        method: 'GET',
+        url: '/api/v1/me',
+        headers: { Authorization: 'Bearer ' + userTokens.accessToken },
+      });
+      assert.equal(expiredAccess.statusCode, 401);
+      assert.equal(JSON.parse(expiredAccess.payload).error.code, 'TOKEN_EXPIRED');
+
+      const expiredRefresh = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/refresh',
+        payload: { refreshToken: userTokens.refreshToken },
+      });
+      assert.equal(expiredRefresh.statusCode, 401);
+      assert.equal(JSON.parse(expiredRefresh.payload).error.code, 'TOKEN_EXPIRED');
+
+      const newLogin = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_auditdriver@gmail.com',
+          installationUuid: 'after-expiry-device-' + Date.now(),
+          deviceFingerprint: 'after-expiry-fingerprint-' + Date.now(),
+          deviceModel: 'After Expiry Phone',
+        },
+      });
+      assert.equal(newLogin.statusCode, 200);
+      userTokens = JSON.parse(newLogin.payload).data.tokens;
+    });
+
     it('LEGACY MIGRATION: should safely bootstrap deviceFingerprint when existing authorized device has null fingerprint and incoming UUID matches', async () => {
       // Create a legacy user with deviceFingerprint = null in DB
       const legacyUser = await prisma.user.create({
@@ -989,6 +1026,42 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         url: '/api/v1/admin/users/' + targetUser.id + '/status',
         headers: { Authorization: 'Bearer ' + adminToken },
         payload: { status: 'PENDING_PAYMENT', reason: 'Restore test fixture after lock race test' },
+      });
+    });
+
+    it('account disable racing a login leaves the account disabled and all sessions revoked', async () => {
+      const [loginResponse, disableResponse] = await Promise.all([
+        app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/google',
+          payload: {
+            idToken: 'dev_mock_token_' + targetUser.email,
+            installationUuid: 'account-disable-race-device-' + Date.now(),
+            deviceFingerprint: 'account-disable-race-fingerprint-' + Date.now(),
+            deviceModel: 'Account Disable Race Phone',
+          },
+        }),
+        app.inject({
+          method: 'PATCH',
+          url: '/api/v1/admin/users/' + targetUser.id + '/status',
+          headers: { Authorization: 'Bearer ' + adminToken },
+          payload: { status: 'DISABLED', reason: 'Concurrency regression: account disable racing login' },
+        }),
+      ]);
+
+      assert.equal(disableResponse.statusCode, 200);
+      assert.ok([200, 403].includes(loginResponse.statusCode));
+      const disabledUser = await prisma.user.findUnique({ where: { id: targetUser.id } });
+      assert.equal(disabledUser?.accountStatus, AccountStatus.DISABLED);
+      assert.equal(await prisma.session.count({
+        where: { userId: targetUser.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      }), 0);
+
+      await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/admin/users/' + targetUser.id + '/status',
+        headers: { Authorization: 'Bearer ' + adminToken },
+        payload: { status: 'PENDING_PAYMENT', reason: 'Restore test fixture after disable race test' },
       });
     });
 
