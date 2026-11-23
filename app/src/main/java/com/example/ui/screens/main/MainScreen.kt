@@ -109,6 +109,7 @@ fun MainScreen(
     val isRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val appConfig by appViewModel.appConfig.collectAsState()
+    val userDataSyncWarning by appViewModel.userDataSyncWarning.collectAsState()
 
     val filterConfig by filtersViewModel.filterConfig.collectAsState()
     val dashboardStats by appViewModel.dashboardStats.collectAsState()
@@ -274,6 +275,8 @@ fun MainScreen(
                         onThemeModeChanged = onThemeModeChanged,
                         isEngineEnabled = appConfig.engineEnabled,
                         updateAvailable = appConfig.versionPolicy.isUpdateAvailable(BuildConfig.VERSION_CODE),
+                        syncWarning = userDataSyncWarning,
+                        onRetrySync = appViewModel::retryUserDataSync,
                         dashboardStats = dashboardStats,
                         onToggleRideBoss = { onMissingPermission ->
                             appViewModel.toggleRideBoss(context, onMissingPermission)
