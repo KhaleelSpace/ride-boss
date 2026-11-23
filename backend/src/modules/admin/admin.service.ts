@@ -1771,7 +1771,7 @@ export class AdminService {
 
     return prisma.$transaction(async (tx) => {
       // Serialize concurrent publish attempts so only one release can become current.
-      await tx.$queryRaw\u0060SELECT pg_advisory_xact_lock(1380078146, 1)\u0060;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(1380078146, 1)`;
 
       const previousCurrent = await tx.appVersion.findMany({
         where: { isCurrent: true },
