@@ -30,6 +30,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -338,11 +340,126 @@ class UserDataSyncRepositoryTest {
         assertEquals(12f, restored.filter6DistanceFilterConfig.maxDropDistanceKm)
     }
 
+    @Test
+    fun `a newer cloud snapshot is restored on foreground sync when local data is clean`() = runBlocking {
+        assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        val baseline = api.remoteBackup!!
+        val newerPayload = baseline.payload.copy(
+            settings = baseline.payload.settings.copy(
+                themeMode = "DARK",
+                minFareRupees = 333f
+            )
+        )
+        api.remoteBackup = baseline.copy(
+            payload = newerPayload,
+            updatedAt = "2026-10-07T00:00:00.000Z"
+        )
+
+        context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+            .edit()
+            .putString("remote_updated_at", baseline.updatedAt)
+            .putBoolean("dirty", false)
+            .commit()
+
+        preferencesRepository.restoreBackupSnapshot(UserSettingsBackupDto())
+        val result = repository.restoreOrSeedCurrentUser()
+
+        assertEquals(UserDataSyncOutcome.RESTORED, result.getOrThrow())
+        assertEquals("DARK", preferencesRepository.themeMode.first())
+        assertEquals(333f, preferencesRepository.filterConfig.first().fareFilterConfig.minFareRupees)
+    }
+
+    @Test
+    fun `offline local edits stay dirty and stale cloud changes create a visible conflict`() = runBlocking {
+        assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        val baseline = api.remoteBackup!!
+
+        preferencesRepository.setThemeMode("DARK")
+        api.saveErrorCode = 503
+        val offlineUpload = repository.markDirtyAndBackup()
+        assertFalse(offlineUpload.isSuccess)
+        assertEquals("DARK", preferencesRepository.themeMode.first())
+        assertTrue(context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+            .getBoolean("dirty", false))
+
+        api.saveErrorCode = null
+        api.remoteBackup = baseline.copy(
+            payload = baseline.payload.copy(
+                settings = baseline.payload.settings.copy(themeMode = "LIGHT")
+            ),
+            updatedAt = "2026-10-07T00:00:00.000Z"
+        )
+        val conflict = repository.restoreOrSeedCurrentUser()
+        assertFalse(conflict.isSuccess)
+        assertEquals("DARK", preferencesRepository.themeMode.first())
+        assertTrue(repository.syncWarning.value?.contains("changed on another phone") == true)
+
+        val recreated = UserDataSyncRepository(
+            context = context,
+            api = api,
+            sessionManager = sessionManager,
+            preferencesRepository = preferencesRepository,
+            areaRepository = areaRepository
+        )
+        assertNotNull(recreated.syncWarning.value)
+    }
+
+    @Test
+    fun `offline edits remain account isolated while switching accounts and restore when returning`() = runBlocking {
+        assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        val accountABaseline = api.remoteBackup!!
+
+        preferencesRepository.setThemeMode("DARK")
+        api.saveErrorCode = 503
+        assertFalse(repository.markDirtyAndBackup().isSuccess)
+        assertEquals("DARK", preferencesRepository.themeMode.first())
+
+        val accountBId = "user_backup_2"
+        sessionManager.saveTokens(
+            accessToken = "access-b",
+            refreshToken = "refresh-b",
+            userId = accountBId,
+            email = "backup-b@example.com"
+        )
+        api.saveErrorCode = null
+        api.remoteBackup = UserDataBackupDto(
+            schemaVersion = 1,
+            payload = UserDataPayloadDto(
+                settings = UserSettingsBackupDto(themeMode = "LIGHT")
+            ),
+            updatedAt = "2026-10-08T00:00:00.000Z"
+        )
+
+        val accountBRestore = repository.restoreOrSeedCurrentUser()
+        assertEquals(UserDataSyncOutcome.RESTORED, accountBRestore.getOrThrow())
+        assertEquals("LIGHT", preferencesRepository.themeMode.first())
+
+        sessionManager.saveTokens(
+            accessToken = "access-a",
+            refreshToken = "refresh-a",
+            userId = "user_backup_1",
+            email = "backup@example.com"
+        )
+        api.remoteBackup = accountABaseline
+        val accountARestore = repository.restoreOrSeedCurrentUser()
+
+        assertEquals(UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES, accountARestore.getOrThrow())
+        assertEquals("DARK", preferencesRepository.themeMode.first())
+        assertEquals("DARK", api.lastSavedRequest?.payload?.settings?.themeMode)
+        assertEquals("user_backup_1", context.getSharedPreferences(
+            "ride_boss_user_data_sync",
+            Context.MODE_PRIVATE
+        ).getString("local_owner_user_id", null))
+    }
+
     private class FakeUserDataApi : UserDataApi {
         var remoteBackup: UserDataBackupDto? = null
         var lastSavedRequest: UserDataBackupRequestDto? = null
+        var saveErrorCode: Int? = null
+        var readErrorCode: Int? = null
 
         override suspend fun getUserData(): Response<ApiResponse<UserDataBackupDto>> {
+            readErrorCode?.let { return Response.error(it, "offline".toResponseBody()) }
             return Response.success(ApiResponse(success = true, data = remoteBackup))
         }
 
@@ -350,6 +467,7 @@ class UserDataSyncRepositoryTest {
             request: UserDataBackupRequestDto
         ): Response<ApiResponse<UserDataBackupDto>> {
             lastSavedRequest = request
+            saveErrorCode?.let { return Response.error(it, "backup unavailable".toResponseBody()) }
             remoteBackup = UserDataBackupDto(
                 schemaVersion = request.schemaVersion,
                 payload = request.payload,
