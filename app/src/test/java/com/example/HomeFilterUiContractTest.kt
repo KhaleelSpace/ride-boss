@@ -39,7 +39,7 @@ class HomeFilterUiContractTest {
         val summary = source.substringAfter("private fun DriverProfileSummaryDialog(")
             .substringBefore("private fun DriverProfileSummaryValue(")
 
-        assertTrue(summary.contains("containerColor = PrimaryForest"))
+        assertTrue(summary.contains("containerColor = MaterialTheme.colorScheme.primaryContainer"))
         // Automation uses an independently tuned semantic palette for each theme.
         assertTrue(automation.contains("val uiPalette = rideBossSemanticPalette()"))
         assertTrue(automation.contains("uiPalette.automationSurface"))
