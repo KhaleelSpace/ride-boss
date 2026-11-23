@@ -121,7 +121,7 @@ import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
 
-const val OFFICIAL_UPDATE_TELEGRAM_URL = "https://t.me/RideBossHelp"
+const val OFFICIAL_UPDATE_TELEGRAM_URL = "https://t.me/RideBossOfficial"
 
 @Composable
 fun HomeScreen(
