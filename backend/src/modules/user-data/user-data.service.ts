@@ -32,12 +32,12 @@ const SETTING_KEYS = new Map<string, string>(
    'adminFlexFilterEnabled adminFlexMinFareRupees adminFlexMaxPickupKm adminFlexMaxDropKm ' +
    'adminPickupRejectEnabled adminPickupBlockedLocations')
     .split(/\s+/)
-    .map((key) => [normalizePayloadKey(key), key])
+    .map((key): [string, string] => [normalizePayloadKey(key), key])
 );
 
 const DYNAMIC_FILTER_KEYS = new Map<string, string>(
   ['id', 'enabled', 'minimumRupees', 'maxPickupKm', 'maxDropKm']
-    .map((key) => [normalizePayloadKey(key), key])
+    .map((key): [string, string] => [normalizePayloadKey(key), key])
 );
 
 const GO_TO_GROUP_KEYS = new Map<string, string>(
@@ -45,12 +45,12 @@ const GO_TO_GROUP_KEYS = new Map<string, string>(
    'minDropDistanceKm', 'maxDropDistanceKm', 'minFareRupees', 'maxFareRupees',
    'overrideMaxPickupDistance', 'overrideMaxDropDistance', 'overrideMinFare',
    'overrideMaxFare', 'createdAt']
-    .map((key) => [normalizePayloadKey(key), key])
+    .map((key): [string, string] => [normalizePayloadKey(key), key])
 );
 
 const NO_GO_GROUP_KEYS = new Map<string, string>(
   ['id', 'name', 'isEnabled', 'areas', 'preferredAction', 'createdAt']
-    .map((key) => [normalizePayloadKey(key), key])
+    .map((key): [string, string] => [normalizePayloadKey(key), key])
 );
 
 function normalizePayloadKey(key: string): string {
