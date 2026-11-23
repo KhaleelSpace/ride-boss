@@ -66,7 +66,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val themeMode by appViewModel.preferencesRepository.themeMode.collectAsState(initial = "SYSTEM")
-            val themeScope = rememberCoroutineScope()
             val darkTheme = when (themeMode) {
                 "LIGHT" -> false
                 "DARK" -> true
@@ -80,9 +79,7 @@ class MainActivity : ComponentActivity() {
                         areasViewModel = areasViewModel,
                         historyViewModel = historyViewModel,
                         themeMode = themeMode,
-                        onThemeModeChanged = { mode ->
-                            themeScope.launch { appViewModel.preferencesRepository.setThemeMode(mode) }
-                        }
+                        onThemeModeChanged = appViewModel::setThemeMode
                     )
                 }
             }
