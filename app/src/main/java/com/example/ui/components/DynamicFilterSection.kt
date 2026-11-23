@@ -602,17 +602,7 @@ private fun DynamicFilterNumberField(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-            focusedContainerColor = Color(0xFFF9FAFD),
-            unfocusedContainerColor = Color(0xFFF9FAFD),
-            focusedLabelColor = rideBossFilterAccent(),
-            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            focusedBorderColor = rideBossFilterAccent(),
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            cursorColor = rideBossFilterAccent()
-        ),
+        colors = rideBossOutlinedTextFieldColors(),
         modifier = Modifier.fillMaxWidth().onFocusChanged { state ->
             if (hadFocus && !state.isFocused) currentOnCommit()
             hadFocus = state.isFocused
