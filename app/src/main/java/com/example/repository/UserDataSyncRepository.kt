@@ -145,6 +145,12 @@ class UserDataSyncRepository(
             accountSwitchedThisSync = true
         }
 
+        if (remoteBackup != null && remoteBackup.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
+            return@withContext fail(
+                IllegalStateException("Unsupported Ride Boss backup format. Local settings were preserved.")
+            )
+        }
+
         // If this account had pending offline edits stored during an earlier switch,
         // restore only its own snapshot and compare the current cloud version to its
         // recorded baseline before attempting any upload.
@@ -222,12 +228,6 @@ class UserDataSyncRepository(
 
             return@withContext uploadCurrentSnapshot(userId, expectedUpdatedAt = "")
                 .map { UserDataSyncOutcome.SEEDED }
-        }
-
-        if (remoteBackup.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
-            return@withContext fail(
-                IllegalStateException("Unsupported Ride Boss backup format. Local settings were preserved.")
-            )
         }
 
         if (localOwner == null && !isDefaultPayload(capturePayload())) {
