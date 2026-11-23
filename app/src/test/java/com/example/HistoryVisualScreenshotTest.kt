@@ -2,14 +2,27 @@ package com.example
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onRoot
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.luminance
 import com.example.database.RideHistoryEntity
 import com.example.model.WeeklySummaryData
+import com.example.model.RideHistoryOutcome
 import com.example.ui.screens.history.RideHistoryScreen
+import com.example.ui.screens.history.historyOutcomeBackgroundColor
+import com.example.ui.screens.history.historyOutcomeForegroundColor
 import com.example.ui.theme.RideBossTheme
 import com.example.viewmodel.HistoryFilterChip
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +38,123 @@ class HistoryVisualScreenshotTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
+
+    @Test
+    fun compactHistoryTabs_wrapAndRemainVisibleInLightMode() {
+        composeTestRule.setContent {
+            RideBossTheme(darkTheme = false) {
+                Box(modifier = Modifier.width(320.dp).height(760.dp)) {
+                    RideHistoryScreen(
+                        weeklySummary = WeeklySummaryData(),
+                        historyList = emptyList(),
+                        selectedChip = HistoryFilterChip.ALL,
+                        onSelectChip = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithTag("history_filter_chips").assertIsDisplayed()
+        listOf("All", "Accepted", "Filtered", "Not Confirmed", "Skipped", "Rapido", "Uber", "Ola").forEach { label ->
+            assertTrue("Missing History chip: $label", composeTestRule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty())
+        }
+        composeTestRule.onNodeWithText("No ride orders yet").assertIsDisplayed()
+    }
+
+    @Test
+    fun compactHistoryTabs_wrapAndRemainVisibleInDarkMode() {
+        composeTestRule.setContent {
+            RideBossTheme(darkTheme = true) {
+                Box(modifier = Modifier.width(320.dp).height(760.dp)) {
+                    RideHistoryScreen(
+                        weeklySummary = WeeklySummaryData(),
+                        historyList = emptyList(),
+                        selectedChip = HistoryFilterChip.ALL,
+                        onSelectChip = {}
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithTag("history_filter_chips").assertIsDisplayed()
+        listOf("All", "Accepted", "Filtered", "Not Confirmed", "Skipped", "Rapido", "Uber", "Ola").forEach { label ->
+            assertTrue("Missing History chip: $label", composeTestRule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty())
+        }
+        composeTestRule.onNodeWithText("No ride orders yet").assertIsDisplayed()
+    }
+
+    @Test
+    fun historyOutcomeForegroundsMeetWcagContrastInBothThemes() {
+        listOf(false, true).forEach { dark ->
+            listOf(
+                RideHistoryOutcome.ACCEPTED,
+                RideHistoryOutcome.FILTERED,
+                RideHistoryOutcome.NOT_CONFIRMED,
+                RideHistoryOutcome.SKIPPED
+            ).forEach { outcome ->
+                val foreground = historyOutcomeForegroundColor(outcome, dark)
+                val background = historyOutcomeBackgroundColor(outcome, dark)
+                val ratio = contrastRatio(foreground, background)
+                assertTrue("${outcome.name} dark=$dark contrast $ratio:1 is below 4.5:1", ratio >= 4.5)
+            }
+        }
+    }
+
+    private fun contrastRatio(
+        foreground: androidx.compose.ui.graphics.Color,
+        background: androidx.compose.ui.graphics.Color
+    ): Double {
+        val first = foreground.luminance().toDouble()
+        val second = background.luminance().toDouble()
+        val lighter = maxOf(first, second)
+        val darker = minOf(first, second)
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+
+    @Test
+    fun mockAcceptedHistory_rendersDarkThemeVisualHighlights() {
+        val mockAccepted = RideHistoryEntity(
+            id = "RH_MOCK-DARK-VISUAL",
+            platform = "Rapido",
+            dateString = "21 Sep 2026",
+            timeString = "11:24 pm",
+            fare = 123f,
+            pickupDistance = 0.8f,
+            pickupArea = "Test Pickup",
+            dropDistance = 5.0f,
+            dropArea = "Charminar",
+            decision = "SUCCESS-ACCEPTED",
+            decisionReason = "[MOCK SIMULATION] Matched preferred GO TO Group: 'My Favourites' • Filter Settings: Main Filter • Base ₹74 + Tip ₹49",
+            processingTimeMs = 4L,
+            screenshotRef = null,
+            timestamp = 0L
+        )
+
+        composeTestRule.setContent {
+            RideBossTheme(darkTheme = true) {
+                RideHistoryScreen(
+                    weeklySummary = WeeklySummaryData(),
+                    historyList = listOf(mockAccepted),
+                    selectedChip = HistoryFilterChip.ALL,
+                    onSelectChip = {}
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("ACCEPTED").assertIsDisplayed()
+        composeTestRule.onNodeWithText("₹123").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Base ₹74 + Tip ₹49").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Matched preferred GO TO Group: 'My Favourites' • Filter Settings: Main Filter").assertIsDisplayed()
+
+        val screenshotFile = java.io.File(
+            System.getProperty("user.dir"),
+            "build/outputs/roborazzi/history_visual_dark.png"
+        )
+        screenshotFile.parentFile.mkdirs()
+        composeTestRule.onRoot().captureRoboImage(filePath = screenshotFile.absolutePath)
+    }
+
     @Test
     fun mockAcceptedHistory_rendersVisualHighlights() {
         val mockAccepted = RideHistoryEntity(
@@ -32,20 +162,20 @@ class HistoryVisualScreenshotTest {
             platform = "Rapido",
             dateString = "21 Sep 2026",
             timeString = "11:24 pm",
-            fare = 199f,
+            fare = 123f,
             pickupDistance = 0.8f,
             pickupArea = "Test Pickup",
             dropDistance = 5.0f,
             dropArea = "Charminar",
             decision = "SUCCESS-ACCEPTED",
-            decisionReason = "[MOCK SIMULATION] Matched preferred GO TO Group: 'My Favourites' • Base ₹180 + Tip ₹19",
+            decisionReason = "[MOCK SIMULATION] Matched preferred GO TO Group: 'My Favourites' • Filter Settings: Main Filter • Base ₹74 + Tip ₹49",
             processingTimeMs = 4L,
             screenshotRef = null,
             timestamp = 0L
         )
 
         composeTestRule.setContent {
-            RideBossTheme {
+            RideBossTheme(darkTheme = false) {
                 RideHistoryScreen(
                     weeklySummary = WeeklySummaryData(),
                     historyList = listOf(mockAccepted),
@@ -58,9 +188,10 @@ class HistoryVisualScreenshotTest {
         composeTestRule.onNodeWithText("RAPIDO").fetchSemanticsNode()
         composeTestRule.onNodeWithText("MOCK").fetchSemanticsNode()
         composeTestRule.onNodeWithText("ACCEPTED").fetchSemanticsNode()
-        composeTestRule.onNodeWithText("₹199").fetchSemanticsNode()
-        composeTestRule.onNodeWithText("Base ₹180 + Tip ₹19").fetchSemanticsNode()
+        composeTestRule.onNodeWithText("₹123").fetchSemanticsNode()
+        composeTestRule.onNodeWithText("Base ₹74 + Tip ₹49").fetchSemanticsNode()
         composeTestRule.onNodeWithText("Charminar").fetchSemanticsNode()
+        composeTestRule.onNodeWithText("Matched preferred GO TO Group: 'My Favourites' • Filter Settings: Main Filter").fetchSemanticsNode()
 
         val screenshotFile = java.io.File(
             System.getProperty("user.dir"),
