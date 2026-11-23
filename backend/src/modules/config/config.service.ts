@@ -60,10 +60,13 @@ export class ConfigService {
         message: configRecord.maintenanceMessage,
       },
       versionPolicy: {
+        // Backward compatibility is permanent: version data only advertises
+        // an optional update. Never publish a minimum version or force-update
+        // signal that older Android clients could interpret as an access block.
         latestVersionCode: currentVersion?.versionCode ?? 0,
-        minSupportedVersion: configRecord.minAppVersion,
-        forceUpdate: configRecord.forceUpdate,
-        updateMessage: configRecord.updateMessage,
+        minSupportedVersion: 1,
+        forceUpdate: false,
+        updateMessage: 'An optional Ride Boss update is available. Your current app will continue to work.',
       },
       featureFlags: flagsMap,
     };
