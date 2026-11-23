@@ -49,6 +49,8 @@ class RideAccessibilityService : AccessibilityService() {
     private val liveOfferIdentity = LiveRapidoOfferIdentity()
     private val stopMarkerAcceptFinder = DefaultRapidoActionExecutor()
     private var coordinator: RideProcessingCoordinator? = null
+    private var coordinatorHistoryRepository: RideHistoryRepository? = null
+    private var lastHistoryAccountUserId: String? = null
     private var watchdogJob: Job? = null
     private var requestJob: Job? = null
     @Volatile private var workerJob: Job? = null
@@ -290,7 +292,16 @@ class RideAccessibilityService : AccessibilityService() {
 
     fun getCoordinator(): RideProcessingCoordinator {
         coordinatorOverride?.let { return it }
-        coordinator?.let { return it }
+
+        val currentUserId = SessionManager(applicationContext).getUserId()
+        val existingCoordinator = coordinator
+        if (existingCoordinator != null) {
+            if (lastHistoryAccountUserId != currentUserId) {
+                coordinatorHistoryRepository?.setCurrentAccountUserId(currentUserId)
+                lastHistoryAccountUserId = currentUserId
+            }
+            return existingCoordinator
+        }
 
         RideOverlayManager.getInstance().attachContext(applicationContext)
         val db = RideBossDatabase.getInstance(applicationContext)
@@ -299,6 +310,8 @@ class RideAccessibilityService : AccessibilityService() {
         val areaRepo = AreaRepository(db.goToDao(), db.noGoDao())
         val sessionManager = SessionManager(applicationContext)
         val historyRepo = RideHistoryRepository(db.rideHistoryDao(), sessionManager.getUserId())
+        coordinatorHistoryRepository = historyRepo
+        lastHistoryAccountUserId = sessionManager.getUserId()
         val apiService = NetworkClient.getApiService(sessionManager)
         val appConfigRepo = com.example.repository.AppConfigRepository(apiService)
 
