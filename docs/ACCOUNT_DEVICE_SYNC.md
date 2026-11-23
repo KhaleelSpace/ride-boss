@@ -10,9 +10,12 @@ launch/login/foreground-and-save synchronization flow, **not real-time sync**.
   `khaleelspace@gmail.com` can keep any number of normal Android devices
   signed in concurrently, provided the existing server-side Admin lookup
   verifies the configured owner is `SUPER_ADMIN`.
-- The driver-login alias does not get Admin privileges from an email or
-  client-supplied role claim. It resolves through the configured official
-  owner Admin record in the backend.
+- The configured `khaleelspace@gmail.com` login remains an alias for the
+  official `RideBossOfficial@gmail.com` owner Admin: its effective login role
+  is resolved from that exact official Admin row's existing `SUPER_ADMIN`
+  role. It does not create a separate Admin/Co-Admin row or promote a second
+  identity. Unlimited device sessions are an allowlisted device policy, not
+  a role assignment; the server still verifies the official owner's role.
 - Every physical installation has its own Device row, installation UUID,
   fingerprint and independent Session row.
 - A normal customer may use any number of phones over time but may have only
@@ -25,8 +28,9 @@ launch/login/foreground-and-save synchronization flow, **not real-time sync**.
 - Taking over a customer session revokes sessions only. It does not lock,
   reset, delete, or rewrite the previous Device row or its installation UUID
   and fingerprint. A previously used phone remains eligible to sign in again.
-- The existing `ADMIN_TEST_DEVICE` exception remains a separate path and is
-  not used for either owner account's normal-device access.
+- `ADMIN_TEST_DEVICE` remains a device-binding exception only. It does not
+  bypass customer session checks: customers still receive the same explicit
+  takeover confirmation and only one session remains active after confirmation.
 - The device/session decisions are serialized on the User row in a database
   transaction so simultaneous requests cannot race the account policy.
 
@@ -120,6 +124,18 @@ This synchronization is **not real-time**. A change normally appears on
 another phone after its next launch, login, foreground sync, or successful
 settings-save/sync cycle.
 
+## Initial Admin seed safety
+
+- The seed never resets an existing Admin password, changes an existing Admin
+  role, renames another Super Admin, or creates a separate Admin row for the
+  driver-login alias.
+- It creates the initial `SUPER_ADMIN` only when no configured Admin or other
+  `SUPER_ADMIN` exists and `ADMIN_INITIAL_PASSWORD` is explicitly configured
+  with at least 20 characters. There is no fallback password.
+- If a different `SUPER_ADMIN` exists, seed fails safely and requires a
+  separately reviewed identity-mapping decision. Running seed does not promote
+  `khaleelspace@gmail.com` or silently change account permissions.
+
 ## Clear Data, uninstall and reinstall
 
 - A server-confirmed account backup remains on the backend after Android Clear
@@ -141,9 +157,13 @@ settings-save/sync cycle.
 - A newer app version is shown as a dismissible Home reminder with
   **UPDATE APP** (opens `https://t.me/RideBossOfficial`) and **LATER**.
 - Older APK backup requests that omit `expectedUpdatedAt` remain accepted.
-  Their payload is merged with the existing JSON backup so additive fields
-  unknown to that older APK are retained, and device-local keys are stripped
-  before persistence.
+  Their payload is restricted to the approved account-settings schema and
+  merged into the latest snapshot. New and legacy writes acquire the same
+  PostgreSQL transaction-scoped advisory lock per user, preventing a legacy
+  read/merge/write from racing a newer compare-and-swap update. Only approved
+  additive setting fields survive; unknown top-level, setting, group and
+  nested fields are discarded rather than stored or returned. This also
+  excludes all History and tombstone key variants on save and GET serialization.
 
 ## Verification still required before production use
 
