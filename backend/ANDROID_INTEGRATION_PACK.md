@@ -331,8 +331,10 @@ class RideBossTokenAuthenticator(
 |:---|:---:|:---|
 | `DEVICE_NOT_AUTHORIZED` | 403 | Show a per-device restriction message and direct the user to support; this is not the normal second-device login path. |
 | `ACCOUNT_LOCKED` | 403 | Show locked banner: *"Account is suspended. Please contact support."* |
+| `ACCOUNT_DISABLED` | 403 | Keep the account blocked and direct the user to support. |
 | `MAINTENANCE_MODE` | 503 | Show Maintenance screen with dynamic message from `app-config`. |
 | `FORCE_UPDATE_REQUIRED` | 426 | Block app usage and display direct Play Store / APK update button. |
-| `SESSION_REPLACED` | 401 | Clear access/refresh tokens and cached profile, stop Ride Boss, show: *"Your Ride Boss account was signed in on another device. Please log in again."* |\n| `AUTH_REQUIRED` / `INVALID_TOKEN` | 401 | Interceptor will attempt refresh; if failed, transition user to Sign In screen. |
+| `SESSION_REPLACED` | 401 | Clear access/refresh tokens and cached profile, stop Ride Boss, show: *"Your Ride Boss account was signed in on another device. Please log in again."* |
+| `AUTH_REQUIRED` / `INVALID_TOKEN` | 401 | Interceptor will attempt refresh; if failed, transition user to Sign In screen. |
 | `INVALID_PLAN` | 400 | Refresh plans list via `GET /api/v1/plans`. |
 | `PAYMENT_FAILED` | 400 | Show payment failure snackbar with retry option. |
