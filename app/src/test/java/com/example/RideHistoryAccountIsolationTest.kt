@@ -67,22 +67,17 @@ class RideHistoryAccountIsolationTest {
     }
 
     @Test
-    fun legacyUnownedHistoryCanOnlyBeClaimedByPreviouslySignedInAccount() = runBlocking {
+    fun legacyUnownedHistoryRemainsHiddenFromAllAccounts() = runBlocking {
         database.rideHistoryDao().insertRide(history("legacy", "", "Legacy local record"))
 
-        val previouslySignedInAccount = RideHistoryRepository(
-            database.rideHistoryDao(),
-            "account-a"
-        )
-        assertEquals(0, previouslySignedInAccount.historyList.first().size)
-        previouslySignedInAccount.claimLegacyHistoryForCurrentAccount()
-        assertEquals(listOf("legacy"), previouslySignedInAccount.historyList.first().map { it.id })
+        val accountA = RideHistoryRepository(database.rideHistoryDao(), "account-a")
+        val accountB = RideHistoryRepository(database.rideHistoryDao(), "account-b")
 
-        val differentAccount = RideHistoryRepository(database.rideHistoryDao(), "account-b")
-        assertEquals(0, differentAccount.historyList.first().size)
-        assertNotEquals(
-            previouslySignedInAccount.historyList.first().single().accountUserId,
-            differentAccount.historyList.first().firstOrNull()?.accountUserId
+        assertEquals(0, accountA.historyList.first().size)
+        assertEquals(0, accountB.historyList.first().size)
+        assertEquals(
+            listOf("legacy"),
+            database.rideHistoryDao().getHistoryForAccount("").first().map { it.id }
         )
     }
 
