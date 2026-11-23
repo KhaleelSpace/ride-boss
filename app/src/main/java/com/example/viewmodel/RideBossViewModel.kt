@@ -82,7 +82,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     val areaRepository = AreaRepository(db.goToDao(), db.noGoDao())
     val paymentRepository = PhonePePaymentRepository(db.paymentHistoryDao(), authRepository, sessionManager, apiService)
     val freeTrialRepository = FreeTrialRepository(apiService, sessionManager)
-    val historyRepository = RideHistoryRepository(db.rideHistoryDao())
+    val historyRepository = RideHistoryRepository(db.rideHistoryDao(), sessionManager.getUserId())
     val userDataSyncRepository = UserDataSyncRepository(
         context = application.applicationContext,
         api = NetworkClient.getUserDataApi(sessionManager),
@@ -144,6 +144,12 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     private var lastObservedEngineEnabled: Boolean? = null
 
     init {
+        // Claim legacy local history only when this installation already has a
+        // signed-in account at process startup. A newly logged-in different account
+        // must not inherit unowned legacy records from a prior signed-out account.
+        if (!sessionManager.getUserId().isNullOrBlank()) {
+            viewModelScope.launch { historyRepository.claimLegacyHistoryForCurrentAccount() }
+        }
         viewModelScope.launch {
             preferencesRepository.isRideBossRunning.recoverRuntimeFlow()
                 .collect { com.example.service.RideRuntime.health.request(it) }
@@ -217,6 +223,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     fun onAppForegrounded() {
         viewModelScope.launch {
+            historyRepository.setCurrentAccountUserId(sessionManager.getUserId())
             historyRepository.purgeRecordsOlderThanToday(getApplication())
             appConfigRepository.fetchAppConfig()
             if (sessionManager.isLoggedIn()) {
@@ -264,6 +271,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             val result = authRepository.signInWithGoogle(context, devMockToken)
             if (result.isSuccess) {
                 val profile = result.getOrNull()
+                historyRepository.setCurrentAccountUserId(profile?.id)
                 userDataSyncRepository.restoreOrSeedCurrentUser()
                     .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after sign-in", it) }
                 refreshFreeTrialStatusInternal()
@@ -281,6 +289,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             val result = authRepository.confirmSessionTakeover()
             if (result.isSuccess) {
                 val profile = result.getOrNull()
+                historyRepository.setCurrentAccountUserId(profile?.id)
                 userDataSyncRepository.restoreOrSeedCurrentUser()
                     .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after session takeover", it) }
                 refreshFreeTrialStatusInternal()
@@ -301,6 +310,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             preferencesRepository.setRideBossRunning(false)
             authRepository.signOut()
+            historyRepository.setCurrentAccountUserId(null)
             _freeTrialUiState.value = FreeTrialUiState()
             _uiToastEvent.emit("Signed out")
         }
@@ -310,6 +320,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             preferencesRepository.setRideBossRunning(false)
             authRepository.switchGoogleAccount(context)
+            historyRepository.setCurrentAccountUserId(null)
             _freeTrialUiState.value = FreeTrialUiState()
             _uiToastEvent.emit("Choose another Google account")
             onComplete?.invoke()
