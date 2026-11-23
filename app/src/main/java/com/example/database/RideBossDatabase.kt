@@ -77,26 +77,11 @@ interface NoGoDao {
 
 @Dao
 interface RideHistoryDao {
-    @Query("SELECT * FROM ride_history ORDER BY timestamp DESC")
-    fun getAllHistory(): Flow<List<RideHistoryEntity>>
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRide(ride: RideHistoryEntity)
 
-    @Query("DELETE FROM ride_history WHERE timestamp < :cutoffTimestamp")
-    suspend fun deleteOlderThan(cutoffTimestamp: Long): Int
-
-    @Query("SELECT * FROM ride_history WHERE timestamp < :cutoffTimestamp")
-    suspend fun getRecordsOlderThan(cutoffTimestamp: Long): List<RideHistoryEntity>
-
-    @Query("DELETE FROM ride_history")
-    suspend fun clearAllHistory()
-
     @Query("SELECT * FROM ride_history WHERE accountUserId = :accountUserId ORDER BY timestamp DESC")
     fun getHistoryForAccount(accountUserId: String): Flow<List<RideHistoryEntity>>
-
-    @Query("UPDATE ride_history SET accountUserId = :accountUserId WHERE accountUserId = ''")
-    suspend fun claimUnownedHistoryForAccount(accountUserId: String): Int
 
     @Query("SELECT * FROM ride_history WHERE accountUserId = :accountUserId AND timestamp < :cutoffTimestamp")
     suspend fun getRecordsOlderThanForAccount(cutoffTimestamp: Long, accountUserId: String): List<RideHistoryEntity>
