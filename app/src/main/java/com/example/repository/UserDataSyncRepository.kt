@@ -57,6 +57,22 @@ class UserDataSyncRepository(
     val syncWarning: StateFlow<String?> = _syncWarning
 
     /**
+     * True only when the settings currently in shared local stores are either
+     * already owned by the authenticated account or are untouched defaults on a
+     * fresh/unassigned installation. Used to keep another account's settings
+     * hidden if local partitioning cannot complete.
+     */
+    suspend fun isLocalSettingsSafeForCurrentUser(): Boolean = withContext(Dispatchers.IO) {
+        val userId = sessionManager.getUserId() ?: return@withContext true
+        val localOwner = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
+        when {
+            localOwner == userId -> true
+            localOwner != null -> false
+            else -> isDefaultPayload(capturePayload())
+        }
+    }
+
+    /**
      * Fetches the cloud snapshot on every launch/foreground sync, including when
      * this account was already stored locally. A clean local snapshot may accept
      * a newer remote backup; a dirty local snapshot is never silently overwritten.
