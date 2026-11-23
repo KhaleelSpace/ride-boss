@@ -112,7 +112,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
     });
   });
 
-  describe('3. Authentication, One-Device Binding & Session Security', () => {
+  describe('3. Authentication, Multi-Device Binding & Single Active Session Security', () => {
     const testFingerprintAlpha = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
     const testFingerprintBeta = 'f9e8d7c6b5a43210f9e8d7c6b5a43210f9e8d7c6b5a43210f9e8d7c6b5a43210';
     const testInstallationUuid1 = 'test-uuid-device-alpha-1111';
@@ -188,43 +188,152 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       userTokens = json.data.tokens;
     });
 
-    it('should REJECT login from a different physical device with different fingerprint (One Google Account = One Device Rule)', async () => {
+    it('should allow a second physical device and revoke the previous access and refresh session', async () => {
+      const previousAccessToken = userTokens.accessToken;
+      const previousRefreshToken = userTokens.refreshToken;
       const res = await app.inject({
-        method: 'POST',
-        url: '/api/v1/auth/google',
+        method: 'POST', url: '/api/v1/auth/google',
         payload: {
           idToken: 'dev_mock_token_auditdriver@gmail.com',
           installationUuid: testInstallationUuidBeta,
-          deviceFingerprint: testFingerprintBeta, // Different physical device!
+          deviceFingerprint: testFingerprintBeta,
           deviceModel: 'Samsung S24 Ultra',
           androidVersion: 'Android 14',
         },
       });
-
-      assert.equal(res.statusCode, 403);
+      assert.equal(res.statusCode, 200);
       const json = JSON.parse(res.payload);
-      assert.equal(json.success, false);
-      assert.ok(json.error.code === 'DEVICE_MISMATCH' || json.error.code === 'DEVICE_NOT_AUTHORIZED');
-      assert.ok(json.error.message.includes('@RideBossSupport'));
+      assert.equal(json.success, true);
+      assert.equal(json.data.device.status, 'AUTHORIZED');
+      userTokens = json.data.tokens;
+      const oldAccessResponse = await app.inject({
+        method: 'GET', url: '/api/v1/me',
+        headers: { Authorization: 'Bearer ' + previousAccessToken },
+      });
+      assert.equal(oldAccessResponse.statusCode, 401);
+      assert.equal(JSON.parse(oldAccessResponse.payload).error.code, 'SESSION_REPLACED');
+      const oldRefreshResponse = await app.inject({
+        method: 'POST', url: '/api/v1/auth/refresh',
+        payload: { refreshToken: previousRefreshToken },
+      });
+      assert.equal(oldRefreshResponse.statusCode, 401);
+      assert.equal(JSON.parse(oldRefreshResponse.payload).error.code, 'SESSION_REPLACED');
+      const devices = await prisma.device.findMany({
+        where: { userId: registeredUser.id, status: 'AUTHORIZED' },
+      });
+      assert.equal(devices.length, 2);
     });
 
-    it('should REJECT login when fingerprint is missing and device is already bound (missing fingerprint does not bypass security)', async () => {
+    it('allows a second installation without a reported fingerprint', async () => {
+      const previousAccessToken = userTokens.accessToken;
       const res = await app.inject({
-        method: 'POST',
-        url: '/api/v1/auth/google',
+        method: 'POST', url: '/api/v1/auth/google',
         payload: {
           idToken: 'dev_mock_token_auditdriver@gmail.com',
           installationUuid: 'some-random-new-uuid',
-          // deviceFingerprint omitted
           deviceModel: 'Random Phone',
           androidVersion: 'Android 14',
         },
       });
+      assert.equal(res.statusCode, 200);
+      assert.equal(JSON.parse(res.payload).data.device.status, 'AUTHORIZED');
+      userTokens = JSON.parse(res.payload).data.tokens;
+      const oldAccessResponse = await app.inject({
+        method: 'GET', url: '/api/v1/me',
+        headers: { Authorization: 'Bearer ' + previousAccessToken },
+      });
+      assert.equal(oldAccessResponse.statusCode, 401);
+      assert.equal(JSON.parse(oldAccessResponse.payload).error.code, 'SESSION_REPLACED');
+    });
 
-      assert.equal(res.statusCode, 403);
-      const json = JSON.parse(res.payload);
-      assert.equal(json.success, false);
-      assert.ok(json.error.code === 'DEVICE_MISMATCH' || json.error.code === 'DEVICE_NOT_AUTHORIZED');
+    it('logging back into the first device revokes the currently active device session', async () => {
+      const secondDeviceAccessToken = userTokens.accessToken;
+      const res = await app.inject({
+        method: 'POST', url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_auditdriver@gmail.com',
+          installationUuid: testInstallationUuid1,
+          deviceFingerprint: testFingerprintAlpha,
+          deviceModel: 'Pixel 8 Pro',
+          androidVersion: 'Android 14',
+        },
+      });
+      assert.equal(res.statusCode, 200);
+      userTokens = JSON.parse(res.payload).data.tokens;
+      const oldAccessResponse = await app.inject({
+        method: 'GET', url: '/api/v1/me',
+        headers: { Authorization: 'Bearer ' + secondDeviceAccessToken },
+      });
+      assert.equal(oldAccessResponse.statusCode, 401);
+      assert.equal(JSON.parse(oldAccessResponse.payload).error.code, 'SESSION_REPLACED');
+    });
+
+    it('a third device login revokes the previously active device session', async () => {
+      const previousAccessToken = userTokens.accessToken;
+      const thirdUuid = 'test-uuid-device-gamma-4444';
+      const thirdFingerprint = '1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef';
+      const res = await app.inject({
+        method: 'POST', url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_auditdriver@gmail.com',
+          installationUuid: thirdUuid,
+          deviceFingerprint: thirdFingerprint,
+          deviceModel: 'OnePlus Test Device',
+          androidVersion: 'Android 14',
+        },
+      });
+      assert.equal(res.statusCode, 200);
+      userTokens = JSON.parse(res.payload).data.tokens;
+      const oldAccessResponse = await app.inject({
+        method: 'GET', url: '/api/v1/me',
+        headers: { Authorization: 'Bearer ' + previousAccessToken },
+      });
+      assert.equal(oldAccessResponse.statusCode, 401);
+      assert.equal(JSON.parse(oldAccessResponse.payload).error.code, 'SESSION_REPLACED');
+      const activeSessions = await prisma.session.findMany({
+        where: { userId: registeredUser.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      });
+      assert.equal(activeSessions.length, 1);
+    });
+
+    it('simultaneous logins serialize so only one different device session remains active', async () => {
+      const email = 'parallel-device-login@gmail.com';
+      const firstUuid = 'parallel-device-one';
+      const secondUuid = 'parallel-device-two';
+      const [firstResponse, secondResponse] = await Promise.all([
+        app.inject({
+          method: 'POST', url: '/api/v1/auth/google',
+          payload: {
+            idToken: 'dev_mock_token_' + email,
+            installationUuid: firstUuid,
+            deviceFingerprint: 'parallel-fingerprint-one',
+            deviceModel: 'Parallel Phone One',
+          },
+        }),
+        app.inject({
+          method: 'POST', url: '/api/v1/auth/google',
+          payload: {
+            idToken: 'dev_mock_token_' + email,
+            installationUuid: secondUuid,
+            deviceFingerprint: 'parallel-fingerprint-two',
+            deviceModel: 'Parallel Phone Two',
+          },
+        }),
+      ]);
+      assert.equal(firstResponse.statusCode, 200);
+      assert.equal(secondResponse.statusCode, 200);
+      const first = JSON.parse(firstResponse.payload).data;
+      const second = JSON.parse(secondResponse.payload).data;
+      assert.equal(first.user.id, second.user.id);
+      const activeSessions = await prisma.session.findMany({
+        where: { userId: first.user.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      });
+      assert.equal(activeSessions.length, 1);
+      assert.ok([first.device.id, second.device.id].includes(activeSessions[0].deviceId));
+      const authorizedDevices = await prisma.device.findMany({
+        where: { userId: first.user.id, status: 'AUTHORIZED' },
+      });
+      assert.equal(authorizedDevices.length, 2);
     });
 
     it('LEGACY MIGRATION: should safely bootstrap deviceFingerprint when existing authorized device has null fingerprint and incoming UUID matches', async () => {
@@ -249,10 +358,9 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         },
       });
 
-      // 1. Attempt from a DIFFERENT installation UUID before bootstrap => MUST BE REJECTED (never bootstrap differing UUID)
+      // A different installation with a different fingerprint is now a legitimate second device.
       const diffRes = await app.inject({
-        method: 'POST',
-        url: '/api/v1/auth/google',
+        method: 'POST', url: '/api/v1/auth/google',
         payload: {
           idToken: 'dev_mock_token_legacyuser@gmail.com',
           installationUuid: 'different-uuid-before-bootstrap',
@@ -261,13 +369,11 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
           androidVersion: 'Android 14',
         },
       });
-      assert.equal(diffRes.statusCode, 403);
-      const diffJson = JSON.parse(diffRes.payload);
-      assert.equal(diffJson.success, false);
-      assert.ok(diffJson.error.code === 'DEVICE_MISMATCH' || diffJson.error.code === 'DEVICE_NOT_AUTHORIZED');
-
-      // Verify fingerprint is STILL null in DB
-      const devBefore = await prisma.device.findFirst({ where: { userId: legacyUser.id, status: 'AUTHORIZED' } });
+      assert.equal(diffRes.statusCode, 200);
+      assert.equal(JSON.parse(diffRes.payload).success, true);
+      const devBefore = await prisma.device.findUnique({
+        where: { userId_installationUuid: { userId: legacyUser.id, installationUuid: legacyUuid } },
+      });
       assert.equal(devBefore?.deviceFingerprint, null);
 
       // 2. Incoming login with MATCHING installation UUID => ONE-TIME LEGACY BOOTSTRAP
@@ -388,6 +494,13 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         data: { accountStatus: AccountStatus.LOCKED },
       });
 
+      const blockedLogin = await app.inject({
+        method: 'POST', url: '/api/v1/auth/google',
+        payload: { idToken: 'dev_mock_token_auditdriver@gmail.com', installationUuid: 'locked-account-login-attempt' },
+      });
+      assert.equal(blockedLogin.statusCode, 403);
+      assert.equal(JSON.parse(blockedLogin.payload).error.code, 'ACCOUNT_LOCKED');
+
       const res = await app.inject({
         method: 'GET',
         url: '/api/v1/me',
@@ -401,6 +514,17 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(json.error.code, 'ACCOUNT_LOCKED');
 
       // Unlock for subsequent tests
+      await prisma.user.update({
+        where: { id: registeredUser.id },
+        data: { accountStatus: AccountStatus.DISABLED },
+      });
+      const disabledLogin = await app.inject({
+        method: 'POST', url: '/api/v1/auth/google',
+        payload: { idToken: 'dev_mock_token_auditdriver@gmail.com', installationUuid: 'disabled-account-login-attempt' },
+      });
+      assert.equal(disabledLogin.statusCode, 403);
+      assert.equal(JSON.parse(disabledLogin.payload).error.code, 'ACCOUNT_DISABLED');
+
       await prisma.user.update({
         where: { id: registeredUser.id },
         data: { accountStatus: AccountStatus.PENDING_PAYMENT },

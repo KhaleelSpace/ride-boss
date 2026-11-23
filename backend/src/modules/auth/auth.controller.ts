@@ -46,6 +46,7 @@ export class AuthController {
         err.code === ErrorCodes.DEVICE_NOT_AUTHORIZED ||
         err.code === ErrorCodes.DEVICE_MISMATCH ||
         err.code === ErrorCodes.ACCOUNT_LOCKED
+        || err.code === ErrorCodes.ACCOUNT_DISABLED
           ? 403
           : 400;
       return reply.status(status).send({

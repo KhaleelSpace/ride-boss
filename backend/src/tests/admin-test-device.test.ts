@@ -151,17 +151,37 @@ describe('Trusted Admin Test Device multi-account binding exception', () => {
     assert.equal(devices[0].status, DeviceStatus.AUTHORIZED);
   });
 
-  it('normal device remains rejected when the account is bound elsewhere', async () => {
-    const email = `normal-bound-${randomUUID()}@example.com`;
-    await createUser(email, true);
+  it('a second normal device is authorized and replaces the first device session', async () => {
+    const email = 'normal-bound-' + randomUUID() + '@example.com';
+    const { user, device: firstDevice } = await createUser(email, true);
+    const firstSession = await login(email, firstDevice!.installationUuid, firstDevice!.deviceFingerprint!);
+    const secondSession = await login(email, 'other-install-' + randomUUID(), 'other-fp-' + randomUUID());
+    assert.equal(secondSession.device.status, DeviceStatus.AUTHORIZED);
+    const activeSessions = await prisma.session.findMany({ where: { userId: user.id, revokedAt: null } });
+    assert.equal(activeSessions.length, 1);
+    assert.equal(activeSessions[0].id, secondSession.refreshToken.split('.')[0]);
+    const previous = await prisma.session.findUnique({ where: { id: firstSession.refreshToken.split('.')[0] } });
+    assert.ok(previous?.revokedAt);
+    const devices = await prisma.device.findMany({ where: { userId: user.id, status: DeviceStatus.AUTHORIZED } });
+    assert.equal(devices.length, 2);
+  });
 
+  it('does not silently unlock a LOCKED device, while allowing a different new device', async () => {
+    const email = 'locked-device-' + randomUUID() + '@example.com';
+    const { user, device } = await createUser(email, true);
+    await prisma.device.update({ where: { id: device!.id }, data: { status: DeviceStatus.LOCKED } });
     await assert.rejects(
-      () => login(email, `other-install-${randomUUID()}`, `other-fp-${randomUUID()}`),
+      () => login(email, device!.installationUuid, device!.deviceFingerprint!),
       (err: any) => {
-        assert.equal(err.code, 'DEVICE_MISMATCH');
+        assert.equal(err.code, 'DEVICE_NOT_AUTHORIZED');
         return true;
       }
     );
+    const newDevice = await login(email, 'new-install-' + randomUUID(), 'new-fingerprint-' + randomUUID());
+    assert.equal(newDevice.device.status, DeviceStatus.AUTHORIZED);
+    const locked = await prisma.device.findUnique({ where: { id: device!.id } });
+    assert.equal(locked?.status, DeviceStatus.LOCKED);
+    assert.equal(await prisma.device.count({ where: { userId: user.id, status: DeviceStatus.AUTHORIZED } }), 1);
   });
 
   it('trusted Admin Test Device allows a bound customer without replacing or adding customer binding', async () => {
@@ -173,6 +193,7 @@ describe('Trusted Admin Test Device multi-account binding exception', () => {
       where: { userId: user.id },
       orderBy: { registeredAt: 'asc' },
     });
+    const normalSession = await login(email, realDevice!.installationUuid, realDevice!.deviceFingerprint!);
 
     const result = await login(
       email,
@@ -183,6 +204,10 @@ describe('Trusted Admin Test Device multi-account binding exception', () => {
     assert.equal(result.isAdminTestDevice, true);
     assert.equal(result.device.id, trusted.device.id);
     assert.equal(result.user.adminRole, null);
+    const normalSessionAfterTestLogin = await prisma.session.findUnique({
+      where: { id: normalSession.refreshToken.split('.')[0] },
+    });
+    assert.equal(normalSessionAfterTestLogin?.revokedAt, null, 'Admin Test Device must not replace the normal customer session');
 
     const afterDevices = await prisma.device.findMany({
       where: { userId: user.id },
