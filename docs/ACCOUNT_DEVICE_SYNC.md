@@ -132,9 +132,10 @@ settings-save/sync cycle.
 - It creates the initial `SUPER_ADMIN` only when no configured Admin or other
   `SUPER_ADMIN` exists and `ADMIN_INITIAL_PASSWORD` is explicitly configured
   with at least 20 characters. There is no fallback password.
-- If a different `SUPER_ADMIN` exists, seed fails safely and requires a
-  separately reviewed identity-mapping decision. Running seed does not promote
-  `khaleelspace@gmail.com` or silently change account permissions.
+- If any other Admin identity exists but the configured official identity is
+  absent, seed fails safely and requires a separately reviewed identity-mapping
+  decision. Running seed does not promote `khaleelspace@gmail.com` or silently
+  change account permissions.
 
 ## Clear Data, uninstall and reinstall
 
