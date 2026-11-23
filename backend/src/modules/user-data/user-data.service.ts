@@ -6,9 +6,13 @@ export const MAX_USER_DATA_PAYLOAD_BYTES = 256 * 1024;
 const DEVICE_LOCAL_PAYLOAD_KEYS = new Set([
   'ridehistory',
   'historyclearedat',
+  'historyrecords',
+  'ridehistoryrecords',
   'screenshotref',
+  'screenshotrefs',
   'screenshotpath',
   'screenshotfile',
+  'screenshots',
   'installationuuid',
   'devicefingerprint',
   'accessibilitypermission',
@@ -141,6 +145,10 @@ export class UserDataService {
 
       const safeExisting = sanitizeAccountBackupPayload(existing.payload);
       const mergedPayload = mergeAccountBackupPayload(safeExisting, safeIncoming);
+      // Prisma DateTime values are millisecond precision. Advance by at least
+      // one millisecond even when two device updates happen in the same clock tick,
+      // so updatedAt remains a usable compare-and-swap version marker.
+      const nextUpdatedAt = new Date(Math.max(Date.now(), existing.updatedAt.getTime() + 1));
       const result = await tx.userDataBackup.updateMany({
         where: {
           userId,
@@ -149,6 +157,7 @@ export class UserDataService {
         data: {
           schemaVersion,
           payload: mergedPayload as any,
+          updatedAt: nextUpdatedAt,
         },
       });
 
