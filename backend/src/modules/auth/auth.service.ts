@@ -77,7 +77,9 @@ export class AuthService {
         where: { role: 'SUPER_ADMIN' },
         select: { role: true },
       });
-      return superAdmin?.role ?? 'SUPER_ADMIN';
+      // The linked driver email is an alias only when an actual server-side
+      // SUPER_ADMIN record exists; the configured email alone never grants a role.
+      return superAdmin?.role ?? null;
     }
 
     const admin = await prisma.admin.findFirst({
