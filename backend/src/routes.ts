@@ -240,7 +240,7 @@ export async function registerRoutes(app: FastifyInstance) {
     api.post('/admin/payments/:orderId/recheck', { preHandler: [verifyAdminAuth()] }, AdminController.recheckPayment);
 
     // Configuration & Flags Admin
-    api.get('/admin/app-versions', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN])] }, AdminController.getAppVersions);
+    api.get('/admin/app-versions', { preHandler: [verifyAdminAuth()] }, AdminController.getAppVersions);
     api.post('/admin/app-versions/publish', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN])] }, AdminController.publishAppVersion);
     api.put('/admin/app-config', { preHandler: [verifyAdminAuth([AdminRole.SUPER_ADMIN])] }, AdminController.updateAppConfig);
     api.get('/admin/feature-flags', { preHandler: [verifyAdminAuth()] }, AdminController.getFeatureFlags);
