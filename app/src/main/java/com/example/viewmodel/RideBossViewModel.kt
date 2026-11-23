@@ -103,6 +103,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     val appConfig: StateFlow<AppConfigDto> = appConfigRepository.appConfig
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppConfigDto())
 
+    val userDataSyncWarning: StateFlow<String?> = userDataSyncRepository.syncWarning
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     val announcements: StateFlow<List<AnnouncementDto>> = appConfigRepository.announcements
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -755,6 +758,13 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             userDataSyncRepository.markDirtyAndBackup()
                 .onFailure { Log.w("RideBossViewModel", "Could not back up Ride Boss user data", it) }
+        }
+    }
+
+    fun retryUserDataSync() {
+        viewModelScope.launch {
+            userDataSyncRepository.restoreOrSeedCurrentUser()
+                .onFailure { Log.w("RideBossViewModel", "Settings backup retry did not complete", it) }
         }
     }
 
