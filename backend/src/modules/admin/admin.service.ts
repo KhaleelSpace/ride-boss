@@ -1759,8 +1759,8 @@ export class AdminService {
     const versionName = params.versionName.trim();
     const releaseNotes = (params.releaseNotes || '').trim();
 
-    if (!Number.isSafeInteger(versionCode) || versionCode <= 0) {
-      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Version code must be a positive whole number.' };
+    if (!Number.isSafeInteger(versionCode) || versionCode <= 0 || versionCode > 2147483647) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Version code must be a positive 32-bit whole number.' };
     }
     if (!versionName || versionName.length > 48) {
       throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Version name is required and must be 48 characters or fewer.' };
