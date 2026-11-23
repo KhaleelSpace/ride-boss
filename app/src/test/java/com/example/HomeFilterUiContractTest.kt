@@ -3,6 +3,8 @@ package com.example
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import java.io.File
 
 class HomeFilterUiContractTest {
@@ -38,35 +40,132 @@ class HomeFilterUiContractTest {
             .substringBefore("private fun DriverProfileSummaryValue(")
 
         assertTrue(summary.contains("containerColor = PrimaryForest"))
-        // Muted Terracotta card and readable semantic OFF/ON colors.
-        assertTrue(automation.contains("containerColor = Color(0xFFF0DFD8)"))
-        assertTrue(automation.contains("BorderStroke(1.dp, Color(0xFFD8B7A9))"))
-        assertTrue(automation.contains("color = Color(0xFF61392D)"))
-        assertTrue(automation.contains("color = Color(0xFF704B40)"))
-        assertTrue(automation.contains("!requestedRunning -> Color(0xFFC62828)"))
-        assertTrue(automation.contains("runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> Color(0xFF18834B)"))
-        assertTrue(automation.contains("else -> Color(0xFF8A5A00)"))
+        // Automation uses an independently tuned semantic palette for each theme.
+        assertTrue(automation.contains("val uiPalette = rideBossSemanticPalette()"))
+        assertTrue(automation.contains("uiPalette.automationSurface"))
+        assertTrue(automation.contains("uiPalette.automationBorder"))
+        assertTrue(automation.contains("uiPalette.automationTitle"))
+        assertTrue(automation.contains("uiPalette.automationBody"))
+        assertTrue(automation.contains("uiPalette.automationOff"))
+        assertTrue(automation.contains("uiPalette.automationOn"))
+        assertTrue(automation.contains("uiPalette.automationWaiting"))
         assertTrue(automation.contains("color = automationStatusColor"))
-        assertTrue(automation.contains("containerColor = if (requestedRunning) CrimsonRed else Color.Transparent"))
+        assertTrue(automation.contains("containerColor = if (requestedRunning) MaterialTheme.colorScheme.error else Color.Transparent"))
         assertTrue(automation.contains("if (requestedRunning) Modifier"))
         assertTrue(source.contains("home_traffic_safety_badge"))
         assertTrue(source.contains("imageVector = Icons.Default.Warning"))
         assertTrue(source.contains("Color(0xFFFFA627)"))
         assertTrue(source.contains("Color(0xFFFFD452)"))
         assertTrue(automation.contains("Brush.horizontalGradient("))
-        assertTrue(automation.contains("Color(0xFFBFFFCB)"))
-        assertTrue(automation.contains("Color(0xFFB0FBC0)"))
-        assertTrue(automation.contains("Color(0xFFA4F0B9)"))
+        assertTrue(automation.contains("uiPalette.startButtonTop"))
+        assertTrue(automation.contains("uiPalette.startButtonMiddle"))
+        assertTrue(automation.contains("uiPalette.startButtonBottom"))
         assertTrue(automation.contains("Color(0xFFD6FFE0).copy(alpha = 0.82f)"))
         assertTrue(automation.contains(".height(52.dp)"))
         assertTrue(automation.contains("shape = RoundedCornerShape(12.dp)"))
         assertTrue(automation.contains("Icons.Default.Pause else Icons.Default.PlayArrow"))
-        assertTrue(automation.contains("contentColor = if (requestedRunning) Color.White else Color(0xFF093921)"))
+        assertTrue(automation.contains("contentColor = if (requestedRunning) MaterialTheme.colorScheme.onError else uiPalette.startButtonText"))
         assertTrue(automation.contains("fontWeight = FontWeight.Bold"))
         assertTrue(automation.contains("onClick = onToggleRideBoss"))
         assertTrue(automation.contains("onClick = onReconnectAccessibility"))
         assertTrue(source.contains("home_safety_reminder"))
         assertTrue(source.contains("Set your Ride Boss preferences before starting your trip. Do not change settings while driving."))
+    }
+
+
+    @Test
+    fun globalTheme_supportsSystemManualModesAndSharedScreenTokens() {
+        val activity = source("MainActivity.kt")
+        val theme = source("ui/theme/Theme.kt")
+        val colors = source("ui/theme/Color.kt")
+        val soft = source("ui/theme/SoftEmeraldColors.kt")
+        val cards = source("ui/theme/RideCardPalette.kt")
+        val common = source("ui/components/CommonComponents.kt")
+        val dynamic = source("ui/components/DynamicFilterSection.kt")
+        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val main = source("ui/screens/main/MainScreen.kt")
+        val history = source("ui/screens/history/RideHistoryScreen.kt")
+        val areas = source("ui/screens/areas/AreasScreen.kt")
+        val more = source("ui/screens/more/MoreScreen.kt")
+
+        assertTrue(activity.contains("isSystemInDarkTheme()"))
+        assertTrue(activity.contains("isAppearanceLightStatusBars = !darkTheme"))
+        assertTrue(activity.contains("isAppearanceLightNavigationBars = !darkTheme"))
+        assertTrue(theme.contains("darkColorScheme("))
+        assertTrue(theme.contains("lightColorScheme("))
+        assertTrue(colors.contains("RideBossLightSemanticPalette"))
+        assertTrue(colors.contains("RideBossDarkSemanticPalette"))
+        assertTrue(soft.contains("RideSoftMintDark"))
+        assertTrue(cards.contains("MaterialTheme.colorScheme.onSurface"))
+        assertTrue(common.contains("rideBossOutlinedTextFieldColors()"))
+        assertTrue(dynamic.contains("rideBossOutlinedTextFieldColors()"))
+        assertTrue(filters.contains("rideBossOutlinedTextFieldColors()"))
+        assertTrue(home.contains("themeMode == \"SYSTEM\""))
+        assertTrue(home.contains("themeMode == \"LIGHT\""))
+        assertTrue(home.contains("themeMode == \"DARK\""))
+        assertTrue(home.contains("rideBossSemanticPalette()"))
+        assertTrue(home.contains("bottom = 36.dp"))
+        assertTrue(main.contains(".consumeWindowInsets(innerPadding)"))
+        assertTrue(history.contains("FlowRow("))
+        assertTrue(areas.contains("MaterialTheme.colorScheme.primary"))
+        assertTrue(more.contains("rideBossSemanticPalette().featureSurface"))
+    }
+
+    @Test
+    fun lightAndDarkSemanticPalettesMeetWcagContrastTargets() {
+        val palettes = listOf(
+            "Light" to com.example.ui.theme.RideBossLightSemanticPalette,
+            "Dark" to com.example.ui.theme.RideBossDarkSemanticPalette
+        )
+        palettes.forEach { (name, palette) ->
+            val textPairs = listOf(
+                "Accepted" to (palette.acceptedForeground to palette.acceptedSurface),
+                "Filtered" to (palette.filteredForeground to palette.filteredSurface),
+                "Not Confirmed" to (palette.notConfirmedForeground to palette.notConfirmedSurface),
+                "Skipped" to (palette.skippedForeground to palette.skippedSurface),
+                "Automation title" to (palette.automationTitle to palette.automationSurface),
+                "Automation body" to (palette.automationBody to palette.automationSurface),
+                "Automation OFF" to (palette.automationOff to palette.automationSurface),
+                "Automation ON" to (palette.automationOn to palette.automationSurface),
+                "Automation waiting" to (palette.automationWaiting to palette.automationSurface),
+                "Feature card" to (palette.featureForeground to palette.featureSurface),
+                "GO TO" to (palette.goToForeground to palette.goToSurface),
+                "NO GO" to (palette.noGoForeground to palette.noGoSurface)
+            )
+            textPairs.forEach { (label, pair) ->
+                val ratio = contrastRatio(pair.first, pair.second)
+                assertTrue("$name $label contrast $ratio:1 is below 4.5:1", ratio >= 4.5)
+            }
+
+            for ((label, border, surface) in listOf(
+                Triple("Field", palette.fieldBorder, palette.fieldSurface),
+                Triple("Feature", palette.featureBorder, palette.featureSurface),
+                Triple("Automation", palette.automationBorder, palette.automationSurface)
+            )) {
+                val ratio = contrastRatio(border, surface)
+                assertTrue("$name $label border contrast $ratio:1 is below 3:1", ratio >= 3.0)
+            }
+
+            listOf(
+                palette.startButtonTop,
+                palette.startButtonMiddle,
+                palette.startButtonBottom
+            ).forEach { surface ->
+                assertTrue(
+                    "$name START button text contrast below 4.5:1",
+                    contrastRatio(palette.startButtonText, surface) >= 4.5
+                )
+            }
+        }
+    }
+
+    private fun contrastRatio(foreground: Color, background: Color): Double {
+        val first = foreground.luminance().toDouble()
+        val second = background.luminance().toDouble()
+        val lighter = maxOf(first, second)
+        val darker = minOf(first, second)
+        return (lighter + 0.05) / (darker + 0.05)
     }
 
     @Test
@@ -83,7 +182,7 @@ class HomeFilterUiContractTest {
         // Every detailed vector must remain full-color, including inactive tabs.
         assertTrue(main.contains("tint = Color.Unspecified,"))
         assertFalse(main.contains("tint = if (isSelected) Color.Unspecified else if (isLocked) Slate400 else Slate500"))
-        assertTrue(main.contains("indicatorColor = ForestSubtle"))
+        assertTrue(main.contains("indicatorColor = MaterialTheme.colorScheme.primaryContainer"))
 
         val names = listOf("home", "filters", "areas", "history", "more")
         for (name in names) {
@@ -153,7 +252,8 @@ class HomeFilterUiContractTest {
         assertTrue(dynamic.contains("color = palette.border"))
         assertTrue(common.contains("rideBossSwitchColors()"))
         assertTrue(dynamic.contains("rideBossSwitchColors()"))
-        assertTrue(theme.contains("MaterialTheme.colorScheme.background == Slate900 && enabled -> DarkFilterCard"))
+        assertTrue(theme.contains("rideBossSemanticPalette().goToSurface"))
+        assertTrue(theme.contains("MaterialTheme.colorScheme.surfaceVariant"))
         assertFalse(home.contains("private fun HomeFilterCard("))
         assertFalse(filters.contains("private fun SettingsFilterCard("))
     }
