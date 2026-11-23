@@ -273,7 +273,15 @@ fun RideHistoryScreen(
                     selected = selectedChip == chip,
                     onClick = { onSelectChip(chip) },
                     modifier = Modifier.testTag("history_chip_${chip.name.lowercase()}"),
-                    label = { Text(chip.label, fontSize = 12.sp, maxLines = 1, softWrap = false) },
+                    label = {
+                        Text(
+                            chip.label,
+                            modifier = Modifier.testTag("history_chip_label_${chip.name.lowercase()}"),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    },
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         labelColor = MaterialTheme.colorScheme.onSurface,
