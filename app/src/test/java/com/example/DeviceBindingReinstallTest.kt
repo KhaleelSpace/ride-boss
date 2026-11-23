@@ -159,8 +159,8 @@ class DeviceBindingReinstallTest {
     }
 
     @Test
-    fun replacedSessionClearsCachedIdentityAndUpdatesAuthState() = runBlocking {
-        val message = "Your Ride Boss account was signed in on another device. Please log in again."
+    fun replacedSessionClearsTokensButPreservesCachedProfileAndUpdatesAuthState() = runBlocking {
+        val message = "Your Ride Boss account was signed in on another device. You have been logged out. Please sign in again."
         sessionManager.saveTokens("old-access", "old-refresh", "usr_old", "driver@rideboss.app")
         sessionManager.saveCachedUserProfile(
             UserProfile(userId = "usr_old", displayName = "Driver", email = "driver@rideboss.app")
@@ -170,11 +170,33 @@ class DeviceBindingReinstallTest {
         sessionManager.handleSessionReplaced(message)
 
         assertFalse(sessionManager.isLoggedIn())
-        assertEquals(null, sessionManager.getCachedUserProfile())
+        assertEquals("usr_old", sessionManager.getCachedUserProfile()?.userId)
         val state = authRepo.authState.first()
         assertTrue(state is AuthState.SessionReplaced)
         assertEquals(message, (state as AuthState.SessionReplaced).message)
         assertEquals(null, authRepo.currentUser.first())
+    }
+
+    @Test
+    fun transientSessionLeaseNetworkFailureKeepsTokensAndCachedProfile() = runBlocking {
+        sessionManager.saveTokens("lease-access", "lease-refresh", "usr_lease", "lease@rideboss.app")
+        sessionManager.saveCachedUserProfile(
+            UserProfile(userId = "usr_lease", displayName = "Lease Driver", email = "lease@rideboss.app")
+        )
+        val mockApi = object : MockDeviceBindingApi() {
+            override suspend fun getUserProfile(bearerToken: String): Response<ApiResponse<UserProfileDto>> {
+                throw java.io.IOException("temporary offline")
+            }
+        }
+        val authRepo = AuthRepository(sessionManager, mockApi)
+
+        val result = authRepo.confirmSessionLease()
+
+        assertTrue(result.isFailure)
+        assertTrue(sessionManager.isLoggedIn())
+        assertEquals("lease-access", sessionManager.getAccessToken())
+        assertEquals("usr_lease", sessionManager.getCachedUserProfile()?.userId)
+        assertTrue(authRepo.authState.first() is AuthState.LoggedIn)
     }
 
     @Test

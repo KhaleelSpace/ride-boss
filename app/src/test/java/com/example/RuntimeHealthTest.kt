@@ -82,6 +82,46 @@ class RuntimeHealthTest {
         assertEquals(3, attempts); assertEquals(listOf(42), values)
         job.join()
     }
+    @Test fun sessionLeaseMustBeServerConfirmedBeforeLiveRuntimeIsHealthy() {
+        val m = monitor()
+        m.request(true)
+        m.accessibility(true)
+        m.foreground(true)
+        m.probe(true)
+        m.requireSessionLease()
+        assertFalse(m.isSessionLeaseValid())
+        assertEquals(RuntimeHealth.DEGRADED, m.state.value)
+
+        m.confirmSessionLease()
+        assertTrue(m.isSessionLeaseValid())
+        assertEquals(RuntimeHealth.HEALTHY, m.state.value)
+
+        now += RuntimeHealthMonitor.SESSION_LEASE_DURATION_MS
+        m.tick()
+        assertFalse(m.isSessionLeaseValid())
+        assertEquals(RuntimeHealth.DEGRADED, m.state.value)
+    }
+
+    @Test fun successfulRevalidationRenewsExpiredLeaseWithoutRecreatingRuntime() {
+        val m = monitor()
+        healthy(m)
+        m.requireSessionLease()
+        m.confirmSessionLease()
+        now += RuntimeHealthMonitor.SESSION_LEASE_DURATION_MS + 1
+        m.tick()
+        assertFalse(m.isSessionLeaseValid())
+        m.confirmSessionLease()
+        assertTrue(m.isSessionLeaseValid())
+        assertEquals(RuntimeHealth.HEALTHY, m.state.value)
+    }
+
+    @Test fun sessionLeaseRenewalIntervalIsLessThanLeaseDuration() {
+        assertTrue(
+            RuntimeHealthMonitor.SESSION_LEASE_RENEW_INTERVAL_MS <
+                RuntimeHealthMonitor.SESSION_LEASE_DURATION_MS
+        )
+    }
+
     @Test fun cancellationDoesNotRestartCollector() = runTest {
         var attempts = 0
         val job = launch {

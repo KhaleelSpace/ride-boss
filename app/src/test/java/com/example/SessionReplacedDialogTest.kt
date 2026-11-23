@@ -21,7 +21,7 @@ class SessionReplacedDialogTest {
     @Test
     fun sessionReplacementDialogDisplaysMessageAndOffersLoginAgain() {
         var continued = false
-        val message = "Your Ride Boss account was signed in on another device. Please log in again."
+        val message = "Your Ride Boss account was signed in on another device. You have been logged out. Please sign in again."
         composeRule.setContent {
             SessionReplacedDialog(message = message, onContinue = { continued = true })
         }
