@@ -760,6 +760,9 @@ class RideAccessibilityService : AccessibilityService() {
         coordinatorOverride = null
         coordinator?.clearPopupPause()
         coordinator?.close()
+        coordinator = null
+        coordinatorHistoryRepository = null
+        lastHistoryAccountUserId = null
         clearDuplicateCache()
         isProcessingJobActive.set(false)
         isRecheckPending.set(false)
