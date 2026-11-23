@@ -517,6 +517,15 @@ export class AuthService {
           };
         }
 
+        // A new physical install cannot bypass device identity checks by omitting
+        // its fingerprint. Existing same-installation sessions remain compatible.
+        if (!deviceFingerprint && !sameInstallation && normalDevices.length > 0) {
+          throw {
+            code: ErrorCodes.DEVICE_MISMATCH,
+            message: 'A device fingerprint is required to register another physical phone securely.',
+          };
+        }
+
         const targetDeviceId = isReusableExistingDevice ? targetExistingDevice!.id : null;
         const hasOtherActiveDeviceSession = activeSessions.some(
           (session) => session.deviceId !== targetDeviceId
