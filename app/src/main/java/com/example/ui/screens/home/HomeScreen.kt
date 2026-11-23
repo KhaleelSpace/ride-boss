@@ -370,7 +370,9 @@ fun HomeScreen(
                 plans = plans,
                 onNavigateToPlans = onNavigateToPlans,
                 onSelectPlanForPayment = onSelectPlanForPayment,
-                onNavigateToContact = onNavigateToContact
+                onNavigateToContact = onNavigateToContact,
+                onNavigateToFilters = onNavigateToFilters,
+                onNavigateToAreas = onNavigateToAreas
             )
         }
 
@@ -1300,7 +1302,9 @@ private fun LimitedHomeDashboard(
     plans: List<MembershipPlan>,
     onNavigateToPlans: () -> Unit,
     onSelectPlanForPayment: (MembershipPlan) -> Unit,
-    onNavigateToContact: () -> Unit
+    onNavigateToContact: () -> Unit,
+    onNavigateToFilters: () -> Unit,
+    onNavigateToAreas: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Membership Required Card
@@ -1398,15 +1402,15 @@ private fun LimitedHomeDashboard(
 
                 FeatureStatusRow(
                     label = "Ride Filters & Fare Configuration",
-                    isUnlocked = false
+                    isUnlocked = true
                 )
                 FeatureStatusRow(
                     label = "GO TO & NO GO Area Management",
-                    isUnlocked = false
+                    isUnlocked = true
                 )
                 FeatureStatusRow(
                     label = "Ride History & Statistics",
-                    isUnlocked = false
+                    isUnlocked = true
                 )
                 FeatureStatusRow(
                     label = "Start Ride Boss (Background Mode)",
@@ -1421,6 +1425,27 @@ private fun LimitedHomeDashboard(
                     isUnlocked = true
                 )
             }
+        }
+
+        // Basic configuration screens remain available without a membership.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ShortcutCard(
+                title = "Filters",
+                subtitle = "Configure ride preferences",
+                icon = Icons.Default.Tune,
+                onClick = onNavigateToFilters,
+                modifier = Modifier.weight(1f).testTag("home_shortcut_filters")
+            )
+            ShortcutCard(
+                title = "Areas",
+                subtitle = "Manage GO TO and NO GO",
+                icon = Icons.Default.LocationOn,
+                onClick = onNavigateToAreas,
+                modifier = Modifier.weight(1f).testTag("home_shortcut_areas")
+            )
         }
 
         // Membership Plans Direct Selection
