@@ -94,27 +94,21 @@ export class AuthService {
   }
 
   /**
-   * The owner device exception is limited to the server-configured owner identity
-   * (official Admin email or its configured Android driver-login alias) and only
-   * while the existing server-side role resolver identifies it as SUPER_ADMIN.
-   * No client-provided role/email is trusted for this decision.
+   * Unlimited simultaneous normal sessions are reserved for the server-configured
+   * Admin driver identity and only when the existing server-side role resolver
+   * verifies SUPER_ADMIN. The caller's request body is never used for this decision.
    */
-  static async getAuthorizedDeviceLimitForEmail(email: string, resolvedRole?: string | null): Promise<number> {
+  static async hasUnlimitedAdminDriverDevices(email: string, resolvedRole?: string | null): Promise<boolean> {
     const normalizedEmail = email.trim().toLowerCase();
-    const configuredOwnerEmails = new Set(
-      [config.ADMIN_INITIAL_EMAIL, config.ADMIN_DRIVER_LOGIN_EMAIL]
-        .map((value) => value.trim().toLowerCase())
-        .filter(Boolean)
-    );
-
-    if (!configuredOwnerEmails.has(normalizedEmail)) {
-      return 1;
+    const configuredDriverEmail = config.ADMIN_DRIVER_LOGIN_EMAIL.trim().toLowerCase();
+    if (!normalizedEmail || normalizedEmail !== configuredDriverEmail) {
+      return false;
     }
 
     const role = resolvedRole === undefined
       ? await this.getAdminRoleForEmail(normalizedEmail)
       : resolvedRole;
-    return role === 'SUPER_ADMIN' ? 2 : 1;
+    return role === 'SUPER_ADMIN';
   }
 
   /**
@@ -379,10 +373,11 @@ export class AuthService {
       });
     }
 
-    // Resolve Admin role and the configured owner's two-device allowance on the server.
+    // Resolve Admin role and unlimited driver-device access on the server.
+    // Only the configured driver login with a verified SUPER_ADMIN role bypasses
+    // customer session takeover; no client-supplied role/email is trusted.
     const adminRole = await this.getAdminRoleForEmail(user.email);
-    const authorizedDeviceLimit = await this.getAuthorizedDeviceLimitForEmail(user.email, adminRole);
-    const isOwnerSuperAdmin = authorizedDeviceLimit === 2;
+    const isOwnerAdminDriver = await this.hasUnlimitedAdminDriverDevices(user.email, adminRole);
 
     const rawRefreshToken = CryptoUtils.generateRandomToken(48);
     const refreshTokenHash = CryptoUtils.hashToken(rawRefreshToken);
@@ -522,8 +517,8 @@ export class AuthService {
 
         // Customers retain their previous AUTHORIZED Device records. A new phone
         // only takes over the single active session after the user confirms.
-        // Owner SUPER_ADMIN instead receives up to two simultaneous normal phones.
-        if (!isOwnerSuperAdmin && hasOtherActiveDeviceSession && !input.confirmSessionTakeover) {
+        // Configured Admin driver instead receives unlimited simultaneous normal phones.
+        if (!isOwnerAdminDriver && hasOtherActiveDeviceSession && !input.confirmSessionTakeover) {
           const currentSessionDevice = normalDevices.find(
             (device) => device.id === activeSessions[0]?.deviceId
           );
@@ -537,18 +532,6 @@ export class AuthService {
           };
         }
 
-        if (isOwnerSuperAdmin && !targetDeviceId && authorizedDevices.length >= authorizedDeviceLimit) {
-          // Reject a third unknown normal Admin phone without locking, resetting,
-          // disabling, or rewriting any pre-existing device record.
-          throw {
-            code: ErrorCodes.DEVICE_MISMATCH,
-            message: 'The Ride Boss owner account already has two authorized phones. Sign in using one of the registered Admin phones.',
-            details: {
-              authorizedDeviceCount: authorizedDevices.length,
-              deviceLimit: authorizedDeviceLimit,
-            },
-          };
-        }
 
         if (sameInstallation) {
           currentDevice = await tx.device.update({
@@ -641,7 +624,7 @@ export class AuthService {
           });
         }
 
-        if (!isOwnerSuperAdmin && hasOtherActiveDeviceSession) {
+        if (!isOwnerAdminDriver && hasOtherActiveDeviceSession) {
           // Confirmation is explicit on the retry request. Preserve all Device rows,
           // status values, installation UUIDs, and fingerprints; revoke sessions only.
           await tx.session.updateMany({
