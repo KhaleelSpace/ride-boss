@@ -353,6 +353,24 @@ class HomeFilterUiContractTest {
         assertTrue(source.contains("input_fastest_max_pickup"))
     }
 
+
+    @Test
+    fun errorActionButtons_useOnErrorForEveryLightAndDarkTheme() {
+        val areas = source("ui/screens/areas/AreasScreen.kt")
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val history = source("ui/screens/history/RideHistoryScreen.kt")
+
+        assertTrue(areas.contains("containerColor = MaterialTheme.colorScheme.error"))
+        assertTrue(areas.contains("contentColor = MaterialTheme.colorScheme.onError"))
+        assertTrue(areas.contains("Text(\"Add\", color = MaterialTheme.colorScheme.onError)"))
+        assertTrue(areas.contains("Text(\"Save Group\", color = MaterialTheme.colorScheme.onError)"))
+        assertTrue(areas.contains("Text(\"Save\", color = MaterialTheme.colorScheme.onError)"))
+        assertTrue(areas.contains("Text(\"Delete\", color = MaterialTheme.colorScheme.onError)"))
+        assertTrue(home.contains("contentColor = MaterialTheme.colorScheme.onError"))
+        assertTrue(history.contains("contentColor = MaterialTheme.colorScheme.onError"))
+        assertTrue(history.contains("Text(\"Clear All\", color = MaterialTheme.colorScheme.onError)"))
+    }
+
     @Test
     fun areaUi_usesFilterSettingsLanguage_withoutMaxFare() {
         val source = source("ui/screens/areas/AreasScreen.kt")
