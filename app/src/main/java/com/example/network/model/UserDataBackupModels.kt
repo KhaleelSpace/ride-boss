@@ -26,11 +26,7 @@ data class UserDataPayloadDto(
     @Json(name = "goToGroups") val goToGroups: List<GoToGroupBackupDto> = emptyList(),
     @Json(name = "noGoGroups") val noGoGroups: List<NoGoGroupBackupDto> = emptyList(),
     @Json(name = "goToOrder") val goToOrder: List<String> = emptyList(),
-    @Json(name = "noGoOrder") val noGoOrder: List<String> = emptyList(),
-    // Ride history is account-level; screenshots remain local and are never serialized.
-    @Json(name = "rideHistory") val rideHistory: List<RideHistoryBackupDto> = emptyList(),
-    // Account-wide history clear tombstone. A later record is retained only when newer.
-    @Json(name = "historyClearedAt") val historyClearedAt: Long? = null
+    @Json(name = "noGoOrder") val noGoOrder: List<String> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)
@@ -125,24 +121,3 @@ data class NoGoGroupBackupDto(
     @Json(name = "createdAt") val createdAt: Long
 )
 
-
-/**
- * Account-level ride history fields. screenshotRef is intentionally excluded because
- * screenshots are local files and must never be copied to another installation.
- */
-@JsonClass(generateAdapter = true)
-data class RideHistoryBackupDto(
-    @Json(name = "id") val id: String,
-    @Json(name = "platform") val platform: String,
-    @Json(name = "dateString") val dateString: String,
-    @Json(name = "timeString") val timeString: String,
-    @Json(name = "fare") val fare: Float,
-    @Json(name = "pickupDistance") val pickupDistance: Float,
-    @Json(name = "pickupArea") val pickupArea: String,
-    @Json(name = "dropDistance") val dropDistance: Float,
-    @Json(name = "dropArea") val dropArea: String,
-    @Json(name = "decision") val decision: String,
-    @Json(name = "decisionReason") val decisionReason: String,
-    @Json(name = "processingTimeMs") val processingTimeMs: Long,
-    @Json(name = "timestamp") val timestamp: Long
-)
