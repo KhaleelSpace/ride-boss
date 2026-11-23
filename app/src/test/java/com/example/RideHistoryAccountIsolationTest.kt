@@ -6,11 +6,11 @@ import android.content.Context
 import com.example.database.RideBossDatabase
 import com.example.database.RideHistoryEntity
 import com.example.repository.RideHistoryRepository
+import com.example.service.RealOrderScreenshotManager
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +64,17 @@ class RideHistoryAccountIsolationTest {
         assertEquals(listOf("ride-b"), repository.historyList.first().map { it.id })
         repository.setCurrentAccountUserId("account-a")
         assertEquals(listOf("ride-a"), repository.historyList.first().map { it.id })
+    }
+
+    @Test
+    fun localHistoryScreenshotNamespacesAreDifferentForDifferentAccounts() {
+        val accountAScope = RealOrderScreenshotManager.accountScopeKeyForUserId("account-a")
+        val accountBScope = RealOrderScreenshotManager.accountScopeKeyForUserId("account-b")
+        val unassignedScope = RealOrderScreenshotManager.accountScopeKeyForUserId(null)
+
+        assertNotEquals(accountAScope, accountBScope)
+        assertNotEquals(accountAScope, unassignedScope)
+        assertNotEquals(accountBScope, unassignedScope)
     }
 
     @Test
