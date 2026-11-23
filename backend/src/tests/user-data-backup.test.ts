@@ -22,10 +22,12 @@ describe('Account user-data backup privacy and backward compatibility', () => {
   it('drops identified History/tombstone variants and normalized aliases at nested levels', () => {
     const variants = [
       'rideHistory', 'Ride_History', 'ride-history', 'history', 'historyRecords',
-      'rideHistoryRecords', 'historyClearedAt', 'historyTombstones',
-      'history_tombstones', 'history-Tombstones', 'rideHistoryTombstones',
-      'ride_history_tombstones', 'Ride-History-Tombstones', 'historyDeletionTombstones',
-      'deletedRideHistoryIds', 'rideHistoryDeletedIds', 'historyDeletedIds',
+      'rideHistoryRecords', 'ride_history_entries', 'historyClearedAt', 'rideHistoryClearedAt',
+      'historyTombstone', 'historyTombstones', 'history_tombstones', 'history-Tombstones',
+      'rideHistoryTombstone', 'rideHistoryTombstones', 'ride_history_tombstones',
+      'ride-history-tombstones', 'Ride-History-Tombstones', 'historyDeletionTombstones',
+      'historySyncTombstones', 'rideHistoryClearTombstone', 'ride_history_sync_tombstones',
+      'deletedRideHistoryIds', 'deletedRideHistory', 'rideHistoryDeletedIds', 'historyDeletedIds',
       'screenshotRef', 'screenshotRefs', 'screenshotPath', 'screenshots',
     ];
     const malicious: Record<string, unknown> = {
@@ -56,7 +58,10 @@ describe('Account user-data backup privacy and backward compatibility', () => {
       goToOrder: ['safe-go-group'],
       noGoOrder: ['safe-no-group'],
     };
-    for (const key of variants) malicious[key] = [{ id: 'private-history', fare: 100 }];
+    for (const key of variants) {
+      malicious[key] = [{ id: 'private-history', fare: 100 }];
+      (malicious.settings as Record<string, unknown>)[key] = [{ id: 'nested-private-history' }];
+    }
 
     const sanitized = sanitizeAccountBackupPayload(malicious) as Record<string, any>;
     const remaining = collectKeys(sanitized);
