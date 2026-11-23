@@ -71,6 +71,47 @@ class UserDataSyncRepository(
         var lastRemoteUpdatedAt = syncPrefs.getString(KEY_REMOTE_UPDATED_AT, null)
         var accountSwitchedThisSync = false
 
+        // Partition shared preferences/area tables before any network request so
+        // a failed fetch cannot leave the previous account's settings visible.
+        if (localOwner != null && localOwner != userId) {
+            if (dirtyBeforeFetch) {
+                val previousSnapshot = try {
+                    capturePayload()
+                } catch (error: Exception) {
+                    return@withContext fail(error)
+                }
+                if (!storePendingSnapshot(localOwner, lastRemoteUpdatedAt, previousSnapshot)) {
+                    return@withContext fail(
+                        IllegalStateException("Couldn't preserve the previous account's pending settings. The active account's local settings were not reset.")
+                    )
+                }
+            }
+
+            try {
+                resetLocalUserScopedData()
+            } catch (error: Exception) {
+                return@withContext fail(error)
+            }
+
+            val newRevision = revisionBeforeFetch + 1L
+            val switched = syncPrefs.edit()
+                .putString(KEY_LOCAL_OWNER_USER_ID, userId)
+                .putBoolean(KEY_DIRTY, false)
+                .putLong(KEY_LOCAL_REVISION, newRevision)
+                .remove(KEY_REMOTE_UPDATED_AT)
+                .commit()
+            if (!switched) {
+                return@withContext fail(
+                    IllegalStateException("Couldn't safely switch the local settings partition. Please retry before editing this account.")
+                )
+            }
+            localOwner = userId
+            dirtyBeforeFetch = false
+            revisionBeforeFetch = newRevision
+            lastRemoteUpdatedAt = null
+            accountSwitchedThisSync = true
+        }
+
         val remoteResult = try {
             api.getUserData()
         } catch (e: Exception) {
@@ -104,51 +145,47 @@ class UserDataSyncRepository(
 
         val remoteBackup = remoteResult.body()?.data
 
-        // When this installation changes accounts, keep offline edits in a local,
-        // account-keyed pending snapshot before resetting shared DataStore / area tables.
-        if (localOwner != null && localOwner != userId) {
-            if (dirtyBeforeFetch) {
-                val localSnapshot = try {
-                    capturePayload()
-                } catch (error: Exception) {
-                    return@withContext fail(error)
-                }
-                if (!storePendingSnapshot(localOwner, lastRemoteUpdatedAt, localSnapshot)) {
-                    return@withContext fail(
-                        IllegalStateException("Couldn't safely preserve the previous account's pending settings locally. No account switch data was overwritten.")
-                    )
-                }
-            }
+        if (remoteBackup != null && remoteBackup.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
+            return@withContext fail(
+                IllegalStateException("Unsupported Ride Boss backup format. Local settings were preserved.")
+            )
+        }
 
+        var unassignedLocalSettingsPreserved = false
+        if (localOwner == null && remoteBackup != null && !isDefaultPayload(capturePayload())) {
+            val legacySnapshot = try {
+                capturePayload()
+            } catch (error: Exception) {
+                return@withContext fail(error)
+            }
+            if (!storePendingSnapshot(UNASSIGNED_LOCAL_ACCOUNT_KEY, null, legacySnapshot)) {
+                return@withContext fail(
+                    UserDataSyncConflictException("This phone has existing local settings with no verified account owner. They were kept in place because they could not be safely preserved separately.")
+                )
+            }
             try {
                 resetLocalUserScopedData()
             } catch (error: Exception) {
                 return@withContext fail(error)
             }
-
-            val newRevision = revisionBeforeFetch + 1L
-            val switched = syncPrefs.edit()
+            val revision = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) + 1L
+            val tagged = syncPrefs.edit()
                 .putString(KEY_LOCAL_OWNER_USER_ID, userId)
                 .putBoolean(KEY_DIRTY, false)
-                .putLong(KEY_LOCAL_REVISION, newRevision)
+                .putLong(KEY_LOCAL_REVISION, revision)
                 .remove(KEY_REMOTE_UPDATED_AT)
                 .commit()
-            if (!switched) {
+            if (!tagged) {
                 return@withContext fail(
-                    IllegalStateException("Couldn't safely switch the local settings partition. Please retry before editing this account.")
+                    IllegalStateException("Local settings were saved separately, but this account's settings partition could not be initialized.")
                 )
             }
             localOwner = userId
             dirtyBeforeFetch = false
-            revisionBeforeFetch = newRevision
+            revisionBeforeFetch = revision
             lastRemoteUpdatedAt = null
             accountSwitchedThisSync = true
-        }
-
-        if (remoteBackup != null && remoteBackup.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
-            return@withContext fail(
-                IllegalStateException("Unsupported Ride Boss backup format. Local settings were preserved.")
-            )
+            unassignedLocalSettingsPreserved = true
         }
 
         // If this account had pending offline edits stored during an earlier switch,
@@ -308,7 +345,15 @@ class UserDataSyncRepository(
         // to replace local account-scoped settings only after the owner check above.
         applyPayload(remoteBackup.payload)
         markSyncedOwner(userId, remoteBackup.updatedAt)
-        Result.success(UserDataSyncOutcome.RESTORED).also { clearSyncWarning() }
+        Result.success(UserDataSyncOutcome.RESTORED).also {
+            if (unassignedLocalSettingsPreserved) {
+                val warning = "Older local settings had no verified account owner. They were preserved separately on this phone and were not mixed into this account. Contact support if you need help reviewing them."
+                _syncWarning.value = warning
+                syncPrefs.edit().putString(KEY_SYNC_WARNING, warning).apply()
+            } else {
+                clearSyncWarning()
+            }
+        }
     }
 
     suspend fun markDirtyAndBackup(): Result<Unit> = withContext(Dispatchers.IO) {
@@ -631,6 +676,7 @@ class UserDataSyncRepository(
         private const val KEY_REMOTE_UPDATED_AT = "remote_updated_at"
         private const val KEY_SYNC_WARNING = "sync_warning"
         private const val KEY_PENDING_SNAPSHOT_PREFIX = "pending_account_snapshot_"
+        private const val UNASSIGNED_LOCAL_ACCOUNT_KEY = "__unassigned_local_settings__"
 
         private val PROCESS_UPLOAD_MUTEX = Mutex()
 
