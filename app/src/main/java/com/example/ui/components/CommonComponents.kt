@@ -139,7 +139,7 @@ fun SectionHeader(
                         Text(
                             text = it,
                             fontSize = 12.sp,
-                            color = Slate600,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp,
                             textAlign = TextAlign.Center
                         )
@@ -165,7 +165,7 @@ fun SectionHeader(
                                 Text(
                                     text = it,
                                     fontSize = 12.sp,
-                                    color = Slate600,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 16.sp
                                 )
                             }
@@ -216,7 +216,7 @@ fun SectionHeader(
                         Text(
                             text = it,
                             fontSize = 12.sp,
-                            color = Slate600,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp
                         )
                     }
@@ -258,7 +258,7 @@ fun SectionHeader(
                         Text(
                             text = it,
                             fontSize = 12.sp,
-                            color = Slate600,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp
                         )
                     }
@@ -306,7 +306,7 @@ fun SectionHeader(
                         Text(
                             text = it,
                             fontSize = 12.sp,
-                            color = Slate600,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp
                         )
                     }
@@ -356,7 +356,7 @@ fun RideBossLogo(
             Text(
                 text = "Smart Ride Preferences. Your Rules.",
                 fontSize = 13.sp,
-                color = Slate600,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -407,7 +407,7 @@ fun PlanCard(
                     text = plan.name,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NaturalTextPrimary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                     maxLines = 1
                 )
@@ -445,7 +445,7 @@ fun PlanCard(
                     text = " / ${plan.durationDays} ${if (plan.durationDays == 1) "Day" else "Days"}",
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 5.dp, start = 4.dp)
                 )
             }
@@ -455,7 +455,7 @@ fun PlanCard(
                 Text(
                     text = plan.description,
                     fontSize = 12.5.sp,
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 17.sp
                 )
             }
@@ -512,7 +512,7 @@ fun DriverSafetyBanner(
                 text = "Set your Ride Boss preferences before starting your trip. Do not change settings while driving.",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                color = NaturalTextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
                 lineHeight = 18.sp
             )
         }
@@ -574,9 +574,9 @@ fun FeatureCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = NaturalSageMuted),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+            brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outline),
             width = 1.dp
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -605,13 +605,13 @@ fun FeatureCard(
                     text = title,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NaturalTextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = description,
                     fontSize = 13.5.sp,
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 19.sp
                 )
             }
@@ -631,7 +631,7 @@ fun EmptyStateView(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(24.dp),
+            .padding(horizontal = 20.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -639,13 +639,13 @@ fun EmptyStateView(
             modifier = Modifier
                 .size(72.dp)
                 .clip(CircleShape)
-                .background(Slate100),
+                .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = Slate400,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(36.dp)
             )
         }
@@ -661,7 +661,7 @@ fun EmptyStateView(
         Text(
             text = subtitle,
             fontSize = 13.sp,
-            color = Slate500,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             lineHeight = 19.sp
         )
@@ -865,17 +865,7 @@ private fun RideFilterNumberField(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-            focusedContainerColor = Color(0xFFF9FAFD),
-            unfocusedContainerColor = Color(0xFFF9FAFD),
-            focusedLabelColor = rideBossFilterAccent(),
-            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            focusedBorderColor = rideBossFilterAccent(),
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            cursorColor = rideBossFilterAccent()
-        ),
+        colors = rideBossOutlinedTextFieldColors(),
         modifier = Modifier.fillMaxWidth().onFocusChanged { state ->
             if (hadFocus && !state.isFocused) commitCompletedDraft()
             hadFocus = state.isFocused
