@@ -16,7 +16,7 @@ export class DeviceService {
    * Registers a normal device under the same account policy used by AuthService.
    * A customer can move their one active session between phones only after
    * explicit confirmation; existing Device rows and identity fields are retained.
-   * The configured owner SUPER_ADMIN can keep two normal phones active together.
+   * The configured Admin driver account can keep unlimited normal phones active together.
    */
   static async registerOrUpdateDevice(input: DeviceRegisterInput) {
     const { userId, installationUuid, deviceFingerprint, model, androidVersion } = input;
@@ -34,8 +34,7 @@ export class DeviceService {
         throw { code: ErrorCodes.NOT_FOUND, message: 'Ride Boss account not found.' };
       }
 
-      const deviceLimit = await AuthService.getAuthorizedDeviceLimitForEmail(user.email);
-      const isOwnerSuperAdmin = deviceLimit === 2;
+      const isOwnerAdminDriver = await AuthService.hasUnlimitedAdminDriverDevices(user.email);
       const normalDevices = await tx.device.findMany({
         where: {
           userId,
@@ -43,9 +42,6 @@ export class DeviceService {
         },
         orderBy: { registeredAt: 'asc' },
       });
-      const authorizedDevices = normalDevices.filter(
-        (item) => item.status === DeviceStatus.AUTHORIZED
-      );
       const existingInstallationDevice = await tx.device.findUnique({
         where: { userId_installationUuid: { userId, installationUuid } },
       });
@@ -79,7 +75,7 @@ export class DeviceService {
         (session) => session.deviceId !== target?.id
       );
 
-      if (!isOwnerSuperAdmin && hasOtherActiveSession && !input.confirmSessionTakeover) {
+      if (!isOwnerAdminDriver && hasOtherActiveSession && !input.confirmSessionTakeover) {
         const activeDevice = normalDevices.find(
           (item) => item.id === activeSessions[0]?.deviceId
         );
@@ -90,13 +86,6 @@ export class DeviceService {
         };
       }
 
-      if (isOwnerSuperAdmin && !target && authorizedDevices.length >= deviceLimit) {
-        throw {
-          code: ErrorCodes.DEVICE_MISMATCH,
-          message: 'The Ride Boss owner account already has two authorized phones. Sign in using one of the registered Admin phones.',
-          details: { authorizedDeviceCount: authorizedDevices.length, deviceLimit },
-        };
-      }
 
       let result;
       if (sameInstallation) {
@@ -159,7 +148,7 @@ export class DeviceService {
         });
       }
 
-      if (!isOwnerSuperAdmin && hasOtherActiveSession) {
+      if (!isOwnerAdminDriver && hasOtherActiveSession) {
         // Explicitly confirmed: revoke active sessions only. Never change any
         // previous Device.status, installationUuid, or deviceFingerprint.
         await tx.session.updateMany({
