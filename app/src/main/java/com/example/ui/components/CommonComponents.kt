@@ -92,6 +92,7 @@ fun SectionHeader(
     trailing: (@Composable () -> Unit)? = null
 ) {
     val helper = helperText?.takeIf { it.isNotBlank() }
+    val semantic = rideBossSemanticPalette()
 
     when (style) {
         SectionHeaderStyle.PILL -> {
@@ -100,9 +101,9 @@ fun SectionHeader(
                 horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
             ) {
                 Surface(
-                    color = ForestSubtle.copy(alpha = 0.72f),
+                    color = semantic.featureSurface,
                     shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, NaturalSageBorder)
+                    border = BorderStroke(1.dp, semantic.featureBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -111,7 +112,7 @@ fun SectionHeader(
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = PrimaryForest,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -119,7 +120,7 @@ fun SectionHeader(
                             text = eyebrow,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PrimaryForestDark
+                            color = semantic.featureForeground
                         )
                     }
                 }
@@ -188,7 +189,7 @@ fun SectionHeader(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(NaturalSageContainer),
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -204,7 +205,7 @@ fun SectionHeader(
                         text = eyebrow,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = PrimaryForest
+                        color = MaterialTheme.colorScheme.primary
                     )
                     Text(
                         text = title,
@@ -238,7 +239,7 @@ fun SectionHeader(
                         .width(4.dp)
                         .height(if (helper == null) 38.dp else 50.dp)
                         .clip(RoundedCornerShape(50))
-                        .background(PrimaryForest)
+                        .background(MaterialTheme.colorScheme.primary)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -284,14 +285,14 @@ fun SectionHeader(
                 Spacer(modifier = Modifier.width(9.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Surface(
-                        color = NaturalSageContainer,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
                             text = eyebrow,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PrimaryForestDark,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -378,15 +379,15 @@ fun PlanCard(
             .testTag("plan_card_${plan.id}"),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) ForestSubtle.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surface
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = if (isSelected) 2.dp else 1.dp),
         border = if (isSelected) {
-            CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest), width = 2.dp)
+            CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary), width = 2.dp)
         } else if (plan.isPopular) {
-            CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(ForestAccent), width = 1.5.dp)
+            CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.tertiary), width = 1.5.dp)
         } else {
-            CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder), width = 1.dp)
+            CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outline), width = 1.dp)
         }
     ) {
         Column(
@@ -491,9 +492,9 @@ fun DriverSafetyBanner(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = NaturalSageMuted),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+            brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outline),
             width = 1.dp
         )
     ) {
@@ -530,17 +531,19 @@ fun StatusBadge(
 ) {
     val normalizedAdminRole = adminRole?.trim()?.uppercase()
     val isAdmin = normalizedAdminRole == "SUPER_ADMIN" || normalizedAdminRole == "ADMIN"
+    val semantic = rideBossSemanticPalette()
     val (bgColor, textColor, label) = when {
-        accountStatus == AccountStatus.LOCKED -> Triple(StatusLockedBg, StatusLockedText, "LOCKED")
-        accountStatus == AccountStatus.DISABLED -> Triple(StatusLockedBg, StatusLockedText, "DISABLED")
-        isAdmin -> Triple(StatusActiveBg, StatusActiveText, "ADMIN")
-        isLifetimeFree -> Triple(StatusActiveBg, StatusActiveText, "FREE USER")
+        accountStatus == AccountStatus.LOCKED -> Triple(semantic.noGoSurface, semantic.noGoForeground, "LOCKED")
+        accountStatus == AccountStatus.DISABLED -> Triple(semantic.noGoSurface, semantic.noGoForeground, "DISABLED")
+        isAdmin -> Triple(semantic.acceptedSurface, semantic.acceptedForeground, "ADMIN")
+        isLifetimeFree -> Triple(semantic.acceptedSurface, semantic.acceptedForeground, "FREE USER")
         accountStatus == AccountStatus.PAYMENT_PENDING || membershipStatus == MembershipStatus.PENDING_VERIFICATION ->
-            Triple(StatusPendingBg, StatusPendingText, "PENDING")
-        membershipStatus == MembershipStatus.ACTIVE -> Triple(StatusActiveBg, StatusActiveText, "ACTIVE")
+            Triple(semantic.notConfirmedSurface, semantic.notConfirmedForeground, "PENDING")
+        membershipStatus == MembershipStatus.ACTIVE ->
+            Triple(semantic.acceptedSurface, semantic.acceptedForeground, "ACTIVE")
         membershipStatus == MembershipStatus.EXPIRED || accountStatus == AccountStatus.EXPIRED ->
-            Triple(CrimsonRedLight, CrimsonRed, "INACTIVE")
-        else -> Triple(CrimsonRedLight, CrimsonRed, "INACTIVE")
+            Triple(semantic.filteredSurface, semantic.filteredForeground, "INACTIVE")
+        else -> Triple(semantic.filteredSurface, semantic.filteredForeground, "INACTIVE")
     }
 
     Surface(
