@@ -49,7 +49,9 @@ class UserDataSyncRepository(
         Context.MODE_PRIVATE
     )
     private val uploadMutex = PROCESS_UPLOAD_MUTEX
-    private val _syncWarning = MutableStateFlow<String?>(null)
+    private val _syncWarning = MutableStateFlow<String?>(
+        syncPrefs.getString(KEY_SYNC_WARNING, null)
+    )
     val syncWarning: StateFlow<String?> = _syncWarning
 
     /**
@@ -142,7 +144,7 @@ class UserDataSyncRepository(
                     val localPayload = capturePayload()
                     if (localPayload == remoteBackup.payload) {
                         markSyncedOwner(userId, remoteBackup.updatedAt)
-                        _syncWarning.value = null
+                        clearSyncWarning()
                         return@withContext Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
                     }
                     return@withContext fail(UserDataSyncConflictException())
@@ -165,7 +167,7 @@ class UserDataSyncRepository(
                 val localPayload = capturePayload()
                 return@withContext if (localPayload == remoteBackup.payload) {
                     markSyncedOwner(userId, remoteBackup.updatedAt)
-                    _syncWarning.value = null
+                    clearSyncWarning()
                     Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
                 } else {
                     fail(
@@ -181,7 +183,7 @@ class UserDataSyncRepository(
 
             when {
                 remoteUpdatedAt == lastRemoteUpdatedAt -> {
-                    _syncWarning.value = null
+                    clearSyncWarning()
                     return@withContext Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
                 }
 
@@ -191,7 +193,7 @@ class UserDataSyncRepository(
                     // deliberately absent from UserDataPayloadDto and restore logic.
                     applyPayload(remoteBackup.payload)
                     markSyncedOwner(userId, remoteUpdatedAt)
-                    _syncWarning.value = null
+                    clearSyncWarning()
                     return@withContext Result.success(UserDataSyncOutcome.RESTORED)
                 }
 
@@ -206,7 +208,7 @@ class UserDataSyncRepository(
         // to replace local account-scoped settings only after the owner check above.
         applyPayload(remoteBackup.payload)
         markSyncedOwner(userId, remoteBackup.updatedAt)
-        Result.success(UserDataSyncOutcome.RESTORED).also { _syncWarning.value = null }
+        Result.success(UserDataSyncOutcome.RESTORED).also { clearSyncWarning() }
     }
 
     suspend fun markDirtyAndBackup(): Result<Unit> = withContext(Dispatchers.IO) {
@@ -297,7 +299,7 @@ class UserDataSyncRepository(
                 syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) == uploadRevision
             ) {
                 markSyncedOwner(userId, serverUpdatedAt)
-                _syncWarning.value = null
+                clearSyncWarning()
             } else {
                 _syncWarning.value = "Newer local changes are still waiting to upload. Keep this app installed until sync succeeds."
             }
@@ -314,9 +316,16 @@ class UserDataSyncRepository(
     }
 
     private fun fail(error: Throwable): Result<Nothing> {
-        _syncWarning.value = error.message
+        val message = error.message
             ?: "Cloud backup is not confirmed. Local changes remain on this phone only."
+        _syncWarning.value = message
+        syncPrefs.edit().putString(KEY_SYNC_WARNING, message).apply()
         return Result.failure(error)
+    }
+
+    private fun clearSyncWarning() {
+        clearSyncWarning()
+        syncPrefs.edit().remove(KEY_SYNC_WARNING).apply()
     }
 
     private fun isDefaultPayload(payload: UserDataPayloadDto): Boolean {
@@ -467,6 +476,7 @@ class UserDataSyncRepository(
         private const val KEY_LAST_SYNC_AT = "last_sync_at"
         private const val KEY_LOCAL_REVISION = "local_change_revision"
         private const val KEY_REMOTE_UPDATED_AT = "remote_updated_at"
+        private const val KEY_SYNC_WARNING = "sync_warning"
 
         private val PROCESS_UPLOAD_MUTEX = Mutex()
 
