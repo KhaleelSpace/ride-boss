@@ -25,6 +25,9 @@ export class DeviceController {
         model: body.model,
         androidVersion: body.androidVersion,
         confirmSessionTakeover: body.confirmSessionTakeover === true,
+        expectedActiveSessionIds: Array.isArray(body.expectedActiveSessionIds)
+          ? body.expectedActiveSessionIds.filter((value: unknown): value is string => typeof value === 'string')
+          : undefined,
       });
 
       return reply.send({
