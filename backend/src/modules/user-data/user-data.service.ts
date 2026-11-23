@@ -3,6 +3,25 @@ import { prisma } from '../../db/prisma.js';
 export const USER_DATA_SCHEMA_VERSION = 1;
 export const MAX_USER_DATA_PAYLOAD_BYTES = 256 * 1024;
 
+const DEVICE_LOCAL_PAYLOAD_KEYS = new Set([
+  'ridehistory',
+  'historyclearedat',
+  'screenshotref',
+  'screenshotpath',
+  'screenshotfile',
+  'installationuuid',
+  'devicefingerprint',
+  'accessibilitypermission',
+  'accessibilitypermissions',
+  'accessibilitysettings',
+  'runtimeactive',
+  'automationruntime',
+  'isridebossrunning',
+  'accesstoken',
+  'refreshtoken',
+  'sessiontoken',
+]);
+
 export class UserDataBackupConflictError extends Error {
   readonly code = 'USER_DATA_SYNC_CONFLICT';
 
@@ -10,6 +29,47 @@ export class UserDataBackupConflictError extends Error {
     super('Ride Boss settings changed on another device. Refresh the cloud backup before uploading local changes.');
     this.name = 'UserDataBackupConflictError';
   }
+}
+
+/**
+ * Remove device-local/private values recursively, even if a legacy client submits
+ * fields that the current backup DTO intentionally does not contain.
+ */
+export function sanitizeAccountBackupPayload(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeAccountBackupPayload(item));
+  }
+  if (!value || typeof value !== 'object') return value;
+
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    const normalizedKey = key.replace(/[^a-z0-9]/gi, '').toLowerCase();
+    if (DEVICE_LOCAL_PAYLOAD_KEYS.has(normalizedKey)) continue;
+    result[key] = sanitizeAccountBackupPayload(item);
+  }
+  return result;
+}
+
+/**
+ * Preserve fields unknown to older APKs. Explicit incoming values (including
+ * false, null and empty arrays) still replace their corresponding prior values.
+ */
+export function mergeAccountBackupPayload(existing: unknown, incoming: unknown): unknown {
+  if (Array.isArray(incoming)) return incoming;
+  if (incoming && typeof incoming === 'object' &&
+      !Array.isArray(incoming) &&
+      existing && typeof existing === 'object' &&
+      !Array.isArray(existing)
+  ) {
+    const merged: Record<string, unknown> = { ...(existing as Record<string, unknown>) };
+    for (const [key, value] of Object.entries(incoming as Record<string, unknown>)) {
+      merged[key] = Object.prototype.hasOwnProperty.call(merged, key)
+        ? mergeAccountBackupPayload(merged[key], value)
+        : value;
+    }
+    return merged;
+  }
+  return incoming;
 }
 
 export class UserDataService {
@@ -25,20 +85,24 @@ export class UserDataService {
     payload: unknown,
     expectedUpdatedAt?: string
   ) {
-    // Older supported APKs omit expectedUpdatedAt. Preserve their existing
-    // upsert contract; their payload stays schema-compatible and never requires
-    // a version-policy block or forced upgrade.
+    const safeIncoming = sanitizeAccountBackupPayload(payload);
+
+    // Older supported APKs omit expectedUpdatedAt. Keep their established endpoint
+    // contract but preserve additive fields introduced by newer APKs.
     if (expectedUpdatedAt === undefined) {
+      const existing = await prisma.userDataBackup.findUnique({ where: { userId } });
+      const safeExisting = sanitizeAccountBackupPayload(existing?.payload ?? {});
+      const mergedPayload = mergeAccountBackupPayload(safeExisting, safeIncoming);
       return prisma.userDataBackup.upsert({
         where: { userId },
         create: {
           userId,
           schemaVersion,
-          payload: payload as any,
+          payload: mergedPayload as any,
         },
         update: {
           schemaVersion,
-          payload: payload as any,
+          payload: mergedPayload as any,
         },
       });
     }
@@ -50,7 +114,7 @@ export class UserDataService {
           data: {
             userId,
             schemaVersion,
-            payload: payload as any,
+            payload: safeIncoming as any,
           },
         });
       } catch (error: any) {
@@ -66,14 +130,17 @@ export class UserDataService {
       throw new UserDataBackupConflictError();
     }
 
-    // Compare-and-swap by the existing server updatedAt timestamp. New clients
-    // cannot silently overwrite a snapshot changed since their last cloud read.
+    // Compare-and-swap by the existing server updatedAt timestamp. The transaction
+    // and updateMany predicate prevent simultaneous new-client writes overwriting
+    // a snapshot changed after the client's last cloud read.
     return prisma.$transaction(async (tx) => {
       const existing = await tx.userDataBackup.findUnique({ where: { userId } });
       if (!existing || existing.updatedAt.getTime() !== expectedDate.getTime()) {
         throw new UserDataBackupConflictError();
       }
 
+      const safeExisting = sanitizeAccountBackupPayload(existing.payload);
+      const mergedPayload = mergeAccountBackupPayload(safeExisting, safeIncoming);
       const result = await tx.userDataBackup.updateMany({
         where: {
           userId,
@@ -81,7 +148,7 @@ export class UserDataService {
         },
         data: {
           schemaVersion,
-          payload: payload as any,
+          payload: mergedPayload as any,
         },
       });
 
@@ -101,7 +168,7 @@ export class UserDataService {
     if (!backup) return null;
     return {
       schemaVersion: backup.schemaVersion,
-      payload: backup.payload,
+      payload: sanitizeAccountBackupPayload(backup.payload),
       updatedAt: backup.updatedAt.toISOString(),
     };
   }
