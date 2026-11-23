@@ -220,6 +220,9 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         'Your account is active on another device. Continue here and sign out the previous device?'
       );
 
+      const expectedActiveSessionIds = challengeJson.error.details.expectedActiveSessionIds as string[];
+      assert.ok(expectedActiveSessionIds.includes(previousSessionId));
+
       const unchangedSession = await prisma.session.findUnique({ where: { id: previousSessionId } });
       const unchangedDevice = await prisma.device.findUnique({ where: { id: previousDevice!.id } });
       assert.equal(unchangedSession?.revokedAt, null, 'cancel/no-confirm must leave the old session active');
@@ -230,7 +233,11 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const confirmed = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
-        payload: { ...payload, confirmSessionTakeover: true },
+        payload: {
+          ...payload,
+          confirmSessionTakeover: true,
+          expectedActiveSessionIds,
+        },
       });
       assert.equal(confirmed.statusCode, 200);
       const confirmedJson = JSON.parse(confirmed.payload);
@@ -273,10 +280,16 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(challenge.statusCode, 409);
       assert.equal(JSON.parse(challenge.payload).error.code, 'SESSION_TAKEOVER_REQUIRED');
 
+      const expectedActiveSessionIds = JSON.parse(challenge.payload).error.details.expectedActiveSessionIds as string[];
+      assert.ok(expectedActiveSessionIds.includes(activeSessionId));
       const confirmed = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
-        payload: { ...payload, confirmSessionTakeover: true },
+        payload: {
+          ...payload,
+          confirmSessionTakeover: true,
+          expectedActiveSessionIds,
+        },
       });
       assert.equal(confirmed.statusCode, 200);
 
