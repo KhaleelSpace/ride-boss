@@ -617,7 +617,6 @@ export class AuthService {
               id: { not: session.id },
               revokedAt: null,
               expiresAt: { gt: now },
-              createdAt: { gt: session.createdAt },
             },
             select: { id: true },
           });

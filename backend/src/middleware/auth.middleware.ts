@@ -53,7 +53,6 @@ export async function verifyUserAuth(req: FastifyRequest, reply: FastifyReply) {
           id: { not: session.id },
           revokedAt: null,
           expiresAt: { gt: now },
-          createdAt: { gt: session.createdAt },
         },
         select: { id: true },
       });
