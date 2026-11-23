@@ -432,7 +432,7 @@ fun DynamicFilterSection(
                                         Icon(
                                             imageVector = Icons.Default.Close,
                                             contentDescription = "Delete filter",
-                                            tint = Color(0xFFFFC0C0),
+                                            tint = MaterialTheme.colorScheme.error,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -488,7 +488,7 @@ fun DynamicFilterSection(
             Text(
                 text = "Press & hold the drag icon to reorder • X to delete • UNDO available",
                 fontSize = 10.sp,
-                color = Slate600
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             AddDynamicFilterButton(
