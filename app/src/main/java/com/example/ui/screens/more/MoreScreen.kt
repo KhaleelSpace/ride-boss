@@ -81,9 +81,9 @@ fun MoreScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = ForestSubtle.copy(alpha = 0.55f)),
+            colors = CardDefaults.cardColors(containerColor = rideBossSemanticPalette().featureSurface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest.copy(alpha = 0.35f)),
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossSemanticPalette().featureBorder),
                 width = 1.dp
             )
         ) {
@@ -91,7 +91,7 @@ fun MoreScreen(
                 title = "CONTACT RIDE BOSS",
                 subtitle = "Priority support • Telegram, Instagram, YouTube & Facebook",
                 icon = Icons.Default.ContactSupport,
-                iconColor = PrimaryForest,
+                iconColor = MaterialTheme.colorScheme.primary,
                 onClick = onNavigateToContact,
                 featured = true
             )
@@ -103,7 +103,7 @@ fun MoreScreen(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outline),
                 width = 1.dp
             )
         ) {
@@ -112,23 +112,23 @@ fun MoreScreen(
                     title = "My Profile",
                     subtitle = "View and edit your driver details",
                     icon = Icons.Default.Person,
-                    iconColor = PrimaryForest,
+                    iconColor = MaterialTheme.colorScheme.primary,
                     onClick = onNavigateToAccount
                 )
-                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
                 MoreMenuItem(
                     title = "My Membership",
                     subtitle = "View current plan, remaining days & renewals",
                     icon = Icons.Default.CardMembership,
-                    iconColor = PrimaryForest,
+                    iconColor = MaterialTheme.colorScheme.primary,
                     onClick = onNavigateToMembership
                 )
-                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
                 MoreMenuItem(
                     title = "Payment History",
                     subtitle = "Past UPI transactions & order receipts",
                     icon = Icons.Default.Payment,
-                    iconColor = PrimaryForestDark,
+                    iconColor = MaterialTheme.colorScheme.tertiary,
                     onClick = onNavigateToPaymentHistory
                 )
             }
@@ -140,7 +140,7 @@ fun MoreScreen(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outline),
                 width = 1.dp
             )
         ) {
@@ -149,25 +149,25 @@ fun MoreScreen(
                     title = "Settings",
                     subtitle = "App preferences, platforms & permissions",
                     icon = Icons.Default.Settings,
-                    iconColor = Slate700,
+                    iconColor = MaterialTheme.colorScheme.secondary,
                     onClick = onNavigateToSettings
                 )
-                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
                 if (isAdmin) {
                     MoreMenuItem(
                         title = "Admin Settings",
                         subtitle = "Admin Flex, Pickup Guard & Pickup Rejection",
                         icon = Icons.Default.Security,
-                        iconColor = PrimaryForest,
+                        iconColor = MaterialTheme.colorScheme.primary,
                         onClick = onNavigateToAdminSettings
                     )
-                    HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
                 }
                 MoreMenuItem(
                     title = "Driver Tutorial",
                     subtitle = "3-step guide to filters & areas",
                     icon = Icons.Default.School,
-                    iconColor = ForestAccent,
+                    iconColor = MaterialTheme.colorScheme.tertiary,
                     onClick = onNavigateToTutorial
                 )
             }
@@ -204,6 +204,7 @@ private fun MoreMenuItem(
     onClick: () -> Unit,
     featured: Boolean = false
 ) {
+    val uiPalette = rideBossSemanticPalette()
     val rowColors = if (title == "Admin Settings") {
         rideBossCardColors(4).copy(
             background = rideBossSoftSurface(Color(0xFFDFEDF5), Color(0xFF31475A))
@@ -233,7 +234,7 @@ private fun MoreMenuItem(
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = if (featured) Color.White else iconColor,
+                    tint = if (featured) MaterialTheme.colorScheme.onPrimary else iconColor,
                     modifier = Modifier.size(if (featured) 24.dp else 22.dp)
                 )
             }
@@ -245,7 +246,7 @@ private fun MoreMenuItem(
                     text = title,
                     fontSize = 15.sp,
                     fontWeight = if (featured) FontWeight.Bold else FontWeight.SemiBold,
-                    color = rowColors?.content ?: if (featured) PrimaryForestDark else MaterialTheme.colorScheme.onSurface
+                    color = rowColors?.content ?: if (featured) uiPalette.featureForeground else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = subtitle,
@@ -258,7 +259,7 @@ private fun MoreMenuItem(
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = "Open",
-                tint = rowColors?.content ?: Slate400,
+                tint = rowColors?.content ?: MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
         }
