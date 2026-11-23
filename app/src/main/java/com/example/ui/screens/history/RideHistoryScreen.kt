@@ -191,9 +191,7 @@ fun RideHistoryScreen(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(
-                    rideBossSoftSurface(Color(0xFFC7DAD7), Color(0xFF647D87))
-                ),
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossSemanticPalette().fieldBorder),
                 width = 1.dp
             )
         ) {
@@ -333,7 +331,7 @@ fun RideHistoryScreen(
                         showClearConfirmation = false
                         onClearHistory()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
                     Text("Clear All")
                 }
@@ -526,7 +524,7 @@ private fun RideHistoryItemCard(
                                 text = "MOCK",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isDark) Color(0xFFFFCE7A) else Color(0xFFE65100),
+                                color = semantic.notConfirmedForeground,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                             )
                         }
