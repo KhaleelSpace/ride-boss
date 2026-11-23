@@ -139,11 +139,8 @@ export class DeviceService {
             lastSeenAt: new Date(),
           },
         });
-        // Reinstall affects sessions of this physical phone only.
-        await tx.session.updateMany({
-          where: { userId, deviceId: samePhysicalDevice.id, revokedAt: null },
-          data: { revokedAt: new Date() },
-        });
+        // AuthService owns login-session rotation/reinstall revocation. This
+        // authenticated registration endpoint must not sign out its caller.
       } else if (existingInstallationDevice) {
         // Recover only legacy LOCKED records from the former automatic
         // second-device rejection. Explicit RESET/REVOKED records were blocked above.
@@ -171,12 +168,13 @@ export class DeviceService {
       }
 
       if (!isOwnerAdminDriver) {
-        // Maintain one active session per customer, including a re-login on the
-        // same phone. Any other-device session could reach this point only after
-        // explicit confirmation. Never change historical Device identity fields.
+        // DeviceService runs behind an already-authenticated session. On a
+        // confirmed registration, revoke only other-device sessions; never
+        // terminate the session making this request on the current device.
         await tx.session.updateMany({
           where: {
             userId,
+            deviceId: { not: result.id },
             revokedAt: null,
             expiresAt: { gt: new Date() },
           },
