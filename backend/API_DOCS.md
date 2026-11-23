@@ -66,6 +66,25 @@ Returns global remote configuration, maintenance mode status, and feature flags.
 }
 ```
 
+#### Manual Telegram APK release publishing (Super Admin only)
+
+The APK binary is uploaded manually by the owner to the official channel at `https://t.me/RideBossOfficial`. Publishing release metadata does not upload files, change the minimum supported version, enable force-update, or block older clients.
+
+- `GET /api/v1/admin/app-versions` — returns the current release and the 10 most recent release records. Requires a Super Admin session.
+- `POST /api/v1/admin/app-versions/publish` — marks a newly uploaded APK version as current. Requires a Super Admin session.
+
+**Request body**:
+
+```json
+{
+  "versionCode": 261110002,
+  "versionName": "2026.11.24",
+  "releaseNotes": "Optional release notes"
+}
+```
+
+The version code must be a positive whole number, greater than the currently published version, and never used before. The operation serializes concurrent publish requests, switches the current release in one database transaction, and writes an Admin audit record. Android clients compare the current version code with their installed version and show the existing optional Telegram notice when an update is available.
+
 #### `GET /api/v1/plans`
 Returns enabled, active membership plans with exact prices and durations.
 
