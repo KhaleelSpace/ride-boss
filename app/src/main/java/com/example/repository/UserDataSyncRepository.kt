@@ -324,7 +324,7 @@ class UserDataSyncRepository(
     }
 
     private fun clearSyncWarning() {
-        clearSyncWarning()
+        _syncWarning.value = null
         syncPrefs.edit().remove(KEY_SYNC_WARNING).apply()
     }
 
