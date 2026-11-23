@@ -542,7 +542,7 @@ export class AuthService {
 
     return {
       accessToken,
-      refreshToken: ${session.id}.${rawRefreshToken},
+      refreshToken: `${session.id}.${rawRefreshToken}`,
       expiresIn: 900,
       user: {
         id: user.id,
@@ -648,7 +648,6 @@ export class AuthService {
             where: {
               userId: session.userId,
               id: { not: session.id },
-              deviceId: { not: session.deviceId },
               revokedAt: null,
             },
             data: { revokedAt: now },
@@ -673,7 +672,7 @@ export class AuthService {
     }, { maxWait: 10_000, timeout: 20_000 });
 
     if (result.kind === 'replaced') {
-      throw { code: ErrorCodes.SESSION_REPLACED, message: 'Your Ride Boss account was signed in on another device. Please log in again.' };
+      throw { code: ErrorCodes.SESSION_REPLACED, message: 'Your Ride Boss account was signed in on another device. You have been logged out. Please sign in again.' };
     }
     if (result.kind === 'account-locked') throw { code: ErrorCodes.ACCOUNT_LOCKED, message: 'Your Ride Boss account is locked.' };
     if (result.kind === 'account-disabled') throw { code: ErrorCodes.ACCOUNT_DISABLED, message: 'Your Ride Boss account has been disabled.' };
@@ -690,7 +689,7 @@ export class AuthService {
       { sub: result.userId, sid: sessionId, deviceId: result.deviceId, type: 'access' },
       { expiresIn: '15m' }
     );
-    return { accessToken: newAccessToken, refreshToken: ${sessionId}.${newRawRefreshToken}, expiresIn: 900 };
+    return { accessToken: newAccessToken, refreshToken: `${sessionId}.${newRawRefreshToken}`, expiresIn: 900 };
   }
 
   /**
