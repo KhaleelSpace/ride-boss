@@ -12,6 +12,8 @@ import com.example.network.model.UserDataBackupRequestDto
 import com.example.network.model.UserDataPayloadDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -34,7 +36,8 @@ class UserDataSyncRepository(
     private val api: UserDataApi,
     private val sessionManager: SessionManager,
     private val preferencesRepository: RidePreferencesRepository,
-    private val areaRepository: AreaRepository
+    private val areaRepository: AreaRepository,
+    private val historyRepository: RideHistoryRepository? = null
 ) {
     private val appContext = context.applicationContext
     private val syncPrefs = appContext.getSharedPreferences(
@@ -45,7 +48,9 @@ class UserDataSyncRepository(
         AREA_ORDER_PREFS_NAME,
         Context.MODE_PRIVATE
     )
-    private val uploadMutex = Mutex()
+    private val uploadMutex = PROCESS_UPLOAD_MUTEX
+    private val _syncWarning = MutableStateFlow<String?>(null)
+    val syncWarning: StateFlow<String?> = _syncWarning
 
     /**
      * Fetches the cloud snapshot on every launch/foreground sync, including when
@@ -68,16 +73,16 @@ class UserDataSyncRepository(
         }
 
         if (!remoteResult.isSuccessful || remoteResult.body()?.success != true) {
-            return@withContext Result.failure(
-                IllegalStateException("Ride Boss data backup service is unavailable.")
+            return@withContext fail(
+                IllegalStateException("Cloud backup is unavailable. Local changes remain on this phone and are not yet protected against Clear Data or uninstall.")
             )
         }
 
         // A user/account switch or local edit while the network request was in
         // flight invalidates this response. Do not apply or upload either snapshot.
         if (sessionManager.getUserId() != userId) {
-            return@withContext Result.failure(
-                IllegalStateException("Account changed during settings synchronization.")
+            return@withContext fail(
+                IllegalStateException("Account changed during settings synchronization. No data was uploaded or restored.")
             )
         }
         val ownerAfterFetch = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
@@ -87,12 +92,17 @@ class UserDataSyncRepository(
             dirtyAfterFetch != dirtyBeforeFetch ||
             revisionAfterFetch != revisionBeforeFetch
         ) {
-            return@withContext Result.failure(
+            return@withContext fail(
                 UserDataSyncConflictException("Local Ride Boss settings changed while cloud sync was running. Local settings were preserved.")
             )
         }
 
         val remoteBackup = remoteResult.body()?.data
+        if (localOwner != null && localOwner != userId && dirtyBeforeFetch) {
+            return@withContext fail(
+                UserDataSyncConflictException("The previous account still has local changes that have not been confirmed in the cloud. Switch back to that account to sync them; no data was shared with this account.")
+            )
+        }
         if (remoteBackup == null) {
             // If this is the first backup for the current user, preserve that
             // account's local data and create the cloud row only if it is still absent.
@@ -113,8 +123,14 @@ class UserDataSyncRepository(
         }
 
         if (remoteBackup.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
-            return@withContext Result.failure(
-                IllegalStateException("Unsupported Ride Boss backup format.")
+            return@withContext fail(
+                IllegalStateException("Unsupported Ride Boss backup format. Local settings were preserved.")
+            )
+        }
+
+        if (localOwner == null && !isDefaultPayload(capturePayload())) {
+            return@withContext fail(
+                UserDataSyncConflictException("This installation has local settings that have not been associated with an account. The cloud backup was not applied so those settings are not overwritten.")
             )
         }
 
@@ -128,7 +144,7 @@ class UserDataSyncRepository(
                         markSyncedOwner(userId, remoteBackup.updatedAt)
                         return@withContext Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
                     }
-                    return@withContext Result.failure(UserDataSyncConflictException())
+                    return@withContext fail(UserDataSyncConflictException())
                 }
 
                 if (remoteBackup.updatedAt != lastRemoteUpdatedAt) {
@@ -157,7 +173,7 @@ class UserDataSyncRepository(
             }
 
             val remoteUpdatedAt = remoteBackup.updatedAt
-                ?: return@withContext Result.failure(
+                ?: return@withContext fail(
                     UserDataSyncConflictException("The server did not provide a backup version timestamp. Local settings were preserved.")
                 )
 
@@ -174,7 +190,7 @@ class UserDataSyncRepository(
                     return@withContext Result.success(UserDataSyncOutcome.RESTORED)
                 }
 
-                else -> return@withContext Result.failure(
+                else -> return@withContext fail(
                     UserDataSyncConflictException("The cloud backup timestamp is older than this phone's last confirmed sync. Local settings were preserved.")
                 )
             }
@@ -185,7 +201,12 @@ class UserDataSyncRepository(
         // to replace local account-scoped settings only after the owner check above.
         applyPayload(remoteBackup.payload)
         markSyncedOwner(userId, remoteBackup.updatedAt)
-        Result.success(UserDataSyncOutcome.RESTORED)
+        Result.success(UserDataSyncOutcome.RESTORED).also { _syncWarning.value = null }
+    }
+
+    suspend fun markHistoryCleared(timestamp: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        syncPrefs.edit().putLong(KEY_HISTORY_CLEARED_AT, timestamp).apply()
+        markDirtyAndBackup()
     }
 
     suspend fun markDirtyAndBackup(): Result<Unit> = withContext(Dispatchers.IO) {
@@ -196,8 +217,8 @@ class UserDataSyncRepository(
         if (localOwner != null && localOwner != userId) {
             // Cross-account safety for the trusted Admin Test Device: never upload
             // settings that still belong to the previously signed-in account.
-            return@withContext Result.failure(
-                IllegalStateException("User data restore must finish before backup.")
+            return@withContext fail(
+                IllegalStateException("User data restore must finish before backup. Local changes remain saved on this phone.")
             )
         }
 
@@ -221,8 +242,8 @@ class UserDataSyncRepository(
 
         val localOwner = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
         if (localOwner != null && localOwner != userId) {
-            return@withContext Result.failure(
-                IllegalStateException("Refusing cross-account Ride Boss data backup.")
+            return@withContext fail(
+                IllegalStateException("Refusing cross-account Ride Boss data backup. Restore the signed-in account first.")
             )
         }
 
@@ -256,15 +277,15 @@ class UserDataSyncRepository(
         val response = try {
             api.saveUserData(request)
         } catch (e: Exception) {
-            return@withLock Result.failure(e)
+            return@withLock fail(e)
         }
 
         if (response.code() == 409) {
-            return@withLock Result.failure(UserDataSyncConflictException())
+            return@withLock fail(UserDataSyncConflictException())
         }
         if (!response.isSuccessful || response.body()?.success != true) {
-            return@withLock Result.failure(
-                IllegalStateException("Could not save Ride Boss settings backup.")
+            return@withLock fail(
+                IllegalStateException("Could not confirm the cloud backup. Local settings remain saved on this phone but are not yet protected against Clear Data or uninstall.")
             )
         }
 
@@ -276,6 +297,9 @@ class UserDataSyncRepository(
                 syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) == uploadRevision
             ) {
                 markSyncedOwner(userId, serverUpdatedAt)
+                _syncWarning.value = null
+            } else {
+                _syncWarning.value = "Newer local changes are still waiting to upload. Keep this app installed until sync succeeds."
             }
         }
         Result.success(Unit)
@@ -287,6 +311,24 @@ class UserDataSyncRepository(
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun fail(error: Throwable): Result<Nothing> {
+        _syncWarning.value = error.message
+            ?: "Cloud backup is not confirmed. Local changes remain on this phone only."
+        return Result.failure(error)
+    }
+
+    private fun isDefaultPayload(payload: UserDataPayloadDto): Boolean {
+        return payload == UserDataPayloadDto(
+            settings = UserSettingsBackupDto(),
+            goToGroups = emptyList(),
+            noGoGroups = emptyList(),
+            goToOrder = emptyList(),
+            noGoOrder = emptyList(),
+            rideHistory = emptyList(),
+            historyClearedAt = null
+        )
     }
 
     private suspend fun capturePayload(): UserDataPayloadDto {
@@ -325,7 +367,10 @@ class UserDataSyncRepository(
                 )
             },
             goToOrder = readOrder(GO_TO_ORDER_KEY),
-            noGoOrder = readOrder(NO_GO_ORDER_KEY)
+            noGoOrder = readOrder(NO_GO_ORDER_KEY),
+            rideHistory = historyRepository?.accountHistorySnapshot().orEmpty(),
+            historyClearedAt = syncPrefs.getLong(KEY_HISTORY_CLEARED_AT, 0L)
+                .takeIf { it > 0L }
         )
     }
 
@@ -371,13 +416,21 @@ class UserDataSyncRepository(
         areaRepository.replaceAllAreas(goToGroups, noGoGroups)
         writeOrder(GO_TO_ORDER_KEY, payload.goToOrder)
         writeOrder(NO_GO_ORDER_KEY, payload.noGoOrder)
+        historyRepository?.mergeAccountHistory(payload.rideHistory, payload.historyClearedAt)
+        if (payload.historyClearedAt == null) {
+            syncPrefs.edit().remove(KEY_HISTORY_CLEARED_AT).apply()
+        } else {
+            syncPrefs.edit().putLong(KEY_HISTORY_CLEARED_AT, payload.historyClearedAt).apply()
+        }
     }
 
     private suspend fun resetLocalUserScopedData() {
         preferencesRepository.resetUserScopedSettingsToDefaults()
         areaRepository.replaceAllAreas(emptyList(), emptyList())
+        historyRepository?.clearLocalHistory()
         writeOrder(GO_TO_ORDER_KEY, emptyList())
         writeOrder(NO_GO_ORDER_KEY, emptyList())
+        syncPrefs.edit().remove(KEY_HISTORY_CLEARED_AT).apply()
     }
 
     private fun readOrder(key: String): List<String> {
@@ -425,6 +478,9 @@ class UserDataSyncRepository(
         private const val KEY_LAST_SYNC_AT = "last_sync_at"
         private const val KEY_LOCAL_REVISION = "local_change_revision"
         private const val KEY_REMOTE_UPDATED_AT = "remote_updated_at"
+        private const val KEY_HISTORY_CLEARED_AT = "account_history_cleared_at"
+
+        private val PROCESS_UPLOAD_MUTEX = Mutex()
 
         private const val AREA_ORDER_PREFS_NAME = "ride_boss_area_group_order"
         private const val GO_TO_ORDER_KEY = "go_to_group_order"
