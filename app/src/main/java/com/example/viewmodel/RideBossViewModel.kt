@@ -147,12 +147,6 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     private var lastObservedEngineEnabled: Boolean? = null
 
     init {
-        // Claim legacy local history only when this installation already has a
-        // signed-in account at process startup. A newly logged-in different account
-        // must not inherit unowned legacy records from a prior signed-out account.
-        if (!sessionManager.getUserId().isNullOrBlank()) {
-            viewModelScope.launch { historyRepository.claimLegacyHistoryForCurrentAccount() }
-        }
         viewModelScope.launch {
             preferencesRepository.isRideBossRunning.recoverRuntimeFlow()
                 .collect { com.example.service.RideRuntime.health.request(it) }
