@@ -10,7 +10,7 @@ export const MAX_USER_DATA_PAYLOAD_BYTES = 256 * 1024;
  * tombstones, screenshots, device identity, credentials, or runtime state under
  * an unrecognized JSON key.
  */
-const TOP_LEVEL_KEYS = new Map([
+const TOP_LEVEL_KEYS = new Map<string, string>([
   ['settings', 'settings'],
   ['gotogroups', 'goToGroups'],
   ['nogogroups', 'noGoGroups'],
@@ -18,7 +18,7 @@ const TOP_LEVEL_KEYS = new Map([
   ['nogoorder', 'noGoOrder'],
 ]);
 
-const SETTING_KEYS = new Map(
+const SETTING_KEYS = new Map<string, string>(
   ('tutorialCompleted themeMode filterMode mainFilterEnabled minFareRupees maxFareRupees maxPickupDistanceKm maxDropDistanceKm ' +
    'filter2Enabled filter2MinFareRupees filter2MaxPickupDistanceKm filter2MaxDropDistanceKm ' +
    'filter3Enabled filter3MinFareRupees filter3MaxPickupDistanceKm filter3MaxDropDistanceKm ' +
@@ -35,12 +35,12 @@ const SETTING_KEYS = new Map(
     .map((key) => [normalizePayloadKey(key), key])
 );
 
-const DYNAMIC_FILTER_KEYS = new Map(
+const DYNAMIC_FILTER_KEYS = new Map<string, string>(
   ['id', 'enabled', 'minimumRupees', 'maxPickupKm', 'maxDropKm']
     .map((key) => [normalizePayloadKey(key), key])
 );
 
-const GO_TO_GROUP_KEYS = new Map(
+const GO_TO_GROUP_KEYS = new Map<string, string>(
   ['id', 'name', 'isEnabled', 'areas', 'minPickupDistanceKm', 'maxPickupDistanceKm',
    'minDropDistanceKm', 'maxDropDistanceKm', 'minFareRupees', 'maxFareRupees',
    'overrideMaxPickupDistance', 'overrideMaxDropDistance', 'overrideMinFare',
@@ -48,7 +48,7 @@ const GO_TO_GROUP_KEYS = new Map(
     .map((key) => [normalizePayloadKey(key), key])
 );
 
-const NO_GO_GROUP_KEYS = new Map(
+const NO_GO_GROUP_KEYS = new Map<string, string>(
   ['id', 'name', 'isEnabled', 'areas', 'preferredAction', 'createdAt']
     .map((key) => [normalizePayloadKey(key), key])
 );
