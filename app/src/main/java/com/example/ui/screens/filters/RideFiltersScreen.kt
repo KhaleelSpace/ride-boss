@@ -449,7 +449,7 @@ fun RideFiltersScreen(
                         checked = config.isAutoDeclineBadRidesEnabled,
                         onCheckedChange = { onSetToggle(DirectFilterToggle.AUTO_REJECT, it) },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
+                            checkedThumbColor = MaterialTheme.colorScheme.onError,
                             checkedTrackColor = MaterialTheme.colorScheme.error
                         ),
                         modifier = Modifier
@@ -538,7 +538,7 @@ fun RideFiltersScreen(
                         checked = config.isMultiStopOrdersEnabled,
                         onCheckedChange = { onSetToggle(DirectFilterToggle.MULTI_STOP, it) },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                             checkedTrackColor = MaterialTheme.colorScheme.primary
                         ),
                         modifier = Modifier
