@@ -281,8 +281,13 @@ class UserDataSyncRepository(
                 resetLocalUserScopedData()
             }
 
-            return@withContext uploadCurrentSnapshot(userId, expectedUpdatedAt = "")
-                .map { UserDataSyncOutcome.SEEDED }
+            val seeded = uploadCurrentSnapshot(userId, expectedUpdatedAt = "")
+            if (unassignedLocalSettingsPreserved) {
+                val warning = "Older local settings had no verified account owner. They remain preserved separately on this phone and were not copied into this account. Contact support if you need help reviewing them."
+                _syncWarning.value = warning
+                syncPrefs.edit().putString(KEY_SYNC_WARNING, warning).apply()
+            }
+            return@withContext seeded.map { UserDataSyncOutcome.SEEDED }
         }
 
         if (localOwner == null && !isDefaultPayload(capturePayload())) {
