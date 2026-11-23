@@ -327,7 +327,9 @@ class UserDataSyncRepository(
 
     private fun isDefaultPayload(payload: UserDataPayloadDto): Boolean {
         return payload == UserDataPayloadDto(
-            settings = UserSettingsBackupDto(),
+            settings = UserSettingsBackupDto(
+                additionalNormalFilters = com.example.model.RideFilterConfig().effectiveNormalFilters()
+            ),
             goToGroups = emptyList(),
             noGoGroups = emptyList(),
             goToOrder = emptyList(),
