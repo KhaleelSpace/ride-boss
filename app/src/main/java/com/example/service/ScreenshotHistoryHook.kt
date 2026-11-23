@@ -169,13 +169,17 @@ object RealOrderScreenshotManager {
 
     fun purgeFiles(context: Context, filePathsOrNames: List<String>) {
         try {
-            val dir = historyScreenshotDir(context, accountScopeKey(context))
+            val accountScope = accountScopeKey(context)
+            val dir = historyScreenshotDir(context, accountScope)
+            val pcDir = pcSyncDir(context)
             filePathsOrNames.forEach { pathOrName ->
                 try {
                     val file = if (pathOrName.startsWith("/")) File(pathOrName) else File(dir, pathOrName)
-                    if (file.exists()) {
-                        file.delete()
-                    }
+                    if (file.exists()) file.delete()
+                    // PC sync copies are account-prefixed in the existing flat
+                    // local export directory; remove only the matching account copy.
+                    val mirror = pcDir?.let { File(it, "${accountScope}_${file.name}") }
+                    if (mirror?.exists() == true) mirror.delete()
                 } catch (_: Exception) {}
             }
         } catch (e: Exception) {
@@ -191,6 +195,10 @@ object RealOrderScreenshotManager {
             if (dir.exists()) {
                 dir.listFiles()?.forEach { it.delete() }
             }
+            val pcDir = pcSyncDir(context)
+            pcDir?.listFiles()
+                ?.filter { it.name.startsWith("${accountScope}_") }
+                ?.forEach { it.delete() }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to purge screenshot files", e)
         }
