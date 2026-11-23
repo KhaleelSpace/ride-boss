@@ -88,8 +88,8 @@ When account history is shown on a device, it is filtered by the local account
 partition. Clearing one account's history removes only that account's local
 rows and their local screenshot files; it does not clear another account's
 history. Older history rows that have no reliable account owner after the Room
-migration remain in an unassigned local partition until an already-signed-in
-account can safely claim them; they are not shown to a different account.
+migration remain in an unassigned local partition indefinitely. They are
+hidden from every signed-in account rather than guessed or reassigned.
 
 ## Synchronization timing and conflict behavior
 
