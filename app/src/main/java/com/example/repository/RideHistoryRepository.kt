@@ -10,6 +10,7 @@ import com.example.model.RideRuleInput
 import com.example.model.RideRuleResult
 import com.example.model.RuleDecision
 import com.example.model.WeeklySummaryData
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -50,6 +51,7 @@ class RideHistoryRepository(
 
     // The database query itself is account-scoped; records belonging to
     // another account (or legacy unassigned rows) never enter this repository flow.
+    @OptIn(ExperimentalCoroutinesApi::class)
     val historyList: Flow<List<RideHistoryEntity>> = currentAccountUserId.flatMapLatest { accountUserId ->
         if (accountUserId.isBlank()) flowOf(emptyList())
         else rideHistoryDao.getHistoryForAccount(accountUserId)
