@@ -86,7 +86,7 @@ async function main() {
   }
 
   // 4. Seed / Sync Initial Super Admin
-  const adminEmail = (process.env.ADMIN_INITIAL_EMAIL || 'admin@rideboss.app').toLowerCase().trim();
+  const adminEmail = (process.env.ADMIN_INITIAL_EMAIL || 'ridebossofficial@gmail.com').toLowerCase().trim();
   const adminPass = process.env.ADMIN_INITIAL_PASSWORD || 'ChangeMeImmediately123!';
   const passwordHash = await bcrypt.hash(adminPass, 12);
 
