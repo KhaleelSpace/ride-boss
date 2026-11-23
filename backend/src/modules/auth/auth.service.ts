@@ -14,6 +14,7 @@ export interface GoogleAuthInput {
   androidVersion?: string;
   userAgent?: string;
   ipAddress?: string;
+  confirmSessionTakeover?: boolean;
 }
 
 export interface AuthSessionResult {
@@ -378,26 +379,26 @@ export class AuthService {
       });
     }
 
-    // Resolve Admin role and the only multi-device exception on the server.
+    // Resolve Admin role and the configured owner's two-device allowance on the server.
     const adminRole = await this.getAdminRoleForEmail(user.email);
     const authorizedDeviceLimit = await this.getAuthorizedDeviceLimitForEmail(user.email, adminRole);
+    const isOwnerSuperAdmin = authorizedDeviceLimit === 2;
 
-    // 3. Serialize authorization per account. Locking the User row makes the
-    // device-count check + device/reinstall mutation + session creation atomic
-    // across AuthService and DeviceService without a schema migration.
     const rawRefreshToken = CryptoUtils.generateRandomToken(48);
     const refreshTokenHash = CryptoUtils.hashToken(rawRefreshToken);
     const refreshTokenFamilyId = crypto.randomUUID();
     const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
+    // Serialize all device/session decisions for this user. Both AuthService and
+    // DeviceService use the same User-row lock, so simultaneous requests cannot
+    // race around the owner's two-device cap or customer's single active session.
     const registration = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE
       `;
 
-      // Trusted Admin Test Device handling stays separate and unchanged:
-      // it is globally matched by server-stored UUID + fingerprint and never
-      // consumes or rewrites a customer's normal authorized-device slot.
+      // Trusted Admin Test Device behavior is intentionally kept as a separate
+      // server-authorized path and does not consume normal device slots.
       const trustedAdminTestDevice = deviceFingerprint
         ? await tx.device.findFirst({
             where: {
@@ -408,10 +409,16 @@ export class AuthService {
           })
         : null;
 
-      const authorizedDevices = await tx.device.findMany({
-        where: { userId: user.id, status: DeviceStatus.AUTHORIZED },
+      const normalDevices = await tx.device.findMany({
+        where: {
+          userId: user.id,
+          status: { notIn: [DeviceStatus.ADMIN_TEST_DEVICE, DeviceStatus.RESET, DeviceStatus.REVOKED] },
+        },
         orderBy: { registeredAt: 'asc' },
       });
+      const authorizedDevices = normalDevices.filter(
+        (device) => device.status === DeviceStatus.AUTHORIZED
+      );
       const existingInstallationDevice = await tx.device.findUnique({
         where: {
           userId_installationUuid: {
@@ -421,10 +428,22 @@ export class AuthService {
         },
       });
 
+      const activeSessions = trustedAdminTestDevice
+        ? []
+        : await tx.session.findMany({
+            where: {
+              userId: user.id,
+              revokedAt: null,
+              expiresAt: { gt: new Date() },
+            },
+            select: { id: true, deviceId: true },
+          });
+
       let currentDevice: any;
       const isAdminTestDeviceSession = !!trustedAdminTestDevice;
 
       if (trustedAdminTestDevice) {
+        // Exact same legacy exception: don't bind or rewrite the customer's Device row.
         currentDevice = await tx.device.update({
           where: { id: trustedAdminTestDevice.id },
           data: { lastSeenAt: new Date() },
@@ -463,67 +482,89 @@ export class AuthService {
           console.warn('Audit log write error for Admin Test Device login:', auditErr);
         }
       } else {
-        const sameInstallation = authorizedDevices.find(
+        const sameInstallation = normalDevices.find(
           (device) => device.installationUuid === installationUuid
         );
         const samePhysicalDevice = deviceFingerprint
-          ? authorizedDevices.find(
+          ? normalDevices.find(
               (device) => !!device.deviceFingerprint && device.deviceFingerprint === deviceFingerprint
             )
           : undefined;
+        const targetExistingDevice = sameInstallation || samePhysicalDevice;
+        const isReusableExistingDevice =
+          !!targetExistingDevice &&
+          targetExistingDevice.status !== DeviceStatus.RESET &&
+          targetExistingDevice.status !== DeviceStatus.REVOKED;
+
+        if (targetExistingDevice && !isReusableExistingDevice) {
+          throw {
+            code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+            message: 'This device was explicitly reset or revoked by Admin and must be re-authorized before use.',
+            details: { deviceId: targetExistingDevice.id, status: targetExistingDevice.status },
+          };
+        }
+
+        const targetDeviceId = isReusableExistingDevice ? targetExistingDevice!.id : null;
+        const hasOtherActiveDeviceSession = activeSessions.some(
+          (session) => session.deviceId !== targetDeviceId
+        );
+
+        // Customers retain their previous AUTHORIZED Device records. A new phone
+        // only takes over the single active session after the user confirms.
+        // Owner SUPER_ADMIN instead receives up to two simultaneous normal phones.
+        if (!isOwnerSuperAdmin && hasOtherActiveDeviceSession && !input.confirmSessionTakeover) {
+          const currentSessionDevice = normalDevices.find(
+            (device) => device.id === activeSessions[0]?.deviceId
+          );
+          throw {
+            code: 'SESSION_TAKEOVER_REQUIRED',
+            message: 'Your account is active on another device. Continue here and sign out the previous device?',
+            details: {
+              currentDeviceModel: currentSessionDevice?.model ?? 'another device',
+              currentDeviceId: currentSessionDevice?.id ?? null,
+            },
+          };
+        }
+
+        if (isOwnerSuperAdmin && !targetDeviceId && authorizedDevices.length >= authorizedDeviceLimit) {
+          // Reject a third unknown normal Admin phone without locking, resetting,
+          // disabling, or rewriting any pre-existing device record.
+          throw {
+            code: ErrorCodes.DEVICE_MISMATCH,
+            message: 'The Ride Boss owner account already has two authorized phones. Sign in using one of the registered Admin phones.',
+            details: {
+              authorizedDeviceCount: authorizedDevices.length,
+              deviceLimit: authorizedDeviceLimit,
+            },
+          };
+        }
 
         if (sameInstallation) {
-          // Existing authorized install: update only that phone's record.
-          const isLegacyBootstrap = !sameInstallation.deviceFingerprint && !!deviceFingerprint;
           currentDevice = await tx.device.update({
             where: { id: sameInstallation.id },
             data: {
+              status: DeviceStatus.AUTHORIZED,
               deviceFingerprint: deviceFingerprint || sameInstallation.deviceFingerprint,
               model: deviceModel || sameInstallation.model,
               androidVersion: androidVersion || sameInstallation.androidVersion,
               lastSeenAt: new Date(),
             },
           });
-
-          if (isLegacyBootstrap) {
-            try {
-              const superAdmin = await tx.admin.findFirst({
-                where: { role: 'SUPER_ADMIN' },
-                select: { id: true },
-              });
-              if (superAdmin) {
-                await AdminService.writeAuditLog(
-                  {
-                    adminId: superAdmin.id,
-                    action: 'DEVICE_FINGERPRINT_BOOTSTRAPPED',
-                    targetType: 'User',
-                    targetId: user.id,
-                    previousValue: { installationUuid, deviceFingerprint: null },
-                    newValue: { installationUuid, deviceFingerprint },
-                    reason: 'Legacy migration: Stored stable device fingerprint on authorized device matching installation UUID',
-                    ipAddress,
-                  },
-                  tx
-                );
-              }
-            } catch (auditErr) {
-              console.warn('Audit log write error for fingerprint bootstrap:', auditErr);
-            }
-          }
         } else if (samePhysicalDevice) {
-          // Reinstall on one already-authorized physical phone. Rebind only its
-          // Device row and revoke only sessions attached to that same Device ID.
+          // Reinstall on the same physical phone: update only its matching record.
+          // Its own stale sessions are revoked, never another phone's sessions.
+          const previousUuid = samePhysicalDevice.installationUuid;
           if (existingInstallationDevice && existingInstallationDevice.id !== samePhysicalDevice.id) {
             throw {
               code: ErrorCodes.DEVICE_MISMATCH,
-              message: 'This installation is already associated with a different device record. Contact support (@RideBossSupport).',
+              message: 'This installation is already associated with a different device record.',
             };
           }
 
-          const previousUuid = samePhysicalDevice.installationUuid;
           currentDevice = await tx.device.update({
             where: { id: samePhysicalDevice.id },
             data: {
+              status: DeviceStatus.AUTHORIZED,
               installationUuid,
               model: deviceModel || samePhysicalDevice.model,
               androidVersion: androidVersion || samePhysicalDevice.androidVersion,
@@ -554,7 +595,7 @@ export class AuthService {
                   targetId: user.id,
                   previousValue: { installationUuid: previousUuid, deviceFingerprint },
                   newValue: { installationUuid, deviceFingerprint },
-                  reason: 'Automatic re-bind for same physical device after app reinstall',
+                  reason: 'Automatic re-bind for the same physical device after app reinstall; only matching device sessions were revoked',
                   ipAddress,
                 },
                 tx
@@ -563,55 +604,44 @@ export class AuthService {
           } catch (auditErr) {
             console.warn('Audit log write error for reinstall rebind:', auditErr);
           }
-        } else if (authorizedDevices.length < authorizedDeviceLimit) {
-          // First binding, or the configured owner's second normal phone.
-          // Existing non-authorized records are only reactivated when no normal
-          // device is currently authorized, preserving the legacy bootstrap path.
-          if (authorizedDevices.length === 0 && existingInstallationDevice) {
-            currentDevice = await tx.device.update({
-              where: { id: existingInstallationDevice.id },
-              data: {
-                status: DeviceStatus.AUTHORIZED,
-                deviceFingerprint: deviceFingerprint || existingInstallationDevice.deviceFingerprint,
-                model: deviceModel || existingInstallationDevice.model,
-                androidVersion: androidVersion || existingInstallationDevice.androidVersion,
-                lastSeenAt: new Date(),
-              },
-            });
-          } else if (!existingInstallationDevice) {
-            currentDevice = await tx.device.create({
-              data: {
-                userId: user.id,
-                installationUuid,
-                deviceFingerprint: deviceFingerprint || null,
-                model: deviceModel || 'Android Device',
-                androidVersion: androidVersion || 'Android 14',
-                status: DeviceStatus.AUTHORIZED,
-              },
-            });
-          } else {
-            throw {
-              code: ErrorCodes.DEVICE_MISMATCH,
-              message: 'This Ride Boss account is already bound to its authorized device records. Please contact support (@RideBossSupport) to perform a device reset.',
-              details: {
-                currentAuthorizedModel: authorizedDevices[0]?.model ?? null,
-                registeredAt: authorizedDevices[0]?.registeredAt ?? null,
-              },
-            };
-          }
-        } else {
-          // Do not disable or rewrite any pre-existing authorized devices, even
-          // if historic data already exceeds the current limit.
-          throw {
-            code: ErrorCodes.DEVICE_MISMATCH,
-            message: 'This Ride Boss account has reached its authorized device limit. Please contact support (@RideBossSupport) if a device needs to be replaced.',
-            details: {
-              currentAuthorizedModel: authorizedDevices[0]?.model ?? null,
-              registeredAt: authorizedDevices[0]?.registeredAt ?? null,
-              authorizedDeviceCount: authorizedDevices.length,
-              deviceLimit: authorizedDeviceLimit,
+        } else if (existingInstallationDevice) {
+          // Reuse an old LOCKED record created by legacy automatic second-device
+          // rejection. RESET/REVOKED records were excluded above and stay blocked.
+          currentDevice = await tx.device.update({
+            where: { id: existingInstallationDevice.id },
+            data: {
+              status: DeviceStatus.AUTHORIZED,
+              deviceFingerprint: deviceFingerprint || existingInstallationDevice.deviceFingerprint,
+              model: deviceModel || existingInstallationDevice.model,
+              androidVersion: androidVersion || existingInstallationDevice.androidVersion,
+              lastSeenAt: new Date(),
             },
-          };
+          });
+        } else {
+          currentDevice = await tx.device.create({
+            data: {
+              userId: user.id,
+              installationUuid,
+              deviceFingerprint: deviceFingerprint || null,
+              model: deviceModel || 'Android Device',
+              androidVersion: androidVersion || 'Android 14',
+              status: DeviceStatus.AUTHORIZED,
+            },
+          });
+        }
+
+        if (!isOwnerSuperAdmin && hasOtherActiveDeviceSession) {
+          // Confirmation is explicit on the retry request. Preserve all Device rows,
+          // status values, installation UUIDs, and fingerprints; revoke sessions only.
+          await tx.session.updateMany({
+            where: {
+              userId: user.id,
+              deviceId: { not: currentDevice.id },
+              revokedAt: null,
+              expiresAt: { gt: new Date() },
+            },
+            data: { revokedAt: new Date() },
+          });
         }
       }
 
