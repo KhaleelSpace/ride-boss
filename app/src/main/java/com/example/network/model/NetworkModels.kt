@@ -71,7 +71,8 @@ data class GoogleLoginRequest(
     @Json(name = "installationUuid") val installationUuid: String,
     @Json(name = "deviceFingerprint") val deviceFingerprint: String? = null,
     @Json(name = "deviceModel") val deviceModel: String? = null,
-    @Json(name = "androidVersion") val androidVersion: String? = null
+    @Json(name = "androidVersion") val androidVersion: String? = null,
+    @Json(name = "confirmSessionTakeover") val confirmSessionTakeover: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
