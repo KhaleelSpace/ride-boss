@@ -144,7 +144,7 @@ class UserDataSyncRepository(
                     if (localPayload == remoteBackup.payload) {
                         markSyncedOwner(userId, remoteBackup.updatedAt)
                         _syncWarning.value = null
-            return@withContext Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
+                        return@withContext Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
                     }
                     return@withContext fail(UserDataSyncConflictException())
                 }
@@ -166,6 +166,7 @@ class UserDataSyncRepository(
                 val localPayload = capturePayload()
                 return@withContext if (localPayload == remoteBackup.payload) {
                     markSyncedOwner(userId, remoteBackup.updatedAt)
+                    _syncWarning.value = null
                     Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
                 } else {
                     fail(
@@ -216,7 +217,7 @@ class UserDataSyncRepository(
 
     suspend fun markDirtyAndBackup(): Result<Unit> = withContext(Dispatchers.IO) {
         val userId = sessionManager.getUserId()
-            ?: return@withContext Result.failure(IllegalStateException("No signed-in Ride Boss user."))
+            ?: return@withContext fail(IllegalStateException("No signed-in Ride Boss user."))
 
         val localOwner = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
         if (localOwner != null && localOwner != userId) {
@@ -243,7 +244,7 @@ class UserDataSyncRepository(
 
     suspend fun backupNow(): Result<Unit> = withContext(Dispatchers.IO) {
         val userId = sessionManager.getUserId()
-            ?: return@withContext Result.failure(IllegalStateException("No signed-in Ride Boss user."))
+            ?: return@withContext fail(IllegalStateException("No signed-in Ride Boss user."))
 
         val localOwner = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
         if (localOwner != null && localOwner != userId) {
