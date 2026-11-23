@@ -1114,7 +1114,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         method: 'POST',
         url: '/api/v1/admin/auth/login',
         payload: {
-          email: 'admin@rideboss.app',
+          email: config.ADMIN_INITIAL_EMAIL,
           password: 'ChangeMeImmediately123!',
         },
       });
@@ -1123,7 +1123,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const json = JSON.parse(res.payload);
       assert.equal(json.success, true);
       assert.ok(json.data.token);
-      assert.equal(json.data.admin.email, 'admin@rideboss.app');
+      assert.equal(json.data.admin.email, config.ADMIN_INITIAL_EMAIL);
       assert.equal(json.data.admin.role, 'SUPER_ADMIN');
 
       adminToken = json.data.token;
@@ -1134,7 +1134,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         method: 'POST',
         url: '/api/v1/admin/auth/login',
         payload: {
-          email: 'admin@rideboss.app',
+          email: config.ADMIN_INITIAL_EMAIL,
           password: 'IncorrectPassword!',
         },
       });
