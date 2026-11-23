@@ -14,7 +14,10 @@ data class UserDataBackupDto(
 @JsonClass(generateAdapter = true)
 data class UserDataBackupRequestDto(
     @Json(name = "schemaVersion") val schemaVersion: Int = 1,
-    @Json(name = "payload") val payload: UserDataPayloadDto
+    @Json(name = "payload") val payload: UserDataPayloadDto,
+    // Empty string means "create only if no backup exists"; a timestamp means
+    // update only if the server still has that exact version. Null is legacy mode.
+    @Json(name = "expectedUpdatedAt") val expectedUpdatedAt: String? = null
 )
 
 @JsonClass(generateAdapter = true)
