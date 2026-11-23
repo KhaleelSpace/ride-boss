@@ -695,8 +695,13 @@ export class AdminService {
       if (!user) throw { code: ErrorCodes.NOT_FOUND, message: 'User not found' };
 
       const now = new Date();
+      // Reset normal customer bindings only. Never turn an ambiguous/genuine
+      // LOCKED or REVOKED restriction into RESET, which would permit reauthorization.
       await tx.device.updateMany({
-        where: { userId },
+        where: {
+          userId,
+          status: { in: [DeviceStatus.AUTHORIZED, DeviceStatus.RESET] },
+        },
         data: { status: DeviceStatus.RESET },
       });
       await tx.session.updateMany({
@@ -714,7 +719,7 @@ export class AdminService {
         reason,
       }, tx);
 
-      return { success: true, message: 'User device bindings have been reset. Next login will bind a device.' };
+      return { success: true, message: 'Authorized device bindings have been reset. Locked and revoked device restrictions remain in force.' };
     }, { maxWait: 10_000, timeout: 20_000 });
   }
 

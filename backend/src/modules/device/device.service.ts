@@ -19,6 +19,19 @@ export class DeviceService {
     return prisma.$transaction(async (tx) => {
       await tx.$queryRawUnsafe('SELECT "id" FROM "User" WHERE "id" = $1 FOR UPDATE', userId);
 
+      // Do this check before the existing-installation branch as well: reinstalling
+      // a LOCKED physical device must not bypass a sibling record's Admin restriction.
+      const lockedFingerprintDevice = deviceFingerprint
+        ? await tx.device.findFirst({ where: { userId, deviceFingerprint, status: DeviceStatus.LOCKED } })
+        : null;
+      if (lockedFingerprintDevice) {
+        throw {
+          code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+          message: 'This physical device has an administrative restriction and cannot be registered.',
+          details: { deviceId: lockedFingerprintDevice.id, status: lockedFingerprintDevice.status },
+        };
+      }
+
       const existing = await tx.device.findUnique({
         where: { userId_installationUuid: { userId, installationUuid } },
       });
@@ -46,17 +59,6 @@ export class DeviceService {
             lastSeenAt: new Date(),
           },
         });
-      }
-
-      const lockedFingerprintDevice = deviceFingerprint
-        ? await tx.device.findFirst({ where: { userId, deviceFingerprint, status: DeviceStatus.LOCKED } })
-        : null;
-      if (lockedFingerprintDevice) {
-        throw {
-          code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
-          message: 'This physical device has an administrative restriction and cannot be registered.',
-          details: { deviceId: lockedFingerprintDevice.id, status: lockedFingerprintDevice.status },
-        };
       }
 
       const samePhysicalDevice = deviceFingerprint

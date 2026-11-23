@@ -389,6 +389,21 @@ export class AuthService {
           where: { userId_installationUuid: { userId: user.id, installationUuid } },
         });
 
+        // A fingerprint tied to any Admin-restricted LOCKED record remains restricted,
+        // even when the same physical device presents a different installation UUID.
+        const lockedFingerprintDevice = deviceFingerprint
+          ? await tx.device.findFirst({
+              where: { userId: user.id, deviceFingerprint, status: DeviceStatus.LOCKED },
+            })
+          : null;
+        if (lockedFingerprintDevice) {
+          throw {
+            code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+            message: 'This physical device has an administrative restriction and cannot sign in. Please contact Ride Boss support.',
+            details: { deviceId: lockedFingerprintDevice.id, status: lockedFingerprintDevice.status },
+          };
+        }
+
         if (existingInstallation) {
           if ([DeviceStatus.LOCKED, DeviceStatus.REVOKED, DeviceStatus.ADMIN_TEST_DEVICE].includes(existingInstallation.status as DeviceStatus)) {
             throw {
@@ -437,19 +452,6 @@ export class AuthService {
             });
           }
         } else {
-          const lockedFingerprintDevice = deviceFingerprint
-            ? await tx.device.findFirst({
-                where: { userId: user.id, deviceFingerprint, status: DeviceStatus.LOCKED },
-              })
-            : null;
-          if (lockedFingerprintDevice) {
-            throw {
-              code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
-              message: 'This physical device has an administrative restriction and cannot sign in. Please contact Ride Boss support.',
-              details: { deviceId: lockedFingerprintDevice.id, status: lockedFingerprintDevice.status },
-            };
-          }
-
           const samePhysicalDevice = deviceFingerprint
             ? await tx.device.findFirst({
                 where: { userId: user.id, deviceFingerprint, status: DeviceStatus.AUTHORIZED },
