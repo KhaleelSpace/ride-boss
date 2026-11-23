@@ -10,7 +10,7 @@ describe('Initial Admin seed credential and role preservation', () => {
   it('refuses to create a new Admin when any other Admin identity already exists', () => {
     assert.throws(
       () => decideInitialAdminSeed(false, true, 'this-is-a-ci-only-long-password-12345'),
-      /will not rename, reset, or promote an existing Admin/
+      /will not create, rename, reset, or promote an Admin/
     );
   });
 
