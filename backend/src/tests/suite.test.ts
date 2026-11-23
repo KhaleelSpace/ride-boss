@@ -371,6 +371,118 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       userTokens = JSON.parse(confirmedC.payload).data.tokens;
     });
 
+    it('syncs customer settings in both directions while switching one active session between phones', async () => {
+      const phoneAHeaders = { Authorization: `Bearer ${userTokens.accessToken}` };
+      const createBackup = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/user-data',
+        headers: phoneAHeaders,
+        payload: {
+          schemaVersion: 1,
+          expectedUpdatedAt: '',
+          payload: {
+            settings: { themeMode: 'DARK', additionalNormalFilters: [{ id: 'customer-rule-a', enabled: true }] },
+            goToGroups: [{ id: 'customer-go-a', name: 'Customer GO TO' }],
+            noGoGroups: [{ id: 'customer-no-a', name: 'Customer NO GO' }],
+            goToOrder: ['customer-go-a'],
+            noGoOrder: ['customer-no-a'],
+          },
+        },
+      });
+      assert.equal(createBackup.statusCode, 200);
+      const created = JSON.parse(createBackup.payload).data;
+      assert.ok(created.updatedAt);
+
+      const phoneBPayload = {
+        idToken: 'dev_mock_token_auditdriver@gmail.com',
+        installationUuid: testInstallationUuidBeta,
+        deviceFingerprint: testFingerprintBeta,
+        deviceModel: 'Samsung S24 Ultra',
+        androidVersion: 'Android 14',
+      };
+      const phoneBChallenge = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: phoneBPayload,
+      });
+      assert.equal(phoneBChallenge.statusCode, 409);
+      const expectedForB = JSON.parse(phoneBChallenge.payload).error.details.expectedActiveSessionIds as string[];
+      const phoneBLogin = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: { ...phoneBPayload, confirmSessionTakeover: true, expectedActiveSessionIds: expectedForB },
+      });
+      assert.equal(phoneBLogin.statusCode, 200);
+      const phoneBTokens = JSON.parse(phoneBLogin.payload).data.tokens;
+
+      const phoneBRead = await app.inject({
+        method: 'GET',
+        url: '/api/v1/user-data',
+        headers: { Authorization: `Bearer ${phoneBTokens.accessToken}` },
+      });
+      assert.equal(phoneBRead.statusCode, 200);
+      const phoneBData = JSON.parse(phoneBRead.payload).data;
+      assert.equal(phoneBData.payload.settings.themeMode, 'DARK');
+      assert.deepEqual(phoneBData.payload.goToGroups, [{ id: 'customer-go-a', name: 'Customer GO TO' }]);
+      assert.deepEqual(phoneBData.payload.noGoOrder, ['customer-no-a']);
+
+      const phoneBUpdate = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/user-data',
+        headers: { Authorization: `Bearer ${phoneBTokens.accessToken}` },
+        payload: {
+          schemaVersion: 1,
+          expectedUpdatedAt: phoneBData.updatedAt,
+          payload: {
+            settings: { themeMode: 'LIGHT' },
+            goToGroups: [{ id: 'customer-go-b', name: 'Updated from Phone B' }],
+            goToOrder: ['customer-go-b'],
+          },
+        },
+      });
+      assert.equal(phoneBUpdate.statusCode, 200);
+
+      const phoneAChallenge = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_auditdriver@gmail.com',
+          installationUuid: testInstallationUuid2Reinstalled,
+          deviceFingerprint: testFingerprintAlpha,
+          deviceModel: 'Pixel 8 Pro',
+          androidVersion: 'Android 14',
+        },
+      });
+      assert.equal(phoneAChallenge.statusCode, 409);
+      const expectedForA = JSON.parse(phoneAChallenge.payload).error.details.expectedActiveSessionIds as string[];
+      const phoneALogin = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_auditdriver@gmail.com',
+          installationUuid: testInstallationUuid2Reinstalled,
+          deviceFingerprint: testFingerprintAlpha,
+          deviceModel: 'Pixel 8 Pro',
+          androidVersion: 'Android 14',
+          confirmSessionTakeover: true,
+          expectedActiveSessionIds: expectedForA,
+        },
+      });
+      assert.equal(phoneALogin.statusCode, 200);
+      userTokens = JSON.parse(phoneALogin.payload).data.tokens;
+
+      const phoneARead = await app.inject({
+        method: 'GET',
+        url: '/api/v1/user-data',
+        headers: { Authorization: `Bearer ${userTokens.accessToken}` },
+      });
+      assert.equal(phoneARead.statusCode, 200);
+      const phoneAData = JSON.parse(phoneARead.payload).data;
+      assert.equal(phoneAData.payload.settings.themeMode, 'LIGHT');
+      assert.deepEqual(phoneAData.payload.goToGroups, [{ id: 'customer-go-b', name: 'Updated from Phone B' }]);
+      assert.deepEqual(phoneAData.payload.noGoOrder, ['customer-no-a']);
+    });
+
     it('requests session confirmation for an unknown phone even when its fingerprint is unavailable', async () => {
       const res = await app.inject({
         method: 'POST',
