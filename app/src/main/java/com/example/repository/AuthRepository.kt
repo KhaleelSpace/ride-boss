@@ -373,7 +373,7 @@ class AuthRepository(
                         _authState.value = AuthState.AccountLocked(lockMsg)
                         Result.failure(Exception(lockMsg))
                     } else if (errorCode == "DEVICE_NOT_AUTHORIZED" || errorCode == "DEVICE_MISMATCH" || errorCode == "DEVICE_REVOKED" || response.code() == 403) {
-                        val deviceMsg = "This account is already linked to another Ride Boss installation. Ask Admin to reset the device binding."
+                        val deviceMsg = "This device is not authorized for this Ride Boss account. Please contact Ride Boss support if you believe this is an error."
                         _authState.value = AuthState.DeviceUnauthorized(deviceMsg, supportHandle)
                         Result.failure(Exception(deviceMsg))
                     } else {
