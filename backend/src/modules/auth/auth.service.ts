@@ -74,9 +74,10 @@ export class AuthService {
     // The Android Admin driver signs in with the linked Google account internally,
     // while all user-facing Admin identity is the official Ride Boss identity.
     if (normalizedEmail === adminDriverLoginEmail) {
-      // The driver Google account is a login alias for the configured official
-      // owner Admin. Verify the exact owner record and its current database role;
-      // never grant access merely because this email appears in a request/config.
+      // This is an existing login-role alias, not a second Admin identity: resolve
+      // the exact configured official owner row and preserve that row's role. Do
+      // not create or promote a separate Co-Admin record for the driver email.
+      // Unlimited device sessions are checked separately by hasUnlimitedAdminDevices.
       const ownerAdmin = await prisma.admin.findFirst({
         where: {
           email: { equals: officialAdminEmail, mode: 'insensitive' },
@@ -101,9 +102,10 @@ export class AuthService {
   }
 
   /**
-   * Unlimited simultaneous normal sessions are reserved for the two server-configured
-   * Ride Boss owner identities, and only while the existing server-side role resolver
-   * verifies SUPER_ADMIN. The caller's request body is never used for this decision.
+   * This is a device/session allowlist, not a role-assignment operation. The driver
+   * alias resolves to the official owner's existing role above, but no Admin row is
+   * created or promoted here. The server must verify SUPER_ADMIN from that owner row;
+   * the caller's request body is never used for this decision.
    */
   static async hasUnlimitedAdminDevices(email: string, resolvedRole?: string | null): Promise<boolean> {
     const normalizedEmail = email.trim().toLowerCase();
