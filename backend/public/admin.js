@@ -2183,60 +2183,64 @@ function App() {
                   )}
                 </div>
 
-                <form onSubmit={handlePublishAppVersion} className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-bold uppercase text-mutedText mb-1">APK Version Code</label>
-                      <input
-                        type="number"
-                        min="1"
-                        step="1"
-                        required
-                        value={releaseForm.versionCode}
-                        onChange={(e) => setReleaseForm((prev) => ({ ...prev, versionCode: e.target.value }))}
-                        placeholder="Exact versionCode from the signed APK"
-                        className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold"
-                      />
+                {admin?.role === 'SUPER_ADMIN' ? (
+                  <form onSubmit={handlePublishAppVersion} className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold uppercase text-mutedText mb-1">APK Version Code</label>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          required
+                          value={releaseForm.versionCode}
+                          onChange={(e) => setReleaseForm((prev) => ({ ...prev, versionCode: e.target.value }))}
+                          placeholder="Exact versionCode from the signed APK"
+                          className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold uppercase text-mutedText mb-1">APK Version Name</label>
+                        <input
+                          type="text"
+                          maxLength="48"
+                          required
+                          value={releaseForm.versionName}
+                          onChange={(e) => setReleaseForm((prev) => ({ ...prev, versionName: e.target.value }))}
+                          placeholder="For example, 2026.11.23"
+                          className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold"
+                        />
+                      </div>
                     </div>
                     <div>
-                      <label className="block text-xs font-bold uppercase text-mutedText mb-1">APK Version Name</label>
-                      <input
-                        type="text"
-                        maxLength="48"
-                        required
-                        value={releaseForm.versionName}
-                        onChange={(e) => setReleaseForm((prev) => ({ ...prev, versionName: e.target.value }))}
-                        placeholder="For example, 2026.11.23"
-                        className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold"
+                      <label className="block text-xs font-bold uppercase text-mutedText mb-1">Release Notes (Optional)</label>
+                      <textarea
+                        rows="2"
+                        maxLength="1000"
+                        value={releaseForm.releaseNotes}
+                        onChange={(e) => setReleaseForm((prev) => ({ ...prev, releaseNotes: e.target.value }))}
+                        placeholder="Briefly describe what's new in this APK."
+                        className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
                       />
                     </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase text-mutedText mb-1">Release Notes (Optional)</label>
-                    <textarea
-                      rows="2"
-                      maxLength="1000"
-                      value={releaseForm.releaseNotes}
-                      onChange={(e) => setReleaseForm((prev) => ({ ...prev, releaseNotes: e.target.value }))}
-                      placeholder="Briefly describe what's new in this APK."
-                      className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
-                    />
-                  </div>
-                  <div className="text-xs text-mutedText space-y-1">
-                    <p>• Upload the signed APK to @RideBossOfficial before publishing this notice.</p>
-                    <p>• Enter the APK's exact versionCode and versionName. The version code must be higher than the current published release and cannot be reused.</p>
-                    <p>• This only updates release metadata. It does not upload an APK, change minimum supported version, force an update, or block existing customers.</p>
-                  </div>
-                  <div className="flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={releasePublishing}
-                      className="px-6 py-2.5 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl shadow transition disabled:opacity-50"
-                    >
-                      {releasePublishing ? 'Publishing...' : 'Publish Telegram Update Notice'}
-                    </button>
-                  </div>
-                </form>
+                    <div className="text-xs text-mutedText space-y-1">
+                      <p>• Upload the signed APK to @RideBossOfficial before publishing this notice.</p>
+                      <p>• Enter the APK's exact versionCode and versionName. The version code must be higher than the current published release and cannot be reused.</p>
+                      <p>• This only updates release metadata. It does not upload an APK, change minimum supported version, force an update, or block existing customers.</p>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={releasePublishing}
+                        className="px-6 py-2.5 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl shadow transition disabled:opacity-50"
+                      >
+                        {releasePublishing ? 'Publishing...' : 'Publish Telegram Update Notice'}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <p className="text-sm text-mutedText">Only the Super Admin can publish a new APK update notice.</p>
+                )}
 
                 <div className="pt-4 border-t border-sageBorder space-y-3">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-darkForest">Recent Release History</h4>
