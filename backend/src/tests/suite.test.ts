@@ -505,7 +505,6 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const officialEmail = config.ADMIN_INITIAL_EMAIL.toLowerCase();
       const driverEmail = config.ADMIN_DRIVER_LOGIN_EMAIL.toLowerCase();
       const previousOwnerAdmin = await prisma.admin.findUnique({ where: { email: officialEmail } });
-      const createdOwnerAdmin = !previousOwnerAdmin;
       const priorRole = previousOwnerAdmin?.role ?? null;
       const adminPasswordHash = await CryptoUtils.hashPassword('TemporaryTestAdminPassword123!');
 
@@ -641,6 +640,19 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
           });
           assert.equal(updateFromPhoneTwo.statusCode, 200);
 
+          const stalePhoneOneWrite = await app.inject({
+            method: 'PUT',
+            url: '/api/v1/user-data',
+            headers: { Authorization: `Bearer ${accessTokens[0]}` },
+            payload: {
+              schemaVersion: 1,
+              expectedUpdatedAt: createdBackup.updatedAt,
+              payload: { settings: { themeMode: 'SYSTEM' } },
+            },
+          });
+          assert.equal(stalePhoneOneWrite.statusCode, 409);
+          assert.equal(JSON.parse(stalePhoneOneWrite.payload).error.code, 'USER_DATA_SYNC_CONFLICT');
+
           const phoneThreeRead = await app.inject({
             method: 'GET',
             url: '/api/v1/user-data',
@@ -650,6 +662,26 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
           const phoneThreePayload = JSON.parse(phoneThreeRead.payload).data.payload;
           assert.equal(phoneThreePayload.settings.themeMode, 'LIGHT');
           assert.deepEqual(phoneThreePayload.goToGroups, [{ id: `group-${accountTag}`, name: 'Admin areas' }]);
+
+          const phoneThreeUpdate = await app.inject({
+            method: 'PUT',
+            url: '/api/v1/user-data',
+            headers: { Authorization: `Bearer ${accessTokens[2]}` },
+            payload: {
+              schemaVersion: 1,
+              expectedUpdatedAt: JSON.parse(phoneThreeRead.payload).data.updatedAt,
+              payload: { settings: { themeMode: 'SYSTEM' } },
+            },
+          });
+          assert.equal(phoneThreeUpdate.statusCode, 200);
+
+          const phoneOneFinalRead = await app.inject({
+            method: 'GET',
+            url: '/api/v1/user-data',
+            headers: { Authorization: `Bearer ${accessTokens[0]}` },
+          });
+          assert.equal(phoneOneFinalRead.statusCode, 200);
+          assert.equal(JSON.parse(phoneOneFinalRead.payload).data.payload.settings.themeMode, 'SYSTEM');
         }
 
         assert.equal(
