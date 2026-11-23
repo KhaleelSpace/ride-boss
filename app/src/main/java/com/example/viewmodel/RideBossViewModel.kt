@@ -743,6 +743,14 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setThemeMode(mode: String) {
+        viewModelScope.launch {
+            preferencesRepository.setThemeMode(mode)
+            userDataSyncRepository.markDirtyAndBackup()
+                .onFailure { Log.w("RideBossViewModel", "Could not back up theme preference", it) }
+        }
+    }
+
     fun setTutorialCompleted(completed: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setTutorialCompleted(completed)
