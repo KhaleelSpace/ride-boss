@@ -110,9 +110,11 @@ data class NoGoGroupEntity(
 
 typealias NoGoAreaEntity = NoGoGroupEntity
 
-@Entity(tableName = "ride_history")
+@Entity(tableName = "ride_history", primaryKeys = ["id", "accountUserId"])
 data class RideHistoryEntity(
-    @PrimaryKey val id: String,
+    val id: String,
+    /** Local account partition only; never uploaded to the backend. */
+    val accountUserId: String = "",
     val platform: String,
     val dateString: String,
     val timeString: String,

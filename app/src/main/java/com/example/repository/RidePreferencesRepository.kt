@@ -627,6 +627,7 @@ class RidePreferencesRepository(private val context: Context) {
         val config = filterConfig.first()
         UserSettingsBackupDto(
             tutorialCompleted = isTutorialCompleted.first(),
+            themeMode = themeMode.first(),
             filterMode = config.filterMode.name,
             mainFilterEnabled = config.isMainFilterEnabled,
             minFareRupees = config.fareFilterConfig.minFareRupees,
@@ -695,6 +696,8 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.GO_TO_GROUPS_MASTER] = snapshot.goToGroupsMasterEnabled
             prefs[Keys.NO_GO_GROUPS_MASTER] = snapshot.noGoGroupsMasterEnabled
             prefs[Keys.TUTORIAL_COMPLETED] = snapshot.tutorialCompleted
+            prefs[Keys.THEME_MODE] = snapshot.themeMode
+                .takeIf { it in setOf("SYSTEM", "LIGHT", "DARK") } ?: "SYSTEM"
 
             val mode = try {
                 FilterMode.valueOf(snapshot.filterMode)

@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { decideInitialAdminSeed } from '../src/utils/initial-admin-seed.js';
 
 const prisma = new PrismaClient();
 
@@ -85,59 +86,44 @@ async function main() {
     }
   }
 
-  // 4. Seed / Sync Initial Super Admin
-  const adminEmail = (process.env.ADMIN_INITIAL_EMAIL || 'admin@rideboss.app').toLowerCase().trim();
-  const adminPass = process.env.ADMIN_INITIAL_PASSWORD || 'ChangeMeImmediately123!';
-  const passwordHash = await bcrypt.hash(adminPass, 12);
-
+  // 4. Create the initial Super Admin only when no Admin identity exists.
+  // Existing Admin emails, roles, permissions and password hashes are never rewritten.
+  const adminEmail = (process.env.ADMIN_INITIAL_EMAIL || 'ridebossofficial@gmail.com').toLowerCase().trim();
   const existingAdmin = await prisma.admin.findUnique({ where: { email: adminEmail } });
-  if (existingAdmin) {
-    await prisma.admin.update({
-      where: { id: existingAdmin.id },
+  const existingOtherAdmin = existingAdmin
+    ? null
+    : await prisma.admin.findFirst({ where: {} });
+  const seedDecision = decideInitialAdminSeed(
+    !!existingAdmin,
+    !!existingOtherAdmin,
+    process.env.ADMIN_INITIAL_PASSWORD
+  );
+
+  if (seedDecision.action === 'preserve-existing') {
+    console.log(`ℹ Preserving existing Admin account and credentials: ${adminEmail}`);
+  } else {
+    const passwordHash = await bcrypt.hash(seedDecision.password, 12);
+    const admin = await prisma.admin.create({
       data: {
+        email: adminEmail,
+        name: process.env.ADMIN_INITIAL_NAME || 'Ride Boss Admin',
         passwordHash,
         role: 'SUPER_ADMIN',
+        mustChangePassword: true,
       },
     });
-    console.log(`✓ Synchronized Super Admin credentials: ${adminEmail}`);
-  } else {
-    const existingSuperAdmin = await prisma.admin.findFirst({
-      where: { role: 'SUPER_ADMIN' },
+
+    await prisma.adminAuditLog.create({
+      data: {
+        adminId: admin.id,
+        action: 'INITIAL_ADMIN_SEED',
+        targetType: 'Admin',
+        targetId: admin.id,
+        reason: 'Initial system initialization from explicitly configured environment credentials',
+      },
     });
 
-    if (existingSuperAdmin) {
-      await prisma.admin.update({
-        where: { id: existingSuperAdmin.id },
-        data: {
-          email: adminEmail,
-          passwordHash,
-          role: 'SUPER_ADMIN',
-        },
-      });
-      console.log(`✓ Updated existing Super Admin to env: ${existingSuperAdmin.email} -> ${adminEmail}`);
-    } else {
-      const admin = await prisma.admin.create({
-        data: {
-          email: adminEmail,
-          name: 'Super Admin',
-          passwordHash,
-          role: 'SUPER_ADMIN',
-          mustChangePassword: false,
-        },
-      });
-
-      await prisma.adminAuditLog.create({
-        data: {
-          adminId: admin.id,
-          action: 'INITIAL_ADMIN_SEED',
-          targetType: 'Admin',
-          targetId: admin.id,
-          reason: 'Initial system initialization from environment',
-        },
-      });
-
-      console.log(`✓ Created Initial Super Admin: ${adminEmail} (Role: SUPER_ADMIN)`);
-    }
+    console.log(`✓ Created Initial Super Admin: ${adminEmail} (Role: SUPER_ADMIN)`);
   }
 
   console.log('--- Seed Completed Successfully ---');

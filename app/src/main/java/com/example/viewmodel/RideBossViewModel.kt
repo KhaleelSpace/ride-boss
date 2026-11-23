@@ -82,7 +82,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     val areaRepository = AreaRepository(db.goToDao(), db.noGoDao())
     val paymentRepository = PhonePePaymentRepository(db.paymentHistoryDao(), authRepository, sessionManager, apiService)
     val freeTrialRepository = FreeTrialRepository(apiService, sessionManager)
-    val historyRepository = RideHistoryRepository(db.rideHistoryDao())
+    val historyRepository = RideHistoryRepository(db.rideHistoryDao(), sessionManager.getUserId())
     val userDataSyncRepository = UserDataSyncRepository(
         context = application.applicationContext,
         api = NetworkClient.getUserDataApi(sessionManager),
@@ -102,6 +102,12 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     val appConfig: StateFlow<AppConfigDto> = appConfigRepository.appConfig
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppConfigDto())
+
+    val userDataSyncWarning: StateFlow<String?> = userDataSyncRepository.syncWarning
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _accountDataReady = MutableStateFlow(!sessionManager.isLoggedIn())
+    val accountDataReady: StateFlow<Boolean> = _accountDataReady.asStateFlow()
 
     val announcements: StateFlow<List<AnnouncementDto>> = appConfigRepository.announcements
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -166,6 +172,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 authRepository.refreshProfile()
                 userDataSyncRepository.restoreOrSeedCurrentUser()
                     .onFailure { Log.w("RideBossViewModel", "User data sync unavailable on launch", it) }
+                _accountDataReady.value = userDataSyncRepository.isLocalSettingsSafeForCurrentUser()
                 refreshFreeTrialStatusInternal()
             }
 
@@ -214,13 +221,20 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     fun onAppForegrounded() {
         viewModelScope.launch {
+            historyRepository.setCurrentAccountUserId(sessionManager.getUserId())
             historyRepository.purgeRecordsOlderThanToday(getApplication())
             appConfigRepository.fetchAppConfig()
             if (sessionManager.isLoggedIn()) {
+                if (!userDataSyncRepository.isLocalSettingsSafeForCurrentUser()) {
+                    _accountDataReady.value = false
+                }
                 authRepository.refreshProfile()
                 userDataSyncRepository.restoreOrSeedCurrentUser()
                     .onFailure { Log.w("RideBossViewModel", "User data sync unavailable on foreground", it) }
+                _accountDataReady.value = userDataSyncRepository.isLocalSettingsSafeForCurrentUser()
                 refreshFreeTrialStatusInternal()
+            } else {
+                _accountDataReady.value = true
             }
         }
     }
@@ -258,25 +272,64 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     fun signInWithGoogle(context: Context? = null, devMockToken: String? = null, onSuccess: (() -> Unit)? = null) {
         viewModelScope.launch {
+            _accountDataReady.value = false
             val result = authRepository.signInWithGoogle(context, devMockToken)
             if (result.isSuccess) {
                 val profile = result.getOrNull()
+                historyRepository.setCurrentAccountUserId(profile?.id)
                 userDataSyncRepository.restoreOrSeedCurrentUser()
                     .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after sign-in", it) }
+                _accountDataReady.value = userDataSyncRepository.isLocalSettingsSafeForCurrentUser()
                 refreshFreeTrialStatusInternal()
                 _uiToastEvent.emit("Signed in successfully as ${profile?.displayName}")
-                onSuccess?.invoke()
+                if (_accountDataReady.value) {
+                    onSuccess?.invoke()
+                } else {
+                    _uiToastEvent.emit("Your previous account's local settings could not be safely separated. Retry settings sync before continuing.")
+                }
             } else {
+                _accountDataReady.value = userDataSyncRepository.isLocalSettingsSafeForCurrentUser()
                 val errorMsg = result.exceptionOrNull()?.message ?: "Sign in failed"
                 _uiToastEvent.emit(errorMsg)
             }
         }
     }
 
+    fun confirmSessionTakeover(onSuccess: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            _accountDataReady.value = false
+            val result = authRepository.confirmSessionTakeover()
+            if (result.isSuccess) {
+                val profile = result.getOrNull()
+                historyRepository.setCurrentAccountUserId(profile?.id)
+                userDataSyncRepository.restoreOrSeedCurrentUser()
+                    .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after session takeover", it) }
+                _accountDataReady.value = userDataSyncRepository.isLocalSettingsSafeForCurrentUser()
+                refreshFreeTrialStatusInternal()
+                _uiToastEvent.emit("Signed in successfully as ${profile?.displayName}")
+                if (_accountDataReady.value) {
+                    onSuccess?.invoke()
+                } else {
+                    _uiToastEvent.emit("Your previous account's local settings could not be safely separated. Retry settings sync before continuing.")
+                }
+            } else {
+                _accountDataReady.value = userDataSyncRepository.isLocalSettingsSafeForCurrentUser()
+                val errorMsg = result.exceptionOrNull()?.message ?: "Could not continue on this device."
+                _uiToastEvent.emit(errorMsg)
+            }
+        }
+    }
+
+    fun cancelSessionTakeover() {
+        authRepository.cancelSessionTakeover()
+    }
+
     fun signOut() {
         viewModelScope.launch {
             preferencesRepository.setRideBossRunning(false)
             authRepository.signOut()
+            _accountDataReady.value = true
+            historyRepository.setCurrentAccountUserId(null)
             _freeTrialUiState.value = FreeTrialUiState()
             _uiToastEvent.emit("Signed out")
         }
@@ -286,6 +339,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             preferencesRepository.setRideBossRunning(false)
             authRepository.switchGoogleAccount(context)
+            _accountDataReady.value = true
+            historyRepository.setCurrentAccountUserId(null)
             _freeTrialUiState.value = FreeTrialUiState()
             _uiToastEvent.emit("Choose another Google account")
             onComplete?.invoke()
@@ -708,6 +763,14 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setThemeMode(mode: String) {
+        viewModelScope.launch {
+            preferencesRepository.setThemeMode(mode)
+            userDataSyncRepository.markDirtyAndBackup()
+                .onFailure { Log.w("RideBossViewModel", "Could not back up theme preference", it) }
+        }
+    }
+
     fun setTutorialCompleted(completed: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setTutorialCompleted(completed)
@@ -734,6 +797,14 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             userDataSyncRepository.markDirtyAndBackup()
                 .onFailure { Log.w("RideBossViewModel", "Could not back up Ride Boss user data", it) }
+        }
+    }
+
+    fun retryUserDataSync() {
+        viewModelScope.launch {
+            userDataSyncRepository.restoreOrSeedCurrentUser()
+                .onFailure { Log.w("RideBossViewModel", "Settings backup retry did not complete", it) }
+            _accountDataReady.value = userDataSyncRepository.isLocalSettingsSafeForCurrentUser()
         }
     }
 

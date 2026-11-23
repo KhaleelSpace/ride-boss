@@ -445,7 +445,60 @@ fun RideBossNavGraph(
         }
     }
 
-    // Handle Unauthorized Device State (One-device enforcement)
+    // Confirm session takeover for a normal customer. Dismissing or cancelling
+    // only clears the pending in-memory Google token; it does not call the backend
+    // and therefore leaves the existing phone's session untouched.
+    if (authState is AuthState.SessionTakeoverRequired) {
+        val state = authState as AuthState.SessionTakeoverRequired
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { appViewModel.cancelSessionTakeover() },
+            title = {
+                androidx.compose.material3.Text(
+                    text = "Ride Boss is active on another device",
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = com.example.ui.theme.Slate900
+                )
+            },
+            text = {
+                androidx.compose.material3.Text(
+                    text = state.message,
+                    color = com.example.ui.theme.Slate700
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        appViewModel.confirmSessionTakeover {
+                            val currentUser = appViewModel.currentUser.value
+                            if (currentUser != null && currentUser.canEnterRideBossMain()) {
+                                navController.navigate(Screen.Main.route) {
+                                    popUpTo(Screen.Welcome.route) { inclusive = true }
+                                }
+                            } else {
+                                navController.navigate(Screen.Account.route) {
+                                    popUpTo(Screen.Welcome.route) { inclusive = true }
+                                }
+                            }
+                        }
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = com.example.ui.theme.PrimaryForest
+                    )
+                ) {
+                    androidx.compose.material3.Text("Continue here")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { appViewModel.cancelSessionTakeover() }
+                ) {
+                    androidx.compose.material3.Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // Handle Unauthorized Device State
     if (authState is AuthState.DeviceUnauthorized) {
         val state = authState as AuthState.DeviceUnauthorized
         androidx.compose.material3.AlertDialog(

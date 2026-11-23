@@ -77,20 +77,20 @@ interface NoGoDao {
 
 @Dao
 interface RideHistoryDao {
-    @Query("SELECT * FROM ride_history ORDER BY timestamp DESC")
-    fun getAllHistory(): Flow<List<RideHistoryEntity>>
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRide(ride: RideHistoryEntity)
 
-    @Query("DELETE FROM ride_history WHERE timestamp < :cutoffTimestamp")
-    suspend fun deleteOlderThan(cutoffTimestamp: Long): Int
+    @Query("SELECT * FROM ride_history WHERE accountUserId = :accountUserId ORDER BY timestamp DESC")
+    fun getHistoryForAccount(accountUserId: String): Flow<List<RideHistoryEntity>>
 
-    @Query("SELECT * FROM ride_history WHERE timestamp < :cutoffTimestamp")
-    suspend fun getRecordsOlderThan(cutoffTimestamp: Long): List<RideHistoryEntity>
+    @Query("SELECT * FROM ride_history WHERE accountUserId = :accountUserId AND timestamp < :cutoffTimestamp")
+    suspend fun getRecordsOlderThanForAccount(cutoffTimestamp: Long, accountUserId: String): List<RideHistoryEntity>
 
-    @Query("DELETE FROM ride_history")
-    suspend fun clearAllHistory()
+    @Query("DELETE FROM ride_history WHERE accountUserId = :accountUserId AND timestamp < :cutoffTimestamp")
+    suspend fun deleteOlderThanForAccount(cutoffTimestamp: Long, accountUserId: String): Int
+
+    @Query("DELETE FROM ride_history WHERE accountUserId = :accountUserId")
+    suspend fun clearHistoryForAccount(accountUserId: String): Int
 }
 
 @Dao
@@ -112,7 +112,7 @@ interface PaymentHistoryDao {
         RideHistoryEntity::class,
         PaymentRecordEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class RideBossDatabase : RoomDatabase() {
@@ -208,6 +208,52 @@ abstract class RideBossDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Rebuild ride_history with a composite key so the same ride ID
+                // can exist independently for two accounts using one phone.
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `ride_history_new` (
+                        `id` TEXT NOT NULL,
+                        `accountUserId` TEXT NOT NULL,
+                        `platform` TEXT NOT NULL,
+                        `dateString` TEXT NOT NULL,
+                        `timeString` TEXT NOT NULL,
+                        `fare` REAL NOT NULL,
+                        `pickupDistance` REAL NOT NULL,
+                        `pickupArea` TEXT NOT NULL,
+                        `dropDistance` REAL NOT NULL,
+                        `dropArea` TEXT NOT NULL,
+                        `decision` TEXT NOT NULL,
+                        `decisionReason` TEXT NOT NULL,
+                        `processingTimeMs` INTEGER NOT NULL,
+                        `screenshotRef` TEXT,
+                        `timestamp` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`, `accountUserId`)
+                    )
+                """.trimIndent())
+
+                // Legacy rows have no reliable account owner. Leave them in the
+                // local-only empty partition until an already-signed-in account
+                // claims them; another account must never see unowned legacy rows.
+                db.execSQL("""
+                    INSERT INTO `ride_history_new` (
+                        `id`, `accountUserId`, `platform`, `dateString`, `timeString`,
+                        `fare`, `pickupDistance`, `pickupArea`, `dropDistance`, `dropArea`,
+                        `decision`, `decisionReason`, `processingTimeMs`, `screenshotRef`, `timestamp`
+                    )
+                    SELECT
+                        `id`, '', `platform`, `dateString`, `timeString`,
+                        `fare`, `pickupDistance`, `pickupArea`, `dropDistance`, `dropArea`,
+                        `decision`, `decisionReason`, `processingTimeMs`, `screenshotRef`, `timestamp`
+                    FROM `ride_history`
+                """.trimIndent())
+
+                db.execSQL("DROP TABLE `ride_history`")
+                db.execSQL("ALTER TABLE `ride_history_new` RENAME TO `ride_history`")
+            }
+        }
+
         fun getInstance(context: android.content.Context): RideBossDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = androidx.room.Room.databaseBuilder(
@@ -215,7 +261,7 @@ abstract class RideBossDatabase : RoomDatabase() {
                     RideBossDatabase::class.java,
                     "ride_boss_db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                 INSTANCE = instance
                 instance

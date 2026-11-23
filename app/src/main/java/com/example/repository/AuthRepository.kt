@@ -43,6 +43,7 @@ sealed interface AuthState {
     data object SigningIn : AuthState
     data class LoggedIn(val user: UserProfile) : AuthState
     data class DeviceUnauthorized(val message: String, val supportHandle: String = "@RideBossSupport") : AuthState
+    data class SessionTakeoverRequired(val message: String) : AuthState
     data class AccountLocked(val message: String) : AuthState
     data class AuthError(val message: String) : AuthState
 }
@@ -51,7 +52,14 @@ interface AuthService {
     val authState: Flow<AuthState>
     val currentUser: Flow<UserProfile?>
 
-    suspend fun signInWithGoogle(context: Context? = null, devMockToken: String? = null): Result<UserProfile>
+    suspend fun signInWithGoogle(
+        context: Context? = null,
+        devMockToken: String? = null,
+        confirmSessionTakeover: Boolean = false,
+        expectedActiveSessionIds: List<String> = emptyList()
+    ): Result<UserProfile>
+    suspend fun confirmSessionTakeover(): Result<UserProfile>
+    fun cancelSessionTakeover()
     suspend fun refreshProfile(): Result<UserProfile>
     suspend fun signOut()
     suspend fun switchGoogleAccount(context: Context)
@@ -101,8 +109,17 @@ class AuthRepository(
 
     // Web Client ID (Web application Client ID from Google Cloud)
     private val googleWebClientId = "446044668597-0lkoenq0b2c34cl6u3alactchrj5jq37.apps.googleusercontent.com"
+    @Volatile
+    private var pendingSessionTakeoverToken: String? = null
+    @Volatile
+    private var pendingSessionTakeoverExpectedIds: List<String> = emptyList()
 
-    override suspend fun signInWithGoogle(context: Context?, devMockToken: String?): Result<UserProfile> {
+    override suspend fun signInWithGoogle(
+        context: Context?,
+        devMockToken: String?,
+        confirmSessionTakeover: Boolean,
+        expectedActiveSessionIds: List<String>
+    ): Result<UserProfile> {
         _authState.value = AuthState.SigningIn
 
         // Credential Manager can launch UI. Keep this work on the caller/Main dispatcher rather
@@ -167,7 +184,9 @@ class AuthRepository(
                     installationUuid = installationUuid,
                     deviceFingerprint = deviceFingerprint,
                     deviceModel = deviceModel,
-                    androidVersion = androidVersion
+                    androidVersion = androidVersion,
+                    confirmSessionTakeover = confirmSessionTakeover,
+                    expectedActiveSessionIds = expectedActiveSessionIds
                 )
 
                 Log.d(TAG, "AUTH_3 Sending Google credential to Ride Boss backend")
@@ -176,6 +195,8 @@ class AuthRepository(
                 if (response.isSuccessful && response.body()?.success == true) {
                     val authData = response.body()!!.data!!
 
+                    pendingSessionTakeoverToken = null
+                    pendingSessionTakeoverExpectedIds = emptyList()
                     sessionManager.saveTokens(
                         accessToken = authData.accessToken,
                         refreshToken = authData.refreshToken,
@@ -215,6 +236,16 @@ class AuthRepository(
                     Log.w(TAG, "AUTH_3 Backend sign-in rejected with code=$errorCode http=${response.code()}")
 
                     when {
+                        errorCode == "SESSION_TAKEOVER_REQUIRED" -> {
+                            pendingSessionTakeoverToken = idTokenToUse
+                            pendingSessionTakeoverExpectedIds = (errorDto?.details?.get("expectedActiveSessionIds") as? List<*>)
+                                ?.mapNotNull { it as? String }
+                                .orEmpty()
+                            val message = errorDto?.message
+                                ?: "Your account is active on another device. Continue here and sign out the previous device?"
+                            _authState.value = AuthState.SessionTakeoverRequired(message)
+                            Result.failure(Exception(message))
+                        }
                         errorCode == "DEVICE_NOT_AUTHORIZED" || errorCode == "DEVICE_MISMATCH" || errorCode == "DEVICE_REVOKED" || (response.code() == 403 && errorCode != "ACCOUNT_LOCKED" && errorCode != "ACCOUNT_DISABLED") -> {
                             val deviceMsg = "This account is already linked to another Ride Boss installation. Ask Admin to reset the device binding."
                             _authState.value = AuthState.DeviceUnauthorized(deviceMsg, supportHandle)
@@ -239,6 +270,28 @@ class AuthRepository(
                 Result.failure(e)
             }
         }
+    }
+
+    override suspend fun confirmSessionTakeover(): Result<UserProfile> {
+        val token = pendingSessionTakeoverToken
+            ?: return Result.failure(IllegalStateException("No pending device-session confirmation."))
+        val expectedSessionIds = pendingSessionTakeoverExpectedIds
+        if (expectedSessionIds.isEmpty()) {
+            return Result.failure(IllegalStateException("The active device changed. Sign in again to review the current device."))
+        }
+        return signInWithGoogle(
+            context = null,
+            devMockToken = token,
+            confirmSessionTakeover = true,
+            expectedActiveSessionIds = expectedSessionIds
+        )
+    }
+
+    override fun cancelSessionTakeover() {
+        pendingSessionTakeoverToken = null
+        pendingSessionTakeoverExpectedIds = emptyList()
+        val cached = if (sessionManager.isLoggedIn()) sessionManager.getCachedUserProfile() else null
+        _authState.value = cached?.let { AuthState.LoggedIn(it) } ?: AuthState.LoggedOut
     }
 
     private suspend fun requestGoogleIdToken(

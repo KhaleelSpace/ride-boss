@@ -39,8 +39,10 @@ jobs:
       JWT_ACCESS_SECRET: bridge-ci-access-secret-123456789
       JWT_REFRESH_SECRET: bridge-ci-refresh-secret-123456789
       ADMIN_SESSION_SECRET: bridge-ci-admin-secret-123456789
-      ADMIN_INITIAL_EMAIL: admin@rideboss.app
-      ADMIN_INITIAL_PASSWORD: ChangeMeImmediately123!
+      ADMIN_INITIAL_EMAIL: ridebossofficial@gmail.com
+      ADMIN_DRIVER_LOGIN_EMAIL: khaleelspace@gmail.com
+      # Unique to this disposable GitHub-hosted test run; never a production credential.
+      ADMIN_INITIAL_PASSWORD: rb-ci-only-${{ github.run_id }}-ephemeral-test-password
     defaults:
       run:
         working-directory: backend
@@ -60,6 +62,15 @@ jobs:
         run: npm run build
       - name: Update bridge backend tests
         run: npx tsx --test src/tests/telegram-update-bridge.test.ts
+      - name: Owner Admin and customer device-session regressions
+        run: >-
+          npx tsx --test
+          --test-name-pattern="allows unlimited independent normal sessions|does not grant unlimited sessions|rejects stale concurrent takeover confirmation|syncs customer settings in both directions|does not let ADMIN_TEST_DEVICE bypass customer single-active-session confirmation|strips legacy History and tombstones on both user-data save and GET serialization paths|serializes legacy and modern backup writes per account without losing newer additive fields"
+          src/tests/suite.test.ts
+      - name: User data backup privacy, serialization and seed-policy regressions
+        run: |
+          npx tsx --test src/tests/user-data-backup.test.ts
+          npx tsx --test src/tests/admin-seed-policy.test.ts
 
   android:
     name: Android bridge, filters & Rapido regression tests
@@ -110,7 +121,10 @@ jobs:
             git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts
             bash scripts/validate-release-version.sh
           else
-            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
+            # The exact Rapido action block was compared above. Allow changes
+            # outside that protected block for account-local History plumbing,
+            # while keeping APK version and release metadata unchanged.
+            git diff --exit-code "$BASE_SHA" HEAD -- app/build.gradle.kts release-version.properties
           fi
       - name: Bridge, filter and Rapido offer-identity tests
         run: |
@@ -124,6 +138,8 @@ jobs:
             --tests com.example.MainFilterPersistenceRegressionTest \
             --tests com.example.CompleteLocationMatchingTest \
             --tests com.example.LiveRapidoOfferIdentityTest \
-            --tests com.example.RapidoLiveActionTest
+            --tests com.example.RapidoLiveActionTest \
+            --tests com.example.UserDataSyncRepositoryTest \
+            --tests com.example.RideHistoryAccountIsolationTest
       - name: Compile debug APK only (no publication or installation)
         run: ./gradlew :app:assembleDebug

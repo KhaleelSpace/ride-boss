@@ -73,6 +73,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,6 +136,8 @@ fun HomeScreen(
     actionSnackbarHost: SnackbarHostState,
     isEngineEnabled: Boolean = true,
     updateAvailable: Boolean = false,
+    syncWarning: String? = null,
+    onRetrySync: () -> Unit = {},
     dashboardStats: RideDashboardStats = RideDashboardStats(),
     onToggleRideBoss: (onMissingPermission: (MissingPermissionType) -> Unit) -> Unit,
     onOpenPermissionSettings: (MissingPermissionType) -> Unit = {},
@@ -155,6 +158,7 @@ fun HomeScreen(
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
     var missingPermissionDialog by remember { mutableStateOf<MissingPermissionType?>(null) }
     var showDriverProfileSummary by remember { mutableStateOf(false) }
+    var updateNoticeDismissed by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -285,9 +289,45 @@ fun HomeScreen(
             }
         }
 
+        if (!syncWarning.isNullOrBlank()) {
+            Card(
+                modifier = Modifier.fillMaxWidth().testTag("home_sync_warning"),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Settings backup needs attention",
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Text(
+                        text = syncWarning,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    OutlinedButton(
+                        onClick = onRetrySync,
+                        modifier = Modifier.fillMaxWidth().testTag("home_retry_settings_sync")
+                    ) {
+                        Text("RETRY SYNC")
+                    }
+                    Text(
+                        text = "Changes not confirmed by the server are stored only on this phone. Do not clear app data or uninstall until sync succeeds.",
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+
         // Optional Telegram update notice. Existing app-config is fetched on launch/foreground;
         // no additional request, service stop, or Rapido event-path work is involved.
-        if (updateAvailable) {
+        if (updateAvailable && !updateNoticeDismissed) {
             Card(
                 modifier = Modifier.fillMaxWidth().testTag("home_update_notice"),
                 shape = RoundedCornerShape(16.dp),
@@ -303,18 +343,24 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Please update to the latest version.",
+                        text = "An optional update is available. Your current app will continue to work.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
                         onClick = {
                             val telegram = Intent(Intent.ACTION_VIEW, Uri.parse(OFFICIAL_UPDATE_TELEGRAM_URL))
                             runCatching { context.startActivity(telegram) }
-                                .onFailure { Toast.makeText(context, "Could not open Telegram channel.", Toast.LENGTH_SHORT).show() }
+                                .onFailure { Toast.makeText(context, "Could not open Ride Boss Official Telegram channel.", Toast.LENGTH_SHORT).show() }
                         },
                         modifier = Modifier.fillMaxWidth().testTag("home_update_app_btn")
                     ) {
                         Text("UPDATE APP")
+                    }
+                    OutlinedButton(
+                        onClick = { updateNoticeDismissed = true },
+                        modifier = Modifier.fillMaxWidth().testTag("home_update_later_btn")
+                    ) {
+                        Text("LATER")
                     }
                 }
             }
