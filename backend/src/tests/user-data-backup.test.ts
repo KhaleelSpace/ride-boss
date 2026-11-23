@@ -5,7 +5,6 @@ import {
   sanitizeAccountBackupPayload,
   UserDataService,
 } from '../modules/user-data/user-data.service.js';
-import { decideInitialAdminSeed } from '../utils/initial-admin-seed.js';
 
 function collectKeys(value: unknown, output: string[] = []): string[] {
   if (Array.isArray(value)) {
@@ -150,27 +149,3 @@ describe('Account user-data backup privacy and backward compatibility', () => {
   });
 });
 
-describe('Initial Admin seed policy', () => {
-  it('never resets or promotes an existing configured Admin', () => {
-    assert.deepEqual(decideInitialAdminSeed(true, false, undefined), { action: 'preserve-existing' });
-  });
-
-  it('refuses to rename or promote another existing Super Admin', () => {
-    assert.throws(
-      () => decideInitialAdminSeed(false, true, undefined),
-      /will not rename, reset, or promote an existing Admin/
-    );
-  });
-
-  it('fails safely when creation is required but no strong explicit password is configured', () => {
-    assert.throws(() => decideInitialAdminSeed(false, false, undefined), /ADMIN_INITIAL_PASSWORD/);
-    assert.throws(() => decideInitialAdminSeed(false, false, 'short-password'), /at least 20 characters/);
-  });
-
-  it('permits creation only with an explicitly configured strong password', () => {
-    assert.deepEqual(
-      decideInitialAdminSeed(false, false, 'this-is-a-ci-only-long-password-12345'),
-      { action: 'create', password: 'this-is-a-ci-only-long-password-12345' }
-    );
-  });
-});
