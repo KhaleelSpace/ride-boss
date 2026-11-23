@@ -39,6 +39,7 @@ class HistoryVisualScreenshotTest {
     val composeTestRule = createComposeRule()
 
 
+
     @Test
     fun compactHistoryTabs_wrapAndRemainVisibleInLightMode() {
         composeTestRule.setContent {
@@ -53,11 +54,7 @@ class HistoryVisualScreenshotTest {
                 }
             }
         }
-
-        composeTestRule.onNodeWithTag("history_filter_chips").assertIsDisplayed()
-        listOf("All", "Accepted", "Filtered", "Not Confirmed", "Skipped", "Rapido", "Uber", "Ola").forEach { label ->
-            assertTrue("Missing History chip: $label", composeTestRule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty())
-        }
+        assertAllHistoryTabsFitWithin320Dp()
         composeTestRule.onNodeWithText("No ride orders yet").assertIsDisplayed()
     }
 
@@ -75,12 +72,42 @@ class HistoryVisualScreenshotTest {
                 }
             }
         }
-
-        composeTestRule.onNodeWithTag("history_filter_chips").assertIsDisplayed()
-        listOf("All", "Accepted", "Filtered", "Not Confirmed", "Skipped", "Rapido", "Uber", "Ola").forEach { label ->
-            assertTrue("Missing History chip: $label", composeTestRule.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty())
-        }
+        assertAllHistoryTabsFitWithin320Dp()
         composeTestRule.onNodeWithText("No ride orders yet").assertIsDisplayed()
+    }
+
+    private fun assertAllHistoryTabsFitWithin320Dp() {
+        composeTestRule.onNodeWithTag("history_filter_chips").assertIsDisplayed()
+        val contentWidthPx = with(composeTestRule.density) { 320.dp.toPx() }
+        val tabTopPositions = mutableListOf<Float>()
+        val expectedTabs = listOf(
+            "all" to "All",
+            "accepted" to "Accepted",
+            "filtered" to "Filtered",
+            "not_confirmed" to "Not Confirmed",
+            "skipped" to "Skipped",
+            "rapido" to "Rapido",
+            "uber" to "Uber",
+            "ola" to "Ola"
+        )
+
+        expectedTabs.forEach { (tag, label) ->
+            val chip = composeTestRule.onNodeWithTag("history_chip_$tag")
+            chip.assertIsDisplayed()
+            val bounds = chip.fetchSemanticsNode().boundsInRoot
+            assertTrue("$label chip has no visible width: $bounds", bounds.width > 0f)
+            assertTrue("$label chip is clipped at the left edge: $bounds", bounds.left >= 0f)
+            assertTrue(
+                "$label chip extends beyond the 320dp content width: $bounds",
+                bounds.right <= contentWidthPx + 0.5f
+            )
+            tabTopPositions += bounds.top
+        }
+
+        assertTrue(
+            "History tabs did not wrap into multiple rows at 320dp",
+            tabTopPositions.distinct().size > 1
+        )
     }
 
     @Test
