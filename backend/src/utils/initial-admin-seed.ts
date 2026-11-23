@@ -9,13 +9,13 @@ export type InitialAdminSeedDecision =
  */
 export function decideInitialAdminSeed(
   configuredAdminExists: boolean,
-  anotherSuperAdminExists: boolean,
+  anotherAdminExists: boolean,
   configuredPassword: string | undefined
 ): InitialAdminSeedDecision {
   if (configuredAdminExists) return { action: 'preserve-existing' };
-  if (anotherSuperAdminExists) {
+  if (anotherAdminExists) {
     throw new Error(
-      'A different SUPER_ADMIN already exists. Seed will not rename, reset, or promote an existing Admin; resolve the configured owner identity through an explicitly reviewed Admin operation.'
+      'A different Admin identity already exists. Seed will not create, rename, reset, or promote an Admin; resolve the configured owner identity through an explicitly reviewed Admin operation.'
     );
   }
 
