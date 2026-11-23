@@ -46,13 +46,15 @@ object RealOrderScreenshotManager {
      * this phone. A hashed account namespace avoids storing the raw account ID in
      * paths while preventing two accounts with the same booking ID colliding.
      */
-    private fun accountScopeKey(context: Context): String {
-        val userId = SessionManager(context.applicationContext).getUserId()
-            ?: return "unassigned"
+    internal fun accountScopeKeyForUserId(userId: String?): String {
+        val normalizedUserId = userId?.takeIf { it.isNotBlank() } ?: return "unassigned"
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest(userId.toByteArray(Charsets.UTF_8))
+            .digest(normalizedUserId.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }.take(24)
     }
+
+    private fun accountScopeKey(context: Context): String =
+        accountScopeKeyForUserId(SessionManager(context.applicationContext).getUserId())
 
     private fun historyScreenshotDir(context: Context, accountScope: String): File {
         val parent = File(context.filesDir, SCREENSHOT_DIR)
@@ -63,11 +65,10 @@ object RealOrderScreenshotManager {
         return dir
     }
 
-    private fun pcSyncDir(context: Context, accountScope: String): File? {
-        val parent = context.getExternalFilesDir(PC_SYNC_DIR) ?: return null
-        val dir = File(parent, accountScope)
+    private fun pcSyncDir(context: Context): File? {
+        val dir = context.getExternalFilesDir(PC_SYNC_DIR) ?: return null
         if (!dir.exists() && !dir.mkdirs()) {
-            Log.w(TAG, "Could not create account-scoped PC sync mirror directory: ${dir.absolutePath}")
+            Log.w(TAG, "Could not create PC sync mirror directory: ${dir.absolutePath}")
             return null
         }
         return dir
@@ -77,8 +78,10 @@ object RealOrderScreenshotManager {
         if (!com.example.BuildConfig.ENABLE_PC_SCREENSHOT_SYNC) {
             return
         }
-        val mirrorDir = pcSyncDir(context, accountScope) ?: return
-        val mirrorFile = File(mirrorDir, sourceFile.name)
+        val mirrorDir = pcSyncDir(context) ?: return
+        // Keep the existing flat PC-export directory layout expected by local
+        // screenshot tooling, but make each mirrored filename account-unique.
+        val mirrorFile = File(mirrorDir, "${accountScope}_${sourceFile.name}")
         Thread {
             try {
                 sourceFile.copyTo(mirrorFile, overwrite = true)
@@ -89,9 +92,9 @@ object RealOrderScreenshotManager {
         }.start()
     }
 
-    fun isAlreadyCaptured(bookingId: String): Boolean {
+    fun isAlreadyCaptured(context: Context, bookingId: String): Boolean {
         val cleanBooking = bookingId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
-        return capturedBookings.any { it.endsWith("::${cleanBooking}") }
+        return capturedBookings.contains("${accountScopeKey(context)}::${cleanBooking}")
     }
 
     fun captureScreenshot(
