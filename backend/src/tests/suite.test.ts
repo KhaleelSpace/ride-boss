@@ -540,8 +540,8 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
           const sessionIds: string[] = [];
           const deviceIds: string[] = [];
           const accessTokens: string[] = [];
-          for (let index = 1; index <= 3; index += 1) {
-            const login = await app.inject({
+          const concurrentLogins = await Promise.all(
+            [1, 2, 3].map((index) => app.inject({
               method: 'POST',
               url: '/api/v1/auth/google',
               payload: {
@@ -551,9 +551,12 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
                 deviceModel: `Admin Test Phone ${index}`,
                 androidVersion: 'Android 14',
               },
-            });
+            }))
+          );
 
-            assert.equal(login.statusCode, 200, `${accountEmail} phone ${index} should not need takeover confirmation`);
+          for (let index = 0; index < concurrentLogins.length; index += 1) {
+            const login = concurrentLogins[index];
+            assert.equal(login.statusCode, 200, `${accountEmail} phone ${index + 1} should not need takeover confirmation`);
             const loginJson = JSON.parse(login.payload);
             assert.equal(loginJson.success, true);
             assert.equal(loginJson.data.user.email, accountEmail);
