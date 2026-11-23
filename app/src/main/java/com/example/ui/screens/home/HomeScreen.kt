@@ -1048,7 +1048,7 @@ private fun CompactHomeFilters(
 
         if (config.isFastestModeEnabled) {
             Surface(
-                color = Slate100,
+                color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = RoundedCornerShape(9.dp)
             ) {
                 Text(
@@ -1304,7 +1304,7 @@ private fun LimitedHomeDashboard(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                 width = 1.5.dp
             )
         ) {
@@ -1318,7 +1318,7 @@ private fun LimitedHomeDashboard(
                     modifier = Modifier
                         .size(56.dp)
                         .clip(CircleShape)
-                        .background(ForestSubtle),
+                        .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -1360,7 +1360,10 @@ private fun LimitedHomeDashboard(
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("view_plans_btn"),
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
