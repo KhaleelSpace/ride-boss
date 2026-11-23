@@ -228,9 +228,24 @@ class SessionManager(context: Context) {
         )
     }
 
+    /**
+     * Session replacement is not an app-data reset. Keep cached profile/drafts and
+     * all other application preferences; remove only authentication identity/tokens.
+     */
     fun handleSessionReplaced(message: String) {
-        clearSession()
+        clearAuthenticationTokensPreservingCachedProfile()
         onSessionReplaced?.invoke(message)
+    }
+
+    fun clearAuthenticationTokensPreservingCachedProfile() {
+        prefs.edit()
+            .remove(KEY_ACCESS_TOKEN)
+            .remove(KEY_REFRESH_TOKEN)
+            .remove(KEY_USER_ID)
+            .remove(KEY_USER_EMAIL)
+            .commit()
+        _accessTokenFlow.value = null
+        _refreshTokenFlow.value = null
     }
 
     fun clearSession() {

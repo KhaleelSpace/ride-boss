@@ -623,7 +623,7 @@ class RideProcessingCoordinator(
         }
 
         // 0. Ride Boss Running Gate Check (STOP clears any stale popup/pause)
-        val isBossRunning = overrideBossRunning ?: if (liveRuntime) RideRuntime.health.requested else (preferencesRepository.isRideBossRunning.first() || RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast)
+        val isBossRunning = overrideBossRunning ?: if (liveRuntime) (RideRuntime.health.requested && RideRuntime.health.isSessionLeaseValid()) else (preferencesRepository.isRideBossRunning.first() || RideBossForegroundService.isRunning || RidePreferencesRepository.isRideBossRunningFast)
         if (!isBossRunning) {
             clearPopupPause()
             val stoppedResult = RideRuleResult(
@@ -796,8 +796,24 @@ class RideProcessingCoordinator(
         val alreadyExecuted = hasRecentlyExecutedAction(offer.bookingId)
 
         if (!alreadyExecuted) {
-            // A cancelled/timed-out worker must never resume into a stale Accept.
+            // A replaced or offline-expired server session must not reach an automatic tap.
             currentCoroutineContext().ensureActive()
+            if (liveRuntime && !RideRuntime.health.isSessionLeaseValid()) {
+                val leasePausedResult = RideRuleResult(
+                    decision = RuleDecision.IGNORE,
+                    reason = "Ride Boss session verification expired. Automation is paused until the server confirms this session again.",
+                    appliedRule = "SESSION_LEASE_EXPIRED",
+                    processingTimeMs = 0L
+                )
+                return RideProcessingResult(
+                    offer = offer,
+                    ruleResult = leasePausedResult,
+                    historyEntity = null,
+                    isAccessAllowed = false,
+                    accessDenialReason = "Ride Boss session verification expired.",
+                    acceptState = AcceptState.IGNORED
+                )
+            }
             actionStartTime = System.currentTimeMillis()
             if (ruleResult.decision == RuleDecision.ACCEPT) {
                 // Ola remains Coming Soon/Experimental and retains its existing production pause.

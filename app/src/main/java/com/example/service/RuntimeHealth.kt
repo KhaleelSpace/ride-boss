@@ -25,10 +25,32 @@ class RuntimeHealthMonitor(private val clock: () -> Long = { SystemClock.elapsed
     private var interrupted = false
     private var heartbeat: Long? = null
     private var processingStart: Long? = null
+    private var sessionLeaseRequired = false
+    private var sessionLeaseExpiresAt: Long? = null
     var lastEvent: Long? = null; private set
     var lastProcessingEnd: Long? = null; private set
 
     @Synchronized fun request(enabled: Boolean) { requested = enabled; publish() }
+    @Synchronized fun requireSessionLease() {
+        sessionLeaseRequired = true
+        sessionLeaseExpiresAt = null
+        publish()
+    }
+    @Synchronized fun confirmSessionLease(durationMs: Long = SESSION_LEASE_DURATION_MS) {
+        if (sessionLeaseRequired) sessionLeaseExpiresAt = clock() + durationMs
+        publish()
+    }
+    @Synchronized fun invalidateSessionLease() {
+        if (sessionLeaseRequired) sessionLeaseExpiresAt = null
+        publish()
+    }
+    @Synchronized fun releaseSessionLease() {
+        sessionLeaseRequired = false
+        sessionLeaseExpiresAt = null
+        publish()
+    }
+    @Synchronized fun isSessionLeaseValid(): Boolean =
+        !sessionLeaseRequired || (sessionLeaseExpiresAt?.let { clock() < it } == true)
     @Synchronized fun accessibility(connected: Boolean) {
         accessibility = connected
         if (!connected) { heartbeat = null; ready = false }
@@ -55,6 +77,7 @@ class RuntimeHealthMonitor(private val clock: () -> Long = { SystemClock.elapsed
             !requested -> RuntimeHealth.STOPPED
             !accessibility -> RuntimeHealth.ACCESSIBILITY_REQUIRED
             !foreground -> RuntimeHealth.RECOVERING
+            !isSessionLeaseValid() -> RuntimeHealth.DEGRADED
             isWorkerStale() -> RuntimeHealth.DEGRADED
             interrupted -> RuntimeHealth.RECOVERING
             !ready || heartbeat == null -> RuntimeHealth.STARTING
@@ -65,6 +88,8 @@ class RuntimeHealthMonitor(private val clock: () -> Long = { SystemClock.elapsed
     companion object {
         const val WORKER_DEADLINE_MS = 10_000L
         const val HEARTBEAT_STALE_MS = 30_000L
+        const val SESSION_LEASE_RENEW_INTERVAL_MS = 30_000L
+        const val SESSION_LEASE_DURATION_MS = 90_000L
     }
 }
 

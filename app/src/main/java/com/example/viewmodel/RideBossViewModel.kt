@@ -317,6 +317,14 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun acknowledgeSessionReplacement() {
+        viewModelScope.launch {
+            preferencesRepository.setRideBossRunning(false)
+            authRepository.acknowledgeSessionReplacement()
+            _freeTrialUiState.value = FreeTrialUiState()
+        }
+    }
+
     fun signOut() {
         viewModelScope.launch {
             preferencesRepository.setRideBossRunning(false)

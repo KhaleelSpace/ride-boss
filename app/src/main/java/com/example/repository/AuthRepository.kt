@@ -44,7 +44,7 @@ sealed interface AuthState {
     data object SigningIn : AuthState
     data class LoggedIn(val user: UserProfile) : AuthState
     data class DeviceUnauthorized(val message: String, val supportHandle: String = "@RideBossSupport") : AuthState
-    data class SessionReplaced(val message: String = "Your Ride Boss account was signed in on another device. Please log in again.") : AuthState
+    data class SessionReplaced(val message: String = "Your Ride Boss account was signed in on another device. You have been logged out. Please sign in again.") : AuthState
     data class AccountLocked(val message: String) : AuthState
     data class AuthError(val message: String) : AuthState
 }
@@ -335,6 +335,48 @@ class AuthRepository(
     private fun isLocalDevelopmentBackend(): Boolean {
         val baseUrl = NetworkClient.getBaseUrl()
         return baseUrl.contains("10.0.2.2") || baseUrl.contains("localhost")
+    }
+
+    fun hasActiveSessionToken(): Boolean = sessionManager.isLoggedIn()
+
+    /**
+     * A lightweight GET /me session lease. The backend protected middleware checks
+     * the authoritative session row and device. Network failures do not log out users.
+     */
+    suspend fun confirmSessionLease(): Result<Unit> = withContext(Dispatchers.IO) {
+        val token = sessionManager.getAccessToken()
+            ?: return@withContext Result.failure(Exception("No active Ride Boss session"))
+
+        try {
+            val response = apiService.getUserProfile("Bearer " + token)
+            if (response.isSuccessful && response.body()?.success == true && response.body()?.data != null) {
+                val responseUserId = response.body()!!.data!!.id
+                val currentUserId = sessionManager.getUserId()
+                if (currentUserId != null && responseUserId != currentUserId) {
+                    return@withContext Result.failure(Exception("The active Ride Boss session no longer matches this account"))
+                }
+                return@withContext Result.success(Unit)
+            }
+
+            val errorDto = response.body()?.error ?: parseErrorDto(response.errorBody())
+            if (errorDto?.code == "SESSION_REPLACED") {
+                sessionManager.handleSessionReplaced(
+                    "Your Ride Boss account was signed in on another device. You have been logged out. Please sign in again."
+                )
+            }
+            Result.failure(Exception(errorDto?.message ?: "Ride Boss session could not be verified"))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    fun acknowledgeSessionReplacement() {
+        // Authentication tokens were cleared by the authoritative replacement response.
+        // Preserve cached profile and every unrelated app preference.
+        _currentUser.value = null
+        _authState.value = AuthState.LoggedOut
     }
 
     override suspend fun refreshProfile(): Result<UserProfile> {

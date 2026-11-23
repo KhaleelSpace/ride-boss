@@ -65,6 +65,16 @@ fun RideBossNavGraph(
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val pickupGuardConfig by filtersViewModel.filterConfig.collectAsState()
 
+    // A replaced session returns to the public Google sign-in screen.
+    LaunchedEffect(authState) {
+        if (authState is AuthState.SessionReplaced) {
+            navController.navigate(Screen.Welcome.route) {
+                popUpTo(navController.graph.id) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
+
     // Global Toast listener
     LaunchedEffect(Unit) {
         appViewModel.uiToastEvent.collectLatest { msg ->
@@ -452,7 +462,7 @@ fun RideBossNavGraph(
         val state = authState as AuthState.SessionReplaced
         SessionReplacedDialog(
             message = state.message,
-            onContinue = { appViewModel.signOut() }
+            onContinue = { appViewModel.acknowledgeSessionReplacement() }
         )
     }
 

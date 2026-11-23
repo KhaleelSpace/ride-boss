@@ -14,8 +14,11 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.example.MainActivity
+import com.example.repository.AuthRepository
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 /**
  * Native Android Foreground Service for continuous, battery-optimized ride rule processing.
@@ -103,6 +106,46 @@ class RideBossForegroundService : Service() {
         super.onCreate()
         RideOverlayManager.getInstance().attachContext(applicationContext)
         createNotificationChannel(this)
+        RideRuntime.health.requireSessionLease()
+
+        // Renew the server-confirmed lease every 30 seconds. A 90-second lease gates actions.
+        // Temporary offline failures preserve credentials and pause actions only at lease expiry.
+        runtimeScope.launch {
+            val authRepository = AuthRepository.getInstance(applicationContext)
+            val preferences = com.example.repository.RidePreferencesRepository(applicationContext)
+            while (isActive) {
+                if (!RideRuntime.health.requested) {
+                    delay(1_000L)
+                    continue
+                }
+
+                if (!authRepository.hasActiveSessionToken()) {
+                    preferences.setRideBossRunning(false)
+                    RideRuntime.health.invalidateSessionLease()
+                    RideRuntime.health.request(false)
+                    stopMonitoring(this@RideBossForegroundService)
+                    break
+                }
+
+                val leaseResult = authRepository.confirmSessionLease()
+                if (leaseResult.isSuccess) {
+                    RideRuntime.health.confirmSessionLease()
+                } else if (!authRepository.hasActiveSessionToken()) {
+                    // An authoritative replacement clears tokens. Stop the service and never resume.
+                    preferences.setRideBossRunning(false)
+                    RideRuntime.health.invalidateSessionLease()
+                    RideRuntime.health.request(false)
+                    stopMonitoring(this@RideBossForegroundService)
+                    break
+                }
+
+                // Offline failures do not sign out. The current lease expires naturally.
+                // After connectivity returns, successful /me validation renews it.
+                RideRuntime.health.tick()
+                delay(RuntimeHealthMonitor.SESSION_LEASE_RENEW_INTERVAL_MS)
+            }
+        }
+
         runtimeScope.launch {
             com.example.repository.RidePreferencesRepository(applicationContext).isRideBossRunning
                 .recoverRuntimeFlow { RideRuntime.health.recovering() }
@@ -167,6 +210,7 @@ class RideBossForegroundService : Service() {
         super.onDestroy()
         isRunning = false
         RideRuntime.health.foreground(false)
+        RideRuntime.health.releaseSessionLease()
         runtimeScope.cancel()
     }
 
