@@ -602,9 +602,12 @@ fun AreasScreen(
                         }
                         itemToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            )
                 ) {
-                    Text("Delete")
+                    Text("Delete", color = MaterialTheme.colorScheme.onError)
                 }
             },
             dismissButton = {
@@ -2048,7 +2051,10 @@ private fun GoToGroupDialog(
                         areasList = areasList.filter { it != subAreaToDelete }
                         subAreaToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
                     modifier = Modifier.testTag("btn_confirm_delete_subarea")
                 ) {
                     Text("Delete", color = MaterialTheme.colorScheme.onError)
@@ -2197,10 +2203,13 @@ private fun NoGoGroupDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = { handleAddSubArea() },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
                             modifier = Modifier.testTag("btn_add_nogo_subarea")
                         ) {
-                            Text("Add", color = MaterialTheme.colorScheme.onPrimary)
+                            Text("Add", color = MaterialTheme.colorScheme.onError)
                         }
                     }
                     if (areaError != null) {
@@ -2277,10 +2286,13 @@ private fun NoGoGroupDialog(
                         onSave(groupName, areasList, AreaAction.REJECT)
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
                 modifier = Modifier.testTag("btn_save_nogo_group")
             ) {
-                Text("Save Group", color = MaterialTheme.colorScheme.onPrimary)
+                Text("Save Group", color = MaterialTheme.colorScheme.onError)
             }
         },
         dismissButton = {
@@ -2348,10 +2360,13 @@ private fun NoGoGroupDialog(
                         areasList = updated
                         editingSubAreaIndex = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
                     modifier = Modifier.testTag("btn_save_edit_nogo_subarea")
                 ) {
-                    Text("Save", color = MaterialTheme.colorScheme.onPrimary)
+                    Text("Save", color = MaterialTheme.colorScheme.onError)
                 }
             },
             dismissButton = {
@@ -2374,7 +2389,10 @@ private fun NoGoGroupDialog(
                         areasList = areasList.filter { it != subAreaToDelete }
                         subAreaToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
                     modifier = Modifier.testTag("btn_confirm_delete_nogo_subarea")
                 ) {
                     Text("Delete", color = MaterialTheme.colorScheme.onError)
