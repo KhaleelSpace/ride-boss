@@ -81,7 +81,8 @@ object RealOrderScreenshotManager {
         val mirrorDir = pcSyncDir(context) ?: return
         // Keep the existing flat PC-export directory layout expected by local
         // screenshot tooling, but make each mirrored filename account-unique.
-        val mirrorFile = File(mirrorDir, "${accountScope}_${sourceFile.name}")
+        val mirrorName = "snap_${accountScope}_${sourceFile.name.removePrefix("snap_")}"
+        val mirrorFile = File(mirrorDir, mirrorName)
         Thread {
             try {
                 sourceFile.copyTo(mirrorFile, overwrite = true)
@@ -178,7 +179,8 @@ object RealOrderScreenshotManager {
                     if (file.exists()) file.delete()
                     // PC sync copies are account-prefixed in the existing flat
                     // local export directory; remove only the matching account copy.
-                    val mirror = pcDir?.let { File(it, "${accountScope}_${file.name}") }
+                    val mirrorName = "snap_${accountScope}_${file.name.removePrefix("snap_")}"
+                    val mirror = pcDir?.let { File(it, mirrorName) }
                     if (mirror?.exists() == true) mirror.delete()
                 } catch (_: Exception) {}
             }
@@ -197,7 +199,7 @@ object RealOrderScreenshotManager {
             }
             val pcDir = pcSyncDir(context)
             pcDir?.listFiles()
-                ?.filter { it.name.startsWith("${accountScope}_") }
+                ?.filter { it.name.startsWith("snap_${accountScope}_") }
                 ?.forEach { it.delete() }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to purge screenshot files", e)
