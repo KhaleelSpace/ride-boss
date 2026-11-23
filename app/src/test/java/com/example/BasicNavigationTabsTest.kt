@@ -140,7 +140,7 @@ class BasicNavigationTabsTest {
     }
 
     @Test
-    fun filtersAreasAndHistoryStayAvailableAcrossMembershipStates() {
+    fun allThreeTabsOpenWithoutMembershipAndShowNoRedLockBadgeAcrossMembershipStates() {
         val activePaid = customer(
             "active-paid",
             AccountStatus.ACTIVE,
