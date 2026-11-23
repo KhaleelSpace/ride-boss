@@ -90,12 +90,12 @@ async function main() {
   // Existing Admin emails, roles, permissions and password hashes are never rewritten.
   const adminEmail = (process.env.ADMIN_INITIAL_EMAIL || 'ridebossofficial@gmail.com').toLowerCase().trim();
   const existingAdmin = await prisma.admin.findUnique({ where: { email: adminEmail } });
-  const existingSuperAdmin = existingAdmin
+  const existingOtherAdmin = existingAdmin
     ? null
-    : await prisma.admin.findFirst({ where: { role: 'SUPER_ADMIN' } });
+    : await prisma.admin.findFirst({ where: {} });
   const seedDecision = decideInitialAdminSeed(
     !!existingAdmin,
-    !!existingSuperAdmin,
+    !!existingOtherAdmin,
     process.env.ADMIN_INITIAL_PASSWORD
   );
 
