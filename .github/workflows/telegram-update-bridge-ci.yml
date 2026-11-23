@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/telegram-update-bridge
+      - feature/manual-telegram-apk-publisher
   pull_request:
     paths:
       - 'backend/**'
