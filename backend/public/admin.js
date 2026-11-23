@@ -188,6 +188,9 @@ function App() {
   const [showArchivedPayments, setShowArchivedPayments] = useState(false);
   const [paymentPage, setPaymentPage] = useState(1);
   const [appConfig, setAppConfig] = useState(null);
+  const [appVersions, setAppVersions] = useState([]);
+  const [releaseForm, setReleaseForm] = useState({ versionCode: '', versionName: '', releaseNotes: '' });
+  const [releasePublishing, setReleasePublishing] = useState(false);
   const [featureFlags, setFeatureFlags] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
   const [auditLogs, setAuditLogs] = useState({ logs: [], total: 0, page: 1, totalPages: 1, limit: 25 });
@@ -205,6 +208,7 @@ function App() {
   const [recoveryPlansError, setRecoveryPlansError] = useState('');
   const [recoveryUtr, setRecoveryUtr] = useState('');
   const [recoveryNote, setRecoveryNote] = useState('');
+  const currentAppRelease = appVersions.find((release) => release.isCurrent) || null;
 
   // Keep Admin section navigation in browser history so Back/Forward moves
   // between Dashboard, Payment Ledger, Users, etc. instead of leaving the site.
@@ -436,13 +440,17 @@ function App() {
     } catch (e) {}
   };
 
-  // Load Config
+  // Load Config and manually published Telegram APK release history.
   const loadConfig = async () => {
     try {
-      const cfg = await apiCall('/app-config');
+      const [cfg, flags, versionData] = await Promise.all([
+        apiCall('/app-config'),
+        apiCall('/admin/feature-flags'),
+        apiCall('/admin/app-versions'),
+      ]);
       setAppConfig(cfg);
-      const flags = await apiCall('/admin/feature-flags');
       setFeatureFlags(flags);
+      setAppVersions(versionData?.releases || []);
     } catch (e) {}
   };
 
@@ -954,6 +962,43 @@ function App() {
     } catch (e) {
       setErrorMsg('Unable to update Ride Boss Engine. Please try again.');
       loadConfig();
+    }
+  };
+
+  // Publish metadata only after the signed APK has already been uploaded manually to Telegram.
+  const handlePublishAppVersion = async (e) => {
+    e.preventDefault();
+    setSuccessMsg('');
+    setWarningMsg('');
+    setErrorMsg('');
+
+    const versionCode = Number(releaseForm.versionCode);
+    const versionName = releaseForm.versionName.trim();
+    if (!Number.isSafeInteger(versionCode) || versionCode <= 0 || !versionName) {
+      setErrorMsg('Enter the exact positive APK version code and version name.');
+      return;
+    }
+    if (!window.confirm(
+      `Publish Ride Boss v${versionName} (code ${versionCode}) as the current update notice? Upload the signed APK to @RideBossOfficial first. This does not force-update or block older app versions.`
+    )) return;
+
+    setReleasePublishing(true);
+    try {
+      const published = await apiCall('/admin/app-versions/publish', {
+        method: 'POST',
+        body: JSON.stringify({
+          versionCode,
+          versionName,
+          releaseNotes: releaseForm.releaseNotes,
+        }),
+      });
+      await loadConfig();
+      setReleaseForm({ versionCode: '', versionName: '', releaseNotes: '' });
+      setSuccessMsg(`Telegram update notice published for Ride Boss v${published.versionName} (code ${published.versionCode}). No APK was uploaded by the system.`);
+    } catch (err) {
+      setErrorMsg(err.message || 'Unable to publish the Telegram update notice.');
+    } finally {
+      setReleasePublishing(false);
     }
   };
 
@@ -2121,6 +2166,92 @@ function App() {
                   </button>
                 </div>
               </form>
+
+              <section className="bg-white rounded-2xl border border-sageBorder p-6 space-y-5 shadow-sm">
+                <div>
+                  <h3 className="text-sm font-bold text-darkForest uppercase tracking-wider">Manual Telegram APK Update</h3>
+                  <p className="text-sm text-mutedText mt-1">Upload your signed APK manually to the official Telegram channel first. Then publish its exact version details here to show the optional update notice in older Ride Boss apps.</p>
+                </div>
+
+                <div className="rounded-xl border border-sageBorder bg-lightSage p-4 space-y-1 text-sm">
+                  <div className="font-bold text-darkForest">Official APK channel</div>
+                  <a href="https://t.me/RideBossOfficial" target="_blank" rel="noreferrer" className="font-semibold text-forest underline">https://t.me/RideBossOfficial</a>
+                  {currentAppRelease ? (
+                    <div className="pt-2 text-primaryText">Current published release: <strong>v{currentAppRelease.versionName}</strong> (version code {currentAppRelease.versionCode})</div>
+                  ) : (
+                    <div className="pt-2 text-mutedText">No APK release has been marked as current yet.</div>
+                  )}
+                </div>
+
+                <form onSubmit={handlePublishAppVersion} className="space-y-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-mutedText mb-1">APK Version Code</label>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        required
+                        value={releaseForm.versionCode}
+                        onChange={(e) => setReleaseForm((prev) => ({ ...prev, versionCode: e.target.value }))}
+                        placeholder="Exact versionCode from the signed APK"
+                        className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-mutedText mb-1">APK Version Name</label>
+                      <input
+                        type="text"
+                        maxLength="48"
+                        required
+                        value={releaseForm.versionName}
+                        onChange={(e) => setReleaseForm((prev) => ({ ...prev, versionName: e.target.value }))}
+                        placeholder="For example, 2026.11.23"
+                        className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-mutedText mb-1">Release Notes (Optional)</label>
+                    <textarea
+                      rows="2"
+                      maxLength="1000"
+                      value={releaseForm.releaseNotes}
+                      onChange={(e) => setReleaseForm((prev) => ({ ...prev, releaseNotes: e.target.value }))}
+                      placeholder="Briefly describe what's new in this APK."
+                      className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
+                    />
+                  </div>
+                  <div className="text-xs text-mutedText space-y-1">
+                    <p>• Upload the signed APK to @RideBossOfficial before publishing this notice.</p>
+                    <p>• Enter the APK's exact versionCode and versionName. The version code must be higher than the current published release and cannot be reused.</p>
+                    <p>• This only updates release metadata. It does not upload an APK, change minimum supported version, force an update, or block existing customers.</p>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={releasePublishing}
+                      className="px-6 py-2.5 bg-darkForest hover:bg-forest text-warmIvory font-bold rounded-xl shadow transition disabled:opacity-50"
+                    >
+                      {releasePublishing ? 'Publishing...' : 'Publish Telegram Update Notice'}
+                    </button>
+                  </div>
+                </form>
+
+                <div className="pt-4 border-t border-sageBorder space-y-3">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-darkForest">Recent Release History</h4>
+                  {appVersions.length ? appVersions.slice(0, 5).map((release) => (
+                    <div key={release.versionCode} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm border-b border-sageBorder/70 pb-2 last:border-0">
+                      <div>
+                        <span className="font-bold text-darkForest">v{release.versionName}</span>
+                        <span className="text-xs text-mutedText ml-2">Code {release.versionCode}</span>
+                        {release.releaseDate && <div className="text-xs text-mutedText">{formatAdminDate(release.releaseDate)}</div>}
+                      </div>
+                      {release.isCurrent ? <StatusBadge status="ACTIVE" /> : <span className="text-xs text-mutedText">Previous release</span>}
+                    </div>
+                  )) : <p className="text-sm text-mutedText">No release history is available.</p>}
+                </div>
+              </section>
             </div>
           )}
 
