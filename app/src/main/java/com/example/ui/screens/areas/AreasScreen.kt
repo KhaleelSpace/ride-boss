@@ -1219,7 +1219,7 @@ private fun NoGoGroupCard(
                         checked = group.isEnabled,
                         onCheckedChange = onToggle,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedThumbColor = MaterialTheme.colorScheme.onError,
                             checkedTrackColor = MaterialTheme.colorScheme.error,
                             uncheckedThumbColor = MaterialTheme.colorScheme.outline,
                             uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
