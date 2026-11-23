@@ -79,6 +79,7 @@ class HomeFilterUiContractTest {
         assertFalse(main.contains("AccessManager.isPremiumAccessAllowed"))
         assertFalse(main.contains("isLocked"))
         assertFalse(main.contains("Icons.Default.Lock"))
+        assertFalse(main.contains("Active membership required."))
         assertTrue(main.contains("if (requiresBasicNavigationAccess)"))
         assertTrue(main.contains("navigateToBasicTab(tab)"))
         assertTrue(main.contains("tabHistory"))
