@@ -37,8 +37,7 @@ class UserDataSyncRepository(
     private val api: UserDataApi,
     private val sessionManager: SessionManager,
     private val preferencesRepository: RidePreferencesRepository,
-    private val areaRepository: AreaRepository,
-    private val historyRepository: RideHistoryRepository? = null
+    private val areaRepository: AreaRepository
 ) {
     private val appContext = context.applicationContext
     private val syncPrefs = appContext.getSharedPreferences(
@@ -210,11 +209,6 @@ class UserDataSyncRepository(
         Result.success(UserDataSyncOutcome.RESTORED).also { _syncWarning.value = null }
     }
 
-    suspend fun markHistoryCleared(timestamp: Long): Result<Unit> = withContext(Dispatchers.IO) {
-        syncPrefs.edit().putLong(KEY_HISTORY_CLEARED_AT, timestamp).apply()
-        markDirtyAndBackup()
-    }
-
     suspend fun markDirtyAndBackup(): Result<Unit> = withContext(Dispatchers.IO) {
         val userId = sessionManager.getUserId()
             ?: return@withContext fail(IllegalStateException("No signed-in Ride Boss user."))
@@ -334,8 +328,6 @@ class UserDataSyncRepository(
             noGoGroups = emptyList(),
             goToOrder = emptyList(),
             noGoOrder = emptyList(),
-            rideHistory = emptyList(),
-            historyClearedAt = null
         )
     }
 
@@ -376,9 +368,6 @@ class UserDataSyncRepository(
             },
             goToOrder = readOrder(GO_TO_ORDER_KEY),
             noGoOrder = readOrder(NO_GO_ORDER_KEY),
-            rideHistory = historyRepository?.accountHistorySnapshot().orEmpty(),
-            historyClearedAt = syncPrefs.getLong(KEY_HISTORY_CLEARED_AT, 0L)
-                .takeIf { it > 0L }
         )
     }
 
@@ -424,21 +413,13 @@ class UserDataSyncRepository(
         areaRepository.replaceAllAreas(goToGroups, noGoGroups)
         writeOrder(GO_TO_ORDER_KEY, payload.goToOrder)
         writeOrder(NO_GO_ORDER_KEY, payload.noGoOrder)
-        historyRepository?.mergeAccountHistory(payload.rideHistory, payload.historyClearedAt)
-        if (payload.historyClearedAt == null) {
-            syncPrefs.edit().remove(KEY_HISTORY_CLEARED_AT).apply()
-        } else {
-            syncPrefs.edit().putLong(KEY_HISTORY_CLEARED_AT, payload.historyClearedAt).apply()
-        }
     }
 
     private suspend fun resetLocalUserScopedData() {
         preferencesRepository.resetUserScopedSettingsToDefaults()
         areaRepository.replaceAllAreas(emptyList(), emptyList())
-        historyRepository?.clearLocalHistory()
         writeOrder(GO_TO_ORDER_KEY, emptyList())
         writeOrder(NO_GO_ORDER_KEY, emptyList())
-        syncPrefs.edit().remove(KEY_HISTORY_CLEARED_AT).apply()
     }
 
     private fun readOrder(key: String): List<String> {
@@ -486,7 +467,6 @@ class UserDataSyncRepository(
         private const val KEY_LAST_SYNC_AT = "last_sync_at"
         private const val KEY_LOCAL_REVISION = "local_change_revision"
         private const val KEY_REMOTE_UPDATED_AT = "remote_updated_at"
-        private const val KEY_HISTORY_CLEARED_AT = "account_history_cleared_at"
 
         private val PROCESS_UPLOAD_MUTEX = Mutex()
 
