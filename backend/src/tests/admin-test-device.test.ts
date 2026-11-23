@@ -199,6 +199,51 @@ describe('Trusted Admin Test Device multi-account binding exception', () => {
     assert.equal(await prisma.device.count({ where: { userId: user.id, status: DeviceStatus.AUTHORIZED } }), 1);
   });
 
+  it('recovers one ambiguous LOCKED device only after an explicit Admin review and audit', async () => {
+    const email = 'legacy-lock-review-' + randomUUID() + '@example.com';
+    const { user, device } = await createUser(email, true);
+    await prisma.device.update({
+      where: { id: device!.id },
+      data: { status: DeviceStatus.LOCKED },
+    });
+
+    await assert.rejects(
+      () => login(email, device!.installationUuid, device!.deviceFingerprint!),
+      (err: any) => {
+        assert.equal(err.code, 'DEVICE_NOT_AUTHORIZED');
+        return true;
+      }
+    );
+
+    const newDevice = await login(email, 'new-allowed-install-' + randomUUID(), 'new-allowed-fp-' + randomUUID());
+    assert.equal(newDevice.device.status, DeviceStatus.AUTHORIZED);
+    assert.equal(await prisma.session.count({ where: { userId: user.id, revokedAt: null } }), 1);
+
+    const admin = await createTrustedAdminDevice();
+    const recovered = await AdminService.recoverLegacyLockedDevice({
+      adminId: admin.admin.id,
+      deviceId: device!.id,
+      reason: 'Reviewed old one-device restriction with customer and approved recovery',
+    });
+    assert.equal(recovered.status, DeviceStatus.AUTHORIZED);
+
+    const audit = await prisma.adminAuditLog.findFirst({
+      where: {
+        adminId: admin.admin.id,
+        action: 'ADMIN_REVIEWED_LEGACY_DEVICE_UNLOCK',
+        targetId: device!.id,
+      },
+    });
+    assert.ok(audit);
+    assert.equal(audit?.reason, 'Reviewed old one-device restriction with customer and approved recovery');
+
+    const switchedBack = await login(email, device!.installationUuid, device!.deviceFingerprint!);
+    assert.equal(switchedBack.device.id, device!.id);
+    assert.equal(await prisma.session.count({ where: { userId: user.id, revokedAt: null } }), 1);
+    const untouchedStatus = await prisma.device.findUnique({ where: { id: newDevice.device.id } });
+    assert.equal(untouchedStatus?.status, DeviceStatus.AUTHORIZED);
+  });
+
   it('trusted Admin Test Device allows a bound customer without replacing or adding customer binding', async () => {
     const trusted = await createTrustedAdminDevice();
     const email = `bound-customer-${randomUUID()}@example.com`;

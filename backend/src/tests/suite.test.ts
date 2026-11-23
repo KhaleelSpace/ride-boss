@@ -336,6 +336,90 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(authorizedDevices.length, 2);
     });
 
+    it('refresh racing a new-device login cannot leave two active sessions', async () => {
+      const oldRefreshToken = userTokens.refreshToken;
+      const refreshEmailToken = 'dev_mock_token_auditdriver@gmail.com';
+      const [refreshResponse, loginResponse] = await Promise.all([
+        app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/refresh',
+          payload: { refreshToken: oldRefreshToken },
+        }),
+        app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/google',
+          payload: {
+            idToken: refreshEmailToken,
+            installationUuid: 'refresh-race-device-' + Date.now(),
+            deviceFingerprint: 'refresh-race-fingerprint-abcdef0123456789',
+            deviceModel: 'Refresh Race Phone',
+            androidVersion: 'Android 14',
+          },
+        }),
+      ]);
+
+      assert.equal(loginResponse.statusCode, 200);
+      assert.ok([200, 401].includes(refreshResponse.statusCode));
+
+      const loginData = JSON.parse(loginResponse.payload).data;
+      userTokens = loginData.tokens;
+      const activeSessions = await prisma.session.findMany({
+        where: { userId: registeredUser.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      });
+      assert.equal(activeSessions.length, 1);
+      assert.equal(activeSessions[0].deviceId, loginData.device.id);
+
+      const newDeviceProfile = await app.inject({
+        method: 'GET',
+        url: '/api/v1/me',
+        headers: { Authorization: 'Bearer ' + userTokens.accessToken },
+      });
+      assert.equal(newDeviceProfile.statusCode, 200);
+
+      if (refreshResponse.statusCode === 200) {
+        const rotatedRefreshToken = JSON.parse(refreshResponse.payload).data.tokens.refreshToken;
+        const staleRotatedRefreshResponse = await app.inject({
+          method: 'POST',
+          url: '/api/v1/auth/refresh',
+          payload: { refreshToken: rotatedRefreshToken },
+        });
+        assert.equal(staleRotatedRefreshResponse.statusCode, 401);
+      }
+    });
+
+    it('device switching leaves membership, trial, and payment records unchanged', async () => {
+      const before = {
+        user: await prisma.user.findUnique({ where: { id: registeredUser.id }, select: { accountStatus: true } }),
+        membership: await prisma.membership.findUnique({ where: { userId: registeredUser.id } }),
+        freeTrial: await prisma.freeTrialClaim.findUnique({ where: { userId: registeredUser.id } }),
+        paymentCount: await prisma.payment.count({ where: { userId: registeredUser.id } }),
+        grantCount: await prisma.membershipGrant.count({ where: { userId: registeredUser.id } }),
+      };
+
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_auditdriver@gmail.com',
+          installationUuid: 'membership-stability-device-' + Date.now(),
+          deviceFingerprint: 'membership-stability-fingerprint-abcdef012345',
+          deviceModel: 'Membership Stability Phone',
+          androidVersion: 'Android 14',
+        },
+      });
+      assert.equal(res.statusCode, 200);
+      userTokens = JSON.parse(res.payload).data.tokens;
+
+      const after = {
+        user: await prisma.user.findUnique({ where: { id: registeredUser.id }, select: { accountStatus: true } }),
+        membership: await prisma.membership.findUnique({ where: { userId: registeredUser.id } }),
+        freeTrial: await prisma.freeTrialClaim.findUnique({ where: { userId: registeredUser.id } }),
+        paymentCount: await prisma.payment.count({ where: { userId: registeredUser.id } }),
+        grantCount: await prisma.membershipGrant.count({ where: { userId: registeredUser.id } }),
+      };
+      assert.deepEqual(after, before);
+    });
+
     it('LEGACY MIGRATION: should safely bootstrap deviceFingerprint when existing authorized device has null fingerprint and incoming UUID matches', async () => {
       // Create a legacy user with deviceFingerprint = null in DB
       const legacyUser = await prisma.user.create({
