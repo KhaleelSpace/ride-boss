@@ -427,6 +427,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
 
           const sessionIds: string[] = [];
           const deviceIds: string[] = [];
+          const accessTokens: string[] = [];
           for (let index = 1; index <= 3; index += 1) {
             const login = await app.inject({
               method: 'POST',
@@ -447,6 +448,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
             assert.equal(loginJson.data.isAdminTestDevice, false);
             deviceIds.push(loginJson.data.device.id);
             sessionIds.push(loginJson.data.tokens.refreshToken.split('.')[0]);
+            accessTokens.push(loginJson.data.tokens.accessToken);
           }
 
           assert.equal(new Set(deviceIds).size, 3, 'each physical phone must have its own Device row');
@@ -467,6 +469,72 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
             where: { userId: accountUser!.id, status: DeviceStatus.AUTHORIZED },
           });
           assert.equal(accountDevices.length, 3, 'all three Admin device records must remain authorized');
+
+          // Every phone on this Admin account uses the same authenticated per-user
+          // backup endpoint. A second Admin account must start with no access to it.
+          const initialRead = await app.inject({
+            method: 'GET',
+            url: '/api/v1/user-data',
+            headers: { Authorization: `Bearer ${accessTokens[0]}` },
+          });
+          assert.equal(initialRead.statusCode, 200);
+          const initialData = JSON.parse(initialRead.payload).data;
+          if (accountTag === 'admin-driver') {
+            assert.equal(initialData, null, 'Admin driver must not inherit Official Admin backup data');
+          }
+
+          const firstTheme = accountTag === 'official-owner' ? 'DARK' : 'SYSTEM';
+          const createBackup = await app.inject({
+            method: 'PUT',
+            url: '/api/v1/user-data',
+            headers: { Authorization: `Bearer ${accessTokens[0]}` },
+            payload: {
+              schemaVersion: 1,
+              expectedUpdatedAt: '',
+              payload: {
+                settings: { themeMode: firstTheme },
+                goToGroups: [{ id: `group-${accountTag}`, name: 'Admin areas' }],
+                noGoGroups: [],
+                goToOrder: [`group-${accountTag}`],
+                noGoOrder: [],
+              },
+            },
+          });
+          assert.equal(createBackup.statusCode, 200);
+          const createdBackup = JSON.parse(createBackup.payload).data;
+          assert.ok(createdBackup.updatedAt);
+
+          const phoneTwoRead = await app.inject({
+            method: 'GET',
+            url: '/api/v1/user-data',
+            headers: { Authorization: `Bearer ${accessTokens[1]}` },
+          });
+          assert.equal(phoneTwoRead.statusCode, 200);
+          assert.equal(JSON.parse(phoneTwoRead.payload).data.payload.settings.themeMode, firstTheme);
+
+          const updateFromPhoneTwo = await app.inject({
+            method: 'PUT',
+            url: '/api/v1/user-data',
+            headers: { Authorization: `Bearer ${accessTokens[1]}` },
+            payload: {
+              schemaVersion: 1,
+              expectedUpdatedAt: createdBackup.updatedAt,
+              payload: {
+                settings: { themeMode: 'LIGHT' },
+              },
+            },
+          });
+          assert.equal(updateFromPhoneTwo.statusCode, 200);
+
+          const phoneThreeRead = await app.inject({
+            method: 'GET',
+            url: '/api/v1/user-data',
+            headers: { Authorization: `Bearer ${accessTokens[2]}` },
+          });
+          assert.equal(phoneThreeRead.statusCode, 200);
+          const phoneThreePayload = JSON.parse(phoneThreeRead.payload).data.payload;
+          assert.equal(phoneThreePayload.settings.themeMode, 'LIGHT');
+          assert.deepEqual(phoneThreePayload.goToGroups, [{ id: `group-${accountTag}`, name: 'Admin areas' }]);
         }
 
         assert.equal(
@@ -479,6 +547,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
           const user = await prisma.user.findUnique({ where: { googleSub } });
           if (user) {
             await prisma.session.deleteMany({ where: { userId: user.id } });
+            await prisma.userDataBackup.deleteMany({ where: { userId: user.id } });
             await prisma.device.deleteMany({ where: { userId: user.id } });
             await prisma.user.delete({ where: { id: user.id } });
           }
