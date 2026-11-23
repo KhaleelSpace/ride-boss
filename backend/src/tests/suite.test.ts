@@ -539,6 +539,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
           const sessionIds: string[] = [];
           const deviceIds: string[] = [];
           const accessTokens: string[] = [];
+          const refreshTokens: string[] = [];
           const concurrentLogins = await Promise.all(
             [1, 2, 3].map((index) => app.inject({
               method: 'POST',
@@ -563,6 +564,21 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
             deviceIds.push(loginJson.data.device.id);
             sessionIds.push(loginJson.data.tokens.refreshToken.split('.')[0]);
             accessTokens.push(loginJson.data.tokens.accessToken);
+            refreshTokens.push(loginJson.data.tokens.refreshToken);
+          }
+
+          // Token refresh rotates only the presented session; it must not
+          // apply the one-active-session customer policy to either owner Admin.
+          for (let index = 0; index < refreshTokens.length; index += 1) {
+            const refreshed = await app.inject({
+              method: 'POST',
+              url: '/api/v1/auth/refresh',
+              payload: { refreshToken: refreshTokens[index] },
+            });
+            assert.equal(refreshed.statusCode, 200, `${accountEmail} phone ${index + 1} refresh must remain active`);
+            const refreshedTokens = JSON.parse(refreshed.payload).data.tokens;
+            accessTokens[index] = refreshedTokens.accessToken;
+            refreshTokens[index] = refreshedTokens.refreshToken;
           }
 
           assert.equal(new Set(deviceIds).size, 3, 'each physical phone must have its own Device row');
