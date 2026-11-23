@@ -136,6 +136,8 @@ fun HomeScreen(
     actionSnackbarHost: SnackbarHostState,
     isEngineEnabled: Boolean = true,
     updateAvailable: Boolean = false,
+    syncWarning: String? = null,
+    onRetrySync: () -> Unit = {},
     dashboardStats: RideDashboardStats = RideDashboardStats(),
     onToggleRideBoss: (onMissingPermission: (MissingPermissionType) -> Unit) -> Unit,
     onOpenPermissionSettings: (MissingPermissionType) -> Unit = {},
@@ -287,6 +289,42 @@ fun HomeScreen(
             }
         }
 
+        if (!syncWarning.isNullOrBlank()) {
+            Card(
+                modifier = Modifier.fillMaxWidth().testTag("home_sync_warning"),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Settings backup needs attention",
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    Text(
+                        text = syncWarning,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    OutlinedButton(
+                        onClick = onRetrySync,
+                        modifier = Modifier.fillMaxWidth().testTag("home_retry_settings_sync")
+                    ) {
+                        Text("RETRY SYNC")
+                    }
+                    Text(
+                        text = "Changes not confirmed by the server are stored only on this phone. Do not clear app data or uninstall until sync succeeds.",
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+
         // Optional Telegram update notice. Existing app-config is fetched on launch/foreground;
         // no additional request, service stop, or Rapido event-path work is involved.
         if (updateAvailable && !updateNoticeDismissed) {
@@ -312,7 +350,7 @@ fun HomeScreen(
                         onClick = {
                             val telegram = Intent(Intent.ACTION_VIEW, Uri.parse(OFFICIAL_UPDATE_TELEGRAM_URL))
                             runCatching { context.startActivity(telegram) }
-                                .onFailure { Toast.makeText(context, "Could not open Ride Boss Help.", Toast.LENGTH_SHORT).show() }
+                                .onFailure { Toast.makeText(context, "Could not open Ride Boss Official Telegram channel.", Toast.LENGTH_SHORT).show() }
                         },
                         modifier = Modifier.fillMaxWidth().testTag("home_update_app_btn")
                     ) {
