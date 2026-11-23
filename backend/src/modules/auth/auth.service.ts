@@ -349,23 +349,59 @@ export class AuthService {
     });
 
     if (!user) {
-      // Brand new user registration (no membership until granted or purchased)
-      user = await prisma.user.create({
-        data: {
-          googleSub: googleProfile.sub,
-          email: googleProfile.email,
-          emailVerified: googleProfile.emailVerified,
-          name: googleProfile.name,
-          avatarUrl: googleProfile.picture || null,
-          accountStatus: AccountStatus.PENDING_PAYMENT,
-        },
-        include: {
-          devices: true,
-          membership: true,
-          freeTrialClaim: true,
-          membershipGrants: true,
-        },
-      });
+      // Brand new user registration (no membership until granted or purchased).
+      // A simultaneous first login can win the unique googleSub insert; recover
+      // that race by loading the row created by the other request. Both requests
+      // then enter the same User-row-locked device/session transaction below.
+      try {
+        user = await prisma.user.create({
+          data: {
+            googleSub: googleProfile.sub,
+            email: googleProfile.email,
+            emailVerified: googleProfile.emailVerified,
+            name: googleProfile.name,
+            avatarUrl: googleProfile.picture || null,
+            accountStatus: AccountStatus.PENDING_PAYMENT,
+          },
+          include: {
+            devices: true,
+            membership: true,
+            freeTrialClaim: true,
+            membershipGrants: true,
+          },
+        });
+      } catch (createError: any) {
+        if (createError?.code !== 'P2002') throw createError;
+
+        user = await prisma.user.findUnique({
+          where: { googleSub: googleProfile.sub },
+          include: {
+            devices: true,
+            membership: true,
+            freeTrialClaim: true,
+            membershipGrants: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+            },
+          },
+        });
+        if (!user) throw createError;
+
+        if (user.accountStatus === AccountStatus.LOCKED) {
+          throw { code: ErrorCodes.ACCOUNT_LOCKED, message: 'Your Ride Boss account is locked. Please contact support.' };
+        }
+        if (user.accountStatus === AccountStatus.DISABLED) {
+          throw { code: ErrorCodes.ACCOUNT_DISABLED, message: 'Your Ride Boss account has been disabled.' };
+        }
+
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            lastLoginAt: new Date(),
+            avatarUrl: googleProfile.picture || user.avatarUrl,
+          },
+        });
+      }
     } else {
       // Check user account status
       if (user.accountStatus === AccountStatus.LOCKED) {
