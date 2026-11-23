@@ -17,6 +17,7 @@ import com.example.network.UserDataApi
 import com.example.network.model.ApiResponse
 import com.example.network.model.UserDataBackupDto
 import com.example.network.model.UserDataBackupRequestDto
+import com.example.network.model.UserDataPayloadDto
 import com.example.network.model.UserSettingsBackupDto
 import com.example.repository.AreaRepository
 import com.example.repository.RidePreferencesRepository
@@ -79,6 +80,21 @@ class UserDataSyncRepositoryTest {
             sessionManager = sessionManager,
             preferencesRepository = preferencesRepository,
             areaRepository = areaRepository
+        )
+    }
+
+    @Test
+    fun `ride history remains device local and is absent from cloud backup model`() {
+        val payloadFields = UserDataPayloadDto::class.java.declaredFields
+            .map { it.name }
+            .toSet()
+
+        assertFalse("rideHistory" in payloadFields)
+        assertFalse("historyClearedAt" in payloadFields)
+        assertFalse(
+            UserDataSyncRepository::class.java.declaredFields.any {
+                it.type == com.example.repository.RideHistoryRepository::class.java
+            }
         )
     }
 
