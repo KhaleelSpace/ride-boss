@@ -1720,6 +1720,122 @@ export class AdminService {
   }
 
   /**
+   * Read the manually published APK release history for the Admin release panel.
+   * This only reads release metadata; APK binaries remain manually distributed through Telegram.
+   */
+  static async getAppVersions() {
+    const releases = await prisma.appVersion.findMany({
+      orderBy: [{ isCurrent: 'desc' }, { versionCode: 'desc' }],
+      take: 10,
+      select: {
+        versionCode: true,
+        versionName: true,
+        isSupported: true,
+        isCurrent: true,
+        releaseNotes: true,
+        releaseDate: true,
+      },
+    });
+
+    return {
+      current: releases.find((release) => release.isCurrent) || null,
+      releases,
+    };
+  }
+
+  /**
+   * Publish metadata for an APK that the Super Admin has already uploaded manually
+   * to the official Telegram channel. No APK is uploaded and no minimum-version gate
+   * or force-update setting is changed by this operation.
+   */
+  static async publishAppVersion(params: {
+    adminId: string;
+    versionCode: number;
+    versionName: string;
+    releaseNotes?: string;
+    ipAddress?: string;
+  }) {
+    const versionCode = params.versionCode;
+    const versionName = params.versionName.trim();
+    const releaseNotes = (params.releaseNotes || '').trim();
+
+    if (!Number.isSafeInteger(versionCode) || versionCode <= 0) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Version code must be a positive whole number.' };
+    }
+    if (!versionName || versionName.length > 48) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Version name is required and must be 48 characters or fewer.' };
+    }
+    if (releaseNotes.length > 1000) {
+      throw { code: ErrorCodes.VALIDATION_ERROR, message: 'Release notes must be 1000 characters or fewer.' };
+    }
+
+    return prisma.$transaction(async (tx) => {
+      // Serialize concurrent publish attempts so only one release can become current.
+      await tx.$queryRaw\u0060SELECT pg_advisory_xact_lock(1380078146, 1)\u0060;
+
+      const previousCurrent = await tx.appVersion.findMany({
+        where: { isCurrent: true },
+        orderBy: { versionCode: 'desc' },
+      });
+      const currentVersion = previousCurrent[0] || null;
+
+      if (currentVersion && versionCode <= currentVersion.versionCode) {
+        throw {
+          code: ErrorCodes.VALIDATION_ERROR,
+          message: `Version code must be greater than the current published version (\u001b[0m${currentVersion.versionCode}).`,
+        };
+      }
+
+      const existingVersion = await tx.appVersion.findUnique({ where: { versionCode } });
+      if (existingVersion) {
+        throw {
+          code: ErrorCodes.VALIDATION_ERROR,
+          message: 'This version code has already been used. Publish a new APK with a new version code.',
+        };
+      }
+
+      await tx.appVersion.updateMany({
+        where: { isCurrent: true },
+        data: { isCurrent: false },
+      });
+
+      const published = await tx.appVersion.create({
+        data: {
+          versionCode,
+          versionName,
+          releaseNotes: releaseNotes || null,
+          isSupported: true,
+          isCurrent: true,
+        },
+      });
+
+      await this.writeAuditLog({
+        adminId: params.adminId,
+        action: 'PUBLISH_TELEGRAM_APK_UPDATE',
+        targetType: 'AppVersion',
+        targetId: String(versionCode),
+        previousValue: previousCurrent.map((release) => ({
+          versionCode: release.versionCode,
+          versionName: release.versionName,
+          isCurrent: release.isCurrent,
+        })),
+        newValue: {
+          versionCode: published.versionCode,
+          versionName: published.versionName,
+          releaseNotes: published.releaseNotes,
+          isCurrent: published.isCurrent,
+          telegramChannel: 'https://t.me/RideBossOfficial',
+          forceUpdate: false,
+        },
+        reason: 'Manually uploaded APK to official Telegram channel before publishing update notice',
+        ipAddress: params.ipAddress,
+      }, tx);
+
+      return published;
+    });
+  }
+
+  /**
    * Feature Flags Management
    */
   static async getFeatureFlags() {
