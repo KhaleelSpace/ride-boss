@@ -73,13 +73,17 @@ export class AuthService {
     // The Android Admin driver signs in with the linked Google account internally,
     // while all user-facing Admin identity is the official Ride Boss identity.
     if (normalizedEmail === adminDriverLoginEmail) {
-      const superAdmin = await prisma.admin.findFirst({
-        where: { role: 'SUPER_ADMIN' },
+      // The driver Google account is a login alias for the configured official
+      // owner Admin. Verify the exact owner record and its current database role;
+      // never grant access merely because this email appears in a request/config.
+      const ownerAdmin = await prisma.admin.findFirst({
+        where: {
+          email: { equals: officialAdminEmail, mode: 'insensitive' },
+          role: 'SUPER_ADMIN',
+        },
         select: { role: true },
       });
-      // The linked driver email is an alias only when an actual server-side
-      // SUPER_ADMIN record exists; the configured email alone never grants a role.
-      return superAdmin?.role ?? null;
+      return ownerAdmin?.role ?? null;
     }
 
     const admin = await prisma.admin.findFirst({
@@ -380,9 +384,9 @@ export class AuthService {
       });
     }
 
-    // Resolve Admin role and unlimited driver-device access on the server.
-    // Only the configured driver login with a verified SUPER_ADMIN role bypasses
-    // customer session takeover; no client-supplied role/email is trusted.
+    // Resolve Admin role and unlimited multi-device access on the server.
+    // Only the two configured owner identities, backed by the official SUPER_ADMIN
+    // database record, bypass customer session takeover. Client claims are ignored.
     const adminRole = await this.getAdminRoleForEmail(user.email);
     const isOwnerAdminDriver = await this.hasUnlimitedAdminDevices(user.email, adminRole);
 
@@ -393,7 +397,7 @@ export class AuthService {
 
     // Serialize all device/session decisions for this user. Both AuthService and
     // DeviceService use the same User-row lock, so simultaneous requests cannot
-    // race around the owner's two-device cap or customer's single active session.
+    // race around customer single-active-session enforcement or device rebinding.
     const registration = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE
@@ -533,7 +537,7 @@ export class AuthService {
 
         // Customers retain their previous AUTHORIZED Device records. A new phone
         // only takes over the single active session after the user confirms.
-        // Configured Admin driver instead receives unlimited simultaneous normal phones.
+        // Both configured owner Admin identities receive unlimited normal sessions.
         if (!isOwnerAdminDriver && hasOtherActiveDeviceSession && !input.confirmSessionTakeover) {
           const currentSessionDevice = normalDevices.find(
             (device) => device.id === activeSessions[0]?.deviceId
