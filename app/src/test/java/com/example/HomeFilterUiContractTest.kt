@@ -70,20 +70,27 @@ class HomeFilterUiContractTest {
     }
 
     @Test
-    fun bottomNavigation_usesPremiumDetailedIcons_withoutChangingTabsOrLocks() {
+    fun bottomNavigationTabsAreMembershipIndependentAndKeepTheirScreenMappings() {
         val main = source("ui/screens/main/MainScreen.kt")
+        val home = source("ui/screens/home/HomeScreen.kt")
 
-        assertTrue(main.contains("BottomTab.entries.forEach { tab ->"))
-        assertTrue(main.contains("NavigationBarItem("))
-        assertTrue(main.contains("selected = isSelected"))
-        assertTrue(main.contains("if (isLocked)"))
-        assertTrue(main.contains("Active membership required."))
-        assertTrue(main.contains("navigateToTab(tab)"))
+        assertTrue(main.contains("AccessManager.isBasicNavigationAccessAllowed(it)"))
+        assertTrue(main.contains("LaunchedEffect(isBasicNavigationAllowed)"))
+        assertFalse(main.contains("AccessManager.isPremiumAccessAllowed"))
+        assertFalse(main.contains("isLocked"))
+        assertFalse(main.contains("Icons.Default.Lock"))
+        assertTrue(main.contains("if (requiresBasicNavigationAccess)"))
+        assertTrue(main.contains("navigateToBasicTab(tab)"))
         assertTrue(main.contains("tabHistory"))
-        // Every detailed vector must remain full-color, including inactive tabs.
         assertTrue(main.contains("tint = Color.Unspecified,"))
-        assertFalse(main.contains("tint = if (isSelected) Color.Unspecified else if (isLocked) Slate400 else Slate500"))
         assertTrue(main.contains("indicatorColor = ForestSubtle"))
+
+        assertTrue(main.contains("BottomTab.FILTERS -> {"))
+        assertTrue(main.contains("RideFiltersScreen("))
+        assertTrue(main.contains("BottomTab.AREAS -> {"))
+        assertTrue(main.contains("AreasScreen("))
+        assertTrue(main.contains("BottomTab.HISTORY -> {"))
+        assertTrue(main.contains("RideHistoryScreen("))
 
         val names = listOf("home", "filters", "areas", "history", "more")
         for (name in names) {
@@ -103,8 +110,22 @@ class HomeFilterUiContractTest {
         for (label in listOf("Home", "Filters", "Areas", "History", "More")) {
             assertTrue(main.contains("\"$label\""))
         }
-        assertTrue(main.contains("imageVector = Icons.Default.Lock"))
         assertTrue(main.contains("contentDescription = label"))
+        assertTrue(home.contains("home_shortcut_filters"))
+        assertTrue(home.contains("home_shortcut_areas"))
+        assertTrue(home.contains("onClick = onNavigateToFilters"))
+        assertTrue(home.contains("onClick = onNavigateToAreas"))
+
+        val limitedHome = home.substringAfter("private fun LimitedHomeDashboard(")
+        for (label in listOf(
+            "Ride Filters & Fare Configuration",
+            "GO TO & NO GO Area Management",
+            "Ride History & Statistics"
+        )) {
+            val section = limitedHome.substringAfter("label = \"$label\"")
+                .substringBefore("FeatureStatusRow(")
+            assertTrue("Basic feature should be marked available: $label", section.contains("isUnlocked = true"))
+        }
     }
 
     @Test
