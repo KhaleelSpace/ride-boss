@@ -164,7 +164,7 @@ class UserDataSyncRepository(
         val remoteBackup = remoteResult.body()?.data
 
         var unassignedLocalSettingsPreserved = false
-        if (localOwner == null && remoteBackup != null && !isDefaultPayload(capturePayload())) {
+        if (localOwner == null && !isDefaultPayload(capturePayload())) {
             val legacySnapshot = try {
                 capturePayload()
             } catch (error: Exception) {
