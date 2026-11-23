@@ -73,6 +73,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,7 +121,7 @@ import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
 
-const val OFFICIAL_UPDATE_TELEGRAM_URL = "https://t.me/RideBossOfficial"
+const val OFFICIAL_UPDATE_TELEGRAM_URL = "https://t.me/RideBossHelp"
 
 @Composable
 fun HomeScreen(
@@ -155,6 +156,7 @@ fun HomeScreen(
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
     var missingPermissionDialog by remember { mutableStateOf<MissingPermissionType?>(null) }
     var showDriverProfileSummary by remember { mutableStateOf(false) }
+    var updateNoticeDismissed by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -287,7 +289,7 @@ fun HomeScreen(
 
         // Optional Telegram update notice. Existing app-config is fetched on launch/foreground;
         // no additional request, service stop, or Rapido event-path work is involved.
-        if (updateAvailable) {
+        if (updateAvailable && !updateNoticeDismissed) {
             Card(
                 modifier = Modifier.fillMaxWidth().testTag("home_update_notice"),
                 shape = RoundedCornerShape(16.dp),
@@ -303,18 +305,24 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Please update to the latest version.",
+                        text = "An optional update is available. Your current app will continue to work.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
                         onClick = {
                             val telegram = Intent(Intent.ACTION_VIEW, Uri.parse(OFFICIAL_UPDATE_TELEGRAM_URL))
                             runCatching { context.startActivity(telegram) }
-                                .onFailure { Toast.makeText(context, "Could not open Telegram channel.", Toast.LENGTH_SHORT).show() }
+                                .onFailure { Toast.makeText(context, "Could not open Ride Boss Help.", Toast.LENGTH_SHORT).show() }
                         },
                         modifier = Modifier.fillMaxWidth().testTag("home_update_app_btn")
                     ) {
                         Text("UPDATE APP")
+                    }
+                    OutlinedButton(
+                        onClick = { updateNoticeDismissed = true },
+                        modifier = Modifier.fillMaxWidth().testTag("home_update_later_btn")
+                    ) {
+                        Text("LATER")
                     }
                 }
             }
