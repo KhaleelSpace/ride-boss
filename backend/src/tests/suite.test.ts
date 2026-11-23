@@ -501,6 +501,174 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(json.error.code, 'SESSION_TAKEOVER_REQUIRED');
     });
 
+    it('strips legacy History and tombstones on both user-data save and GET serialization paths', async () => {
+      const maliciousHistoryPayload = {
+        settings: {
+          themeMode: 'DARK',
+          minFareRupees: 125,
+          historyTombstones: ['settings-tombstone'],
+          rideHistoryTombstones: ['nested-tombstone'],
+        },
+        rideHistory: [{ id: 'secret-ride', fare: 999 }],
+        history_tombstones: [{ id: 'deleted-ride' }],
+        goToGroups: [{
+          id: 'safe-group',
+          name: 'Safe Group',
+          areas: ['Madhapur'],
+          history: [{ id: 'nested-secret-ride' }],
+        }],
+        unknownLegacySection: { historyRecords: ['private'] },
+      };
+      const saved = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/user-data',
+        headers: { Authorization: \`Bearer \${userTokens.accessToken}\` },
+        payload: { schemaVersion: 1, payload: maliciousHistoryPayload },
+      });
+      assert.equal(saved.statusCode, 200);
+
+      const read = await app.inject({
+        method: 'GET',
+        url: '/api/v1/user-data',
+        headers: { Authorization: \`Bearer \${userTokens.accessToken}\` },
+      });
+      assert.equal(read.statusCode, 200);
+      const payload = JSON.parse(read.payload).data.payload;
+      const inspect = (value: any): string[] => {
+        if (Array.isArray(value)) return value.flatMap(inspect);
+        if (!value || typeof value !== 'object') return [];
+        return Object.entries(value).flatMap(([key, child]) => [
+          key.replace(/[^a-z0-9]/gi, '').toLowerCase(),
+          ...inspect(child),
+        ]);
+      };
+      const keys = inspect(payload);
+      assert.equal(keys.some((key) => key.includes('history') || key.includes('tombstone')), false);
+      assert.equal(payload.settings.themeMode, 'DARK');
+      assert.equal(payload.settings.minFareRupees, 125);
+      assert.deepEqual(payload.goToGroups, [{
+        id: 'safe-group', name: 'Safe Group', areas: ['Madhapur'],
+      }]);
+    });
+
+    it('serializes legacy and modern backup writes per account without losing newer additive fields', async () => {
+      const headers = { Authorization: \`Bearer \${userTokens.accessToken}\` };
+      const initialRead = await app.inject({
+        method: 'GET',
+        url: '/api/v1/user-data',
+        headers,
+      });
+      assert.equal(initialRead.statusCode, 200);
+      const baseline = JSON.parse(initialRead.payload).data;
+      assert.ok(baseline?.updatedAt);
+
+      const legacyWrite = app.inject({
+        method: 'PUT',
+        url: '/api/v1/user-data',
+        headers,
+        payload: { schemaVersion: 1, payload: { settings: { soundAlertsEnabled: false } } },
+      });
+      const modernPayload = {
+        schemaVersion: 1,
+        expectedUpdatedAt: baseline.updatedAt,
+        payload: {
+          settings: {
+            themeMode: 'DARK',
+            adminFlexFilterEnabled: true,
+            additionalNormalFilters: [{
+              id: 'new-client-dynamic-rule',
+              enabled: true,
+              minimumRupees: 275,
+            }],
+          },
+        },
+      };
+      const modernWrite = app.inject({
+        method: 'PUT',
+        url: '/api/v1/user-data',
+        headers,
+        payload: modernPayload,
+      });
+      const [legacyResult, modernResult] = await Promise.all([legacyWrite, modernWrite]);
+      assert.equal(legacyResult.statusCode, 200);
+      assert.ok([200, 409].includes(modernResult.statusCode));
+
+      let latestRead = await app.inject({ method: 'GET', url: '/api/v1/user-data', headers });
+      assert.equal(latestRead.statusCode, 200);
+      let latest = JSON.parse(latestRead.payload).data;
+      if (modernResult.statusCode === 409) {
+        const retry = await app.inject({
+          method: 'PUT',
+          url: '/api/v1/user-data',
+          headers,
+          payload: { ...modernPayload, expectedUpdatedAt: latest.updatedAt },
+        });
+        assert.equal(retry.statusCode, 200);
+        latestRead = await app.inject({ method: 'GET', url: '/api/v1/user-data', headers });
+        latest = JSON.parse(latestRead.payload).data;
+      }
+
+      assert.equal(latest.payload.settings.soundAlertsEnabled, false);
+      assert.equal(latest.payload.settings.themeMode, 'DARK');
+      assert.equal(latest.payload.settings.adminFlexFilterEnabled, true);
+      assert.deepEqual(latest.payload.settings.additionalNormalFilters, [{
+        id: 'new-client-dynamic-rule', enabled: true, minimumRupees: 275,
+      }]);
+    });
+
+    it('does not let ADMIN_TEST_DEVICE bypass customer single-active-session confirmation', async () => {
+      const currentSessionId = userTokens.refreshToken.split('.')[0];
+      const trustedInstallation = 'test-admin-test-device-session-policy';
+      const trustedFingerprint = 'trusted-admin-test-device-fingerprint-abcdef0123456789abcdef0123456789';
+      const trustedDevice = await prisma.device.create({
+        data: {
+          userId: registeredUser.id,
+          installationUuid: trustedInstallation,
+          deviceFingerprint: trustedFingerprint,
+          model: 'Trusted Admin Test Phone',
+          androidVersion: 'Android 14',
+          status: DeviceStatus.ADMIN_TEST_DEVICE,
+        },
+      });
+
+      const payload = {
+        idToken: 'dev_mock_token_auditdriver@gmail.com',
+        installationUuid: trustedInstallation,
+        deviceFingerprint: trustedFingerprint,
+        deviceModel: 'Trusted Admin Test Phone',
+        androidVersion: 'Android 14',
+      };
+      const challenge = await app.inject({ method: 'POST', url: '/api/v1/auth/google', payload });
+      assert.equal(challenge.statusCode, 409);
+      const challengeJson = JSON.parse(challenge.payload);
+      assert.equal(challengeJson.error.code, 'SESSION_TAKEOVER_REQUIRED');
+      assert.ok(challengeJson.error.details.expectedActiveSessionIds.includes(currentSessionId));
+
+      const oldSession = await prisma.session.findUnique({ where: { id: currentSessionId } });
+      assert.equal(oldSession?.revokedAt, null, 'challenge must not terminate the ordinary phone session');
+
+      const confirmed = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          ...payload,
+          confirmSessionTakeover: true,
+          expectedActiveSessionIds: challengeJson.error.details.expectedActiveSessionIds,
+        },
+      });
+      assert.equal(confirmed.statusCode, 200);
+      assert.equal(JSON.parse(confirmed.payload).data.isAdminTestDevice, true);
+
+      const oldSessionAfter = await prisma.session.findUnique({ where: { id: currentSessionId } });
+      assert.ok(oldSessionAfter?.revokedAt, 'confirmed Admin Test Device login must revoke the old customer session');
+      const activeCount = await prisma.session.count({
+        where: { userId: registeredUser.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      });
+      assert.equal(activeCount, 1);
+      userTokens = JSON.parse(confirmed.payload).data.tokens;
+      assert.equal(trustedDevice.status, DeviceStatus.ADMIN_TEST_DEVICE);
+    });
+
     it('allows unlimited independent normal sessions on both configured owner Admin accounts', async () => {
       const officialEmail = config.ADMIN_INITIAL_EMAIL.toLowerCase();
       const driverEmail = config.ADMIN_DRIVER_LOGIN_EMAIL.toLowerCase();
@@ -519,6 +687,11 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         },
         update: { role: 'SUPER_ADMIN' },
       });
+
+      assert.equal(await prisma.admin.findUnique({ where: { email: driverEmail } }), null,
+        'the driver login alias must not create a separate Admin/Co-Admin row');
+      assert.equal(await AuthService.getAdminRoleForEmail(driverEmail), 'SUPER_ADMIN',
+        'the configured driver login alias resolves through the existing official owner Admin role');
 
       const createdGoogleSubs: string[] = [];
       try {
