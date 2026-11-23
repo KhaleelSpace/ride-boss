@@ -12,7 +12,8 @@ import com.example.model.RuleDecision
 import com.example.model.WeeklySummaryData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.Calendar
@@ -28,18 +29,6 @@ class RideHistoryRepository(
 
     fun setCurrentAccountUserId(userId: String?) {
         currentAccountUserId.value = userId.orEmpty()
-    }
-
-    /**
-     * Old rows created before local account partitioning are claimed only when
-     * this repository was initialized with an already-authenticated account.
-     * A newly logged-in different account never sees unowned legacy rows.
-     */
-    suspend fun claimLegacyHistoryForCurrentAccount() {
-        val userId = currentAccountUserId.value
-        if (userId.isNotBlank()) {
-            rideHistoryDao.claimUnownedHistoryForAccount(userId)
-        }
     }
 
     private fun RideHistoryEntity.isMockSimulation(): Boolean =
@@ -59,11 +48,11 @@ class RideHistoryRepository(
             pickupArea.contains("Bundle Order", ignoreCase = true) ||
             dropArea.contains("Bundle Order", ignoreCase = true)
 
-    val historyList: Flow<List<RideHistoryEntity>> = combine(
-        rideHistoryDao.getAllHistory(),
-        currentAccountUserId
-    ) { records, accountUserId ->
-        records.filter { it.accountUserId == accountUserId }
+    // The database query itself is account-scoped; records belonging to
+    // another account (or legacy unassigned rows) never enter this repository flow.
+    val historyList: Flow<List<RideHistoryEntity>> = currentAccountUserId.flatMapLatest { accountUserId ->
+        if (accountUserId.isBlank()) flowOf(emptyList())
+        else rideHistoryDao.getHistoryForAccount(accountUserId)
     }
 
     val dashboardStats: Flow<RideDashboardStats> = historyList.map { records ->
@@ -260,6 +249,7 @@ class RideHistoryRepository(
 
         try {
             val accountUserId = currentAccountUserId.value
+            if (accountUserId.isBlank()) return
             val oldRecords = rideHistoryDao.getRecordsOlderThanForAccount(startOfToday, accountUserId)
             if (oldRecords.isNotEmpty()) {
                 if (context != null) {
@@ -277,6 +267,7 @@ class RideHistoryRepository(
 
     suspend fun clearHistory(context: android.content.Context? = null) {
         val accountUserId = currentAccountUserId.value
+        if (accountUserId.isBlank()) return
         val accountRecords = historyList.first()
         rideHistoryDao.clearHistoryForAccount(accountUserId)
         val screenshotRefs = accountRecords.mapNotNull { it.screenshotRef }
