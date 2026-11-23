@@ -427,6 +427,17 @@ export class AuthService {
           },
         },
       });
+      if (
+        existingInstallationDevice &&
+        (existingInstallationDevice.status === DeviceStatus.RESET ||
+          existingInstallationDevice.status === DeviceStatus.REVOKED)
+      ) {
+        throw {
+          code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+          message: 'This device was explicitly reset or revoked by Admin and must be re-authorized before use.',
+          details: { deviceId: existingInstallationDevice.id, status: existingInstallationDevice.status },
+        };
+      }
 
       const activeSessions = trustedAdminTestDevice
         ? []
