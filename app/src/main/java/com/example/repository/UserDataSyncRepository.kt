@@ -11,6 +11,7 @@ import com.example.network.model.NoGoGroupBackupDto
 import com.example.network.model.UserDataBackupRequestDto
 import com.example.network.model.UserDataPayloadDto
 import com.example.network.model.UserSettingsBackupDto
+import com.squareup.moshi.Moshi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +50,7 @@ class UserDataSyncRepository(
         Context.MODE_PRIVATE
     )
     private val uploadMutex = PROCESS_UPLOAD_MUTEX
+    private val payloadAdapter = Moshi.Builder().build().adapter(UserDataPayloadDto::class.java)
     private val _syncWarning = MutableStateFlow<String?>(
         syncPrefs.getString(KEY_SYNC_WARNING, null)
     )
@@ -63,10 +65,11 @@ class UserDataSyncRepository(
         val userId = sessionManager.getUserId()
             ?: return@withContext Result.success(UserDataSyncOutcome.NO_SESSION)
 
-        val localOwner = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
-        val dirtyBeforeFetch = syncPrefs.getBoolean(KEY_DIRTY, false)
-        val revisionBeforeFetch = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L)
-        val lastRemoteUpdatedAt = syncPrefs.getString(KEY_REMOTE_UPDATED_AT, null)
+        var localOwner = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
+        var dirtyBeforeFetch = syncPrefs.getBoolean(KEY_DIRTY, false)
+        var revisionBeforeFetch = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L)
+        var lastRemoteUpdatedAt = syncPrefs.getString(KEY_REMOTE_UPDATED_AT, null)
+        var accountSwitchedThisSync = false
 
         val remoteResult = try {
             api.getUserData()
@@ -100,11 +103,108 @@ class UserDataSyncRepository(
         }
 
         val remoteBackup = remoteResult.body()?.data
-        if (localOwner != null && localOwner != userId && dirtyBeforeFetch) {
-            return@withContext fail(
-                UserDataSyncConflictException("The previous account still has local changes that have not been confirmed in the cloud. Switch back to that account to sync them; no data was shared with this account.")
-            )
+
+        // When this installation changes accounts, keep offline edits in a local,
+        // account-keyed pending snapshot before resetting shared DataStore / area tables.
+        if (localOwner != null && localOwner != userId) {
+            if (dirtyBeforeFetch) {
+                val localSnapshot = try {
+                    capturePayload()
+                } catch (error: Exception) {
+                    return@withContext fail(error)
+                }
+                if (!storePendingSnapshot(localOwner, lastRemoteUpdatedAt, localSnapshot)) {
+                    return@withContext fail(
+                        IllegalStateException("Couldn't safely preserve the previous account's pending settings locally. No account switch data was overwritten.")
+                    )
+                }
+            }
+
+            try {
+                resetLocalUserScopedData()
+            } catch (error: Exception) {
+                return@withContext fail(error)
+            }
+
+            val newRevision = revisionBeforeFetch + 1L
+            val switched = syncPrefs.edit()
+                .putString(KEY_LOCAL_OWNER_USER_ID, userId)
+                .putBoolean(KEY_DIRTY, false)
+                .putLong(KEY_LOCAL_REVISION, newRevision)
+                .remove(KEY_REMOTE_UPDATED_AT)
+                .commit()
+            if (!switched) {
+                return@withContext fail(
+                    IllegalStateException("Couldn't safely switch the local settings partition. Please retry before editing this account.")
+                )
+            }
+            localOwner = userId
+            dirtyBeforeFetch = false
+            revisionBeforeFetch = newRevision
+            lastRemoteUpdatedAt = null
+            accountSwitchedThisSync = true
         }
+
+        // If this account had pending offline edits stored during an earlier switch,
+        // restore only its own snapshot and compare the current cloud version to its
+        // recorded baseline before attempting any upload.
+        val pendingSnapshot = loadPendingSnapshot(userId)
+        if (pendingSnapshot != null) {
+            try {
+                applyPayload(pendingSnapshot.payload)
+            } catch (error: Exception) {
+                return@withContext fail(error)
+            }
+
+            val pendingRevision = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) + 1L
+            syncPrefs.edit()
+                .putString(KEY_LOCAL_OWNER_USER_ID, userId)
+                .putBoolean(KEY_DIRTY, true)
+                .putLong(KEY_LOCAL_REVISION, pendingRevision)
+                .apply()
+            localOwner = userId
+            dirtyBeforeFetch = true
+            revisionBeforeFetch = pendingRevision
+            lastRemoteUpdatedAt = pendingSnapshot.expectedUpdatedAt
+
+            if (remoteBackup == null) {
+                if (pendingSnapshot.expectedUpdatedAt.isNotEmpty()) {
+                    return@withContext fail(
+                        UserDataSyncConflictException("This account's cloud backup is missing. Its pending local changes were restored and preserved, but were not uploaded.")
+                    )
+                }
+                val upload = uploadCurrentSnapshot(userId, expectedUpdatedAt = "")
+                if (upload.isSuccess) removePendingSnapshot(userId)
+                return@withContext upload.map { UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES }
+            }
+
+            if (pendingSnapshot.expectedUpdatedAt.isEmpty()) {
+                val localPayload = capturePayload()
+                if (localPayload == remoteBackup.payload) {
+                    markSyncedOwner(userId, remoteBackup.updatedAt)
+                    removePendingSnapshot(userId)
+                    clearSyncWarning()
+                    return@withContext Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
+                }
+                return@withContext fail(
+                    UserDataSyncConflictException("This account has pending local settings but no saved cloud baseline. Local changes were restored and preserved for review.")
+                )
+            }
+
+            if (remoteBackup.updatedAt != pendingSnapshot.expectedUpdatedAt) {
+                return@withContext fail(
+                    UserDataSyncConflictException("This account's cloud settings changed while it was signed out here. Its pending local settings were restored and preserved; review the conflict before syncing.")
+                )
+            }
+
+            val upload = uploadCurrentSnapshot(
+                userId,
+                expectedUpdatedAt = pendingSnapshot.expectedUpdatedAt
+            )
+            if (upload.isSuccess) removePendingSnapshot(userId)
+            return@withContext upload.map { UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES }
+        }
+
         if (remoteBackup == null) {
             // If this is the first backup for the current user, preserve that
             // account's local data and create the cloud row only if it is still absent.
@@ -136,7 +236,7 @@ class UserDataSyncRepository(
             )
         }
 
-        if (localOwner == userId) {
+        if (localOwner == userId && !accountSwitchedThisSync) {
             if (dirtyBeforeFetch) {
                 // A dirty local snapshot may be uploaded only when the cloud is
                 // still exactly the version this phone last synchronized.
@@ -301,10 +401,63 @@ class UserDataSyncRepository(
                 markSyncedOwner(userId, serverUpdatedAt)
                 clearSyncWarning()
             } else {
-                _syncWarning.value = "Newer local changes are still waiting to upload. Keep this app installed until sync succeeds."
+                val warning = "Newer local changes are still waiting to upload. Keep this app installed until sync succeeds."
+                _syncWarning.value = warning
+                syncPrefs.edit().putString(KEY_SYNC_WARNING, warning).apply()
             }
         }
         Result.success(Unit)
+    }
+
+    private data class PendingAccountSnapshot(
+        val payload: UserDataPayloadDto,
+        val expectedUpdatedAt: String
+    )
+
+    private fun pendingSnapshotKey(userId: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(userId.toByteArray(Charsets.UTF_8))
+        val suffix = digest.joinToString("") { "%02x".format(it) }
+        return "$KEY_PENDING_SNAPSHOT_PREFIX$suffix"
+    }
+
+    private fun storePendingSnapshot(
+        userId: String,
+        expectedUpdatedAt: String?,
+        payload: UserDataPayloadDto
+    ): Boolean {
+        return try {
+            val json = payloadAdapter.toJson(payload)
+            val key = pendingSnapshotKey(userId)
+            syncPrefs.edit()
+                .putString(key, json)
+                .putString("${pendingSnapshotKey(userId)}_baseline", expectedUpdatedAt.orEmpty())
+                .commit()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun loadPendingSnapshot(userId: String): PendingAccountSnapshot? {
+        val key = pendingSnapshotKey(userId)
+        val json = syncPrefs.getString(key, null) ?: return null
+        return try {
+            val payload = payloadAdapter.fromJson(json) ?: return null
+            PendingAccountSnapshot(
+                payload = payload,
+                expectedUpdatedAt = syncPrefs.getString("${pendingSnapshotKey(userId)}_baseline", null).orEmpty()
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun removePendingSnapshot(userId: String) {
+        val key = pendingSnapshotKey(userId)
+        syncPrefs.edit()
+            .remove(key)
+            .remove("${pendingSnapshotKey(userId)}_baseline")
+            .commit()
     }
 
     private fun isTimestampNewer(candidate: String, baseline: String): Boolean {
@@ -477,6 +630,7 @@ class UserDataSyncRepository(
         private const val KEY_LOCAL_REVISION = "local_change_revision"
         private const val KEY_REMOTE_UPDATED_AT = "remote_updated_at"
         private const val KEY_SYNC_WARNING = "sync_warning"
+        private const val KEY_PENDING_SNAPSHOT_PREFIX = "pending_account_snapshot_"
 
         private val PROCESS_UPLOAD_MUTEX = Mutex()
 
