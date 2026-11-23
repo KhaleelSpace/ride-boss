@@ -2,6 +2,7 @@ import { FastifyReply, FastifyRequest } from 'fastify';
 import {
   MAX_USER_DATA_PAYLOAD_BYTES,
   USER_DATA_SCHEMA_VERSION,
+  UserDataBackupConflictError,
   UserDataService,
 } from './user-data.service.js';
 import { ErrorCodes } from '../../types/index.js';
@@ -51,10 +52,28 @@ export class UserDataController {
       });
     }
 
-    const backup = await UserDataService.saveBackup(session.sub, schemaVersion, payload);
-    return reply.send({
-      success: true,
-      data: UserDataService.serialize(backup),
-    });
+    try {
+      const backup = await UserDataService.saveBackup(
+        session.sub,
+        schemaVersion,
+        payload,
+        typeof body.expectedUpdatedAt === 'string' ? body.expectedUpdatedAt : undefined
+      );
+      return reply.send({
+        success: true,
+        data: UserDataService.serialize(backup),
+      });
+    } catch (error: any) {
+      if (error instanceof UserDataBackupConflictError || error?.code === 'USER_DATA_SYNC_CONFLICT') {
+        return reply.status(409).send({
+          success: false,
+          error: {
+            code: 'USER_DATA_SYNC_CONFLICT',
+            message: error.message || 'Ride Boss settings changed on another device. Your local changes were not uploaded.',
+          },
+        });
+      }
+      throw error;
+    }
   }
 }
