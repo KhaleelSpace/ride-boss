@@ -420,7 +420,7 @@ fun PlanCard(
                     ) {
                         Text(
                             text = "POPULAR",
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
