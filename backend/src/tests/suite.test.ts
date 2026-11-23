@@ -1005,7 +1005,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
           merchantDisplayRef: 'BHARATPE2U0J0T1J8G45363@unitype',
           isMaintenanceMode: false,
           minSupportedVersion: 2,
-          forceUpdate: false,
+          forceUpdate: true,
         },
       });
 
@@ -1018,7 +1018,10 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const publicJson = JSON.parse(publicRes.payload);
       assert.equal(publicJson.data.telegramHandle, '@RideBossVIPSupport');
       assert.equal(publicJson.data.supportEmail, 'help@rideboss.app');
-      assert.equal(publicJson.data.versionPolicy.minSupportedVersion, 2);
+      // Legacy update policy writes remain accepted by the Admin endpoint, but
+      // the public app configuration is permanently advisory and never blocks old APKs.
+      assert.equal(publicJson.data.versionPolicy.minSupportedVersion, 1);
+      assert.equal(publicJson.data.versionPolicy.forceUpdate, false);
 
       // Revert back for consistency
       await app.inject({
