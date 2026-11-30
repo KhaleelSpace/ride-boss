@@ -112,6 +112,22 @@ Returns enabled, active membership plans with exact prices and durations.
 
 ### 2. Authentication
 
+#### Website browser authentication (Admin pilot)
+
+Website authentication is separate from the Android bearer-token and device-session flow. Login requires a verified Google ID token whose exact audience is `GOOGLE_WEB_CLIENT_ID`. The Google subject must already map to a User, and the verified email must match that User. Only an existing authorized Admin account (including the configured Admin-driver identity) is admitted; website login never creates or links Users.
+
+For the initial pilot, access is limited to the configured owner Super Admin: the Admin record must have the email in `ADMIN_INITIAL_EMAIL` and role `SUPER_ADMIN`. The configured `ADMIN_DRIVER_LOGIN_EMAIL` Google identity is accepted only when it maps through an existing User to that same owner Super Admin record. Other Super Admin, Admin, and Support accounts are not admitted. Authorization is rechecked on every website session request.
+
+| Method | Endpoint | Authentication |
+|---|---|---|
+| `POST` | `/api/v1/web/auth/google` | Same-origin `Origin` header; JSON `{ "idToken": "<Google_ID_Token_JWT>" }` |
+| `GET` | `/api/v1/web/auth/me` | `rideboss_web_session` cookie; supplied Origin must match `APP_BASE_URL`, and cross-site Fetch Metadata is rejected |
+| `POST` | `/api/v1/web/auth/logout` | `rideboss_web_session` cookie and same-origin `Origin` header |
+
+Successful login sets an HttpOnly, SameSite=Lax cookie scoped to `/api/v1/web`; it is Secure in production. Its opaque value is not returned in JSON, and the database stores only its SHA-256 hash. Website sessions do not use or modify Android Devices or Sessions.
+
+Before deployment, set `APP_BASE_URL` to the actual website origin, including the correct scheme, host, and non-default port if used. Website Origin checks compare against this origin; an incorrect value will block legitimate website authentication requests or weaken the intended origin boundary.
+
 #### `POST /api/v1/auth/google`
 Authenticates driver using Google Credential Manager ID Token and binds to the device installation UUID.
 
@@ -270,3 +286,25 @@ Processes PhonePe payment verification and triggers the atomic membership activa
 - `POST /api/v1/admin/announcements`: Create announcement
 - `DELETE /api/v1/admin/announcements/:id`: Delete announcement
 - `GET /api/v1/admin/audit-logs`: Query immutable audit trail
+
+### Revision-aware user data synchronization
+
+`UserDataBackup.revision` is independent of `schemaVersion`. Existing backups retain their JSON payload and start at revision `1`; accounts without a backup report revision `0`.
+
+- Android: `GET /api/v1/user-data` and `PUT /api/v1/user-data` continue to use Android authentication.
+- Website: `GET /api/v1/web/user-data` and `PUT /api/v1/web/user-data` use the independent website `WebSession`. GET requires the website read-origin guard; PUT requires an exact same-origin `Origin`. Both are `Cache-Control: no-store`.
+- A successful write response contains `{ success: true, data: { schemaVersion, payload, payloadJson, updatedAt, revision, versionedSyncEnabled }, revision, versionedSyncEnabled }`. `payloadJson` is a lossless serialized payload for older Android clients to retain additive fields.
+- A versioned PUT supplies `{ schemaVersion, payload, expectedRevision }`. The server atomically compares the expected revision, increments it, and permanently enables versioned sync for that account.
+- A stale write returns HTTP `409` with `{ success: false, error: { code: "REVISION_CONFLICT", message }, data: <latest backup or null>, revision, versionedSyncEnabled }`.
+- Android legacy PUT requests without `expectedRevision` remain accepted only while that account's `versionedSyncEnabled` is false. Once a versioned client writes, legacy PUT requests receive HTTP `409` with `CLIENT_UPDATE_REQUIRED`; GET remains available.
+- The server preserves unknown/additive JSON object fields and fields on retained GO TO/NO GO group IDs when older clients submit snapshots. Explicitly supplied values replace the saved values; order arrays and area arrays remain snapshot values.
+
+The website must submit the revision attached to the snapshot it edited. On `409`, retain the local draft and latest remote snapshot and let the user resolve the conflict; do not retry by silently replacing `expectedRevision`.
+
+### Driver Portal
+
+The independent settings portal is served at `/driver-portal`; it does not replace the existing `/admin` panel. Its Google Identity Services client ID is read at runtime from `GET /api/v1/web/auth/config` (the client ID is public OAuth configuration, not a secret). Browser login, identity, logout, and snapshot requests use the existing `/api/v1/web/auth/*` and `/api/v1/web/user-data` routes with the independent HttpOnly WebSession cookie.
+
+The portal edits the existing user-data snapshot in place. Standard filters map to `mainFilterEnabled`, `filter2Enabled` through `filter6Enabled`, `minFareRupees`, `filter2MinFareRupees` through `filter6MinFareRupees`, `maxPickupDistanceKm`, `filter2MaxPickupDistanceKm` through `filter6MaxPickupDistanceKm`, and corresponding `maxDropDistanceKm` keys. Android uses the ordered first five `additionalNormalFilters` rules as Filters 2–6 whenever that array is present; the portal keeps those rule fields synchronized with the legacy keys. The remainder of that list and `extraAmountFilters` are edited as complete DynamicFilterRule objects, retaining IDs, ordering, and additive properties.
+
+Website writes submit the loaded `expectedRevision`. A `409` leaves the website draft intact and offers explicit **Use Latest Server Version** or **Keep Website Changes** actions. The portal does not merge conflicting snapshots automatically. Existing GO TO / NO GO groups, order arrays, Admin pickup settings, schema version, and unknown payload properties remain in the same revision-controlled snapshot.

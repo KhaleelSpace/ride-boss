@@ -27,6 +27,7 @@ model User {
 
   devices          Device[]
   sessions         Session[]
+  webSessions      WebSession[]
   membership       Membership?
   membershipGrants MembershipGrant[]
   payments         Payment[]
@@ -42,6 +43,8 @@ model UserDataBackup {
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   schemaVersion Int      @default(1)
   payload       Json
+  revision      Int      @default(1)
+  versionedSyncEnabled Boolean @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -86,6 +89,22 @@ model Session {
   @@index([userId])
   @@index([deviceId])
   @@index([refreshTokenFamilyId])
+}
+
+model WebSession {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+  userAgent  String?
+  ipHash     String
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Plan {

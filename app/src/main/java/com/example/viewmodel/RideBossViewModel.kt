@@ -34,6 +34,7 @@ import com.example.repository.PlanRepository
 import com.example.repository.RideHistoryRepository
 import com.example.repository.RidePreferencesRepository
 import com.example.repository.UserDataSyncRepository
+import com.example.repository.UserDataConflictState
 import com.example.rules.AccessManager
 import com.example.rules.RideRuleEngine
 import com.example.service.MissingPermissionType
@@ -90,6 +91,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         preferencesRepository = preferencesRepository,
         areaRepository = areaRepository
     )
+    val userDataConflictState: StateFlow<UserDataConflictState?> =
+        userDataSyncRepository.conflictState
 
     val currentUser: StateFlow<UserProfile?> = authRepository.currentUser
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -734,6 +737,20 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             userDataSyncRepository.markDirtyAndBackup()
                 .onFailure { Log.w("RideBossViewModel", "Could not back up Ride Boss user data", it) }
+        }
+    }
+
+    fun useWebsiteDataVersion() {
+        viewModelScope.launch {
+            userDataSyncRepository.useWebsiteVersion()
+                .onFailure { _uiToastEvent.emit(it.message ?: "Could not apply the website snapshot.") }
+        }
+    }
+
+    fun keepDeviceDataVersionConfirmed() {
+        viewModelScope.launch {
+            userDataSyncRepository.keepDeviceVersionConfirmed()
+                .onFailure { _uiToastEvent.emit(it.message ?: "Could not save this device snapshot.") }
         }
     }
 

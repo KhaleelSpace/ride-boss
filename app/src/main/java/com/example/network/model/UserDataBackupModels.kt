@@ -8,13 +8,17 @@ import com.squareup.moshi.JsonClass
 data class UserDataBackupDto(
     @Json(name = "schemaVersion") val schemaVersion: Int = 1,
     @Json(name = "payload") val payload: UserDataPayloadDto,
-    @Json(name = "updatedAt") val updatedAt: String? = null
+    @Json(name = "payloadJson") val payloadJson: String? = null,
+    @Json(name = "updatedAt") val updatedAt: String? = null,
+    @Json(name = "revision") val revision: Int = 1,
+    @Json(name = "versionedSyncEnabled") val versionedSyncEnabled: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
 data class UserDataBackupRequestDto(
     @Json(name = "schemaVersion") val schemaVersion: Int = 1,
-    @Json(name = "payload") val payload: UserDataPayloadDto
+    @Json(name = "payload") val payload: UserDataPayloadDto,
+    @Json(name = "expectedRevision") val expectedRevision: Int? = null
 )
 
 @JsonClass(generateAdapter = true)

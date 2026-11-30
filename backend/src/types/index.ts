@@ -52,6 +52,8 @@ export enum AdminRole {
 export interface ApiResponse<T = any> {
   success: boolean;
   data?: T;
+  revision?: number;
+  versionedSyncEnabled?: boolean;
   error?: {
     code: string;
     message: string;
