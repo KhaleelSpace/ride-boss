@@ -22,6 +22,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   // Security Headers
   await app.register(helmet, {
     contentSecurityPolicy: false, // Allows React admin SPA embedding if needed
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
   });
 
   // Serve Web Admin Panel

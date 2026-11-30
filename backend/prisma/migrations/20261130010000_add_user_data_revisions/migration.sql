@@ -1,0 +1,3 @@
+ALTER TABLE "UserDataBackup"
+ADD COLUMN "revision" INTEGER NOT NULL DEFAULT 1,
+ADD COLUMN "versionedSyncEnabled" BOOLEAN NOT NULL DEFAULT false;

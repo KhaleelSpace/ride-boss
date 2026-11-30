@@ -14,6 +14,9 @@ import { verifyUserAuth } from './middleware/auth.middleware.js';
 import { verifyAdminAuth } from './middleware/admin.middleware.js';
 import { AdminRole } from './types/index.js';
 import { config } from './config/env.js';
+import { WebAuthController } from './modules/web-auth/web-auth.controller.js';
+import { WebUserDataController } from './modules/web-user-data/web-user-data.controller.js';
+import { verifyWebOrigin, verifyWebReadOrigin, verifyWebSession } from './middleware/web-auth.middleware.js';
 
 
 function getRideBossReleaseInfo() {
@@ -151,6 +154,13 @@ export async function registerRoutes(app: FastifyInstance) {
     return reply.sendFile('index.html');
   });
 
+  app.get('/driver-portal', async (_req, reply) => {
+    return reply.sendFile('driver-portal.html');
+  });
+  app.get('/driver-portal/', async (_req, reply) => {
+    return reply.sendFile('driver-portal.html');
+  });
+
   // API v1 Namespace
   app.register(async (api) => {
     // -------------------------------------------------------------
@@ -164,6 +174,19 @@ export async function registerRoutes(app: FastifyInstance) {
     // -------------------------------------------------------------
     // Authentication (Google & Session)
     // -------------------------------------------------------------
+    api.get('/web/auth/config', async (_req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      return reply.send({
+        success: true,
+        data: { googleClientId: config.GOOGLE_WEB_CLIENT_ID },
+      });
+    });
+    api.post('/web/auth/google', { preHandler: [verifyWebOrigin] }, WebAuthController.loginWithGoogle);
+    api.get('/web/auth/me', { preHandler: [verifyWebReadOrigin, verifyWebSession] }, WebAuthController.getMe);
+    api.post('/web/auth/logout', { preHandler: [verifyWebOrigin, verifyWebSession] }, WebAuthController.logout);
+    api.get('/web/user-data', { preHandler: [verifyWebReadOrigin, verifyWebSession] }, WebUserDataController.getBackup);
+    api.put('/web/user-data', { preHandler: [verifyWebOrigin, verifyWebSession] }, WebUserDataController.saveBackup);
+
     api.post('/auth/google', AuthController.loginWithGoogle);
     api.post('/auth/refresh', AuthController.refreshSession);
     api.post('/auth/logout', { preHandler: [verifyUserAuth] }, AuthController.logout);

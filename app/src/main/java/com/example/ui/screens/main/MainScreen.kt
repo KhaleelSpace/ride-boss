@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -21,6 +22,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -109,6 +111,8 @@ fun MainScreen(
     val isRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val appConfig by appViewModel.appConfig.collectAsState()
+    val userDataConflict by appViewModel.userDataConflictState.collectAsState()
+    var confirmKeepDeviceVersion by remember { mutableStateOf(false) }
 
     val filterConfig by filtersViewModel.filterConfig.collectAsState()
     val dashboardStats by appViewModel.dashboardStats.collectAsState()
@@ -169,6 +173,7 @@ fun MainScreen(
                         Text(message)
                     }
                 }
+
             }
         },
         bottomBar = {
@@ -380,6 +385,56 @@ fun MainScreen(
                 }
             }
         }
+
+        if (userDataConflict != null) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("Settings changed on both devices") },
+                text = {
+                    Text(
+                        "Your website and this device have different saved versions. " +
+                            "Choose which complete snapshot to keep; neither version will be merged automatically."
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { confirmKeepDeviceVersion = true }) {
+                        Text("Keep This Device Version")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = appViewModel::useWebsiteDataVersion) {
+                        Text("Use Website Version")
+                    }
+                }
+            )
+        }
+
+        if (confirmKeepDeviceVersion) {
+            AlertDialog(
+                onDismissRequest = { confirmKeepDeviceVersion = false },
+                title = { Text("Replace the website version?") },
+                text = {
+                    Text(
+                        "This uploads the complete current device snapshot against the latest website revision. " +
+                            "If the website changes again, you will be asked to resolve the conflict again."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmKeepDeviceVersion = false
+                            appViewModel.keepDeviceDataVersionConfirmed()
+                        }
+                    ) {
+                        Text("Confirm Upload")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmKeepDeviceVersion = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
     }
 }
-

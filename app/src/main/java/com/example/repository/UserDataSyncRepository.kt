@@ -4,25 +4,42 @@ import android.content.Context
 import com.example.model.AreaAction
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
+import com.example.network.NetworkClient
 import com.example.network.SessionManager
 import com.example.network.UserDataApi
+import com.example.network.model.ApiResponse
+import com.example.network.model.UserDataBackupDto
 import com.example.network.model.GoToGroupBackupDto
 import com.example.network.model.NoGoGroupBackupDto
 import com.example.network.model.UserDataBackupRequestDto
 import com.example.network.model.UserDataPayloadDto
+import com.squareup.moshi.Types
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.ResponseBody
 
 enum class UserDataSyncOutcome {
     RESTORED,
     SEEDED,
     UPLOADED_LOCAL_CHANGES,
     ALREADY_SYNCED,
+    CONFLICT,
     NO_SESSION
 }
+
+@com.squareup.moshi.JsonClass(generateAdapter = true)
+data class UserDataConflictState(
+    val userId: String,
+    val localSnapshot: UserDataBackupDto,
+    val remoteSnapshot: UserDataBackupDto?,
+    val serverRevision: Int
+)
 
 class UserDataSyncRepository(
     context: Context,
@@ -41,79 +58,24 @@ class UserDataSyncRepository(
         Context.MODE_PRIVATE
     )
     private val uploadMutex = Mutex()
+    private val conflictAdapter =
+        NetworkClient.moshi.adapter<ApiResponse<UserDataBackupDto>>(
+        Types.newParameterizedType(
+            ApiResponse::class.java,
+            UserDataBackupDto::class.java
+        )
+    )
+    private val savedConflictAdapter = NetworkClient.moshi.adapter(UserDataConflictState::class.java)
+    private val payloadAdapter = NetworkClient.moshi.adapter(UserDataPayloadDto::class.java)
+    private val payloadJsonAdapter = NetworkClient.moshi.adapter(Any::class.java)
+    private val _conflictState = MutableStateFlow<UserDataConflictState?>(null)
+    val conflictState: StateFlow<UserDataConflictState?> = _conflictState.asStateFlow()
 
     suspend fun restoreOrSeedCurrentUser(): Result<UserDataSyncOutcome> = withContext(Dispatchers.IO) {
         val userId = sessionManager.getUserId()
             ?: return@withContext Result.success(UserDataSyncOutcome.NO_SESSION)
 
-        val localOwner = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
-        val isDirty = syncPrefs.getBoolean(KEY_DIRTY, false)
-
-        // If a local change could not be uploaded previously, local data is the newest
-        // authoritative copy for this same account. Upload it before reading an older cloud copy.
-        if (localOwner == userId && isDirty) {
-            return@withContext uploadCurrentSnapshot(userId)
-                .map { UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES }
-        }
-
-        // Normal same-account launches do not need to re-apply the cloud snapshot.
-        // This avoids touching runtime-only state and keeps restore focused on reinstall
-        // or explicit account changes.
-        if (localOwner == userId) {
-            return@withContext Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
-        }
-
-        val remoteResult = try {
-            api.getUserData()
-        } catch (e: Exception) {
-            return@withContext Result.failure(e)
-        }
-
-        if (!remoteResult.isSuccessful || remoteResult.body()?.success != true) {
-            return@withContext Result.failure(
-                IllegalStateException("Ride Boss data backup service is unavailable.")
-            )
-        }
-
-        // A local edit or account switch may have occurred while the network call
-        // was in flight. Never apply a stale response over those newer local settings.
-        if (sessionManager.getUserId() != userId) {
-            return@withContext Result.failure(IllegalStateException("Account changed during settings restore."))
-        }
-        val ownerAfterFetch = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
-        if (ownerAfterFetch == userId) {
-            return@withContext if (syncPrefs.getBoolean(KEY_DIRTY, false)) {
-                uploadCurrentSnapshot(userId).map { UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES }
-            } else {
-                Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
-            }
-        }
-        if (ownerAfterFetch != localOwner) {
-            return@withContext Result.failure(IllegalStateException("Settings owner changed during restore."))
-        }
-
-        val remoteBackup = remoteResult.body()?.data
-        if (remoteBackup != null) {
-            if (remoteBackup.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
-                return@withContext Result.failure(
-                    IllegalStateException("Unsupported Ride Boss backup format.")
-                )
-            }
-
-            applyPayload(remoteBackup.payload)
-            markSyncedOwner(userId)
-            return@withContext Result.success(UserDataSyncOutcome.RESTORED)
-        }
-
-        // No server backup exists yet. On the first rollout for an existing install,
-        // preserve the user's current local settings by seeding them to the server.
-        // If this phone was last synchronized for a different account (Admin Test Device),
-        // never upload that other account's settings into the new account.
-        if (localOwner != null && localOwner != userId) {
-            resetLocalUserScopedData()
-        }
-
-        uploadCurrentSnapshot(userId).map { UserDataSyncOutcome.SEEDED }
+        uploadMutex.withLock { synchronizeCurrentUser(userId) }
     }
 
     suspend fun markDirtyAndBackup(): Result<Unit> = withContext(Dispatchers.IO) {
@@ -137,7 +99,7 @@ class UserDataSyncRepository(
                 .apply()
         }
 
-        uploadCurrentSnapshot(userId)
+        uploadMutex.withLock { synchronizeCurrentUser(userId) }.map { Unit }
     }
 
     suspend fun backupNow(): Result<Unit> = withContext(Dispatchers.IO) {
@@ -159,40 +121,271 @@ class UserDataSyncRepository(
                 .apply()
         }
 
-        uploadCurrentSnapshot(userId)
+        uploadMutex.withLock { synchronizeCurrentUser(userId) }.map { Unit }
     }
 
-    private suspend fun uploadCurrentSnapshot(userId: String): Result<Unit> = uploadMutex.withLock {
-        // Capture inside the mutex so rapid toggle/reorder changes cannot race and
-        // let an older snapshot overwrite a newer one on the server.
-        val uploadRevision = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L)
-        val request = UserDataBackupRequestDto(
-            schemaVersion = SUPPORTED_SCHEMA_VERSION,
-            payload = capturePayload()
-        )
+    private suspend fun synchronizeCurrentUser(userId: String): Result<UserDataSyncOutcome> {
+        if (sessionManager.getUserId() != userId) {
+            return Result.failure(IllegalStateException("Account changed during settings synchronization."))
+        }
+        val localOwner = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
+        val localRevisionBeforeFetch = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L)
+        _conflictState.value = readConflict(userId)
+        if (_conflictState.value != null) return Result.success(UserDataSyncOutcome.CONFLICT)
 
-        val response = try {
-            api.saveUserData(request)
-        } catch (e: Exception) {
-            return@withLock Result.failure(e)
+        val remoteResponse = try {
+            api.getUserData()
+        } catch (error: Exception) {
+            return Result.failure(error)
+        }
+        if (!remoteResponse.isSuccessful || remoteResponse.body()?.success != true) {
+            return Result.failure(IllegalStateException("Ride Boss data backup service is unavailable."))
+        }
+        if (sessionManager.getUserId() != userId ||
+            syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null) != localOwner
+        ) {
+            return Result.failure(IllegalStateException("Account or settings owner changed during synchronization."))
         }
 
-        if (!response.isSuccessful || response.body()?.success != true) {
-            return@withLock Result.failure(
-                IllegalStateException("Could not save Ride Boss settings backup.")
-            )
+        val responseBody = remoteResponse.body()!!
+        val remote = responseBody.data
+        val serverRevision = remote?.revision ?: responseBody.revision ?: 0
+        val dirty = localOwner == userId && syncPrefs.getBoolean(KEY_DIRTY, false)
+        val acknowledgedRevision = getServerRevision(userId)
+
+        if (dirty) {
+            if (serverRevision != acknowledgedRevision) {
+                return recordConflict(userId, remote, serverRevision)
+            }
+            return uploadSnapshot(userId, serverRevision, syncPrefs.getLong(KEY_LOCAL_REVISION, 0L))
+                .map { outcome ->
+                    if (outcome == UserDataSyncOutcome.CONFLICT) outcome
+                    else UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES
+                }
         }
 
-        // A newer local change made during this upload must remain dirty
-        // until its own newer snapshot has been uploaded successfully.
-        synchronized(syncPrefs) {
-            if (sessionManager.getUserId() == userId &&
-                syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) == uploadRevision
+        if (remote != null && remote.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
+            return Result.failure(IllegalStateException("Unsupported Ride Boss backup format."))
+        }
+        if (remote != null && (localOwner != userId || serverRevision != acknowledgedRevision)) {
+            if (localOwner == userId && (
+                    syncPrefs.getBoolean(KEY_DIRTY, false) ||
+                        syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != localRevisionBeforeFetch
+                    )
             ) {
-                markSyncedOwner(userId)
+                return recordConflict(userId, remote, serverRevision)
+            }
+            applyPayload(remote.payload)
+            if (localOwner == userId &&
+                (syncPrefs.getBoolean(KEY_DIRTY, false) ||
+                    syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != localRevisionBeforeFetch)
+            ) {
+                return recordConflict(userId, remote, serverRevision)
+            }
+            markSyncedOwner(userId, serverRevision)
+            clearConflict(userId)
+            return Result.success(UserDataSyncOutcome.RESTORED)
+        }
+        if (remote == null && localOwner != userId) {
+            if (localOwner != null) resetLocalUserScopedData()
+            syncPrefs.edit()
+                .putString(KEY_LOCAL_OWNER_USER_ID, userId)
+                .putBoolean(KEY_DIRTY, true)
+                .putLong(KEY_LOCAL_REVISION, syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) + 1L)
+                .apply()
+            return uploadSnapshot(userId, 0, syncPrefs.getLong(KEY_LOCAL_REVISION, 0L))
+                .map { if (it == UserDataSyncOutcome.CONFLICT) it else UserDataSyncOutcome.SEEDED }
+        }
+        if (localOwner != userId) markSyncedOwner(userId, serverRevision)
+        return Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
+    }
+
+    private suspend fun uploadSnapshot(
+        userId: String,
+        expectedRevision: Int,
+        localRevision: Long
+    ): Result<UserDataSyncOutcome> {
+        val localPayload = capturePayload()
+        val localSnapshot = UserDataBackupDto(
+            schemaVersion = SUPPORTED_SCHEMA_VERSION,
+            payload = localPayload,
+            revision = expectedRevision
+        )
+        if (sessionManager.getUserId() != userId) {
+            return Result.failure(IllegalStateException("Account changed before settings upload."))
+        }
+        val response = try {
+            api.saveUserData(
+                UserDataBackupRequestDto(
+                    schemaVersion = SUPPORTED_SCHEMA_VERSION,
+                    payload = localPayload,
+                    expectedRevision = expectedRevision
+                )
+            )
+        } catch (error: Exception) {
+            return Result.failure(error)
+        }
+        if (response.code() == 409) {
+            val conflictBody = try {
+                parseConflictBody(response.errorBody())
+            } catch (error: Exception) {
+                return Result.failure(error)
+            }
+            val latest = conflictBody?.data
+            val revision = latest?.revision ?: conflictBody?.revision
+                ?: return Result.failure(IllegalStateException("Conflict response omitted the latest revision."))
+            return recordConflict(userId, latest, revision, localSnapshot)
+        }
+        if (!response.isSuccessful || response.body()?.success != true) {
+            return Result.failure(IllegalStateException("Could not save Ride Boss settings backup."))
+        }
+        if (sessionManager.getUserId() != userId) {
+            return Result.failure(IllegalStateException("Account changed during settings upload."))
+        }
+        val saved = response.body()!!
+        val acknowledged = saved.data?.revision ?: saved.revision ?: expectedRevision + 1
+        synchronized(syncPrefs) {
+            if (sessionManager.getUserId() == userId) {
+                setServerRevision(userId, acknowledged)
+                if (syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) == localRevision) {
+                    markSyncedOwner(userId, acknowledged)
+                }
             }
         }
-        Result.success(Unit)
+        clearConflict(userId)
+        return Result.success(UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES)
+    }
+
+    private fun parseConflictBody(errorBody: ResponseBody?): ApiResponse<UserDataBackupDto> {
+        if (errorBody == null) {
+            throw IllegalStateException("Conflict response omitted the latest server snapshot.")
+        }
+        return conflictAdapter.fromJson(errorBody.string())
+            ?: throw IllegalStateException("Conflict response could not be decoded.")
+    }
+
+    private suspend fun recordConflict(
+        userId: String,
+        remote: UserDataBackupDto?,
+        serverRevision: Int,
+        localSnapshot: UserDataBackupDto? = null
+    ): Result<UserDataSyncOutcome> {
+        val snapshot = localSnapshot ?: UserDataBackupDto(
+            schemaVersion = SUPPORTED_SCHEMA_VERSION,
+            payload = capturePayload(),
+            revision = getServerRevision(userId)
+        )
+        val local = snapshot.copy(
+            payloadJson = mergePayloadJson(remote?.payloadJson, snapshot.payload)
+        )
+        val conflict = UserDataConflictState(userId, local, remote, serverRevision)
+        syncPrefs.edit()
+            .putString(conflictKey(userId), savedConflictAdapter.toJson(conflict))
+            .putString(KEY_LOCAL_OWNER_USER_ID, userId)
+            .putBoolean(KEY_DIRTY, true)
+            .apply()
+        _conflictState.value = conflict
+        return Result.success(UserDataSyncOutcome.CONFLICT)
+    }
+
+    suspend fun useWebsiteVersion(): Result<Unit> = withContext(Dispatchers.IO) {
+        val userId = sessionManager.getUserId()
+            ?: return@withContext Result.failure(IllegalStateException("No signed-in Ride Boss user."))
+        uploadMutex.withLock {
+            val conflict = _conflictState.value?.takeIf { it.userId == userId }
+                ?: readConflict(userId)
+                ?: return@withLock Result.failure(IllegalStateException("No synchronization conflict to resolve."))
+            val localRevisionBeforeApply = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L)
+            try {
+                val latestResponse = api.getUserData()
+                if (!latestResponse.isSuccessful || latestResponse.body()?.success != true) {
+                    return@withLock Result.failure(
+                        IllegalStateException("Could not verify the latest website snapshot.")
+                    )
+                }
+                val latest = latestResponse.body()!!
+                val latestRevision = latest.data?.revision ?: latest.revision ?: 0
+                if (sessionManager.getUserId() != userId) {
+                    return@withLock Result.failure(
+                        IllegalStateException("Account changed during conflict resolution.")
+                    )
+                }
+                if (latestRevision != conflict.serverRevision) {
+                    return@withLock recordConflict(
+                        userId,
+                        latest.data,
+                        latestRevision,
+                        UserDataBackupDto(
+                            schemaVersion = SUPPORTED_SCHEMA_VERSION,
+                            payload = capturePayload(),
+                            revision = conflict.localSnapshot.revision
+                        )
+                    ).map { Unit }
+                }
+                if (conflict.remoteSnapshot == null) resetLocalUserScopedData()
+                else applyPayload(conflict.remoteSnapshot.payload)
+                if (sessionManager.getUserId() != userId) {
+                    return@withLock Result.failure(
+                        IllegalStateException("Account changed during conflict resolution.")
+                    )
+                }
+                if (syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != localRevisionBeforeApply) {
+                    return@withLock recordConflict(
+                        userId,
+                        conflict.remoteSnapshot,
+                        conflict.serverRevision
+                    ).map { Unit }
+                }
+                markSyncedOwner(userId, conflict.serverRevision)
+                clearConflict(userId)
+                Result.success(Unit)
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
+        }
+    }
+
+    suspend fun keepDeviceVersionConfirmed(): Result<UserDataSyncOutcome> = withContext(Dispatchers.IO) {
+        val userId = sessionManager.getUserId()
+            ?: return@withContext Result.failure(IllegalStateException("No signed-in Ride Boss user."))
+        uploadMutex.withLock {
+            val conflict = _conflictState.value?.takeIf { it.userId == userId }
+                ?: readConflict(userId)
+                ?: return@withLock Result.failure(IllegalStateException("No synchronization conflict to resolve."))
+            val current = try {
+                api.getUserData()
+            } catch (error: Exception) {
+                return@withLock Result.failure(error)
+            }
+            if (!current.isSuccessful || current.body()?.success != true) {
+                return@withLock Result.failure(IllegalStateException("Could not verify the latest website snapshot."))
+            }
+            val latest = current.body()!!
+            val latestRevision = latest.data?.revision ?: latest.revision ?: 0
+            if (sessionManager.getUserId() != userId) {
+                return@withLock Result.failure(
+                    IllegalStateException("Account changed during conflict resolution.")
+                )
+            }
+            if (latestRevision != conflict.serverRevision) {
+                return@withLock recordConflict(
+                    userId,
+                    latest.data,
+                    latestRevision,
+                    UserDataBackupDto(
+                        schemaVersion = SUPPORTED_SCHEMA_VERSION,
+                        payload = capturePayload(),
+                        revision = conflict.localSnapshot.revision
+                    )
+                )
+            }
+            val localRevision = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L)
+            val result = uploadSnapshot(userId, latestRevision, localRevision)
+            if (result.isSuccess && result.getOrNull() != UserDataSyncOutcome.CONFLICT) {
+                clearConflict(userId)
+            }
+            result
+        }
     }
 
     private suspend fun capturePayload(): UserDataPayloadDto {
@@ -233,6 +426,42 @@ class UserDataSyncRepository(
             goToOrder = readOrder(GO_TO_ORDER_KEY),
             noGoOrder = readOrder(NO_GO_ORDER_KEY)
         )
+    }
+
+    private fun mergePayloadJson(existingJson: String?, payload: UserDataPayloadDto): String {
+        val existing = existingJson?.let { payloadJsonAdapter.fromJson(it) }
+            ?: emptyMap<String, Any?>()
+        val incoming = payloadAdapter.toJsonValue(payload) as? Map<String, Any?>
+            ?: return payloadAdapter.toJson(payload)
+        return payloadJsonAdapter.toJson(mergeJsonValues(existing, incoming))
+    }
+
+    private fun mergeJsonValues(existing: Any?, incoming: Any?, key: String? = null): Any? {
+        if (key == "goToGroups" || key == "noGoGroups") {
+            val oldGroups = (existing as? List<*>)?.filterIsInstance<Map<*, *>>()
+                ?.mapNotNull { item -> (item["id"] as? String)?.let { it to item } }
+                ?.toMap()
+                .orEmpty()
+            val newGroups = incoming as? List<*> ?: return incoming
+            return newGroups.map { group ->
+                val item = group as? Map<*, *> ?: return@map group
+                val id = item["id"] as? String ?: return@map group
+                val prior = oldGroups[id] ?: return@map group
+                mergeJsonValues(prior, item)
+            }
+        }
+        val oldObject = existing as? Map<*, *> ?: return incoming
+        val newObject = incoming as? Map<*, *> ?: return incoming
+        val merged = mutableMapOf<String, Any?>()
+        oldObject.forEach { (keyValue, value) ->
+            val childKey = keyValue as? String ?: return@forEach
+            merged[childKey] = value
+        }
+        newObject.forEach { (keyValue, value) ->
+            val childKey = keyValue as? String ?: return@forEach
+            merged[childKey] = mergeJsonValues(oldObject[childKey], value, childKey)
+        }
+        return merged
     }
 
     private suspend fun applyPayload(payload: UserDataPayloadDto) {
@@ -309,13 +538,39 @@ class UserDataSyncRepository(
         }
     }
 
-    private fun markSyncedOwner(userId: String) {
+    private fun markSyncedOwner(userId: String, serverRevision: Int) {
         syncPrefs.edit()
             .putString(KEY_LOCAL_OWNER_USER_ID, userId)
             .putBoolean(KEY_DIRTY, false)
             .putLong(KEY_LAST_SYNC_AT, System.currentTimeMillis())
+            .putInt(serverRevisionKey(userId), serverRevision)
             .apply()
     }
+
+    private fun getServerRevision(userId: String): Int =
+        syncPrefs.getInt(serverRevisionKey(userId), 0)
+
+    private fun setServerRevision(userId: String, revision: Int) {
+        syncPrefs.edit().putInt(serverRevisionKey(userId), revision).apply()
+    }
+
+    private fun readConflict(userId: String): UserDataConflictState? {
+        val raw = syncPrefs.getString(conflictKey(userId), null) ?: return null
+        val conflict = savedConflictAdapter.fromJson(raw)
+            ?: throw IllegalStateException("Saved synchronization conflict is invalid.")
+        if (conflict.userId != userId) {
+            throw IllegalStateException("Saved synchronization conflict belongs to another account.")
+        }
+        return conflict
+    }
+
+    private fun clearConflict(userId: String) {
+        syncPrefs.edit().remove(conflictKey(userId)).apply()
+        if (_conflictState.value?.userId == userId) _conflictState.value = null
+    }
+
+    private fun serverRevisionKey(userId: String) = "server_revision_$userId"
+    private fun conflictKey(userId: String) = "conflict_$userId"
 
     companion object {
         const val SUPPORTED_SCHEMA_VERSION = 1

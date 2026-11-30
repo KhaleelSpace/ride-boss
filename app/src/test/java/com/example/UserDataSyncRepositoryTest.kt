@@ -13,6 +13,7 @@ import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.RideFilterConfig
 import com.example.network.SessionManager
+import com.example.network.NetworkClient
 import com.example.network.UserDataApi
 import com.example.network.model.ApiResponse
 import com.example.network.model.UserDataBackupDto
@@ -29,12 +30,16 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import retrofit2.Response
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -322,24 +327,236 @@ class UserDataSyncRepositoryTest {
         assertEquals(12f, restored.filter6DistanceFilterConfig.maxDropDistanceKm)
     }
 
+    @Test
+    fun `downloads a newer website snapshot during foreground sync`() = runBlocking {
+        repository.restoreOrSeedCurrentUser().getOrThrow()
+        val saved = api.remoteBackup!!
+        api.serverRevision += 1
+        api.remoteBackup = saved.copy(
+            revision = api.serverRevision,
+            payload = saved.payload.copy(settings = saved.payload.settings.copy(tutorialCompleted = true))
+        )
+
+        assertEquals(UserDataSyncOutcome.RESTORED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals(true, preferencesRepository.createBackupSnapshot().tutorialCompleted)
+    }
+
+    @Test
+    fun `uploads local edits with the acknowledged server revision`() = runBlocking {
+        repository.restoreOrSeedCurrentUser().getOrThrow()
+        preferencesRepository.setSoundAlertsEnabled(false)
+
+        assertTrue(repository.markDirtyAndBackup().isSuccess)
+        assertEquals(1, api.lastSavedRequest?.expectedRevision)
+        assertEquals(2, api.remoteBackup?.revision)
+        assertFalse(context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+            .getBoolean("dirty", true))
+    }
+
+    @Test
+    fun `preserves dirty local state and both snapshots when website revision advances`() = runBlocking {
+        repository.restoreOrSeedCurrentUser().getOrThrow()
+        val saved = api.remoteBackup!!
+        api.serverRevision += 1
+        api.remoteBackup = saved.copy(revision = api.serverRevision)
+        preferencesRepository.setSoundAlertsEnabled(false)
+
+        assertTrue(repository.markDirtyAndBackup().isSuccess)
+        val conflict = repository.conflictState.value
+        assertNotNull(conflict)
+        assertEquals(2, conflict!!.serverRevision)
+        assertEquals(false, conflict.localSnapshot.payload.settings.soundAlertsEnabled)
+        assertNotNull(conflict.remoteSnapshot)
+        assertTrue(context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+            .getBoolean("dirty", false))
+
+        val resumed = UserDataSyncRepository(
+            context, api, sessionManager, preferencesRepository, areaRepository
+        )
+        assertEquals(UserDataSyncOutcome.CONFLICT, resumed.restoreOrSeedCurrentUser().getOrThrow())
+        assertNotNull(resumed.conflictState.value)
+    }
+
+    @Test
+    fun `stale compare-and-swap response persists both latest snapshots`() = runBlocking {
+        repository.restoreOrSeedCurrentUser().getOrThrow()
+        preferencesRepository.setSoundAlertsEnabled(false)
+        api.beforeSave = {
+            api.serverRevision += 1
+            api.remoteBackup = api.remoteBackup!!.copy(revision = api.serverRevision)
+        }
+
+        assertTrue(repository.markDirtyAndBackup().isSuccess)
+        val conflict = repository.conflictState.value
+        assertNotNull(conflict)
+        assertEquals(2, conflict!!.serverRevision)
+        assertEquals(false, conflict.localSnapshot.payload.settings.soundAlertsEnabled)
+        assertNotNull(conflict.remoteSnapshot)
+        assertTrue(context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+            .getBoolean("dirty", false))
+    }
+
+    @Test
+    fun `use website resolution applies the remote snapshot and clears dirty state`() = runBlocking {
+        repository.restoreOrSeedCurrentUser().getOrThrow()
+        val saved = api.remoteBackup!!
+        api.serverRevision += 1
+        api.remoteBackup = saved.copy(
+            revision = api.serverRevision,
+            payload = saved.payload.copy(settings = saved.payload.settings.copy(tutorialCompleted = true))
+        )
+        preferencesRepository.setSoundAlertsEnabled(false)
+        assertTrue(repository.markDirtyAndBackup().isSuccess)
+        assertNotNull(repository.conflictState.value)
+
+        assertTrue(repository.useWebsiteVersion().isSuccess)
+        assertEquals(true, preferencesRepository.createBackupSnapshot().tutorialCompleted)
+        assertFalse(context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+            .getBoolean("dirty", true))
+        assertNull(repository.conflictState.value)
+    }
+
+    @Test
+    fun `confirmed keep-device resolution uploads against the latest revision`() = runBlocking {
+        repository.restoreOrSeedCurrentUser().getOrThrow()
+        val saved = api.remoteBackup!!
+        api.serverRevision += 1
+        api.remoteBackup = saved.copy(revision = api.serverRevision)
+        preferencesRepository.setSoundAlertsEnabled(false)
+        assertTrue(repository.markDirtyAndBackup().isSuccess)
+        assertNotNull(repository.conflictState.value)
+
+        assertEquals(
+            UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES,
+            repository.keepDeviceVersionConfirmed().getOrThrow()
+        )
+        assertEquals(3, api.remoteBackup?.revision)
+        assertEquals(false, api.remoteBackup?.payload?.settings?.soundAlertsEnabled)
+        assertNull(repository.conflictState.value)
+    }
+
+    @Test
+    fun `keep-device resolution retains conflict if website changes again`() = runBlocking {
+        repository.restoreOrSeedCurrentUser().getOrThrow()
+        api.serverRevision += 1
+        api.remoteBackup = api.remoteBackup!!.copy(revision = api.serverRevision)
+        preferencesRepository.setSoundAlertsEnabled(false)
+        assertTrue(repository.markDirtyAndBackup().isSuccess)
+        assertEquals(2, repository.conflictState.value?.serverRevision)
+
+        api.beforeGet = {
+            api.serverRevision += 1
+            api.remoteBackup = api.remoteBackup!!.copy(revision = api.serverRevision)
+        }
+        assertEquals(
+            UserDataSyncOutcome.CONFLICT,
+            repository.keepDeviceVersionConfirmed().getOrThrow()
+        )
+        assertEquals(3, repository.conflictState.value?.serverRevision)
+        assertEquals(0, api.lastSavedRequest?.expectedRevision)
+    }
+
+    @Test
+    fun `failed upload retains local dirty state`() = runBlocking {
+        api.failUploads = true
+        preferencesRepository.setSoundAlertsEnabled(false)
+
+        assertTrue(repository.markDirtyAndBackup().isFailure)
+        assertTrue(context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+            .getBoolean("dirty", false))
+    }
+
+    @Test
+    fun `account switching never seeds the prior account snapshot`() = runBlocking {
+        preferencesRepository.setSoundAlertsEnabled(false)
+        repository.restoreOrSeedCurrentUser().getOrThrow()
+        sessionManager.saveTokens(
+            accessToken = "other-access",
+            refreshToken = "other-refresh",
+            userId = "user_backup_2",
+            email = "other@example.com"
+        )
+        api.remoteBackup = null
+        api.serverRevision = 0
+
+        assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals(true, api.lastSavedRequest?.payload?.settings?.soundAlertsEnabled)
+    }
+
+    @Test
+    fun `older upload response cannot clear newer local dirty state`() = runBlocking {
+        api.beforeSave = {
+            context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+                .edit().putLong("local_change_revision", 999L).apply()
+        }
+        preferencesRepository.setSoundAlertsEnabled(false)
+
+        assertTrue(repository.markDirtyAndBackup().isSuccess)
+        assertTrue(context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+            .getBoolean("dirty", false))
+        assertEquals(1, context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+            .getInt("server_revision_user_backup_1", 0))
+    }
+
     private class FakeUserDataApi : UserDataApi {
         var remoteBackup: UserDataBackupDto? = null
         var lastSavedRequest: UserDataBackupRequestDto? = null
+        var serverRevision: Int = 0
+        var failUploads: Boolean = false
+        var beforeSave: (() -> Unit)? = null
+        var beforeGet: (() -> Unit)? = null
 
         override suspend fun getUserData(): Response<ApiResponse<UserDataBackupDto>> {
-            return Response.success(ApiResponse(success = true, data = remoteBackup))
+            beforeGet?.also {
+                beforeGet = null
+                it()
+            }
+            return Response.success(
+                ApiResponse(
+                    success = true,
+                    data = remoteBackup,
+                    revision = serverRevision,
+                    versionedSyncEnabled = remoteBackup?.versionedSyncEnabled ?: false
+                )
+            )
         }
 
         override suspend fun saveUserData(
             request: UserDataBackupRequestDto
         ): Response<ApiResponse<UserDataBackupDto>> {
             lastSavedRequest = request
+            if (failUploads) return Response.error(
+                500,
+                """{"success":false}""".toResponseBody("application/json".toMediaType())
+            )
+            beforeSave?.invoke()
+            val expectedRevision = request.expectedRevision
+            if (expectedRevision != null && expectedRevision != serverRevision) {
+                val latest = remoteBackup?.let {
+                    NetworkClient.moshi.adapter(UserDataBackupDto::class.java).toJson(it)
+                } ?: "null"
+                return Response.error(
+                    409,
+                    """{"success":false,"data":$latest,"revision":$serverRevision}"""
+                        .toResponseBody("application/json".toMediaType())
+                )
+            }
+            serverRevision += 1
             remoteBackup = UserDataBackupDto(
                 schemaVersion = request.schemaVersion,
                 payload = request.payload,
-                updatedAt = "2026-10-06T00:00:00.000Z"
+                updatedAt = "2026-10-06T00:00:00.000Z",
+                revision = serverRevision,
+                versionedSyncEnabled = true
             )
-            return Response.success(ApiResponse(success = true, data = remoteBackup))
+            return Response.success(
+                ApiResponse(
+                    success = true,
+                    data = remoteBackup,
+                    revision = serverRevision,
+                    versionedSyncEnabled = true
+                )
+            )
         }
     }
 
