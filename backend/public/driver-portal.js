@@ -7,6 +7,8 @@ import {
   cloneJson,
   deleteDynamicRule,
   emptySnapshot,
+  formatAreaList,
+  parseAreaList,
   fetchUserData,
   moveDynamicRule,
   saveUserData,
@@ -16,7 +18,7 @@ import {
   updateStandardFilter,
   validateChangedRules,
   withActivePage,
-} from '/driver-portal-data.js?v=phase2c-1';
+} from '/driver-portal-data.js?v=phase2c-2';
 
 const root = document.getElementById('portal-root');
 const pages = {
@@ -324,7 +326,7 @@ function orderedGroups(groups, order) {
 
 function renderGroup(group, kind, visibleIndex, total) {
   const enabledKey = 'isEnabled';
-  const areas = Array.isArray(group.areas) ? group.areas : [];
+  const areas = parseAreaList(group.areas);
   const actionSelect = kind === 'nogo' ? `
     <div class="field">
       <label for="action-${escapeHtml(group.id)}">Preferred action</label>
@@ -346,7 +348,7 @@ function renderGroup(group, kind, visibleIndex, total) {
         </div>
         <div class="field">
           <label for="group-areas-${escapeHtml(group.id)}">Areas (one per line)</label>
-          <textarea id="group-areas-${escapeHtml(group.id)}" data-group-kind="${kind}" data-group-id="${escapeHtml(group.id)}" data-group-field="areas">${escapeHtml(areas.join('\n'))}</textarea>
+          <textarea id="group-areas-${escapeHtml(group.id)}" data-group-kind="${kind}" data-group-id="${escapeHtml(group.id)}" data-group-field="areas">${escapeHtml(formatAreaList(areas))}</textarea>
         </div>
         ${actionSelect}
       </div>
@@ -813,7 +815,7 @@ function updateGroupFromInput(input) {
   const field = input.dataset.groupField;
   let value = input.type === 'checkbox' ? input.checked : input.value;
   if (field === 'areas') {
-    value = input.value.split(/\r?\n/).map((area) => area.trim()).filter(Boolean);
+    value = parseAreaList(input.value);
   }
   updateGroup(input.dataset.groupKind, input.dataset.groupId, field, value);
 }

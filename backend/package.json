@@ -12,7 +12,7 @@
     "prisma:push": "prisma db push --accept-data-loss",
     "prisma:migrate": "prisma migrate dev",
     "seed": "tsx prisma/seed.ts",
-    "test": "node --test dist/tests/**/*.test.js || tsx --test src/tests/suite.test.ts"
+    "test": "node --test dist/tests/**/*.test.js tests/*.test.js || tsx --test src/tests/suite.test.ts tests/*.test.js"
   },
   "dependencies": {
     "@fastify/cors": "^9.0.1",

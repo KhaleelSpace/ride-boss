@@ -8,6 +8,8 @@ import {
   allRules,
   deleteDynamicRule,
   emptySnapshot,
+  formatAreaList,
+  parseAreaList,
   legacyNormalRules,
   moveDynamicRule,
   saveUserData,
@@ -46,6 +48,82 @@ function fullSnapshot() {
   snapshot.futurePayloadProperty = { preserved: true };
   return snapshot;
 }
+
+describe('Driver Portal area list parsing and formatting', () => {
+  const example = ['Karwan', 'Asif Nagar'];
+
+  it('splits comma-separated entries', () => {
+    assert.deepEqual(parseAreaList('Karwan, Asif Nagar'), example);
+  });
+
+  it('splits LF line breaks', () => {
+    assert.deepEqual(parseAreaList('Karwan\nAsif Nagar'), example);
+  });
+
+  it('splits CRLF line breaks', () => {
+    assert.deepEqual(parseAreaList('Karwan\r\nAsif Nagar'), example);
+  });
+
+  it('splits semicolon separators', () => {
+    assert.deepEqual(parseAreaList('Karwan; Asif Nagar'), example);
+  });
+
+  it('splits pipe separators', () => {
+    assert.deepEqual(parseAreaList('Karwan | Asif Nagar'), example);
+  });
+
+  it('splits bullet separators and accepts bullet-prefixed list items', () => {
+    assert.deepEqual(parseAreaList('Karwan • Asif Nagar'), example);
+    assert.deepEqual(parseAreaList('• Karwan\n• Asif Nagar'), example);
+    assert.deepEqual(parseAreaList('- Karwan\n- Asif Nagar'), example);
+  });
+
+  it('splits spaced dashes but retains unspaced hyphens in area names', () => {
+    assert.deepEqual(parseAreaList('Karwan - Asif Nagar'), example);
+    assert.deepEqual(
+      parseAreaList('Banjara Hills, Hyderabad-Secunderabad, Gachibowli-Miyapur'),
+      ['Banjara Hills', 'Hyderabad-Secunderabad', 'Gachibowli-Miyapur'],
+    );
+  });
+
+  it('supports mixed separators and preserves the original order', () => {
+    assert.deepEqual(
+      parseAreaList('Karwan, Asif Nagar\r\nJhirra; Tappachabutra | Banjara Hills • Tolichowki - Mehdipatnam'),
+      ['Karwan', 'Asif Nagar', 'Jhirra', 'Tappachabutra', 'Banjara Hills', 'Tolichowki', 'Mehdipatnam'],
+    );
+  });
+
+  it('removes empty tokens without deduplicating valid entries', () => {
+    assert.deepEqual(parseAreaList('Karwan,, ; | •\n\nAsif Nagar - - Jhirra,,'), [
+      'Karwan', 'Asif Nagar', 'Jhirra',
+    ]);
+    assert.deepEqual(parseAreaList('Karwan, Asif Nagar, Karwan'), [
+      'Karwan', 'Asif Nagar', 'Karwan',
+    ]);
+  });
+
+  it('formats legacy comma-packed GO TO and NO GO arrays for display without mutating saved data', () => {
+    const snapshot = emptySnapshot();
+    snapshot.payload.goToGroups = [
+      { id: 'go-1', name: 'Old City', areas: ['Karwan, Asif Nagar', 'Jhirra'], custom: { keep: true } },
+      { id: 'go-2', name: 'New City', areas: ['Banjara Hills'] },
+    ];
+    snapshot.payload.noGoGroups = [
+      { id: 'no-1', name: 'Excluded', areas: ['Tappachabutra, Tolichowki'], custom: ['preserve'] },
+    ];
+    snapshot.payload.goToOrder = ['go-2', 'go-1'];
+    snapshot.payload.noGoOrder = ['no-1'];
+    const original = structuredClone(snapshot);
+
+    assert.equal(formatAreaList(snapshot.payload.goToGroups[0].areas), 'Karwan\nAsif Nagar\nJhirra');
+    assert.equal(formatAreaList(snapshot.payload.noGoGroups[0].areas), 'Tappachabutra\nTolichowki');
+    assert.deepEqual(snapshot, original);
+    assert.deepEqual(snapshot.payload.goToGroups.map((group) => group.id), ['go-1', 'go-2']);
+    assert.deepEqual(snapshot.payload.goToOrder, ['go-2', 'go-1']);
+    assert.deepEqual(snapshot.payload.goToGroups[0].custom, { keep: true });
+    assert.deepEqual(snapshot.payload.noGoGroups[0].custom, ['preserve']);
+  });
+});
 
 describe('Driver Portal snapshot editing', () => {
   it('maps all six independent standard filters to their Android fields', () => {
