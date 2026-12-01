@@ -101,9 +101,19 @@ class UserDataSyncRepository(
             timeZone = java.util.TimeZone.getTimeZone("UTC")
         }.format(java.util.Date())
 
+        val payload = capturePayload()
+        // Re-check ownership after the asynchronous local database/DataStore reads.
+        if (sessionManager.getUserId() != userId ||
+            syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null) != userId
+        ) {
+            throw IllegalStateException(
+                "The signed-in account changed while preparing this backup. Please retry."
+            )
+        }
+
         val snapshot = UserDataBackupDto(
             schemaVersion = SUPPORTED_SCHEMA_VERSION,
-            payload = capturePayload(),
+            payload = payload,
             updatedAt = timestamp,
             revision = getServerRevision(userId),
             versionedSyncEnabled = false
