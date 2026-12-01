@@ -109,7 +109,7 @@ function cookieFrom(response: { headers: Record<string, unknown> }): string {
 function validSession() {
   return {
     id: 'web-session-1',
-    userId: userFixture.id,
+    userId: userRecord?.id ?? userFixture.id,
     tokenHash: WebAuthService.hashSessionToken('browser-session-token'),
     expiresAt: new Date(Date.now() + 60_000),
     revokedAt: null,
@@ -401,11 +401,14 @@ describe('independent website authentication', () => {
     assert.equal((await login()).statusCode, 403);
   });
 
-  it('rejects an unrelated Super Admin identity', async () => {
+  it('treats an unrelated Super Admin account as a customer without Admin Settings access', async () => {
     userRecord = { ...userFixture, email: 'unrelated-super-admin@example.com' };
     adminRecord = { ...adminFixture, email: userRecord.email };
     setGooglePayload({ email: userRecord.email });
-    assert.equal((await login()).statusCode, 403);
+    const response = await login();
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().data.authorization.role, 'CUSTOMER');
+    assert.equal(createdSession.userId, userFixture.id);
   });
 
   it('looks up the existing User by Google subject rather than email', async () => {
