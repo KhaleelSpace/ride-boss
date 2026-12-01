@@ -8,14 +8,14 @@ class CsvExportSafetyTest {
     fun formulaMarkersAreEscapedEvenAfterLeadingWhitespace() {
         assertEquals("\"'=1+1\"", csvCell("=1+1"))
         assertEquals("\"'  =1+1\"", csvCell("  =1+1"))
-        assertEquals("\"'\\t+cmd\"", csvCell("\\t+cmd"))
-        assertEquals("\"'\\uFEFF@SUM(A1)\"", csvCell("\\uFEFF@SUM(A1)"))
+        assertEquals("\"'\t+cmd\"", csvCell("\t+cmd"))
+        assertEquals("\"'\uFEFF@SUM(A1)\"", csvCell("\uFEFF@SUM(A1)"))
     }
 
     @Test
     fun ordinaryValuesAndQuotesRemainValidCsv() {
         assertEquals("\"Hyderabad\"", csvCell("Hyderabad"))
         assertEquals("\"A \"\"B\"\"", csvCell("A \"B\""))
-        assertEquals("\"Line 1 Line 2\"", csvCell("Line 1\\nLine 2"))
+        assertEquals("\"Line 1 Line 2\"", csvCell("Line 1\nLine 2"))
     }
 }
