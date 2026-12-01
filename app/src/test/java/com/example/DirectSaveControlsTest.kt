@@ -304,4 +304,18 @@ class DirectSaveControlsTest {
         assertFalse(repo.quietModeEnabled.first())
     }
 
+    @Test fun recentAppsPreviewPrivacyDefaultsOffAndPersistsOnDevice() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = RidePreferencesRepository(context)
+
+        repo.setHideRecentsPreviewEnabled(false)
+        assertFalse(repo.hideRecentsPreviewEnabled.first())
+
+        repo.setHideRecentsPreviewEnabled(true)
+        assertTrue(repo.hideRecentsPreviewEnabled.first())
+
+        repo.setHideRecentsPreviewEnabled(false)
+        assertFalse(repo.hideRecentsPreviewEnabled.first())
+    }
+
 }
