@@ -1,5 +1,8 @@
 package com.example.ui.screens.settings
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +78,7 @@ fun SettingsScreen(
     onOpenMockOrderSimulator: () -> Unit = {},
     onSwitchGoogleAccount: () -> Unit = {},
     onSoundAlertsChanged: (Boolean, (Boolean) -> Unit) -> Unit = { _, _ -> },
+    onCreateLocalBackupJson: suspend () -> String = { throw IllegalStateException("Backup export is unavailable.") },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -83,6 +88,22 @@ fun SettingsScreen(
     val quietModeEnabled by preferencesRepository.quietModeEnabled.collectAsStateWithLifecycle(initialValue = false)
     var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var noticeCounter by remember { mutableStateOf(0) }
+    var pendingBackupJson by rememberSaveable { mutableStateOf<String?>(null) }
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val json = pendingBackupJson
+        pendingBackupJson = null
+        if (uri != null && json != null) {
+            try {
+                val output = requireNotNull(context.contentResolver.openOutputStream(uri))
+                output.bufferedWriter(Charsets.UTF_8).use { it.write(json) }
+                Toast.makeText(context, "Ride Boss backup exported.", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(context, "Could not write the backup file.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     LaunchedEffect(notice) {
         val current = notice
         if (current != null) {
@@ -178,6 +199,59 @@ fun SettingsScreen(
                         }
                     }
                 )
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(Color(0xFF9BC7D8)),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Local Backup",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Save a copy of your filter settings and GO TO / NO GO groups as a JSON file.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 18.sp
+                )
+                Text(
+                    text = "The file contains your saved area names and ride preferences. Keep it private. Export stays on this device until you choose a save location; it does not upload or restore data.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 16.sp
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            try {
+                                pendingBackupJson = onCreateLocalBackupJson()
+                                backupExportLauncher.launch("RideBoss-settings-backup.json")
+                            } catch (error: Exception) {
+                                pendingBackupJson = null
+                                Toast.makeText(
+                                    context,
+                                    error.message ?: "Could not prepare the local backup.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+                ) {
+                    Text("Export Local Backup", fontWeight = FontWeight.Bold)
+                }
             }
         }
 
