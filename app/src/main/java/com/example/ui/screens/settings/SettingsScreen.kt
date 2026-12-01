@@ -44,7 +44,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,7 +87,7 @@ fun SettingsScreen(
     val quietModeEnabled by preferencesRepository.quietModeEnabled.collectAsStateWithLifecycle(initialValue = false)
     var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var noticeCounter by remember { mutableStateOf(0) }
-    var pendingBackupJson by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingBackupJson by remember { mutableStateOf<String?>(null) }
     val backupExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
@@ -225,7 +224,7 @@ fun SettingsScreen(
                     lineHeight = 18.sp
                 )
                 Text(
-                    text = "The file contains your saved area names and ride preferences. Keep it private. Export stays on this device until you choose a save location; it does not upload or restore data.",
+                    text = "The file contains your saved area names and synced ride preferences. Keep it private. Device-only Quiet Mode is not included. Export stays on this device until you choose a save location; it does not upload or restore data.",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp
