@@ -222,7 +222,7 @@ fun SettingsScreen(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     SettingSwitchRow(
                         title = "Hide Recent Apps Preview",
-                        subtitle = "Use a blank preview when Ride Boss appears in Android Recent Apps. This does not block normal screenshots or screen recordings.",
+                        subtitle = "Prevent Android from capturing the Ride Boss screen for its Recent Apps preview. Android may show the app window background instead; normal screenshots and screen recordings remain available.",
                         isChecked = hideRecentsPreviewEnabled,
                         onCheckedChange = { enabled ->
                             scope.launch {
@@ -230,9 +230,9 @@ fun SettingsScreen(
                                     preferencesRepository.setHideRecentsPreviewEnabled(enabled)
                                     noticeCounter += 1
                                     notice = noticeCounter to if (enabled) {
-                                        "Recent Apps preview hidden."
+                                        "Recent Apps screen capture disabled."
                                     } else {
-                                        "Recent Apps preview restored."
+                                        "Recent Apps screen capture restored."
                                     }
                                 } catch (_: Exception) {
                                     noticeCounter += 1
