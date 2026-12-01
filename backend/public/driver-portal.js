@@ -400,19 +400,19 @@ function renderAreasPage(kind) {
     ? 'Organize the pickup locations you prefer into clear, easy-to-scan groups.'
     : 'Keep pickup locations you want to avoid organized into separate groups.';
   return [
-    '<section class="hero">',
+    '<section class="hero area-hero area-hero-' + kind + '">',
     '  <div><div class="hero-kicker">Area Preferences</div><h2>' + (goTo ? 'Choose the places worth going to.' : 'Keep excluded pickup zones clear.') + '</h2>',
     '    <p>' + detail + ' Your changes continue to use the same revision-aware settings snapshot.</p></div>',
     '  <div class="hero-art" aria-hidden="true"><span>' + (goTo ? 'GO' : 'NO') + '</span></div>',
     '</section>',
-    '<section class="panel area-management-panel">',
+    '<section class="panel area-management-panel area-management-panel-' + kind + '">',
     '  <div class="panel-heading area-panel-heading">',
     '    <div><span class="area-panel-eyebrow">AREA COLLECTIONS</span><h2>' + title + '</h2>',
     '      <p>Manage your saved ' + (goTo ? 'destination' : 'excluded area') + ' groups.</p>',
     '      <span class="area-panel-count">' + groups.length + ' saved ' + (groups.length === 1 ? 'group' : 'groups') + '</span></div>',
     '    <button class="button" type="button" data-action="group-add" data-kind="' + kind + '">＋ Add ' + category + ' group</button>',
     '  </div>',
-    '  <div class="area-master-card">',
+    '  <div class="area-master-card area-master-card-' + kind + '">',
     '    <div class="area-master-info">',
     '      <span class="area-master-icon" aria-hidden="true">' + (goTo ? '↗' : '⊘') + '</span>',
     '      <div class="area-master-copy"><span class="group-overline">MASTER CONTROL</span><strong>All ' + category + ' groups</strong>',
@@ -426,7 +426,7 @@ function renderAreasPage(kind) {
     '  <div class="area-list-heading"><div><h3>Saved ' + (goTo ? 'destinations' : 'excluded areas') + '</h3>',
     '    <p>Each group keeps its own area list and Enabled setting.</p></div><span>' + groups.length + ' ' + (groups.length === 1 ? 'group' : 'groups') + '</span></div>',
     groups.length
-      ? '<div class="group-list">' + groups.map((group, index) => renderGroup(group, kind, index, groups.length)).join('') + '</div>'
+      ? '<div class="group-list group-grid group-grid-' + kind + '">' + groups.map((group, index) => renderGroup(group, kind, index, groups.length)).join('') + '</div>'
       : '<div class="empty-state area-empty-state">No ' + category + ' groups saved yet. Add a group to start organizing your areas.</div>',
     '</section>',
   ].join('');
