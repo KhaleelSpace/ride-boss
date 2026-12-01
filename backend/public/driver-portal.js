@@ -200,7 +200,7 @@ function numberField(label, key, value, filterNumber) {
 function renderStandardCard(filter) {
   const enabled = standardValue(filter, 'enabled');
   return `
-    <article class="filter-card">
+    <article class="filter-card standard-filter-card">
       <div class="filter-card-head">
         <h3>Ride Filter ${filter.number}</h3>
         <span class="filter-tag">${filter.number === 1 ? 'Primary' : 'Independent'}</span>
@@ -222,7 +222,7 @@ function renderStandardCard(filter) {
 
 function renderHomePage() {
   return `
-    <section class="hero">
+    <section class="hero page-hero page-hero-home">
       <div>
         <div class="hero-kicker">Home Page Settings</div>
         <h2>Set the boundaries for your next ride.</h2>
@@ -230,7 +230,7 @@ function renderHomePage() {
       </div>
       <div class="hero-art" aria-hidden="true"><span>RB</span></div>
     </section>
-    <section class="panel">
+    <section class="panel settings-panel home-filter-panel">
       <div class="panel-heading"><div><h2>Ride Filters 1–3</h2><p>Each filter has its own switch, minimum fare and distance limits.</p></div></div>
       <div class="filter-grid">${STANDARD_FILTERS.slice(0, 3).map(renderStandardCard).join('')}</div>
     </section>`;
@@ -284,7 +284,7 @@ function renderDynamicCollection(kind, title, description) {
     ? `${rules.length} additional entries; ${Math.min(total, MAX_DYNAMIC_RULES)}/${MAX_DYNAMIC_RULES} Android rule slots used`
     : `${total}/${MAX_DYNAMIC_RULES} Android rule slots used`;
   return `
-    <section class="panel">
+    <section class="panel settings-panel dynamic-panel dynamic-panel-${kind}">
       <div class="panel-heading">
         <div><h2>${title}</h2><p>${description}</p><p class="field-hint">${usedText}</p></div>
         <button class="button secondary" type="button" data-action="rule-add" data-kind="${kind}" ${canAdd ? '' : 'disabled'}>＋ Add rule</button>
@@ -297,7 +297,7 @@ function renderDynamicCollection(kind, title, description) {
 
 function renderFiltersPage() {
   return `
-    <section class="hero">
+    <section class="hero page-hero page-hero-filters">
       <div>
         <div class="hero-kicker">Filter Controls</div>
         <h2>Every filter stays in its own lane.</h2>
@@ -305,7 +305,7 @@ function renderFiltersPage() {
       </div>
       <div class="hero-art" aria-hidden="true"><span>6+</span></div>
     </section>
-    <section class="panel">
+    <section class="panel settings-panel standard-filters-panel">
       <div class="panel-heading"><div><h2>Ride Filters 4–6</h2><p>These controls stay independent from Ride Filters 1–3 and each other.</p></div></div>
       <div class="filter-grid">${STANDARD_FILTERS.slice(3).map(renderStandardCard).join('')}</div>
     </section>
@@ -437,12 +437,12 @@ function renderAdminPage() {
     ? settings().adminPickupBlockedLocations
     : [];
   return `
-    <section class="hero">
+    <section class="hero page-hero page-hero-admin">
       <div><div class="hero-kicker">Admin Settings</div><h2>Keep pickup safeguards explicit.</h2>
         <p>These existing Admin-only preferences are stored unchanged in your Ride Boss settings snapshot.</p></div>
       <div class="hero-art" aria-hidden="true"><span>+</span></div>
     </section>
-    <section class="panel">
+    <section class="panel settings-panel admin-toggle-panel">
       <div class="panel-heading"><div><h2>Auto Reject Pickup Orders</h2><p>Uses the existing Android Admin setting; Android requires at least one blocked location before this setting can take effect.</p></div></div>
       <div class="switch-row">
         <div class="switch-label"><strong>Auto Reject Pickup Orders</strong><span>Turn the existing pickup rejection preference ON or OFF</span></div>
@@ -452,7 +452,7 @@ function renderAdminPage() {
         </label>
       </div>
     </section>
-    <section class="panel">
+    <section class="panel settings-panel admin-locations-panel">
       <div class="panel-heading"><div><h2>Admin Pickup Blocked Locations</h2><p>Keep one location per line. Existing values remain untouched until you edit this field.</p></div></div>
       <div class="field">
         <label for="admin-blocked-locations">Blocked pickup locations</label>
@@ -468,22 +468,22 @@ function renderDashboard() {
   const goTo = Array.isArray(payload.goToGroups) ? payload.goToGroups.length : 0;
   const noGo = Array.isArray(payload.noGoGroups) ? payload.noGoGroups.length : 0;
   return `
-    <section class="hero">
+    <section class="hero page-hero page-hero-dashboard">
       <div><div class="hero-kicker">Driver Preferences</div><h2>Good to see you, ${escapeHtml(state.user?.name || 'Ride Boss driver')}.</h2>
         <p>Manage your saved Ride Boss settings and keep them synchronized with your Android device using revision-aware saves.</p></div>
       <div class="hero-art" aria-hidden="true"><span>RB</span></div>
     </section>
     <section class="stat-grid">
-      <article class="stat-card"><span>Server revision</span><strong>${state.revision}</strong></article>
-      <article class="stat-card"><span>Android normal rules</span><strong>${normal.length}</strong></article>
-      <article class="stat-card"><span>Extra amount rules</span><strong>${extra.length}</strong></article>
-      <article class="stat-card"><span>GO TO / NO GO groups</span><strong>${goTo} / ${noGo}</strong></article>
+      <article class="stat-card stat-card-revision"><span>Server revision</span><strong>${state.revision}</strong></article>
+      <article class="stat-card stat-card-normal"><span>Android normal rules</span><strong>${normal.length}</strong></article>
+      <article class="stat-card stat-card-extra"><span>Extra amount rules</span><strong>${extra.length}</strong></article>
+      <article class="stat-card stat-card-areas"><span>GO TO / NO GO groups</span><strong>${goTo} / ${noGo}</strong></article>
     </section>
-    <section class="panel">
+    <section class="panel settings-panel dashboard-quick-panel">
       <div class="panel-heading"><div><h2>Quick access</h2><p>Choose a settings area to review or update.</p></div></div>
       <div class="filter-grid">
         ${[['home', 'Home Page Settings', 'Ride Filters 1–3'], ['filters', 'Filters', 'Ride Filters 4–6 and DynamicFilterRules'], ['goto', 'GO TO Areas', `${goTo} groups saved`], ['nogo', 'NO GO Areas', `${noGo} groups saved`], ['admin', 'Admin Settings', 'Pickup rejection settings']].map(([page, title, detail]) =>
-          `<article class="filter-card"><div class="filter-card-head"><h3>${title}</h3><span class="filter-tag">Settings</span></div><p class="subtle" style="margin:12px 0">${detail}</p><button class="button secondary small" type="button" data-page="${page}">Open section →</button></article>`).join('')}
+          `<article class="filter-card quick-link-card quick-link-card-${page}"><div class="filter-card-head"><h3>${title}</h3><span class="filter-tag">Settings</span></div><p class="subtle" style="margin:12px 0">${detail}</p><button class="button secondary small" type="button" data-page="${page}">Open section →</button></article>`).join('')}
       </div>
     </section>`;
 }
@@ -505,8 +505,8 @@ function render() {
 
   const page = pages[state.page] || pages.dashboard;
   root.innerHTML = `
-    <div class="portal-layout">
-      <aside class="sidebar" id="portal-sidebar">
+    <div class="portal-layout portal-shell">
+      <aside class="sidebar app-sidebar" id="portal-sidebar">
         <div class="brand-row"><div class="brand-mark">RB</div><div class="brand-copy"><strong>Ride Boss</strong><span>Driver Portal</span></div></div>
         <div class="nav-label">WORKSPACE</div>
         <nav class="nav-list" aria-label="Portal sections">${pageNav()}</nav>
@@ -515,9 +515,9 @@ function render() {
           <button class="nav-button signout" type="button" data-action="logout">Sign out</button>
         </div>
       </aside>
-      <main class="main-shell">
-        <header class="topbar">
-          <div style="display:flex;align-items:center;gap:12px">
+      <main class="main-shell app-main">
+        <header class="topbar portal-topbar">
+          <div class="topbar-leading">
             <button class="button secondary mobile-menu" type="button" aria-label="Open navigation" data-action="menu">☰</button>
             <div class="page-heading"><h1>${page[0]}</h1><p>${escapeHtml(state.user.email || '')}</p></div>
           </div>
@@ -526,7 +526,7 @@ function render() {
             <button class="button" type="button" data-action="save" ${state.saving || !state.dirty || state.conflict ? 'disabled' : ''}>${state.saving ? 'Saving…' : 'Save changes'}</button>
           </div>
         </header>
-        <div class="page-content">
+        <div class="page-content portal-page-content">
           ${renderConflict()}
           ${state.error && !state.conflict ? `<div class="notice error" role="alert" style="margin-bottom:18px">${escapeHtml(state.error)}</div>` : ''}
           ${currentPageContent()}
