@@ -90,6 +90,8 @@ class UserDataSyncRepositoryTest {
     @Test
     fun localBackupExportUsesExistingSchemaAndOmitsAccountCredentials() = runBlocking {
         assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        preferencesRepository.setQuietModeEnabled(true)
+        preferencesRepository.setHideRecentsPreviewEnabled(true)
 
         val serverRevisionBeforeExport = api.serverRevision
         val json = repository.exportLocalBackupJson()
@@ -103,6 +105,8 @@ class UserDataSyncRepositoryTest {
         assertFalse(json.contains("backup@example.com"))
         assertFalse(json.contains("access"))
         assertFalse(json.contains("refresh"))
+        assertFalse(json.contains("quiet_mode_enabled"))
+        assertFalse(json.contains("hide_recents_preview_enabled"))
     }
 
     @Test
