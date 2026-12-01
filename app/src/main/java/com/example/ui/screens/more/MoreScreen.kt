@@ -141,37 +141,45 @@ fun MoreScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(
+                containerColor = rideBossSoftSurface(RideSoftLavender, RideSoftLavenderDark)
+            ),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(Color(0xFFB9B5E8)),
+                brush = androidx.compose.ui.graphics.SolidColor(
+                    rideBossSoftSurface(Color(0xFFB89DE3), Color(0xFF8C70C4))
+                ),
                 width = 1.dp
             )
         ) {
-            MoreMenuItem(
-                title = "Driver Insights",
-                subtitle = "Ride activity, outcomes and offer timing patterns",
-                icon = Icons.Default.QueryStats,
-                iconColor = Color(0xFF7655B5),
-                onClick = onNavigateToInsights
-            )
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(Color(0xFF9BC7D8)),
-                width = 1.dp
-            )
-        ) {
-            MoreMenuItem(
-                title = "Service Diagnostics",
-                subtitle = "Runtime status and safe troubleshooting steps",
-                icon = Icons.Default.Info,
-                iconColor = Color(0xFF168A91),
-                onClick = onNavigateToDiagnostics
-            )
+            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                Text(
+                    text = "DRIVER TOOLS",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = rideBossSoftSurface(Color(0xFF7046B5), Color(0xFFCBB7FF)),
+                    letterSpacing = 1.sp
+                )
+                MoreMenuItem(
+                    title = "Driver Insights",
+                    subtitle = "Ride activity, outcomes and offer timing patterns",
+                    icon = Icons.Default.QueryStats,
+                    iconColor = Color(0xFF7655B5),
+                    onClick = onNavigateToInsights
+                )
+                HorizontalDivider(
+                    color = rideBossSoftSurface(Color(0xFFDCD0F1), Color(0xFF483866)),
+                    thickness = 1.dp,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                MoreMenuItem(
+                    title = "Service Diagnostics",
+                    subtitle = "Runtime status and safe troubleshooting steps",
+                    icon = Icons.Default.Info,
+                    iconColor = Color(0xFF168A91),
+                    onClick = onNavigateToDiagnostics
+                )
+            }
         }
 
         // App preferences & help
