@@ -80,6 +80,7 @@ fun SettingsScreen(
     val preferencesRepository = remember { RidePreferencesRepository(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val soundAlertsEnabled by preferencesRepository.soundAlertsEnabled.collectAsStateWithLifecycle(initialValue = true)
+    val quietModeEnabled by preferencesRepository.quietModeEnabled.collectAsStateWithLifecycle(initialValue = false)
     var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var noticeCounter by remember { mutableStateOf(0) }
     LaunchedEffect(notice) {
@@ -133,7 +134,7 @@ fun SettingsScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Sound Alerts",
+                    text = "Sound & Quiet Controls",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -151,6 +152,28 @@ fun SettingsScreen(
                                 DirectSaveText.toggle(DirectFilterToggle.SOUND_ALERTS, isChecked)
                             } else {
                                 "Could not save Sound Alerts. Please retry."
+                            }
+                        }
+                    }
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SettingSwitchRow(
+                    title = "Quiet Mode",
+                    subtitle = "Mute the Ride Boss acceptance chime without changing filters or ride decisions",
+                    isChecked = quietModeEnabled,
+                    onCheckedChange = { enabled ->
+                        scope.launch {
+                            try {
+                                preferencesRepository.setQuietModeEnabled(enabled)
+                                noticeCounter += 1
+                                notice = noticeCounter to if (enabled) {
+                                    "Quiet Mode ON — Ride Boss chimes are muted."
+                                } else {
+                                    "Quiet Mode OFF — your sound-alert setting is restored."
+                                }
+                            } catch (_: Exception) {
+                                noticeCounter += 1
+                                notice = noticeCounter to "Could not save Quiet Mode. Please retry."
                             }
                         }
                     }
