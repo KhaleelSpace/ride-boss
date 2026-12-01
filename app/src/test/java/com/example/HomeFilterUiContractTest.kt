@@ -1,5 +1,8 @@
 package com.example
 
+import com.example.service.shouldPlayRideDecisionChime
+import com.example.ui.screens.history.csvCell
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,11 +41,11 @@ class HomeFilterUiContractTest {
             .substringBefore("private fun DriverProfileSummaryValue(")
 
         assertTrue(summary.contains("containerColor = PrimaryForest"))
-        // Muted Terracotta card and readable semantic OFF/ON colors.
-        assertTrue(automation.contains("containerColor = Color(0xFFF0DFD8)"))
-        assertTrue(automation.contains("BorderStroke(1.dp, Color(0xFFD8B7A9))"))
-        assertTrue(automation.contains("color = Color(0xFF61392D)"))
-        assertTrue(automation.contains("color = Color(0xFF704B40)"))
+        // Soft Emerald card with readable semantic OFF/ON colors in light and dark themes.
+        assertTrue(automation.contains("containerColor = rideBossSoftSurface(RideSoftMint, RideSoftMintDark)"))
+        assertTrue(automation.contains("rideBossSoftSurface(Color(0xFF9AC9A9), Color(0xFF4E8666))"))
+        assertTrue(automation.contains("rideBossSoftSurface(Color(0xFF1F4D32), Color(0xFFE8F4E9)"))
+        assertTrue(automation.contains("rideBossSoftSurface(Color(0xFF42634B), Color(0xFFD1E3D6)"))
         assertTrue(automation.contains("!requestedRunning -> Color(0xFFC62828)"))
         assertTrue(automation.contains("runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> Color(0xFF18834B)"))
         assertTrue(automation.contains("else -> Color(0xFF8A5A00)"))
@@ -301,6 +304,50 @@ class HomeFilterUiContractTest {
         assertTrue(navigation.contains("feedback = filtersViewModel.uiToastEvent"))
         assertTrue(preferences.contains("DirectFilterToggle.PICKUP_REJECT_GUARD -> Keys.PICKUP_REJECT_GUARD"))
         assertTrue(preferences.contains("DirectNumericField.PICKUP_GUARD_MAX -> Keys.PICKUP_GUARD_MAX_KM"))
+    }
+
+    @Test
+    fun smartDrivoSafetyFeaturesKeepLocalAndPlatformBoundaries() {
+        val activity = source("MainActivity.kt")
+        val settings = source("ui/screens/settings/SettingsScreen.kt")
+        val sync = source("repository/UserDataSyncRepository.kt")
+        val backupModel = source("network/model/UserDataBackupModels.kt")
+        val more = source("ui/screens/more/MoreScreen.kt")
+        val home = source("ui/screens/home/HomeScreen.kt")
+
+        assertTrue(activity.contains("Build.VERSION_CODES.TIRAMISU"))
+        assertTrue(activity.contains("setRecentsScreenshotEnabled(!hideRecentsPreview)"))
+        assertFalse(activity.contains("FLAG_SECURE"))
+        assertTrue(settings.contains("title = \"Hide Recent Apps Preview\""))
+        assertTrue(settings.contains("Android may show the app window background instead"))
+        assertTrue(settings.contains("Device-only Quiet Mode and Recent Apps preview privacy are not included."))
+
+        val export = sync.substringAfter("suspend fun exportLocalBackupJson")
+            .substringBefore("suspend fun markDirtyAndBackup")
+        assertTrue(export.contains("sessionManager.getUserId() != userId"))
+        assertTrue(export.contains("syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null) != userId"))
+        assertFalse(export.contains("api."))
+        assertFalse(backupModel.contains("quiet_mode_enabled"))
+        assertFalse(backupModel.contains("hide_recents_preview_enabled"))
+
+        assertTrue(more.contains("DRIVER TOOLS"))
+        assertTrue(more.contains("title = \"Driver Insights\""))
+        assertTrue(more.contains("title = \"Service Diagnostics\""))
+        assertTrue(home.contains("rideBossSoftSurface(RideSoftMint, RideSoftMintDark)"))
+    }
+
+    @Test
+    fun quietModeAndCsvHelpersEnforceSafeLocalBehavior() {
+        assertTrue(shouldPlayRideDecisionChime(soundAlertsEnabled = true, quietModeEnabled = false))
+        assertFalse(shouldPlayRideDecisionChime(soundAlertsEnabled = true, quietModeEnabled = true))
+        assertFalse(shouldPlayRideDecisionChime(soundAlertsEnabled = false, quietModeEnabled = false))
+        assertFalse(shouldPlayRideDecisionChime(soundAlertsEnabled = false, quietModeEnabled = true))
+
+        assertEquals("\"'=1+1\"", csvCell("=1+1"))
+        assertEquals("\"'  =1+1\"", csvCell("  =1+1"))
+        assertEquals("\"'\\t+cmd\"", csvCell("\\t+cmd"))
+        assertEquals("\"'\\uFEFF@SUM(A1)\"", csvCell("\\uFEFF@SUM(A1)"))
+        assertEquals("\"A \"\"B\"\"\"", csvCell("A \"B\""))
     }
 
     private fun source(relative: String): String {
