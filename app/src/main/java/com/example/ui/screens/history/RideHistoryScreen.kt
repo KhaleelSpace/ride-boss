@@ -871,5 +871,13 @@ private fun StatItem(
 
 
 
-private fun csvCell(value: String): String =
-    "\"" + value.replace("\"", "\"\"").replace("\r", " ").replace("\n", " ") + "\""
+private fun csvCell(value: String): String {
+    val normalized = value.replace("\r", " ").replace("\n", " ")
+    val first = normalized.firstOrNull()
+    val safe = if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t') {
+        "'$normalized"
+    } else {
+        normalized
+    }
+    return "\"" + safe.replace("\"", "\"\"") + "\""
+}
