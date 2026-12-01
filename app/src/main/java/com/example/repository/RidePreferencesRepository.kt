@@ -104,6 +104,7 @@ class RidePreferencesRepository(private val context: Context) {
         val AUTO_ACCEPT_ENABLED = booleanPreferencesKey("auto_accept_enabled")
 
         val SOUND_ALERTS_ENABLED = booleanPreferencesKey("sound_alerts_enabled")
+        val QUIET_MODE_ENABLED = booleanPreferencesKey("quiet_mode_enabled")
         val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 
@@ -118,6 +119,11 @@ class RidePreferencesRepository(private val context: Context) {
 
     val soundAlertsEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[Keys.SOUND_ALERTS_ENABLED] ?: true
+    }
+
+    /** Device-local mute override; it does not change the saved sound-alert preference. */
+    val quietModeEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.QUIET_MODE_ENABLED] ?: false
     }
 
     val isTutorialCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -620,6 +626,10 @@ class RidePreferencesRepository(private val context: Context) {
 
     suspend fun setSoundAlertsEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
         context.dataStore.edit { it[Keys.SOUND_ALERTS_ENABLED] = enabled }
+    }
+
+    suspend fun setQuietModeEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { it[Keys.QUIET_MODE_ENABLED] = enabled }
     }
 
 
