@@ -54,6 +54,7 @@ import com.example.ui.navigation.BottomTab
 import com.example.ui.screens.areas.AreasScreen
 import com.example.ui.screens.filters.RideFiltersScreen
 import com.example.ui.screens.history.RideHistoryScreen
+import com.example.ui.screens.diagnostics.DriverDiagnosticsScreen
 import com.example.ui.screens.insights.DriverInsightsScreen
 import com.example.ui.screens.home.HomeScreen
 import com.example.ui.screens.more.MoreScreen
@@ -89,6 +90,7 @@ fun MainScreen(
     var selectedTabName by rememberSaveable { mutableStateOf(BottomTab.HOME.name) }
     var tabHistory by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var showDriverInsights by rememberSaveable { mutableStateOf(false) }
+    var showDriverDiagnostics by rememberSaveable { mutableStateOf(false) }
 
     val selectedTab = BottomTab.entries.firstOrNull { it.name == selectedTabName } ?: BottomTab.HOME
 
@@ -98,9 +100,11 @@ fun MainScreen(
         selectedTabName = tab.name
     }
 
-    BackHandler(enabled = selectedTab != BottomTab.HOME || tabHistory.isNotEmpty() || showDriverInsights) {
+    BackHandler(enabled = selectedTab != BottomTab.HOME || tabHistory.isNotEmpty() || showDriverInsights || showDriverDiagnostics) {
         if (selectedTab == BottomTab.MORE && showDriverInsights) {
             showDriverInsights = false
+        } else if (selectedTab == BottomTab.MORE && showDriverDiagnostics) {
+            showDriverDiagnostics = false
         } else if (tabHistory.isNotEmpty()) {
             val previousTabName = tabHistory.last()
             tabHistory = ArrayList(tabHistory.dropLast(1))
@@ -111,7 +115,10 @@ fun MainScreen(
     }
 
     LaunchedEffect(selectedTab) {
-        if (selectedTab != BottomTab.MORE) showDriverInsights = false
+        if (selectedTab != BottomTab.MORE) {
+            showDriverInsights = false
+            showDriverDiagnostics = false
+        }
     }
 
     val user by appViewModel.currentUser.collectAsState()
@@ -385,6 +392,13 @@ fun MainScreen(
                             historyList = allHistory,
                             onBack = { showDriverInsights = false }
                         )
+                    } else if (showDriverDiagnostics) {
+                        DriverDiagnosticsScreen(
+                            runtimeHealth = runtimeHealth,
+                            requestedRunning = isRunning,
+                            engineEnabled = appConfig.engineEnabled,
+                            onBack = { showDriverDiagnostics = false }
+                        )
                     } else {
                         MoreScreen(
                             onNavigateToMembership = onNavigateToMembership,
@@ -395,7 +409,14 @@ fun MainScreen(
                             isAdmin = currentUser?.isAdminAccount() == true,
                             onNavigateToContact = onNavigateToContact,
                             onNavigateToTutorial = onNavigateToTutorial,
-                            onNavigateToInsights = { showDriverInsights = true },
+                            onNavigateToInsights = {
+                                showDriverDiagnostics = false
+                                showDriverInsights = true
+                            },
+                            onNavigateToDiagnostics = {
+                                showDriverInsights = false
+                                showDriverDiagnostics = true
+                            },
                             onNavigateToNativeInfo = onNavigateToNativeInfo
                         )
                     }
