@@ -91,12 +91,14 @@ class UserDataSyncRepositoryTest {
     fun localBackupExportUsesExistingSchemaAndOmitsAccountCredentials() = runBlocking {
         assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
 
+        val serverRevisionBeforeExport = api.serverRevision
         val json = repository.exportLocalBackupJson()
 
-        assertTrue(json.contains("\\"schemaVersion\\": 1"))
-        assertTrue(json.contains("\\"settings\\""))
-        assertTrue(json.contains("\\"goToGroups\\""))
-        assertTrue(json.contains("\\"noGoGroups\\""))
+        assertEquals(serverRevisionBeforeExport, api.serverRevision)
+        assertTrue(json.contains("\"schemaVersion\": 1"))
+        assertTrue(json.contains("\"settings\""))
+        assertTrue(json.contains("\"goToGroups\""))
+        assertTrue(json.contains("\"noGoGroups\""))
         assertFalse(json.contains("user_backup_1"))
         assertFalse(json.contains("backup@example.com"))
         assertFalse(json.contains("access"))
