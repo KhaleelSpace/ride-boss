@@ -811,7 +811,7 @@ private fun ActiveHomeDashboard(
             runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> "ON"
             else -> runtimeHealth.label
         }
-        // Muted Terracotta card with clear semantic status colors.
+        // Soft Emerald presentation refresh; runtime status semantics stay unchanged.
         val automationStatusColor = when {
             !requestedRunning -> Color(0xFFC62828)
             runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> Color(0xFF18834B)
@@ -823,9 +823,13 @@ private fun ActiveHomeDashboard(
                 .fillMaxWidth()
                 .testTag("home_automation_card"),
             shape = RoundedCornerShape(18.dp),
-            // Muted Terracotta distinguishes automation from the light-blue Appearance panel.
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFF0DFD8)),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD8B7A9))
+            colors = CardDefaults.cardColors(
+                containerColor = rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+            ),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                rideBossSoftSurface(Color(0xFF9AC9A9), Color(0xFF4E8666))
+            )
         ) {
             Column(
                 modifier = Modifier
@@ -838,7 +842,7 @@ private fun ActiveHomeDashboard(
                     text = "Ride Boss Automation",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF61392D),
+                    color = rideBossSoftSurface(Color(0xFF1F4D32), Color(0xFFE8F4E9)),
                     textAlign = TextAlign.Center
                 )
 
@@ -874,7 +878,7 @@ private fun ActiveHomeDashboard(
                     },
                     fontSize = 12.sp,
                     lineHeight = 20.sp,
-                    color = Color(0xFF704B40),
+                    color = rideBossSoftSurface(Color(0xFF42634B), Color(0xFFD1E3D6)),
                     textAlign = TextAlign.Center
                 )
 
@@ -949,8 +953,13 @@ private fun ActiveHomeDashboard(
                     OutlinedButton(
                         onClick = onReconnectAccessibility,
                         modifier = Modifier.fillMaxWidth(),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.8f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            rideBossSoftSurface(Color(0xFF2F7546), Color(0xFF91D3A7))
+                        ),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = rideBossSoftSurface(Color(0xFF2F7546), Color(0xFFB8EBC8))
+                        )
                     ) {
                         Text("Open Accessibility Settings")
                     }
