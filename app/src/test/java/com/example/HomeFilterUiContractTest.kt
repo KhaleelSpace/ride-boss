@@ -314,6 +314,7 @@ class HomeFilterUiContractTest {
         val backupModel = source("network/model/UserDataBackupModels.kt")
         val more = source("ui/screens/more/MoreScreen.kt")
         val home = source("ui/screens/home/HomeScreen.kt")
+        val areas = source("ui/screens/areas/AreasScreen.kt")
 
         assertTrue(activity.contains("Build.VERSION_CODES.TIRAMISU"))
         assertTrue(activity.contains("setRecentsScreenshotEnabled(!hideRecentsPreview)"))
@@ -334,6 +335,10 @@ class HomeFilterUiContractTest {
         assertTrue(more.contains("title = \"Driver Insights\""))
         assertTrue(more.contains("title = \"Service Diagnostics\""))
         assertTrue(home.contains("rideBossSoftSurface(RideSoftMint, RideSoftMintDark)"))
+        assertTrue(areas.contains("if (selectedTabIndex == 0) RideSoftMint else RideSoftRose"))
+        assertTrue(areas.contains("if (selectedTabIndex == 0) PrimaryForest else CrimsonRed"))
+        assertTrue(areas.contains("go_to_master_switch"))
+        assertTrue(areas.contains("no_go_master_switch"))
     }
 
     @Test
