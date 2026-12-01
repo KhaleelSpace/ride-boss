@@ -78,6 +78,41 @@ class UserDataSyncRepository(
         uploadMutex.withLock { synchronizeCurrentUser(userId) }
     }
 
+    /**
+     * Creates an offline copy of this account's settings and area groups.
+     * Export is allowed only after the local snapshot is bound to the currently signed-in account.
+     * This method does not call the backup API or upload anything.
+     */
+    suspend fun exportLocalBackupJson(): String = withContext(Dispatchers.IO) {
+        val userId = sessionManager.getUserId()
+            ?: throw IllegalStateException("Sign in before exporting your Ride Boss backup.")
+
+        val localOwner = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
+        if (localOwner != userId) {
+            throw IllegalStateException(
+                "Ride Boss is still verifying this account's saved settings. Try again after account sync completes."
+            )
+        }
+
+        val timestamp = java.text.SimpleDateFormat(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            java.util.Locale.US
+        ).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }.format(java.util.Date())
+
+        val snapshot = UserDataBackupDto(
+            schemaVersion = SUPPORTED_SCHEMA_VERSION,
+            payload = capturePayload(),
+            updatedAt = timestamp,
+            revision = getServerRevision(userId),
+            versionedSyncEnabled = false
+        )
+        NetworkClient.moshi.adapter(UserDataBackupDto::class.java)
+            .indent("  ")
+            .toJson(snapshot)
+    }
+
     suspend fun markDirtyAndBackup(): Result<Unit> = withContext(Dispatchers.IO) {
         val userId = sessionManager.getUserId()
             ?: return@withContext Result.failure(IllegalStateException("No signed-in Ride Boss user."))
