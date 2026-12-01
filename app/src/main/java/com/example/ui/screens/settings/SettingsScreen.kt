@@ -1,6 +1,7 @@
 package com.example.ui.screens.settings
 
 import android.os.Build
+import java.io.File
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,20 +91,28 @@ fun SettingsScreen(
     val hideRecentsPreviewEnabled by preferencesRepository.hideRecentsPreviewEnabled.collectAsStateWithLifecycle(initialValue = false)
     var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var noticeCounter by remember { mutableStateOf(0) }
-    var pendingBackupJson by remember { mutableStateOf<String?>(null) }
+    // Keep only a private cache-file path in saved UI state, never the full JSON payload.
+    var pendingBackupFilePath by rememberSaveable { mutableStateOf<String?>(null) }
     val backupExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
-        val json = pendingBackupJson
-        pendingBackupJson = null
-        if (uri != null && json != null) {
-            try {
-                val output = requireNotNull(context.contentResolver.openOutputStream(uri))
-                output.bufferedWriter(Charsets.UTF_8).use { it.write(json) }
+        val file = pendingBackupFilePath?.let(::File)
+        pendingBackupFilePath = null
+        try {
+            if (uri != null && file?.isFile == true) {
+                file.inputStream().buffered().use { input ->
+                    requireNotNull(context.contentResolver.openOutputStream(uri)).use { output ->
+                        input.copyTo(output)
+                    }
+                }
                 Toast.makeText(context, "Ride Boss backup exported.", Toast.LENGTH_SHORT).show()
-            } catch (_: Exception) {
-                Toast.makeText(context, "Could not write the backup file.", Toast.LENGTH_LONG).show()
+            } else if (uri != null) {
+                Toast.makeText(context, "The prepared backup is no longer available. Please export again.", Toast.LENGTH_LONG).show()
             }
+        } catch (_: Exception) {
+            Toast.makeText(context, "Could not write the backup file.", Toast.LENGTH_LONG).show()
+        } finally {
+            file?.delete()
         }
     }
     LaunchedEffect(notice) {
@@ -284,10 +294,14 @@ fun SettingsScreen(
                     onClick = {
                         scope.launch {
                             try {
-                                pendingBackupJson = onCreateLocalBackupJson()
+                                val json = onCreateLocalBackupJson()
+                                val cacheFile = File.createTempFile("rideboss-backup-", ".json", context.cacheDir)
+                                cacheFile.writeText(json, Charsets.UTF_8)
+                                pendingBackupFilePath = cacheFile.absolutePath
                                 backupExportLauncher.launch("RideBoss-settings-backup.json")
                             } catch (error: Exception) {
-                                pendingBackupJson = null
+                                pendingBackupFilePath?.let { File(it).delete() }
+                                pendingBackupFilePath = null
                                 Toast.makeText(
                                     context,
                                     error.message ?: "Could not prepare the local backup.",
