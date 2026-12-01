@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardMembership
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContactSupport
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Person
@@ -58,6 +59,7 @@ fun MoreScreen(
     onNavigateToContact: () -> Unit,
     onNavigateToTutorial: () -> Unit,
     onNavigateToInsights: () -> Unit = {},
+    onNavigateToDiagnostics: () -> Unit = {},
     onNavigateToNativeInfo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -151,6 +153,24 @@ fun MoreScreen(
                 icon = Icons.Default.QueryStats,
                 iconColor = Color(0xFF7655B5),
                 onClick = onNavigateToInsights
+            )
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(Color(0xFF9BC7D8)),
+                width = 1.dp
+            )
+        ) {
+            MoreMenuItem(
+                title = "Service Diagnostics",
+                subtitle = "Runtime status and safe troubleshooting steps",
+                icon = Icons.Default.Info,
+                iconColor = Color(0xFF168A91),
+                onClick = onNavigateToDiagnostics
             )
         }
 
