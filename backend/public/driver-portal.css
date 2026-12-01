@@ -282,8 +282,9 @@ h1, h2, h3, p { margin-top: 0; }
 .rule-index { display: inline-grid; place-items: center; width: 27px; height: 27px; margin-right: 8px; border-radius: 9px; background: var(--violet); color: #62468a; font-size: .75rem; font-weight: 850; vertical-align: middle; }
 .rule-actions { display: flex; align-items: center; gap: 6px; }
 .rule-card .rule-fields { margin-top: 14px; }
-.rule-enabled { display: flex; align-items: center; gap: 9px; margin-top: 13px; color: var(--muted); font-size: .78rem; font-weight: 700; }
-.rule-enabled input { accent-color: var(--forest); width: 17px; height: 17px; }
+.group-enabled-control { display: inline-flex; align-items: center; gap: 9px; margin-top: 13px; color: var(--muted); font-size: .78rem; font-weight: 700; }
+.group-enabled-label { color: var(--muted); }
+.group-enabled-state { min-width: 2em; color: var(--forest); font-size: .7rem; font-weight: 850; letter-spacing: .04em; text-align: center; }
 .empty-state { padding: 24px; border: 1px dashed #cbd9ce; border-radius: 14px; color: var(--muted); text-align: center; font-size: .86rem; }
 .limit-note { margin: 13px 0 0; padding: 11px 13px; border-radius: 11px; background: var(--amber); color: #745a1c; font-size: .77rem; line-height: 1.45; }
 .group-card { padding: 19px; }
