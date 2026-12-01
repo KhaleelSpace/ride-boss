@@ -733,6 +733,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    suspend fun createLocalBackupJson(): String =
+        userDataSyncRepository.exportLocalBackupJson()
+
     fun requestUserDataBackup() {
         viewModelScope.launch {
             userDataSyncRepository.markDirtyAndBackup()
