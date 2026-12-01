@@ -1,5 +1,6 @@
 package com.example
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -7,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +68,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val themeMode by appViewModel.preferencesRepository.themeMode.collectAsState(initial = "SYSTEM")
+            // Fail closed during DataStore's first read so an opted-in user never briefly exposes a recent-app preview.
+            val hideRecentsPreview by appViewModel.preferencesRepository.hideRecentsPreviewEnabled.collectAsState(initial = true)
+            SideEffect {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    setRecentsScreenshotEnabled(!hideRecentsPreview)
+                }
+            }
             val themeScope = rememberCoroutineScope()
             val darkTheme = when (themeMode) {
                 "LIGHT" -> false
