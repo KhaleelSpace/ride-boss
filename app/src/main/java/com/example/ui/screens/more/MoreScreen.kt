@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.ContactSupport
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
@@ -56,6 +57,7 @@ fun MoreScreen(
     isAdmin: Boolean = false,
     onNavigateToContact: () -> Unit,
     onNavigateToTutorial: () -> Unit,
+    onNavigateToInsights: () -> Unit = {},
     onNavigateToNativeInfo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -134,6 +136,24 @@ fun MoreScreen(
             }
         }
 
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(Color(0xFFB9B5E8)),
+                width = 1.dp
+            )
+        ) {
+            MoreMenuItem(
+                title = "Driver Insights",
+                subtitle = "Ride activity, outcomes and offer timing patterns",
+                icon = Icons.Default.QueryStats,
+                iconColor = Color(0xFF7655B5),
+                onClick = onNavigateToInsights
+            )
+        }
+
         // App preferences & help
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -165,7 +185,7 @@ fun MoreScreen(
                 }
                 MoreMenuItem(
                     title = "Driver Tutorial",
-                    subtitle = "3-step guide to filters & areas",
+                    subtitle = "5-step guide to filters, areas, service health & history",
                     icon = Icons.Default.School,
                     iconColor = ForestAccent,
                     onClick = onNavigateToTutorial
