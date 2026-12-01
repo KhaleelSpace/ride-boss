@@ -15,7 +15,7 @@ class CsvExportSafetyTest {
     @Test
     fun ordinaryValuesAndQuotesRemainValidCsv() {
         assertEquals("\"Hyderabad\"", csvCell("Hyderabad"))
-        assertEquals("\"A \"\"B\"\"", csvCell("A \"B\""))
+        assertEquals("\"A \"\"B\"\"\"", csvCell("A \"B\""))
         assertEquals("\"Line 1 Line 2\"", csvCell("Line 1\nLine 2"))
     }
 }
