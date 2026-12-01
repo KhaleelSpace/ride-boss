@@ -44,6 +44,9 @@ import java.util.Locale
 import com.example.platform.DefaultRapidoActionExecutor
 import com.example.platform.RapidoObservationStatus
 
+internal fun shouldPlayRideDecisionChime(soundAlertsEnabled: Boolean, quietModeEnabled: Boolean): Boolean =
+    soundAlertsEnabled && !quietModeEnabled
+
 data class PendingRapidoOffer(
     val offer: RideRuleInput,
     val ruleResult: RideRuleResult,
@@ -107,6 +110,7 @@ class RideProcessingCoordinator(
     @Volatile private var cachedEngineEnabled = true
     @Volatile private var cachedEngineReady = appConfigRepository == null
     @Volatile private var cachedSoundEnabled = true
+    @Volatile private var cachedQuietModeEnabled = false
 
     init {
         coordinatorScope.launch {
@@ -128,6 +132,10 @@ class RideProcessingCoordinator(
         coordinatorScope.launch {
             preferencesRepository.soundAlertsEnabled.recoverRuntimeFlow()
                 .collect { cachedSoundEnabled = it }
+        }
+        coordinatorScope.launch {
+            preferencesRepository.quietModeEnabled.recoverRuntimeFlow()
+                .collect { cachedQuietModeEnabled = it }
         }
     }
 
@@ -422,7 +430,10 @@ class RideProcessingCoordinator(
         if (!hasRecentlySoundedOffer(soundOfferKey)) {
             markOfferSounded(soundOfferKey)
             try {
-                if (preferencesRepository.soundAlertsEnabled.first()) {
+                if (shouldPlayRideDecisionChime(
+                        preferencesRepository.soundAlertsEnabled.first(),
+                        preferencesRepository.quietModeEnabled.first()
+                    )) {
                     playDecisionChime()
                 }
             } catch (_: Exception) {}
@@ -950,8 +961,7 @@ class RideProcessingCoordinator(
             val soundOfferKey = offer.bookingId?.takeIf { it.isNotBlank() } ?: offerFingerprint
             if (!hasRecentlySoundedOffer(soundOfferKey)) {
                 markOfferSounded(soundOfferKey)
-                val soundEnabled = cachedSoundEnabled
-                if (soundEnabled) {
+                if (shouldPlayRideDecisionChime(cachedSoundEnabled, cachedQuietModeEnabled)) {
                     playDecisionChime()
                 }
             }
