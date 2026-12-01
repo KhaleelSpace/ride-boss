@@ -1,0 +1,46 @@
+name: Driver Portal customer authentication validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/driver-portal-customer-auth-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql://validation:validation@localhost:5432/rideboss?schema=public
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Validate Prisma schema and generate client
+        run: |
+          npx prisma validate
+          npx prisma generate
+
+      - name: Build backend TypeScript
+        run: npm run build
+
+      - name: Run focused Driver Portal authentication tests
+        run: npx tsx --test src/tests/web-auth.test.ts src/tests/driver-portal.test.ts

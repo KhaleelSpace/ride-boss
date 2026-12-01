@@ -1,7 +1,7 @@
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '../db/prisma.js';
 import { config } from '../config/env.js';
-import { AccountStatus } from '../types/index.js';
+import { AccountStatus, AdminRole } from '../types/index.js';
 import {
   WEB_SESSION_COOKIE,
   WebAuthService,
@@ -16,7 +16,8 @@ export interface WebSessionAuthContext {
     avatarUrl: string | null;
     accountStatus: string;
   };
-  admin: { id: string; email: string; role: string };
+  admin: { id: string; email: string; role: string } | null;
+  authorization: { authorized: true; role: AdminRole | 'CUSTOMER' };
 }
 
 export function verifyWebSessionContext(req: FastifyRequest): WebSessionAuthContext {
@@ -103,6 +104,13 @@ export async function verifyWebSession(req: FastifyRequest, reply: FastifyReply)
       });
     }
 
+    if (!session.user.emailVerified) {
+      return reply.status(403).send({
+        success: false,
+        error: { code: 'EMAIL_NOT_VERIFIED', message: 'The Ride Boss account email is not verified' },
+      });
+    }
+
     if (WebAuthService.isBlockedAccount(session.user.accountStatus)) {
       return reply.status(403).send({
         success: false,
@@ -114,12 +122,17 @@ export async function verifyWebSession(req: FastifyRequest, reply: FastifyReply)
     }
 
     const admin = await WebAuthService.findAuthorizedAdmin(session.user.email);
-    if (!admin) {
+    const configuredOwnerIdentity = WebAuthService.isConfiguredOwnerIdentity(session.user.email);
+    if (configuredOwnerIdentity && !admin) {
       return reply.status(403).send({
         success: false,
-        error: { code: 'WEB_ADMIN_REQUIRED', message: 'Website access is not authorized for this account' },
+        error: { code: 'WEB_ADMIN_REQUIRED', message: 'The configured owner website identity is not currently authorized' },
       });
     }
+    const authorization = {
+      authorized: true as const,
+      role: admin?.role ?? 'CUSTOMER' as const,
+    };
 
     const updated = await prisma.webSession.updateMany({
       where: { id: session.id, revokedAt: null, expiresAt: { gt: now } },
@@ -142,7 +155,8 @@ export async function verifyWebSession(req: FastifyRequest, reply: FastifyReply)
         avatarUrl: session.user.avatarUrl,
         accountStatus: session.user.accountStatus,
       },
-      admin,
+      admin: admin ?? null,
+      authorization,
     };
   } catch (error) {
     req.log.error(

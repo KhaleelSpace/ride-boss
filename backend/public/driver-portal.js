@@ -31,6 +31,7 @@ const pages = {
 const state = {
   page: location.hash.slice(1) in pages ? location.hash.slice(1) : 'dashboard',
   user: null,
+  authorization: null,
   snapshot: null,
   acknowledgedSnapshot: null,
   revision: 0,
@@ -89,9 +90,20 @@ function updateField(key, value) {
   markChanged(updateSetting(state.snapshot, key, value));
 }
 
+function isOwnerAdmin() {
+  return state.authorization?.authorized === true &&
+    state.authorization?.role === 'SUPER_ADMIN';
+}
+
 function navigateTo(page, updateAddress = true) {
-  Object.assign(state, withActivePage(state, page));
-  if (updateAddress) history.replaceState(null, '', `#${page}`);
+  let targetPage = page in pages ? page : 'dashboard';
+  if (targetPage === 'admin' && !isOwnerAdmin()) {
+    targetPage = 'dashboard';
+    history.replaceState(null, '', '#dashboard');
+  } else if (updateAddress) {
+    history.replaceState(null, '', `#${targetPage}`);
+  }
+  Object.assign(state, withActivePage(state, targetPage));
   root.querySelector('#portal-sidebar')?.classList.remove('open');
   render();
 }
@@ -103,8 +115,8 @@ function pageNav() {
     ['filters', '◉', 'Filters'],
     ['goto', '↗', 'GO TO Areas'],
     ['nogo', '⊘', 'NO GO Areas'],
-    ['admin', '⚙', 'Admin Settings'],
   ];
+  if (isOwnerAdmin()) items.push(['admin', '⚙', 'Admin Settings']);
   return items.map(([id, icon, label]) => `
     <button class="nav-button${state.page === id ? ' active' : ''}" type="button" data-page="${id}">
       <span class="nav-icon" aria-hidden="true">${icon}</span><span>${label}</span>
@@ -118,11 +130,11 @@ function renderLogin() {
         <div class="brand-mark" aria-hidden="true">RB</div>
         <div class="eyebrow">Ride Boss Driver Portal</div>
         <h1>Your settings,<br>in sync.</h1>
-        <p>Sign in with the Google account authorized for the Ride Boss website pilot. This browser session is separate from the Android app.</p>
+        <p>Sign in with the same Google account you use for Ride Boss on your Android app. This browser session is separate from the Android app.</p>
         <div id="google-button" class="google-wrap" aria-label="Continue with Google"></div>
         <div id="login-message" class="notice${state.error ? ' error' : ''}" role="status">
           ${escapeHtml(state.error || (state.googleClientId
-            ? 'Use the authorized Google account to continue.'
+            ? 'Use the Google account linked to your Ride Boss app to continue.'
             : 'Website Google sign-in is not configured for this environment.'))}
         </div>
       </section>
@@ -424,6 +436,15 @@ function renderDashboard() {
   const extra = allRules(settings(), 'extra');
   const goTo = Array.isArray(payload.goToGroups) ? payload.goToGroups.length : 0;
   const noGo = Array.isArray(payload.noGoGroups) ? payload.noGoGroups.length : 0;
+  const quickAccessPages = [
+    ['home', 'Home Page Settings', 'Ride Filters 1–3'],
+    ['filters', 'Filters', 'Ride Filters 4–6 and DynamicFilterRules'],
+    ['goto', 'GO TO Areas', `${goTo} groups saved`],
+    ['nogo', 'NO GO Areas', `${noGo} groups saved`],
+  ];
+  if (isOwnerAdmin()) {
+    quickAccessPages.push(['admin', 'Admin Settings', 'Pickup rejection settings']);
+  }
   return `
     <section class="hero">
       <div><div class="hero-kicker">Driver Preferences</div><h2>Good to see you, ${escapeHtml(state.user?.name || 'Ride Boss driver')}.</h2>
@@ -439,7 +460,7 @@ function renderDashboard() {
     <section class="panel">
       <div class="panel-heading"><div><h2>Quick access</h2><p>Choose a settings area to review or update.</p></div></div>
       <div class="filter-grid">
-        ${[['home', 'Home Page Settings', 'Ride Filters 1–3'], ['filters', 'Filters', 'Ride Filters 4–6 and DynamicFilterRules'], ['goto', 'GO TO Areas', `${goTo} groups saved`], ['nogo', 'NO GO Areas', `${noGo} groups saved`], ['admin', 'Admin Settings', 'Pickup rejection settings']].map(([page, title, detail]) =>
+        ${quickAccessPages.map(([page, title, detail]) =>
           `<article class="filter-card"><div class="filter-card-head"><h3>${title}</h3><span class="filter-tag">Settings</span></div><p class="subtle" style="margin:12px 0">${detail}</p><button class="button secondary small" type="button" data-page="${page}">Open section →</button></article>`).join('')}
       </div>
     </section>`;
@@ -450,7 +471,7 @@ function currentPageContent() {
   if (state.page === 'filters') return renderFiltersPage();
   if (state.page === 'goto') return renderAreasPage('goto');
   if (state.page === 'nogo') return renderAreasPage('nogo');
-  if (state.page === 'admin') return renderAdminPage();
+  if (state.page === 'admin') return isOwnerAdmin() ? renderAdminPage() : renderDashboard();
   return renderDashboard();
 }
 
@@ -458,6 +479,11 @@ function render() {
   if (state.loading || !state.user || !state.snapshot) {
     renderLogin();
     return;
+  }
+
+  if (state.page === 'admin' && !isOwnerAdmin()) {
+    state.page = 'dashboard';
+    history.replaceState(null, '', '#dashboard');
   }
 
   const page = pages[state.page] || pages.dashboard;
@@ -673,6 +699,7 @@ async function logout() {
       throw new Error(body.error?.message || 'Could not end the website session.');
     }
     state.user = null;
+    state.authorization = null;
     state.snapshot = null;
     state.acknowledgedSnapshot = null;
     state.conflict = null;
@@ -711,7 +738,10 @@ async function checkSession() {
   if (!response.ok || body.success !== true || !body.data?.authorization?.authorized) {
     throw new Error(body.error?.message || 'Website authorization could not be verified.');
   }
-  return body.data.user;
+  return {
+    user: body.data.user,
+    authorization: body.data.authorization,
+  };
 }
 
 function loadGoogleIdentity() {
@@ -742,6 +772,10 @@ function loadGoogleIdentity() {
             throw new Error(body.error?.message || 'Website sign-in was not authorized.');
           }
           state.user = body.data.user;
+          state.authorization = body.data.authorization;
+          if (!state.authorization?.authorized) {
+            throw new Error('Website authorization could not be verified.');
+          }
           state.loading = true;
           state.error = '';
           await loadUserData();
@@ -794,8 +828,13 @@ async function startPortal() {
     state.googleClientId = '';
   }
   try {
-    state.user = await checkSession();
-    if (state.user) {
+    const session = await checkSession();
+    if (session) {
+      state.user = session.user;
+      state.authorization = session.authorization;
+      if (!state.authorization?.authorized) {
+        throw new Error('Website authorization could not be verified.');
+      }
       await loadUserData();
       state.loading = false;
       render();

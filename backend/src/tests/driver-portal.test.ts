@@ -34,6 +34,17 @@ describe('Driver Portal routes', () => {
     }
   });
 
+  it('renders Admin Settings navigation only for the owner Super Admin authorization', async () => {
+    const script = await app.inject({ method: 'GET', url: '/driver-portal.js' });
+    assert.equal(script.statusCode, 200);
+    assert.match(script.payload, /function isOwnerAdmin\(\)/);
+    assert.match(script.payload, /if \(isOwnerAdmin\(\)\) items\.push\(\['admin'/);
+    assert.match(script.payload, /quickAccessPages\.push\(\['admin'/);
+    assert.match(script.payload, /state\.page === 'admin' && !isOwnerAdmin\(\)/);
+    assert.match(script.payload, /same Google account you use for Ride Boss on your Android app/);
+    assert.match(script.payload, /state\.authorization = body\.data\.authorization/);
+  });
+
   it('provides only the configured public Google web client ID at runtime', async () => {
     const response = await app.inject({ method: 'GET', url: '/api/v1/web/auth/config' });
     assert.equal(response.statusCode, 200);

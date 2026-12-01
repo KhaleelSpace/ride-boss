@@ -64,12 +64,17 @@ export class WebAuthController {
       }
 
       const admin = await WebAuthService.findAuthorizedAdmin(user.email);
-      if (!admin) {
+      const configuredOwnerIdentity = WebAuthService.isConfiguredOwnerIdentity(user.email);
+      if (configuredOwnerIdentity && !admin) {
         return reply.status(403).send({
           success: false,
-          error: { code: 'WEB_ADMIN_REQUIRED', message: 'Website access is not authorized for this account' },
+          error: { code: 'WEB_ADMIN_REQUIRED', message: 'The configured owner website identity is not currently authorized' },
         });
       }
+      const authorization = {
+        authorized: true,
+        role: admin?.role ?? 'CUSTOMER',
+      };
 
       const rawToken = WebAuthService.generateSessionToken();
       const now = new Date();
@@ -104,7 +109,7 @@ export class WebAuthController {
             avatarUrl: user.avatarUrl,
             accountStatus: user.accountStatus,
           },
-          authorization: { authorized: true, role: admin.role },
+          authorization,
         },
       });
     } catch (error) {
@@ -124,7 +129,7 @@ export class WebAuthController {
       success: true,
       data: {
         user: auth.user,
-        authorization: { authorized: true, role: auth.admin.role },
+        authorization: auth.authorization,
       },
     });
   }
