@@ -784,7 +784,11 @@ describe('independent website authentication', () => {
         schemaVersion: 1,
         expectedRevision: 0,
         payload: {
-          settings: {},
+          settings: {
+            adminPickupRejectEnabled: true,
+            adminPickupBlockedLocations: ['Customer-selected location'],
+            mainFilterEnabled: true,
+          },
           goToGroups: [],
           noGoGroups: [],
           goToOrder: [],
@@ -794,6 +798,9 @@ describe('independent website authentication', () => {
     });
     assert.equal(write.statusCode, 200);
     assert.equal(userDataCreateArgs.userId, customerFixture.id);
+    assert.equal(userDataCreateArgs.payload.settings.mainFilterEnabled, true);
+    assert.equal(Object.hasOwn(userDataCreateArgs.payload.settings, 'adminPickupRejectEnabled'), false);
+    assert.equal(Object.hasOwn(userDataCreateArgs.payload.settings, 'adminPickupBlockedLocations'), false);
     assert.equal(write.json().revision, 1);
     assert.equal(deviceCreateCalls, 0);
     assert.equal(androidSessionCreateCalls, 0);
