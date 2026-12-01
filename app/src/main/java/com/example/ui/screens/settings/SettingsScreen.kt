@@ -1,5 +1,6 @@
 package com.example.ui.screens.settings
 
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -85,6 +86,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val soundAlertsEnabled by preferencesRepository.soundAlertsEnabled.collectAsStateWithLifecycle(initialValue = true)
     val quietModeEnabled by preferencesRepository.quietModeEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val hideRecentsPreviewEnabled by preferencesRepository.hideRecentsPreviewEnabled.collectAsStateWithLifecycle(initialValue = false)
     var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var noticeCounter by remember { mutableStateOf(0) }
     var pendingBackupJson by remember { mutableStateOf<String?>(null) }
@@ -212,6 +214,55 @@ fun SettingsScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
+                    text = "Privacy",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    SettingSwitchRow(
+                        title = "Hide Recent Apps Preview",
+                        subtitle = "Use a blank preview when Ride Boss appears in Android Recent Apps. This does not block normal screenshots or screen recordings.",
+                        isChecked = hideRecentsPreviewEnabled,
+                        onCheckedChange = { enabled ->
+                            scope.launch {
+                                try {
+                                    preferencesRepository.setHideRecentsPreviewEnabled(enabled)
+                                    noticeCounter += 1
+                                    notice = noticeCounter to if (enabled) {
+                                        "Recent Apps preview hidden."
+                                    } else {
+                                        "Recent Apps preview restored."
+                                    }
+                                } catch (_: Exception) {
+                                    noticeCounter += 1
+                                    notice = noticeCounter to "Could not save the privacy setting. Please retry."
+                                }
+                            }
+                        }
+                    )
+                } else {
+                    Text(
+                        text = "Hide Recent Apps Preview requires Android 13 (API 33) or newer. Your current Android version does not support this option.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(Color(0xFF9BC7D8)),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
                     text = "Local Backup",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
@@ -224,7 +275,7 @@ fun SettingsScreen(
                     lineHeight = 18.sp
                 )
                 Text(
-                    text = "The file contains your saved area names and synced ride preferences. Keep it private. Device-only Quiet Mode is not included. Export stays on this device until you choose a save location; it does not upload or restore data.",
+                    text = "The file contains your saved area names and synced ride preferences. Keep it private. Device-only Quiet Mode and Recent Apps preview privacy are not included. Export stays on this device until you choose a save location; it does not upload or restore data.",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp
