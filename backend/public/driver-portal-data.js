@@ -1,5 +1,29 @@
 export const MAX_DYNAMIC_RULES = 20;
 
+export function parseAreaList(value) {
+  const entries = Array.isArray(value) ? value : [value];
+  const areas = [];
+
+  for (const entry of entries) {
+    const segments = String(entry ?? '')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[;,|•]/g, '\n')
+      .replace(/\s+-\s+/g, '\n')
+      .split('\n');
+
+    for (const segment of segments) {
+      const area = segment.trim().replace(/^[-]\s+/, '').trim();
+      if (area) areas.push(area);
+    }
+  }
+
+  return areas;
+}
+
+export function formatAreaList(value) {
+  return parseAreaList(value).join('\n');
+}
+
 export const STANDARD_FILTERS = [
   {
     number: 1,
