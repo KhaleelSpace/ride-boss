@@ -353,8 +353,15 @@ function renderGroup(group, kind, visibleIndex, total) {
         ${actionSelect}
       </div>
       <div class="group-actions">
-        <label class="rule-enabled"><input type="checkbox" data-group-kind="${kind}" data-group-id="${escapeHtml(group.id)}"
-          data-group-field="${enabledKey}" ${group.isEnabled ? 'checked' : ''}> Enabled</label>
+        <div class="group-enabled-control">
+          <span class="group-enabled-label">Enabled</span>
+          <label class="switch" aria-label="Enable ${escapeHtml(group.name || (kind === 'goto' ? 'GO TO group' : 'NO GO group'))}">
+            <input type="checkbox" data-group-kind="${kind}" data-group-id="${escapeHtml(group.id)}"
+              data-group-field="${enabledKey}" ${group.isEnabled ? 'checked' : ''}>
+            <span class="switch-track"></span>
+          </label>
+          <span class="group-enabled-state">${group.isEnabled ? 'ON' : 'OFF'}</span>
+        </div>
         <button class="button secondary small" type="button" data-action="group-move" data-kind="${kind}" data-group-id="${escapeHtml(group.id)}" data-direction="-1" ${visibleIndex === 0 ? 'disabled' : ''}>Move up</button>
         <button class="button secondary small" type="button" data-action="group-move" data-kind="${kind}" data-group-id="${escapeHtml(group.id)}" data-direction="1" ${visibleIndex === total - 1 ? 'disabled' : ''}>Move down</button>
         <button class="button danger small" type="button" data-action="group-delete" data-kind="${kind}" data-group-id="${escapeHtml(group.id)}">Delete</button>
