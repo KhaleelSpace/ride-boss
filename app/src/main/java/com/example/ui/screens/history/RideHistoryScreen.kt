@@ -1,5 +1,8 @@
 package com.example.ui.screens.history
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -56,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -87,6 +91,43 @@ fun RideHistoryScreen(
     modifier: Modifier = Modifier,
     onClearHistory: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val output = requireNotNull(context.contentResolver.openOutputStream(uri))
+                output.bufferedWriter(Charsets.UTF_8).use { writer ->
+                    val headers = listOf(
+                        "Platform", "Date", "Time", "Offer Fare (INR)",
+                        "Pickup Distance (km)", "Pickup Area", "Drop Distance (km)",
+                        "Drop Area", "Decision", "Decision Reason", "Processing Time (ms)"
+                    )
+                    writer.appendLine(headers.joinToString(",") { csvCell(it) })
+                    historyList.forEach { ride ->
+                        val values = listOf(
+                            ride.platform,
+                            ride.dateString,
+                            ride.timeString,
+                            String.format(Locale.US, "%.2f", ride.fare),
+                            String.format(Locale.US, "%.2f", ride.pickupDistance),
+                            ride.pickupArea,
+                            String.format(Locale.US, "%.2f", ride.dropDistance),
+                            ride.dropArea,
+                            ride.decision,
+                            ride.decisionReason,
+                            ride.processingTimeMs.toString()
+                        )
+                        writer.appendLine(values.joinToString(",") { csvCell(it) })
+                    }
+                }
+                Toast.makeText(context, "Exported ${historyList.size} ride records.", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(context, "Could not export ride history.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     var viewingScreenshotFile by remember { mutableStateOf<File?>(null) }
     var showClearConfirmation by remember { mutableStateOf(false) }
 
@@ -150,6 +191,12 @@ fun RideHistoryScreen(
             )
 
             if (historyList.isNotEmpty()) {
+                TextButton(
+                    onClick = { exportLauncher.launch("ride-boss-history.csv") },
+                    modifier = Modifier.testTag("export_history_csv_button")
+                ) {
+                    Text("Export CSV", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
                 IconButton(
                     onClick = { showClearConfirmation = true },
                     modifier = Modifier.testTag("clear_history_button")
@@ -822,3 +869,7 @@ private fun StatItem(
     }
 }
 
+
+
+private fun csvCell(value: String): String =
+    "\"" + value.replace("\"", "\"\"").replace("\r", " ").replace("\n", " ") + "\""
