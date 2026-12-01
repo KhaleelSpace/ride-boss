@@ -110,6 +110,10 @@ fun MainScreen(
         }
     }
 
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != BottomTab.MORE) showDriverInsights = false
+    }
+
     val user by appViewModel.currentUser.collectAsState()
     val plans by appViewModel.membershipPlans.collectAsState()
     val isRunning by appViewModel.isRideBossRunning.collectAsState()
