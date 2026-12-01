@@ -871,10 +871,14 @@ private fun StatItem(
 
 
 
-private fun csvCell(value: String): String {
+internal fun csvCell(value: String): String {
     val normalized = value.replace("\r", " ").replace("\n", " ")
-    val first = normalized.firstOrNull()
-    val safe = if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t') {
+    // Formula markers are dangerous even when preceded by spaces or a BOM.
+    val firstMeaningful = normalized.firstOrNull { !it.isWhitespace() && it != '\uFEFF' }
+    val safe = if (
+        firstMeaningful == '=' || firstMeaningful == '+' ||
+        firstMeaningful == '-' || firstMeaningful == '@'
+    ) {
         "'$normalized"
     } else {
         normalized
