@@ -345,8 +345,8 @@ class HomeFilterUiContractTest {
 
         assertEquals("\"'=1+1\"", csvCell("=1+1"))
         assertEquals("\"'  =1+1\"", csvCell("  =1+1"))
-        assertEquals("\"'\\t+cmd\"", csvCell("\\t+cmd"))
-        assertEquals("\"'\\uFEFF@SUM(A1)\"", csvCell("\\uFEFF@SUM(A1)"))
+        assertEquals("\"'\t+cmd\"", csvCell("\t+cmd"))
+        assertEquals("\"'\uFEFF@SUM(A1)\"", csvCell("\uFEFF@SUM(A1)"))
         assertEquals("\"A \"\"B\"\"\"", csvCell("A \"B\""))
     }
 
