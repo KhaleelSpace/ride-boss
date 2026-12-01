@@ -275,7 +275,7 @@ fun SettingsScreen(
                     lineHeight = 18.sp
                 )
                 Text(
-                    text = "The file contains your saved area names and synced ride preferences. Keep it private. Device-only Quiet Mode and Recent Apps preview privacy are not included. Export stays on this device until you choose a save location; it does not upload or restore data.",
+                    text = "The file contains your saved area names and ride preferences. Keep it private. Device-only Quiet Mode and Recent Apps preview privacy are not included. Export stays on this device until you choose a save location; it does not upload or restore data.",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp
