@@ -54,6 +54,17 @@ class SmartDrivoEarningsPolicyTest {
             SmartDrivoEarningsPolicy.evaluateKmEarnings(offer(drop = Float.NaN), sets).rule)
     }
 
+    @Test fun zeroFareCannotQualifyKmEarningsOrMinimumHourly() {
+        assertEquals("KM_EARNINGS_DATA_UNAVAILABLE",
+            SmartDrivoEarningsPolicy.evaluateKmEarnings(
+                offer(fare = 0f), listOf(set(1, rate = 0f))
+            ).rule)
+        assertEquals("MIN_HOURLY_DATA_UNAVAILABLE",
+            SmartDrivoEarningsPolicy.evaluateMinimumHourly(
+                offer(fare = 0f), 0f, 2f
+            ).rule)
+    }
+
     @Test fun invalidEnabledRowDoesNotBlockAnotherValidOrMatchingRow() {
         val result = SmartDrivoEarningsPolicy.evaluateKmEarnings(
             offer(), listOf(KmEarningsSet("incomplete", true), set(2, rate = 30f))
