@@ -40,7 +40,7 @@ class HomeFilterUiContractTest {
         val summary = source.substringAfter("private fun DriverProfileSummaryDialog(")
             .substringBefore("private fun DriverProfileSummaryValue(")
 
-        assertTrue(summary.contains("containerColor = PrimaryForest"))
+        assertTrue(summary.contains("containerColor = MaterialTheme.colorScheme.primary"))
         // Soft Emerald card with readable semantic OFF/ON colors in light and dark themes.
         assertTrue(automation.contains("containerColor = rideBossSoftSurface(RideSoftMint, RideSoftMintDark)"))
         assertTrue(automation.contains("rideBossSoftSurface(Color(0xFF9AC9A9), Color(0xFF4E8666))"))
@@ -86,7 +86,7 @@ class HomeFilterUiContractTest {
         // Every detailed vector must remain full-color, including inactive tabs.
         assertTrue(main.contains("tint = Color.Unspecified,"))
         assertFalse(main.contains("tint = if (isSelected) Color.Unspecified else if (isLocked) Slate400 else Slate500"))
-        assertTrue(main.contains("indicatorColor = ForestSubtle"))
+        assertTrue(main.contains("indicatorColor = MaterialTheme.colorScheme.primaryContainer"))
 
         val names = listOf("home", "filters", "areas", "history", "more")
         for (name in names) {
@@ -368,7 +368,8 @@ class HomeFilterUiContractTest {
             assertTrue("Missing filter mode: $it", modes.contains(it))
         }
         assertTrue(modes.contains("kmSets.forEachIndexed"))
-        assertTrue(modes.contains("Text(\"Set \$index\""))
+        assertTrue(modes.contains("Text(\"SET %02d\".format(index)"))
+        assertTrue(modes.contains("testTag(\"km_earnings_set_\\$index\")"))
         assertTrue(modes.contains("DROP distance only"))
         assertTrue(modes.contains("five waiting minutes"))
     }
