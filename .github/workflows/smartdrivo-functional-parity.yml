@@ -40,12 +40,11 @@ jobs:
           chmod +x ./gradlew
 
       - name: Protect Rapido executor source
-        if: github.event_name == 'pull_request'
         env:
-          # PR #126 was created from the verified PR #125 feature checkpoint.
-          # Do not compare physical executor code to main, which has unrelated changes.
+          # Compare the complete feature branch against the verified PR #125 checkpoint
+          # on both push and pull_request events; never weaken the existing click path.
           BASE_SHA: 343f849b0173d847f5fc6a4667299a92b577b3c2
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           python3 - <<'PY'
           import os, subprocess
