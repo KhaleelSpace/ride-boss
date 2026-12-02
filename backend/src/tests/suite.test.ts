@@ -68,7 +68,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
     it('GET /admin should serve Web Admin Panel HTML (200 OK)', async () => {
       const res = await app.inject({ method: 'GET', url: '/admin' });
       assert.equal(res.statusCode, 200);
-      assert.ok(res.payload.includes('Ride Boss — Web Admin Panel'));
+      assert.ok(res.payload.includes('<title>Ride Boss — Web Admin</title>'));
     });
 
     it('GET /admin/admin.js should serve Web Admin Panel JavaScript (200 OK)', async () => {
