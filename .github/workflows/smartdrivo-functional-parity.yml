@@ -99,7 +99,9 @@ jobs:
             --tests com.example.RapidoLiveActionTest \
             --tests com.example.RapidoConfirmationObservationTest \
             --tests com.example.RideHistoryOutcomeTest \
-            --tests com.example.UserDataSyncRepositoryTest
+            --tests com.example.UserDataSyncRepositoryTest \
+            --tests com.example.RideBossAppWideThemeScreenshotTest \
+            --tests com.example.RideBossThemeContrastTest
 
       - name: Generate temporary CI-only debug signing key
         run: |
@@ -115,4 +117,13 @@ jobs:
 
       - name: Compile Debug APK (CI verification only; no artifact upload)
         run: ./gradlew :app:assembleDebug --no-build-cache
+
+      - name: Upload app-wide UI screenshots (no APK)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ride-boss-app-wide-ui-screenshots
+          path: app/build/outputs/roborazzi/app-wide/*.png
+          if-no-files-found: warn
+          retention-days: 14
 
