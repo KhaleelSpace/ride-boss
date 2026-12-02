@@ -340,6 +340,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             } catch (e: Exception) {
                 false
             }
+
             if (!dispatched && actionNode != acceptNode) {
                 dispatched = try {
                     acceptNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
