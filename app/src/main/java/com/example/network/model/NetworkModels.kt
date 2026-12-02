@@ -7,7 +7,10 @@ import com.squareup.moshi.JsonClass
 data class ApiResponse<T>(
     @Json(name = "success") val success: Boolean,
     @Json(name = "data") val data: T? = null,
-    @Json(name = "error") val error: ApiErrorDto? = null
+    @Json(name = "error") val error: ApiErrorDto? = null,
+    // Metadata is returned beside data by revision-aware backup endpoints.
+    @Json(name = "revision") val revision: Int? = null,
+    @Json(name = "versionedSyncEnabled") val versionedSyncEnabled: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
