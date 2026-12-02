@@ -5,7 +5,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -123,7 +122,7 @@ class RideBossAppWideThemeScreenshotTest {
                 }
             }
         }
-        composeTestRule.onNodeWithTag(requiredTag).assertExists()
+        composeTestRule.onNodeWithTag(requiredTag).fetchSemanticsNode()
         composeTestRule.waitForIdle()
         val output = File(
             System.getProperty("user.dir"),
@@ -222,36 +221,36 @@ class RideBossAppWideThemeScreenshotTest {
 
     @Test fun filtersLight() {
         capture("filters_light", false, "smart_filter_mode_card", filtersContent())
-        composeTestRule.onNodeWithTag("smart_filter_mode_save").assertExists()
-        composeTestRule.onNodeWithTag("km_earnings_set_1").assertExists()
+        composeTestRule.onNodeWithTag("smart_filter_mode_save").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("km_earnings_set_1").fetchSemanticsNode()
     }
 
     @Test fun filtersDark() {
         capture("filters_dark", true, "smart_filter_mode_card", filtersContent())
-        composeTestRule.onNodeWithTag("smart_filter_mode_save").assertExists()
-        composeTestRule.onNodeWithTag("km_earnings_set_1").assertExists()
+        composeTestRule.onNodeWithTag("smart_filter_mode_save").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("km_earnings_set_1").fetchSemanticsNode()
     }
 
     @Test fun areasLight() {
         capture("areas_light", false, "areas_screen", areasContent())
-        composeTestRule.onNodeWithTag("tab_goto").assertExists()
-        composeTestRule.onNodeWithTag("tab_nogo").assertExists()
+        composeTestRule.onNodeWithTag("tab_goto").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("tab_nogo").fetchSemanticsNode()
     }
 
     @Test fun areasDark() {
         capture("areas_dark", true, "areas_screen", areasContent())
-        composeTestRule.onNodeWithTag("tab_goto").assertExists()
-        composeTestRule.onNodeWithTag("tab_nogo").assertExists()
+        composeTestRule.onNodeWithTag("tab_goto").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("tab_nogo").fetchSemanticsNode()
     }
 
     @Test fun historyLight() {
         capture("history_light", false, "ride_history_screen", historyContent())
-        composeTestRule.onNodeWithTag("history_order_card").assertExists()
+        composeTestRule.onNodeWithTag("history_order_card").fetchSemanticsNode()
     }
 
     @Test fun historyDark() {
         capture("history_dark", true, "ride_history_screen", historyContent())
-        composeTestRule.onNodeWithTag("history_order_card").assertExists()
+        composeTestRule.onNodeWithTag("history_order_card").fetchSemanticsNode()
     }
 
     @Test fun moreLight() = capture("more_light", false, "more_screen", moreContent())
