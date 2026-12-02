@@ -1978,18 +1978,17 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertEquals(com.example.model.AcceptState.IGNORED, result.acceptState)
-        assertTrue("Live Auto Reject must dispatch the Rapido minus-button action", result.actionExecuted)
+        assertEquals(com.example.model.AcceptState.DRIVER_REVIEW_REQUIRED, result.acceptState)
+        assertFalse("Live Auto Reject must wait for explicit driver confirmation", result.actionExecuted)
         assertEquals("No Accept action is dispatched for a rejected offer", 0, mockExecutor.acceptCallCount)
-        assertEquals("Exactly one verified Reject action is dispatched", 1, mockExecutor.rejectCallCount)
-        assertEquals("RP_DRIVER_REVIEW_REJECT", mockExecutor.lastBookingId)
-        assertNull("Reject feedback uses the compact alert, not the expanded Accept popup", overlayManager.activePopup.value)
-        assertEquals("Bad Ride Detected - Auto Rejected", overlayManager.lastBadRideAlert?.first)
+        assertEquals("No Reject action is dispatched during offer detection", 0, mockExecutor.rejectCallCount)
+        assertNull("Review cannot be shown from a non-Accessibility test root", overlayManager.activePopup.value)
+        assertNull("A review-required offer must not be labelled auto-rejected", overlayManager.lastBadRideAlert)
 
-        // History reflects the actual successful Reject action.
+        // History records the review requirement, not a completed rejection.
         val history = historyRepository.historyList.first { it.isNotEmpty() }
         assertEquals(1, history.size)
-        assertEquals("REJECTED", history.single().decision)
+        assertEquals("DRIVER REVIEW REQUIRED", history.single().decision)
     }
 
 
@@ -2025,15 +2024,16 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertTrue("Auto Reject is independent of the optional Bad Ride Alert banner", result.actionExecuted)
-        assertEquals(1, mockExecutor.rejectCallCount)
+        assertEquals(com.example.model.AcceptState.DRIVER_REVIEW_REQUIRED, result.acceptState)
+        assertFalse("Bad Ride Alert preference must not bypass explicit driver confirmation", result.actionExecuted)
+        assertEquals("No Reject action is dispatched before confirmation", 0, mockExecutor.rejectCallCount)
         assertNull("Bad Ride Alert OFF must suppress the visible banner", overlayManager.lastBadRideAlert)
         assertEquals(0, overlayManager.badRideAlertCount)
-        assertNull("Reject action does not open the expanded Accept popup", overlayManager.activePopup.value)
+        assertNull("Review cannot be shown from a non-Accessibility test root", overlayManager.activePopup.value)
 
         val history = historyRepository.historyList.first { it.isNotEmpty() }
         assertEquals(1, history.size)
-        assertEquals("REJECTED", history.single().decision)
+        assertEquals("DRIVER REVIEW REQUIRED", history.single().decision)
     }
 
     @Test
