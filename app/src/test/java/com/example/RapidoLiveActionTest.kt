@@ -1849,4 +1849,79 @@ class RapidoLiveActionTest {
         assertEquals("RP_LEGACY_AUTO_ACCEPT_FALSE", mockExecutor.lastBookingId)
     }
 
+
+    @Test
+    fun liveRapidoEligibleOfferRequiresDriverReviewAndNeverDispatchesAccept() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 145f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "Koramangala",
+            dropDistanceKm = 4.2f,
+            dropArea = "HSR Layout",
+            bookingId = "RP_DRIVER_REVIEW_ACCEPT"
+        )
+
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideEngineEnabled = true,
+            overrideBossRunning = true,
+            liveRuntime = true
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertEquals(com.example.model.AcceptState.DRIVER_REVIEW_REQUIRED, result.acceptState)
+        assertFalse(result.actionExecuted)
+        assertEquals("No live Accept dispatch is permitted", 0, mockExecutor.acceptCallCount)
+        assertEquals("No live Reject dispatch is permitted", 0, mockExecutor.rejectCallCount)
+
+        val history = historyRepository.historyList.first { it.isNotEmpty() }
+        assertEquals(1, history.size)
+        assertEquals("DRIVER REVIEW REQUIRED", history.single().decision)
+    }
+
+    @Test
+    fun liveRapidoNonMatchingOfferRequiresDriverReviewAndNeverDispatchesReject() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                fareFilterConfig = FareFilterConfig(minFareRupees = 200f),
+                isAutoRejectBadOrdersEnabled = true,
+                isAutoDeclineBadRidesEnabled = true
+            )
+        )
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 90f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "Jayanagar",
+            dropDistanceKm = 3f,
+            dropArea = "JP Nagar",
+            bookingId = "RP_DRIVER_REVIEW_REJECT"
+        )
+
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideEngineEnabled = true,
+            overrideBossRunning = true,
+            liveRuntime = true
+        )
+
+        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals(com.example.model.AcceptState.DRIVER_REVIEW_REQUIRED, result.acceptState)
+        assertFalse(result.actionExecuted)
+        assertEquals("No live Accept dispatch is permitted", 0, mockExecutor.acceptCallCount)
+        assertEquals("No live Reject dispatch is permitted", 0, mockExecutor.rejectCallCount)
+
+        val history = historyRepository.historyList.first { it.isNotEmpty() }
+        assertEquals(1, history.size)
+        assertEquals("DRIVER REVIEW REQUIRED", history.single().decision)
+    }
+
 }

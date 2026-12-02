@@ -805,8 +805,21 @@ class RideProcessingCoordinator(
         var actionEndTime = 0L
         var acceptState = if (ruleResult.decision == RuleDecision.ACCEPT) AcceptState.ACCEPT_ATTEMPTED else AcceptState.IGNORED
         val alreadyExecuted = hasRecentlyExecutedAction(offer.bookingId)
+        // Live Rapido offers are evaluated and recorded for driver review only.
+        // The Accessibility executor remains intact, but live order events cannot
+        // silently dispatch consequential booking actions.
+        val requiresDriverReview = liveRuntime && offer.platform == RidePlatform.RAPIDO &&
+            (ruleResult.decision == RuleDecision.ACCEPT || ruleResult.decision == RuleDecision.REJECT)
 
-        if (!alreadyExecuted) {
+        if (requiresDriverReview) {
+            acceptState = AcceptState.DRIVER_REVIEW_REQUIRED
+            actionSuccess = false
+            Log.i(
+                "RideBossRapidoReview",
+                "[DRIVER REVIEW REQUIRED] Live Rapido offer evaluated; no Accessibility action dispatched. " +
+                    "bookingId=${offer.bookingId} decision=${ruleResult.decision} rule=${ruleResult.appliedRule}"
+            )
+        } else if (!alreadyExecuted) {
             // A cancelled/timed-out worker must never resume into a stale Accept.
             currentCoroutineContext().ensureActive()
             actionStartTime = System.currentTimeMillis()
@@ -977,6 +990,7 @@ class RideProcessingCoordinator(
                 null
             } else {
                 val truthfulDecision = when {
+                    acceptState == AcceptState.DRIVER_REVIEW_REQUIRED -> "DRIVER REVIEW REQUIRED"
                     acceptState == AcceptState.ACCEPT_CONFIRMED -> "SUCCESS-ACCEPTED"
                     ruleResult.decision == RuleDecision.ACCEPT &&
                         (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) ->
@@ -1048,6 +1062,11 @@ class RideProcessingCoordinator(
         if (!packageName.equals(RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return null
         val detectedOffer = offerDetector.detectOffer(packageName, nodeTexts) ?: return null
         if (detectedOffer.platform != RidePlatform.RAPIDO) return null
-        return processOffer(detectedOffer, rootNode = rootNode, overrideUser = overrideUser)
+        return processOffer(
+            detectedOffer,
+            rootNode = rootNode,
+            overrideUser = overrideUser,
+            liveRuntime = true
+        )
     }
 }

@@ -26,6 +26,7 @@ fun classifyRideHistoryOutcome(
     }
 
     if (
+        d == "DRIVER REVIEW REQUIRED" ||
         d == "ACCEPT DECISION" ||
         d == "ACCEPT_FAILED" ||
         d == "TAKEN_BY_ANOTHER" ||
