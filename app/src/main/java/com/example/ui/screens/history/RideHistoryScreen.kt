@@ -474,12 +474,14 @@ private fun RideHistoryItemCard(
     val outcome = classifyRideHistoryOutcome(item.decision, item.decisionReason, isBundleOrder)
     val cardColor = when (outcome) {
         RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+        RideHistoryOutcome.REJECTED -> rideBossSoftSurface(Color(0xFFFFE0D8), Color(0xFF69352D))
         RideHistoryOutcome.FILTERED -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
         RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
         RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)
     }
     val cardBorderColor = when (outcome) {
         RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(Color(0xFFB0DEC0), Color(0xFF507961))
+        RideHistoryOutcome.REJECTED -> rideBossSoftSurface(Color(0xFFF0B9AA), Color(0xFF7F564D))
         RideHistoryOutcome.FILTERED -> rideBossSoftSurface(Color(0xFFF2C6D0), Color(0xFF85515F))
         RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(Color(0xFFEBD7AC), Color(0xFF82704B))
         RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(Color(0xFFB4D7F4), Color(0xFF5B83A1))
@@ -487,6 +489,7 @@ private fun RideHistoryItemCard(
     val isDark = androidx.compose.foundation.isSystemInDarkTheme()
     val reasonColor = when (outcome) {
         RideHistoryOutcome.ACCEPTED -> if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark
+        RideHistoryOutcome.REJECTED -> if (isDark) Color(0xFFFFB4A7) else Color(0xFF9C2F1B)
         RideHistoryOutcome.FILTERED -> if (isDark) Color(0xFFFFA4AC) else CrimsonRed
         RideHistoryOutcome.NOT_CONFIRMED -> if (isDark) Color(0xFFFFCE7A) else RideAccentAmber
         RideHistoryOutcome.SKIPPED -> if (isDark) Color(0xFF98D4FF) else RideAccentBlue
@@ -738,6 +741,10 @@ private fun StatusBadge(
         RideHistoryOutcome.ACCEPTED -> Triple(
             "ACCEPTED", rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
             if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark
+        )
+        RideHistoryOutcome.REJECTED -> Triple(
+            "REJECTED", rideBossSoftSurface(Color(0xFFFFE0D8), Color(0xFF69352D)),
+            if (isDark) Color(0xFFFFB4A7) else Color(0xFF9C2F1B)
         )
         RideHistoryOutcome.FILTERED -> Triple(
             "FILTERED", rideBossSoftSurface(RideSoftRose, RideSoftRoseDark),
