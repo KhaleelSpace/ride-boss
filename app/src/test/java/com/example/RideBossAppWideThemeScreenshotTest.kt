@@ -118,6 +118,16 @@ class RideBossAppWideThemeScreenshotTest {
         )
     )
 
+    private fun screenshotOutputFile(name: String): File {
+        var candidate = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        while (!File(candidate, "app/build.gradle.kts").isFile && candidate.parentFile != null) {
+            candidate = candidate.parentFile!!
+        }
+        val output = File(candidate, "app/build/outputs/roborazzi/app-wide/$name.png")
+        output.parentFile?.mkdirs()
+        return output
+    }
+
     private fun capture(name: String, dark: Boolean, requiredTag: String, content: @androidx.compose.runtime.Composable () -> Unit) {
         composeTestRule.setContent {
             RideBossTheme(darkTheme = dark) {
@@ -131,15 +141,7 @@ class RideBossAppWideThemeScreenshotTest {
         }
         composeTestRule.onNodeWithTag(requiredTag).fetchSemanticsNode()
         composeTestRule.waitForIdle()
-        val workingDirectory = File(System.getProperty("user.dir")).absoluteFile
-        val projectRoot = if (File(workingDirectory, "app/build.gradle.kts").isFile) {
-            workingDirectory
-        } else {
-            workingDirectory.parentFile?.takeIf { File(it, "app/build.gradle.kts").isFile }
-                ?: workingDirectory
-        }
-        val output = File(projectRoot, "app/build/outputs/roborazzi/app-wide/$name.png")
-        output.parentFile?.mkdirs()
+        val output = screenshotOutputFile(name)
         composeTestRule.onRoot().captureRoboImage(filePath = output.absolutePath)
     }
 
@@ -171,15 +173,7 @@ class RideBossAppWideThemeScreenshotTest {
             }
         }
         composeTestRule.waitForIdle()
-        val workingDirectory = File(System.getProperty("user.dir")).absoluteFile
-        val projectRoot = if (File(workingDirectory, "app/build.gradle.kts").isFile) {
-            workingDirectory
-        } else {
-            workingDirectory.parentFile?.takeIf { File(it, "app/build.gradle.kts").isFile }
-                ?: workingDirectory
-        }
-        val output = File(projectRoot, "app/build/outputs/roborazzi/app-wide/$name.png")
-        output.parentFile?.mkdirs()
+        val output = screenshotOutputFile(name)
         composeTestRule.onRoot().captureRoboImage(filePath = output.absolutePath)
     }
 

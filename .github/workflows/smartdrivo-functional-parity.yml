@@ -101,7 +101,8 @@ jobs:
             --tests com.example.RideHistoryOutcomeTest \
             --tests com.example.UserDataSyncRepositoryTest \
             --tests com.example.RideBossAppWideThemeScreenshotTest \
-            --tests com.example.RideBossThemeContrastTest
+            --tests com.example.RideBossThemeContrastTest \
+            -Proborazzi.test.record=true
 
       - name: Generate temporary CI-only debug signing key
         run: |
@@ -117,6 +118,17 @@ jobs:
 
       - name: Compile Debug APK (CI verification only; no artifact upload)
         run: ./gradlew :app:assembleDebug --no-build-cache
+
+      - name: Verify app-wide screenshot evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          SCREENSHOT_DIR="app/build/outputs/roborazzi/app-wide"
+          find "$SCREENSHOT_DIR" -maxdepth 1 -type f -name '*.png' -print 2>/dev/null || true
+          COUNT=$(find "$SCREENSHOT_DIR" -maxdepth 1 -type f -name '*.png' 2>/dev/null | wc -l)
+          echo "App-wide screenshot count: $COUNT"
+          test "$COUNT" -eq 14
 
       - name: Upload app-wide UI screenshots (no APK)
         if: always()
