@@ -24,6 +24,10 @@ export class DeviceController {
         deviceFingerprint: body.deviceFingerprint,
         model: body.model,
         androidVersion: body.androidVersion,
+        confirmSessionTakeover: body.confirmSessionTakeover === true,
+        expectedActiveSessionIds: Array.isArray(body.expectedActiveSessionIds)
+          ? body.expectedActiveSessionIds.filter((value: unknown): value is string => typeof value === 'string')
+          : undefined,
       });
 
       return reply.send({
@@ -31,7 +35,7 @@ export class DeviceController {
         data: device,
       });
     } catch (err: any) {
-      return reply.status(403).send({
+      return reply.status(err.code === 'SESSION_TAKEOVER_REQUIRED' ? 409 : 403).send({
         success: false,
         error: {
           code: err.code || ErrorCodes.DEVICE_NOT_AUTHORIZED,
