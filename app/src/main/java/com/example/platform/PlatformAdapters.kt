@@ -62,6 +62,11 @@ interface RapidoActionExecutor {
     fun performAcceptAndVerify(rootNode: Any?, bookingId: String? = null): RapidoAcceptResult {
         return if (performAccept(rootNode, bookingId)) RapidoAcceptResult.Confirmed else RapidoAcceptResult.Failed("Action failed")
     }
+    fun performAcceptAndVerify(
+        rootNode: Any?,
+        bookingId: String?,
+        onActionDispatched: () -> Unit
+    ): RapidoAcceptResult = performAcceptAndVerify(rootNode, bookingId)
 }
 
 class DefaultRapidoActionExecutor : RapidoActionExecutor {
@@ -317,7 +322,14 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
 
-    override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
+    override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult =
+        performAcceptAndVerify(rootNode, bookingId) {}
+
+    override fun performAcceptAndVerify(
+        rootNode: Any?,
+        bookingId: String?,
+        onActionDispatched: () -> Unit
+    ): RapidoAcceptResult {
         val node = rootNode as? AccessibilityNodeInfo ?: return RapidoAcceptResult.Failed("Root node is null or invalid")
         if (RideAccessibilityService.isRapidoLiveContextSafe() == false) {
             Log.w(DIAG_TAG, "[ACCEPT BLOCKED] Rapido Captain is not the foreground app")
@@ -339,7 +351,6 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             } catch (e: Exception) {
                 false
             }
-
             if (!dispatched && actionNode != acceptNode) {
                 dispatched = try {
                     acceptNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
@@ -347,6 +358,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                     false
                 }
             }
+            if (dispatched) onActionDispatched()
             return dispatched
         }
 
@@ -1450,6 +1462,14 @@ class RapidoAdapter(
 
     fun performAcceptWithResult(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
         return actionExecutor.performAcceptAndVerify(rootNode, bookingId)
+    }
+
+    fun performAcceptWithResult(
+        rootNode: Any?,
+        bookingId: String?,
+        onActionDispatched: () -> Unit
+    ): RapidoAcceptResult {
+        return actionExecutor.performAcceptAndVerify(rootNode, bookingId, onActionDispatched)
     }
 
     fun checkConfirmation(rootNode: Any?): RapidoConfirmationObservation {
