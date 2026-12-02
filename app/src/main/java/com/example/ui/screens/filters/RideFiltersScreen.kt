@@ -85,6 +85,7 @@ import com.example.ui.theme.RideSoftLavender
 import com.example.ui.theme.RideSoftLavenderDark
 import com.example.ui.theme.RideAccentLavender
 import com.example.ui.theme.rideBossSoftSurface
+import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.rideBossCardColors
 import com.example.ui.theme.ForestAccent
 import com.example.ui.theme.NaturalSageBorder
