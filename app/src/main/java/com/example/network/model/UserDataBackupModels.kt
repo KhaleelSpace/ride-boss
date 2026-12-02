@@ -95,7 +95,11 @@ data class UserSettingsBackupDto(
     @Json(name = "exclusiveSmartFilterMode") val exclusiveSmartFilterMode: String = "STANDARD",
     @Json(name = "kmEarningsSets") val kmEarningsSets: List<KmEarningsSet> = emptyList(),
     @Json(name = "minHourlyRupeesPerHour") val minHourlyRupeesPerHour: Float? = null,
-    @Json(name = "minHourlyMaxPickupKm") val minHourlyMaxPickupKm: Float? = null
+    @Json(name = "minHourlyMaxPickupKm") val minHourlyMaxPickupKm: Float? = null,
+    @Json(name = "fareMatchMinFareRupees") val fareMatchMinFareRupees: Float? = null,
+    @Json(name = "fareMatchMaxFareRupees") val fareMatchMaxFareRupees: Float? = null,
+    @Json(name = "distanceMatchMaxPickupKm") val distanceMatchMaxPickupKm: Float? = null,
+    @Json(name = "distanceMatchMaxDropKm") val distanceMatchMaxDropKm: Float? = null
 )
 
 @JsonClass(generateAdapter = true)

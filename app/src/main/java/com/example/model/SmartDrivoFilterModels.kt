@@ -23,6 +23,8 @@ data class KmEarningsSet(
 
 enum class ExclusiveSmartFilterMode {
     STANDARD,
+    FARE_MATCH,
+    DISTANCE_MATCH,
     KM_EARNINGS,
     MINIMUM_HOURLY
 }

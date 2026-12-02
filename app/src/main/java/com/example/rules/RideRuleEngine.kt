@@ -322,47 +322,6 @@ class RideRuleEngine {
             filterConfig.isAutoRejectBadOrdersEnabled || filterConfig.isAutoDeclineBadRidesEnabled
         ) RuleDecision.REJECT else RuleDecision.IGNORE
 
-        // 2. FASTEST MODE (Pickup-distance-only fastest acceptance)
-        // Fastest Mode ON = Pickup-distance-only fastest acceptance.
-        // Ignores Fare, Drop distance, normal Filter Mode, GO TO destination filtering.
-        // Does not use GO TO/NO GO/Fare/Drop rules.
-        // Must check: Pickup distance <= Fastest Mode Maximum Pickup.
-        // Missing/Unknown Pickup distance: do NOT auto-accept; never invent a distance.
-        if (filterConfig.isFastestModeEnabled) {
-            val fastestMaxPickup = filterConfig.fastestModeMaxPickupDistanceKm
-
-            if (input.pickupDistanceKm == null) {
-                val decision = badRideDecision
-                return RideRuleResult(
-                    decision = decision,
-                    reason = "Quick Random Mode: Pickup distance unknown/missing; auto-accept prevented",
-                    appliedRule = "FASTEST_MODE_UNKNOWN_PICKUP_RULE",
-                    processingTimeMs = System.currentTimeMillis() - startTime
-                )
-            }
-
-            if (fastestMaxPickup != null && input.pickupDistanceKm > fastestMaxPickup) {
-                val decision = badRideDecision
-                return RideRuleResult(
-                    decision = decision,
-                    reason = "Quick Random Mode: Pickup ${input.pickupDistanceKm} km > Max $fastestMaxPickup km",
-                    appliedRule = "FASTEST_MODE_MAX_PICKUP_RULE",
-                    processingTimeMs = System.currentTimeMillis() - startTime
-                )
-            }
-
-            return RideRuleResult(
-                decision = RuleDecision.ACCEPT,
-                reason = "Quick Random Mode: Pickup ${input.pickupDistanceKm} km <= Max ${fastestMaxPickup ?: "unlimited"} km",
-                appliedRule = "FASTEST_MODE_RULE",
-                processingTimeMs = System.currentTimeMillis() - startTime
-            )
-        }
-
-        // Parse true Drop/Destination into complete address segments once.
-        // The same immutable segments are used for NO GO and GO TO.
-        val dropSegments = CompleteLocationMatcher.destinationSegments(input.dropArea)
-
         // 3. PRIORITY 1: NO GO Areas Check
         // When a NO GO area is enabled:
         // any order whose Drop matches that enabled NO GO area must NEVER be accepted.
@@ -471,6 +430,119 @@ class RideRuleEngine {
             )
         }
 
+        if (filterConfig.isFastestModeEnabled) {
+            val hasEnabledGoTo = filterConfig.goToGroupsMasterEnabled &&
+                goToGroups.any { it.isEnabled && (it.name.isNotBlank() || it.areas.isNotEmpty()) }
+            if (hasEnabledGoTo) {
+                return RideRuleResult(
+                    decision = RuleDecision.IGNORE,
+                    reason = "Quick Random Mode is unavailable while GO TO groups are active.",
+                    appliedRule = "FASTEST_MODE_GO_TO_CONFLICT",
+                    processingTimeMs = System.currentTimeMillis() - startTime
+                )
+            }
+            val fastestMaxPickup = filterConfig.fastestModeMaxPickupDistanceKm
+
+            if (input.pickupDistanceKm == null) {
+                val decision = badRideDecision
+                return RideRuleResult(
+                    decision = decision,
+                    reason = "Quick Random Mode: Pickup distance unknown/missing; auto-accept prevented",
+                    appliedRule = "FASTEST_MODE_UNKNOWN_PICKUP_RULE",
+                    processingTimeMs = System.currentTimeMillis() - startTime
+                )
+            }
+
+            if (fastestMaxPickup != null && input.pickupDistanceKm > fastestMaxPickup) {
+                val decision = badRideDecision
+                return RideRuleResult(
+                    decision = decision,
+                    reason = "Quick Random Mode: Pickup ${input.pickupDistanceKm} km > Max $fastestMaxPickup km",
+                    appliedRule = "FASTEST_MODE_MAX_PICKUP_RULE",
+                    processingTimeMs = System.currentTimeMillis() - startTime
+                )
+            }
+
+            return RideRuleResult(
+                decision = RuleDecision.ACCEPT,
+                reason = "Quick Random Mode: Pickup ${input.pickupDistanceKm} km <= Max ${fastestMaxPickup ?: "unlimited"} km",
+                appliedRule = "FASTEST_MODE_RULE",
+                processingTimeMs = System.currentTimeMillis() - startTime
+            )
+        }
+
+        // Parse true Drop/Destination into complete address segments once.
+        // The same immutable segments are used for NO GO and GO TO.
+        val dropSegments = CompleteLocationMatcher.destinationSegments(input.dropArea)
+
+
+        // SmartDrivo's four mutually exclusive filter modes. Their evaluation occurs
+        // only after NO GO, GO TO destination matching and any matching GO TO Custom
+        // settings have been resolved. Therefore an exclusive mode cannot rescue a
+        // blocked destination or bypass group-specific criteria.
+        when (filterConfig.exclusiveSmartFilterMode) {
+            ExclusiveSmartFilterMode.FARE_MATCH -> {
+                val evaluation = SmartDrivoEarningsPolicy.evaluateFareMatch(
+                    input, filterConfig.fareMatchMinFareRupees, filterConfig.fareMatchMaxFareRupees
+                )
+                val decision = when {
+                    evaluation.rule.endsWith("INVALID_SETTINGS") ||
+                        evaluation.rule.endsWith("DATA_UNAVAILABLE") -> RuleDecision.IGNORE
+                    evaluation.matched -> RuleDecision.ACCEPT
+                    else -> failDecision
+                }
+                return RideRuleResult(
+                    decision, evaluation.reason, evaluation.rule,
+                    System.currentTimeMillis() - startTime
+                )
+            }
+            ExclusiveSmartFilterMode.DISTANCE_MATCH -> {
+                val evaluation = SmartDrivoEarningsPolicy.evaluateDistanceMatch(
+                    input, filterConfig.distanceMatchMaxPickupKm, filterConfig.distanceMatchMaxDropKm
+                )
+                val decision = when {
+                    evaluation.rule.endsWith("INVALID_SETTINGS") ||
+                        evaluation.rule.endsWith("DATA_UNAVAILABLE") -> RuleDecision.IGNORE
+                    evaluation.matched -> RuleDecision.ACCEPT
+                    else -> failDecision
+                }
+                return RideRuleResult(
+                    decision, evaluation.reason, evaluation.rule,
+                    System.currentTimeMillis() - startTime
+                )
+            }
+            ExclusiveSmartFilterMode.KM_EARNINGS -> {
+                val evaluation = SmartDrivoEarningsPolicy.evaluateKmEarnings(input, filterConfig.kmEarningsSets)
+                val decision = when {
+                    evaluation.rule == "KM_EARNINGS_NO_ACTIVE_SET" ||
+                        evaluation.rule == "KM_EARNINGS_INVALID_SET" ||
+                        evaluation.rule == "KM_EARNINGS_DATA_UNAVAILABLE" -> RuleDecision.IGNORE
+                    evaluation.matched -> RuleDecision.ACCEPT
+                    else -> failDecision
+                }
+                return RideRuleResult(
+                    decision, evaluation.reason, evaluation.rule,
+                    System.currentTimeMillis() - startTime
+                )
+            }
+            ExclusiveSmartFilterMode.MINIMUM_HOURLY -> {
+                val evaluation = SmartDrivoEarningsPolicy.evaluateMinimumHourly(
+                    input, filterConfig.minHourlyRupeesPerHour, filterConfig.minHourlyMaxPickupKm
+                )
+                val decision = when {
+                    evaluation.rule.startsWith("MIN_HOURLY_INVALID") ||
+                        evaluation.rule == "MIN_HOURLY_DATA_UNAVAILABLE" -> RuleDecision.IGNORE
+                    evaluation.matched -> RuleDecision.ACCEPT
+                    else -> failDecision
+                }
+                return RideRuleResult(
+                    decision, evaluation.reason, evaluation.rule,
+                    System.currentTimeMillis() - startTime
+                )
+            }
+            ExclusiveSmartFilterMode.STANDARD -> Unit
+        }
+
         val matchedFilterSettingsGoToGroups = matchedGoToGroups.filterNot(::usesCustomGoToSettings)
 
         // If every matching GO TO group uses Custom Area Settings and all of them failed,
@@ -575,34 +647,7 @@ class RideRuleEngine {
         val matchedFilterSettingsGoToGroup = matchedFilterSettingsGoToGroups
             .minWithOrNull(compareBy<GoToGroup>({ it.name.lowercase() }, { it.id }))
 
-        when (filterConfig.exclusiveSmartFilterMode) {
-            ExclusiveSmartFilterMode.KM_EARNINGS -> {
-                val evaluation = SmartDrivoEarningsPolicy.evaluateKmEarnings(input, filterConfig.kmEarningsSets)
-                val decision = when {
-                    evaluation.rule == "KM_EARNINGS_NO_ACTIVE_SET" ||
-                        evaluation.rule == "KM_EARNINGS_INVALID_SET" ||
-                        evaluation.rule == "KM_EARNINGS_DATA_UNAVAILABLE" -> RuleDecision.IGNORE
-                    evaluation.matched -> RuleDecision.ACCEPT
-                    else -> failDecision
-                }
-                return RideRuleResult(decision, evaluation.reason, evaluation.rule,
-                    System.currentTimeMillis() - startTime, matchedFilterSettingsGoToGroup?.name)
-            }
-            ExclusiveSmartFilterMode.MINIMUM_HOURLY -> {
-                val evaluation = SmartDrivoEarningsPolicy.evaluateMinimumHourly(
-                    input, filterConfig.minHourlyRupeesPerHour, filterConfig.minHourlyMaxPickupKm
-                )
-                val decision = when {
-                    evaluation.rule.startsWith("MIN_HOURLY_INVALID") ||
-                        evaluation.rule == "MIN_HOURLY_DATA_UNAVAILABLE" -> RuleDecision.IGNORE
-                    evaluation.matched -> RuleDecision.ACCEPT
-                    else -> failDecision
-                }
-                return RideRuleResult(decision, evaluation.reason, evaluation.rule,
-                    System.currentTimeMillis() - startTime, matchedFilterSettingsGoToGroup?.name)
-            }
-            ExclusiveSmartFilterMode.STANDARD -> Unit
-        }
+
 
         val enabledCandidates = candidates.filter { it.enabled }
         if (enabledCandidates.isEmpty()) {

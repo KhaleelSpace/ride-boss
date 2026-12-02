@@ -96,7 +96,11 @@ data class RideFilterConfig(
     val exclusiveSmartFilterMode: ExclusiveSmartFilterMode = ExclusiveSmartFilterMode.STANDARD,
     val kmEarningsSets: List<KmEarningsSet> = emptyList(),
     val minHourlyRupeesPerHour: Float? = null,
-    val minHourlyMaxPickupKm: Float? = null
+    val minHourlyMaxPickupKm: Float? = null,
+    val fareMatchMinFareRupees: Float? = null,
+    val fareMatchMaxFareRupees: Float? = null,
+    val distanceMatchMaxPickupKm: Float? = null,
+    val distanceMatchMaxDropKm: Float? = null
 ) {
     fun effectiveNormalFilters(): List<DynamicFilterRule> =
         additionalNormalFilters ?: DynamicFilterRules.fromLegacy(this)
