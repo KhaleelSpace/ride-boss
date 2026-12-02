@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.example.model.AdminPickupLocations
 import com.example.model.DirectSaveText
 import com.example.model.RideFilterConfig
+import com.example.service.RapidoStageOneTelemetry
 import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.*
 import kotlinx.coroutines.delay
@@ -103,6 +105,7 @@ fun AdminSettingsScreen(
                 onSaveLocations = onSaveAdminPickupBlockedLocations,
                 onValidationError = ::validation
             )
+            RapidoStageOneAdminCard()
         }
         notice?.let { (_, message) ->
             Snackbar(modifier = Modifier.align(Alignment.BottomCenter)
@@ -456,6 +459,52 @@ private fun AdminPickupRejectCard(
             if (config.adminPickupRejectEnabled) {
                 Text("PICKUP LOCATION AUTO REJECT ACTIVE",
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.content)
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun RapidoStageOneAdminCard() {
+    val snapshot by RapidoStageOneTelemetry.snapshots.collectAsState()
+    val context = LocalContext.current
+    val report = remember(snapshot) { RapidoStageOneTelemetry.report(snapshot) }
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("rapido_stage_one_admin_card"),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("RAPIDO STAGE 1", fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    Text("On-device observations • no speed guarantee", fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = snapshot.enabled,
+                    onCheckedChange = RapidoStageOneTelemetry::setCollectionEnabled,
+                    modifier = Modifier.testTag("rapido_stage_one_collection_toggle")
+                )
+            }
+            Text("Memory only. Automatically resets when the app process dies. Retains up to 128 fresh reads and 128 clicked attempts separately.",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Reads ${snapshot.attemptsRetained}/128  •  Clicked ${snapshot.clicksRetained}/128  •  Total reads ${snapshot.attemptsTotal}  •  Overwritten ${snapshot.attemptsOverwritten}  •  Coalesced ${snapshot.coalesced}",
+                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text("Only actual first Accept dispatches enter the click cohort. Idle and recovery reads cannot evict click samples.",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(report, fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Rapido Stage 1", report))
+                    android.widget.Toast.makeText(context, if (clipboard != null) "Stage 1 report copied" else "Clipboard unavailable", android.widget.Toast.LENGTH_SHORT).show()
+                }, modifier = Modifier.weight(1f)) { Text("Copy report") }
+                OutlinedButton(onClick = RapidoStageOneTelemetry::reset,
+                    modifier = Modifier.weight(1f)) { Text("Reset memory") }
             }
         }
     }
