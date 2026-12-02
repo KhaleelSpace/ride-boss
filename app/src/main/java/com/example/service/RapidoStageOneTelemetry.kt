@@ -105,7 +105,10 @@ object RapidoStageOneTelemetry {
         if (!enabled || attemptId == null || !clickedAttemptIds.add(attemptId)) return
         val source = reads.firstOrNull { it.id == attemptId }
         clicksTotal++
-        if (clicks.size == CAPACITY) clicks.removeFirst()
+        if (clicks.size == CAPACITY) {
+            val evicted = clicks.removeFirst()
+            clickedAttemptIds.remove(evicted.attemptId)
+        }
         clicks.addLast(
             ClickSample(
                 attemptId = attemptId,
