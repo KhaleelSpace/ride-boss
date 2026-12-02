@@ -31,4 +31,26 @@ class RapidoConfirmationObservationTest {
 
         assertEquals(RapidoObservationStatus.NONE, observation.status)
     }
+
+    @Test
+    fun rejectionIsConfirmedOnlyByExplicitPositiveResultText() {
+        val buttonLabels = DefaultRapidoActionExecutor.checkConfirmationObservation(
+            listOf("Accept", "Decline", "Order details")
+        )
+        assertEquals(RapidoObservationStatus.NONE, buttonLabels.status)
+
+        val positive = DefaultRapidoActionExecutor.checkConfirmationObservation(
+            listOf("Order declined successfully")
+        )
+        assertEquals(RapidoObservationStatus.REJECTED, positive.status)
+        assertEquals("order declined successfully", positive.matchedMarker)
+    }
+
+    @Test
+    fun rejectedStateIsNotClassifiedAsAccepted() {
+        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(
+            listOf("You have rejected this order")
+        )
+        assertEquals(RapidoObservationStatus.REJECTED, observation.status)
+    }
 }

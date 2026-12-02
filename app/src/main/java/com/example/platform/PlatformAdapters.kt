@@ -34,6 +34,7 @@ sealed class RapidoAcceptResult {
 
 enum class RapidoObservationStatus {
     CONFIRMED,
+    REJECTED,
     TRANSITIONAL,
     TAKEN_BY_ANOTHER,
     NONE
@@ -109,6 +110,21 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             "another captain"
         )
 
+        // Only explicit positive result phrases can confirm a rejection.
+        // Generic "Reject"/"Decline" CTA labels are deliberately excluded.
+        val STRONG_REJECTED_KEYWORDS = listOf(
+            "order rejected successfully",
+            "ride rejected successfully",
+            "offer rejected successfully",
+            "order declined successfully",
+            "ride declined successfully",
+            "offer declined successfully",
+            "you have rejected this order",
+            "you declined this order",
+            "order has been rejected",
+            "ride has been rejected"
+        )
+
         // Transitional keywords during server-side order assignment (keep pending confirmation)
         val TRANSITIONAL_KEYWORDS = listOf(
             "thanks for accepting",
@@ -140,6 +156,11 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
             if (texts.isEmpty()) return RapidoConfirmationObservation(RapidoObservationStatus.NONE)
             val combined = texts.joinToString(" ").lowercase()
+
+            val rejectedMarker = STRONG_REJECTED_KEYWORDS.firstOrNull { combined.contains(it) }
+            if (rejectedMarker != null) {
+                return RapidoConfirmationObservation(RapidoObservationStatus.REJECTED, rejectedMarker)
+            }
 
             // 1. Explicit failure evidence: Order taken by another captain (immediate hard negative)
             val hardNegative = TAKEN_BY_ANOTHER_KEYWORDS.firstOrNull { combined.contains(it) }
@@ -317,6 +338,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate positive confirmation: ${observation.matchedMarker}")
                 RapidoAcceptResult.Confirmed
             }
+            RapidoObservationStatus.REJECTED -> {
+                Log.w(DIAG_TAG, "[ACCEPT RESULT] Reject marker appeared after Accept dispatch: ${observation.matchedMarker}")
+                RapidoAcceptResult.Failed("Rapido displayed a rejection result after Accept was requested")
+            }
             RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
                 Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate order taken by another: ${observation.matchedMarker}")
                 RapidoAcceptResult.TakenByAnother("Sorry, order is already accepted by another captain")
@@ -481,6 +506,29 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         }
 
         return false
+    }
+
+    /**
+     * Count visible Accept controls in the fresh Rapido window.
+     * Confirmation is allowed only when exactly one card CTA is present.
+     * Nodes are counted and discarded; none is retained for later use.
+     */
+    fun countValidAcceptNodes(root: AccessibilityNodeInfo): Int {
+        val stack = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        stack.add(root)
+        var count = 0
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 1200) {
+            val node = stack.removeLast()
+            visited++
+            if (isValidAcceptNode(node)) count++
+            val childCount = try { node.childCount } catch (_: Exception) { 0 }
+            for (index in 0 until childCount) {
+                val child = try { node.getChild(index) } catch (_: Exception) { null } ?: continue
+                stack.add(child)
+            }
+        }
+        return count
     }
 
     fun findAcceptNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -1236,6 +1284,12 @@ class RapidoAdapter(
 
     override fun performRejectWithNode(rootNode: Any?, bookingId: String?): Boolean {
         return actionExecutor.performReject(rootNode, bookingId)
+    }
+
+    fun countAcceptNodes(rootNode: Any?): Int {
+        val root = rootNode as? AccessibilityNodeInfo ?: return 0
+        val executor = actionExecutor as? DefaultRapidoActionExecutor ?: return 0
+        return executor.countValidAcceptNodes(root)
     }
 
     override fun parseRideEvent(rawPayload: Any): RideRuleInput? {
