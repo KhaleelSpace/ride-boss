@@ -126,7 +126,7 @@ class LiveRidePipelineTest {
 
     @Test
     fun testFareFilterConnectedWithBadRideAlert() = runTest {
-        // Enable fare filter: min ₹200 with Auto-Reject ON
+        // Enable Bad Ride Alert only: it displays the IGNORE recommendation without enabling Auto Reject.
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 filterMode = FilterMode.FARE,

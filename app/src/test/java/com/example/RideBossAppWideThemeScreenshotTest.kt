@@ -319,4 +319,3 @@ class RideBossAppWideThemeScreenshotTest {
     @Test fun badRideIgnoreAlertDarkScreenshot() =
         captureBadRideAlert("bad_ride_ignore_dark", true, "IGNORE RECOMMENDED", "Pickup distance is unavailable.")
 }
-}
