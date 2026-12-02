@@ -81,7 +81,7 @@ SmartDrivo's app-specific class inventory includes:
 
 The APK's strings describe positive acceptance confirmation as a separate state from click dispatch. They also expose explicit diagnostics for missing roots, missing buttons, multi-card reads, click acknowledgement, gesture completion and post-accept verification.
 
-**Safety boundary:** SmartDrivo includes automatic accept/reject code and UI language describing auto-accept. Ride Boss will not port unattended third-party action dispatch. Ride Boss will reuse only compatible observation, parsing, evaluation, deduplication, diagnostics and outcome-verification concepts. Final consequential booking decisions must remain with the driver, made only when safely stopped.
+**Safety boundary:** Do not copy SmartDrivo's unattended Reject behaviour. Ride Boss preserves its existing live Rapido ACCEPT path, while every live Rapido REJECT decision that has Auto Reject enabled is held for explicit driver confirmation. Any future change to live Accept behaviour requires a separate product decision. Reuse compatible observation, parsing, evaluation, deduplication, diagnostics and outcome-verification concepts without weakening exact-package and card-local target safeguards.
 
 ## Ride Boss PR #125 baseline findings
 
@@ -102,7 +102,7 @@ Confirmed gaps / risks:
 - No equivalent KM Earnings rules, five-set OR policy or Min ₹/Hour exclusive mode.
 - No dedicated FIX AREA priority groups.
 - Exclusive Smart Filter priority/mode semantics differ from Ride Boss's current Main/Multiple/Extra composition.
-- Current `RideProcessingCoordinator.processOffer(liveRuntime=true)` sends a physical Rapido Accept action when a rule result is ACCEPT and Ride Boss is running. It can also send physical Reject when Auto Reject is enabled. This conflicts with the current product requirement for driver-controlled booking decisions and must be gated off for live events.
+- The original PR #126 draft could dispatch a physical Rapido Reject during offer detection. The follow-up correction now makes live Rapido REJECT decisions review-only when Auto Reject is enabled: no Reject executor runs until the driver taps `CONFIRM & REJECT`. Existing live ACCEPT behaviour is intentionally preserved. The confirmed Reject path reacquires the exact Rapido root, checks the reviewed card details and window, reuses the existing card-local Reject executor, and reports REJECTED only after a new positive Rapido result appears and the reviewed card is gone. CI and real-device validation are still required.
 - Current parser can synthesize a booking ID from fare/pickup/drop in the text-only path. This is not a strong unique order identity; same-valued visible cards can collide. Live identity tracking and card association need focused validation.
 - Current `findAcceptNode(root)` chooses the first matching Accept node at root-level traversal; multi-card association and the action target must be proven to refer to the same offer before any future driver-confirmed action mechanism is considered.
 - The code checks foreground Rapido before action and rechecks before last-resort gesture; stale-node retry is bounded. These safeguards must not be weakened. They do not make unattended actions acceptable under the new requirement.
@@ -110,10 +110,44 @@ Confirmed gaps / risks:
 
 ## Implementation sequence on the dedicated feature branch
 
-1. Enforce driver-review-only behavior on the live Rapido path; record an explicit review-required outcome and prove no physical Accept/Reject executor call occurs.
+1. Enforce driver-review-only behaviour on live Rapido REJECT decisions; preserve the existing ACCEPT path and prove no Reject executor call occurs during offer detection. The follow-up correction is implemented on the feature branch; CI and device proof remain pending.
 2. Add isolated, pure tests for KM Earnings set evaluation (per-set AND, across-set OR, drop-only denominator, invalid/missing drop fail-closed).
 3. Add the five-set KM Earnings model, DataStore persistence, versioned backup codec compatibility and Filters-tab editor at the corresponding SmartDrivo location.
 4. Add Min ₹/Hour as a separate exclusive rule mode with the documented estimate and NO GO priority.
 5. Add FIX AREA groups under Areas and explicit priority/NO GO tests.
 6. Expand offer detection tests for card scoping, identity collisions, multi-card hierarchy, duplicate suppression, stale data, service interruption and truthful History; change detector code only when those tests demonstrate a defect.
 7. Complete navigation placement audit, Android/backend tests, CI and Draft PR. Real-device validation remains a separate checklist and is not inferred from CI.
+
+## PR #126 follow-up review — 2 December 2026
+
+### Implemented on the feature branch
+
+- SmartDrivo-style exclusive modes: Standard, Fare Match, Distance Match, KM Earnings and Minimum ₹/Hour.
+- Up to five independent KM Earnings sets: AND across the three limits within each set, OR across enabled sets, and fare divided by DROP distance only.
+- Minimum ₹/Hour estimate: pickup + drop distance at 20 km/h plus five waiting minutes, with a maximum-pickup guard.
+- NO GO and GO TO destination checks remain ahead of the exclusive modes; group-specific GO TO Custom checks are not bypassed.
+- DataStore persistence and additive account-backup fields for the new settings, with older backup defaults and round-trip tests.
+- The PR #125 experience additions are included in this feature branch: Driver Insights, Diagnostics, CSV History export, theme/contrast work, Recents privacy, tutorial refresh and local backup export.
+- Account-session takeover changes are aligned to current \`main\`; the current legacy fingerprint-bootstrap guard and audit event are preserved. The backend Admin seed was also made non-destructive: it no longer resets an existing Admin password or role and requires an explicit long password only when creating the first Admin.
+
+### Rapido confirmation correction
+
+- Live Rapido REJECT + Auto Reject ON now enters \`DRIVER_REVIEW_REQUIRED\`; offer detection does not call the Reject executor.
+- The overlay enables \`CONFIRM & REJECT\` only when the service handler is registered. No action is sent before the driver taps it.
+- Confirmation reacquires a fresh exact-package Rapido root, checks the original window and parsed fare/distance/location/card attributes, and rechecks the same card on the executor's bounded retry.
+- The existing Reject target selection and click executor are reused. The initial root is validated before entering the protected executor; retry validation remains strict.
+- A dispatched tap is not counted as a completed rejection. History uses \`REJECT_CONFIRMED\` only after a new explicit positive Rapido result appears and the reviewed card is no longer visible; otherwise it records \`REJECT PENDING\` / Not Confirmed and deduplicates the offer to prevent a second tap.
+- These are code-level safeguards only. A successful CI build cannot prove that Rapido's current UI exposes the same text or Accessibility hierarchy on the OPPO and Samsung devices.
+
+### Remaining parity gaps / items not copied blindly
+
+| Feature | Current review | Next safe action |
+|---|---|---|
+| FIX AREA priority groups | Missing as a dedicated group model, editor and rule priority | Design and test DROP + per-group Max Pickup with NO GO first before adding persistence/UI |
+| Full SmartDrivo Pickup Guard | Partial; Ride Boss has a simpler pickup reject guard, not the full manual-accept tracker and mode workflow | Compare each mode and keep manual choice non-dispatching; device-test before changing live rules |
+| Voice announcements | Sound Alerts and Quiet Mode exist; voice language/announcement preferences are missing | Add preferences only after confirming desired language and announcement timing |
+| Banking & Privacy utilities | Not ported; banking flows need separate provider/security review | Do not copy banking or credential-handling screens without a dedicated design and security review |
+| Multi-offer priority scanning and full SmartDrivo timing cadence | Not proven equivalent by static APK inspection | Extend parser/identity tests for multiple simultaneous cards before changing the live scanner |
+| Exact SmartDrivo UI/animations | Not established by static APK evidence | Verify on a controlled device; adapt patterns rather than claim pixel-perfect 1:1 parity |
+
+PR #126 remains a Draft until all branch CI checks pass, the diff is reconciled with current \`main\`, and the Rapido review flow receives real-device testing. No production deployment or public Release APK is implied by this audit.
