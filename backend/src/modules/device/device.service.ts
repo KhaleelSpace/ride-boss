@@ -35,7 +35,6 @@ export class DeviceService {
         throw { code: ErrorCodes.NOT_FOUND, message: 'Ride Boss account not found.' };
       }
 
-      const isOwnerAdminDriver = await AuthService.hasUnlimitedAdminDevices(user.email);
       const normalDevices = await tx.device.findMany({
         where: {
           userId,
