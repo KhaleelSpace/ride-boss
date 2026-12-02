@@ -161,7 +161,7 @@ fun HomeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // App Header Bar
@@ -216,9 +216,8 @@ fun HomeScreen(
         Card(
             modifier = Modifier.fillMaxWidth().testTag("home_theme_selector"),
             shape = RoundedCornerShape(14.dp),
-            // A cool blue appearance panel is visually distinct from the green automation card.
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FF)),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB9D2EE))
+            colors = CardDefaults.cardColors(containerColor = rideBossSemanticPalette().featureSurface),
+            border = androidx.compose.foundation.BorderStroke(1.dp, rideBossSemanticPalette().featureBorder)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
@@ -233,12 +232,12 @@ fun HomeScreen(
                         text = "Appearance",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF183B63)
+                        color = rideBossSemanticPalette().featureForeground
                     )
                     Text(
                         text = "Choose your app theme",
                         fontSize = 11.sp,
-                        color = Color(0xFF526B87),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -253,10 +252,10 @@ fun HomeScreen(
                         onClick = { onThemeModeChanged("SYSTEM") },
                         label = { Text("System") },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color(0xFFDCEBFA),
-                            labelColor = Color(0xFF254665),
-                            selectedContainerColor = Color(0xFF245A83),
-                            selectedLabelColor = Color.White
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                     FilterChip(
@@ -264,10 +263,10 @@ fun HomeScreen(
                         onClick = { onThemeModeChanged("LIGHT") },
                         label = { Text("Light") },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color(0xFFDCEBFA),
-                            labelColor = Color(0xFF254665),
-                            selectedContainerColor = Color(0xFF245A83),
-                            selectedLabelColor = Color.White
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                     FilterChip(
@@ -275,10 +274,10 @@ fun HomeScreen(
                         onClick = { onThemeModeChanged("DARK") },
                         label = { Text("Dark") },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color(0xFFDCEBFA),
-                            labelColor = Color(0xFF254665),
-                            selectedContainerColor = Color(0xFF245A83),
-                            selectedLabelColor = Color.White
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                 }
@@ -403,7 +402,7 @@ fun HomeScreen(
                 Icon(
                     imageVector = icon,
                     contentDescription = permissionType.title,
-                    tint = PrimaryForest,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(32.dp)
                 )
             },
@@ -432,7 +431,7 @@ fun HomeScreen(
                         missingPermissionDialog = null
                         onOpenPermissionSettings(target)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(permissionType.actionText)
@@ -498,7 +497,7 @@ private fun DriverProfileSummaryDialog(
                 .fillMaxWidth()
                 .testTag("home_driver_profile_summary"),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = PrimaryForest)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
         ) {
             Column(
                 modifier = Modifier
@@ -514,7 +513,7 @@ private fun DriverProfileSummaryDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = user.displayName.ifBlank { "Driver" },
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
                             maxLines = 1,
@@ -523,7 +522,7 @@ private fun DriverProfileSummaryDialog(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = user.email.ifBlank { "Email not available" },
-                            color = Color.White.copy(alpha = 0.8f),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
                             fontSize = 12.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -531,12 +530,12 @@ private fun DriverProfileSummaryDialog(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
-                        color = Color(0xFF0C3B25),
+                        color = MaterialTheme.colorScheme.primary,
                         shape = RoundedCornerShape(30.dp)
                     ) {
                         Text(
                             text = badgeLabel,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
@@ -545,7 +544,7 @@ private fun DriverProfileSummaryDialog(
                 }
 
                 HorizontalDivider(
-                    color = Color.White.copy(alpha = 0.2f),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.25f),
                     thickness = 1.dp
                 )
                 Row(
@@ -583,14 +582,14 @@ private fun DriverProfileSummaryValue(
         Text(
             text = title,
             fontSize = 11.sp,
-            color = Color.White.copy(alpha = 0.74f),
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
             maxLines = 1
         )
         Text(
             text = value,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -608,7 +607,7 @@ private fun SupportedPlatformsCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(Slate300),
+            brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outline),
             width = 1.dp
         )
     ) {
@@ -668,13 +667,14 @@ private fun CompactPlatformItem(
     statusBadge: String? = null,
     isLocked: Boolean = false
 ) {
+    val semantic = rideBossSemanticPalette()
     Surface(
         onClick = { onToggle(!isEnabled) },
         shape = RoundedCornerShape(12.dp),
-        color = if (isEnabled) NaturalSageContainer else Slate100,
+        color = if (isEnabled) semantic.goToSurface else MaterialTheme.colorScheme.surfaceVariant,
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (isEnabled) PrimaryForest else Slate300
+            if (isEnabled) semantic.fieldBorder else MaterialTheme.colorScheme.outline
         ),
         modifier = modifier
             .height(84.dp)
@@ -691,7 +691,7 @@ private fun CompactPlatformItem(
                 text = name,
                 fontSize = if (statusBadge != null) 11.sp else 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (isEnabled) PrimaryForestDark else Slate700,
+                color = if (isEnabled) semantic.goToForeground else MaterialTheme.colorScheme.onSurface,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 lineHeight = 14.sp,
                 maxLines = 2
@@ -702,7 +702,7 @@ private fun CompactPlatformItem(
                     text = statusBadge,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,
-                    color = if (isLocked) Slate500 else PrimaryForestDark,
+                    color = if (isLocked) MaterialTheme.colorScheme.onSurfaceVariant else semantic.goToForeground,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             }
@@ -712,12 +712,7 @@ private fun CompactPlatformItem(
                 onCheckedChange = { if (!isLocked) onToggle(it) else onToggle(!isEnabled) },
                 enabled = !isLocked,
                 modifier = Modifier.scale(0.75f),
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = PrimaryForest,
-                    disabledUncheckedThumbColor = Slate400,
-                    disabledUncheckedTrackColor = Slate200
-                )
+                colors = rideBossSwitchColors()
             )
         }
     }
@@ -811,11 +806,12 @@ private fun ActiveHomeDashboard(
             runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> "ON"
             else -> runtimeHealth.label
         }
-        // Muted Terracotta card with clear semantic status colors.
+        // Terracotta keeps its identity with coordinated Light and Dark semantic tokens.
+        val uiPalette = rideBossSemanticPalette()
         val automationStatusColor = when {
-            !requestedRunning -> Color(0xFFC62828)
-            runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> Color(0xFF18834B)
-            else -> Color(0xFF8A5A00)
+            !requestedRunning -> uiPalette.automationOff
+            runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> uiPalette.automationOn
+            else -> uiPalette.automationWaiting
         }
 
         Card(
@@ -823,9 +819,8 @@ private fun ActiveHomeDashboard(
                 .fillMaxWidth()
                 .testTag("home_automation_card"),
             shape = RoundedCornerShape(18.dp),
-            // Muted Terracotta distinguishes automation from the light-blue Appearance panel.
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFF0DFD8)),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD8B7A9))
+            colors = CardDefaults.cardColors(containerColor = uiPalette.automationSurface),
+            border = androidx.compose.foundation.BorderStroke(1.dp, uiPalette.automationBorder)
         ) {
             Column(
                 modifier = Modifier
@@ -838,7 +833,7 @@ private fun ActiveHomeDashboard(
                     text = "Ride Boss Automation",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF61392D),
+                    color = uiPalette.automationTitle,
                     textAlign = TextAlign.Center
                 )
 
@@ -874,7 +869,7 @@ private fun ActiveHomeDashboard(
                     },
                     fontSize = 12.sp,
                     lineHeight = 20.sp,
-                    color = Color(0xFF704B40),
+                    color = uiPalette.automationBody,
                     textAlign = TextAlign.Center
                 )
 
@@ -896,9 +891,9 @@ private fun ActiveHomeDashboard(
                                 .background(
                                     brush = Brush.horizontalGradient(
                                         listOf(
-                                            Color(0xFFBFFFCB),
-                                            Color(0xFFB0FBC0),
-                                            Color(0xFFA4F0B9)
+                                            uiPalette.startButtonTop,
+                                            uiPalette.startButtonMiddle,
+                                            uiPalette.startButtonBottom
                                         )
                                     ),
                                     shape = RoundedCornerShape(12.dp)
@@ -912,8 +907,8 @@ private fun ActiveHomeDashboard(
                         .testTag("toggle_ride_boss_btn"),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (requestedRunning) CrimsonRed else Color.Transparent,
-                        contentColor = if (requestedRunning) Color.White else Color(0xFF093921)
+                        containerColor = if (requestedRunning) MaterialTheme.colorScheme.error else Color.Transparent,
+                        contentColor = if (requestedRunning) MaterialTheme.colorScheme.onError else uiPalette.startButtonText
                     )
                 ) {
                     Icon(
@@ -931,7 +926,7 @@ private fun ActiveHomeDashboard(
 
                 if (!isEngineEnabled && !isRideBossRunning) {
                     Surface(
-                        color = Color(0xFFFFF3CD),
+                        color = uiPalette.notConfirmedSurface,
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -939,7 +934,7 @@ private fun ActiveHomeDashboard(
                             text = "Ride Boss Engine is temporarily disabled by Admin.",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF856404),
+                            color = uiPalette.notConfirmedForeground,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
                     }
@@ -949,8 +944,8 @@ private fun ActiveHomeDashboard(
                     OutlinedButton(
                         onClick = onReconnectAccessibility,
                         modifier = Modifier.fillMaxWidth(),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.8f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                     ) {
                         Text("Open Accessibility Settings")
                     }
@@ -979,6 +974,7 @@ private fun CompactHomeFilters(
     actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier
 ) {
+    val semantic = rideBossSemanticPalette()
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
     // Keep drafts independent from async DataStore emissions while the user edits.
@@ -1052,7 +1048,7 @@ private fun CompactHomeFilters(
 
         if (config.isFastestModeEnabled) {
             Surface(
-                color = Slate100,
+                color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = RoundedCornerShape(9.dp)
             ) {
                 Text(
@@ -1117,7 +1113,7 @@ private fun CompactHomeFilters(
 
         ) {
             Surface(
-                color = Color(0xFFFFF3CD),
+                color = semantic.notConfirmedSurface,
                 shape = RoundedCornerShape(9.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1125,7 +1121,7 @@ private fun CompactHomeFilters(
                     text = "Turn on at least one filter",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF856404),
+                    color = semantic.notConfirmedForeground,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                 )
             }
@@ -1160,7 +1156,7 @@ private fun RideStatsDashboardCard(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(Slate300),
+            brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outline),
             width = 1.dp
         )
     ) {
@@ -1186,7 +1182,7 @@ private fun RideStatsDashboardCard(
                 horizontalArrangement = Arrangement.End
             ) {
                 Surface(
-                    color = NaturalSageContainer,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(50)
                 ) {
                     val ordersLabel = if (totalOrders == 1) "1 Order" else "$totalOrders Orders"
@@ -1194,7 +1190,7 @@ private fun RideStatsDashboardCard(
                         text = ordersLabel,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NaturalTextPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -1252,21 +1248,20 @@ private fun StatMetricTile(
     modifier: Modifier = Modifier
 ) {
     val tileBackground = when (label) {
-        "Accepted" -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
-        "Filtered" -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
-        "Not Confirmed" -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
-        "Skipped" -> rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
+        "Accepted" -> palette.acceptedSurface
+        "Filtered" -> palette.filteredSurface
+        "Not Confirmed" -> palette.notConfirmedSurface
+        "Skipped" -> palette.skippedSurface
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
-    val metricTextColor = if (androidx.compose.foundation.isSystemInDarkTheme()) {
-        when (label) {
-            "Accepted" -> Color(0xFFA3F0BE)
-            "Filtered" -> Color(0xFFFFA4AC)
-            "Not Confirmed" -> Color(0xFFFFCE7A)
-            "Skipped" -> Color(0xFF98D4FF)
-            else -> MaterialTheme.colorScheme.onSurface
-        }
-    } else color
+    val palette = rideBossSemanticPalette()
+    val metricTextColor = when (label) {
+        "Accepted" -> palette.acceptedForeground
+        "Filtered" -> palette.filteredForeground
+        "Not Confirmed" -> palette.notConfirmedForeground
+        "Skipped" -> palette.skippedForeground
+        else -> MaterialTheme.colorScheme.onSurface
+    }
     Surface(
         modifier = modifier,
         color = tileBackground,
@@ -1309,7 +1304,7 @@ private fun LimitedHomeDashboard(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
                 width = 1.5.dp
             )
         ) {
@@ -1323,7 +1318,7 @@ private fun LimitedHomeDashboard(
                     modifier = Modifier
                         .size(56.dp)
                         .clip(CircleShape)
-                        .background(ForestSubtle),
+                        .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -1365,7 +1360,10 @@ private fun LimitedHomeDashboard(
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("view_plans_btn"),
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
@@ -1383,7 +1381,7 @@ private fun LimitedHomeDashboard(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(Slate300),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outline),
                 width = 1.dp
             )
         ) {
@@ -1453,7 +1451,7 @@ private fun ShortcutCard(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(Slate300),
+            brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outline),
             width = 1.dp
         ),
         onClick = onClick
@@ -1462,7 +1460,7 @@ private fun ShortcutCard(
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = PrimaryForest,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -1497,21 +1495,21 @@ private fun FeatureStatusRow(
             Icon(
                 imageVector = if (isUnlocked) Icons.Default.CheckCircle else Icons.Default.Lock,
                 contentDescription = if (isUnlocked) "Available" else "Locked",
-                tint = if (isUnlocked) PrimaryForest else Slate400,
+                tint = if (isUnlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = label,
                 fontSize = 13.sp,
-                color = if (isUnlocked) Slate700 else Slate500
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Text(
             text = if (isUnlocked) "Available" else "Locked",
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            color = if (isUnlocked) PrimaryForest else CrimsonRed
+            color = if (isUnlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
         )
     }
 }
@@ -1526,9 +1524,9 @@ private fun AccountAlertCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = CrimsonRedLight),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(CrimsonRed),
+            brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.error),
             width = 1.dp
         )
     ) {
@@ -1537,7 +1535,7 @@ private fun AccountAlertCard(
                 Icon(
                     imageVector = Icons.Default.Warning,
                     contentDescription = title,
-                    tint = CrimsonRed,
+                    tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -1545,20 +1543,23 @@ private fun AccountAlertCard(
                     text = title,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = CrimsonRed
+                    color = MaterialTheme.colorScheme.onErrorContainer
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = message,
                 fontSize = 13.sp,
-                color = Slate800,
+                color = MaterialTheme.colorScheme.onErrorContainer,
                 lineHeight = 18.sp
             )
             Spacer(modifier = Modifier.height(10.dp))
             Button(
                 onClick = onActionClick,
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.height(36.dp)
             ) {

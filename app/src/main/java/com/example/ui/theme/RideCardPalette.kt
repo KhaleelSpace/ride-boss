@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -73,15 +74,16 @@ private val rideCardTones = listOf(
  * twenty named filter/group colors in the default system light theme.
  * The pre-existing dark-theme main surface is left unchanged.
  */
-private val MainFilterLightBackground = Color(0xFFE0E5FF) // Distinct soft indigo
+private val MainFilterLightBackground = Color(0xFFE6E9FF)
+private val MainFilterDarkBackground = Color(0xFF322D49)
 
 @Composable
 fun rideBossMainFilterCardColors(): RideCardColors = RideCardColors(
-    background = rideBossSoftSurface(MainFilterLightBackground, RideSoftBlueDark),
-    border = rideBossSoftSurface(Color(0xFF8895D5), Color(0xFF76BCE9)),
-    chip = rideBossSoftSurface(Color(0xFFC4C9F2), Color(0xFF304C65)),
-    content = rideBossSoftSurface(Color(0xFF1E2D38), Color.White),
-    secondary = rideBossSoftSurface(Color(0xFF425363), Color(0xFFE8EDF2))
+    background = rideBossSoftSurface(MainFilterLightBackground, MainFilterDarkBackground),
+    border = rideBossSoftSurface(Color(0xFF8895D5), Color(0xFF8379C2)),
+    chip = rideBossSoftSurface(Color(0xFFC4C9F2), Color(0xFF45405E)),
+    content = MaterialTheme.colorScheme.onSurface,
+    secondary = MaterialTheme.colorScheme.onSurfaceVariant
 )
 
 /** Pure index selection keeps the same color order across recompositions and app restarts. */
@@ -94,7 +96,7 @@ fun rideBossCardColors(index: Int): RideCardColors {
         background = rideBossSoftSurface(tone.lightBackground, tone.darkBackground),
         border = rideBossSoftSurface(tone.lightBorder, tone.darkBorder),
         chip = rideBossSoftSurface(tone.lightChip, tone.darkChip),
-        content = rideBossSoftSurface(Color(0xFF1E2D38), Color.White),
-        secondary = rideBossSoftSurface(Color(0xFF425363), Color(0xFFE8EDF2))
+        content = MaterialTheme.colorScheme.onSurface,
+        secondary = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }

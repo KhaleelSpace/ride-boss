@@ -235,7 +235,7 @@ fun AreasScreen(
                             .width(4.dp)
                             .height(40.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(PrimaryForest)
+                            .background(MaterialTheme.colorScheme.primary)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
@@ -251,7 +251,7 @@ fun AreasScreen(
                                 text = "AREA RULES",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = PrimaryForest
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                         Text(
@@ -268,11 +268,11 @@ fun AreasScreen(
                 TabRow(
                     selectedTabIndex = selectedTabIndex,
                     containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = PrimaryForest,
+                    contentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .height(48.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, NaturalSageBorder, RoundedCornerShape(12.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
                 ) {
                     Tab(
                         selected = selectedTabIndex == 0,
@@ -283,13 +283,13 @@ fun AreasScreen(
                                     imageVector = Icons.Default.Place,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
-                                    tint = if (selectedTabIndex == 0) PrimaryForest else Slate500
+                                    tint = if (selectedTabIndex == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "GO TO (${goToGroups.size})",
                                     fontWeight = if (selectedTabIndex == 0) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selectedTabIndex == 0) PrimaryForest else Slate500
+                                    color = if (selectedTabIndex == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         },
@@ -304,13 +304,13 @@ fun AreasScreen(
                                     imageVector = Icons.Default.Block,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
-                                    tint = if (selectedTabIndex == 1) CrimsonRed else Slate500
+                                    tint = if (selectedTabIndex == 1) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "NO GO (${noGoAreas.size})",
                                     fontWeight = if (selectedTabIndex == 1) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selectedTabIndex == 1) CrimsonRed else Slate500
+                                    color = if (selectedTabIndex == 1) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         },
@@ -327,7 +327,7 @@ fun AreasScreen(
                 val activeCount = if (selectedGoTo) goToGroups.count { it.isEnabled }
                     else noGoAreas.count { it.isEnabled }
                 val totalCount = if (selectedGoTo) goToGroups.size else noGoAreas.size
-                val masterColor = if (selectedGoTo) PrimaryForest else CrimsonRed
+                val masterColor = if (selectedGoTo) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -377,7 +377,7 @@ fun AreasScreen(
                         },
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = masterColor,
-                            checkedThumbColor = Color.White
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary
                         ),
                         modifier = Modifier.testTag(
                             if (selectedGoTo) "go_to_master_switch" else "no_go_master_switch"
@@ -501,8 +501,8 @@ fun AreasScreen(
                     showAddNoGoDialog = true
                 }
             },
-            containerColor = if (selectedTabIndex == 0) PrimaryForest else CrimsonRed,
-            contentColor = Color.White,
+            containerColor = if (selectedTabIndex == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            contentColor = if (selectedTabIndex == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(20.dp)
@@ -602,9 +602,12 @@ fun AreasScreen(
                         }
                         itemToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            )
                 ) {
-                    Text("Delete")
+                    Text("Delete", color = MaterialTheme.colorScheme.onError)
                 }
             },
             dismissButton = {
@@ -951,7 +954,7 @@ private fun GoToGroupCard(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(PrimaryForest.copy(alpha = 0.12f)),
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -983,14 +986,14 @@ private fun GoToGroupCard(
                                 Icon(
                                     imageVector = Icons.Default.ContentCopy,
                                     contentDescription = "Matching copy exists on opposite side",
-                                    tint = RideAccentBlue,
+                                    tint = rideBossSemanticPalette().accentBlue,
                                     modifier = Modifier.size(11.dp)
                                 )
                                 Text(
                                     text = "Copied",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = RideAccentBlue
+                                    color = rideBossSemanticPalette().accentBlue
                                 )
                             }
                         }
@@ -1015,7 +1018,7 @@ private fun GoToGroupCard(
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Delete",
-                            tint = CrimsonRed,
+                            tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1024,10 +1027,10 @@ private fun GoToGroupCard(
                         checked = group.isEnabled,
                         onCheckedChange = onToggle,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = PrimaryForest,
-                            uncheckedThumbColor = Slate400,
-                            uncheckedTrackColor = Slate200
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
                     )
                 }
@@ -1074,7 +1077,7 @@ private fun GoToGroupCard(
                     text = filterStatus,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (hasOverride) PrimaryForest else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (hasOverride) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -1146,13 +1149,13 @@ private fun NoGoGroupCard(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(CrimsonRed.copy(alpha = 0.12f)),
+                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Block,
                             contentDescription = "Danger",
-                            tint = CrimsonRed,
+                            tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1178,14 +1181,14 @@ private fun NoGoGroupCard(
                                 Icon(
                                     imageVector = Icons.Default.ContentCopy,
                                     contentDescription = "Matching copy exists on opposite side",
-                                    tint = RideAccentBlue,
+                                    tint = rideBossSemanticPalette().accentBlue,
                                     modifier = Modifier.size(11.dp)
                                 )
                                 Text(
                                     text = "Copied",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = RideAccentBlue
+                                    color = rideBossSemanticPalette().accentBlue
                                 )
                             }
                         }
@@ -1210,7 +1213,7 @@ private fun NoGoGroupCard(
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = "Delete",
-                            tint = CrimsonRed,
+                            tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -1219,10 +1222,10 @@ private fun NoGoGroupCard(
                         checked = group.isEnabled,
                         onCheckedChange = onToggle,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = CrimsonRed,
-                            uncheckedThumbColor = Slate400,
-                            uncheckedTrackColor = Slate200
+                            checkedThumbColor = MaterialTheme.colorScheme.onError,
+                            checkedTrackColor = MaterialTheme.colorScheme.error,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
                     )
                 }
@@ -1337,10 +1340,10 @@ private fun DraggableSubAreaList(
             val rowZIndex = if (isDragging) 10f else 1f
             val rowOffset = if (isDragging) dragOffsetY else 0f
 
-            val normalBg = if (isNoGo) CrimsonRed.copy(alpha = 0.08f) else NaturalSageMuted
-            val draggingBg = if (isNoGo) CrimsonRed.copy(alpha = 0.16f) else NaturalSageMuted.copy(alpha = 0.95f)
+            val normalBg = if (isNoGo) MaterialTheme.colorScheme.error.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant
+            val draggingBg = if (isNoGo) MaterialTheme.colorScheme.error.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f)
             val borderColor = if (isDragging) {
-                if (isNoGo) CrimsonRed.copy(alpha = 0.5f) else PrimaryForest.copy(alpha = 0.5f)
+                if (isNoGo) MaterialTheme.colorScheme.error.copy(alpha = 0.5f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
             } else Color.Transparent
 
             var rowTopInWindow by remember { mutableFloatStateOf(0f) }
@@ -1449,7 +1452,7 @@ private fun DraggableSubAreaList(
                         text = area,
                         fontSize = 13.sp,
                         fontWeight = if (isDragging) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isDragging) (if (isNoGo) CrimsonRed else PrimaryForest) else NaturalTextPrimary
+                        color = if (isDragging) (if (isNoGo) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) else MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -1463,7 +1466,7 @@ private fun DraggableSubAreaList(
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Edit Sub-Area",
-                            tint = PrimaryForest,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1475,7 +1478,7 @@ private fun DraggableSubAreaList(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Delete Sub-Area",
-                            tint = CrimsonRed,
+                            tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1661,8 +1664,8 @@ private fun GoToGroupDialog(
                             .testTag("btn_use_main_settings"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (!isOverride) PrimaryForest else Slate200,
-                            contentColor = if (!isOverride) Color.White else PrimaryForestDark
+                            containerColor = if (!isOverride) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (!isOverride) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                         )
                     ) {
                         Text(
@@ -1682,8 +1685,8 @@ private fun GoToGroupDialog(
                             .testTag("btn_set_area_settings"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isOverride) PrimaryForest else Slate200,
-                            contentColor = if (isOverride) Color.White else PrimaryForestDark
+                            containerColor = if (isOverride) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (isOverride) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                         )
                     ) {
                         Text(
@@ -1706,7 +1709,7 @@ private fun GoToGroupDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(NaturalSageContainer, RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -1741,12 +1744,12 @@ private fun GoToGroupDialog(
                                     text = "${filter.name} · ${if (filter.enabled) "ON" else "OFF"}",
                                     modifier = Modifier.weight(1f),
                                     fontSize = 11.sp,
-                                    color = if (filter.enabled) PrimaryForest else Slate500
+                                    color = if (filter.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = "${displayFare(filter.minFare)} · ${displayKm(filter.maxPickupKm)} · ${displayKm(filter.maxDropKm)}",
                                     fontSize = 11.sp,
-                                    color = if (filter.enabled) NaturalTextPrimary else Slate500
+                                    color = if (filter.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -1774,12 +1777,12 @@ private fun GoToGroupDialog(
                                     text = "${filter.name} · ${if (filter.enabled) "ON" else "OFF"}",
                                     modifier = Modifier.weight(1f),
                                     fontSize = 11.sp,
-                                    color = if (filter.enabled) PrimaryForest else Slate500
+                                    color = if (filter.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
                                     text = "${displayFare(filter.minExtra)} · ${displayKm(filter.maxPickupKm)} · ${displayKm(filter.maxDropKm)}",
                                     fontSize = 11.sp,
-                                    color = if (filter.enabled) NaturalTextPrimary else Slate500
+                                    color = if (filter.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -1834,7 +1837,7 @@ private fun GoToGroupDialog(
                     }
                 }
 
-                HorizontalDivider(color = Slate200, thickness = 1.dp)
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant, thickness = 1.dp)
 
                 // 6 & 7. Sub-Areas heading & Drag helper text
                 Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1875,10 +1878,10 @@ private fun GoToGroupDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = { handleAddSubArea() },
-                            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.testTag("btn_add_goto_subarea")
                         ) {
-                            Text("Add", color = Color.White)
+                            Text("Add", color = MaterialTheme.colorScheme.onPrimary)
                         }
                     }
                     if (areaError != null) {
@@ -1951,10 +1954,10 @@ private fun GoToGroupDialog(
                         )
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 modifier = Modifier.testTag("btn_save_goto_group")
             ) {
-                Text("Save Group", color = Color.White)
+                Text("Save Group", color = MaterialTheme.colorScheme.onPrimary)
             }
         },
         dismissButton = {
@@ -2022,10 +2025,10 @@ private fun GoToGroupDialog(
                         areasList = updated
                         editingSubAreaIndex = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier.testTag("btn_save_edit_subarea")
                 ) {
-                    Text("Save", color = Color.White)
+                    Text("Save", color = MaterialTheme.colorScheme.onPrimary)
                 }
             },
             dismissButton = {
@@ -2048,10 +2051,13 @@ private fun GoToGroupDialog(
                         areasList = areasList.filter { it != subAreaToDelete }
                         subAreaToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
                     modifier = Modifier.testTag("btn_confirm_delete_subarea")
                 ) {
-                    Text("Delete", color = Color.White)
+                    Text("Delete", color = MaterialTheme.colorScheme.onError)
                 }
             },
             dismissButton = {
@@ -2197,10 +2203,13 @@ private fun NoGoGroupDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         Button(
                             onClick = { handleAddSubArea() },
-                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
                             modifier = Modifier.testTag("btn_add_nogo_subarea")
                         ) {
-                            Text("Add", color = Color.White)
+                            Text("Add", color = MaterialTheme.colorScheme.onError)
                         }
                     }
                     if (areaError != null) {
@@ -2277,10 +2286,13 @@ private fun NoGoGroupDialog(
                         onSave(groupName, areasList, AreaAction.REJECT)
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
+                colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
                 modifier = Modifier.testTag("btn_save_nogo_group")
             ) {
-                Text("Save Group", color = Color.White)
+                Text("Save Group", color = MaterialTheme.colorScheme.onError)
             }
         },
         dismissButton = {
@@ -2348,10 +2360,13 @@ private fun NoGoGroupDialog(
                         areasList = updated
                         editingSubAreaIndex = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
+                    colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
                     modifier = Modifier.testTag("btn_save_edit_nogo_subarea")
                 ) {
-                    Text("Save", color = Color.White)
+                    Text("Save", color = MaterialTheme.colorScheme.onError)
                 }
             },
             dismissButton = {
@@ -2374,10 +2389,13 @@ private fun NoGoGroupDialog(
                         areasList = areasList.filter { it != subAreaToDelete }
                         subAreaToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
                     modifier = Modifier.testTag("btn_confirm_delete_nogo_subarea")
                 ) {
-                    Text("Delete", color = Color.White)
+                    Text("Delete", color = MaterialTheme.colorScheme.onError)
                 }
             },
             dismissButton = {
