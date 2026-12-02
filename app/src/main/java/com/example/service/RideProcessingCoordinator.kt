@@ -969,6 +969,14 @@ class RideProcessingCoordinator(
             filterConfig.isAutoDeclineBadRidesEnabled &&
             !isBlockedReviewBundle
 
+        val reviewRoot = rootNode as? android.view.accessibility.AccessibilityNodeInfo
+        val canPresentDriverReview = requiresDriverReview &&
+            !offer.bookingId.isNullOrBlank() &&
+            reviewRoot?.packageName?.toString().equals(
+                RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE,
+                ignoreCase = true
+            )
+
         if (requiresDriverReview) {
             acceptState = AcceptState.DRIVER_REVIEW_REQUIRED
             actionSuccess = false
@@ -1151,7 +1159,10 @@ class RideProcessingCoordinator(
 
         // 7. Save to Local Room Database with Truthful Real Action History Status (deduplicated per offer)
         val historyEntity = if (!alreadyExecuted && !alreadyProcessed) {
-            if (offer.platform == RidePlatform.RAPIDO && acceptState == AcceptState.PENDING_CONFIRMATION) {
+            if (canPresentDriverReview) {
+                // The final outcome is recorded once, when the driver confirms or dismisses.
+                null
+            } else if (offer.platform == RidePlatform.RAPIDO && acceptState == AcceptState.PENDING_CONFIRMATION) {
                 null
             } else {
                 val truthfulDecision = when {
@@ -1198,13 +1209,8 @@ class RideProcessingCoordinator(
         }
         if (!alreadyExecuted && !alreadyProcessed && requiresDriverReview) {
             val bookingId = offer.bookingId
-            val root = rootNode as? android.view.accessibility.AccessibilityNodeInfo
-            if (!bookingId.isNullOrBlank() && root != null &&
-                root.packageName?.toString().equals(
-                    RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE,
-                    ignoreCase = true
-                )
-            ) {
+            val root = reviewRoot
+            if (canPresentDriverReview && !bookingId.isNullOrBlank() && root != null) {
                 synchronized(driverReviewLock) {
                     pendingDriverReviews[bookingId] = PendingDriverReview(
                         offer = offer,
