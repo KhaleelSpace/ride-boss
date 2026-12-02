@@ -464,6 +464,28 @@ export class AuthService {
       const authorizedDevices = normalDevices.filter(
         (device) => device.status === DeviceStatus.AUTHORIZED
       );
+
+      // Legacy authorized devices without a fingerprint can only be proven by their
+      // original installation UUID. Do not silently create a second authorized
+      // device when a different UUID arrives before the one-time fingerprint
+      // bootstrap has happened. Once bootstrapped, matching fingerprints support
+      // legitimate reinstalls with a regenerated installation UUID.
+      const legacyUnfingerprintedDevice = authorizedDevices.find(
+        (device) => !device.deviceFingerprint
+      );
+      if (
+        legacyUnfingerprintedDevice &&
+        legacyUnfingerprintedDevice.installationUuid !== installationUuid
+      ) {
+        throw {
+          code: ErrorCodes.DEVICE_MISMATCH,
+          message: 'This legacy device must sign in with its original installation before device verification can be upgraded.',
+          details: {
+            deviceId: legacyUnfingerprintedDevice.id,
+            expectedInstallationUuid: legacyUnfingerprintedDevice.installationUuid,
+          },
+        };
+      }
       const existingInstallationDevice = await tx.device.findUnique({
         where: {
           userId_installationUuid: {
