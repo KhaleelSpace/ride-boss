@@ -57,6 +57,7 @@ data class PendingRapidoOffer(
     val customScreenshotRef: String? = null,
     val action: RuleDecision = RuleDecision.ACCEPT,
     val decisionTimestamp: Long = offer.detectedTimestamp,
+    val preActionTextSnapshot: Set<String> = emptySet(),
     var job: kotlinx.coroutines.Job? = null
 )
 
@@ -225,6 +226,10 @@ class RideProcessingCoordinator(
                 offer.bookingId.orEmpty()
             ).joinToString("|")
         }
+
+        fun generateOfferContentFingerprint(offer: RideRuleInput): String =
+            generateOfferFingerprint(offer.copy(bookingId = null))
+
     }
 
     fun hasRecentlyProcessedOffer(fingerprint: String, now: Long = System.currentTimeMillis()): Boolean {
@@ -359,7 +364,8 @@ class RideProcessingCoordinator(
         maxWaitMs: Long = 15_000L,
         customScreenshotRef: String? = null,
         action: RuleDecision = RuleDecision.ACCEPT,
-        decisionTimestamp: Long = offer.detectedTimestamp
+        decisionTimestamp: Long = offer.detectedTimestamp,
+        preActionTextSnapshot: Set<String> = emptySet()
     ): PendingRapidoOffer {
         val pending = PendingRapidoOffer(
             offer = offer,
@@ -369,7 +375,8 @@ class RideProcessingCoordinator(
             maxWaitMs = maxWaitMs,
             customScreenshotRef = customScreenshotRef,
             action = action,
-            decisionTimestamp = decisionTimestamp
+            decisionTimestamp = decisionTimestamp,
+            preActionTextSnapshot = preActionTextSnapshot
         )
 
         synchronized(pendingConfirmationsLock) {
@@ -406,7 +413,16 @@ class RideProcessingCoordinator(
                             RapidoObservationStatus.NONE -> Unit
                         }
                     } else if (pending.action == RuleDecision.REJECT) {
-                        val observation = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(activeRoot)
+                        val rapidoAdapter = offerDetector.getAdapterForPlatform(RidePlatform.RAPIDO) as? com.example.platform.RapidoAdapter
+                        val currentlyParsed = try { rapidoAdapter?.parseNodeHierarchy(activeRoot) } catch (_: Exception) { null }
+                        val sameReviewedCardStillVisible = currentlyParsed != null &&
+                            generateOfferContentFingerprint(currentlyParsed) ==
+                                generateOfferContentFingerprint(pending.offer)
+                        val observation = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(
+                            activeRoot,
+                            previousTextSnapshot = pending.preActionTextSnapshot,
+                            reviewedOfferCardStillVisible = sameReviewedCardStillVisible
+                        )
                         when (observation.status) {
                             RapidoRejectObservationStatus.REJECTED -> {
                                 isDone = true
@@ -423,7 +439,7 @@ class RideProcessingCoordinator(
 
             if (!isDone) {
                 val totalElapsed = System.currentTimeMillis() - clickTimestamp
-                Log.w("RideBossRapidoSpeed", "[RAPIDO SPEED] [CONFIRMATION_TIMEOUT] Bounded wait elapsed (${totalElapsed}ms) without positive confirmation. Failing safe. | STATE=ACCEPT_FAILED")
+                Log.w("RideBossRapidoSpeed", "[RAPIDO ACTION] Bounded confirmation wait elapsed (${totalElapsed}ms) action=${pending.action.name}; no positive Rapido result. Failing safe.")
                 onRapidoFailed(pending, isTakenByAnother = false, marker = "Confirmation timeout after ${totalElapsed}ms")
             }
         }
@@ -458,7 +474,16 @@ class RideProcessingCoordinator(
                     }
                 }
                 RuleDecision.REJECT -> {
-                    val observation = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(rootNode)
+                    val rapidoAdapter = offerDetector.getAdapterForPlatform(RidePlatform.RAPIDO) as? com.example.platform.RapidoAdapter
+                    val currentlyParsed = try { rapidoAdapter?.parseNodeHierarchy(rootNode) } catch (_: Exception) { null }
+                    val sameReviewedCardStillVisible = currentlyParsed != null &&
+                        generateOfferContentFingerprint(currentlyParsed) ==
+                            generateOfferContentFingerprint(pending.offer)
+                    val observation = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(
+                        rootNode,
+                        previousTextSnapshot = pending.preActionTextSnapshot,
+                        reviewedOfferCardStillVisible = sameReviewedCardStillVisible
+                    )
                     when (observation.status) {
                         RapidoRejectObservationStatus.REJECTED -> {
                             onRapidoConfirmed(pending, observation.matchedMarker ?: "positive rejection result")
@@ -488,8 +513,8 @@ class RideProcessingCoordinator(
         val clickToConfirm = (now - pending.clickTimestamp).coerceAtLeast(0L)
         val totalMs = (now - pending.offer.detectedTimestamp).coerceAtLeast(0L)
 
-        Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [ACCEPT_CONFIRMED] eventToClick=${eventToClick}ms, clickToConfirm=${clickToConfirm}ms, totalMs=${totalMs}ms (marker='$marker') | STATE=ACCEPT_CONFIRMED")
-        Log.i("RideBossAcceptedPopup", "[ACCEPT_CONFIRMED_CALLBACK] bookingId=${pending.offer.bookingId} platform=${pending.offer.platform.name}")
+        Log.i("RideBossRapidoSpeed", "[RAPIDO ACTION CONFIRMED] action=${pending.action.name} eventToClick=${eventToClick}ms, clickToConfirm=${clickToConfirm}ms, totalMs=${totalMs}ms (marker='$marker')")
+        Log.i("RideBossAcceptedPopup", "[RAPIDO_ACTION_CONFIRMED_CALLBACK] action=${pending.action.name} bookingId=${pending.offer.bookingId} platform=${pending.offer.platform.name}")
 
         // 1. Authoritatively mark action executed so duplicates are blocked
         pending.offer.bookingId?.takeIf { it.isNotBlank() }?.let { markActionExecuted(it) }
@@ -558,7 +583,7 @@ class RideProcessingCoordinator(
         }
 
         pending.offer.bookingId?.takeIf { it.isNotBlank() }?.let { clearActionForBooking(it) }
-        overlayManager.cleanState(if (isTakenByAnother) "taken_by_another" else "accept_failed")
+        overlayManager.cleanState(if (isTakenByAnother) "taken_by_another" else if (pending.action == RuleDecision.REJECT) "reject_failed" else "accept_failed")
 
         // Room Database History recorded as ACCEPT DECISION (displays as IGNORED)
         try {

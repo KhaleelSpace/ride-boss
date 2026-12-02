@@ -211,7 +211,18 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
          * A separate reject observer keeps the Accept result state machine unchanged.
          * Only positive Rapido result phrases count as a completed rejection.
          */
-        fun checkRejectConfirmationObservation(rootNode: Any?): RapidoRejectConfirmationObservation {
+        fun captureVisibleTextSnapshot(rootNode: AccessibilityNodeInfo): Set<String> {
+            if (!rootNode.packageName?.toString().equals("com.rapido.rider", ignoreCase = true)) return emptySet()
+            val texts = mutableListOf<String>()
+            extractNodeTextsBounded(rootNode, texts, maxDepth = 12)
+            return texts.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        }
+
+        fun checkRejectConfirmationObservation(
+            rootNode: Any?,
+            previousTextSnapshot: Set<String> = emptySet(),
+            reviewedOfferCardStillVisible: Boolean = false
+        ): RapidoRejectConfirmationObservation {
             val texts = mutableListOf<String>()
             when (rootNode) {
                 is AccessibilityNodeInfo -> {
@@ -225,8 +236,11 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
             if (texts.isEmpty()) return RapidoRejectConfirmationObservation(RapidoRejectObservationStatus.NONE)
             val combined = texts.joinToString(" ").lowercase()
-            val positive = STRONG_REJECTED_KEYWORDS.firstOrNull { combined.contains(it) }
-            if (positive != null) {
+            val beforeAction = previousTextSnapshot.joinToString(" ").lowercase()
+            val positive = STRONG_REJECTED_KEYWORDS.firstOrNull { marker ->
+                combined.contains(marker) && !beforeAction.contains(marker)
+            }
+            if (positive != null && !reviewedOfferCardStillVisible) {
                 return RapidoRejectConfirmationObservation(RapidoRejectObservationStatus.REJECTED, positive)
             }
             val transitional = REJECT_TRANSITIONAL_KEYWORDS.firstOrNull { combined.contains(it) }

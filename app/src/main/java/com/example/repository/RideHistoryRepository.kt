@@ -133,7 +133,8 @@ class RideHistoryRepository(
         // up exactly to Total Orders.
         val rejected = records.count {
             val d = it.decision.trim()
-            (d.equals("REJECTED", ignoreCase = true) ||
+            (d.equals("SUCCESS-REJECTED", ignoreCase = true) ||
+                d.equals("REJECTED", ignoreCase = true) ||
                 d.equals("RAPIDO REJECTED", ignoreCase = true) ||
                 d.equals("MANUAL REJECTED", ignoreCase = true)) &&
                 !d.contains("FAIL", ignoreCase = true) &&
