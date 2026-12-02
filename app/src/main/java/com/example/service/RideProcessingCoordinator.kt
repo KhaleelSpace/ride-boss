@@ -1360,7 +1360,17 @@ class RideProcessingCoordinator(
         }
 
         val clickDispatched = try {
-            adapter.performRejectWithValidatedFreshRoot(root, bookingId, validateFreshRoot)
+            adapter.performRejectWithValidatedFreshRoot(
+                root,
+                bookingId,
+                validateFreshRoot
+            ) { reviewedCard ->
+                val cardOffer = try { adapter.parseNodeHierarchy(reviewedCard) } catch (_: Exception) { null }
+                cardOffer != null && isSameLiveRapidoOfferCard(
+                    pending.offer,
+                    cardOffer.copy(isMultiStopOrder = pending.offer.isMultiStopOrder)
+                )
+            }
         } catch (error: Exception) {
             Log.e("RideBossRapidoReview", "Confirmed Reject dispatch failed for $bookingId", error)
             false
