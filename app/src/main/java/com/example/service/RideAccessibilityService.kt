@@ -355,22 +355,9 @@ class RideAccessibilityService : AccessibilityService() {
                     }
                     val expectedWindowId = freshRoot?.windowId
                     val validateFreshRoot: (AccessibilityNodeInfo) -> Boolean = { candidate ->
-                        val candidatePackage = candidate.packageName?.toString()
-                        if (adapter == null || currentOffer == null || expectedWindowId == null ||
-                            candidatePackage != RAPIDO_CAPTAIN_PACKAGE ||
-                            candidate.windowId != expectedWindowId ||
-                            !isRapidoForegroundForAutomation()
-                        ) {
-                            false
-                        } else {
-                            val reparsed = try { adapter.parseNodeHierarchy(candidate) } catch (_: Exception) { null }
-                            val classified = if (reparsed != null && hasStopBadgeOnVerifiedOffer(candidate)) {
-                                reparsed.copy(isMultiStopOrder = true)
-                            } else {
-                                reparsed
-                            }
-                            classified != null && isSameLiveRapidoOfferCard(currentOffer, classified)
-                        }
+                        candidate.packageName?.toString() == RAPIDO_CAPTAIN_PACKAGE &&
+                            expectedWindowId != null && candidate.windowId == expectedWindowId &&
+                            isRapidoForegroundForAutomation()
                     }
 
                     target.confirmDriverReviewedAction(
