@@ -403,7 +403,7 @@ class RideOverlayManager(
 
                 if (popupData.requiresDriverConfirmation) {
                     val reviewNotice = TextView(ctx).apply {
-                        text = "Review only. No live booking action is sent to Rapido from this build."
+                        text = "Review this offer. No Reject action is sent until you tap CONFIRM & REJECT."
                         setTextColor(0xFF92400E.toInt())
                         textSize = 11f
                         setPadding(0, (8 * dm.density).toInt(), 0, (8 * dm.density).toInt())
