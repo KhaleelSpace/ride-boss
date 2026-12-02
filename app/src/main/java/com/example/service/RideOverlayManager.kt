@@ -79,6 +79,17 @@ class RideOverlayManager(
     private var overlayY: Int = -1
     private var isExpanded: Boolean = true
 
+    @Volatile private var driverReviewActionHandler: ((String, RuleDecision) -> Unit)? = null
+    @Volatile private var driverReviewDismissHandler: ((String) -> Unit)? = null
+
+    fun setDriverReviewActionHandler(
+        onConfirm: ((String, RuleDecision) -> Unit)?,
+        onDismiss: ((String) -> Unit)? = null
+    ) {
+        driverReviewActionHandler = onConfirm
+        driverReviewDismissHandler = onDismiss
+    }
+
     fun attachContext(context: Context) {
         appContext = context.applicationContext
     }
@@ -131,7 +142,8 @@ class RideOverlayManager(
         ride: RideRuleInput,
         result: RideRuleResult,
         autoDismissSeconds: Int = 300,
-        isMockSimulation: Boolean = false
+        isMockSimulation: Boolean = false,
+        requiresDriverConfirmation: Boolean = false
     ) {
         val bId = ride.bookingId ?: "BK_${System.currentTimeMillis() % 100000}"
         Log.i("RideBossAcceptedPopup", "[POPUP_REQUESTED] bookingId=$bId timerSec=$autoDismissSeconds")
@@ -187,7 +199,9 @@ class RideOverlayManager(
             autoDismissSeconds = autoDismissSeconds, // Configured auto-dismiss duration
             baseFareInRupees = ride.baseFareInRupees,
             tipFareInRupees = ride.tipFareInRupees,
-            isMockSimulation = isMockSimulation
+            isMockSimulation = isMockSimulation,
+            requiresDriverConfirmation = requiresDriverConfirmation && !isMockSimulation &&
+                (result.decision == RuleDecision.ACCEPT || result.decision == RuleDecision.REJECT)
         )
 
         val ctx = appContext
@@ -279,13 +293,17 @@ class RideOverlayManager(
                 }
 
                 val statusText = TextView(ctx).apply {
-                    val (icon, color) = when (popupData.decision) {
+                    val (icon, color) = if (popupData.requiresDriverConfirmation) {
+                        "⚠" to 0xFFB45309.toInt()
+                    } else when (popupData.decision) {
                         RuleDecision.ACCEPT -> "✅" to 0xFF2D5A27.toInt()
                         RuleDecision.REJECT -> "❌" to 0xFFB3261E.toInt()
                         RuleDecision.SKIP -> "⏭" to 0xFF436850.toInt()
                         RuleDecision.IGNORE -> "•" to 0xFF475569.toInt()
                     }
-                    val label = when (popupData.decision) {
+                    val label = if (popupData.requiresDriverConfirmation) {
+                        "DRIVER REVIEW REQUIRED • ${popupData.decision.displayName.uppercase()} RECOMMENDED"
+                    } else when (popupData.decision) {
                         RuleDecision.ACCEPT -> "${popupData.platform.displayName.uppercase()} ACCEPTED"
                         RuleDecision.REJECT -> "${popupData.platform.displayName.uppercase()} REJECTED"
                         RuleDecision.SKIP -> "${popupData.platform.displayName.uppercase()} SKIPPED"
@@ -366,6 +384,48 @@ class RideOverlayManager(
                 }
                 expandedLayout.addView(locInfo)
 
+                if (popupData.requiresDriverConfirmation) {
+                    val reviewNotice = TextView(ctx).apply {
+                        text = "Confirm only when safely stopped. Ride Boss will recheck this exact Rapido offer before the requested action."
+                        setTextColor(0xFF92400E.toInt())
+                        textSize = 11f
+                        setPadding(0, (8 * dm.density).toInt(), 0, (8 * dm.density).toInt())
+                    }
+                    expandedLayout.addView(reviewNotice)
+
+                    val confirmButton = TextView(ctx).apply {
+                        text = if (popupData.decision == RuleDecision.ACCEPT) "CONFIRM & ACCEPT" else "CONFIRM & REJECT"
+                        setTextColor(Color.WHITE)
+                        textSize = 14f
+                        typeface = Typeface.DEFAULT_BOLD
+                        gravity = Gravity.CENTER
+                        minHeight = (48 * dm.density).toInt()
+                        setPadding((12 * dm.density).toInt(), (8 * dm.density).toInt(),
+                            (12 * dm.density).toInt(), (8 * dm.density).toInt())
+                        background = GradientDrawable().apply {
+                            setColor(if (popupData.decision == RuleDecision.ACCEPT) 0xFF236B3A.toInt() else 0xFFB3261E.toInt())
+                            cornerRadius = 12 * dm.density
+                        }
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener {
+                            isEnabled = false
+                            alpha = 0.7f
+                            text = "REVALIDATING OFFER…"
+                            val handler = driverReviewActionHandler
+                            if (handler == null) {
+                                text = "ACCESSIBILITY SERVICE UNAVAILABLE"
+                                alpha = 1f
+                                isEnabled = false
+                                Log.w("RideBossRapidoReview", "Driver confirmation requested without a live service handler for $bId")
+                            } else {
+                                handler.invoke(popupData.bookingId, popupData.decision)
+                            }
+                        }
+                    }
+                    expandedLayout.addView(confirmButton)
+                }
+
                 // 2. COMPACT FLOATING BAR (Auto-collapsed / toggled state)
                 val compactLayout = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -385,7 +445,12 @@ class RideOverlayManager(
                 }
 
                 val compactStatusText = TextView(ctx).apply {
-                    text = if (popupData.isMockSimulation) "🧪 MOCK • Ride Accepted" else "✅ Ride Accepted"
+                    text = when {
+                        popupData.requiresDriverConfirmation -> "⚠ Driver review required"
+                        popupData.isMockSimulation -> "🧪 MOCK • Ride Accepted"
+                        popupData.decision == RuleDecision.REJECT -> "Ride Rejected"
+                        else -> "✅ Ride Accepted"
+                    }
                     setTextColor(0xFF2D5A27.toInt())
                     textSize = 13f
                     typeface = Typeface.DEFAULT_BOLD
@@ -543,8 +608,12 @@ class RideOverlayManager(
                     }
                 }
 
-                attachDragTouchListener(expandedLayout)
-                attachDragTouchListener(compactLayout)
+                // The review card has actionable controls; do not intercept their touch events
+                // with the parent drag gesture. Completed-result popups retain drag behavior.
+                if (!popupData.requiresDriverConfirmation) {
+                    attachDragTouchListener(expandedLayout)
+                    attachDragTouchListener(compactLayout)
+                }
 
                 try {
                     wm.addView(container, params)
@@ -574,7 +643,7 @@ class RideOverlayManager(
                         remainingSeconds--
 
                         // After ~4 seconds of initial display, auto-collapse into compact floating bar at 04:56
-                        if (remainingSeconds == 296 && isExpanded) {
+                        if (remainingSeconds == 296 && isExpanded && !popupData.requiresDriverConfirmation) {
                             compactTimerText.text = "⏳ 04:56"
                             collapseToCompact()
                         }
@@ -610,6 +679,12 @@ class RideOverlayManager(
     }
 
     fun dismissPopup(source: String = "user", remainingSec: Int = 0) {
+        val current = _activePopup.value
+        if (current?.requiresDriverConfirmation == true && source != "driver_action_dispatched") {
+            try { driverReviewDismissHandler?.invoke(current.bookingId) } catch (error: Exception) {
+                Log.w("RideBossRapidoReview", "Could not clear dismissed review ${current.bookingId}", error)
+            }
+        }
         Log.i("RideBossAcceptedPopup", "[POPUP_DISMISSED] source=$source remainingSec=$remainingSec")
         cleanState("dismiss_$source")
         Log.i("RideOverlayManager", "Popup dismissed. Ride Boss processing resumed.")
