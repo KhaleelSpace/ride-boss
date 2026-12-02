@@ -959,7 +959,24 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         },
       });
 
-      // Re-login using the exact legacy installation UUID to bootstrap its fingerprint.
+      // A different installation must never bootstrap a legacy fingerprint-less device.
+      const diffRes = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_legacyuser@gmail.com',
+          installationUuid: 'different-uuid-before-bootstrap',
+          deviceFingerprint: 'legacy-fingerprint-9999',
+          deviceModel: 'OnePlus 11',
+          androidVersion: 'Android 14',
+        },
+      });
+      assert.equal(diffRes.statusCode, 403);
+      const diffJson = JSON.parse(diffRes.payload);
+      assert.equal(diffJson.success, false);
+      assert.ok(diffJson.error.code === 'DEVICE_MISMATCH' || diffJson.error.code === 'DEVICE_NOT_AUTHORIZED');
+
+      // The failed attempt must leave the legacy device's fingerprint untouched.
       const devBefore = await prisma.device.findFirst({ where: { userId: legacyUser.id, status: 'AUTHORIZED' } });
       assert.equal(devBefore?.deviceFingerprint, null);
 
@@ -979,7 +996,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(bootRes.statusCode, 200);
       const bootJson = JSON.parse(bootRes.payload);
       assert.equal(bootJson.success, true);
-      assert.equal(bootJson.data.device.deviceFingerprint, legacyFingerprint);
+      assert.equal(bootJson.data.device.installationUuid, legacyUuid); // Fingerprint remains private in the public login response.
 
       // Verify DB has stored fingerprint and audit log was recorded
       const devAfter = await prisma.device.findFirst({ where: { userId: legacyUser.id, status: 'AUTHORIZED' } });
