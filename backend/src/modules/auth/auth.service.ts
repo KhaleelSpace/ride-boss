@@ -631,6 +631,8 @@ export class AuthService {
         }
 
         if (sameInstallation) {
+          const isLegacyFingerprintBootstrap =
+            !sameInstallation.deviceFingerprint && !!deviceFingerprint;
           currentDevice = await tx.device.update({
             where: { id: sameInstallation.id },
             data: {
@@ -641,6 +643,43 @@ export class AuthService {
               lastSeenAt: new Date(),
             },
           });
+
+          // Record the one-time legacy upgrade only after the matching original
+          // installation UUID has proven continuity. Never expose fingerprints
+          // in the public login response.
+          if (isLegacyFingerprintBootstrap) {
+            try {
+              const superAdmin = await tx.admin.findFirst({
+                where: { role: 'SUPER_ADMIN' },
+                select: { id: true },
+              });
+              if (superAdmin) {
+                await AdminService.writeAuditLog(
+                  {
+                    adminId: superAdmin.id,
+                    action: 'DEVICE_FINGERPRINT_BOOTSTRAPPED',
+                    targetType: 'User',
+                    targetId: user.id,
+                    previousValue: {
+                      deviceId: sameInstallation.id,
+                      installationUuid: sameInstallation.installationUuid,
+                      deviceFingerprint: null,
+                    },
+                    newValue: {
+                      deviceId: sameInstallation.id,
+                      installationUuid: sameInstallation.installationUuid,
+                      deviceFingerprint,
+                    },
+                    reason: 'Legacy device fingerprint initialized after exact original installation UUID match',
+                    ipAddress,
+                  },
+                  tx
+                );
+              }
+            } catch (auditErr) {
+              console.warn('Legacy device fingerprint audit log error:', auditErr);
+            }
+          }
         } else if (samePhysicalDevice) {
           // Reinstall on the same physical phone: update only its matching record.
           // Its own stale sessions are revoked, never another phone's sessions.
