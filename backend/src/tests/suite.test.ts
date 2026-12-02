@@ -67,7 +67,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
     it('GET /admin should serve Web Admin Panel HTML (200 OK)', async () => {
       const res = await app.inject({ method: 'GET', url: '/admin' });
       assert.equal(res.statusCode, 200);
-      assert.ok(res.payload.includes('Ride Boss — Web Admin Panel'));
+      assert.ok(res.payload.includes('<title>Ride Boss — Web Admin</title>'));
     });
 
     it('GET /admin/admin.js should serve Web Admin Panel JavaScript (200 OK)', async () => {
@@ -309,7 +309,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(bootRes.statusCode, 200);
       const bootJson = JSON.parse(bootRes.payload);
       assert.equal(bootJson.success, true);
-      assert.equal(bootJson.data.device.deviceFingerprint, legacyFingerprint);
+      assert.equal(bootJson.data.device.installationUuid, legacyUuid); // Public response exposes binding ID, not the private fingerprint.
 
       // Verify DB has stored fingerprint and audit log was recorded
       const devAfter = await prisma.device.findFirst({ where: { userId: legacyUser.id, status: 'AUTHORIZED' } });
