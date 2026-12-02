@@ -972,10 +972,10 @@ class RideProcessingCoordinator(
         val reviewRoot = rootNode as? android.view.accessibility.AccessibilityNodeInfo
         val canPresentDriverReview = requiresDriverReview &&
             !offer.bookingId.isNullOrBlank() &&
-            reviewRoot?.packageName?.toString().equals(
+            reviewRoot?.packageName?.toString()?.equals(
                 RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE,
                 ignoreCase = true
-            )
+            ) == true
 
         if (requiresDriverReview) {
             acceptState = AcceptState.DRIVER_REVIEW_REQUIRED
