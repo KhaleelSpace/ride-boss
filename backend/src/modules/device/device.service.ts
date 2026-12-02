@@ -76,7 +76,7 @@ export class DeviceService {
         (session) => session.deviceId !== target?.id
       );
 
-      if (!isOwnerAdminDriver && hasOtherActiveSession && !input.confirmSessionTakeover) {
+      if (hasOtherActiveSession && !input.confirmSessionTakeover) {
         const activeDevice = normalDevices.find(
           (item) => item.id === activeSessions[0]?.deviceId
         );
@@ -90,7 +90,7 @@ export class DeviceService {
         };
       }
 
-      if (!isOwnerAdminDriver && input.confirmSessionTakeover) {
+      if (input.confirmSessionTakeover) {
         const expectedIds = [...(input.expectedActiveSessionIds ?? [])].sort();
         const currentIds = activeSessions.map((active) => active.id).sort();
         if (expectedIds.length === 0 || expectedIds.join('|') !== currentIds.join('|')) {
@@ -167,10 +167,9 @@ export class DeviceService {
         });
       }
 
-      if (!isOwnerAdminDriver) {
-        // DeviceService runs behind an already-authenticated session. On a
-        // confirmed registration, revoke only other-device sessions; never
-        // terminate the session making this request on the current device.
+       {
+        // DeviceService runs behind an authenticated session. A confirmed device
+        // switch revokes other-device sessions for every account, including owner.
         await tx.session.updateMany({
           where: {
             userId,
