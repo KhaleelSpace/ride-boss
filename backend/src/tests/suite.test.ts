@@ -1299,6 +1299,20 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
     let adminToken: string;
     let targetUser: any;
 
+    it('startup Admin bootstrap preserves an existing password, name and role', async () => {
+      const adminEmail = config.ADMIN_INITIAL_EMAIL.toLowerCase();
+      const before = await prisma.admin.findUnique({ where: { email: adminEmail } });
+      assert.ok(before, 'CI seed should create the first Admin before this regression test');
+
+      const syncResult = await AdminService.syncSuperAdminFromEnv();
+      const after = await prisma.admin.findUnique({ where: { id: before!.id } });
+
+      assert.equal(syncResult?.id, before!.id);
+      assert.equal(after?.passwordHash, before!.passwordHash);
+      assert.equal(after?.name, before!.name);
+      assert.equal(after?.role, before!.role);
+    });
+
     it('POST /api/v1/admin/auth/login should authenticate super admin and return session', async () => {
       const res = await app.inject({
         method: 'POST',
