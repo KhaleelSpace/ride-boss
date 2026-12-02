@@ -310,14 +310,22 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     ): Boolean {
         val key = bookingId?.takeIf { it.isNotBlank() } ?: return false
         val initialRoot = rootNode as? AccessibilityNodeInfo ?: return false
-        // Validate immediately before entering the protected card-local Reject executor.
-        // The same validator is retained for its bounded fresh-root retry.
-        if (!runCatching { validateFreshRoot(initialRoot) }.getOrDefault(false)) return false
-        if (validatedRejectRootChecks.putIfAbsent(key, validateFreshRoot) != null) return false
+        // Validate the reviewed offer, require one identifiable Accept card, and require
+        // one unambiguous local Reject target before entering the protected executor.
+        // Retain the complete guard for the executor's bounded fresh-root retry as well.
+        val guardedFreshRootCheck: (AccessibilityNodeInfo) -> Boolean = { candidate ->
+            runCatching {
+                validateFreshRoot(candidate) &&
+                    countDistinctAcceptCards(candidate) == 1 &&
+                    countValidRejectTargets(candidate) == 1
+            }.getOrDefault(false)
+        }
+        if (!guardedFreshRootCheck(initialRoot)) return false
+        if (validatedRejectRootChecks.putIfAbsent(key, guardedFreshRootCheck) != null) return false
         return try {
             performReject(initialRoot, key)
         } finally {
-            validatedRejectRootChecks.remove(key, validateFreshRoot)
+            validatedRejectRootChecks.remove(key, guardedFreshRootCheck)
         }
     }
 
@@ -610,6 +618,38 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
         }
         return count
+    }
+
+    /**
+     * Counts distinct visible order cards that expose an Accept CTA.
+     * Multiple cards or an unidentifiable card fail closed for driver-confirmed Reject.
+     * Nested text/button nodes inside one card collapse to the same card-bounds signature.
+     */
+    fun countDistinctAcceptCards(root: AccessibilityNodeInfo): Int {
+        val cards = LinkedHashSet<String>()
+        val stack = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        stack.add(root)
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 2000) {
+            val node = stack.removeLast()
+            visited++
+            if (isValidAcceptNode(node)) {
+                val card = findOrderCardForAccept(node, root) ?: return 0
+                val bounds = Rect()
+                try { card.getBoundsInScreen(bounds) } catch (_: Exception) { bounds.setEmpty() }
+                if (bounds.isEmpty || bounds.width() < 40 || bounds.height() < 40) return 0
+                cards.add(listOf(bounds.left, bounds.top, bounds.right, bounds.bottom).joinToString(":"))
+                if (cards.size > 1) return cards.size
+            }
+            val count = try { node.childCount } catch (_: Exception) { 0 }
+            for (index in 0 until count) {
+                val child = try { node.getChild(index) } catch (_: Exception) { null } ?: continue
+                stack.add(child)
+            }
+        }
+        // An exhausted traversal is required; a truncated tree is ambiguous.
+        if (stack.isNotEmpty() || visited >= 2000) return 0
+        return cards.size
     }
 
     fun findAcceptNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
