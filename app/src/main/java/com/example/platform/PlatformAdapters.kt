@@ -44,6 +44,17 @@ data class RapidoConfirmationObservation(
     val matchedMarker: String? = null
 )
 
+enum class RapidoRejectObservationStatus {
+    REJECTED,
+    TRANSITIONAL,
+    NONE
+}
+
+data class RapidoRejectConfirmationObservation(
+    val status: RapidoRejectObservationStatus,
+    val matchedMarker: String? = null
+)
+
 interface RapidoActionExecutor {
     fun performAccept(rootNode: Any?, bookingId: String? = null): Boolean
     fun performReject(rootNode: Any?, bookingId: String? = null): Boolean
@@ -176,6 +187,69 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return RapidoConfirmationObservation(RapidoObservationStatus.NONE)
         }
 
+        private val STRONG_REJECTED_KEYWORDS = listOf(
+            "order rejected successfully",
+            "ride rejected successfully",
+            "offer rejected successfully",
+            "order declined successfully",
+            "ride declined successfully",
+            "offer declined successfully",
+            "you have rejected this order",
+            "you declined this order",
+            "order has been rejected",
+            "ride has been rejected"
+        )
+        private val REJECT_TRANSITIONAL_KEYWORDS = listOf(
+            "rejecting order",
+            "declining order",
+            "processing rejection",
+            "processing decline",
+            "please wait while we process your rejection"
+        )
+
+        /**
+         * A separate reject observer keeps the Accept result state machine unchanged.
+         * Only positive Rapido result phrases count as a completed rejection.
+         */
+        fun captureVisibleTextSnapshot(rootNode: AccessibilityNodeInfo): Set<String> {
+            if (!rootNode.packageName?.toString().equals("com.rapido.rider", ignoreCase = true)) return emptySet()
+            val texts = mutableListOf<String>()
+            extractNodeTextsBounded(rootNode, texts, maxDepth = 12)
+            return texts.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        }
+
+        fun checkRejectConfirmationObservation(
+            rootNode: Any?,
+            previousTextSnapshot: Set<String> = emptySet(),
+            reviewedOfferCardStillVisible: Boolean = false
+        ): RapidoRejectConfirmationObservation {
+            val texts = mutableListOf<String>()
+            when (rootNode) {
+                is AccessibilityNodeInfo -> {
+                    if (!rootNode.packageName?.toString().equals("com.rapido.rider", ignoreCase = true)) {
+                        return RapidoRejectConfirmationObservation(RapidoRejectObservationStatus.NONE)
+                    }
+                    extractNodeTextsBounded(rootNode, texts, maxDepth = 12)
+                }
+                is List<*> -> rootNode.forEach { it?.toString()?.trim()?.let { value -> if (value.isNotEmpty()) texts.add(value) } }
+                is String -> texts.add(rootNode)
+            }
+            if (texts.isEmpty()) return RapidoRejectConfirmationObservation(RapidoRejectObservationStatus.NONE)
+            val combined = texts.joinToString(" ").lowercase()
+            val beforeAction = previousTextSnapshot.joinToString(" ").lowercase()
+            val positive = STRONG_REJECTED_KEYWORDS.firstOrNull { marker ->
+                combined.contains(marker) && !beforeAction.contains(marker)
+            }
+            if (positive != null && !reviewedOfferCardStillVisible) {
+                return RapidoRejectConfirmationObservation(RapidoRejectObservationStatus.REJECTED, positive)
+            }
+            val transitional = REJECT_TRANSITIONAL_KEYWORDS.firstOrNull { combined.contains(it) }
+            if (transitional != null) {
+                return RapidoRejectConfirmationObservation(RapidoRejectObservationStatus.TRANSITIONAL, transitional)
+            }
+            return RapidoRejectConfirmationObservation(RapidoRejectObservationStatus.NONE)
+        }
+
         fun isRapidoBundleOrder(rootNode: AccessibilityNodeInfo?, cardTexts: List<String> = emptyList()): Boolean {
             val combined = cardTexts.joinToString(" ").lowercase()
             if (combined.contains("bundle order") || combined.contains("bundled order")) {
@@ -222,6 +296,30 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
     private val rejectInFlight = mutableSetOf<String>()
     private val rejectInFlightLock = Any()
+    @Volatile var onAcceptActionDispatched: (() -> Unit)? = null
+
+    // Used only during a driver-confirmed Reject. The existing executor's bounded
+    // retry is retained, but its retry root must still represent the reviewed card.
+    private val validatedRejectRootChecks =
+        java.util.concurrent.ConcurrentHashMap<String, (AccessibilityNodeInfo) -> Boolean>()
+
+    fun performRejectWithValidatedFreshRoot(
+        rootNode: Any?,
+        bookingId: String?,
+        validateFreshRoot: (AccessibilityNodeInfo) -> Boolean
+    ): Boolean {
+        val key = bookingId?.takeIf { it.isNotBlank() } ?: return false
+        val initialRoot = rootNode as? AccessibilityNodeInfo ?: return false
+        // Validate immediately before entering the protected card-local Reject executor.
+        // The same validator is retained for its bounded fresh-root retry.
+        if (!runCatching { validateFreshRoot(initialRoot) }.getOrDefault(false)) return false
+        if (validatedRejectRootChecks.putIfAbsent(key, validateFreshRoot) != null) return false
+        return try {
+            performReject(initialRoot, key)
+        } finally {
+            validatedRejectRootChecks.remove(key, validateFreshRoot)
+        }
+    }
 
 
     override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
@@ -254,6 +352,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                     false
                 }
             }
+            if (dispatched) onAcceptActionDispatched?.invoke()
             return dispatched
         }
 
@@ -297,6 +396,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                     "[ACCEPT GESTURE FALLBACK] Verified Rapido Accept bounds=$bounds center=($tapX,$tapY) bookingId=$bookingId"
                 )
                 clickDispatched = RideAccessibilityService.dispatchLastResortTap(tapX, tapY)
+                if (clickDispatched) onAcceptActionDispatched?.invoke()
                 Log.i(DIAG_TAG, "[ACCEPT GESTURE RESULT] success=$clickDispatched bookingId=$bookingId")
             } else {
                 Log.w(
@@ -410,11 +510,17 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
             // One bounded recovery attempt using a refreshed/current Rapido hierarchy.
             val refreshed = try { initialRoot.refresh() } catch (_: Exception) { false }
+            val strictFreshRootCheck = bookingId?.let { validatedRejectRootChecks[it] }
             val freshRoot = try {
-                activeNodeSupplier?.invoke()
-                    ?: initialRoot.window?.root
-                    ?: getHighestAncestor(initialRoot)
-                    ?: if (refreshed) initialRoot else null
+                if (strictFreshRootCheck != null) {
+                    // Never fall back to the old card when a driver-confirmed offer changed.
+                    activeNodeSupplier?.invoke()?.takeIf(strictFreshRootCheck)
+                } else {
+                    activeNodeSupplier?.invoke()
+                        ?: initialRoot.window?.root
+                        ?: getHighestAncestor(initialRoot)
+                        ?: if (refreshed) initialRoot else null
+                }
             } catch (_: Exception) {
                 null
             }
@@ -481,6 +587,29 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         }
 
         return false
+    }
+
+    /**
+     * Count visible Accept controls in the fresh Rapido window.
+     * Confirmation is allowed only when exactly one card CTA is present.
+     * Nodes are counted and discarded; none is retained for later use.
+     */
+    fun countValidAcceptNodes(root: AccessibilityNodeInfo): Int {
+        val stack = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        stack.add(root)
+        var count = 0
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 1200) {
+            val node = stack.removeLast()
+            visited++
+            if (isValidAcceptNode(node)) count++
+            val childCount = try { node.childCount } catch (_: Exception) { 0 }
+            for (index in 0 until childCount) {
+                val child = try { node.getChild(index) } catch (_: Exception) { null } ?: continue
+                stack.add(child)
+            }
+        }
+        return count
     }
 
     fun findAcceptNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -1041,6 +1170,106 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
         return false
     }
+
+
+    /**
+     * Counts distinct actionable Reject targets in the same verified card used by
+     * findRejectNode(). The selected existing target must be among the unique candidates.
+     * A missing card container or ambiguous candidate set fails closed.
+     */
+    fun countValidRejectTargets(root: AccessibilityNodeInfo): Int {
+        val acceptNode = findAcceptNode(root) ?: return 0
+        val cardContainer = findOrderCardForAccept(acceptNode, root) ?: return 0
+        val selectedNode = findRejectNode(root) ?: return 0
+        val selectedActionable = resolveActionableRejectTarget(selectedNode, cardContainer) ?: return 0
+
+        fun signature(node: AccessibilityNodeInfo): String {
+            val bounds = Rect()
+            try { node.getBoundsInScreen(bounds) } catch (_: Exception) { bounds.setEmpty() }
+            return listOf(
+                node.viewIdResourceName.orEmpty(),
+                node.className?.toString().orEmpty(),
+                bounds.left.toString(), bounds.top.toString(),
+                bounds.right.toString(), bounds.bottom.toString()
+            ).joinToString("|")
+        }
+
+        val candidates = LinkedHashMap<String, AccessibilityNodeInfo>()
+        fun addTarget(candidate: AccessibilityNodeInfo?) {
+            val actionNode = candidate?.let { resolveActionableRejectTarget(it, cardContainer) } ?: return
+            if (actionNode == acceptNode || !actionNode.isEnabled || !actionNode.isVisibleToUser ||
+                isContainerOrOversizedTarget(actionNode, cardContainer)
+            ) return
+            val bounds = Rect()
+            try { actionNode.getBoundsInScreen(bounds) } catch (_: Exception) { return }
+            if (bounds.isEmpty || bounds.width() < 12 || bounds.height() < 12) return
+            candidates[signature(actionNode)] = actionNode
+        }
+
+        // First use exactly the semantic candidate family already recognised by
+        // findRejectNode() and resolveActionableRejectTarget().
+        val stack = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        stack.add(cardContainer)
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 1600) {
+            val node = stack.removeLast()
+            visited++
+            if (isValidRejectNode(node)) addTarget(node)
+            val count = try { node.childCount } catch (_: Exception) { 0 }
+            for (index in 0 until count) {
+                val child = try { node.getChild(index) } catch (_: Exception) { null } ?: continue
+                stack.add(child)
+            }
+        }
+
+        // If this Rapido build uses the circular minus control with no semantic label,
+        // count only enabled/clickable controls left of and vertically aligned with Accept.
+        if (candidates.isEmpty()) {
+            val acceptBounds = Rect()
+            try { acceptNode.getBoundsInScreen(acceptBounds) } catch (_: Exception) { acceptBounds.setEmpty() }
+            if (acceptBounds.isEmpty) return 0
+
+            fun isLeftAligned(node: AccessibilityNodeInfo): Boolean {
+                if (node == acceptNode || isDescendantOf(node, acceptNode) ||
+                    isDescendantOf(acceptNode, node) || isContainerOrOversizedTarget(node, cardContainer)
+                ) return false
+                val nodeTexts = mutableListOf<String>()
+                extractNodeTexts(node, nodeTexts, maxDepth = 2)
+                if (nodeTexts.joinToString(" ").contains("accept", ignoreCase = true)) return false
+                val bounds = Rect()
+                try { node.getBoundsInScreen(bounds) } catch (_: Exception) { return false }
+                if (bounds.isEmpty) return false
+                val left = bounds.left < acceptBounds.left && bounds.centerX() < acceptBounds.centerX()
+                val overlap = minOf(bounds.bottom, acceptBounds.bottom) - maxOf(bounds.top, acceptBounds.top)
+                val centersClose = kotlin.math.abs(bounds.centerY() - acceptBounds.centerY()) <=
+                    maxOf(acceptBounds.height(), bounds.height())
+                return left && (overlap > 0 || centersClose)
+            }
+
+            val structuralStack = java.util.ArrayDeque<AccessibilityNodeInfo>()
+            structuralStack.add(cardContainer)
+            visited = 0
+            while (structuralStack.isNotEmpty() && visited < 1600) {
+                val node = structuralStack.removeLast()
+                visited++
+                if (isLeftAligned(node)) {
+                    if (isClickableOrHasClickAction(node)) {
+                        addTarget(node)
+                    } else {
+                        addTarget(findClickableChild(node, maxDepth = 2))
+                    }
+                }
+                val count = try { node.childCount } catch (_: Exception) { 0 }
+                for (index in 0 until count) {
+                    val child = try { node.getChild(index) } catch (_: Exception) { null } ?: continue
+                    structuralStack.add(child)
+                }
+            }
+        }
+
+        val selectedSignature = signature(selectedActionable)
+        return if (candidates.containsKey(selectedSignature)) candidates.size else 0
+    }
 }
 
 abstract class BasePlatformAdapter : PlatformAdapter {
@@ -1230,12 +1459,48 @@ class RapidoAdapter(
         return actionExecutor.performAcceptAndVerify(rootNode, bookingId)
     }
 
+    fun performAcceptWithResult(
+        rootNode: Any?,
+        bookingId: String?,
+        onActionDispatched: () -> Unit
+    ): RapidoAcceptResult {
+        val executor = actionExecutor as? DefaultRapidoActionExecutor
+            ?: return actionExecutor.performAcceptAndVerify(rootNode, bookingId)
+        executor.onAcceptActionDispatched = onActionDispatched
+        return try {
+            executor.performAcceptAndVerify(rootNode, bookingId)
+        } finally {
+            executor.onAcceptActionDispatched = null
+        }
+    }
+
     fun checkConfirmation(rootNode: Any?): RapidoConfirmationObservation {
         return DefaultRapidoActionExecutor.checkConfirmationObservation(rootNode)
     }
 
     override fun performRejectWithNode(rootNode: Any?, bookingId: String?): Boolean {
         return actionExecutor.performReject(rootNode, bookingId)
+    }
+
+    fun performRejectWithValidatedFreshRoot(
+        rootNode: Any?,
+        bookingId: String?,
+        validateFreshRoot: (AccessibilityNodeInfo) -> Boolean
+    ): Boolean {
+        val executor = actionExecutor as? DefaultRapidoActionExecutor ?: return false
+        return executor.performRejectWithValidatedFreshRoot(rootNode, bookingId, validateFreshRoot)
+    }
+
+    fun countRejectNodes(rootNode: Any?): Int {
+        val root = rootNode as? AccessibilityNodeInfo ?: return 0
+        val executor = actionExecutor as? DefaultRapidoActionExecutor ?: return 0
+        return executor.countValidRejectTargets(root)
+    }
+
+    fun countAcceptNodes(rootNode: Any?): Int {
+        val root = rootNode as? AccessibilityNodeInfo ?: return 0
+        val executor = actionExecutor as? DefaultRapidoActionExecutor ?: return 0
+        return executor.countValidAcceptNodes(root)
     }
 
     override fun parseRideEvent(rawPayload: Any): RideRuleInput? {

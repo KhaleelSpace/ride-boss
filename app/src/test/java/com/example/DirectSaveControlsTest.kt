@@ -289,4 +289,33 @@ class DirectSaveControlsTest {
         assertEquals(listOf(first, second), combined)
     }
 
+    @Test fun quietModeDefaultsOffAndPersistsSeparatelyFromSoundAlerts() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = RidePreferencesRepository(context)
+
+        assertFalse(repo.quietModeEnabled.first())
+        assertTrue(repo.soundAlertsEnabled.first())
+
+        repo.setQuietModeEnabled(true)
+        assertTrue(repo.quietModeEnabled.first())
+        assertTrue(repo.soundAlertsEnabled.first())
+
+        repo.setQuietModeEnabled(false)
+        assertFalse(repo.quietModeEnabled.first())
+    }
+
+    @Test fun recentAppsPreviewPrivacyDefaultsOffAndPersistsOnDevice() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = RidePreferencesRepository(context)
+
+        repo.setHideRecentsPreviewEnabled(false)
+        assertFalse(repo.hideRecentsPreviewEnabled.first())
+
+        repo.setHideRecentsPreviewEnabled(true)
+        assertTrue(repo.hideRecentsPreviewEnabled.first())
+
+        repo.setHideRecentsPreviewEnabled(false)
+        assertFalse(repo.hideRecentsPreviewEnabled.first())
+    }
+
 }

@@ -26,7 +26,7 @@ async function start() {
       console.error('Membership plan startup bootstrap failed:', safeError);
     }
 
-    // Safely sync Super Admin credentials from Render environment variables
+    // Bootstrap the first Super Admin only when no Admin exists; never reset existing credentials
     AdminService.syncSuperAdminFromEnv().catch((e) => {
       console.warn('Super Admin startup sync warning:', e.message);
     });

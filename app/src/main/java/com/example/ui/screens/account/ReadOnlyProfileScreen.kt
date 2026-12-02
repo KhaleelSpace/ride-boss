@@ -136,7 +136,7 @@ fun ReadOnlyProfileScreen(
                 Text(
                     text = "Update your driver details",
                     fontSize = 13.sp,
-                    color = Slate600
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -144,7 +144,7 @@ fun ReadOnlyProfileScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = PrimaryForest)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
         ) {
             Column(
                 modifier = Modifier
@@ -156,14 +156,14 @@ fun ReadOnlyProfileScreen(
                     modifier = Modifier
                         .size(68.dp)
                         .clip(CircleShape)
-                        .background(ForestSubtle),
+                        .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = trimmedName.ifBlank { "D" }.take(1).uppercase(),
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF00210A)
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
 
@@ -172,12 +172,12 @@ fun ReadOnlyProfileScreen(
                     modifier = Modifier.padding(top = 12.dp),
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onPrimary
                 )
                 Text(
                     text = email,
                     fontSize = 13.sp,
-                    color = ForestSubtle
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                 )
             }
         }
@@ -187,7 +187,7 @@ fun ReadOnlyProfileScreen(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                 width = 1.dp
             )
         ) {
@@ -196,7 +196,7 @@ fun ReadOnlyProfileScreen(
                     Icon(
                         imageVector = Icons.Default.Badge,
                         contentDescription = null,
-                        tint = PrimaryForest,
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -204,7 +204,7 @@ fun ReadOnlyProfileScreen(
                         text = "Profile Information",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NaturalTextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
 
@@ -267,7 +267,7 @@ fun ReadOnlyProfileScreen(
                 Text(
                     text = "Vehicle Type",
                     fontSize = 12.sp,
-                    color = Slate600
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.size(6.dp))
                 Row(
@@ -308,12 +308,12 @@ fun ReadOnlyProfileScreen(
                 }
 
                 Spacer(modifier = Modifier.size(16.dp))
-                HorizontalDivider(color = Slate200)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 ReadOnlyProfileRow("Email ID", email, Icons.Default.Email)
-                HorizontalDivider(color = Slate200)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ReadOnlyProfileRow("Google Sign-In", "Connected", Icons.Default.Lock)
-                HorizontalDivider(color = Slate200)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ReadOnlyProfileRow("Mobile / Phone Number", mobile, Icons.Default.Phone)
 
                 Spacer(modifier = Modifier.size(16.dp))
@@ -340,7 +340,7 @@ fun ReadOnlyProfileScreen(
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                 width = 1.dp
             )
         ) {
@@ -349,7 +349,7 @@ fun ReadOnlyProfileScreen(
                     text = "Membership",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NaturalTextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.size(8.dp))
 
@@ -360,7 +360,7 @@ fun ReadOnlyProfileScreen(
                 }
 
                 ReadOnlyProfileRow("Current Plan", planName, Icons.Default.CardMembership)
-                HorizontalDivider(color = Slate200)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ReadOnlyProfileRow(
                     "Membership",
                     if (user?.isAdminAccount() == true) "Admin Access" else user?.membershipStatus?.displayName ?: "No Active Plan",
@@ -368,7 +368,7 @@ fun ReadOnlyProfileScreen(
                 )
 
                 if (user?.isAdminAccount() == true) {
-                    HorizontalDivider(color = Slate200)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     ReadOnlyProfileRow(
                         "Admin Role",
                         user.adminRole?.trim()?.uppercase() ?: "ADMIN",
@@ -381,7 +381,7 @@ fun ReadOnlyProfileScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = NaturalSageMuted)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
         ) {
             Row(
                 modifier = Modifier.padding(14.dp),
@@ -390,7 +390,7 @@ fun ReadOnlyProfileScreen(
                 Icon(
                     imageVector = Icons.Default.Lock,
                     contentDescription = null,
-                    tint = PrimaryForest,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -399,12 +399,12 @@ fun ReadOnlyProfileScreen(
                         text = "Account identity stays protected",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NaturalTextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "Email ID and Mobile / Phone Number cannot be edited from My Profile.",
                         fontSize = 12.sp,
-                        color = Slate500
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -427,7 +427,7 @@ private fun ReadOnlyProfileRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = PrimaryForest,
+            tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.width(12.dp))
@@ -435,19 +435,19 @@ private fun ReadOnlyProfileRow(
             Text(
                 text = label,
                 fontSize = 12.sp,
-                color = Slate600
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
                 text = value,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = NaturalTextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
         Icon(
             imageVector = Icons.Default.Lock,
             contentDescription = "Read only",
-            tint = Slate500,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp)
         )
     }

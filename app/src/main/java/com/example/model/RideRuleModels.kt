@@ -13,6 +13,7 @@ enum class AcceptState {
     ACCEPT_CONFIRMED,
     ACCEPT_FAILED,
     TAKEN_BY_ANOTHER,
+    DRIVER_REVIEW_REQUIRED,
     IGNORED
 }
 

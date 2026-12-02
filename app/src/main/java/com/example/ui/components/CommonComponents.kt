@@ -71,6 +71,7 @@ import com.example.R
 import com.example.model.AccountStatus
 import com.example.model.MembershipPlan
 import com.example.model.MembershipStatus
+import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.*
 
 enum class SectionHeaderStyle {
@@ -100,9 +101,9 @@ fun SectionHeader(
                 horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
             ) {
                 Surface(
-                    color = ForestSubtle.copy(alpha = 0.72f),
+                    color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, NaturalSageBorder)
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -111,7 +112,7 @@ fun SectionHeader(
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = PrimaryForest,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -119,7 +120,7 @@ fun SectionHeader(
                             text = eyebrow,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PrimaryForestDark
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                 }
@@ -139,7 +140,7 @@ fun SectionHeader(
                         Text(
                             text = it,
                             fontSize = 12.sp,
-                            color = Slate600,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp,
                             textAlign = TextAlign.Center
                         )
@@ -165,7 +166,7 @@ fun SectionHeader(
                                 Text(
                                     text = it,
                                     fontSize = 12.sp,
-                                    color = Slate600,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     lineHeight = 16.sp
                                 )
                             }
@@ -216,7 +217,7 @@ fun SectionHeader(
                         Text(
                             text = it,
                             fontSize = 12.sp,
-                            color = Slate600,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp
                         )
                     }
@@ -258,7 +259,7 @@ fun SectionHeader(
                         Text(
                             text = it,
                             fontSize = 12.sp,
-                            color = Slate600,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp
                         )
                     }
@@ -291,7 +292,7 @@ fun SectionHeader(
                             text = eyebrow,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PrimaryForestDark,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -306,7 +307,7 @@ fun SectionHeader(
                         Text(
                             text = it,
                             fontSize = 12.sp,
-                            color = Slate600,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp
                         )
                     }
@@ -356,7 +357,7 @@ fun RideBossLogo(
             Text(
                 text = "Smart Ride Preferences. Your Rules.",
                 fontSize = 13.sp,
-                color = Slate600,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -386,7 +387,7 @@ fun PlanCard(
         } else if (plan.isPopular) {
             CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(ForestAccent), width = 1.5.dp)
         } else {
-            CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder), width = 1.dp)
+            CardDefaults.outlinedCardBorder().copy(brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant), width = 1.dp)
         }
     ) {
         Column(
@@ -407,19 +408,19 @@ fun PlanCard(
                     text = plan.name,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NaturalTextPrimary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                     maxLines = 1
                 )
                 if (plan.isPopular) {
                     Surface(
-                        color = PrimaryForest,
+                        color = MaterialTheme.colorScheme.primary,
                         shape = RoundedCornerShape(50),
                         modifier = Modifier.padding(start = 8.dp)
                     ) {
                         Text(
                             text = "POPULAR",
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -445,7 +446,7 @@ fun PlanCard(
                     text = " / ${plan.durationDays} ${if (plan.durationDays == 1) "Day" else "Days"}",
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Medium,
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 5.dp, start = 4.dp)
                 )
             }
@@ -455,7 +456,7 @@ fun PlanCard(
                 Text(
                     text = plan.description,
                     fontSize = 12.5.sp,
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 17.sp
                 )
             }
@@ -469,8 +470,8 @@ fun PlanCard(
                     .height(46.dp)
                     .testTag("select_plan_btn_${plan.id}"),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isSelected) PrimaryForestDark else PrimaryForest,
-                    contentColor = Color.White
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
                 shape = RoundedCornerShape(12.dp)
             ) {
@@ -491,9 +492,9 @@ fun DriverSafetyBanner(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = NaturalSageMuted),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+            brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
             width = 1.dp
         )
     ) {
@@ -512,7 +513,7 @@ fun DriverSafetyBanner(
                 text = "Set your Ride Boss preferences before starting your trip. Do not change settings while driving.",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
-                color = NaturalTextPrimary,
+                color = MaterialTheme.colorScheme.onSurface,
                 lineHeight = 18.sp
             )
         }
@@ -530,17 +531,24 @@ fun StatusBadge(
 ) {
     val normalizedAdminRole = adminRole?.trim()?.uppercase()
     val isAdmin = normalizedAdminRole == "SUPER_ADMIN" || normalizedAdminRole == "ADMIN"
+    val dark = MaterialTheme.colorScheme.background == Slate900
+    val activeBg = rideBossSoftSurface(StatusActiveBg, RideSoftMintDark)
+    val activeText = if (dark) Color(0xFFB7E9C5) else StatusActiveText
+    val pendingBg = rideBossSoftSurface(StatusPendingBg, RideSoftAmberDark)
+    val pendingText = if (dark) Color(0xFFFFD28A) else StatusPendingText
+    val lockedBg = rideBossSoftSurface(StatusLockedBg, RideSoftRoseDark)
+    val lockedText = if (dark) Color(0xFFFFB9B2) else StatusLockedText
     val (bgColor, textColor, label) = when {
-        accountStatus == AccountStatus.LOCKED -> Triple(StatusLockedBg, StatusLockedText, "LOCKED")
-        accountStatus == AccountStatus.DISABLED -> Triple(StatusLockedBg, StatusLockedText, "DISABLED")
-        isAdmin -> Triple(StatusActiveBg, StatusActiveText, "ADMIN")
-        isLifetimeFree -> Triple(StatusActiveBg, StatusActiveText, "FREE USER")
+        accountStatus == AccountStatus.LOCKED -> Triple(lockedBg, lockedText, "LOCKED")
+        accountStatus == AccountStatus.DISABLED -> Triple(lockedBg, lockedText, "DISABLED")
+        isAdmin -> Triple(activeBg, activeText, "ADMIN")
+        isLifetimeFree -> Triple(activeBg, activeText, "FREE USER")
         accountStatus == AccountStatus.PAYMENT_PENDING || membershipStatus == MembershipStatus.PENDING_VERIFICATION ->
-            Triple(StatusPendingBg, StatusPendingText, "PENDING")
-        membershipStatus == MembershipStatus.ACTIVE -> Triple(StatusActiveBg, StatusActiveText, "ACTIVE")
+            Triple(pendingBg, pendingText, "PENDING")
+        membershipStatus == MembershipStatus.ACTIVE -> Triple(activeBg, activeText, "ACTIVE")
         membershipStatus == MembershipStatus.EXPIRED || accountStatus == AccountStatus.EXPIRED ->
-            Triple(CrimsonRedLight, CrimsonRed, "INACTIVE")
-        else -> Triple(CrimsonRedLight, CrimsonRed, "INACTIVE")
+            Triple(lockedBg, lockedText, "INACTIVE")
+        else -> Triple(lockedBg, lockedText, "INACTIVE")
     }
 
     Surface(
@@ -574,9 +582,9 @@ fun FeatureCard(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = NaturalSageMuted),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+            brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
             width = 1.dp
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -605,13 +613,13 @@ fun FeatureCard(
                     text = title,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NaturalTextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = description,
                     fontSize = 13.5.sp,
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 19.sp
                 )
             }
@@ -639,7 +647,7 @@ fun EmptyStateView(
             modifier = Modifier
                 .size(72.dp)
                 .clip(CircleShape)
-                .background(Slate100),
+                .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -661,7 +669,7 @@ fun EmptyStateView(
         Text(
             text = subtitle,
             fontSize = 13.sp,
-            color = Slate500,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             lineHeight = 19.sp
         )
@@ -865,17 +873,7 @@ private fun RideFilterNumberField(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-            focusedContainerColor = Color(0xFFF9FAFD),
-            unfocusedContainerColor = Color(0xFFF9FAFD),
-            focusedLabelColor = rideBossFilterAccent(),
-            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            focusedBorderColor = rideBossFilterAccent(),
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            cursorColor = rideBossFilterAccent()
-        ),
+        colors = rideBossOutlinedTextFieldColors(rideBossFilterAccent()),
         modifier = Modifier.fillMaxWidth().onFocusChanged { state ->
             if (hadFocus && !state.isFocused) commitCompletedDraft()
             hadFocus = state.isFocused

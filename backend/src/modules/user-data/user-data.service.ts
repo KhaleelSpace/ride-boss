@@ -136,8 +136,30 @@ export class UserDataService {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
   }
 
+  /**
+   * User-data backups must never carry ride history or deletion tombstones.
+   * Remove those keys recursively so legacy clients cannot reintroduce private
+   * history through unknown/nested sections, and sanitize old rows on read too.
+   */
+  private static sanitizeUserDataPayload(value: unknown): unknown {
+    if (Array.isArray(value)) {
+      return value.map((item) => this.sanitizeUserDataPayload(item));
+    }
+    if (!this.isJsonObject(value)) return value;
+
+    const sanitized: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value)) {
+      const normalizedKey = key.replace(/[^a-z0-9]/gi, '').toLowerCase();
+      if (normalizedKey.includes('history') || normalizedKey.includes('tombstone')) {
+        continue;
+      }
+      sanitized[key] = this.sanitizeUserDataPayload(child);
+    }
+    return sanitized;
+  }
+
   private static toPrismaJson(value: unknown): Prisma.InputJsonValue {
-    return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
+    return JSON.parse(JSON.stringify(this.sanitizeUserDataPayload(value))) as Prisma.InputJsonValue;
   }
 
   private static isUniqueConstraintError(error: unknown): boolean {

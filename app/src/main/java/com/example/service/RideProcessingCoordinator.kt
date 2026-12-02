@@ -43,6 +43,41 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import com.example.platform.DefaultRapidoActionExecutor
 import com.example.platform.RapidoObservationStatus
+import com.example.platform.RapidoRejectObservationStatus
+import com.example.platform.RapidoAdapter
+
+internal fun shouldPlayRideDecisionChime(soundAlertsEnabled: Boolean, quietModeEnabled: Boolean): Boolean =
+    soundAlertsEnabled && !quietModeEnabled
+
+internal fun isBadRideAlertCandidate(result: RideRuleResult): Boolean {
+    if (result.decision == RuleDecision.REJECT) return true
+    if (result.decision != RuleDecision.IGNORE) return false
+
+    return result.appliedRule in setOf(
+        "NO_GO_AREA_RULE",
+        "GO_TO_AREA_MISMATCH_RULE",
+        "GO_TO_DISTANCE_MISMATCH_RULE",
+        "MIN_FARE_FILTER_RULE",
+        "MAX_PICKUP_DISTANCE_RULE",
+        "MAX_DROP_DISTANCE_RULE",
+        "MISSING_PICKUP_DISTANCE_RULE",
+        "MISSING_DROP_DISTANCE_RULE",
+        "MIN_EXTRA_AMOUNT_FILTER_RULE",
+        "MISSING_EXTRA_AMOUNT_RULE",
+        "NO_HOME_FILTERS_ENABLED_RULE",
+        "ENABLED_FILTERS_NO_MATCH_RULE",
+        "FASTEST_MODE_UNKNOWN_PICKUP_RULE",
+        "FASTEST_MODE_MAX_PICKUP_RULE",
+        "FARE_MATCH_NO_MATCH",
+        "DISTANCE_MATCH_NO_MATCH",
+        "KM_EARNINGS_NO_SET_MATCH",
+        "MIN_HOURLY_NO_MATCH",
+        "PICKUP_GUARD_GO_TO_MISMATCH_RULE",
+        "ADMIN_FLEX_MIN_FARE",
+        "ADMIN_FLEX_MAX_PICKUP",
+        "ADMIN_FLEX_MAX_DROP"
+    )
+}
 
 data class PendingRapidoOffer(
     val offer: RideRuleInput,
@@ -51,6 +86,9 @@ data class PendingRapidoOffer(
     val clickTimestamp: Long,
     val maxWaitMs: Long = 15_000L,
     val customScreenshotRef: String? = null,
+    val action: RuleDecision = RuleDecision.ACCEPT,
+    val decisionTimestamp: Long = offer.detectedTimestamp,
+    val preActionTextSnapshot: Set<String> = emptySet(),
     var job: kotlinx.coroutines.Job? = null
 )
 
@@ -102,11 +140,28 @@ class RideProcessingCoordinator(
         val noGo: List<NoGoArea>,
         val goTo: List<GoToGroup>
     )
+
+    private data class PendingDriverReview(
+        val offer: RideRuleInput,
+        val ruleResult: RideRuleResult,
+        val fingerprint: String,
+        val windowId: Int,
+        val rulesSnapshot: RuntimeRules,
+        val userId: String?,
+        val decisionTimestamp: Long,
+        val createdAt: Long,
+        var actionInProgress: Boolean = false
+    )
+
+    private val driverReviewLock = Any()
+    private val pendingDriverReviews = LinkedHashMap<String, PendingDriverReview>()
+
     private val cachedRules = kotlinx.coroutines.flow.MutableStateFlow<RuntimeRules?>(null)
     private val coordinatorScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     @Volatile private var cachedEngineEnabled = true
     @Volatile private var cachedEngineReady = appConfigRepository == null
     @Volatile private var cachedSoundEnabled = true
+    @Volatile private var cachedQuietModeEnabled = false
 
     init {
         coordinatorScope.launch {
@@ -129,12 +184,17 @@ class RideProcessingCoordinator(
             preferencesRepository.soundAlertsEnabled.recoverRuntimeFlow()
                 .collect { cachedSoundEnabled = it }
         }
+        coordinatorScope.launch {
+            preferencesRepository.quietModeEnabled.recoverRuntimeFlow()
+                .collect { cachedQuietModeEnabled = it }
+        }
     }
 
     fun isRuntimeReady(): Boolean = cachedRules.value != null && cachedEngineReady
     fun getActiveFilterConfig(): RideFilterConfig = cachedRules.value?.config ?: RideFilterConfig()
     fun close() {
         clearPendingConfirmationsForTesting()
+        synchronized(driverReviewLock) { pendingDriverReviews.clear() }
         coordinatorScope.cancel()
     }
 
@@ -197,6 +257,10 @@ class RideProcessingCoordinator(
                 offer.bookingId.orEmpty()
             ).joinToString("|")
         }
+
+        fun generateOfferContentFingerprint(offer: RideRuleInput): String =
+            generateOfferFingerprint(offer.copy(bookingId = null))
+
     }
 
     fun hasRecentlyProcessedOffer(fingerprint: String, now: Long = System.currentTimeMillis()): Boolean {
@@ -294,21 +358,56 @@ class RideProcessingCoordinator(
         }
     }
 
+    fun hasPendingDriverReview(bookingId: String): Boolean =
+        synchronized(driverReviewLock) { pendingDriverReviews.containsKey(bookingId) }
+
+    fun getPendingDriverReviewCount(): Int =
+        synchronized(driverReviewLock) { pendingDriverReviews.size }
+
+    suspend fun dismissPendingDriverReview(bookingId: String, reason: String = "Driver dismissed review"): Boolean {
+        val pending = synchronized(driverReviewLock) { pendingDriverReviews.remove(bookingId) }
+            ?: return false
+        val details = "$reason • Decision at " + formatDriverReviewTime(pending.decisionTimestamp)
+        try {
+            historyHook.recordEvaluatedRide(
+                input = pending.offer,
+                result = pending.ruleResult.copy(reason = "${pending.ruleResult.reason} • $details"),
+                actionExecuted = false,
+                truthfulDecision = "IGNORED",
+                latencyMs = (System.currentTimeMillis() - pending.offer.detectedTimestamp).coerceAtLeast(0L),
+                clicksCount = 0
+            )
+        } catch (error: Exception) {
+            Log.e("RideBossRapidoReview", "Could not record dismissed review for $bookingId", error)
+        }
+        return true
+    }
+
+    private fun formatDriverReviewTime(timestamp: Long): String =
+        java.text.SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()).format(java.util.Date(timestamp))
+
+
     fun registerPendingRapidoConfirmation(
         offer: RideRuleInput,
         ruleResult: RideRuleResult,
         offerFingerprint: String,
         clickTimestamp: Long = System.currentTimeMillis(),
         maxWaitMs: Long = 15_000L,
-        customScreenshotRef: String? = null
-    ) {
+        customScreenshotRef: String? = null,
+        action: RuleDecision = RuleDecision.ACCEPT,
+        decisionTimestamp: Long = offer.detectedTimestamp,
+        preActionTextSnapshot: Set<String> = emptySet()
+    ): PendingRapidoOffer {
         val pending = PendingRapidoOffer(
             offer = offer,
             ruleResult = ruleResult,
             offerFingerprint = offerFingerprint,
             clickTimestamp = clickTimestamp,
             maxWaitMs = maxWaitMs,
-            customScreenshotRef = customScreenshotRef
+            customScreenshotRef = customScreenshotRef,
+            action = action,
+            decisionTimestamp = decisionTimestamp,
+            preActionTextSnapshot = preActionTextSnapshot
         )
 
         synchronized(pendingConfirmationsLock) {
@@ -327,31 +426,56 @@ class RideProcessingCoordinator(
                 delay(pollIntervalMs)
                 val activeRoot = activeNodeSupplier?.invoke()
                 if (activeRoot != null) {
-                    val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(activeRoot)
-                    when (observation.status) {
-                        RapidoObservationStatus.CONFIRMED -> {
-                            isDone = true
-                            onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+                    if (pending.action == RuleDecision.ACCEPT) {
+                        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(activeRoot)
+                        when (observation.status) {
+                            RapidoObservationStatus.CONFIRMED -> {
+                                isDone = true
+                                onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+                            }
+                            RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
+                                isDone = true
+                                onRapidoFailed(pending, isTakenByAnother = true,
+                                    marker = observation.matchedMarker ?: "taken by another")
+                            }
+                            RapidoObservationStatus.TRANSITIONAL -> {
+                                Log.i("RideBossRapidoSpeed", "[ACCEPT PENDING] '${observation.matchedMarker}' observed after driver-confirmed Accept.")
+                            }
+                            RapidoObservationStatus.NONE -> Unit
                         }
-                        RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
-                            isDone = true
-                            onRapidoFailed(pending, isTakenByAnother = true, marker = observation.matchedMarker ?: "taken by another")
+                    } else if (pending.action == RuleDecision.REJECT) {
+                        val rapidoAdapter = offerDetector.getAdapterForPlatform(RidePlatform.RAPIDO) as? com.example.platform.RapidoAdapter
+                        val currentlyParsed = try { rapidoAdapter?.parseNodeHierarchy(activeRoot) } catch (_: Exception) { null }
+                        val sameReviewedCardStillVisible = currentlyParsed != null &&
+                            generateOfferContentFingerprint(currentlyParsed) ==
+                                generateOfferContentFingerprint(pending.offer)
+                        val observation = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(
+                            activeRoot,
+                            previousTextSnapshot = pending.preActionTextSnapshot,
+                            reviewedOfferCardStillVisible = sameReviewedCardStillVisible
+                        )
+                        when (observation.status) {
+                            RapidoRejectObservationStatus.REJECTED -> {
+                                isDone = true
+                                onRapidoConfirmed(pending, observation.matchedMarker ?: "positive rejection result")
+                            }
+                            RapidoRejectObservationStatus.TRANSITIONAL -> {
+                                Log.i("RideBossRapidoReject", "[REJECT PENDING] '${observation.matchedMarker}' observed; awaiting a positive result.")
+                            }
+                            RapidoRejectObservationStatus.NONE -> Unit
                         }
-                        RapidoObservationStatus.TRANSITIONAL -> {
-                            Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [TRANSITIONAL_STATE] '${observation.matchedMarker}' observed at +${System.currentTimeMillis() - clickTimestamp}ms post-click | STATE=PENDING_CONFIRMATION")
-                        }
-                        RapidoObservationStatus.NONE -> {}
                     }
                 }
             }
 
             if (!isDone) {
                 val totalElapsed = System.currentTimeMillis() - clickTimestamp
-                Log.w("RideBossRapidoSpeed", "[RAPIDO SPEED] [CONFIRMATION_TIMEOUT] Bounded wait elapsed (${totalElapsed}ms) without positive confirmation. Failing safe. | STATE=ACCEPT_FAILED")
+                Log.w("RideBossRapidoSpeed", "[RAPIDO ACTION] Bounded confirmation wait elapsed (${totalElapsed}ms) action=${pending.action.name}; no positive Rapido result. Failing safe.")
                 onRapidoFailed(pending, isTakenByAnother = false, marker = "Confirmation timeout after ${totalElapsed}ms")
             }
         }
         pending.job = job
+        return pending
     }
 
     suspend fun checkPendingConfirmations(rootNode: Any?): Boolean {
@@ -360,28 +484,52 @@ class RideProcessingCoordinator(
         }
         if (pendingList.isEmpty() || rootNode == null) return false
 
-        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(rootNode)
-        when (observation.status) {
-            RapidoObservationStatus.CONFIRMED -> {
-                for (pending in pendingList) {
-                    onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+        var handled = false
+        pendingList.forEach { pending ->
+            when (pending.action) {
+                RuleDecision.ACCEPT -> {
+                    val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(rootNode)
+                    when (observation.status) {
+                        RapidoObservationStatus.CONFIRMED -> {
+                            onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+                            handled = true
+                        }
+                        RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
+                            onRapidoFailed(pending, isTakenByAnother = true,
+                                marker = observation.matchedMarker ?: "taken by another")
+                            handled = true
+                        }
+                        RapidoObservationStatus.TRANSITIONAL ->
+                            Log.i("RideBossRapidoSpeed", "[ACCEPT PENDING] '${observation.matchedMarker}' observed.")
+                        RapidoObservationStatus.NONE -> Unit
+                    }
                 }
-                return true
-            }
-            RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
-                for (pending in pendingList) {
-                    onRapidoFailed(pending, isTakenByAnother = true, marker = observation.matchedMarker ?: "taken by another")
+                RuleDecision.REJECT -> {
+                    val rapidoAdapter = offerDetector.getAdapterForPlatform(RidePlatform.RAPIDO) as? com.example.platform.RapidoAdapter
+                    val currentlyParsed = try { rapidoAdapter?.parseNodeHierarchy(rootNode) } catch (_: Exception) { null }
+                    val sameReviewedCardStillVisible = currentlyParsed != null &&
+                        generateOfferContentFingerprint(currentlyParsed) ==
+                            generateOfferContentFingerprint(pending.offer)
+                    val observation = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(
+                        rootNode,
+                        previousTextSnapshot = pending.preActionTextSnapshot,
+                        reviewedOfferCardStillVisible = sameReviewedCardStillVisible
+                    )
+                    when (observation.status) {
+                        RapidoRejectObservationStatus.REJECTED -> {
+                            onRapidoConfirmed(pending, observation.matchedMarker ?: "positive rejection result")
+                            handled = true
+                        }
+                        RapidoRejectObservationStatus.TRANSITIONAL ->
+                            Log.i("RideBossRapidoReject", "[REJECT PENDING] '${observation.matchedMarker}' observed.")
+                        RapidoRejectObservationStatus.NONE -> Unit
+                    }
                 }
-                return true
+                else -> Unit
             }
-            RapidoObservationStatus.TRANSITIONAL -> {
-                for (pending in pendingList) {
-                    Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [TRANSITIONAL_STATE] '${observation.matchedMarker}' observed at +${System.currentTimeMillis() - pending.clickTimestamp}ms post-click | STATE=PENDING_CONFIRMATION")
-                }
-                return false
-            }
-            RapidoObservationStatus.NONE -> return false
         }
+        if (handled) return true
+        return false
     }
 
     suspend fun onRapidoConfirmed(pending: PendingRapidoOffer, marker: String) = withContext(NonCancellable) {
@@ -396,20 +544,25 @@ class RideProcessingCoordinator(
         val clickToConfirm = (now - pending.clickTimestamp).coerceAtLeast(0L)
         val totalMs = (now - pending.offer.detectedTimestamp).coerceAtLeast(0L)
 
-        Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [ACCEPT_CONFIRMED] eventToClick=${eventToClick}ms, clickToConfirm=${clickToConfirm}ms, totalMs=${totalMs}ms (marker='$marker') | STATE=ACCEPT_CONFIRMED")
-        Log.i("RideBossAcceptedPopup", "[ACCEPT_CONFIRMED_CALLBACK] bookingId=${pending.offer.bookingId} platform=${pending.offer.platform.name}")
+        Log.i("RideBossRapidoSpeed", "[RAPIDO ACTION CONFIRMED] action=${pending.action.name} eventToClick=${eventToClick}ms, clickToConfirm=${clickToConfirm}ms, totalMs=${totalMs}ms (marker='$marker')")
+        Log.i("RideBossAcceptedPopup", "[RAPIDO_ACTION_CONFIRMED_CALLBACK] action=${pending.action.name} bookingId=${pending.offer.bookingId} platform=${pending.offer.platform.name}")
 
         // 1. Authoritatively mark action executed so duplicates are blocked
         pending.offer.bookingId?.takeIf { it.isNotBlank() }?.let { markActionExecuted(it) }
 
         // 2. Exactly once: Room Database History recorded as SUCCESS-ACCEPTED
         try {
+            val outcome = if (pending.action == RuleDecision.ACCEPT) "SUCCESS-ACCEPTED" else "SUCCESS-REJECTED"
+            val timing = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} • " +
+                "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} • " +
+                "Dispatched ${formatDriverReviewTime(pending.clickTimestamp)} • " +
+                "Confirmed ${formatDriverReviewTime(now)}"
             historyHook.recordEvaluatedRide(
                 input = pending.offer,
-                result = pending.ruleResult,
+                result = pending.ruleResult.copy(reason = "${pending.ruleResult.reason} • $timing"),
                 customScreenshotRef = pending.customScreenshotRef,
                 actionExecuted = true,
-                truthfulDecision = "SUCCESS-ACCEPTED",
+                truthfulDecision = outcome,
                 latencyMs = clickToConfirm,
                 clicksCount = 1
             )
@@ -417,15 +570,20 @@ class RideProcessingCoordinator(
             Log.e("RideProcessingCoordinator", "Failed to record history on confirm", e)
         }
 
-        // 3. Exactly once: Play accepted sound chime
-        val soundOfferKey = pending.offer.bookingId?.takeIf { it.isNotBlank() } ?: pending.offerFingerprint
-        if (!hasRecentlySoundedOffer(soundOfferKey)) {
-            markOfferSounded(soundOfferKey)
-            try {
-                if (preferencesRepository.soundAlertsEnabled.first()) {
-                    playDecisionChime()
-                }
-            } catch (_: Exception) {}
+        // Accepted chime is not played for a confirmed rejection.
+        if (pending.action == RuleDecision.ACCEPT) {
+            val soundOfferKey = pending.offer.bookingId?.takeIf { it.isNotBlank() } ?: pending.offerFingerprint
+            if (!hasRecentlySoundedOffer(soundOfferKey)) {
+                markOfferSounded(soundOfferKey)
+                try {
+                    if (shouldPlayRideDecisionChime(
+                            preferencesRepository.soundAlertsEnabled.first(),
+                            preferencesRepository.quietModeEnabled.first()
+                        )) {
+                        playDecisionChime()
+                    }
+                } catch (_: Exception) {}
+            }
         }
 
         // 4. Exactly once: Show RAPIDO ACCEPTED popup with 05:00 countdown timer
@@ -456,16 +614,22 @@ class RideProcessingCoordinator(
         }
 
         pending.offer.bookingId?.takeIf { it.isNotBlank() }?.let { clearActionForBooking(it) }
-        overlayManager.cleanState(if (isTakenByAnother) "taken_by_another" else "accept_failed")
+        overlayManager.cleanState(if (isTakenByAnother) "taken_by_another" else if (pending.action == RuleDecision.REJECT) "reject_failed" else "accept_failed")
 
         // Room Database History recorded as ACCEPT DECISION (displays as IGNORED)
         try {
+            val actionName = if (pending.action == RuleDecision.ACCEPT) "Accept" else "Reject"
+            val timing = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} • " +
+                "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} • " +
+                "Dispatched ${formatDriverReviewTime(pending.clickTimestamp)} • " +
+                "Unconfirmed ${formatDriverReviewTime(now)}"
+            val reason = if (isTakenByAnother) marker else "$actionName not positively confirmed within ${pending.maxWaitMs}ms"
             historyHook.recordEvaluatedRide(
                 input = pending.offer,
-                result = pending.ruleResult.copy(reason = if (isTakenByAnother) marker else "Accept not confirmed within 15s"),
+                result = pending.ruleResult.copy(reason = "$reason • $timing"),
                 customScreenshotRef = pending.customScreenshotRef,
                 actionExecuted = false,
-                truthfulDecision = "ACCEPT DECISION",
+                truthfulDecision = if (pending.action == RuleDecision.ACCEPT) "ACCEPT DECISION" else "REJECT FAILED",
                 latencyMs = now - pending.clickTimestamp,
                 clicksCount = 1
             )
@@ -598,7 +762,8 @@ class RideProcessingCoordinator(
         overrideBossRunning: Boolean? = null,
         customScreenshotRef: String? = null,
         overrideAutoAccept: Boolean? = null,
-        liveRuntime: Boolean = false
+        liveRuntime: Boolean = false,
+        stageOneAttemptId: Long? = null
     ): RideProcessingResult {
         val tEvent = offer.detectedTimestamp
         val tStart = System.currentTimeMillis()
@@ -794,8 +959,33 @@ class RideProcessingCoordinator(
         var actionEndTime = 0L
         var acceptState = if (ruleResult.decision == RuleDecision.ACCEPT) AcceptState.ACCEPT_ATTEMPTED else AcceptState.IGNORED
         val alreadyExecuted = hasRecentlyExecutedAction(offer.bookingId)
+        // Live Rapido REJECT decisions with Auto Reject enabled are review-only.
+        // No reject executor is reachable until the driver explicitly confirms the card.
+        // Simulations keep their existing non-live behaviour.
+        val isBlockedReviewBundle = offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled
+        val requiresDriverReview = liveRuntime &&
+            offer.platform == RidePlatform.RAPIDO &&
+            ruleResult.decision == RuleDecision.REJECT &&
+            filterConfig.isAutoDeclineBadRidesEnabled &&
+            !isBlockedReviewBundle
 
-        if (!alreadyExecuted) {
+        val reviewRoot = rootNode as? android.view.accessibility.AccessibilityNodeInfo
+        val canPresentDriverReview = requiresDriverReview &&
+            !offer.bookingId.isNullOrBlank() &&
+            reviewRoot?.packageName?.toString()?.equals(
+                RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE,
+                ignoreCase = true
+            ) == true
+
+        if (requiresDriverReview) {
+            acceptState = AcceptState.DRIVER_REVIEW_REQUIRED
+            actionSuccess = false
+            Log.i(
+                "RideBossRapidoReview",
+                "[DRIVER REVIEW REQUIRED] Live Rapido offer evaluated; no Accessibility action dispatched. " +
+                    "bookingId=${offer.bookingId} decision=${ruleResult.decision} rule=${ruleResult.appliedRule}"
+            )
+        } else if (!alreadyExecuted) {
             // A cancelled/timed-out worker must never resume into a stale Accept.
             currentCoroutineContext().ensureActive()
             actionStartTime = System.currentTimeMillis()
@@ -805,7 +995,9 @@ class RideProcessingCoordinator(
                 if (isAutoAcceptEnabled && !isOlaProductionPaused) {
                     val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
                     if (adapter is com.example.platform.RapidoAdapter && rootNode != null) {
-                        val rapidoResult = adapter.performAcceptWithResult(rootNode, offer.bookingId)
+                        val rapidoResult = adapter.performAcceptWithResult(rootNode, offer.bookingId) {
+                            RapidoStageOneTelemetry.recordFirstAcceptDispatch(stageOneAttemptId)
+                        }
                         actionEndTime = System.currentTimeMillis()
                         when (rapidoResult) {
                             is com.example.platform.RapidoAcceptResult.Confirmed -> {
@@ -866,15 +1058,19 @@ class RideProcessingCoordinator(
                     }
                 }
             } else if (
-                ruleResult.decision == RuleDecision.REJECT ||
+                isBadRideAlertCandidate(ruleResult) ||
                 (offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled)
             ) {
                 acceptState = AcceptState.IGNORED
                 val isBlockedBundle = offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled
+                // Auto Reject is separate from alert display and may dispatch for live Rapido
+                // offers only through the adapter's verified, order-card-local Accessibility target.
                 val shouldAutoDecline = offer.platform == RidePlatform.RAPIDO &&
+                        ruleResult.decision == RuleDecision.REJECT &&
                         filterConfig.isAutoDeclineBadRidesEnabled &&
                         !isBlockedBundle
-                val shouldShowBadRideAlert = filterConfig.isAutoRejectBadOrdersEnabled || isBlockedBundle
+                // Bad Ride Alert controls only the visible banner. History is recorded independently.
+                val shouldShowBadRideAlert = filterConfig.isAutoRejectBadOrdersEnabled
 
                 if (shouldAutoDecline) {
                     currentCoroutineContext().ensureActive()
@@ -898,10 +1094,11 @@ class RideProcessingCoordinator(
                     val stableOrderId = offer.bookingId?.takeIf { it.isNotBlank() } ?: offerFingerprint
                     overlayManager.showBadRideAlert(
                         orderId = stableOrderId,
-                        title = if (shouldAutoDecline && actionSuccess) {
-                            "Bad Ride Detected - Auto Rejected"
-                        } else {
-                            "Bad Ride Detected - Ignored"
+                        title = when {
+                            shouldAutoDecline && actionSuccess -> "Bad Ride Detected - Auto Rejected"
+                            liveRuntime && ruleResult.decision == RuleDecision.REJECT -> "REJECT RECOMMENDED"
+                            liveRuntime -> "IGNORE RECOMMENDED"
+                            else -> "Bad Ride Detected - Ignored"
                         },
                         reason = if (isBlockedBundle) "Bundle Order" else ruleResult.reason
                     )
@@ -950,8 +1147,7 @@ class RideProcessingCoordinator(
             val soundOfferKey = offer.bookingId?.takeIf { it.isNotBlank() } ?: offerFingerprint
             if (!hasRecentlySoundedOffer(soundOfferKey)) {
                 markOfferSounded(soundOfferKey)
-                val soundEnabled = cachedSoundEnabled
-                if (soundEnabled) {
+                if (shouldPlayRideDecisionChime(cachedSoundEnabled, cachedQuietModeEnabled)) {
                     playDecisionChime()
                 }
             }
@@ -963,10 +1159,14 @@ class RideProcessingCoordinator(
 
         // 7. Save to Local Room Database with Truthful Real Action History Status (deduplicated per offer)
         val historyEntity = if (!alreadyExecuted && !alreadyProcessed) {
-            if (offer.platform == RidePlatform.RAPIDO && acceptState == AcceptState.PENDING_CONFIRMATION) {
+            if (canPresentDriverReview) {
+                // The final outcome is recorded once, when the driver confirms or dismisses.
+                null
+            } else if (offer.platform == RidePlatform.RAPIDO && acceptState == AcceptState.PENDING_CONFIRMATION) {
                 null
             } else {
                 val truthfulDecision = when {
+                    acceptState == AcceptState.DRIVER_REVIEW_REQUIRED -> "DRIVER REVIEW REQUIRED"
                     acceptState == AcceptState.ACCEPT_CONFIRMED -> "SUCCESS-ACCEPTED"
                     ruleResult.decision == RuleDecision.ACCEPT &&
                         (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) ->
@@ -989,7 +1189,7 @@ class RideProcessingCoordinator(
                     latencyMs = latencyMs,
                     clicksCount = clicksDispatched
                 ) }
-                if (liveRuntime) {
+                if (liveRuntime && !requiresDriverReview) {
                     coordinatorScope.launch(Dispatchers.IO) {
                         try { record() } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (e: Exception) { Log.e("RideBossRuntime", "History write failed", e) }
@@ -1007,6 +1207,37 @@ class RideProcessingCoordinator(
         } else {
             ruleResult.decision == RuleDecision.ACCEPT
         }
+        if (!alreadyExecuted && !alreadyProcessed && requiresDriverReview) {
+            val bookingId = offer.bookingId
+            val root = reviewRoot
+            if (canPresentDriverReview && !bookingId.isNullOrBlank() && root != null) {
+                synchronized(driverReviewLock) {
+                    pendingDriverReviews[bookingId] = PendingDriverReview(
+                        offer = offer,
+                        ruleResult = ruleResult,
+                        fingerprint = offerFingerprint,
+                        windowId = root.windowId,
+                        rulesSnapshot = latestRules,
+                        userId = currentUser?.userId,
+                        decisionTimestamp = tRule,
+                        createdAt = System.currentTimeMillis()
+                    )
+                }
+                val preActionSnapshot = offer.copy(
+                    pickupArea = sanitizeLocation(offer.pickupArea),
+                    dropArea = sanitizeLocation(offer.dropArea)
+                )
+                overlayManager.showOfferPopup(
+                    preActionSnapshot,
+                    ruleResult,
+                    autoDismissSeconds = 300,
+                    requiresDriverConfirmation = true
+                )
+            } else {
+                Log.w("RideBossRapidoReview", "No stable booking ID or fresh Rapido root; offer cannot be confirmed from overlay.")
+            }
+        }
+
         if (!alreadyExecuted && !alreadyProcessed && shouldShowAcceptedPopup) {
             if (offer.platform == RidePlatform.RAPIDO) {
                 Log.i("RideBossAcceptedPopup", "[ACCEPT_CONFIRMED_CALLBACK] bookingId=${offer.bookingId} platform=${offer.platform.name}")
@@ -1029,6 +1260,175 @@ class RideProcessingCoordinator(
         )
     }
 
+
+    private suspend fun failDriverReviewAction(
+        bookingId: String,
+        pending: PendingDriverReview,
+        reason: String
+    ): Boolean {
+        synchronized(driverReviewLock) { pendingDriverReviews.remove(bookingId) }
+        val now = System.currentTimeMillis()
+        val label = if (pending.ruleResult.decision == RuleDecision.ACCEPT) {
+            "ACCEPT DECISION"
+        } else {
+            "REJECT DECISION"
+        }
+        val timeDetails = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} • " +
+            "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} • " +
+            "Driver confirmation ${formatDriverReviewTime(now)}"
+        try {
+            historyHook.recordEvaluatedRide(
+                input = pending.offer,
+                result = pending.ruleResult.copy(reason = "$reason • $timeDetails"),
+                actionExecuted = false,
+                truthfulDecision = label,
+                latencyMs = (now - pending.offer.detectedTimestamp).coerceAtLeast(0L),
+                clicksCount = 0
+            )
+        } catch (error: Exception) {
+            Log.e("RideBossRapidoReview", "Could not record failed driver action for $bookingId", error)
+        }
+        overlayManager.cleanState("driver_review_validation_failed")
+        return false
+    }
+
+    /**
+     * Dispatches a Rapido Reject only after the driver confirms the review overlay.
+     * Both the initial root and the executor's bounded retry root must still describe
+     * the exact card that was reviewed. A click is not reported as a rejection until
+     * Rapido supplies a new positive rejection result and the reviewed card is gone.
+     */
+    suspend fun confirmDriverReviewedAction(
+        bookingId: String,
+        requestedAction: RuleDecision,
+        currentOffer: RideRuleInput?,
+        freshRoot: Any?,
+        validateFreshRoot: (android.view.accessibility.AccessibilityNodeInfo) -> Boolean
+    ): Boolean {
+        val pending = synchronized(driverReviewLock) {
+            pendingDriverReviews[bookingId]?.takeIf { !it.actionInProgress }?.also {
+                it.actionInProgress = true
+            }
+        } ?: return false
+
+        val root = freshRoot as? android.view.accessibility.AccessibilityNodeInfo
+            ?: return failDriverReviewAction(bookingId, pending, "Fresh Rapido offer window is unavailable")
+        if (requestedAction != RuleDecision.REJECT ||
+            pending.ruleResult.decision != RuleDecision.REJECT ||
+            pending.offer.platform != RidePlatform.RAPIDO
+        ) {
+            return failDriverReviewAction(bookingId, pending, "Confirmed action does not match the pending Rapido REJECT decision")
+        }
+        if (System.currentTimeMillis() - pending.createdAt > 300_000L) {
+            return failDriverReviewAction(bookingId, pending, "Driver review expired; the offer must be reviewed again")
+        }
+        if (!RidePreferencesRepository.isRideBossRunningFast) {
+            return failDriverReviewAction(bookingId, pending, "Ride Boss was stopped before confirmation")
+        }
+        val currentConfig = try {
+            preferencesRepository.filterConfig.first()
+        } catch (error: Exception) {
+            return failDriverReviewAction(bookingId, pending, "Could not verify the current Auto Reject setting")
+        }
+        if (!currentConfig.isAutoDeclineBadRidesEnabled) {
+            return failDriverReviewAction(bookingId, pending, "Auto Reject was turned off before confirmation")
+        }
+        if (!root.packageName?.toString().equals(
+                RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE,
+                ignoreCase = true
+            ) ||
+            root.windowId != pending.windowId ||
+            currentOffer == null ||
+            !isSameLiveRapidoOfferCard(pending.offer, currentOffer)
+        ) {
+            return failDriverReviewAction(bookingId, pending, "The visible Rapido offer no longer matches the reviewed card")
+        }
+        val initialRootIsValid = try {
+            validateFreshRoot(root)
+        } catch (_: Exception) {
+            false
+        }
+        if (!initialRootIsValid) {
+            return failDriverReviewAction(bookingId, pending, "Fresh Rapido card validation failed; no Reject action was sent")
+        }
+
+        val adapter = offerDetector.getAdapterForPlatform(RidePlatform.RAPIDO) as? RapidoAdapter
+            ?: return failDriverReviewAction(bookingId, pending, "Rapido Reject executor is unavailable")
+        val beforeActionSnapshot = DefaultRapidoActionExecutor.captureVisibleTextSnapshot(root)
+        if (beforeActionSnapshot.isEmpty()) {
+            return failDriverReviewAction(bookingId, pending, "Could not capture the current Rapido screen before Reject")
+        }
+
+        val clickDispatched = try {
+            adapter.performRejectWithValidatedFreshRoot(root, bookingId, validateFreshRoot)
+        } catch (error: Exception) {
+            Log.e("RideBossRapidoReview", "Confirmed Reject dispatch failed for $bookingId", error)
+            false
+        }
+        if (!clickDispatched) {
+            return failDriverReviewAction(bookingId, pending, "The reviewed card's local Reject control could not be safely activated")
+        }
+
+        // The tap has happened. Dedupe immediately so a delayed UI event cannot issue a second Reject.
+        markActionExecuted(bookingId)
+        val observationDeadline = System.currentTimeMillis() + 5_000L
+        var confirmedMarker: String? = null
+        while (System.currentTimeMillis() < observationDeadline) {
+            currentCoroutineContext().ensureActive()
+            delay(100L)
+            val observedRoot = RideAccessibilityService.getActivePlatformRootNode(
+                RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE
+            ) ?: continue
+            if (!observedRoot.packageName?.toString().equals(
+                    RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE,
+                    ignoreCase = true
+                )
+            ) continue
+
+            val observedOffer = try { adapter.parseNodeHierarchy(observedRoot) } catch (_: Exception) { null }
+            val reviewedCardStillVisible = observedOffer != null &&
+                isSameLiveRapidoOfferCard(pending.offer, observedOffer.copy(
+                    isMultiStopOrder = pending.offer.isMultiStopOrder
+                ))
+            val observation = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(
+                rootNode = observedRoot,
+                previousTextSnapshot = beforeActionSnapshot,
+                reviewedOfferCardStillVisible = reviewedCardStillVisible
+            )
+            if (observation.status == RapidoRejectObservationStatus.REJECTED) {
+                confirmedMarker = observation.matchedMarker
+                break
+            }
+        }
+
+        synchronized(driverReviewLock) { pendingDriverReviews.remove(bookingId) }
+        val now = System.currentTimeMillis()
+        val isConfirmed = confirmedMarker != null
+        val resultReason = if (isConfirmed) {
+            "Driver confirmed REJECT; Rapido showed '$confirmedMarker' and the reviewed offer card disappeared"
+        } else {
+            "Driver confirmed REJECT and the card-local tap was dispatched, but Rapido did not show an explicit final rejection result within 5 seconds"
+        }
+        try {
+            historyHook.recordEvaluatedRide(
+                input = pending.offer,
+                result = pending.ruleResult.copy(reason = "$resultReason • Confirmed at ${formatDriverReviewTime(now)}"),
+                actionExecuted = isConfirmed,
+                truthfulDecision = if (isConfirmed) "REJECT_CONFIRMED" else "REJECT PENDING",
+                latencyMs = (now - pending.offer.detectedTimestamp).coerceAtLeast(0L),
+                clicksCount = 1
+            )
+        } catch (error: Exception) {
+            Log.e("RideBossRapidoReview", "Could not record confirmed driver Reject for $bookingId", error)
+        }
+        overlayManager.cleanState("driver_action_dispatched")
+        Log.i(
+            "RideBossRapidoReview",
+            "[DRIVER CONFIRMED REJECT] bookingId=$bookingId clickDispatched=true confirmed=$isConfirmed marker=$confirmedMarker"
+        )
+        return isConfirmed
+    }
+
     suspend fun processRawAccessibilityOffer(
         packageName: String,
         nodeTexts: List<String>,
@@ -1038,6 +1438,11 @@ class RideProcessingCoordinator(
         if (!packageName.equals(RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return null
         val detectedOffer = offerDetector.detectOffer(packageName, nodeTexts) ?: return null
         if (detectedOffer.platform != RidePlatform.RAPIDO) return null
-        return processOffer(detectedOffer, rootNode = rootNode, overrideUser = overrideUser)
+        return processOffer(
+            detectedOffer,
+            rootNode = rootNode,
+            overrideUser = overrideUser,
+            liveRuntime = true
+        )
     }
 }

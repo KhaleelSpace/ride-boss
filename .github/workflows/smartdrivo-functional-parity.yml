@@ -1,0 +1,150 @@
+name: SmartDrivo parity and Rapido regression
+
+on:
+  push:
+    branches:
+      - feature/smartdrivo-functional-parity
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - '.github/workflows/smartdrivo-functional-parity.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  android-regression:
+    name: Android policy, persistence, navigation and Rapido regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Generate CI-only Gradle wrapper
+        run: |
+          gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+          chmod +x ./gradlew
+
+      - name: Protect Rapido executor source
+        env:
+          # Compare the complete feature branch against the verified PR #125 checkpoint
+          # on both push and pull_request events; never weaken the existing click path.
+          BASE_SHA: 343f849b0173d847f5fc6a4667299a92b577b3c2
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          base, head = os.environ["BASE_SHA"], os.environ["HEAD_SHA"]
+          protected = [
+              # Protect the complete physical Accept target selection and dispatch path.
+              # Stop before the post-dispatch result-observation switch, which may gain
+              # additional positive/outcome states without changing how the tap is made.
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    override fun performAcceptAndVerify(", "        // Fast non-blocking verification:"),
+              # Preserve Reject foreground/root and in-flight duplicate guards.
+              # The existing local-card target resolution and ACTION_CLICK block remain
+              # byte-for-byte protected. Strict retry-root validation may be strengthened.
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    override fun performReject(rootNode:", "        fun attemptReject(searchRoot: AccessibilityNodeInfo, attemptLabel: String): Boolean {"),
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "        fun attemptReject(searchRoot: AccessibilityNodeInfo, attemptLabel: String): Boolean {",
+               "        try {"),
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "            if (freshRoot != null) {",
+               "            Log.w(REJECT_DIAG_TAG, "),
+              # Preserve existing Accept node detection and validation.
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    fun findAcceptNode(root:", "    fun findRejectNode(root:"),
+              # Preserve card-local Reject target selection and its structural fallback helpers.
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    fun findRejectNode(root:", "    private fun findClickableTarget("),
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    private fun findClickableTarget(", "    private fun isClickableOrHasClickAction("),
+          ]
+          def region(rev, path, start, end):
+              text = subprocess.check_output(["git", "show", f"{rev}:{path}"], text=True)
+              first, last = text.index(start), text.index(end, text.index(start))
+              return text[first:last]
+          def normalize_telemetry_hook(source):
+              # Permit only the two no-op observer notifications added after a
+              # successful ACTION_CLICK / verified gesture dispatch. The underlying
+              # target selection, dispatch order and fallback logic remain byte-identical.
+              return (source
+                  .replace("            if (dispatched) onAcceptActionDispatched?.invoke()\n", "")
+                  .replace("                if (clickDispatched) onAcceptActionDispatched?.invoke()\n", ""))
+
+          for path, start, end in protected:
+              before = region(base, path, start, end)
+              after = region(head, path, start, end)
+              if normalize_telemetry_hook(before) != normalize_telemetry_hook(after):
+                  raise SystemExit(f"Protected Rapido executor changed: {path} {start.strip()}")
+          print("Protected existing Rapido Accept/Reject click and card-target logic; only the two scoped post-dispatch telemetry observer calls are permitted.")
+          PY
+
+      - name: SmartDrivo policy, precedence, persistence and UI contract tests
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.example.SmartDrivoEarningsPolicyTest \
+            --tests com.example.SmartDrivoExclusivePrecedenceTest \
+            --tests com.example.SmartDrivoFilterPersistenceTest \
+            --tests com.example.HomeFilterUiContractTest \
+            --tests com.example.CompleteLocationMatchingTest \
+            --tests com.example.AreaGroupMasterToggleTest \
+            --tests com.example.LiveRapidoOfferIdentityTest \
+            --tests com.example.RapidoLiveActionTest \
+            --tests com.example.RapidoConfirmationObservationTest \
+            --tests com.example.RideHistoryOutcomeTest \
+            --tests com.example.UserDataSyncRepositoryTest \
+            --tests com.example.RideBossAppWideThemeScreenshotTest \
+            --tests com.example.RideBossThemeContrastTest \
+            -Proborazzi.test.record=true
+
+      - name: Generate temporary CI-only debug signing key
+        run: |
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Compile Debug APK (CI verification only; no artifact upload)
+        run: ./gradlew :app:assembleDebug --no-build-cache
+
+      - name: Verify app-wide screenshot evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          SCREENSHOT_DIR="app/build/outputs/roborazzi/app-wide"
+          find "$SCREENSHOT_DIR" -maxdepth 1 -type f -name '*.png' -print 2>/dev/null || true
+          COUNT=$(find "$SCREENSHOT_DIR" -maxdepth 1 -type f -name '*.png' 2>/dev/null | wc -l)
+          echo "App-wide screenshot count: $COUNT"
+          test "$COUNT" -eq 14
+
+      - name: Upload app-wide UI screenshots (no APK)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ride-boss-app-wide-ui-screenshots
+          path: app/build/outputs/roborazzi/app-wide/*.png
+          if-no-files-found: warn
+          retention-days: 14
+

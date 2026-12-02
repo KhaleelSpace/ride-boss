@@ -64,6 +64,16 @@ class RideHistoryOutcomeTest {
     }
 
     @Test
+    fun confirmedRejectIsRejectedButDispatchPendingAndFailureAreNotConfirmed() {
+        assertEquals(RideHistoryOutcome.REJECTED,
+            classifyRideHistoryOutcome("SUCCESS-REJECTED", "Order rejected successfully"))
+        assertEquals(RideHistoryOutcome.NOT_CONFIRMED,
+            classifyRideHistoryOutcome("REJECT PENDING", "Reject click dispatched; waiting for Rapido"))
+        assertEquals(RideHistoryOutcome.NOT_CONFIRMED,
+            classifyRideHistoryOutcome("REJECT FAILED", "No positive rejection result observed"))
+    }
+
+    @Test
     fun skippedAndUnknownIgnored_areSkipped() {
         assertEquals(
             RideHistoryOutcome.SKIPPED,
