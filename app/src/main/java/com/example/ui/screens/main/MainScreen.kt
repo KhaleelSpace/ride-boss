@@ -195,7 +195,7 @@ fun MainScreen(
         bottomBar = {
             NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp
+                tonalElevation = 3.dp
             ) {
                 BottomTab.entries.forEach { tab ->
                     val isSelected = selectedTab == tab
@@ -260,11 +260,11 @@ fun MainScreen(
                             )
                         },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF00210A),
-                            selectedTextColor = PrimaryForest,
-                            indicatorColor = ForestSubtle,
-                            unselectedIconColor = if (isLocked) Slate400 else Slate500,
-                            unselectedTextColor = if (isLocked) Slate500 else Slate600
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = if (isLocked) Slate400 else MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = if (isLocked) Slate500 else MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier.testTag("bottom_nav_${tab.name.lowercase()}")
                     )

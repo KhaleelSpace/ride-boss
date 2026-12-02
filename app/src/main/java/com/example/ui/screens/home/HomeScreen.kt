@@ -217,8 +217,8 @@ fun HomeScreen(
             modifier = Modifier.fillMaxWidth().testTag("home_theme_selector"),
             shape = RoundedCornerShape(14.dp),
             // A cool blue appearance panel is visually distinct from the green automation card.
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF3FF)),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB9D2EE))
+            colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(Color(0xFFEAF3FF), Color(0xFF25394D))),
+            border = androidx.compose.foundation.BorderStroke(1.dp, rideBossSoftSurface(Color(0xFFB9D2EE), Color(0xFF4D647B)))
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
@@ -233,12 +233,12 @@ fun HomeScreen(
                         text = "Appearance",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF183B63)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "Choose your app theme",
                         fontSize = 11.sp,
-                        color = Color(0xFF526B87),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -253,9 +253,9 @@ fun HomeScreen(
                         onClick = { onThemeModeChanged("SYSTEM") },
                         label = { Text("System") },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color(0xFFDCEBFA),
-                            labelColor = Color(0xFF254665),
-                            selectedContainerColor = Color(0xFF245A83),
+                            containerColor = rideBossSoftSurface(Color(0xFFDCEBFA), Color(0xFF2C4156)),
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedContainerColor = rideBossFilterAccent(),
                             selectedLabelColor = Color.White
                         )
                     )

@@ -1677,8 +1677,8 @@ private fun GoToGroupDialog(
                             .testTag("btn_use_main_settings"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (!isOverride) PrimaryForest else Slate200,
-                            contentColor = if (!isOverride) Color.White else PrimaryForestDark
+                            containerColor = if (!isOverride) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (!isOverride) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                         )
                     ) {
                         Text(
@@ -1698,8 +1698,8 @@ private fun GoToGroupDialog(
                             .testTag("btn_set_area_settings"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isOverride) PrimaryForest else Slate200,
-                            contentColor = if (isOverride) Color.White else PrimaryForestDark
+                            containerColor = if (isOverride) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (isOverride) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                         )
                     ) {
                         Text(
@@ -1722,7 +1722,7 @@ private fun GoToGroupDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(NaturalSageContainer, RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
