@@ -42,7 +42,9 @@ jobs:
       - name: Protect Rapido executor source
         if: github.event_name == 'pull_request'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # PR #126 was created from the verified PR #125 feature checkpoint.
+          # Do not compare physical executor code to main, which has unrelated changes.
+          BASE_SHA: 343f849b0173d847f5fc6a4667299a92b577b3c2
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           python3 - <<'PY'

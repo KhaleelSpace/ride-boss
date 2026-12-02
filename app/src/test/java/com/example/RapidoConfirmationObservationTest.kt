@@ -2,6 +2,7 @@ package com.example
 
 import com.example.platform.DefaultRapidoActionExecutor
 import com.example.platform.RapidoObservationStatus
+import com.example.platform.RapidoRejectObservationStatus
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -63,5 +64,35 @@ class RapidoConfirmationObservationTest {
             listOf("Order accepted", "Go to pickup zone")
         )
         assertEquals(RapidoRejectObservationStatus.NONE, accepted.status)
+    }
+
+    @Test
+    fun preExistingRejectionMessageCannotConfirmANewRejectAction() {
+        val observation = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(
+            rootNode = listOf("Order declined successfully"),
+            previousTextSnapshot = setOf("order declined successfully"),
+            reviewedOfferCardStillVisible = false
+        )
+        assertEquals(RapidoRejectObservationStatus.NONE, observation.status)
+    }
+
+    @Test
+    fun positiveRejectionTextDoesNotConfirmWhileReviewedOfferCardIsStillVisible() {
+        val observation = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(
+            rootNode = listOf("Order declined successfully", "₹120", "Pickup 0.5 km", "Drop 4.2 km"),
+            previousTextSnapshot = setOf("₹120", "Pickup 0.5 km", "Drop 4.2 km"),
+            reviewedOfferCardStillVisible = true
+        )
+        assertEquals(RapidoRejectObservationStatus.NONE, observation.status)
+    }
+
+    @Test
+    fun onlyNewPositiveRejectionTextAfterReviewedCardDisappearsConfirms() {
+        val observation = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(
+            rootNode = listOf("Order declined successfully"),
+            previousTextSnapshot = setOf("₹120", "Pickup 0.5 km", "Drop 4.2 km"),
+            reviewedOfferCardStillVisible = false
+        )
+        assertEquals(RapidoRejectObservationStatus.REJECTED, observation.status)
     }
 }
