@@ -463,7 +463,7 @@ fun RideBossNavGraph(
             text = {
                 androidx.compose.material3.Text(
                     text = state.message,
-                    color = com.example.ui.theme.Slate700,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp)
                 )
             },
@@ -472,9 +472,9 @@ fun RideBossNavGraph(
                     onClick = {
                         navController.navigate(Screen.Contact.route)
                     },
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.PrimaryForest)
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    androidx.compose.material3.Text("Contact Support")
+                    androidx.compose.material3.Text("Contact Support", color = MaterialTheme.colorScheme.onPrimary)
                 }
             },
             dismissButton = {

@@ -92,8 +92,8 @@ fun RepeatedSubAreasDialog(
                                 .testTag(if (index == 0) "review_repeated_only" else "review_all_areas"),
                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (selected) PrimaryForest else Color.Transparent,
-                                contentColor = if (selected) Color.White else PrimaryForest
+                                containerColor = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
                             )
                         ) {
                             Text(label, fontSize = 11.sp, maxLines = 2, lineHeight = 13.sp)
@@ -135,7 +135,7 @@ fun RepeatedSubAreasDialog(
                                         Text(
                                             "${if (isGoTo) "GO TO" else "NO GO"} · ${owner.groupName}",
                                             fontSize = 11.sp,
-                                            color = if (isGoTo) PrimaryForest else CrimsonRed,
+                                            color = if (isGoTo) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                                             modifier = Modifier.weight(1f)
                                         )
                                         Button(
@@ -147,14 +147,14 @@ fun RepeatedSubAreasDialog(
                                             ),
                                             colors = ButtonDefaults.buttonColors(
                                                 containerColor = if (owner.isEnabled) {
-                                                    if (isGoTo) PrimaryForest else CrimsonRed
-                                                } else Color.Gray
+                                                    if (isGoTo) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                                } else MaterialTheme.colorScheme.surfaceVariant
                                             ),
                                             contentPadding = PaddingValues(
                                                 horizontal = 9.dp, vertical = 2.dp
                                             )
                                         ) {
-                                            Text(if (owner.isEnabled) "ON" else "OFF", fontSize = 11.sp)
+                                            Text(if (owner.isEnabled) "ON" else "OFF", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary)
                                         }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
