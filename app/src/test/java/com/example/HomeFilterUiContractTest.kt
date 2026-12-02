@@ -383,7 +383,7 @@ class HomeFilterUiContractTest {
     @Test
     fun liveReviewOverlayNeverShowsAnEnabledActionWithoutARegisteredHandler() {
         val overlay = source("service/RideOverlayManager.kt")
-        assertTrue(overlay.contains("Review only. No live booking action is sent to Rapido from this build."))
+        assertTrue(overlay.contains("Review this offer. No Reject action is sent until you tap CONFIRM & REJECT."))
         assertTrue(overlay.contains("val actionHandlerAvailable = driverReviewActionHandler != null"))
         assertTrue(overlay.contains("isEnabled = actionHandlerAvailable"))
         assertTrue(overlay.contains("LIVE ACTION NOT ENABLED"))
@@ -398,15 +398,19 @@ class HomeFilterUiContractTest {
 
         val binder = service.substringAfter("private fun bindDriverReviewActions(")
             .substringBefore("fun isDuplicateOffer(")
-        assertTrue(binder.contains("onConfirm = null"))
+        assertTrue(binder.contains("onConfirm = { bookingId, requestedAction ->"))
+        assertTrue(binder.contains("confirmDriverReviewedAction("))
+        assertTrue(binder.contains("validateFreshRoot"))
         assertTrue(binder.contains("onDismiss = { bookingId ->"))
         assertTrue(binder.contains("dismissPendingDriverReview"))
 
         val confirm = coordinator.substringAfter("suspend fun confirmDriverReviewedAction(")
-            .substringBefore("private fun runBlockingDriverReviewFailure(")
-        assertTrue(confirm.contains("Live Rapido booking actions are disabled in this build"))
+            .substringBefore("suspend fun processRawAccessibilityOffer(")
+        assertTrue(confirm.contains("performRejectWithValidatedFreshRoot("))
+        assertTrue(confirm.contains("isSameLiveRapidoOfferCard("))
+        assertTrue(confirm.contains("REJECT_CONFIRMED"))
+        assertTrue(confirm.contains("REJECT PENDING"))
         assertFalse(confirm.contains("performAcceptWithResult("))
-        assertFalse(confirm.contains("performRejectWithValidatedFreshRoot("))
         assertTrue(overlay.contains("isEnabled = actionHandlerAvailable"))
     }
 
