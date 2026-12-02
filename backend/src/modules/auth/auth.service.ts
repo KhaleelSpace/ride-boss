@@ -424,8 +424,8 @@ export class AuthService {
     }
 
     // Resolve Admin role and unlimited multi-device access on the server.
-    // Only the two configured owner identities, backed by the official SUPER_ADMIN
-    // database record, bypass customer session takeover. Client claims are ignored.
+    // Owner identity may retain unlimited registered device records, but it does not
+    // bypass the one-active-device session policy. Client claims are ignored.
     const adminRole = await this.getAdminRoleForEmail(user.email);
     const isOwnerAdminDriver = await this.hasUnlimitedAdminDevices(user.email, adminRole);
     // Normal customer accounts still require explicit confirmation before another phone takes over.
@@ -510,7 +510,7 @@ export class AuthService {
         (session) => session.deviceId !== targetDeviceId
       );
 
-      if (!isOwnerAdminDriver && hasOtherActiveDeviceSession && !input.confirmSessionTakeover) {
+      if (hasOtherActiveDeviceSession && !input.confirmSessionTakeover) {
         const activeDevice = activeSessions[0]
           ? await tx.device.findUnique({
               where: { id: activeSessions[0].deviceId },
@@ -528,7 +528,7 @@ export class AuthService {
         };
       }
 
-      if (!isOwnerAdminDriver && input.confirmSessionTakeover) {
+      if (input.confirmSessionTakeover) {
         const expectedIds = [...(input.expectedActiveSessionIds ?? [])].sort();
         const currentIds = activeSessions.map((active) => active.id).sort();
         if (expectedIds.length === 0 || expectedIds.join('|') !== currentIds.join('|')) {
@@ -702,10 +702,9 @@ export class AuthService {
 
       }
 
-      if (!isOwnerAdminDriver) {
-        // Exactly one active customer session for every device-binding path,
-        // including ADMIN_TEST_DEVICE. Only sessions are revoked; historic Device
-        // rows and their installation UUIDs/fingerprints remain reusable.
+       {
+        // Exactly one active session for every account, including SUPER_ADMIN and
+        // ADMIN_TEST_DEVICE paths. Historic Device rows remain reusable.
         await tx.session.updateMany({
           where: {
             userId: user.id,
