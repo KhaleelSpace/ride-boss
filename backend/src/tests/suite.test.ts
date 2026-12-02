@@ -319,6 +319,54 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(reinstallJson.data.device.installationUuid, newUuidAfterReinstall);
     });
 
+    it('should prevent two Google accounts from claiming the same normalized Indian mobile number', async () => {
+      const suffix = Date.now().toString().slice(-9);
+      const mobileNumber = `9${suffix}`;
+      const firstLogin = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_mobileowner@gmail.com',
+          installationUuid: 'mobile-owner-test-device',
+          deviceFingerprint: 'mobile-owner-test-fingerprint',
+        },
+      });
+      assert.equal(firstLogin.statusCode, 200);
+      const firstToken = JSON.parse(firstLogin.payload).data.tokens.accessToken;
+
+      const firstSave = await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/me',
+        headers: { Authorization: `Bearer ${firstToken}` },
+        payload: { mobileNumber },
+      });
+      assert.equal(firstSave.statusCode, 200);
+
+      const secondLogin = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_mobileclaimant@gmail.com',
+          installationUuid: 'mobile-claimant-test-device',
+          deviceFingerprint: 'mobile-claimant-test-fingerprint',
+        },
+      });
+      assert.equal(secondLogin.statusCode, 200);
+      const secondToken = JSON.parse(secondLogin.payload).data.tokens.accessToken;
+
+      const duplicateSave = await app.inject({
+        method: 'PATCH',
+        url: '/api/v1/me',
+        headers: { Authorization: `Bearer ${secondToken}` },
+        payload: { mobileNumber: `+91 ${mobileNumber}` },
+      });
+      assert.equal(duplicateSave.statusCode, 409);
+      const duplicateJson = JSON.parse(duplicateSave.payload);
+      assert.equal(duplicateJson.success, false);
+      assert.equal(duplicateJson.error.code, 'MOBILE_NUMBER_ALREADY_REGISTERED');
+      assert.match(duplicateJson.error.message, /already registered/i);
+    });
+
     it('GET /api/v1/me should return authenticated user profile', async () => {
       const res = await app.inject({
         method: 'GET',

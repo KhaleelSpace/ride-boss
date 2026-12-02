@@ -18,6 +18,7 @@ model User {
   name          String
   avatarUrl     String?
   mobileNumber  String?
+  normalizedMobileNumber String? @unique
   vehicleType   String?           @default("AUTO")
   state         String?
   accountStatus String            @default("PENDING_PAYMENT")
