@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.database.RideBossDatabase
 import com.example.model.AccountStatus
+import com.example.model.AcceptState
 import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
 import com.example.model.FilterMode
