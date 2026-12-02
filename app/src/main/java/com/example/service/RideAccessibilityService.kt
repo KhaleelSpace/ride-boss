@@ -8,10 +8,12 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.example.database.RideBossDatabase
 import com.example.model.RidePlatform
+import com.example.model.RuleDecision
 import com.example.model.RideRuleInput
 import com.example.network.NetworkClient
 import com.example.network.SessionManager
 import com.example.platform.RideOfferDetector
+import com.example.platform.RapidoAdapter
 import com.example.platform.DefaultRapidoActionExecutor
 import com.example.repository.AreaRepository
 import com.example.repository.AuthRepository
@@ -289,8 +291,14 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     fun getCoordinator(): RideProcessingCoordinator {
-        coordinatorOverride?.let { return it }
-        coordinator?.let { return it }
+        coordinatorOverride?.let {
+            bindDriverReviewActions(it)
+            return it
+        }
+        coordinator?.let {
+            bindDriverReviewActions(it)
+            return it
+        }
 
         RideOverlayManager.getInstance().attachContext(applicationContext)
         val db = RideBossDatabase.getInstance(applicationContext)
@@ -313,7 +321,95 @@ class RideAccessibilityService : AccessibilityService() {
             overlayManager = RideOverlayManager.getInstance()
         )
         coordinator = newCoordinator
+        bindDriverReviewActions(newCoordinator)
         return newCoordinator
+    }
+
+    /**
+     * Connects the review overlay to the service. A click never reuses the detection-time
+     * AccessibilityNodeInfo: it reacquires a current Rapido root, reparses the offer, and
+     * supplies a validator that the Reject executor also invokes on its bounded retry root.
+     */
+    private fun bindDriverReviewActions(target: RideProcessingCoordinator) {
+        target.getOverlayManager().setDriverReviewActionHandler(
+            onConfirm = { bookingId, action ->
+                serviceScope.launch {
+                    val adapter = offerDetector.getAdapterForPackage(RAPIDO_CAPTAIN_PACKAGE) as? RapidoAdapter
+                    val freshRoot = if (isRapidoLiveContextSafe() == true) {
+                        findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+                    } else {
+                        null
+                    }
+                    val exactRoot = freshRoot?.takeIf {
+                        it.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
+                    }
+                    val currentOffer = if (adapter != null && exactRoot != null) {
+                        try {
+                            adapter.parseNodeHierarchy(exactRoot)?.let { parsed ->
+                                liveOfferIdentity.observe(parsed, exactRoot.windowId)
+                            }
+                        } catch (error: Exception) {
+                            Log.w("RideBossRapidoReview", "Could not parse Rapido offer at confirmation time.", error)
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                    val reviewedWindowId = exactRoot?.windowId
+
+                    val validateFreshRoot: (AccessibilityNodeInfo) -> Boolean = validator@{ candidate ->
+                        try {
+                            if (adapter == null || currentOffer == null || reviewedWindowId == null) {
+                                return@validator false
+                            }
+                            if (!candidate.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true) ||
+                                candidate.windowId != reviewedWindowId ||
+                                isRapidoLiveContextSafe() != true
+                            ) {
+                                return@validator false
+                            }
+
+                            val reparsed = adapter.parseNodeHierarchy(candidate) ?: return@validator false
+                            val freshlyIdentified = liveOfferIdentity.observe(reparsed, candidate.windowId)
+                            if (RideProcessingCoordinator.generateOfferFingerprint(freshlyIdentified) !=
+                                RideProcessingCoordinator.generateOfferFingerprint(currentOffer)
+                            ) {
+                                return@validator false
+                            }
+                            if (adapter.countAcceptNodes(candidate) != 1) return@validator false
+                            if (action == RuleDecision.REJECT && adapter.countRejectNodes(candidate) != 1) {
+                                return@validator false
+                            }
+                            true
+                        } catch (error: Exception) {
+                            Log.w("RideBossRapidoReview", "Fresh Rapido card validation failed closed.", error)
+                            false
+                        }
+                    }
+
+                    try {
+                        target.confirmDriverReviewedAction(
+                            bookingId = bookingId,
+                            requestedAction = action,
+                            currentOffer = currentOffer,
+                            freshRoot = exactRoot,
+                            validateFreshRoot = validateFreshRoot
+                        )
+                    } catch (error: Exception) {
+                        Log.e("RideBossRapidoReview", "Driver-confirmed Rapido action failed safely.", error)
+                        target.dismissPendingDriverReview(bookingId, "Review action could not be validated")
+                    }
+                }
+            },
+            onDismiss = { bookingId ->
+                serviceScope.launch {
+                    target.dismissPendingDriverReview(
+                        bookingId,
+                        "Driver dismissed the review or the review timed out"
+                    )
+                }
+            }
+        )
     }
 
     fun isDuplicateOffer(offer: RideRuleInput, now: Long = System.currentTimeMillis()): Boolean {
@@ -730,6 +826,7 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
+        coordinator?.getOverlayManager()?.setDriverReviewActionHandler(null, null)
         isServiceConnected = false
         RideRuntime.health.accessibility(false)
         watchdogJob?.cancel()
@@ -740,6 +837,8 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        coordinator?.getOverlayManager()?.setDriverReviewActionHandler(null, null)
+        serviceScope.cancel()
         super.onDestroy()
         isServiceConnected = false
         RideRuntime.health.accessibility(false)
@@ -751,6 +850,5 @@ class RideAccessibilityService : AccessibilityService() {
         isProcessingJobActive.set(false)
         isRecheckPending.set(false)
         pendingPackageName = null
-        serviceScope.cancel()
     }
 }
