@@ -1251,9 +1251,9 @@ class RideProcessingCoordinator(
     suspend fun confirmDriverReviewedAction(
         bookingId: String,
         requestedAction: RuleDecision,
-        currentOffer: RideRuleInput,
+        currentOffer: RideRuleInput?,
         freshRoot: Any?,
-        visibleAcceptControlCount: Int
+        validateFreshRoot: (android.view.accessibility.AccessibilityNodeInfo) -> Boolean
     ): Boolean {
         val pending = synchronized(driverReviewLock) {
             pendingDriverReviews[bookingId]?.takeIf { !it.actionInProgress }?.also {
@@ -1265,7 +1265,7 @@ class RideProcessingCoordinator(
 
         val root = freshRoot as? android.view.accessibility.AccessibilityNodeInfo
             ?: return fail("No fresh Rapido Accessibility root was available.")
-        if (root.packageName?.toString() != RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE) {
+        if (!root.packageName?.toString().equals(RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) {
             return fail("The active Accessibility window is not Rapido Captain.")
         }
         if (root.windowId != pending.windowId) {
@@ -1274,14 +1274,16 @@ class RideProcessingCoordinator(
         if (System.currentTimeMillis() - pending.createdAt > 300_000L) {
             return fail("The driver review expired before confirmation.")
         }
-        if (visibleAcceptControlCount != 1) {
-            return fail("Ambiguous offer cards: exactly one visible Rapido Accept control is required.")
-        }
-        if (currentOffer.platform != RidePlatform.RAPIDO ||
-            currentOffer.bookingId != bookingId ||
-            generateOfferFingerprint(currentOffer) != pending.fingerprint
+        val verifiedOffer = currentOffer
+            ?: return fail("The currently visible Rapido offer could not be parsed.")
+        if (verifiedOffer.platform != RidePlatform.RAPIDO ||
+            verifiedOffer.bookingId != bookingId ||
+            generateOfferFingerprint(verifiedOffer) != pending.fingerprint
         ) {
             return fail("The fresh Rapido offer does not match the offer that was reviewed.")
+        }
+        if (!validateFreshRoot(root)) {
+            return fail("The fresh Rapido card and controls no longer match the reviewed offer.")
         }
         if (requestedAction != pending.ruleResult.decision ||
             requestedAction !in setOf(RuleDecision.ACCEPT, RuleDecision.REJECT)
@@ -1310,12 +1312,12 @@ class RideProcessingCoordinator(
         }
 
         val filterConfig = latest.config.withAdminOnlyPickupGuard(currentUser)
-        val rechecked = ruleEngine.evaluateAdminPickupReject(currentOffer, filterConfig) ?: if (
+        val rechecked = ruleEngine.evaluateAdminPickupReject(verifiedOffer, filterConfig) ?: if (
             filterConfig.pickupRejectGuardEnabled && !filterConfig.adminFlexFilterEnabled
         ) {
-            ruleEngine.evaluatePickupRejectGuard(currentOffer, filterConfig, latest.noGo, latest.goTo)
+            ruleEngine.evaluatePickupRejectGuard(verifiedOffer, filterConfig, latest.noGo, latest.goTo)
         } else {
-            ruleEngine.evaluateRide(currentOffer, filterConfig, latest.noGo, latest.goTo)
+            ruleEngine.evaluateRide(verifiedOffer, filterConfig, latest.noGo, latest.goTo)
         }
         if (rechecked.decision != pending.ruleResult.decision ||
             rechecked.appliedRule != pending.ruleResult.appliedRule
@@ -1326,7 +1328,14 @@ class RideProcessingCoordinator(
         val adapter = offerDetector.getAdapterForPlatform(RidePlatform.RAPIDO) as? com.example.platform.RapidoAdapter
             ?: return fail("The Rapido Accessibility executor is unavailable.")
         if (adapter.countAcceptNodes(root) != 1) {
-            return fail("The fresh Rapido hierarchy no longer has exactly one Accept card.")
+            return fail("The fresh Rapido hierarchy no longer has exactly one visible Accept control.")
+        }
+        if (requestedAction == RuleDecision.REJECT && adapter.countRejectNodes(root) != 1) {
+            return fail("The reviewed Rapido card does not have one unique actionable Reject target.")
+        }
+        // Re-run the caller's fresh-root/card identity check immediately before dispatch.
+        if (!validateFreshRoot(root)) {
+            return fail("The Rapido offer or action target changed immediately before dispatch.")
         }
 
         val actionTimestamp = System.currentTimeMillis()
@@ -1391,20 +1400,50 @@ class RideProcessingCoordinator(
                 }
             }
             RuleDecision.REJECT -> {
-                val dispatched = adapter.performRejectWithNode(root, bookingId)
+                // Save the pre-action UI text and reviewed offer descriptor. A later
+                // positive result must be new, and the reviewed card must have disappeared.
+                val preActionTextSnapshot = DefaultRapidoActionExecutor.captureVisibleTextSnapshot(root)
+                val dispatched = adapter.performRejectWithValidatedFreshRoot(
+                    root,
+                    bookingId,
+                    validateFreshRoot
+                )
                 if (!dispatched) {
-                    return fail("The verified Rapido Reject control could not be dispatched.")
+                    return fail("The validated Rapido Reject control could not be dispatched.")
                 }
-                val observed = registerPendingRapidoConfirmation(
+
+                val dispatchedAt = System.currentTimeMillis()
+                val timing = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} • " +
+                    "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} • " +
+                    "Dispatched ${formatDriverReviewTime(dispatchedAt)}"
+                try {
+                    historyHook.recordEvaluatedRide(
+                        input = pending.offer,
+                        result = pending.ruleResult.copy(
+                            reason = "${pending.ruleResult.reason} • Reject dispatched; awaiting positive Rapido result • $timing"
+                        ),
+                        actionExecuted = false,
+                        truthfulDecision = "REJECT PENDING",
+                        latencyMs = (dispatchedAt - pending.offer.detectedTimestamp).coerceAtLeast(0L),
+                        clicksCount = 1
+                    )
+                } catch (error: Exception) {
+                    Log.e("RideBossRapidoReview", "Could not record pending Reject dispatch for $bookingId", error)
+                }
+
+                registerPendingRapidoConfirmation(
                     offer = pending.offer,
                     ruleResult = pending.ruleResult,
                     offerFingerprint = pending.fingerprint,
-                    clickTimestamp = actionTimestamp,
+                    clickTimestamp = dispatchedAt,
                     action = RuleDecision.REJECT,
-                    decisionTimestamp = pending.decisionTimestamp
+                    decisionTimestamp = pending.decisionTimestamp,
+                    preActionTextSnapshot = preActionTextSnapshot
                 )
                 synchronized(driverReviewLock) { pendingDriverReviews.remove(bookingId) }
                 overlayManager.dismissPopup(source = "driver_action_dispatched")
+                // True means the driver-confirmed click was dispatched; History remains
+                // REJECT PENDING until fresh Rapido success evidence is observed.
                 return true
             }
             else -> return fail("Only Accept or Reject can be confirmed.")
@@ -1418,7 +1457,7 @@ class RideProcessingCoordinator(
     ): Boolean {
         synchronized(driverReviewLock) { pendingDriverReviews.remove(bookingId) }
         val now = System.currentTimeMillis()
-        val label = if (pending.ruleResult.decision == RuleDecision.ACCEPT) "ACCEPT DECISION" else "REJECT DECISION"
+        val label = if (pending.ruleResult.decision == RuleDecision.ACCEPT) "ACCEPT DECISION" else "REJECT FAILED"
         val timing = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} • " +
             "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} • " +
             "Confirmation attempt ${formatDriverReviewTime(now)}"
