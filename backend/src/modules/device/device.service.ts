@@ -1,5 +1,4 @@
 import { prisma } from '../../db/prisma.js';
-import { AuthService } from '../auth/auth.service.js';
 import { DeviceStatus, ErrorCodes } from '../../types/index.js';
 
 export interface DeviceRegisterInput {
@@ -17,7 +16,6 @@ export class DeviceService {
    * Registers a normal device under the same account policy used by AuthService.
    * A customer can move their one active session between phones only after
    * explicit confirmation; existing Device rows and identity fields are retained.
-   * The configured Admin driver account can keep unlimited normal phones active together.
    */
   static async registerOrUpdateDevice(input: DeviceRegisterInput) {
     const { userId, installationUuid, deviceFingerprint, model, androidVersion } = input;
@@ -166,7 +164,7 @@ export class DeviceService {
         });
       }
 
-       {
+      {
         // DeviceService runs behind an authenticated session. A confirmed device
         // switch revokes other-device sessions for every account, including owner.
         await tx.session.updateMany({
