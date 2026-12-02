@@ -61,10 +61,10 @@ jobs:
                "    override fun performReject(rootNode:", "        fun attemptReject(searchRoot: AccessibilityNodeInfo, attemptLabel: String): Boolean {"),
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
                "        fun attemptReject(searchRoot: AccessibilityNodeInfo, attemptLabel: String): Boolean {",
-               "        try:\\n            if (attemptReject(initialRoot, \\"initial\\")) {"),
+               "\\n\\n        try {"),
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
                "            if (freshRoot != null) {",
-               "            Log.w(REJECT_DIAG_TAG, \\"[REJECT FAILED] bookingId=$bookingId after bounded retry\\")"),
+               "\\n\\n            Log.w"),
               # Preserve existing Accept node detection and validation.
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
                "    fun findAcceptNode(root:", "    fun findRejectNode(root:"),
