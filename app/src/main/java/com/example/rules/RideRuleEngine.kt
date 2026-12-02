@@ -322,6 +322,9 @@ class RideRuleEngine {
             filterConfig.isAutoRejectBadOrdersEnabled || filterConfig.isAutoDeclineBadRidesEnabled
         ) RuleDecision.REJECT else RuleDecision.IGNORE
 
+        // Parse true Drop/Destination once so NO GO and GO TO use identical normalized segments.
+        val dropSegments = CompleteLocationMatcher.destinationSegments(input.dropArea)
+
         // 3. PRIORITY 1: NO GO Areas Check
         // When a NO GO area is enabled:
         // any order whose Drop matches that enabled NO GO area must NEVER be accepted.
@@ -430,6 +433,35 @@ class RideRuleEngine {
             )
         }
 
+
+
+        // Parse true Drop/Destination into complete address segments once.
+        // The same immutable segments are used for NO GO and GO TO.
+
+
+
+
+        val matchedFilterSettingsGoToGroups = matchedGoToGroups.filterNot(::usesCustomGoToSettings)
+
+        // If every matching GO TO group uses Custom Area Settings and all of them failed,
+        // Home Normal/Extra filters must not rescue the ride. Choose a stable failure independent of list order.
+        if (matchedGoToGroups.isNotEmpty() && matchedFilterSettingsGoToGroups.isEmpty()) {
+            val (failedGroup, failure) = customGoToEvaluations
+                .filter { (_, failure) -> failure != null }
+                .minWithOrNull(compareBy<Pair<GoToGroup, Pair<String, String>?>>(
+                    { it.first.name.lowercase() },
+                    { it.first.id }
+                )) ?: error("Matching custom GO TO groups must produce a result")
+
+            return RideRuleResult(
+                decision = failDecision,
+                reason = failure!!.first,
+                appliedRule = failure.second,
+                processingTimeMs = System.currentTimeMillis() - startTime,
+                matchedArea = failedGroup.name
+            )
+        }
+
         if (filterConfig.isFastestModeEnabled) {
             val hasEnabledGoTo = filterConfig.goToGroupsMasterEnabled &&
                 goToGroups.any { it.isEnabled && (it.name.isNotBlank() || it.areas.isNotEmpty()) }
@@ -470,11 +502,6 @@ class RideRuleEngine {
                 processingTimeMs = System.currentTimeMillis() - startTime
             )
         }
-
-        // Parse true Drop/Destination into complete address segments once.
-        // The same immutable segments are used for NO GO and GO TO.
-        val dropSegments = CompleteLocationMatcher.destinationSegments(input.dropArea)
-
 
         // SmartDrivo's four mutually exclusive filter modes. Their evaluation occurs
         // only after NO GO, GO TO destination matching and any matching GO TO Custom
@@ -541,27 +568,6 @@ class RideRuleEngine {
                 )
             }
             ExclusiveSmartFilterMode.STANDARD -> Unit
-        }
-
-        val matchedFilterSettingsGoToGroups = matchedGoToGroups.filterNot(::usesCustomGoToSettings)
-
-        // If every matching GO TO group uses Custom Area Settings and all of them failed,
-        // Home Normal/Extra filters must not rescue the ride. Choose a stable failure independent of list order.
-        if (matchedGoToGroups.isNotEmpty() && matchedFilterSettingsGoToGroups.isEmpty()) {
-            val (failedGroup, failure) = customGoToEvaluations
-                .filter { (_, failure) -> failure != null }
-                .minWithOrNull(compareBy<Pair<GoToGroup, Pair<String, String>?>>(
-                    { it.first.name.lowercase() },
-                    { it.first.id }
-                )) ?: error("Matching custom GO TO groups must produce a result")
-
-            return RideRuleResult(
-                decision = failDecision,
-                reason = failure!!.first,
-                appliedRule = failure.second,
-                processingTimeMs = System.currentTimeMillis() - startTime,
-                matchedArea = failedGroup.name
-            )
         }
 
         fun evaluateFilterSet(
