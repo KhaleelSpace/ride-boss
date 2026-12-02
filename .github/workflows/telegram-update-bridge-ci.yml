@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/telegram-update-bridge
+      - feature/smartdrivo-functional-parity
   pull_request:
     paths:
       - 'backend/**'
