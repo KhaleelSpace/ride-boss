@@ -717,105 +717,6 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         return false
     }
 
-    /**
-     * Counts distinct actionable Reject targets in the same verified card used by
-     * findRejectNode(). The selected existing target must be among the unique candidates.
-     * A missing card container or ambiguous candidate set fails closed.
-     */
-    fun countValidRejectTargets(root: AccessibilityNodeInfo): Int {
-        val acceptNode = findAcceptNode(root) ?: return 0
-        val cardContainer = findOrderCardForAccept(acceptNode, root) ?: return 0
-        val selectedNode = findRejectNode(root) ?: return 0
-        val selectedActionable = resolveActionableRejectTarget(selectedNode, cardContainer) ?: return 0
-
-        fun signature(node: AccessibilityNodeInfo): String {
-            val bounds = Rect()
-            try { node.getBoundsInScreen(bounds) } catch (_: Exception) { bounds.setEmpty() }
-            return listOf(
-                node.viewIdResourceName.orEmpty(),
-                node.className?.toString().orEmpty(),
-                bounds.left.toString(), bounds.top.toString(),
-                bounds.right.toString(), bounds.bottom.toString()
-            ).joinToString("|")
-        }
-
-        val candidates = LinkedHashMap<String, AccessibilityNodeInfo>()
-        fun addTarget(candidate: AccessibilityNodeInfo?) {
-            val actionNode = candidate?.let { resolveActionableRejectTarget(it, cardContainer) } ?: return
-            if (actionNode == acceptNode || !actionNode.isEnabled || !actionNode.isVisibleToUser ||
-                isContainerOrOversizedTarget(actionNode, cardContainer)
-            ) return
-            val bounds = Rect()
-            try { actionNode.getBoundsInScreen(bounds) } catch (_: Exception) { return }
-            if (bounds.isEmpty || bounds.width() < 12 || bounds.height() < 12) return
-            candidates[signature(actionNode)] = actionNode
-        }
-
-        // First use exactly the semantic candidate family already recognised by
-        // findRejectNode() and resolveActionableRejectTarget().
-        val stack = java.util.ArrayDeque<AccessibilityNodeInfo>()
-        stack.add(cardContainer)
-        var visited = 0
-        while (stack.isNotEmpty() && visited < 1600) {
-            val node = stack.removeLast()
-            visited++
-            if (isValidRejectNode(node)) addTarget(node)
-            val count = try { node.childCount } catch (_: Exception) { 0 }
-            for (index in 0 until count) {
-                val child = try { node.getChild(index) } catch (_: Exception) { null } ?: continue
-                stack.add(child)
-            }
-        }
-
-        // If this Rapido build uses the circular minus control with no semantic label,
-        // count only enabled/clickable controls left of and vertically aligned with Accept.
-        if (candidates.isEmpty()) {
-            val acceptBounds = Rect()
-            try { acceptNode.getBoundsInScreen(acceptBounds) } catch (_: Exception) { acceptBounds.setEmpty() }
-            if (acceptBounds.isEmpty) return 0
-
-            fun isLeftAligned(node: AccessibilityNodeInfo): Boolean {
-                if (node == acceptNode || isDescendantOf(node, acceptNode) ||
-                    isDescendantOf(acceptNode, node) || isContainerOrOversizedTarget(node, cardContainer)
-                ) return false
-                val nodeTexts = mutableListOf<String>()
-                extractNodeTexts(node, nodeTexts, maxDepth = 2)
-                if (nodeTexts.joinToString(" ").contains("accept", ignoreCase = true)) return false
-                val bounds = Rect()
-                try { node.getBoundsInScreen(bounds) } catch (_: Exception) { return false }
-                if (bounds.isEmpty) return false
-                val left = bounds.left < acceptBounds.left && bounds.centerX() < acceptBounds.centerX()
-                val overlap = minOf(bounds.bottom, acceptBounds.bottom) - maxOf(bounds.top, acceptBounds.top)
-                val centersClose = kotlin.math.abs(bounds.centerY() - acceptBounds.centerY()) <=
-                    maxOf(acceptBounds.height(), bounds.height())
-                return left && (overlap > 0 || centersClose)
-            }
-
-            val structuralStack = java.util.ArrayDeque<AccessibilityNodeInfo>()
-            structuralStack.add(cardContainer)
-            visited = 0
-            while (structuralStack.isNotEmpty() && visited < 1600) {
-                val node = structuralStack.removeLast()
-                visited++
-                if (isLeftAligned(node)) {
-                    if (isClickableOrHasClickAction(node)) {
-                        addTarget(node)
-                    } else {
-                        addTarget(findClickableChild(node, maxDepth = 2))
-                    }
-                }
-                val count = try { node.childCount } catch (_: Exception) { 0 }
-                for (index in 0 until count) {
-                    val child = try { node.getChild(index) } catch (_: Exception) { null } ?: continue
-                    structuralStack.add(child)
-                }
-            }
-        }
-
-        val selectedSignature = signature(selectedActionable)
-        return if (candidates.containsKey(selectedSignature)) candidates.size else 0
-    }
-
     fun findRejectNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         // Reject targeting is allowed only when the exact visible Accept CTA can anchor
         // the same local order card/action row.
@@ -1261,6 +1162,106 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         }
 
         return false
+    }
+
+
+    /**
+     * Counts distinct actionable Reject targets in the same verified card used by
+     * findRejectNode(). The selected existing target must be among the unique candidates.
+     * A missing card container or ambiguous candidate set fails closed.
+     */
+    fun countValidRejectTargets(root: AccessibilityNodeInfo): Int {
+        val acceptNode = findAcceptNode(root) ?: return 0
+        val cardContainer = findOrderCardForAccept(acceptNode, root) ?: return 0
+        val selectedNode = findRejectNode(root) ?: return 0
+        val selectedActionable = resolveActionableRejectTarget(selectedNode, cardContainer) ?: return 0
+
+        fun signature(node: AccessibilityNodeInfo): String {
+            val bounds = Rect()
+            try { node.getBoundsInScreen(bounds) } catch (_: Exception) { bounds.setEmpty() }
+            return listOf(
+                node.viewIdResourceName.orEmpty(),
+                node.className?.toString().orEmpty(),
+                bounds.left.toString(), bounds.top.toString(),
+                bounds.right.toString(), bounds.bottom.toString()
+            ).joinToString("|")
+        }
+
+        val candidates = LinkedHashMap<String, AccessibilityNodeInfo>()
+        fun addTarget(candidate: AccessibilityNodeInfo?) {
+            val actionNode = candidate?.let { resolveActionableRejectTarget(it, cardContainer) } ?: return
+            if (actionNode == acceptNode || !actionNode.isEnabled || !actionNode.isVisibleToUser ||
+                isContainerOrOversizedTarget(actionNode, cardContainer)
+            ) return
+            val bounds = Rect()
+            try { actionNode.getBoundsInScreen(bounds) } catch (_: Exception) { return }
+            if (bounds.isEmpty || bounds.width() < 12 || bounds.height() < 12) return
+            candidates[signature(actionNode)] = actionNode
+        }
+
+        // First use exactly the semantic candidate family already recognised by
+        // findRejectNode() and resolveActionableRejectTarget().
+        val stack = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        stack.add(cardContainer)
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 1600) {
+            val node = stack.removeLast()
+            visited++
+            if (isValidRejectNode(node)) addTarget(node)
+            val count = try { node.childCount } catch (_: Exception) { 0 }
+            for (index in 0 until count) {
+                val child = try { node.getChild(index) } catch (_: Exception) { null } ?: continue
+                stack.add(child)
+            }
+        }
+
+        // If this Rapido build uses the circular minus control with no semantic label,
+        // count only enabled/clickable controls left of and vertically aligned with Accept.
+        if (candidates.isEmpty()) {
+            val acceptBounds = Rect()
+            try { acceptNode.getBoundsInScreen(acceptBounds) } catch (_: Exception) { acceptBounds.setEmpty() }
+            if (acceptBounds.isEmpty) return 0
+
+            fun isLeftAligned(node: AccessibilityNodeInfo): Boolean {
+                if (node == acceptNode || isDescendantOf(node, acceptNode) ||
+                    isDescendantOf(acceptNode, node) || isContainerOrOversizedTarget(node, cardContainer)
+                ) return false
+                val nodeTexts = mutableListOf<String>()
+                extractNodeTexts(node, nodeTexts, maxDepth = 2)
+                if (nodeTexts.joinToString(" ").contains("accept", ignoreCase = true)) return false
+                val bounds = Rect()
+                try { node.getBoundsInScreen(bounds) } catch (_: Exception) { return false }
+                if (bounds.isEmpty) return false
+                val left = bounds.left < acceptBounds.left && bounds.centerX() < acceptBounds.centerX()
+                val overlap = minOf(bounds.bottom, acceptBounds.bottom) - maxOf(bounds.top, acceptBounds.top)
+                val centersClose = kotlin.math.abs(bounds.centerY() - acceptBounds.centerY()) <=
+                    maxOf(acceptBounds.height(), bounds.height())
+                return left && (overlap > 0 || centersClose)
+            }
+
+            val structuralStack = java.util.ArrayDeque<AccessibilityNodeInfo>()
+            structuralStack.add(cardContainer)
+            visited = 0
+            while (structuralStack.isNotEmpty() && visited < 1600) {
+                val node = structuralStack.removeLast()
+                visited++
+                if (isLeftAligned(node)) {
+                    if (isClickableOrHasClickAction(node)) {
+                        addTarget(node)
+                    } else {
+                        addTarget(findClickableChild(node, maxDepth = 2))
+                    }
+                }
+                val count = try { node.childCount } catch (_: Exception) { 0 }
+                for (index in 0 until count) {
+                    val child = try { node.getChild(index) } catch (_: Exception) { null } ?: continue
+                    structuralStack.add(child)
+                }
+            }
+        }
+
+        val selectedSignature = signature(selectedActionable)
+        return if (candidates.containsKey(selectedSignature)) candidates.size else 0
     }
 }
 
