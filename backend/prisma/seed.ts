@@ -6,11 +6,12 @@ const prisma = new PrismaClient();
 async function main() {
   console.log('--- Seeding Ride Boss Phase 2 Database ---');
 
-  // 1. Seed Membership Plans (3 Days @ ₹79, 15 Days @ ₹199, 30 Days @ ₹349)
+  // 1. Seed the approved four paid plans; the one-day free trial is separate.
   const defaultPlans = [
-    { name: '3 Days Access', pricePaise: 7900, durationDays: 3, displayOrder: 1, isEnabled: true },
-    { name: '15 Days Access', pricePaise: 19900, durationDays: 15, displayOrder: 2, isEnabled: true },
-    { name: '30 Days Access', pricePaise: 34900, durationDays: 30, displayOrder: 3, isEnabled: true },
+    { name: '3 Days Access', pricePaise: 5900, durationDays: 3, displayOrder: 1, isEnabled: true },
+    { name: '7 Days Access', pricePaise: 9900, durationDays: 7, displayOrder: 2, isEnabled: true },
+    { name: '15 Days Access', pricePaise: 14900, durationDays: 15, displayOrder: 3, isEnabled: true },
+    { name: '30 Days Access', pricePaise: 24900, durationDays: 30, displayOrder: 4, isEnabled: true },
   ];
 
   for (const plan of defaultPlans) {

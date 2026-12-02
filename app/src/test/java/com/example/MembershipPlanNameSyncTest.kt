@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.example.model.DEFAULT_MEMBERSHIP_PLANS
 import com.example.model.AccountStatus
 import com.example.model.MembershipStatus
 import com.example.model.UserProfile
@@ -36,12 +37,30 @@ class MembershipPlanNameSyncTest {
     )
 
     @Test
+    fun `fallback membership catalog matches the approved four paid plans and order`() {
+        assertEquals(
+            listOf(
+                "3 Days Access" to 59,
+                "7 Days Access" to 99,
+                "15 Days Access" to 149,
+                "30 Days Access" to 249
+            ),
+            DEFAULT_MEMBERSHIP_PLANS.map { it.name to it.priceInRupees }
+        )
+        assertEquals(
+            listOf(1, 2, 3, 4),
+            DEFAULT_MEMBERSHIP_PLANS.map { it.displayOrder }
+        )
+    }
+
+    @Test
     fun `paid plan names come from authoritative backend membership data`() {
         val repo = repository()
         val expiry = "2026-10-30T02:29:03Z"
 
         listOf(
             3 to "3 Days Access",
+            7 to "7 Days Access",
             15 to "15 Days Access",
             30 to "30 Days Access"
         ).forEach { (days, planName) ->

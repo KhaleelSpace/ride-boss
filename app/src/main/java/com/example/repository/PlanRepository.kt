@@ -60,8 +60,9 @@ class PlanRepository(
                             priceInRupees = dto.priceRupees.toInt(),
                             isPopular = dto.durationDays == 15,
                             description = when (dto.durationDays) {
-                                3 -> "Quick access pass for short-term ride preference management"
-                                15 -> "Most popular bi-weekly plan for regular drivers"
+                                3 -> "Short access pass for drivers who need a few days"
+                                7 -> "Weekly access pass for regular ride preference management"
+                                15 -> "Popular bi-weekly plan for regular drivers"
                                 30 -> "Best value monthly pass for full-time drivers"
                                 else -> "${dto.durationDays} days access to all automated ride filters"
                             },

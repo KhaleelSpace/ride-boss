@@ -108,6 +108,7 @@ fun MainScreen(
 
     val user by appViewModel.currentUser.collectAsState()
     val plans by appViewModel.membershipPlans.collectAsState()
+    val freeTrialUiState by appViewModel.freeTrialUiState.collectAsState()
     val isRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val appConfig by appViewModel.appConfig.collectAsState()
@@ -266,6 +267,9 @@ fun MainScreen(
                     HomeScreen(
                         user = user,
                         plans = plans,
+                        freeTrialStatus = freeTrialUiState.status,
+                        freeTrialStarting = freeTrialUiState.isStarting,
+                        onStartFreeTrial = { appViewModel.startFreeTrial() },
                         isRideBossRunning = runtimeHealth == com.example.service.RuntimeHealth.HEALTHY,
                         filterConfig = filterConfig,
                         onSetToggle = filtersViewModel::setDirectToggle,

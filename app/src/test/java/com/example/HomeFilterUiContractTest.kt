@@ -303,6 +303,28 @@ class HomeFilterUiContractTest {
         assertTrue(preferences.contains("DirectNumericField.PICKUP_GUARD_MAX -> Keys.PICKUP_GUARD_MAX_KM"))
     }
 
+    @Test
+    fun homeFreeTrial_isFirstOnLimitedHome_andDisappearsAfterClaim() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val main = source("ui/screens/main/MainScreen.kt")
+        val limitedDashboard = home.substringAfter("private fun LimitedHomeDashboard(")
+        val trialOffer = limitedDashboard.indexOf("HomeFreeTrialOfferCard(")
+        val membershipCard = limitedDashboard.indexOf("// Membership Required Card")
+        val paidPlanList = limitedDashboard.indexOf("plans.forEach { plan ->")
+
+        assertTrue(trialOffer >= 0)
+        assertTrue(membershipCard > trialOffer)
+        assertTrue(paidPlanList > trialOffer)
+        assertTrue(home.contains("shouldShowHomeFreeTrialOffer(user, freeTrialStatus)"))
+        assertTrue(home.contains("status?.let { it.eligible && !it.claimed && !it.active } == true"))
+        assertTrue(home.contains("home_free_trial_card"))
+        assertTrue(home.contains("home_start_free_trial_button"))
+        assertTrue(home.contains("1 Day Free Trial"))
+        assertTrue(home.contains("onStartFreeTrial()"))
+        assertTrue(main.contains("freeTrialStatus = freeTrialUiState.status"))
+        assertTrue(main.contains("onStartFreeTrial = { appViewModel.startFreeTrial() }"))
+    }
+
     private fun source(relative: String): String {
         val direct = File("src/main/java/com/example/$relative")
         return if (direct.exists()) direct.readText()

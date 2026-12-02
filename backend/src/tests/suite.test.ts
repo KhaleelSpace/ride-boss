@@ -93,22 +93,22 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const json = JSON.parse(res.payload);
       assert.equal(json.success, true);
       assert.ok(Array.isArray(json.data));
-      assert.ok(json.data.length >= 3);
+      assert.equal(json.data.length, 4);
 
-      const p3 = json.data.find((p: any) => p.durationDays === 3);
-      assert.ok(p3);
-      assert.equal(p3.pricePaise, 7900);
-      assert.equal(p3.priceRupees, 79);
+      const expectedPlans = [
+        { durationDays: 3, name: '3 Days Access', pricePaise: 5900, priceRupees: 59, displayOrder: 1 },
+        { durationDays: 7, name: '7 Days Access', pricePaise: 9900, priceRupees: 99, displayOrder: 2 },
+        { durationDays: 15, name: '15 Days Access', pricePaise: 14900, priceRupees: 149, displayOrder: 3 },
+        { durationDays: 30, name: '30 Days Access', pricePaise: 24900, priceRupees: 249, displayOrder: 4 },
+      ];
 
-      const p15 = json.data.find((p: any) => p.durationDays === 15);
-      assert.ok(p15);
-      assert.equal(p15.pricePaise, 19900);
-      assert.equal(p15.priceRupees, 199);
-
-      const p30 = json.data.find((p: any) => p.durationDays === 30);
-      assert.ok(p30);
-      assert.equal(p30.pricePaise, 34900);
-      assert.equal(p30.priceRupees, 349);
+      expectedPlans.forEach((expected, index) => {
+        assert.equal(json.data[index].durationDays, expected.durationDays);
+        assert.equal(json.data[index].name, expected.name);
+        assert.equal(json.data[index].pricePaise, expected.pricePaise);
+        assert.equal(json.data[index].priceRupees, expected.priceRupees);
+        assert.equal(json.data[index].displayOrder, expected.displayOrder);
+      });
     });
   });
 
@@ -445,7 +445,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
     it('POST /api/v1/payments/create-order should load authoritative price & duration from DB snapshot', async () => {
       const plansRes = await app.inject({ method: 'GET', url: '/api/v1/plans' });
       const plans = JSON.parse(plansRes.payload).data;
-      targetPlan = plans.find((p: any) => p.durationDays === 15); // ₹199 Plan
+      targetPlan = plans.find((p: any) => p.durationDays === 15); // ₹149 Plan
 
       // Create payment record directly to test payment persistence and snapshot
       const user = await prisma.user.findFirst({ where: { email: 'paymentdriver@gmail.com' } });
@@ -468,8 +468,8 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       });
 
       assert.ok(payment.orderId.startsWith('RB_ORD_'));
-      assert.equal(payment.amountPaise, 19900);
-      assert.equal(payment.pricePaiseSnapshot, 19900);
+      assert.equal(payment.amountPaise, 14900);
+      assert.equal(payment.pricePaiseSnapshot, 14900);
       assert.equal(payment.durationDaysSnapshot, 15);
       testOrderId = payment.orderId;
     });
@@ -494,10 +494,10 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
           orderId,
           userId: paymentUser.id,
           planId: (await prisma.plan.findFirst({ where: { durationDays: 15 } }))!.id,
-          amountPaise: 19900,
+          amountPaise: 14900,
           currency: 'INR',
           planNameSnapshot: '15 Days Access',
-          pricePaiseSnapshot: 19900,
+          pricePaiseSnapshot: 14900,
           durationDaysSnapshot: 15,
           status: PaymentStatus.PENDING,
           provider: 'PHONEPE',
@@ -511,7 +511,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const activation = await PaymentService.applyVerifiedPaymentMembership({
         orderId: testOrderId,
         providerTransactionId: auditTxnId,
-        amountPaise: 19900,
+        amountPaise: 14900,
       });
 
       assert.equal(activation.alreadyApplied, false);
@@ -523,7 +523,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.ok(activation.grant?.id);
       assert.equal(activation.grant?.source, GrantSource.PAYMENT);
       assert.equal(activation.grant?.durationDaysSnapshot, 15);
-      assert.equal(activation.grant?.pricePaiseSnapshot, 19900);
+      assert.equal(activation.grant?.pricePaiseSnapshot, 14900);
 
       // Verify User status updated to ACTIVE
       const user = await prisma.user.findUnique({ where: { id: paymentUser.id } });
@@ -534,7 +534,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const duplicateAttempt = await PaymentService.applyVerifiedPaymentMembership({
         orderId: testOrderId,
         providerTransactionId: auditTxnId,
-        amountPaise: 19900,
+        amountPaise: 14900,
       });
 
       assert.equal(duplicateAttempt.alreadyApplied, true);
@@ -559,10 +559,10 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
           orderId: renewalOrderId,
           userId: paymentUser.id,
           planId: plan30!.id,
-          amountPaise: 34900,
+          amountPaise: 24900,
           currency: 'INR',
           planNameSnapshot: '30 Days Access',
-          pricePaiseSnapshot: 34900,
+          pricePaiseSnapshot: 24900,
           durationDaysSnapshot: 30,
           status: PaymentStatus.PENDING,
           provider: 'PHONEPE',
@@ -574,7 +574,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const renewalResult = await PaymentService.applyVerifiedPaymentMembership({
         orderId: renewalOrderId,
         providerTransactionId: renewTxnId,
-        amountPaise: 34900,
+        amountPaise: 24900,
       });
 
       assert.equal(renewalResult.alreadyApplied, false);
