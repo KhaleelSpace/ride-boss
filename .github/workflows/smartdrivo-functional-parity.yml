@@ -85,8 +85,8 @@ jobs:
               # successful ACTION_CLICK / verified gesture dispatch. The underlying
               # target selection, dispatch order and fallback logic remain byte-identical.
               return (source
-                  .replace("            if (dispatched) onAcceptActionDispatched?.invoke()\\n", "")
-                  .replace("                if (clickDispatched) onAcceptActionDispatched?.invoke()\\n", ""))
+                  .replace("            if (dispatched) onAcceptActionDispatched?.invoke()\n", "")
+                  .replace("                if (clickDispatched) onAcceptActionDispatched?.invoke()\n", ""))
 
           for path, start, end in protected:
               before = region(base, path, start, end)
