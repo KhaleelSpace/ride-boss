@@ -1574,10 +1574,11 @@ class RapidoAdapter(
     fun performRejectWithValidatedFreshRoot(
         rootNode: Any?,
         bookingId: String?,
-        validateFreshRoot: (AccessibilityNodeInfo) -> Boolean
+        validateFreshRoot: (AccessibilityNodeInfo) -> Boolean,
+        isReviewedCard: (AccessibilityNodeInfo) -> Boolean
     ): Boolean {
         val executor = actionExecutor as? DefaultRapidoActionExecutor ?: return false
-        return executor.performRejectWithValidatedFreshRoot(rootNode, bookingId, validateFreshRoot)
+        return executor.performRejectWithValidatedFreshRoot(rootNode, bookingId, validateFreshRoot, isReviewedCard)
     }
 
     fun countRejectNodes(rootNode: Any?): Int {
