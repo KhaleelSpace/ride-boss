@@ -1,0 +1,81 @@
+name: SmartDrivo parity and Rapido regression
+
+on:
+  push:
+    branches:
+      - feature/smartdrivo-functional-parity
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - '.github/workflows/smartdrivo-functional-parity.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  android-regression:
+    name: Android policy, persistence, navigation and Rapido regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Generate CI-only Gradle wrapper
+        run: |
+          gradle wrapper --gradle-version 9.3.1 --distribution-type bin
+          chmod +x ./gradlew
+
+      - name: Protect Rapido executor source
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          base, head = os.environ["BASE_SHA"], os.environ["HEAD_SHA"]
+          protected = [
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    override fun performAcceptAndVerify(", "    override fun performAccept(rootNode:"),
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    override fun performReject(rootNode:", "    private fun countClickablesInContainer("),
+          ]
+          def region(rev, path, start, end):
+              text = subprocess.check_output(["git", "show", f"{rev}:{path}"], text=True)
+              first, last = text.index(start), text.index(end, text.index(start))
+              return text[first:last]
+          for path, start, end in protected:
+              if region(base, path, start, end) != region(head, path, start, end):
+                  raise SystemExit(f"Protected Rapido executor changed: {path} {start.strip()}")
+          print("Existing Rapido Accept/Reject executor methods unchanged.")
+          PY
+
+      - name: SmartDrivo policy, precedence, persistence and UI contract tests
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.example.SmartDrivoEarningsPolicyTest \
+            --tests com.example.SmartDrivoExclusivePrecedenceTest \
+            --tests com.example.SmartDrivoFilterPersistenceTest \
+            --tests com.example.HomeFilterUiContractTest \
+            --tests com.example.CompleteLocationMatchingTest \
+            --tests com.example.AreaGroupMasterToggleTest \
+            --tests com.example.LiveRapidoOfferIdentityTest \
+            --tests com.example.RapidoLiveActionTest \
+            --tests com.example.RapidoConfirmationObservationTest \
+            --tests com.example.RideHistoryOutcomeTest \
+            --tests com.example.UserDataSyncRepositoryTest
+

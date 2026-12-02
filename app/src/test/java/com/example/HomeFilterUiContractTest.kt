@@ -355,6 +355,23 @@ class HomeFilterUiContractTest {
         assertEquals("\"A \"\"B\"\"\"", csvCell("A \"B\""))
     }
 
+    @Test
+    fun smartDrivoExclusiveModesStayInsideFiltersTabAndExposeAllFiveModes() {
+        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
+        val modes = source("ui/screens/filters/SmartDrivoFilterModesSection.kt")
+        val main = source("ui/screens/main/MainScreen.kt")
+
+        assertTrue(filters.contains("SmartDrivoFilterModesSection("))
+        assertTrue(main.contains("BottomTab.FILTERS ->"))
+        assertTrue(main.contains("onSaveSmartDrivoSettings = filtersViewModel::saveSmartDrivoFilterSettings"))
+        listOf("Standard", "Fare", "Distance", "KM Earnings", "₹/Hour").forEach {
+            assertTrue("Missing filter mode: $it", modes.contains(it))
+        }
+        for (index in 1..5) assertTrue(modes.contains("Set $index"))
+        assertTrue(modes.contains("DROP distance only"))
+        assertTrue(modes.contains("five waiting minutes"))
+    }
+
     private fun source(relative: String): String {
         val direct = File("src/main/java/com/example/$relative")
         return if (direct.exists()) direct.readText()

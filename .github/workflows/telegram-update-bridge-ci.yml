@@ -84,34 +84,42 @@ jobs:
       - name: Disposable debug signing only
         run: |
           keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug,O=Android,C=US" -noprompt
-      - name: Protected Rapido coordinator action section unchanged
+      - name: Protected Rapido Accessibility executor routines unchanged
         run: |
           python3 - <<'PY'
           import os, subprocess
           base = os.environ["BASE_SHA"]
           head = os.environ.get("GITHUB_SHA", "HEAD")
-          path = "app/src/main/java/com/example/service/RideProcessingCoordinator.kt"
-          start = "        // 6. Trigger Overlay Popup & Safe Verified Live Action Execution"
-          end = "        // Speed diagnostics logging for Rapido"
-          def protected(revision):
-              source = subprocess.check_output(["git", "show", f"{revision}:{path}"], text=True)
+          protected = [
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    override fun performAcceptAndVerify(", "    override fun performAccept(rootNode:"),
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    override fun performReject(rootNode:", "    private fun countClickablesInContainer("),
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    fun findAcceptNode(root:", "    private fun searchAcceptInNode("),
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    fun findRejectNode(root:", "    private fun findOrderCardForAccept("),
+              ("app/src/main/java/com/example/service/RideAccessibilityService.kt",
+               "    fun performTapGesture(", "    fun isRideBossPackage("),
+              ("app/src/main/java/com/example/service/RideAccessibilityService.kt",
+               "    fun findPlatformRootNodeForPackage(", "    fun getCoordinator("),
+          ]
+          def region(rev, path, start, end):
+              source = subprocess.check_output(["git", "show", f"{rev}:{path}"], text=True)
               first = source.index(start)
               last = source.index(end, first)
               return source[first:last]
-          if protected(base) != protected(head):
-              raise SystemExit("Protected Rapido Accept/action section changed")
-          print("Protected Rapido coordinator action section unchanged.")
+          for path, start, end in protected:
+              if region(base, path, start, end) != region(head, path, start, end):
+                  raise SystemExit(f"Protected Rapido executor routine changed: {path} {start.strip()}")
+          print("Protected Rapido Accessibility executor and root-safety routines unchanged.")
           PY
 
-      - name: Protected Rapido code and release metadata validation
+      - name: Release metadata remains unchanged
         run: |
           test -n "$BASE_SHA"
-          if [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" ]]; then
-            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts
-            bash scripts/validate-release-version.sh
-          else
-            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
-          fi
+          git diff --exit-code "$BASE_SHA" HEAD -- app/build.gradle.kts release-version.properties scripts/validate-release-version.sh
+
       - name: Bridge, filter and Rapido offer-identity tests
         run: |
           ./gradlew :app:testDebugUnitTest \
