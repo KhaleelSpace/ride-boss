@@ -762,6 +762,85 @@ class RideOverlayManager(
         }
     }
 
+    /**
+     * Builds the exact compact translucent Bad Ride Alert banner without attaching it to WindowManager.
+     * Production uses this same view; Robolectric screenshot tests capture it directly.
+     */
+    internal fun buildBadRideBannerView(ctx: Context, title: String, reason: String): LinearLayout {
+        val dm = ctx.resources.displayMetrics
+        val banner = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val padH = (14 * dm.density).toInt()
+            val padV = (9 * dm.density).toInt()
+            setPadding(padH, padV, padH, padV)
+            elevation = 6 * dm.density
+            background = GradientDrawable().apply {
+                setColor(0xBF20242C.toInt()) // Translucent smoky dark grey (~75% opacity)
+                cornerRadius = 20 * dm.density // Rounded corners
+                setStroke((1 * dm.density).toInt(), 0x33FFFFFF.toInt()) // Soft translucent border
+            }
+        }
+
+        // Ride Boss app icon on the left
+        val appIcon = try {
+            ctx.packageManager.getApplicationIcon(ctx.packageName)
+        } catch (_: Exception) {
+            try { ctx.applicationInfo.loadIcon(ctx.packageManager) } catch (_: Exception) { null }
+        }
+
+        if (appIcon != null) {
+            val iconView = ImageView(ctx).apply {
+                setImageDrawable(appIcon)
+                val iconSize = (28 * dm.density).toInt()
+                val lp = LinearLayout.LayoutParams(iconSize, iconSize).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    marginEnd = (10 * dm.density).toInt()
+                }
+                layoutParams = lp
+                clipToOutline = true
+            }
+            banner.addView(iconView)
+        }
+
+        // Text Column: Title on first line, filtering reason below
+        val textCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val maxTextWidth = (dm.widthPixels * 0.70f).toInt()
+
+        val titleText = TextView(ctx).apply {
+            text = title
+            textSize = 13f
+            setTextColor(0xFFFFFFFF.toInt())
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            maxWidth = maxTextWidth
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        textCol.addView(titleText)
+
+        val reasonText = TextView(ctx).apply {
+            text = reason
+            textSize = 11.5f
+            setTextColor(0xFFE2E8F0.toInt())
+            setPadding(0, (2 * dm.density).toInt(), 0, 0)
+            maxLines = 2
+            maxWidth = maxTextWidth
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        textCol.addView(reasonText)
+
+        banner.addView(textCol)
+
+        return banner
+    }
+
     private fun showBadRideBanner(ctx: Context, title: String, reason: String) {
         try {
             val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
@@ -771,75 +850,7 @@ class RideOverlayManager(
             }
 
             val dm = ctx.resources.displayMetrics
-            val banner = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                val padH = (14 * dm.density).toInt()
-                val padV = (9 * dm.density).toInt()
-                setPadding(padH, padV, padH, padV)
-                elevation = 6 * dm.density
-                background = GradientDrawable().apply {
-                    setColor(0xBF20242C.toInt()) // Translucent smoky dark grey (~75% opacity)
-                    cornerRadius = 20 * dm.density // Rounded corners
-                    setStroke((1 * dm.density).toInt(), 0x33FFFFFF.toInt()) // Soft translucent border
-                }
-            }
-
-            // Ride Boss app icon on the left
-            val appIcon = try {
-                ctx.packageManager.getApplicationIcon(ctx.packageName)
-            } catch (_: Exception) {
-                try { ctx.applicationInfo.loadIcon(ctx.packageManager) } catch (_: Exception) { null }
-            }
-
-            if (appIcon != null) {
-                val iconView = ImageView(ctx).apply {
-                    setImageDrawable(appIcon)
-                    val iconSize = (28 * dm.density).toInt()
-                    val lp = LinearLayout.LayoutParams(iconSize, iconSize).apply {
-                        gravity = Gravity.CENTER_VERTICAL
-                        marginEnd = (10 * dm.density).toInt()
-                    }
-                    layoutParams = lp
-                    clipToOutline = true
-                }
-                banner.addView(iconView)
-            }
-
-            // Text Column: Title on first line, filtering reason below
-            val textCol = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            }
-
-            val maxTextWidth = (dm.widthPixels * 0.70f).toInt()
-
-            val titleText = TextView(ctx).apply {
-                text = title
-                textSize = 13f
-                setTextColor(0xFFFFFFFF.toInt())
-                typeface = Typeface.DEFAULT_BOLD
-                maxLines = 1
-                maxWidth = maxTextWidth
-                ellipsize = TextUtils.TruncateAt.END
-            }
-            textCol.addView(titleText)
-
-            val reasonText = TextView(ctx).apply {
-                text = reason
-                textSize = 11.5f
-                setTextColor(0xFFE2E8F0.toInt())
-                setPadding(0, (2 * dm.density).toInt(), 0, 0)
-                maxLines = 2
-                maxWidth = maxTextWidth
-                ellipsize = TextUtils.TruncateAt.END
-            }
-            textCol.addView(reasonText)
-
-            banner.addView(textCol)
+            val banner = buildBadRideBannerView(ctx, title, reason)
 
             val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY

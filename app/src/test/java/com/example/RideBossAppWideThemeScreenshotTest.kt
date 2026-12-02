@@ -1,10 +1,16 @@
 package com.example
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -21,6 +27,7 @@ import com.example.model.RideHistoryOutcome
 import com.example.model.UserProfile
 import com.example.model.VehicleType
 import com.example.model.WeeklySummaryData
+import com.example.service.RideOverlayManager
 import com.example.ui.screens.areas.AreasScreen
 import com.example.ui.screens.filters.RideFiltersScreen
 import com.example.ui.screens.history.RideHistoryScreen
@@ -124,10 +131,54 @@ class RideBossAppWideThemeScreenshotTest {
         }
         composeTestRule.onNodeWithTag(requiredTag).fetchSemanticsNode()
         composeTestRule.waitForIdle()
-        val output = File(
-            System.getProperty("user.dir"),
-            "build/outputs/roborazzi/app-wide/$name.png"
-        )
+        val workingDirectory = File(System.getProperty("user.dir")).absoluteFile
+        val projectRoot = if (File(workingDirectory, "app/build.gradle.kts").isFile) {
+            workingDirectory
+        } else {
+            workingDirectory.parentFile?.takeIf { File(it, "app/build.gradle.kts").isFile }
+                ?: workingDirectory
+        }
+        val output = File(projectRoot, "app/build/outputs/roborazzi/app-wide/$name.png")
+        output.parentFile?.mkdirs()
+        composeTestRule.onRoot().captureRoboImage(filePath = output.absolutePath)
+    }
+
+    private fun captureBadRideAlert(
+        name: String,
+        dark: Boolean,
+        title: String,
+        reason: String
+    ) {
+        val overlayManager = RideOverlayManager()
+        composeTestRule.setContent {
+            RideBossTheme(darkTheme = dark) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        AndroidView(
+                            factory = { context ->
+                                overlayManager.buildBadRideBannerView(context, title, reason)
+                            },
+                            modifier = Modifier.padding(16.dp).wrapContentSize()
+                        )
+                    }
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        val workingDirectory = File(System.getProperty("user.dir")).absoluteFile
+        val projectRoot = if (File(workingDirectory, "app/build.gradle.kts").isFile) {
+            workingDirectory
+        } else {
+            workingDirectory.parentFile?.takeIf { File(it, "app/build.gradle.kts").isFile }
+                ?: workingDirectory
+        }
+        val output = File(projectRoot, "app/build/outputs/roborazzi/app-wide/$name.png")
         output.parentFile?.mkdirs()
         composeTestRule.onRoot().captureRoboImage(filePath = output.absolutePath)
     }
@@ -255,4 +306,17 @@ class RideBossAppWideThemeScreenshotTest {
 
     @Test fun moreLight() = capture("more_light", false, "more_screen", moreContent())
     @Test fun moreDark() = capture("more_dark", true, "more_screen", moreContent())
+
+    @Test fun badRideRejectAlertLightScreenshot() =
+        captureBadRideAlert("bad_ride_reject_light", false, "REJECT RECOMMENDED", "Fare ₹90 is below the ₹200 minimum.")
+
+    @Test fun badRideRejectAlertDarkScreenshot() =
+        captureBadRideAlert("bad_ride_reject_dark", true, "REJECT RECOMMENDED", "Fare ₹90 is below the ₹200 minimum.")
+
+    @Test fun badRideIgnoreAlertLightScreenshot() =
+        captureBadRideAlert("bad_ride_ignore_light", false, "IGNORE RECOMMENDED", "Pickup distance is unavailable.")
+
+    @Test fun badRideIgnoreAlertDarkScreenshot() =
+        captureBadRideAlert("bad_ride_ignore_dark", true, "IGNORE RECOMMENDED", "Pickup distance is unavailable.")
+}
 }

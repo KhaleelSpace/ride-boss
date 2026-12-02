@@ -436,9 +436,10 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 isBundleOrder = isBundleOrder
             )
 
+            val filterConfig = preferencesRepository.filterConfig.first()
             val result = RideRuleEngine().evaluateRide(
                 input = input,
-                filterConfig = preferencesRepository.filterConfig.first(),
+                filterConfig = filterConfig,
                 noGoAreas = areaRepository.noGoAreas.first(),
                 goToGroups = areaRepository.goToGroups.first()
             )
@@ -456,10 +457,14 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                     autoDismissSeconds = 300,
                     isMockSimulation = true
                 )
-            } else {
+            } else if (filterConfig.isAutoRejectBadOrdersEnabled) {
                 overlayManager.showBadRideAlert(
                     orderId = input.bookingId,
-                    title = "MOCK • Ride Ignored",
+                    title = if (result.decision == com.example.model.RuleDecision.REJECT) {
+                        "MOCK • REJECT RECOMMENDED"
+                    } else {
+                        "MOCK • IGNORE RECOMMENDED"
+                    },
                     reason = result.reason
                 )
             }

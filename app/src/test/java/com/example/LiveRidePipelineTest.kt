@@ -125,7 +125,7 @@ class LiveRidePipelineTest {
     }
 
     @Test
-    fun testFareFilterConnectedWithAutoReject() = runTest {
+    fun testFareFilterConnectedWithBadRideAlert() = runTest {
         // Enable fare filter: min ₹200 with Auto-Reject ON
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
@@ -134,7 +134,7 @@ class LiveRidePipelineTest {
                     minFareRupees = 200f,
                     maxFareRupees = 1000f
                 ),
-                isAutoDeclineBadRidesEnabled = true
+                isAutoRejectBadOrdersEnabled = true
             )
         )
 
@@ -149,8 +149,9 @@ class LiveRidePipelineTest {
         )
 
         val result = coordinator.processOffer(lowFareOffer, overrideUser = authorizedUser)
-        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
         assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
+        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
 
         // Check history
         val history = historyRepository.historyList.first()

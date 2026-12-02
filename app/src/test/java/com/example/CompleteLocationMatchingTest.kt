@@ -43,7 +43,7 @@ class CompleteLocationMatchingTest {
             "GO_TO_AREA_ACCEPT_RULE" else "GO_TO_AREA_MISMATCH_RULE", goResult.appliedRule)
         assertEquals("NO GO: '$saved' vs '$drop'", if (match)
             "NO_GO_AREA_RULE" else "STANDARD_ACCEPT_RULE", noResult.appliedRule)
-        assertEquals(if (match) RuleDecision.REJECT else RuleDecision.ACCEPT, noResult.decision)
+        assertEquals(if (match) RuleDecision.IGNORE else RuleDecision.ACCEPT, noResult.decision)
     }
 
     @Test fun distinctLongerLocationNamesNeverCauseFalseMatchesOnEitherSide() {
@@ -101,7 +101,7 @@ class CompleteLocationMatchingTest {
         assertEquals("NO_GO_AREA_RULE",
             engine.evaluateRide(both, config, noGoAreas = listOf(no),
                 goToGroups = listOf(go)).appliedRule)
-        assertEquals(RuleDecision.REJECT,
+        assertEquals(RuleDecision.IGNORE,
             engine.evaluateRide(both, config, noGoAreas = listOf(no),
                 goToGroups = listOf(go)).decision)
     }

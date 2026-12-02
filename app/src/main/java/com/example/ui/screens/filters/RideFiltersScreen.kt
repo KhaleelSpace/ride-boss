@@ -398,7 +398,7 @@ fun RideFiltersScreen(
                                 color = rideControlsColors.content
                             )
                             Text(
-                                text = "Alerts for rides that don’t match your settings.",
+                                text = "Brief transparent popup for REJECT/IGNORE recommendations.",
                                 fontSize = 11.sp,
                                 color = rideControlsColors.secondary,
                                 lineHeight = 13.sp
@@ -408,10 +408,7 @@ fun RideFiltersScreen(
                     Switch(
                         checked = config.isAutoRejectBadOrdersEnabled,
                         onCheckedChange = { onSetToggle(DirectFilterToggle.BAD_RIDE_ALERT, it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = CrimsonRed
-                        ),
+                        colors = rideBossSwitchColors(),
                         modifier = Modifier
                             .scale(0.86f)
                             .testTag("toggle_bad_ride_alert")
