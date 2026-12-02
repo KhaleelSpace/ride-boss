@@ -1906,7 +1906,7 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun liveRapidoRejectRecommendationUsesCompactAlertAndNeverDispatchesReject() = runTest {
+    fun liveRapidoAutoRejectDispatchesVerifiedRejectAndShowsSuccessAlert() = runTest {
         val expectedConfig = RideFilterConfig(
             fareFilterConfig = FareFilterConfig(minFareRupees = 200f),
             isAutoRejectBadOrdersEnabled = true,
@@ -1938,21 +1938,22 @@ class RapidoLiveActionTest {
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
         assertEquals(com.example.model.AcceptState.IGNORED, result.acceptState)
-        assertFalse(result.actionExecuted)
-        assertEquals("No live Accept dispatch is permitted", 0, mockExecutor.acceptCallCount)
-        assertEquals("No live Reject dispatch is permitted", 0, mockExecutor.rejectCallCount)
-        assertNull("Reject recommendations must not open the expanded review popup", overlayManager.activePopup.value)
-        assertEquals("REJECT RECOMMENDED", overlayManager.lastBadRideAlert?.first)
+        assertTrue("Live Auto Reject must dispatch the Rapido minus-button action", result.actionExecuted)
+        assertEquals("No Accept action is dispatched for a rejected offer", 0, mockExecutor.acceptCallCount)
+        assertEquals("Exactly one verified Reject action is dispatched", 1, mockExecutor.rejectCallCount)
+        assertEquals("RP_DRIVER_REVIEW_REJECT", mockExecutor.lastBookingId)
+        assertNull("Reject feedback uses the compact alert, not the expanded Accept popup", overlayManager.activePopup.value)
+        assertEquals("Bad Ride Detected - Auto Rejected", overlayManager.lastBadRideAlert?.first)
 
-        // History is truthful and independent of the visual alert.
+        // History reflects the actual successful Reject action.
         val history = historyRepository.historyList.first { it.isNotEmpty() }
         assertEquals(1, history.size)
-        assertEquals("IGNORED", history.single().decision)
+        assertEquals("REJECTED", history.single().decision)
     }
 
 
     @Test
-    fun liveRapidoBadRideAlertOffIsSilentButStillRecordsHistory() = runTest {
+    fun liveRapidoAutoRejectStillRunsWhenBadRideAlertIsOff() = runTest {
         val expectedConfig = RideFilterConfig(
             fareFilterConfig = FareFilterConfig(minFareRupees = 200f),
             isAutoRejectBadOrdersEnabled = false,
@@ -1983,15 +1984,15 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertFalse(result.actionExecuted)
-        assertEquals(0, mockExecutor.rejectCallCount)
+        assertTrue("Auto Reject is independent of the optional Bad Ride Alert banner", result.actionExecuted)
+        assertEquals(1, mockExecutor.rejectCallCount)
         assertNull("Bad Ride Alert OFF must suppress the visible banner", overlayManager.lastBadRideAlert)
         assertEquals(0, overlayManager.badRideAlertCount)
-        assertNull("A live REJECT recommendation must not open an expanded popup", overlayManager.activePopup.value)
+        assertNull("Reject action does not open the expanded Accept popup", overlayManager.activePopup.value)
 
         val history = historyRepository.historyList.first { it.isNotEmpty() }
         assertEquals(1, history.size)
-        assertEquals("IGNORED", history.single().decision)
+        assertEquals("REJECTED", history.single().decision)
     }
 
     @Test
