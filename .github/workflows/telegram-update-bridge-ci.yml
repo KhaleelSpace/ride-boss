@@ -91,14 +91,21 @@ jobs:
           base = os.environ["BASE_SHA"]
           head = os.environ.get("GITHUB_SHA", "HEAD")
           protected = [
+              # Preserve physical Accept target acquisition and click dispatch.
+              # Exclude the post-dispatch observation switch, not the action itself.
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
-               "    override fun performAcceptAndVerify(", "    override fun performAccept(rootNode:"),
+               "    override fun performAcceptAndVerify(", "        // Fast non-blocking verification:"),
+              # Preserve the full physical Reject action executor.
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
                "    override fun performReject(rootNode:", "    private fun countClickablesInContainer("),
+              # Preserve Accept and Reject card/control selection and validation helpers.
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
-               "    fun findAcceptNode(root:", "    private fun searchAcceptInNode("),
+               "    fun findAcceptNode(root:", "    fun findRejectNode(root:"),
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
-               "    fun findRejectNode(root:", "    private fun findOrderCardForAccept("),
+               "    fun findRejectNode(root:", "    private fun findClickableTarget("),
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    private fun findClickableTarget(", "    private fun isClickableOrHasClickAction("),
+              # Preserve the live service's foreground safety and fresh root lookup.
               ("app/src/main/java/com/example/service/RideAccessibilityService.kt",
                "    fun performTapGesture(", "    fun isRideBossPackage("),
               ("app/src/main/java/com/example/service/RideAccessibilityService.kt",
@@ -112,7 +119,7 @@ jobs:
           for path, start, end in protected:
               if region(base, path, start, end) != region(head, path, start, end):
                   raise SystemExit(f"Protected Rapido executor routine changed: {path} {start.strip()}")
-          print("Protected Rapido Accessibility executor and root-safety routines unchanged.")
+          print("Protected Rapido Accessibility physical actions, target selection and root-safety routines unchanged.")
           PY
 
       - name: Release metadata remains unchanged

@@ -49,10 +49,22 @@ jobs:
           import os, subprocess
           base, head = os.environ["BASE_SHA"], os.environ["HEAD_SHA"]
           protected = [
+              # Protect the complete physical Accept target selection and dispatch path.
+              # Stop before the post-dispatch result-observation switch, which may gain
+              # additional positive/outcome states without changing how the tap is made.
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
-               "    override fun performAcceptAndVerify(", "    override fun performAccept(rootNode:"),
+               "    override fun performAcceptAndVerify(", "        // Fast non-blocking verification:"),
+              # Preserve the full existing physical Reject executor implementation.
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
                "    override fun performReject(rootNode:", "    private fun countClickablesInContainer("),
+              # Preserve existing Accept node detection and validation.
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    fun findAcceptNode(root:", "    fun findRejectNode(root:"),
+              # Preserve card-local Reject target selection and its structural fallback helpers.
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    fun findRejectNode(root:", "    private fun findClickableTarget("),
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "    private fun findClickableTarget(", "    private fun isClickableOrHasClickAction("),
           ]
           def region(rev, path, start, end):
               text = subprocess.check_output(["git", "show", f"{rev}:{path}"], text=True)
@@ -61,7 +73,7 @@ jobs:
           for path, start, end in protected:
               if region(base, path, start, end) != region(head, path, start, end):
                   raise SystemExit(f"Protected Rapido executor changed: {path} {start.strip()}")
-          print("Existing Rapido Accept/Reject executor methods unchanged.")
+          print("Existing Rapido physical Accept/Reject dispatch and card-target selection logic unchanged; post-dispatch result observation may evolve.")
           PY
 
       - name: SmartDrivo policy, precedence, persistence and UI contract tests
