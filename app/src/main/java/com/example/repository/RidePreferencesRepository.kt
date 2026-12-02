@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AdminPickupLocations
 import com.example.model.DynamicFilterRule
+import com.example.model.KmEarningsSet
+import com.example.model.ExclusiveSmartFilterMode
 import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
 import com.example.model.DynamicFilterRules
@@ -40,6 +42,23 @@ class RidePreferencesRepository(private val context: Context) {
 
     private fun encodeRules(rules: List<DynamicFilterRule>): String =
         dynamicRuleAdapter.toJson(DynamicFilterRules.persistable(rules).take(DynamicFilterRules.MAX_RULES))
+
+    private val kmEarningsAdapter = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
+        .adapter<List<KmEarningsSet>>(Types.newParameterizedType(List::class.java, KmEarningsSet::class.java))
+
+    private fun decodeKmEarningsSets(json: String?): List<KmEarningsSet> =
+        if (json == null) emptyList() else try {
+            kmEarningsAdapter.fromJson(json).orEmpty().take(5)
+        } catch (_: Exception) { emptyList() }
+
+    private fun encodeKmEarningsSets(sets: List<KmEarningsSet>): String {
+        require(sets.size <= 5) { "At most five KM Earnings sets are supported." }
+        require(sets.map { it.id }.distinct().size == sets.size) { "KM Earnings set IDs must be unique." }
+        require(sets.all { set -> set.id.isNotBlank() && listOfNotNull(
+            set.maxPickupKm, set.minDropKm, set.minRupeesPerDropKm
+        ).all { it.isFinite() && it >= 0f } }) { "KM Earnings values must be finite and non-negative." }
+        return kmEarningsAdapter.toJson(sets)
+    }
 
     private object Keys {
         val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorial_completed")
@@ -106,6 +125,10 @@ class RidePreferencesRepository(private val context: Context) {
         val SOUND_ALERTS_ENABLED = booleanPreferencesKey("sound_alerts_enabled")
         val QUIET_MODE_ENABLED = booleanPreferencesKey("quiet_mode_enabled")
         val HIDE_RECENTS_PREVIEW_ENABLED = booleanPreferencesKey("hide_recents_preview_enabled")
+        val EXCLUSIVE_SMART_FILTER_MODE = stringPreferencesKey("exclusive_smart_filter_mode_v1")
+        val KM_EARNINGS_SETS = stringPreferencesKey("km_earnings_sets_v1")
+        val MIN_HOURLY_RUPEES_PER_HOUR = stringPreferencesKey("min_hourly_rupees_per_hour_v1")
+        val MIN_HOURLY_MAX_PICKUP_KM = stringPreferencesKey("min_hourly_max_pickup_km_v1")
         val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 
@@ -363,6 +386,14 @@ class RidePreferencesRepository(private val context: Context) {
             } catch (_: IllegalArgumentException) {
                 emptyList()
             },
+            exclusiveSmartFilterMode = try {
+                ExclusiveSmartFilterMode.valueOf(prefs[Keys.EXCLUSIVE_SMART_FILTER_MODE] ?: ExclusiveSmartFilterMode.STANDARD.name)
+            } catch (_: IllegalArgumentException) {
+                ExclusiveSmartFilterMode.STANDARD
+            },
+            kmEarningsSets = decodeKmEarningsSets(prefs[Keys.KM_EARNINGS_SETS]),
+            minHourlyRupeesPerHour = prefs[Keys.MIN_HOURLY_RUPEES_PER_HOUR]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f },
+            minHourlyMaxPickupKm = prefs[Keys.MIN_HOURLY_MAX_PICKUP_KM]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f },
             adminFlexFilterEnabled = prefs[Keys.ADMIN_FLEX_ENABLED] ?: false,
             adminFlexMinFareRupees = prefs[Keys.ADMIN_FLEX_MIN_FARE]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } ?: 80f,
             adminFlexMaxPickupKm = prefs[Keys.ADMIN_FLEX_MAX_PICKUP]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } ?: 0.7f,
@@ -553,6 +584,10 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.ADMIN_FLEX_MIN_FARE] = config.adminFlexMinFareRupees.toString()
             prefs[Keys.ADMIN_FLEX_MAX_PICKUP] = config.adminFlexMaxPickupKm.toString()
             prefs[Keys.ADMIN_FLEX_MAX_DROP] = config.adminFlexMaxDropKm.toString()
+            prefs[Keys.EXCLUSIVE_SMART_FILTER_MODE] = config.exclusiveSmartFilterMode.name
+            prefs[Keys.KM_EARNINGS_SETS] = encodeKmEarningsSets(config.kmEarningsSets)
+            prefs[Keys.MIN_HOURLY_RUPEES_PER_HOUR] = config.minHourlyRupeesPerHour?.toString() ?: "DISABLED"
+            prefs[Keys.MIN_HOURLY_MAX_PICKUP_KM] = config.minHourlyMaxPickupKm?.toString() ?: "DISABLED"
             prefs[Keys.MULTIPLE_FILTERS_MASTER] = config.effectiveNormalFilters()
                 .let { it.isNotEmpty() && it.all { rule -> rule.enabled } }
             prefs[Keys.EXTRA_FILTERS_MASTER] = config.extraAmountFilters
@@ -697,7 +732,11 @@ class RidePreferencesRepository(private val context: Context) {
             multipleFiltersMasterEnabled = config.multipleFiltersMasterEnabled,
             extraFiltersMasterEnabled = config.extraFiltersMasterEnabled,
             goToGroupsMasterEnabled = config.goToGroupsMasterEnabled,
-            noGoGroupsMasterEnabled = config.noGoGroupsMasterEnabled
+            noGoGroupsMasterEnabled = config.noGoGroupsMasterEnabled,
+            exclusiveSmartFilterMode = config.exclusiveSmartFilterMode.name,
+            kmEarningsSets = config.kmEarningsSets.take(5),
+            minHourlyRupeesPerHour = config.minHourlyRupeesPerHour,
+            minHourlyMaxPickupKm = config.minHourlyMaxPickupKm
         )
     }
 
@@ -714,6 +753,14 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.EXTRA_FILTERS_MASTER] = snapshot.extraFiltersMasterEnabled
             prefs[Keys.GO_TO_GROUPS_MASTER] = snapshot.goToGroupsMasterEnabled
             prefs[Keys.NO_GO_GROUPS_MASTER] = snapshot.noGoGroupsMasterEnabled
+            prefs[Keys.EXCLUSIVE_SMART_FILTER_MODE] = try {
+                ExclusiveSmartFilterMode.valueOf(snapshot.exclusiveSmartFilterMode).name
+            } catch (_: IllegalArgumentException) {
+                ExclusiveSmartFilterMode.STANDARD.name
+            }
+            prefs[Keys.KM_EARNINGS_SETS] = encodeKmEarningsSets(snapshot.kmEarningsSets.take(5))
+            prefs[Keys.MIN_HOURLY_RUPEES_PER_HOUR] = snapshot.minHourlyRupeesPerHour?.toString() ?: "DISABLED"
+            prefs[Keys.MIN_HOURLY_MAX_PICKUP_KM] = snapshot.minHourlyMaxPickupKm?.toString() ?: "DISABLED"
             prefs[Keys.TUTORIAL_COMPLETED] = snapshot.tutorialCompleted
 
             val mode = try {

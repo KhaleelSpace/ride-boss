@@ -8,6 +8,7 @@ import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
 import com.example.model.RideRuleResult
 import com.example.model.RuleDecision
+import com.example.model.ExclusiveSmartFilterMode
 
 class RideRuleEngine {
     companion object {
@@ -573,6 +574,35 @@ class RideRuleEngine {
 
         val matchedFilterSettingsGoToGroup = matchedFilterSettingsGoToGroups
             .minWithOrNull(compareBy<GoToGroup>({ it.name.lowercase() }, { it.id }))
+
+        when (filterConfig.exclusiveSmartFilterMode) {
+            ExclusiveSmartFilterMode.KM_EARNINGS -> {
+                val evaluation = SmartDrivoEarningsPolicy.evaluateKmEarnings(input, filterConfig.kmEarningsSets)
+                val decision = when {
+                    evaluation.rule == "KM_EARNINGS_NO_ACTIVE_SET" ||
+                        evaluation.rule == "KM_EARNINGS_INVALID_SET" ||
+                        evaluation.rule == "KM_EARNINGS_DATA_UNAVAILABLE" -> RuleDecision.IGNORE
+                    evaluation.matched -> RuleDecision.ACCEPT
+                    else -> failDecision
+                }
+                return RideRuleResult(decision, evaluation.reason, evaluation.rule,
+                    System.currentTimeMillis() - startTime, matchedFilterSettingsGoToGroup?.name)
+            }
+            ExclusiveSmartFilterMode.MINIMUM_HOURLY -> {
+                val evaluation = SmartDrivoEarningsPolicy.evaluateMinimumHourly(
+                    input, filterConfig.minHourlyRupeesPerHour, filterConfig.minHourlyMaxPickupKm
+                )
+                val decision = when {
+                    evaluation.rule.startsWith("MIN_HOURLY_INVALID") ||
+                        evaluation.rule == "MIN_HOURLY_DATA_UNAVAILABLE" -> RuleDecision.IGNORE
+                    evaluation.matched -> RuleDecision.ACCEPT
+                    else -> failDecision
+                }
+                return RideRuleResult(decision, evaluation.reason, evaluation.rule,
+                    System.currentTimeMillis() - startTime, matchedFilterSettingsGoToGroup?.name)
+            }
+            ExclusiveSmartFilterMode.STANDARD -> Unit
+        }
 
         val enabledCandidates = candidates.filter { it.enabled }
         if (enabledCandidates.isEmpty()) {

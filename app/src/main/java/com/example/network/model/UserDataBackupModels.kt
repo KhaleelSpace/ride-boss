@@ -2,6 +2,7 @@ package com.example.network.model
 
 import com.squareup.moshi.Json
 import com.example.model.DynamicFilterRule
+import com.example.model.KmEarningsSet
 import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
@@ -89,7 +90,12 @@ data class UserSettingsBackupDto(
     @Json(name = "adminFlexMaxDropKm") val adminFlexMaxDropKm: Float = 6f,
     // Optional additions; older backups default to OFF with no blocked pickup addresses.
     @Json(name = "adminPickupRejectEnabled") val adminPickupRejectEnabled: Boolean = false,
-    @Json(name = "adminPickupBlockedLocations") val adminPickupBlockedLocations: List<String> = emptyList()
+    @Json(name = "adminPickupBlockedLocations") val adminPickupBlockedLocations: List<String> = emptyList(),
+    // Optional additions remain backward-compatible with existing server snapshots.
+    @Json(name = "exclusiveSmartFilterMode") val exclusiveSmartFilterMode: String = "STANDARD",
+    @Json(name = "kmEarningsSets") val kmEarningsSets: List<KmEarningsSet> = emptyList(),
+    @Json(name = "minHourlyRupeesPerHour") val minHourlyRupeesPerHour: Float? = null,
+    @Json(name = "minHourlyMaxPickupKm") val minHourlyMaxPickupKm: Float? = null
 )
 
 @JsonClass(generateAdapter = true)
