@@ -522,7 +522,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const saved = await app.inject({
         method: 'PUT',
         url: '/api/v1/user-data',
-        headers: { Authorization: \`Bearer \${userTokens.accessToken}\` },
+        headers: { Authorization: `Bearer ${userTokens.accessToken}` },
         payload: { schemaVersion: 1, payload: maliciousHistoryPayload },
       });
       assert.equal(saved.statusCode, 200);
@@ -530,7 +530,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const read = await app.inject({
         method: 'GET',
         url: '/api/v1/user-data',
-        headers: { Authorization: \`Bearer \${userTokens.accessToken}\` },
+        headers: { Authorization: `Bearer ${userTokens.accessToken}` },
       });
       assert.equal(read.statusCode, 200);
       const payload = JSON.parse(read.payload).data.payload;
@@ -552,7 +552,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
     });
 
     it('serializes legacy and modern backup writes per account without losing newer additive fields', async () => {
-      const headers = { Authorization: \`Bearer \${userTokens.accessToken}\` };
+      const headers = { Authorization: `Bearer ${userTokens.accessToken}` };
       const initialRead = await app.inject({
         method: 'GET',
         url: '/api/v1/user-data',
