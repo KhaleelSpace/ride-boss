@@ -75,8 +75,9 @@ class RideAccessibilityService : AccessibilityService() {
     private val isRecheckPending = AtomicBoolean(false)
     @Volatile
     private var pendingPackageName: String? = null
-    @Volatile private var pendingEventUptimeMs: Long? = null
-    @Volatile private var pendingCallbackUptimeMs: Long? = null
+    private val pendingEventLock = Any()
+    private var pendingEventUptimeMs: Long? = null
+    private var pendingCallbackUptimeMs: Long? = null
 
     companion object {
         var isServiceConnected: Boolean = false
@@ -558,8 +559,10 @@ class RideAccessibilityService : AccessibilityService() {
 
         // 4. Single-flight processing: coalesced background execution
         pendingPackageName = RAPIDO_CAPTAIN_PACKAGE
-        pendingEventUptimeMs = eventUptimeMs
-        pendingCallbackUptimeMs = callbackUptimeMs
+        synchronized(pendingEventLock) {
+            pendingEventUptimeMs = eventUptimeMs
+            pendingCallbackUptimeMs = callbackUptimeMs
+        }
         if (isProcessingJobActive.compareAndSet(false, true)) {
             // First relevant event starts processing immediately on background serviceScope
             workerJob = serviceScope.launch {
@@ -586,9 +589,14 @@ class RideAccessibilityService : AccessibilityService() {
                 val targetPkg = pendingPackageName
                 if (targetPkg != null) {
                     RideRuntime.health.processingStarted()
+                    // Snapshot both timestamps together. A callback arriving during this
+                    // read may replace the pending pair for the next coalesced pass.
+                    val eventTimes = synchronized(pendingEventLock) {
+                        pendingEventUptimeMs to pendingCallbackUptimeMs
+                    }
                     val stageOneAttemptId = RapidoStageOneTelemetry.beginRead(
-                        pendingEventUptimeMs,
-                        pendingCallbackUptimeMs
+                        eventTimes.first,
+                        eventTimes.second
                     )
                     try {
                         withTimeout(RuntimeHealthMonitor.WORKER_DEADLINE_MS) {
