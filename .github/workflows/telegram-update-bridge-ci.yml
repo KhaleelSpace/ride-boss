@@ -61,6 +61,8 @@ jobs:
         run: npm run build
       - name: Update bridge backend tests
         run: npx tsx --test src/tests/telegram-update-bridge.test.ts
+      - name: Authentication, device binding and session takeover integration tests
+        run: npx tsx --test src/tests/suite.test.ts
 
   android:
     name: Android bridge, filters & Rapido regression tests
@@ -160,3 +162,10 @@ jobs:
             --tests com.example.RapidoLiveActionTest
       - name: Compile debug APK only (no publication or installation)
         run: ./gradlew :app:assembleDebug
+      - name: Upload CI debug APK for inspection (temporary CI signing; not an update for an existing signed install)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ride-boss-pr127-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
