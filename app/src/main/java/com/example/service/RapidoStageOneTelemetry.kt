@@ -101,20 +101,16 @@ object RapidoStageOneTelemetry {
     }
 
     /** Call exactly once at the first real Accept ACTION dispatch for an attempt. */
-    fun recordFirstAcceptDispatch(
-        attemptId: Long?,
-        eventUptimeMs: Long?,
-        callbackUptimeMs: Long?,
-        clickUptimeMs: Long = SystemClock.uptimeMillis()
-    ) = synchronized(lock) {
+    fun recordFirstAcceptDispatch(attemptId: Long?, clickUptimeMs: Long = SystemClock.uptimeMillis()) = synchronized(lock) {
         if (!enabled || attemptId == null || !clickedAttemptIds.add(attemptId)) return
+        val source = reads.firstOrNull { it.id == attemptId }
         clicksTotal++
         if (clicks.size == CAPACITY) clicks.removeFirst()
         clicks.addLast(
             ClickSample(
                 attemptId = attemptId,
-                callbackToClickMs = callbackUptimeMs?.let { (clickUptimeMs - it).toDouble().takeIf { d -> d >= 0.0 } },
-                eventToClickUptimeMs = eventUptimeMs?.let { (clickUptimeMs - it).toDouble().takeIf { d -> d >= 0.0 } },
+                callbackToClickMs = source?.callbackUptimeMs?.let { (clickUptimeMs - it).toDouble().takeIf { d -> d >= 0.0 } },
+                eventToClickUptimeMs = source?.eventUptimeMs?.let { (clickUptimeMs - it).toDouble().takeIf { d -> d >= 0.0 } },
                 clickedAtElapsedNanos = SystemClock.elapsedRealtimeNanos()
             )
         )
