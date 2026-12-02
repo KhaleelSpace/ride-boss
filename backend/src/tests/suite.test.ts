@@ -669,18 +669,17 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(trustedDevice.status, DeviceStatus.ADMIN_TEST_DEVICE);
     });
 
-    it('allows unlimited independent normal sessions on both configured owner Admin accounts', async () => {
+    it('enforces explicit single-active-session takeover for owner Admin login aliases', async () => {
       const officialEmail = config.ADMIN_INITIAL_EMAIL.toLowerCase();
       const driverEmail = config.ADMIN_DRIVER_LOGIN_EMAIL.toLowerCase();
       const previousOwnerAdmin = await prisma.admin.findUnique({ where: { email: officialEmail } });
       const priorRole = previousOwnerAdmin?.role ?? null;
-      const adminPasswordHash = await CryptoUtils.hashPassword('TemporaryTestAdminPassword123!');
 
       await prisma.admin.upsert({
         where: { email: officialEmail },
         create: {
           email: officialEmail,
-          passwordHash: adminPasswordHash,
+          passwordHash: await CryptoUtils.hashPassword('TemporaryTestAdminPassword123!'),
           name: 'Ride Boss Test Owner',
           role: 'SUPER_ADMIN',
           mustChangePassword: false,
@@ -692,6 +691,8 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
         'the driver login alias must not create a separate Admin/Co-Admin row');
       assert.equal(await AuthService.getAdminRoleForEmail(driverEmail), 'SUPER_ADMIN',
         'the configured driver login alias resolves through the existing official owner Admin role');
+      assert.equal(await AuthService.hasUnlimitedAdminDevices(officialEmail), true);
+      assert.equal(await AuthService.hasUnlimitedAdminDevices(driverEmail), true);
 
       const createdGoogleSubs: string[] = [];
       try {
@@ -699,7 +700,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
           [officialEmail, 'official-owner'],
           [driverEmail, 'admin-driver'],
         ] as const) {
-          const googleSub = `test-unlimited-admin-${accountTag}-${Date.now()}`;
+          const googleSub = `test-admin-single-session-${accountTag}-${Date.now()}`;
           createdGoogleSubs.push(googleSub);
           const tokenPayload = Buffer.from(JSON.stringify({
             sub: googleSub,
@@ -708,54 +709,50 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
             name: 'Ride Boss Test Admin',
           })).toString('base64url');
           const idToken = `e30.${tokenPayload}.test-signature`;
+          const loginPayload = (index: number) => ({
+            idToken,
+            installationUuid: `test-${accountTag}-installation-${index}`,
+            deviceFingerprint: `test-${accountTag}-fingerprint-${index}-abcdef0123456789`,
+            deviceModel: `Admin Test Phone ${index}`,
+            androidVersion: 'Android 14',
+          });
 
-          const sessionIds: string[] = [];
-          const deviceIds: string[] = [];
-          const accessTokens: string[] = [];
-          const refreshTokens: string[] = [];
-          const concurrentLogins = await Promise.all(
-            [1, 2, 3].map((index) => app.inject({
-              method: 'POST',
-              url: '/api/v1/auth/google',
-              payload: {
-                idToken,
-                installationUuid: `test-${accountTag}-installation-${index}`,
-                deviceFingerprint: `test-${accountTag}-fingerprint-${index}-abcdef0123456789`,
-                deviceModel: `Admin Test Phone ${index}`,
-                androidVersion: 'Android 14',
-              },
-            }))
-          );
+          const firstLogin = await app.inject({
+            method: 'POST',
+            url: '/api/v1/auth/google',
+            payload: loginPayload(1),
+          });
+          assert.equal(firstLogin.statusCode, 200);
+          const firstData = JSON.parse(firstLogin.payload).data;
+          assert.equal(firstData.user.email, accountEmail);
+          const firstRefreshToken = firstData.tokens.refreshToken;
 
-          for (let index = 0; index < concurrentLogins.length; index += 1) {
-            const login = concurrentLogins[index];
-            assert.equal(login.statusCode, 200, `${accountEmail} phone ${index + 1} should not need takeover confirmation`);
-            const loginJson = JSON.parse(login.payload);
-            assert.equal(loginJson.success, true);
-            assert.equal(loginJson.data.user.email, accountEmail);
-            assert.equal(loginJson.data.isAdminTestDevice, false);
-            deviceIds.push(loginJson.data.device.id);
-            sessionIds.push(loginJson.data.tokens.refreshToken.split('.')[0]);
-            accessTokens.push(loginJson.data.tokens.accessToken);
-            refreshTokens.push(loginJson.data.tokens.refreshToken);
-          }
+          const secondLogin = await app.inject({
+            method: 'POST',
+            url: '/api/v1/auth/google',
+            payload: loginPayload(2),
+          });
+          assert.equal(secondLogin.statusCode, 409,
+            `${accountEmail} second phone must require explicit takeover confirmation`);
+          const challenge = JSON.parse(secondLogin.payload);
+          assert.equal(challenge.error.code, 'SESSION_TAKEOVER_REQUIRED');
+          assert.ok(Array.isArray(challenge.error.details.expectedActiveSessionIds));
+          assert.equal(challenge.error.details.expectedActiveSessionIds.length, 1);
 
-          // Token refresh rotates only the presented session; it must not
-          // apply the one-active-session customer policy to either owner Admin.
-          for (let index = 0; index < refreshTokens.length; index += 1) {
-            const refreshed = await app.inject({
-              method: 'POST',
-              url: '/api/v1/auth/refresh',
-              payload: { refreshToken: refreshTokens[index] },
-            });
-            assert.equal(refreshed.statusCode, 200, `${accountEmail} phone ${index + 1} refresh must remain active`);
-            const refreshedTokens = JSON.parse(refreshed.payload).data.tokens;
-            accessTokens[index] = refreshedTokens.accessToken;
-            refreshTokens[index] = refreshedTokens.refreshToken;
-          }
-
-          assert.equal(new Set(deviceIds).size, 3, 'each physical phone must have its own Device row');
-          assert.equal(new Set(sessionIds).size, 3, 'each Admin phone must have its own session');
+          const confirmedLogin = await app.inject({
+            method: 'POST',
+            url: '/api/v1/auth/google',
+            payload: {
+              ...loginPayload(2),
+              confirmSessionTakeover: true,
+              expectedActiveSessionIds: challenge.error.details.expectedActiveSessionIds,
+            },
+          });
+          assert.equal(confirmedLogin.statusCode, 200,
+            `${accountEmail} should switch phones after explicit confirmation`);
+          const confirmedData = JSON.parse(confirmedLogin.payload).data;
+          assert.equal(confirmedData.user.email, accountEmail);
+          assert.notEqual(confirmedData.device.id, firstData.device.id);
 
           const accountUser = await prisma.user.findUnique({ where: { googleSub } });
           assert.ok(accountUser);
@@ -766,117 +763,52 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
               expiresAt: { gt: new Date() },
             },
           });
-          assert.equal(activeSessions.length, 3, 'all three Admin sessions must remain active simultaneously');
-
-          const accountDevices = await prisma.device.findMany({
-            where: { userId: accountUser!.id, status: DeviceStatus.AUTHORIZED },
+          assert.equal(activeSessions.length, 1,
+            'owner Admin identities also have exactly one active session');
+          const oldDevice = await prisma.device.findUnique({ where: { id: firstData.device.id } });
+          assert.equal(oldDevice?.status, DeviceStatus.AUTHORIZED,
+            'takeover preserves the previous device record for later switching back');
+          const oldSession = await prisma.session.findUnique({
+            where: { id: firstRefreshToken.split('.')[0] },
           });
-          assert.equal(accountDevices.length, 3, 'all three Admin device records must remain authorized');
+          if (oldSession) assert.ok(oldSession.revokedAt);
 
-          // Every phone on this Admin account uses the same authenticated per-user
-          // backup endpoint. A second Admin account must start with no access to it.
+          const oldRefresh = await app.inject({
+            method: 'POST',
+            url: '/api/v1/auth/refresh',
+            payload: { refreshToken: firstRefreshToken },
+          });
+          assert.equal(oldRefresh.statusCode, 401,
+            'the previous phone session cannot refresh after confirmed takeover');
+
           const initialRead = await app.inject({
             method: 'GET',
             url: '/api/v1/user-data',
-            headers: { Authorization: `Bearer ${accessTokens[0]}` },
+            headers: { Authorization: `Bearer ${confirmedData.tokens.accessToken}` },
           });
           assert.equal(initialRead.statusCode, 200);
-          const initialData = JSON.parse(initialRead.payload).data;
+          const initialPayload = JSON.parse(initialRead.payload).data?.payload ?? null;
           if (accountTag === 'admin-driver') {
-            assert.equal(initialData, null, 'Admin driver must not inherit Official Admin backup data');
+            assert.equal(initialPayload, null,
+              'the driver login alias must not inherit the Official Admin account backup');
+          } else {
+            const saved = await app.inject({
+              method: 'PUT',
+              url: '/api/v1/user-data',
+              headers: { Authorization: `Bearer ${confirmedData.tokens.accessToken}` },
+              payload: {
+                schemaVersion: 1,
+                payload: { settings: { themeMode: 'DARK' } },
+              },
+            });
+            assert.equal(saved.statusCode, 200);
           }
-
-          const firstTheme = accountTag === 'official-owner' ? 'DARK' : 'SYSTEM';
-          const createBackup = await app.inject({
-            method: 'PUT',
-            url: '/api/v1/user-data',
-            headers: { Authorization: `Bearer ${accessTokens[0]}` },
-            payload: {
-              schemaVersion: 1,
-              expectedUpdatedAt: '',
-              payload: {
-                settings: { themeMode: firstTheme },
-                goToGroups: [{ id: `group-${accountTag}`, name: 'Admin areas' }],
-                noGoGroups: [],
-                goToOrder: [`group-${accountTag}`],
-                noGoOrder: [],
-              },
-            },
-          });
-          assert.equal(createBackup.statusCode, 200);
-          const createdBackup = JSON.parse(createBackup.payload).data;
-          assert.ok(createdBackup.updatedAt);
-
-          const phoneTwoRead = await app.inject({
-            method: 'GET',
-            url: '/api/v1/user-data',
-            headers: { Authorization: `Bearer ${accessTokens[1]}` },
-          });
-          assert.equal(phoneTwoRead.statusCode, 200);
-          assert.equal(JSON.parse(phoneTwoRead.payload).data.payload.settings.themeMode, firstTheme);
-
-          const updateFromPhoneTwo = await app.inject({
-            method: 'PUT',
-            url: '/api/v1/user-data',
-            headers: { Authorization: `Bearer ${accessTokens[1]}` },
-            payload: {
-              schemaVersion: 1,
-              expectedUpdatedAt: createdBackup.updatedAt,
-              payload: {
-                settings: { themeMode: 'LIGHT' },
-              },
-            },
-          });
-          assert.equal(updateFromPhoneTwo.statusCode, 200);
-
-          const stalePhoneOneWrite = await app.inject({
-            method: 'PUT',
-            url: '/api/v1/user-data',
-            headers: { Authorization: `Bearer ${accessTokens[0]}` },
-            payload: {
-              schemaVersion: 1,
-              expectedUpdatedAt: createdBackup.updatedAt,
-              payload: { settings: { themeMode: 'SYSTEM' } },
-            },
-          });
-          assert.equal(stalePhoneOneWrite.statusCode, 409);
-          assert.equal(JSON.parse(stalePhoneOneWrite.payload).error.code, 'USER_DATA_SYNC_CONFLICT');
-
-          const phoneThreeRead = await app.inject({
-            method: 'GET',
-            url: '/api/v1/user-data',
-            headers: { Authorization: `Bearer ${accessTokens[2]}` },
-          });
-          assert.equal(phoneThreeRead.statusCode, 200);
-          const phoneThreePayload = JSON.parse(phoneThreeRead.payload).data.payload;
-          assert.equal(phoneThreePayload.settings.themeMode, 'LIGHT');
-          assert.deepEqual(phoneThreePayload.goToGroups, [{ id: `group-${accountTag}`, name: 'Admin areas' }]);
-
-          const phoneThreeUpdate = await app.inject({
-            method: 'PUT',
-            url: '/api/v1/user-data',
-            headers: { Authorization: `Bearer ${accessTokens[2]}` },
-            payload: {
-              schemaVersion: 1,
-              expectedUpdatedAt: JSON.parse(phoneThreeRead.payload).data.updatedAt,
-              payload: { settings: { themeMode: 'SYSTEM' } },
-            },
-          });
-          assert.equal(phoneThreeUpdate.statusCode, 200);
-
-          const phoneOneFinalRead = await app.inject({
-            method: 'GET',
-            url: '/api/v1/user-data',
-            headers: { Authorization: `Bearer ${accessTokens[0]}` },
-          });
-          assert.equal(phoneOneFinalRead.statusCode, 200);
-          assert.equal(JSON.parse(phoneOneFinalRead.payload).data.payload.settings.themeMode, 'SYSTEM');
         }
 
         assert.equal(
           await AuthService.hasUnlimitedAdminDevices('normal-customer@gmail.com'),
           false,
-          'an ordinary customer must not inherit the Admin exception'
+          'an ordinary customer must not inherit the Admin device-registration allowance'
         );
       } finally {
         for (const googleSub of createdGoogleSubs) {
