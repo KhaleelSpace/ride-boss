@@ -464,6 +464,7 @@ export class AuthService {
       const authorizedDevices = normalDevices.filter(
         (device) => device.status === DeviceStatus.AUTHORIZED
       );
+
       const existingInstallationDevice = await tx.device.findUnique({
         where: {
           userId_installationUuid: {
@@ -492,6 +493,28 @@ export class AuthService {
         },
         select: { id: true, deviceId: true },
       });
+
+      // With no active session, a legacy fingerprint-less binding can only be
+      // bootstrapped from its exact original UUID. If another phone is currently
+      // active, allow the normal explicit takeover challenge to run below; the
+      // new phone is never activated until the user confirms that challenge.
+      const legacyUnfingerprintedDevice = authorizedDevices.find(
+        (device) => !device.deviceFingerprint
+      );
+      if (
+        activeSessions.length === 0 &&
+        legacyUnfingerprintedDevice &&
+        legacyUnfingerprintedDevice.installationUuid !== installationUuid
+      ) {
+        throw {
+          code: ErrorCodes.DEVICE_MISMATCH,
+          message: 'This legacy device must sign in with its original installation before device verification can be upgraded.',
+          details: {
+            deviceId: legacyUnfingerprintedDevice.id,
+            expectedInstallationUuid: legacyUnfingerprintedDevice.installationUuid,
+          },
+        };
+      }
 
       // ADMIN_TEST_DEVICE affects device binding only. Resolve the target phone
       // and enforce the same customer session policy before either device path.
@@ -609,6 +632,8 @@ export class AuthService {
         }
 
         if (sameInstallation) {
+          const isLegacyFingerprintBootstrap =
+            !sameInstallation.deviceFingerprint && !!deviceFingerprint;
           currentDevice = await tx.device.update({
             where: { id: sameInstallation.id },
             data: {
@@ -619,6 +644,43 @@ export class AuthService {
               lastSeenAt: new Date(),
             },
           });
+
+          // Record the one-time legacy upgrade only after the matching original
+          // installation UUID has proven continuity. Never expose fingerprints
+          // in the public login response.
+          if (isLegacyFingerprintBootstrap) {
+            try {
+              const superAdmin = await tx.admin.findFirst({
+                where: { role: 'SUPER_ADMIN' },
+                select: { id: true },
+              });
+              if (superAdmin) {
+                await AdminService.writeAuditLog(
+                  {
+                    adminId: superAdmin.id,
+                    action: 'DEVICE_FINGERPRINT_BOOTSTRAPPED',
+                    targetType: 'User',
+                    targetId: user.id,
+                    previousValue: {
+                      deviceId: sameInstallation.id,
+                      installationUuid: sameInstallation.installationUuid,
+                      deviceFingerprint: null,
+                    },
+                    newValue: {
+                      deviceId: sameInstallation.id,
+                      installationUuid: sameInstallation.installationUuid,
+                      deviceFingerprint,
+                    },
+                    reason: 'Legacy device fingerprint initialized after exact original installation UUID match',
+                    ipAddress,
+                  },
+                  tx
+                );
+              }
+            } catch (auditErr) {
+              console.warn('Legacy device fingerprint audit log error:', auditErr);
+            }
+          }
         } else if (samePhysicalDevice) {
           // Reinstall on the same physical phone: update only its matching record.
           // Its own stale sessions are revoked, never another phone's sessions.
