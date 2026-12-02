@@ -598,12 +598,22 @@ class RideAccessibilityService : AccessibilityService() {
                         eventTimes.first,
                         eventTimes.second
                     )
+                    var readOutcome = "READ_COMPLETE"
                     try {
                         withTimeout(RuntimeHealthMonitor.WORKER_DEADLINE_MS) {
                             processPlatformHierarchy(targetPkg, coordinator, stageOneAttemptId)
                         }
+                    } catch (e: TimeoutCancellationException) {
+                        readOutcome = "TIMEOUT"
+                        throw e
+                    } catch (e: CancellationException) {
+                        readOutcome = "CANCELLED"
+                        throw e
+                    } catch (e: Exception) {
+                        readOutcome = "ERROR"
+                        throw e
                     } finally {
-                        RapidoStageOneTelemetry.finishRead(stageOneAttemptId, "READ_COMPLETE")
+                        RapidoStageOneTelemetry.finishRead(stageOneAttemptId, readOutcome)
                         RideRuntime.health.processingEnded()
                     }
                 }
