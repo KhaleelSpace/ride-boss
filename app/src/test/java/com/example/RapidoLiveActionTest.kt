@@ -1871,7 +1871,7 @@ class RapidoLiveActionTest {
 
 
     @Test
-    fun liveRapidoEligibleOfferRequiresDriverReviewAndNeverDispatchesAccept() = runTest {
+    fun liveRapidoEligibleOfferStillDispatchesVerifiedAutoAccept() = runTest {
         val expectedConfig = RideFilterConfig(isFastestModeEnabled = true)
         preferencesRepository.updateFilterConfig(expectedConfig)
         awaitRuntimeFilterConfig { it.isFastestModeEnabled }
@@ -1895,14 +1895,15 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
-        assertEquals(com.example.model.AcceptState.DRIVER_REVIEW_REQUIRED, result.acceptState)
-        assertFalse(result.actionExecuted)
-        assertEquals("No live Accept dispatch is permitted", 0, mockExecutor.acceptCallCount)
-        assertEquals("No live Reject dispatch is permitted", 0, mockExecutor.rejectCallCount)
+        assertEquals(com.example.model.AcceptState.ACCEPT_CONFIRMED, result.acceptState)
+        assertTrue("Live Rapido Auto Accept must remain active", result.actionExecuted)
+        assertEquals("Exactly one Accept action is dispatched", 1, mockExecutor.acceptCallCount)
+        assertEquals("No Reject action is dispatched for a matching offer", 0, mockExecutor.rejectCallCount)
+        assertEquals("RP_DRIVER_REVIEW_ACCEPT", mockExecutor.lastBookingId)
 
         val history = historyRepository.historyList.first { it.isNotEmpty() }
         assertEquals(1, history.size)
-        assertEquals("DRIVER REVIEW REQUIRED", history.single().decision)
+        assertEquals("SUCCESS-ACCEPTED", history.single().decision)
     }
 
     @Test
