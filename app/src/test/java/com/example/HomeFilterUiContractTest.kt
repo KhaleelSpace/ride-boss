@@ -388,4 +388,25 @@ class HomeFilterUiContractTest {
         assertTrue(overlay.contains("LIVE ACTION NOT ENABLED"))
     }
 
+
+    @Test
+    fun liveRapidoReviewHandlerStaysNonDispatchingAndDismissalRemainsConnected() {
+        val service = source("service/RideAccessibilityService.kt")
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val overlay = source("service/RideOverlayManager.kt")
+
+        val binder = service.substringAfter("private fun bindDriverReviewActions(")
+            .substringBefore("fun isDuplicateOffer(")
+        assertTrue(binder.contains("onConfirm = null"))
+        assertTrue(binder.contains("onDismiss = { bookingId ->"))
+        assertTrue(binder.contains("dismissPendingDriverReview"))
+
+        val confirm = coordinator.substringAfter("suspend fun confirmDriverReviewedAction(")
+            .substringBefore("private fun runBlockingDriverReviewFailure(")
+        assertTrue(confirm.contains("Live Rapido booking actions are disabled in this build"))
+        assertFalse(confirm.contains("performAcceptWithResult("))
+        assertFalse(confirm.contains("performRejectWithValidatedFreshRoot("))
+        assertTrue(overlay.contains("isEnabled = actionHandlerAvailable"))
+    }
+
 }
