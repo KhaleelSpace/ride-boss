@@ -139,29 +139,29 @@ object RapidoStageOneTelemetry {
         appendLine("Clicked retained=${snapshot.clicksRetained} total=${snapshot.clicksTotal}; idle/recovery reads cannot evict click samples.")
         appendLine("Attempts are fresh reads, NOT unique offers. Only the first actual Accept dispatch per attempt enters click metrics; recovery/duplicates do not fabricate clicks.")
         appendLine("ms: N / p50 / p95 / p99 (nearest-rank). N/A=missing or invalid, never zero-filled.")
-        appendLine("DIRECT_CALLBACK callback→click: ${summary(snapshot.clicks.mapNotNull { it.callbackToClickMs })}")
-        appendLine("DIRECT_CALLBACK event→click (uptime): ${summary(snapshot.clicks.mapNotNull { it.eventToClickUptimeMs })}")
+        appendLine("DIRECT_CALLBACK callback→click: ${summary(snapshot.clicks.mapNotNull { it.callbackToClickMs }, snapshot.clicks.size)}")
+        appendLine("DIRECT_CALLBACK event→click (uptime): ${summary(snapshot.clicks.mapNotNull { it.eventToClickUptimeMs }, snapshot.clicks.size)}")
         appendLine("WINDOW_CALLBACK callback→click: N/A / N/A / N/A / N/A")
         appendLine("WINDOW_CALLBACK event→click (uptime): N/A / N/A / N/A / N/A")
         appendLine("SILENT_RECOVERY callback→click: N/A / N/A / N/A / N/A")
         appendLine("SILENT_RECOVERY event→click (uptime): N/A / N/A / N/A / N/A")
         appendLine("RETRY callback→click: N/A / N/A / N/A / N/A")
         appendLine("RETRY event→click (uptime): N/A / N/A / N/A / N/A")
-        appendLine("Event→callback (uptime): ${summary(snapshot.reads.mapNotNull { sample -> sample.eventUptimeMs?.let { e -> sample.callbackUptimeMs?.let { c -> (c - e).toDouble().takeIf { it >= 0 } } } })}")
-        appendLine("Callback→reader started: ${summary(snapshot.reads.mapNotNull { sample -> sample.callbackUptimeMs?.let { c -> sample.readerStartedUptimeMs?.let { r -> (r - c).toDouble().takeIf { it >= 0 } } } })}")
+        appendLine("Event→callback (uptime): ${summary(snapshot.reads.mapNotNull { sample -> sample.eventUptimeMs?.let { e -> sample.callbackUptimeMs?.let { c -> (c - e).toDouble().takeIf { it >= 0 } } } }, snapshot.reads.size)}")
+        appendLine("Callback→reader started: ${summary(snapshot.reads.mapNotNull { sample -> sample.callbackUptimeMs?.let { c -> sample.readerStartedUptimeMs?.let { r -> (r - c).toDouble().takeIf { it >= 0 } } } }, snapshot.reads.size)}")
         appendLine("Read outcomes (retained reads): ${snapshot.reads.groupingBy { it.outcome }.eachCount().toSortedMap().entries.joinToString { "${it.key}=${it.value}" }}")
         appendLine("Click cohort: first actual Accept dispatch only; confirmation proof and deeper parser/target stages are N/A until instrumented.")
     }
 
-    private fun summary(values: List<Double>): String {
-        if (values.isEmpty()) return "N=0/0 N/A / N/A / N/A"
+    private fun summary(values: List<Double>, cohortSize: Int = values.size): String {
+        if (values.isEmpty()) return "N=0/$cohortSize N/A / N/A / N/A"
         val sorted = values.filter { it.isFinite() && it >= 0 }.sorted()
-        if (sorted.isEmpty()) return "N=0/0 N/A / N/A / N/A"
+        if (sorted.isEmpty()) return "N=0/$cohortSize N/A / N/A / N/A"
         fun percentile(p: Double): String {
             val rank = ceil(p * sorted.size).toInt().coerceAtLeast(1)
             return "%.3f".format(java.util.Locale.US, sorted[rank - 1])
         }
-        return "N=${sorted.size}/${values.size} ${percentile(.50)} / ${percentile(.95)} / ${percentile(.99)}"
+        return "N=${sorted.size}/$cohortSize ${percentile(.50)} / ${percentile(.95)} / ${percentile(.99)}"
     }
 
     private fun snapshotLocked() = Snapshot(
