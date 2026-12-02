@@ -115,7 +115,7 @@ async function main() {
           name: process.env.ADMIN_INITIAL_NAME || 'Super Admin',
           passwordHash,
           role: 'SUPER_ADMIN',
-          mustChangePassword: true,
+          mustChangePassword: false,
         },
       });
 
