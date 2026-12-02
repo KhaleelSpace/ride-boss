@@ -465,27 +465,6 @@ export class AuthService {
         (device) => device.status === DeviceStatus.AUTHORIZED
       );
 
-      // Legacy authorized devices without a fingerprint can only be proven by their
-      // original installation UUID. Do not silently create a second authorized
-      // device when a different UUID arrives before the one-time fingerprint
-      // bootstrap has happened. Once bootstrapped, matching fingerprints support
-      // legitimate reinstalls with a regenerated installation UUID.
-      const legacyUnfingerprintedDevice = authorizedDevices.find(
-        (device) => !device.deviceFingerprint
-      );
-      if (
-        legacyUnfingerprintedDevice &&
-        legacyUnfingerprintedDevice.installationUuid !== installationUuid
-      ) {
-        throw {
-          code: ErrorCodes.DEVICE_MISMATCH,
-          message: 'This legacy device must sign in with its original installation before device verification can be upgraded.',
-          details: {
-            deviceId: legacyUnfingerprintedDevice.id,
-            expectedInstallationUuid: legacyUnfingerprintedDevice.installationUuid,
-          },
-        };
-      }
       const existingInstallationDevice = await tx.device.findUnique({
         where: {
           userId_installationUuid: {
@@ -514,6 +493,28 @@ export class AuthService {
         },
         select: { id: true, deviceId: true },
       });
+
+      // With no active session, a legacy fingerprint-less binding can only be
+      // bootstrapped from its exact original UUID. If another phone is currently
+      // active, allow the normal explicit takeover challenge to run below; the
+      // new phone is never activated until the user confirms that challenge.
+      const legacyUnfingerprintedDevice = authorizedDevices.find(
+        (device) => !device.deviceFingerprint
+      );
+      if (
+        activeSessions.length === 0 &&
+        legacyUnfingerprintedDevice &&
+        legacyUnfingerprintedDevice.installationUuid !== installationUuid
+      ) {
+        throw {
+          code: ErrorCodes.DEVICE_MISMATCH,
+          message: 'This legacy device must sign in with its original installation before device verification can be upgraded.',
+          details: {
+            deviceId: legacyUnfingerprintedDevice.id,
+            expectedInstallationUuid: legacyUnfingerprintedDevice.installationUuid,
+          },
+        };
+      }
 
       // ADMIN_TEST_DEVICE affects device binding only. Resolve the target phone
       // and enforce the same customer session policy before either device path.
