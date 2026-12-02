@@ -23,8 +23,11 @@ import java.io.File
 class SmartDrivoFilterPersistenceTest {
     private fun repository(): RidePreferencesRepository {
         val context: Context = ApplicationProvider.getApplicationContext()
-        File(context.filesDir, "datastore").deleteRecursively()
-        return RidePreferencesRepository(context)
+        return RidePreferencesRepository(context).also { repository ->
+            // DataStore is cached per Context. Reset it through DataStore itself rather
+            // than deleting its backing file while the process still holds the instance.
+            runBlocking { repository.resetUserScopedSettingsToDefaults() }
+        }
     }
 
     @Test fun newSmartDrivoSettingsDefaultToStandardAndDisabledValues() = runBlocking {
@@ -122,6 +125,7 @@ class SmartDrivoFilterPersistenceTest {
             ))
             fail("Duplicate KM Earnings IDs must be rejected")
         } catch (_: IllegalArgumentException) { }
+    }
 
     @Test fun smartSettingsOnlySaveDoesNotChangeExistingLegacyFilters() = runBlocking {
         val repository = repository()
@@ -148,6 +152,5 @@ class SmartDrivoFilterPersistenceTest {
             ))
             fail("An enabled incomplete KM Earnings set must not be saved.")
         } catch (_: IllegalArgumentException) { }
-    }
     }
 }
