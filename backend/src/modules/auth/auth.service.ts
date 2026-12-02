@@ -14,6 +14,8 @@ export interface GoogleAuthInput {
   androidVersion?: string;
   userAgent?: string;
   ipAddress?: string;
+  confirmSessionTakeover?: boolean;
+  expectedActiveSessionIds?: string[];
 }
 
 export interface AuthSessionResult {
@@ -72,11 +74,18 @@ export class AuthService {
     // The Android Admin driver signs in with the linked Google account internally,
     // while all user-facing Admin identity is the official Ride Boss identity.
     if (normalizedEmail === adminDriverLoginEmail) {
-      const superAdmin = await prisma.admin.findFirst({
-        where: { role: 'SUPER_ADMIN' },
+      // This is an existing login-role alias, not a second Admin identity: resolve
+      // the exact configured official owner row and preserve that row's role. Do
+      // not create or promote a separate Co-Admin record for the driver email.
+      // Unlimited device sessions are checked separately by hasUnlimitedAdminDevices.
+      const ownerAdmin = await prisma.admin.findFirst({
+        where: {
+          email: { equals: officialAdminEmail, mode: 'insensitive' },
+          role: 'SUPER_ADMIN',
+        },
         select: { role: true },
       });
-      return superAdmin?.role ?? 'SUPER_ADMIN';
+      return ownerAdmin?.role ?? null;
     }
 
     const admin = await prisma.admin.findFirst({
@@ -90,6 +99,30 @@ export class AuthService {
     });
 
     return admin?.role ?? null;
+  }
+
+  /**
+   * This is a device/session allowlist, not a role-assignment operation. The driver
+   * alias resolves to the official owner's existing role above, but no Admin row is
+   * created or promoted here. The server must verify SUPER_ADMIN from that owner row;
+   * the caller's request body is never used for this decision.
+   */
+  static async hasUnlimitedAdminDevices(email: string, resolvedRole?: string | null): Promise<boolean> {
+    const normalizedEmail = email.trim().toLowerCase();
+    const configuredOwnerEmails = new Set(
+      [config.ADMIN_INITIAL_EMAIL, config.ADMIN_DRIVER_LOGIN_EMAIL]
+        .map((value) => value.trim().toLowerCase())
+        .filter(Boolean)
+    );
+
+    if (!normalizedEmail || !configuredOwnerEmails.has(normalizedEmail)) {
+      return false;
+    }
+
+    const role = resolvedRole === undefined
+      ? await this.getAdminRoleForEmail(normalizedEmail)
+      : resolvedRole;
+    return role === 'SUPER_ADMIN';
   }
 
   /**
@@ -318,23 +351,59 @@ export class AuthService {
     });
 
     if (!user) {
-      // Brand new user registration (no membership until granted or purchased)
-      user = await prisma.user.create({
-        data: {
-          googleSub: googleProfile.sub,
-          email: googleProfile.email,
-          emailVerified: googleProfile.emailVerified,
-          name: googleProfile.name,
-          avatarUrl: googleProfile.picture || null,
-          accountStatus: AccountStatus.PENDING_PAYMENT,
-        },
-        include: {
-          devices: true,
-          membership: true,
-          freeTrialClaim: true,
-          membershipGrants: true,
-        },
-      });
+      // Brand new user registration (no membership until granted or purchased).
+      // A simultaneous first login can win the unique googleSub insert; recover
+      // that race by loading the row created by the other request. Both requests
+      // then enter the same User-row-locked device/session transaction below.
+      try {
+        user = await prisma.user.create({
+          data: {
+            googleSub: googleProfile.sub,
+            email: googleProfile.email,
+            emailVerified: googleProfile.emailVerified,
+            name: googleProfile.name,
+            avatarUrl: googleProfile.picture || null,
+            accountStatus: AccountStatus.PENDING_PAYMENT,
+          },
+          include: {
+            devices: true,
+            membership: true,
+            freeTrialClaim: true,
+            membershipGrants: true,
+          },
+        });
+      } catch (createError: any) {
+        if (createError?.code !== 'P2002') throw createError;
+
+        user = await prisma.user.findUnique({
+          where: { googleSub: googleProfile.sub },
+          include: {
+            devices: true,
+            membership: true,
+            freeTrialClaim: true,
+            membershipGrants: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+            },
+          },
+        });
+        if (!user) throw createError;
+
+        if (user.accountStatus === AccountStatus.LOCKED) {
+          throw { code: ErrorCodes.ACCOUNT_LOCKED, message: 'Your Ride Boss account is locked. Please contact support.' };
+        }
+        if (user.accountStatus === AccountStatus.DISABLED) {
+          throw { code: ErrorCodes.ACCOUNT_DISABLED, message: 'Your Ride Boss account has been disabled.' };
+        }
+
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            lastLoginAt: new Date(),
+            avatarUrl: googleProfile.picture || user.avatarUrl,
+          },
+        });
+      }
     } else {
       // Check user account status
       if (user.accountStatus === AccountStatus.LOCKED) {
@@ -354,12 +423,29 @@ export class AuthService {
       });
     }
 
-    // 3. One Account = One Authorized Device Rule with one server-authorized Admin Test Device exception.
-    // The trusted exception requires an exact server-stored installation UUID + stable fingerprint match.
-    // It never binds or rewrites the tested customer's Device records.
-    const trustedAdminTestDevice =
-      deviceFingerprint
-        ? await prisma.device.findFirst({
+    // Resolve Admin role and unlimited multi-device access on the server.
+    // Owner identity may retain unlimited registered device records, but it does not
+    // bypass the one-active-device session policy. Client claims are ignored.
+    const adminRole = await this.getAdminRoleForEmail(user.email);
+    // Every account, including SUPER_ADMIN, requires explicit confirmation before another phone takes over.
+
+    const rawRefreshToken = CryptoUtils.generateRandomToken(48);
+    const refreshTokenHash = CryptoUtils.hashToken(rawRefreshToken);
+    const refreshTokenFamilyId = crypto.randomUUID();
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+    // Serialize all device/session decisions for this user. Both AuthService and
+    // DeviceService use the same User-row lock, so simultaneous requests cannot
+    // race around customer single-active-session enforcement or device rebinding.
+    const registration = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE
+      `;
+
+      // Trusted Admin Test Device remains a separate server-authorized device-binding path.
+      // It does not bypass customer session takeover or single-active-session enforcement.
+      const trustedAdminTestDevice = deviceFingerprint
+        ? await tx.device.findFirst({
             where: {
               status: DeviceStatus.ADMIN_TEST_DEVICE,
               installationUuid,
@@ -368,197 +454,282 @@ export class AuthService {
           })
         : null;
 
-    const isAdminTestDeviceSession = !!trustedAdminTestDevice;
-
-    // Check if user already has an authorized normal device.
-    const authorizedDevice = user.devices.find((d) => d.status === DeviceStatus.AUTHORIZED);
-
-    let currentDevice: any = trustedAdminTestDevice ||
-      user.devices.find((d) => d.installationUuid === installationUuid);
-
-    if (trustedAdminTestDevice) {
-      // Temporary multi-account testing session. Do not create/update a Device row for this user,
-      // and do not alter the user's normal authorized device.
-      currentDevice = await prisma.device.update({
-        where: { id: trustedAdminTestDevice.id },
-        data: { lastSeenAt: new Date() },
+      const normalDevices = await tx.device.findMany({
+        where: {
+          userId: user.id,
+          status: { notIn: [DeviceStatus.ADMIN_TEST_DEVICE, DeviceStatus.RESET, DeviceStatus.REVOKED] },
+        },
+        orderBy: { registeredAt: 'asc' },
       });
-
-      try {
-        const superAdmin = await prisma.admin.findFirst({
-          where: { role: 'SUPER_ADMIN' },
-          select: { id: true },
-        });
-        if (superAdmin) {
-          await AdminService.writeAuditLog({
-            adminId: superAdmin.id,
-            action: 'ADMIN_TEST_DEVICE_LOGIN',
-            targetType: 'User',
-            targetId: user.id,
-            previousValue: authorizedDevice
-              ? {
-                  authorizedDeviceId: authorizedDevice.id,
-                  installationUuid: authorizedDevice.installationUuid,
-                }
-              : null,
-            newValue: {
-              trustedDeviceId: trustedAdminTestDevice.id,
-              installationUuid: trustedAdminTestDevice.installationUuid,
-              accountEmail: user.email,
-            },
-            reason: 'Trusted Admin Test Device temporary binding bypass; normal customer device binding unchanged',
-            ipAddress,
-          });
-        }
-      } catch (auditErr) {
-        console.warn('Audit log write error for Admin Test Device login:', auditErr);
-      }
-    } else if (!authorizedDevice) {
-      // First-ever device registration for this user: automatically authorize
-      if (currentDevice) {
-        currentDevice = await prisma.device.update({
-          where: { id: currentDevice.id },
-          data: {
-            status: DeviceStatus.AUTHORIZED,
-            deviceFingerprint: deviceFingerprint || currentDevice.deviceFingerprint,
-            model: deviceModel || currentDevice.model,
-            androidVersion: androidVersion || currentDevice.androidVersion,
-            lastSeenAt: new Date(),
-          },
-        });
-      } else {
-        currentDevice = await prisma.device.create({
-          data: {
+      const authorizedDevices = normalDevices.filter(
+        (device) => device.status === DeviceStatus.AUTHORIZED
+      );
+      const existingInstallationDevice = await tx.device.findUnique({
+        where: {
+          userId_installationUuid: {
             userId: user.id,
             installationUuid,
-            deviceFingerprint: deviceFingerprint || null,
-            model: deviceModel || 'Android Device',
-            androidVersion: androidVersion || 'Android 14',
-            status: DeviceStatus.AUTHORIZED,
           },
-        });
-      }
-    } else if (authorizedDevice.installationUuid === installationUuid) {
-      // Same authorized installation UUID logging in again
-      const isLegacyBootstrap = !authorizedDevice.deviceFingerprint && !!deviceFingerprint;
-      currentDevice = await prisma.device.update({
-        where: { id: authorizedDevice.id },
-        data: {
-          deviceFingerprint: deviceFingerprint || authorizedDevice.deviceFingerprint,
-          model: deviceModel || authorizedDevice.model,
-          androidVersion: androidVersion || authorizedDevice.androidVersion,
-          lastSeenAt: new Date(),
         },
       });
+      if (
+        existingInstallationDevice &&
+        (existingInstallationDevice.status === DeviceStatus.RESET ||
+          existingInstallationDevice.status === DeviceStatus.REVOKED)
+      ) {
+        throw {
+          code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+          message: 'This device was explicitly reset or revoked by Admin and must be re-authorized before use.',
+          details: { deviceId: existingInstallationDevice.id, status: existingInstallationDevice.status },
+        };
+      }
 
-      // If this was a legacy bootstrap (deviceFingerprint was null, now populated), record audit event
-      if (isLegacyBootstrap) {
+      const activeSessions = await tx.session.findMany({
+        where: {
+          userId: user.id,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        select: { id: true, deviceId: true },
+      });
+
+      // ADMIN_TEST_DEVICE affects device binding only. Resolve the target phone
+      // and enforce the same customer session policy before either device path.
+      const sameInstallation = normalDevices.find(
+        (device) => device.installationUuid === installationUuid
+      );
+      const samePhysicalDevice = deviceFingerprint
+        ? normalDevices.find(
+            (device) => !!device.deviceFingerprint && device.deviceFingerprint === deviceFingerprint
+          )
+        : undefined;
+      const targetExistingDevice = sameInstallation || samePhysicalDevice;
+      const targetDeviceId = trustedAdminTestDevice?.id ?? targetExistingDevice?.id ?? null;
+      const hasOtherActiveDeviceSession = activeSessions.some(
+        (session) => session.deviceId !== targetDeviceId
+      );
+
+      if (hasOtherActiveDeviceSession && !input.confirmSessionTakeover) {
+        const activeDevice = activeSessions[0]
+          ? await tx.device.findUnique({
+              where: { id: activeSessions[0].deviceId },
+              select: { id: true, model: true },
+            })
+          : null;
+        throw {
+          code: 'SESSION_TAKEOVER_REQUIRED',
+          message: 'Your account is active on another device. Continue here and sign out the previous device?',
+          details: {
+            currentDeviceModel: activeDevice?.model ?? 'another device',
+            currentDeviceId: activeDevice?.id ?? null,
+            expectedActiveSessionIds: activeSessions.map((active) => active.id).sort(),
+          },
+        };
+      }
+
+      if (input.confirmSessionTakeover) {
+        const expectedIds = [...(input.expectedActiveSessionIds ?? [])].sort();
+        const currentIds = activeSessions.map((active) => active.id).sort();
+        if (expectedIds.length === 0 || expectedIds.join('|') !== currentIds.join('|')) {
+          const activeDevice = activeSessions[0]
+            ? await tx.device.findUnique({
+                where: { id: activeSessions[0].deviceId },
+                select: { id: true, model: true },
+              })
+            : null;
+          throw {
+            code: 'SESSION_TAKEOVER_REQUIRED',
+            message: 'Your account became active on another device while you were confirming. Review the current device and confirm again.',
+            details: {
+              currentDeviceModel: activeDevice?.model ?? 'another device',
+              currentDeviceId: activeDevice?.id ?? null,
+              expectedActiveSessionIds: currentIds,
+            },
+          };
+        }
+      }
+
+      let currentDevice: any;
+      const isAdminTestDeviceSession = !!trustedAdminTestDevice;
+
+      if (trustedAdminTestDevice) {
+        // Exact same legacy exception: don't bind or rewrite the customer's Device row.
+        currentDevice = await tx.device.update({
+          where: { id: trustedAdminTestDevice.id },
+          data: { lastSeenAt: new Date() },
+        });
+
         try {
-          const superAdmin = await prisma.admin.findFirst({
+          const superAdmin = await tx.admin.findFirst({
             where: { role: 'SUPER_ADMIN' },
             select: { id: true },
           });
           if (superAdmin) {
-            await AdminService.writeAuditLog({
-              adminId: superAdmin.id,
-              action: 'DEVICE_FINGERPRINT_BOOTSTRAPPED',
-              targetType: 'User',
-              targetId: user.id,
-              previousValue: { installationUuid, deviceFingerprint: null },
-              newValue: { installationUuid, deviceFingerprint },
-              reason: 'Legacy migration: Stored stable device fingerprint on authorized device matching installation UUID',
-              ipAddress,
-            });
+            await AdminService.writeAuditLog(
+              {
+                adminId: superAdmin.id,
+                action: 'ADMIN_TEST_DEVICE_LOGIN',
+                targetType: 'User',
+                targetId: user.id,
+                previousValue: authorizedDevices[0]
+                  ? {
+                      authorizedDeviceId: authorizedDevices[0].id,
+                      installationUuid: authorizedDevices[0].installationUuid,
+                    }
+                  : null,
+                newValue: {
+                  trustedDeviceId: trustedAdminTestDevice.id,
+                  installationUuid: trustedAdminTestDevice.installationUuid,
+                  accountEmail: user.email,
+                },
+                reason: 'Trusted Admin Test Device device-binding exception; customer active-session policy still enforced',
+                ipAddress,
+              },
+              tx
+            );
           }
         } catch (auditErr) {
-          console.warn('Audit log write error for fingerprint bootstrap:', auditErr);
+          console.warn('Audit log write error for Admin Test Device login:', auditErr);
         }
-      }
-    } else if (
-      deviceFingerprint &&
-      authorizedDevice.deviceFingerprint &&
-      authorizedDevice.deviceFingerprint === deviceFingerprint
-    ) {
-      // Reinstall on the SAME physical device!
-      // The device fingerprint matches the authorized device, but installationUuid is new due to reinstall.
-      // Safely replace/update only the installation UUID on the authorized device record,
-      // revoke old sessions from the previous installation, and record in Audit Logs.
-      const previousUuid = authorizedDevice.installationUuid;
-      currentDevice = await prisma.device.update({
-        where: { id: authorizedDevice.id },
-        data: {
-          installationUuid,
-          model: deviceModel || authorizedDevice.model,
-          androidVersion: androidVersion || authorizedDevice.androidVersion,
-          lastSeenAt: new Date(),
-        },
-      });
+      } else {
+        // The customer takeover challenge was checked above for normal and
+        // trusted Admin Test Device login paths. Explicit RESET/REVOKED bindings
+        // were rejected before that check.
+        const isReusableExistingDevice =
+          !!targetExistingDevice &&
+          targetExistingDevice.status !== DeviceStatus.RESET &&
+          targetExistingDevice.status !== DeviceStatus.REVOKED;
 
-      // Revoke any previous sessions for the old installation UUID
-      await prisma.session.updateMany({
-        where: {
-          userId: user.id,
-          deviceId: authorizedDevice.id,
-          revokedAt: null,
-        },
-        data: {
-          revokedAt: new Date(),
-        },
-      });
+        if (targetExistingDevice && !isReusableExistingDevice) {
+          throw {
+            code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+            message: 'This device was explicitly reset or revoked by Admin and must be re-authorized before use.',
+            details: { deviceId: targetExistingDevice.id, status: targetExistingDevice.status },
+          };
+        }
 
-      // Record reinstall/rebind in Audit Logs
-      try {
-        const superAdmin = await prisma.admin.findFirst({
-          where: { role: 'SUPER_ADMIN' },
-          select: { id: true },
-        });
-        if (superAdmin) {
-          await AdminService.writeAuditLog({
-            adminId: superAdmin.id,
-            action: 'DEVICE_REINSTALL_REBOUND',
-            targetType: 'User',
-            targetId: user.id,
-            previousValue: { installationUuid: previousUuid, deviceFingerprint },
-            newValue: { installationUuid, deviceFingerprint },
-            reason: 'Automatic re-bind for same physical device after app reinstall',
-            ipAddress,
+        if (sameInstallation) {
+          currentDevice = await tx.device.update({
+            where: { id: sameInstallation.id },
+            data: {
+              status: DeviceStatus.AUTHORIZED,
+              deviceFingerprint: deviceFingerprint || sameInstallation.deviceFingerprint,
+              model: deviceModel || sameInstallation.model,
+              androidVersion: androidVersion || sameInstallation.androidVersion,
+              lastSeenAt: new Date(),
+            },
+          });
+        } else if (samePhysicalDevice) {
+          // Reinstall on the same physical phone: update only its matching record.
+          // Its own stale sessions are revoked, never another phone's sessions.
+          const previousUuid = samePhysicalDevice.installationUuid;
+          if (existingInstallationDevice && existingInstallationDevice.id !== samePhysicalDevice.id) {
+            throw {
+              code: ErrorCodes.DEVICE_MISMATCH,
+              message: 'This installation is already associated with a different device record.',
+            };
+          }
+
+          currentDevice = await tx.device.update({
+            where: { id: samePhysicalDevice.id },
+            data: {
+              status: DeviceStatus.AUTHORIZED,
+              installationUuid,
+              model: deviceModel || samePhysicalDevice.model,
+              androidVersion: androidVersion || samePhysicalDevice.androidVersion,
+              lastSeenAt: new Date(),
+            },
+          });
+
+          await tx.session.updateMany({
+            where: {
+              userId: user.id,
+              deviceId: samePhysicalDevice.id,
+              revokedAt: null,
+            },
+            data: { revokedAt: new Date() },
+          });
+
+          try {
+            const superAdmin = await tx.admin.findFirst({
+              where: { role: 'SUPER_ADMIN' },
+              select: { id: true },
+            });
+            if (superAdmin) {
+              await AdminService.writeAuditLog(
+                {
+                  adminId: superAdmin.id,
+                  action: 'DEVICE_REINSTALL_REBOUND',
+                  targetType: 'User',
+                  targetId: user.id,
+                  previousValue: { installationUuid: previousUuid, deviceFingerprint },
+                  newValue: { installationUuid, deviceFingerprint },
+                  reason: 'Automatic re-bind for the same physical device after app reinstall; only matching device sessions were revoked',
+                  ipAddress,
+                },
+                tx
+              );
+            }
+          } catch (auditErr) {
+            console.warn('Audit log write error for reinstall rebind:', auditErr);
+          }
+        } else if (existingInstallationDevice) {
+          // Reuse an old LOCKED record created by legacy automatic second-device
+          // rejection. RESET/REVOKED records were excluded above and stay blocked.
+          currentDevice = await tx.device.update({
+            where: { id: existingInstallationDevice.id },
+            data: {
+              status: DeviceStatus.AUTHORIZED,
+              deviceFingerprint: deviceFingerprint || existingInstallationDevice.deviceFingerprint,
+              model: deviceModel || existingInstallationDevice.model,
+              androidVersion: androidVersion || existingInstallationDevice.androidVersion,
+              lastSeenAt: new Date(),
+            },
+          });
+        } else {
+          currentDevice = await tx.device.create({
+            data: {
+              userId: user.id,
+              installationUuid,
+              deviceFingerprint: deviceFingerprint || null,
+              model: deviceModel || 'Android Device',
+              androidVersion: androidVersion || 'Android 14',
+              status: DeviceStatus.AUTHORIZED,
+            },
           });
         }
-      } catch (auditErr) {
-        console.warn('Audit log write error for reinstall rebind:', auditErr);
+
       }
-    } else {
-      // Different physical device or missing fingerprint while an active authorized device exists!
-      // Enforce strict rejection with DEVICE_MISMATCH
-      throw {
-        code: ErrorCodes.DEVICE_MISMATCH,
-        message: 'This Ride Boss account is already bound to another device. Please contact support (@RideBossSupport) to perform a device reset.',
-        details: {
-          currentAuthorizedModel: authorizedDevice.model,
-          registeredAt: authorizedDevice.registeredAt,
+
+      {
+        // Exactly one active session for every account, including SUPER_ADMIN and
+        // ADMIN_TEST_DEVICE paths. Historic Device rows remain reusable.
+        await tx.session.updateMany({
+          where: {
+            userId: user.id,
+            revokedAt: null,
+            expiresAt: { gt: new Date() },
+          },
+          data: { revokedAt: new Date() },
+        });
+      }
+
+      const session = await tx.session.create({
+        data: {
+          userId: user.id,
+          deviceId: currentDevice.id,
+          refreshTokenHash,
+          refreshTokenFamilyId,
+          expiresAt,
+          userAgent: userAgent || null,
+          ipHash: CryptoUtils.hashIpAddress(ipAddress),
         },
-      };
-    }
+      });
 
-    const adminRole = await this.getAdminRoleForEmail(user.email);
-
-    // 4. Create secure Session with Refresh Token Rotation
-    const rawRefreshToken = CryptoUtils.generateRandomToken(48);
-    const refreshTokenHash = CryptoUtils.hashToken(rawRefreshToken);
-    const refreshTokenFamilyId = crypto.randomUUID();
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days refresh expiry
-
-    const session = await prisma.session.create({
-      data: {
-        userId: user.id,
-        deviceId: currentDevice.id,
-        refreshTokenHash,
-        refreshTokenFamilyId,
-        expiresAt,
-        userAgent: userAgent || null,
-        ipHash: CryptoUtils.hashIpAddress(ipAddress),
-      },
+      return { currentDevice, session, isAdminTestDeviceSession };
     });
+
+    const { currentDevice, session, isAdminTestDeviceSession } = registration;
 
     // 5. Sign short-lived Access Token (15 minutes)
     const accessToken = signJwtFn(
