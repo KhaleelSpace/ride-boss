@@ -41,7 +41,7 @@ const envSchema = z.object({
   // Internal Google account linkage for the Admin driver. This is never the public display identity.
   ADMIN_DRIVER_LOGIN_EMAIL: z.string().email().default('khaleelspace@gmail.com'),
   // Development-only owner account linking; disabled unless explicitly enabled.
-  WEB_AUTH_AUTO_LINK_OWNER: z.coerce.boolean().default(false),
+  WEB_AUTH_AUTO_LINK_OWNER: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
 
   // Google OAuth Credentials
   GOOGLE_WEB_CLIENT_ID: z.string().default(''),
