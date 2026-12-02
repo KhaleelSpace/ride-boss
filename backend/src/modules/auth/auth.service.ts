@@ -427,7 +427,6 @@ export class AuthService {
     // Owner identity may retain unlimited registered device records, but it does not
     // bypass the one-active-device session policy. Client claims are ignored.
     const adminRole = await this.getAdminRoleForEmail(user.email);
-    const isOwnerAdminDriver = await this.hasUnlimitedAdminDevices(user.email, adminRole);
     // Normal customer accounts still require explicit confirmation before another phone takes over.
 
     const rawRefreshToken = CryptoUtils.generateRandomToken(48);
