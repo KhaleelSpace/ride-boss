@@ -7,8 +7,6 @@ import com.squareup.moshi.JsonClass
 data class ApiResponse<T>(
     @Json(name = "success") val success: Boolean,
     @Json(name = "data") val data: T? = null,
-    @Json(name = "revision") val revision: Int? = null,
-    @Json(name = "versionedSyncEnabled") val versionedSyncEnabled: Boolean? = null,
     @Json(name = "error") val error: ApiErrorDto? = null
 )
 
@@ -53,6 +51,14 @@ data class VersionPolicyDto(
 ) {
     fun isUpdateAvailable(installedVersionCode: Int): Boolean =
         latestVersionCode > installedVersionCode
+
+    /**
+     * App version metadata is advisory only. Older supported APKs must remain
+     * usable even when a newer build is advertised or legacy server values set
+     * forceUpdate/minSupportedVersion.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun allowsInstalledVersion(installedVersionCode: Int): Boolean = true
 }
 
 // --- Plans ---
@@ -73,7 +79,9 @@ data class GoogleLoginRequest(
     @Json(name = "installationUuid") val installationUuid: String,
     @Json(name = "deviceFingerprint") val deviceFingerprint: String? = null,
     @Json(name = "deviceModel") val deviceModel: String? = null,
-    @Json(name = "androidVersion") val androidVersion: String? = null
+    @Json(name = "androidVersion") val androidVersion: String? = null,
+    @Json(name = "confirmSessionTakeover") val confirmSessionTakeover: Boolean = false,
+    @Json(name = "expectedActiveSessionIds") val expectedActiveSessionIds: List<String> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)
