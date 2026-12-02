@@ -1947,7 +1947,7 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun liveRapidoAutoRejectDispatchesVerifiedRejectAndShowsSuccessAlert() = runTest {
+    fun liveRapidoAutoRejectRemainsReviewOnlyUntilExplicitConfirmation() = runTest {
         val expectedConfig = RideFilterConfig(
             fareFilterConfig = FareFilterConfig(minFareRupees = 200f),
             isAutoRejectBadOrdersEnabled = true,
@@ -1993,7 +1993,7 @@ class RapidoLiveActionTest {
 
 
     @Test
-    fun liveRapidoAutoRejectStillRunsWhenBadRideAlertIsOff() = runTest {
+    fun liveRapidoAutoRejectReviewStillAppearsWhenBadRideAlertIsOff() = runTest {
         val expectedConfig = RideFilterConfig(
             fareFilterConfig = FareFilterConfig(minFareRupees = 200f),
             isAutoRejectBadOrdersEnabled = false,
