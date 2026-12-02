@@ -317,6 +317,9 @@ h1, h2, h3, p { margin-top: 0; }
 .group-preference .field select { background: #fff; }
 .group-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid var(--line); padding: 13px 22px; background: #fbfdfb; }
 .group-card-footer .rule-enabled { margin: 0; }
+.group-enabled-control { display: inline-flex; align-items: center; gap: 9px; color: var(--muted); font-size: .78rem; font-weight: 700; }
+.group-enabled-label { color: var(--muted); }
+.group-enabled-state { min-width: 2em; color: var(--forest); font-size: .7rem; font-weight: 850; letter-spacing: .04em; text-align: center; }
 .group-enabled-control { gap: 8px; }
 .group-enabled-status { display: inline-flex; min-width: 30px; justify-content: center; border-radius: 99px; padding: 4px 7px; font-size: .64rem; font-weight: 900; letter-spacing: .04em; }
 .group-enabled-status.is-on { background: var(--mint); color: #276046; }
