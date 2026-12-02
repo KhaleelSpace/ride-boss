@@ -116,7 +116,8 @@ fun RideFiltersScreen(
     actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier,
     goToGroups: List<GoToGroup> = emptyList(),
-    noGoAreas: List<NoGoGroup> = emptyList()
+    noGoAreas: List<NoGoGroup> = emptyList(),
+    onSaveSmartDrivoSettings: (RideFilterConfig) -> Unit = {}
 ) {
     val context = LocalContext.current
     val accent = rideBossFilterAccent()
@@ -178,6 +179,13 @@ fun RideFiltersScreen(
                 )
             }
         }
+
+        SmartDrivoFilterModesSection(
+            config = config,
+            onSave = onSaveSmartDrivoSettings,
+            onValidationError = onValidationError,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         // 1. FASTEST MODE TOGGLE CARD
         Card(

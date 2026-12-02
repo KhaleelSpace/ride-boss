@@ -59,7 +59,7 @@ class SmartDrivoFilterPersistenceTest {
             distanceMatchMaxPickupKm = 1f,
             distanceMatchMaxDropKm = 9f
         )
-        repository.updateFilterConfig(updated)
+        repository.setSmartDrivoFilterSettings(updated)
         val loaded = RidePreferencesRepository(ApplicationProvider.getApplicationContext()).filterConfig.first()
         assertEquals(updated.exclusiveSmartFilterMode, loaded.exclusiveSmartFilterMode)
         assertEquals(sets, loaded.kmEarningsSets)
@@ -76,7 +76,16 @@ class SmartDrivoFilterPersistenceTest {
         assertEquals(90f, snapshot.fareMatchMinFareRupees)
         assertEquals(9f, snapshot.distanceMatchMaxDropKm)
 
-        repository.updateFilterConfig(original)
+        repository.setSmartDrivoFilterSettings(original.copy(
+            exclusiveSmartFilterMode = ExclusiveSmartFilterMode.STANDARD,
+            kmEarningsSets = emptyList(),
+            minHourlyRupeesPerHour = null,
+            minHourlyMaxPickupKm = null,
+            fareMatchMinFareRupees = null,
+            fareMatchMaxFareRupees = null,
+            distanceMatchMaxPickupKm = null,
+            distanceMatchMaxDropKm = null
+        ))
         repository.restoreBackupSnapshot(snapshot)
         val restored = repository.filterConfig.first()
         assertEquals(updated.exclusiveSmartFilterMode, restored.exclusiveSmartFilterMode)
@@ -113,5 +122,32 @@ class SmartDrivoFilterPersistenceTest {
             ))
             fail("Duplicate KM Earnings IDs must be rejected")
         } catch (_: IllegalArgumentException) { }
+
+    @Test fun smartSettingsOnlySaveDoesNotChangeExistingLegacyFilters() = runBlocking {
+        val repository = repository()
+        val before = repository.filterConfig.first()
+        repository.setSmartDrivoFilterSettings(before.copy(
+            exclusiveSmartFilterMode = ExclusiveSmartFilterMode.FARE_MATCH,
+            fareMatchMinFareRupees = 95f,
+            fareMatchMaxFareRupees = 210f
+        ))
+        val after = repository.filterConfig.first()
+        assertEquals(before.fareFilterConfig, after.fareFilterConfig)
+        assertEquals(before.distanceFilterConfig, after.distanceFilterConfig)
+        assertEquals(before.isMainFilterEnabled, after.isMainFilterEnabled)
+        assertEquals(before.effectiveNormalFilters(), after.effectiveNormalFilters())
+    }
+
+    @Test fun enabledIncompleteKmEarningsSetCannotBeSaved() = runBlocking {
+        val repository = repository()
+        val current = repository.filterConfig.first()
+        try {
+            repository.setSmartDrivoFilterSettings(current.copy(
+                exclusiveSmartFilterMode = ExclusiveSmartFilterMode.KM_EARNINGS,
+                kmEarningsSets = listOf(KmEarningsSet("incomplete", true))
+            ))
+            fail("An enabled incomplete KM Earnings set must not be saved.")
+        } catch (_: IllegalArgumentException) { }
+    }
     }
 }

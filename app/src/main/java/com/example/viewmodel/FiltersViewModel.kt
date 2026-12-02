@@ -205,6 +205,45 @@ class FiltersViewModel(
         }
     }
 
+    fun saveSmartDrivoFilterSettings(proposed: RideFilterConfig) {
+        commit("Smart Filter Mode settings saved") {
+            val current = preferencesRepository.filterConfig.first()
+            val candidate = current.copy(
+                exclusiveSmartFilterMode = proposed.exclusiveSmartFilterMode,
+                kmEarningsSets = proposed.kmEarningsSets,
+                minHourlyRupeesPerHour = proposed.minHourlyRupeesPerHour,
+                minHourlyMaxPickupKm = proposed.minHourlyMaxPickupKm,
+                fareMatchMinFareRupees = proposed.fareMatchMinFareRupees,
+                fareMatchMaxFareRupees = proposed.fareMatchMaxFareRupees,
+                distanceMatchMaxPickupKm = proposed.distanceMatchMaxPickupKm,
+                distanceMatchMaxDropKm = proposed.distanceMatchMaxDropKm
+            )
+            if (candidate.exclusiveSmartFilterMode == current.exclusiveSmartFilterMode &&
+                candidate.kmEarningsSets == current.kmEarningsSets &&
+                candidate.minHourlyRupeesPerHour == current.minHourlyRupeesPerHour &&
+                candidate.minHourlyMaxPickupKm == current.minHourlyMaxPickupKm &&
+                candidate.fareMatchMinFareRupees == current.fareMatchMinFareRupees &&
+                candidate.fareMatchMaxFareRupees == current.fareMatchMaxFareRupees &&
+                candidate.distanceMatchMaxPickupKm == current.distanceMatchMaxPickupKm &&
+                candidate.distanceMatchMaxDropKm == current.distanceMatchMaxDropKm
+            ) return@commit false
+
+            preferencesRepository.setSmartDrivoFilterSettings(candidate)
+            val saved = preferencesRepository.filterConfig.first()
+            check(
+                saved.exclusiveSmartFilterMode == candidate.exclusiveSmartFilterMode &&
+                    saved.kmEarningsSets == candidate.kmEarningsSets &&
+                    saved.minHourlyRupeesPerHour == candidate.minHourlyRupeesPerHour &&
+                    saved.minHourlyMaxPickupKm == candidate.minHourlyMaxPickupKm &&
+                    saved.fareMatchMinFareRupees == candidate.fareMatchMinFareRupees &&
+                    saved.fareMatchMaxFareRupees == candidate.fareMatchMaxFareRupees &&
+                    saved.distanceMatchMaxPickupKm == candidate.distanceMatchMaxPickupKm &&
+                    saved.distanceMatchMaxDropKm == candidate.distanceMatchMaxDropKm
+            ) { "Smart Filter Mode save could not be verified." }
+            true
+        }
+    }
+
     fun setGoToGroupsMasterEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setGoToGroupsMasterEnabled(enabled)

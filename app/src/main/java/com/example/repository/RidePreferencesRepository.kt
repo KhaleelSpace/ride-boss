@@ -579,6 +579,51 @@ class RidePreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.NO_GO_GROUPS_MASTER] = enabled }
     }
 
+    /**
+     * Persist only the Smart Filter Mode fields. Existing Main/Multiple/Extra, areas,
+     * membership flags and legacy preferences are not rewritten by this operation.
+     */
+    suspend fun setSmartDrivoFilterSettings(config: RideFilterConfig) = withContext(Dispatchers.IO) {
+        val sets = config.kmEarningsSets
+        require(sets.size <= 5) { "At most five KM Earnings sets are supported." }
+        require(sets.map { it.id }.distinct().size == sets.size) { "KM Earnings set IDs must be unique." }
+        require(sets.all { it.id.isNotBlank() }) { "KM Earnings set IDs cannot be blank." }
+        require(sets.filter { it.enabled }.all { it.isValid() }) {
+            "Complete Max Pickup, Min Drop and Min ₹/drop-km for every enabled KM Earnings set."
+        }
+        fun validOptional(value: Float?): Boolean = value == null || value.isFinite() && value >= 0f
+        require(listOf(
+            config.minHourlyRupeesPerHour, config.minHourlyMaxPickupKm,
+            config.fareMatchMinFareRupees, config.fareMatchMaxFareRupees,
+            config.distanceMatchMaxPickupKm, config.distanceMatchMaxDropKm
+        ).all(::validOptional)) { "Smart Filter values must be finite and non-negative." }
+        when (config.exclusiveSmartFilterMode) {
+            ExclusiveSmartFilterMode.STANDARD -> Unit
+            ExclusiveSmartFilterMode.FARE_MATCH -> require(
+                config.fareMatchMinFareRupees != null || config.fareMatchMaxFareRupees != null
+            ) { "Enter at least one Fare Match limit." }
+            ExclusiveSmartFilterMode.DISTANCE_MATCH -> require(
+                config.distanceMatchMaxPickupKm != null && config.distanceMatchMaxDropKm != null
+            ) { "Enter both maximum pickup and maximum drop distances." }
+            ExclusiveSmartFilterMode.KM_EARNINGS -> require(sets.any { it.enabled && it.isValid() }) {
+                "Enable and complete at least one KM Earnings set."
+            }
+            ExclusiveSmartFilterMode.MINIMUM_HOURLY -> require(
+                config.minHourlyRupeesPerHour != null && config.minHourlyMaxPickupKm != null
+            ) { "Enter minimum ₹/hour and maximum pickup distance." }
+        }
+        context.dataStore.edit { prefs ->
+            prefs[Keys.EXCLUSIVE_SMART_FILTER_MODE] = config.exclusiveSmartFilterMode.name
+            prefs[Keys.KM_EARNINGS_SETS] = encodeKmEarningsSets(sets)
+            prefs[Keys.MIN_HOURLY_RUPEES_PER_HOUR] = config.minHourlyRupeesPerHour?.toString() ?: "DISABLED"
+            prefs[Keys.MIN_HOURLY_MAX_PICKUP_KM] = config.minHourlyMaxPickupKm?.toString() ?: "DISABLED"
+            prefs[Keys.FARE_MATCH_MIN] = config.fareMatchMinFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.FARE_MATCH_MAX] = config.fareMatchMaxFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.DISTANCE_MATCH_MAX_PICKUP] = config.distanceMatchMaxPickupKm?.toString() ?: "DISABLED"
+            prefs[Keys.DISTANCE_MATCH_MAX_DROP] = config.distanceMatchMaxDropKm?.toString() ?: "DISABLED"
+        }
+    }
+
     suspend fun updateFilterConfig(config: RideFilterConfig) = withContext(Dispatchers.IO) {
         context.dataStore.edit { prefs ->
             // Keep the legacy key intact for backward compatibility; the 6-filter rule engine ignores it.

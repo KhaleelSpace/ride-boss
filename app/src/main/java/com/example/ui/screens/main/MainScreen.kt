@@ -335,6 +335,7 @@ fun MainScreen(
                         onPersistDynamic = filtersViewModel::setDirectDynamicRules,
                         onValidationError = filtersViewModel::reportValidationError,
                         actionSnackbarHost = actionSnackbarHost,
+                        onSaveSmartDrivoSettings = filtersViewModel::saveSmartDrivoFilterSettings,
                         goToGroups = goToGroups,
                         noGoAreas = noGoAreas
                     )
