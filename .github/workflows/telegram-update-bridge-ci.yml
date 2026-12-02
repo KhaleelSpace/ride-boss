@@ -102,10 +102,10 @@ jobs:
                "    override fun performReject(rootNode:", "        fun attemptReject(searchRoot: AccessibilityNodeInfo, attemptLabel: String): Boolean {"),
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
                "        fun attemptReject(searchRoot: AccessibilityNodeInfo, attemptLabel: String): Boolean {",
-               "\\n\\n        try {"),
+               "        try {"),
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
                "            if (freshRoot != null) {",
-               "\\n\\n            Log.w"),
+               "            Log.w(REJECT_DIAG_TAG, "),
               # Preserve Accept and Reject card/control selection and validation helpers.
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
                "    fun findAcceptNode(root:", "    fun findRejectNode(root:"),
