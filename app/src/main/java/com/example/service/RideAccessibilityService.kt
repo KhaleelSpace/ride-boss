@@ -13,6 +13,7 @@ import com.example.network.NetworkClient
 import com.example.network.SessionManager
 import com.example.platform.RideOfferDetector
 import com.example.platform.DefaultRapidoActionExecutor
+import com.example.platform.RapidoAdapter
 import com.example.repository.AreaRepository
 import com.example.repository.AuthRepository
 import com.example.repository.RideHistoryRepository
@@ -328,18 +329,59 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Connects the review overlay to the service. A click never reuses the detection-time
-     * AccessibilityNodeInfo: it reacquires a current Rapido root, reparses the offer, and
-     * supplies a validator that the Reject executor also invokes on its bounded retry root.
-     */
-    /**
-     * Reviews are intentionally non-dispatching in this build. Leave the action handler
-     * unregistered so the overlay keeps Confirm disabled; retain only dismissal/timeout
-     * cleanup to record an ignored review without touching the Rapido booking.
+     * A confirmation click always reacquires the exact foreground Rapido window.
+     * The reviewed card is reparsed before dispatch and again on the executor's
+     * bounded retry; stale detection-time AccessibilityNodeInfo is never reused.
      */
     private fun bindDriverReviewActions(target: RideProcessingCoordinator) {
         target.getOverlayManager().setDriverReviewActionHandler(
-            onConfirm = null,
+            onConfirm = { bookingId, requestedAction ->
+                serviceScope.launch {
+                    val adapter = offerDetector.getAdapterForPlatform(RidePlatform.RAPIDO) as? RapidoAdapter
+                    val freshRoot = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+                    val parsedOffer = if (adapter != null && freshRoot != null &&
+                        isRapidoForegroundForAutomation()
+                    ) {
+                        try { adapter.parseNodeHierarchy(freshRoot) } catch (_: Exception) { null }
+                    } else {
+                        null
+                    }
+                    val currentOffer = if (parsedOffer != null && freshRoot != null &&
+                        hasStopBadgeOnVerifiedOffer(freshRoot)
+                    ) {
+                        parsedOffer.copy(isMultiStopOrder = true)
+                    } else {
+                        parsedOffer
+                    }
+                    val expectedWindowId = freshRoot?.windowId
+                    val validateFreshRoot: (AccessibilityNodeInfo) -> Boolean = { candidate ->
+                        val candidatePackage = candidate.packageName?.toString()
+                        if (adapter == null || currentOffer == null || expectedWindowId == null ||
+                            candidatePackage != RAPIDO_CAPTAIN_PACKAGE ||
+                            candidate.windowId != expectedWindowId ||
+                            !isRapidoForegroundForAutomation()
+                        ) {
+                            false
+                        } else {
+                            val reparsed = try { adapter.parseNodeHierarchy(candidate) } catch (_: Exception) { null }
+                            val classified = if (reparsed != null && hasStopBadgeOnVerifiedOffer(candidate)) {
+                                reparsed.copy(isMultiStopOrder = true)
+                            } else {
+                                reparsed
+                            }
+                            classified != null && isSameLiveRapidoOfferCard(currentOffer, classified)
+                        }
+                    }
+
+                    target.confirmDriverReviewedAction(
+                        bookingId = bookingId,
+                        requestedAction = requestedAction,
+                        currentOffer = currentOffer,
+                        freshRoot = freshRoot,
+                        validateFreshRoot = validateFreshRoot
+                    )
+                }
+            },
             onDismiss = { bookingId ->
                 serviceScope.launch {
                     target.dismissPendingDriverReview(
