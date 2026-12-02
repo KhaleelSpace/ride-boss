@@ -139,8 +139,8 @@ object RapidoStageOneTelemetry {
         appendLine("Clicked retained=${snapshot.clicksRetained} total=${snapshot.clicksTotal}; idle/recovery reads cannot evict click samples.")
         appendLine("Attempts are fresh reads, NOT unique offers. Only the first actual Accept dispatch per attempt enters click metrics; recovery/duplicates do not fabricate clicks.")
         appendLine("ms: N / p50 / p95 / p99 (nearest-rank). N/A=missing or invalid, never zero-filled.")
-        appendLine("DIRECT_CALLBACK callback→click: ${summary(snapshot.clicks.mapNotNull { it.callbackToClickMs }, snapshot.clicks.size)}")
-        appendLine("DIRECT_CALLBACK event→click (uptime): ${summary(snapshot.clicks.mapNotNull { it.eventToClickUptimeMs }, snapshot.clicks.size)}")
+        appendLine("ALL_ACCEPT_DISPATCHES callback→dispatch return: ${summary(snapshot.clicks.mapNotNull { it.callbackToClickMs }, snapshot.clicks.size)}")
+        appendLine("ALL_ACCEPT_DISPATCHES event→dispatch return (uptime): ${summary(snapshot.clicks.mapNotNull { it.eventToClickUptimeMs }, snapshot.clicks.size)}")
         appendLine("WINDOW_CALLBACK callback→click: N/A / N/A / N/A / N/A")
         appendLine("WINDOW_CALLBACK event→click (uptime): N/A / N/A / N/A / N/A")
         appendLine("SILENT_RECOVERY callback→click: N/A / N/A / N/A / N/A")
@@ -150,7 +150,7 @@ object RapidoStageOneTelemetry {
         appendLine("Event→callback (uptime): ${summary(snapshot.reads.mapNotNull { sample -> sample.eventUptimeMs?.let { e -> sample.callbackUptimeMs?.let { c -> (c - e).toDouble().takeIf { it >= 0 } } } }, snapshot.reads.size)}")
         appendLine("Callback→reader started: ${summary(snapshot.reads.mapNotNull { sample -> sample.callbackUptimeMs?.let { c -> sample.readerStartedUptimeMs?.let { r -> (r - c).toDouble().takeIf { it >= 0 } } } }, snapshot.reads.size)}")
         appendLine("Read outcomes (retained reads): ${snapshot.reads.groupingBy { it.outcome }.eachCount().toSortedMap().entries.joinToString { "${it.key}=${it.value}" }}")
-        appendLine("Click cohort: first actual Accept dispatch only; confirmation proof and deeper parser/target stages are N/A until instrumented.")
+        appendLine("Click cohort: first successful Accept ACTION_CLICK / verified gesture dispatch only; confirmation proof and deeper parser/target stages are N/A until instrumented.")
     }
 
     private fun summary(values: List<Double>, cohortSize: Int = values.size): String {
