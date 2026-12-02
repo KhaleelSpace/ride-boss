@@ -303,9 +303,11 @@ class RapidoLiveActionTest {
             overrideBossRunning = true
         )
 
-        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
+        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
+        assertEquals(1, overlayManager.badRideAlertCount)
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
@@ -464,10 +466,11 @@ class RapidoLiveActionTest {
             overrideBossRunning = true
         )
 
-        assertEquals(RuleDecision.REJECT, noGoResult.ruleResult.decision)
+        assertEquals(RuleDecision.IGNORE, noGoResult.ruleResult.decision)
         assertEquals("NO_GO_AREA_RULE", noGoResult.ruleResult.appliedRule)
         assertFalse(noGoResult.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
+        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
 
         val noGoHistory = historyRepository.historyList.first()
         assertEquals("IGNORED", noGoHistory.first().decision)
@@ -501,7 +504,7 @@ class RapidoLiveActionTest {
             overrideBossRunning = true
         )
 
-        assertEquals(RuleDecision.REJECT, goToMismatchResult.ruleResult.decision)
+        assertEquals(RuleDecision.IGNORE, goToMismatchResult.ruleResult.decision)
         assertEquals("GO_TO_AREA_MISMATCH_RULE", goToMismatchResult.ruleResult.appliedRule)
         val filteredHistory = historyRepository.historyList.first()
         assertEquals(2, historyRepository.computeStats(filteredHistory).areaFiltered)
@@ -833,10 +836,11 @@ class RapidoLiveActionTest {
             overrideBossRunning = true
         )
 
-        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
         assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
+        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
@@ -1161,7 +1165,8 @@ class RapidoLiveActionTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 filterMode = FilterMode.FARE,
-                fareFilterConfig = FareFilterConfig(minFareRupees = 50f)
+                fareFilterConfig = FareFilterConfig(minFareRupees = 50f),
+                isAutoRejectBadOrdersEnabled = true
             )
         )
 
@@ -1364,12 +1369,13 @@ class RapidoLiveActionTest {
             overrideBossRunning = true
         )
 
-        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
         assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
         assertTrue(result.ruleResult.reason.contains("Pickup"))
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
-        assertNotNull(overlayManager.lastBadRideAlert)
+        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
+        assertEquals(1, overlayManager.badRideAlertCount)
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
@@ -1900,7 +1906,7 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun liveRapidoNonMatchingOfferRequiresDriverReviewAndNeverDispatchesReject() = runTest {
+    fun liveRapidoRejectRecommendationUsesCompactAlertAndNeverDispatchesReject() = runTest {
         val expectedConfig = RideFilterConfig(
             fareFilterConfig = FareFilterConfig(minFareRupees = 200f),
             isAutoRejectBadOrdersEnabled = true,
@@ -1931,14 +1937,114 @@ class RapidoLiveActionTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertEquals(com.example.model.AcceptState.DRIVER_REVIEW_REQUIRED, result.acceptState)
+        assertEquals(com.example.model.AcceptState.IGNORED, result.acceptState)
         assertFalse(result.actionExecuted)
         assertEquals("No live Accept dispatch is permitted", 0, mockExecutor.acceptCallCount)
         assertEquals("No live Reject dispatch is permitted", 0, mockExecutor.rejectCallCount)
+        assertNull("Reject recommendations must not open the expanded review popup", overlayManager.activePopup.value)
+        assertEquals("REJECT RECOMMENDED", overlayManager.lastBadRideAlert?.first)
+
+        // History is truthful and independent of the visual alert.
+        val history = historyRepository.historyList.first { it.isNotEmpty() }
+        assertEquals(1, history.size)
+        assertEquals("IGNORED", history.single().decision)
+    }
+
+
+    @Test
+    fun liveRapidoBadRideAlertOffIsSilentButStillRecordsHistory() = runTest {
+        val expectedConfig = RideFilterConfig(
+            fareFilterConfig = FareFilterConfig(minFareRupees = 200f),
+            isAutoRejectBadOrdersEnabled = false,
+            isAutoDeclineBadRidesEnabled = true
+        )
+        preferencesRepository.updateFilterConfig(expectedConfig)
+        awaitRuntimeFilterConfig {
+            it.fareFilterConfig.minFareRupees == 200f &&
+                !it.isAutoRejectBadOrdersEnabled && it.isAutoDeclineBadRidesEnabled
+        }
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 90f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "Jayanagar",
+            dropDistanceKm = 3f,
+            dropArea = "JP Nagar",
+            bookingId = "RP_BAD_ALERT_OFF_LIVE"
+        )
+
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideEngineEnabled = true,
+            overrideBossRunning = true,
+            liveRuntime = true
+        )
+
+        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertFalse(result.actionExecuted)
+        assertEquals(0, mockExecutor.rejectCallCount)
+        assertNull("Bad Ride Alert OFF must suppress the visible banner", overlayManager.lastBadRideAlert)
+        assertEquals(0, overlayManager.badRideAlertCount)
+        assertNull("A live REJECT recommendation must not open an expanded popup", overlayManager.activePopup.value)
 
         val history = historyRepository.historyList.first { it.isNotEmpty() }
         assertEquals(1, history.size)
-        assertEquals("DRIVER REVIEW REQUIRED", history.single().decision)
+        assertEquals("IGNORED", history.single().decision)
     }
 
+    @Test
+    fun blockedBundleWithBadRideAlertOffRemainsSilentAndIsRecordedAsSkipped() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                fareFilterConfig = FareFilterConfig(minFareRupees = 50f),
+                isBundleOrdersEnabled = false,
+                isAutoRejectBadOrdersEnabled = false
+            )
+        )
+        awaitRuntimeFilterConfig { !it.isAutoRejectBadOrdersEnabled && !it.isBundleOrdersEnabled }
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 120f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "Indiranagar",
+            dropDistanceKm = 4f,
+            dropArea = "Domlur",
+            bookingId = "RP_BUNDLE_ALERT_OFF",
+            isBundleOrder = true
+        )
+
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideEngineEnabled = true,
+            overrideBossRunning = true,
+            liveRuntime = true
+        )
+
+        assertFalse(result.actionExecuted)
+        assertNull("Bundle OFF must not bypass Bad Ride Alert OFF", overlayManager.lastBadRideAlert)
+        assertEquals(0, overlayManager.badRideAlertCount)
+        val history = historyRepository.historyList.first { it.isNotEmpty() }
+        assertEquals("SKIPPED", history.single().decision)
+        assertTrue(history.single().decisionReason.contains("Bundle Order"))
+    }
+
+    @Test
+    fun badRideAlertBannerDeduplicatesSameOfferAndUsesShortDuration() {
+        overlayManager.showBadRideAlert(
+            orderId = "RP_DUPLICATE_BAD_ALERT",
+            title = "REJECT RECOMMENDED",
+            reason = "Fare below minimum"
+        )
+        overlayManager.showBadRideAlert(
+            orderId = "RP_DUPLICATE_BAD_ALERT",
+            title = "REJECT RECOMMENDED",
+            reason = "Fare below minimum"
+        )
+        assertEquals(1, overlayManager.badRideAlertCount)
+        assertEquals(3_500L, RideOverlayManager.BAD_RIDE_ALERT_DISPLAY_MS)
+    }
 }

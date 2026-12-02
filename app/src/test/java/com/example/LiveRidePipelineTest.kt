@@ -134,7 +134,7 @@ class LiveRidePipelineTest {
                     minFareRupees = 200f,
                     maxFareRupees = 1000f
                 ),
-                isAutoRejectBadOrdersEnabled = true
+                isAutoDeclineBadRidesEnabled = true
             )
         )
 
@@ -247,9 +247,10 @@ class LiveRidePipelineTest {
         )
 
         val result = coordinator.processOffer(noGoOffer, overrideUser = authorizedUser)
-        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
         assertEquals("NO_GO_AREA_RULE", result.ruleResult.appliedRule)
         assertTrue(result.ruleResult.reason.contains("Silk Board"))
+        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
 
         // Add a GO TO group
         areaRepository.addGoToGroup(

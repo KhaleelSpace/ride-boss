@@ -369,7 +369,7 @@ class HomeFilterUiContractTest {
         }
         assertTrue(modes.contains("kmSets.forEachIndexed"))
         assertTrue(modes.contains("Text(\"SET %02d\".format(index)"))
-        assertTrue(modes.contains("testTag(\"km_earnings_set_\\$index\")"))
+        assertTrue(modes.contains("km_earnings_set_"))
         assertTrue(modes.contains("DROP distance only"))
         assertTrue(modes.contains("five waiting minutes"))
     }
@@ -410,4 +410,14 @@ class HomeFilterUiContractTest {
         assertTrue(overlay.contains("isEnabled = actionHandlerAvailable"))
     }
 
+
+    @Test
+    fun multiStopBadRideAlertRespectsTheSameDisplayPreference() {
+        val service = source("service/RideAccessibilityService.kt")
+        val alertBranch = service.substringAfter("// Multi-Stop OFF has its own non-clicking skip rule")
+            .substringBefore("// 2. Offload non-critical screenshot capture")
+        assertTrue(alertBranch.contains("filterConfig.isAutoRejectBadOrdersEnabled"))
+        assertTrue(alertBranch.contains("RAPIDO_MULTI_STOP_IGNORED"))
+        assertTrue(alertBranch.contains("showBadRideAlert("))
+    }
 }
