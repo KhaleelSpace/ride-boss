@@ -78,6 +78,7 @@ class RideAccessibilityService : AccessibilityService() {
     private val pendingEventLock = Any()
     private var pendingEventUptimeMs: Long? = null
     private var pendingCallbackUptimeMs: Long? = null
+    private var pendingScheduledUptimeMs: Long? = null
 
     companion object {
         var isServiceConnected: Boolean = false
@@ -559,11 +560,13 @@ class RideAccessibilityService : AccessibilityService() {
 
         // 4. Single-flight processing: coalesced background execution
         pendingPackageName = RAPIDO_CAPTAIN_PACKAGE
-        synchronized(pendingEventLock) {
+        val shouldStartWorker = synchronized(pendingEventLock) {
             pendingEventUptimeMs = eventUptimeMs
             pendingCallbackUptimeMs = callbackUptimeMs
+            pendingScheduledUptimeMs = android.os.SystemClock.uptimeMillis()
+            isProcessingJobActive.compareAndSet(false, true)
         }
-        if (isProcessingJobActive.compareAndSet(false, true)) {
+        if (shouldStartWorker) {
             // First relevant event starts processing immediately on background serviceScope
             workerJob = serviceScope.launch {
                 processAccessibilityQueue(currentCoordinator)
@@ -592,11 +595,12 @@ class RideAccessibilityService : AccessibilityService() {
                     // Snapshot both timestamps together. A callback arriving during this
                     // read may replace the pending pair for the next coalesced pass.
                     val eventTimes = synchronized(pendingEventLock) {
-                        pendingEventUptimeMs to pendingCallbackUptimeMs
+                        Triple(pendingEventUptimeMs, pendingCallbackUptimeMs, pendingScheduledUptimeMs)
                     }
                     val stageOneAttemptId = RapidoStageOneTelemetry.beginRead(
                         eventTimes.first,
-                        eventTimes.second
+                        eventTimes.second,
+                        eventTimes.third
                     )
                     var readOutcome = "READ_COMPLETE"
                     try {
