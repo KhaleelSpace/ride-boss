@@ -111,7 +111,7 @@ fun NativeArchitectureScreen(
         ArchitectureCard(
             title = "2. Background Native Services",
             icon = Icons.Default.Layers,
-            iconColor = MaterialTheme.colorScheme.primaryDark,
+            iconColor = MaterialTheme.colorScheme.primary,
             items = listOf(
                 "RideDetectionService: Listens to incoming offer accessibility window events.",
                 "RideActionService: Dispatches simulated driver taps (Accept / Decline / Ignore).",
