@@ -243,7 +243,7 @@ fun MembershipScreen(
                     if (hasActiveAccess && user != null) {
                         Spacer(modifier = Modifier.height(12.dp))
                         HorizontalDivider(
-                            color = ForestSubtle.copy(alpha = 0.3f),
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f).copy(alpha = 0.3f),
                             thickness = 1.dp
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -259,7 +259,7 @@ fun MembershipScreen(
                                 Text(
                                     text = if (isAdmin) "Access Type" else "Active Plan",
                                     fontSize = 11.sp,
-                                    color = ForestSubtle
+                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                                 )
                                 Text(
                                     text = when {
@@ -286,7 +286,7 @@ fun MembershipScreen(
                                 Text(
                                     text = "Remaining",
                                     fontSize = 11.sp,
-                                    color = ForestSubtle
+                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                                 )
                                 Text(
                                     text = when {
@@ -314,7 +314,7 @@ fun MembershipScreen(
                                 Text(
                                     text = "Expires",
                                     fontSize = 11.sp,
-                                    color = ForestSubtle
+                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                                 )
                                 val dateStr = if (isAdmin || user.isLifetimeFree) {
                                     "No Expiry"

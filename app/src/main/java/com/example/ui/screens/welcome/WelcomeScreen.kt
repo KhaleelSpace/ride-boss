@@ -106,7 +106,7 @@ fun WelcomeScreen(
                         text = "Ride Boss",
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = Color.White,
                         textAlign = TextAlign.Center
                     )
 
@@ -141,7 +141,7 @@ fun WelcomeScreen(
                             .height(54.dp)
                             .testTag("welcome_google_signin_btn"),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = Color.White,
                             contentColor = NaturalTextPrimary
                         ),
                         shape = RoundedCornerShape(14.dp),
@@ -150,7 +150,7 @@ fun WelcomeScreen(
                         Icon(
                             imageVector = Icons.Default.AccountCircle,
                             contentDescription = "Google Sign In",
-                            tint = PrimaryForest,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -158,7 +158,7 @@ fun WelcomeScreen(
                             text = "Continue with Google",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = NaturalTextPrimary
                         )
                     }
                 }
@@ -267,7 +267,7 @@ fun WelcomeScreen(
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, NaturalSageBorder),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -559,7 +559,7 @@ private fun HowItWorksStep(
             modifier = Modifier
                 .size(32.dp)
                 .clip(CircleShape)
-                .background(PrimaryForest),
+                .background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center
         ) {
             Text(

@@ -531,12 +531,12 @@ private fun DriverProfileSummaryDialog(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
-                        color = Color(0xFF0C3B25),
+                        color = MaterialTheme.colorScheme.primaryContainer,
                         shape = RoundedCornerShape(30.dp)
                     ) {
                         Text(
                             text = badgeLabel,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
