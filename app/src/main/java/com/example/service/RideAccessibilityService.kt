@@ -75,6 +75,8 @@ class RideAccessibilityService : AccessibilityService() {
     private val isRecheckPending = AtomicBoolean(false)
     @Volatile
     private var pendingPackageName: String? = null
+    @Volatile private var pendingEventUptimeMs: Long? = null
+    @Volatile private var pendingCallbackUptimeMs: Long? = null
 
     companion object {
         var isServiceConnected: Boolean = false
@@ -513,6 +515,8 @@ class RideAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        val callbackUptimeMs = android.os.SystemClock.uptimeMillis()
+        val eventUptimeMs = event.eventTime.takeIf { it > 0L }
         val pkg = event.packageName?.toString()
         val isRapidoEvent = pkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
         val isWindowTransition = event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
@@ -554,13 +558,16 @@ class RideAccessibilityService : AccessibilityService() {
 
         // 4. Single-flight processing: coalesced background execution
         pendingPackageName = RAPIDO_CAPTAIN_PACKAGE
+        pendingEventUptimeMs = eventUptimeMs
+        pendingCallbackUptimeMs = callbackUptimeMs
         if (isProcessingJobActive.compareAndSet(false, true)) {
             // First relevant event starts processing immediately on background serviceScope
             workerJob = serviceScope.launch {
                 processAccessibilityQueue(currentCoordinator)
             }
         } else {
-            // Already busy processing an offer/window; mark recheck pending for after the current pass
+            // Coalesced callbacks request a later fresh read; they are not fabricated click attempts.
+            RapidoStageOneTelemetry.recordCoalescedRead()
             isRecheckPending.set(true)
         }
     }
@@ -579,11 +586,16 @@ class RideAccessibilityService : AccessibilityService() {
                 val targetPkg = pendingPackageName
                 if (targetPkg != null) {
                     RideRuntime.health.processingStarted()
+                    val stageOneAttemptId = RapidoStageOneTelemetry.beginRead(
+                        pendingEventUptimeMs,
+                        pendingCallbackUptimeMs
+                    )
                     try {
                         withTimeout(RuntimeHealthMonitor.WORKER_DEADLINE_MS) {
-                            processPlatformHierarchy(targetPkg, coordinator)
+                            processPlatformHierarchy(targetPkg, coordinator, stageOneAttemptId)
                         }
                     } finally {
+                        RapidoStageOneTelemetry.finishRead(stageOneAttemptId, "READ_COMPLETE")
                         RideRuntime.health.processingEnded()
                     }
                 }
@@ -615,7 +627,11 @@ class RideAccessibilityService : AccessibilityService() {
      * Inspects the platform window hierarchy on the background thread and forwards any verified offer
      * to the RideProcessingCoordinator.
      */
-    private suspend fun processPlatformHierarchy(targetPackage: String, coordinator: RideProcessingCoordinator) {
+    private suspend fun processPlatformHierarchy(
+        targetPackage: String,
+        coordinator: RideProcessingCoordinator,
+        stageOneAttemptId: Long?
+    ) {
         currentCoroutineContext().ensureActive()
         if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
         if (!coordinator.isRuntimeReady()) {
@@ -707,7 +723,8 @@ class RideAccessibilityService : AccessibilityService() {
                 val processed = coordinator.processOffer(
                     offer = classifiedOffer,
                     rootNode = verifiedRoot,
-                    liveRuntime = true
+                    liveRuntime = true,
+                    stageOneAttemptId = stageOneAttemptId
                 )
                 // Multi-Stop OFF has its own non-clicking skip rule; it follows the same
                 // Bad Ride Alert display preference as other REJECT/IGNORE recommendations.
