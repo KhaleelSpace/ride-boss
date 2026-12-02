@@ -428,6 +428,7 @@ export class AuthService {
     // database record, bypass customer session takeover. Client claims are ignored.
     const adminRole = await this.getAdminRoleForEmail(user.email);
     const isOwnerAdminDriver = await this.hasUnlimitedAdminDevices(user.email, adminRole);
+    // Normal customer accounts still require explicit confirmation before another phone takes over.
 
     const rawRefreshToken = CryptoUtils.generateRandomToken(48);
     const refreshTokenHash = CryptoUtils.hashToken(rawRefreshToken);
