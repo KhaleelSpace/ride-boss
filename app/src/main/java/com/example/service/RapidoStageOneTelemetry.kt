@@ -19,6 +19,7 @@ object RapidoStageOneTelemetry {
         val elapsedNanos: Long,
         val eventUptimeMs: Long?,
         val callbackUptimeMs: Long?,
+        val scheduledUptimeMs: Long?,
         val readerStartedUptimeMs: Long?,
         val outcome: String
     )
@@ -69,6 +70,7 @@ object RapidoStageOneTelemetry {
     fun beginRead(
         eventUptimeMs: Long?,
         callbackUptimeMs: Long?,
+        scheduledUptimeMs: Long? = null,
         readerStartedUptimeMs: Long? = SystemClock.uptimeMillis()
     ): Long? = synchronized(lock) {
         if (!enabled) return null
@@ -84,6 +86,7 @@ object RapidoStageOneTelemetry {
                 elapsedNanos = SystemClock.elapsedRealtimeNanos(),
                 eventUptimeMs = eventUptimeMs,
                 callbackUptimeMs = callbackUptimeMs,
+                scheduledUptimeMs = scheduledUptimeMs,
                 readerStartedUptimeMs = readerStartedUptimeMs,
                 outcome = "READING"
             )
@@ -148,6 +151,7 @@ object RapidoStageOneTelemetry {
         appendLine("RETRY callback→click: N/A / N/A / N/A / N/A")
         appendLine("RETRY event→click (uptime): N/A / N/A / N/A / N/A")
         appendLine("Event→callback (uptime): ${summary(snapshot.reads.mapNotNull { sample -> sample.eventUptimeMs?.let { e -> sample.callbackUptimeMs?.let { c -> (c - e).toDouble().takeIf { it >= 0 } } } }, snapshot.reads.size)}")
+        appendLine("Callback→scheduled: ${summary(snapshot.reads.mapNotNull { sample -> sample.callbackUptimeMs?.let { c -> sample.scheduledUptimeMs?.let { s -> (s - c).toDouble().takeIf { it >= 0 } } } }, snapshot.reads.size)}")
         appendLine("Callback→reader started: ${summary(snapshot.reads.mapNotNull { sample -> sample.callbackUptimeMs?.let { c -> sample.readerStartedUptimeMs?.let { r -> (r - c).toDouble().takeIf { it >= 0 } } } }, snapshot.reads.size)}")
         appendLine("Read outcomes (retained reads): ${snapshot.reads.groupingBy { it.outcome }.eachCount().toSortedMap().entries.joinToString { "${it.key}=${it.value}" }}")
         appendLine("Click cohort: first successful Accept ACTION_CLICK / verified gesture dispatch only; confirmation proof and deeper parser/target stages are N/A until instrumented.")
