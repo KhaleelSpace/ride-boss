@@ -170,6 +170,50 @@ class SmartDrivoExclusivePrecedenceTest {
         assertEquals(30f, result.effectiveRupeesPerDropKm ?: 0f, 0.001f)
     }
 
+    @Test fun liveCompletenessUsesOnlyTheFieldsRequiredByEachMode() {
+        val basic = offer(destination = "Hitech City")
+        val noDistances = basic.copy(pickupDistanceKm = null, dropDistanceKm = null)
+        assertFalse(RideRuleEngine.isLiveOfferIncomplete(
+            noDistances, eligibleConfig(ExclusiveSmartFilterMode.FARE_MATCH)
+        ))
+        assertTrue(RideRuleEngine.isLiveOfferIncomplete(
+            noDistances, eligibleConfig(ExclusiveSmartFilterMode.DISTANCE_MATCH)
+        ))
+        assertTrue(RideRuleEngine.isLiveOfferIncomplete(
+            noDistances, eligibleConfig(ExclusiveSmartFilterMode.KM_EARNINGS)
+        ))
+        assertTrue(RideRuleEngine.isLiveOfferIncomplete(
+            noDistances, eligibleConfig(ExclusiveSmartFilterMode.MINIMUM_HOURLY)
+        ))
+        assertTrue(RideRuleEngine.isLiveOfferIncomplete(
+            noDistances, eligibleConfig(ExclusiveSmartFilterMode.STANDARD)
+        ))
+    }
+
+    @Test fun destinationRemainsRequiredForExclusiveModesSoNoGoCannotBeSkipped() {
+        val missingDestination = offer().copy(dropArea = "Not available")
+        listOf(
+            ExclusiveSmartFilterMode.FARE_MATCH,
+            ExclusiveSmartFilterMode.DISTANCE_MATCH,
+            ExclusiveSmartFilterMode.KM_EARNINGS,
+            ExclusiveSmartFilterMode.MINIMUM_HOURLY
+        ).forEach { mode ->
+            assertTrue(
+                "Destination required for $mode",
+                RideRuleEngine.isLiveOfferIncomplete(missingDestination, eligibleConfig(mode))
+            )
+        }
+    }
+
+    @Test fun fareMatchDoesNotTreatMissingOrZeroFareAsComplete() {
+        assertTrue(RideRuleEngine.isLiveOfferIncomplete(
+            offer(fare = 0f), eligibleConfig(ExclusiveSmartFilterMode.FARE_MATCH)
+        ))
+        assertTrue(RideRuleEngine.isLiveOfferIncomplete(
+            offer(fare = Float.NaN), eligibleConfig(ExclusiveSmartFilterMode.FARE_MATCH)
+        ))
+    }
+
     @Test fun minimumHourlyUsesTwentyKmphAndFiveMinuteWait() {
         val result = SmartDrivoEarningsPolicy.evaluateMinimumHourly(offer(175f, 2f, 8f), 300f, 2f)
         assertTrue(result.matched)

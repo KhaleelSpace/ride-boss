@@ -62,13 +62,32 @@ class RideRuleEngine {
                 return input.pickupArea.isBlank() || input.pickupArea == "Not available" ||
                     input.dropArea.isBlank() || input.dropArea == "Not available"
             }
-            if (config.pickupRejectGuardEnabled) return input.pickupDistanceKm?.isFinite() != true ||
-                input.dropArea.isBlank() || input.dropArea == "Not available"
-            if (config.isFastestModeEnabled) return input.pickupDistanceKm == null
-            return input.pickupDistanceKm == null ||
-                input.dropDistanceKm == null ||
-                input.pickupArea.isBlank() || input.pickupArea == "Not available" ||
-                input.dropArea.isBlank() || input.dropArea == "Not available"
+            val hasDropArea = input.dropArea.isNotBlank() && input.dropArea != "Not available"
+            val hasPickupArea = input.pickupArea.isNotBlank() && input.pickupArea != "Not available"
+            val hasFare = input.fareInRupees.isFinite() && input.fareInRupees > 0f
+            val hasPickupDistance = input.pickupDistanceKm?.let { it.isFinite() && it >= 0f } == true
+            val hasDropDistance = input.dropDistanceKm?.let { it.isFinite() && it > 0f } == true
+
+            if (config.pickupRejectGuardEnabled) {
+                return !hasPickupDistance || !hasDropArea
+            }
+
+            // NO GO/GO TO are evaluated before all SmartDrivo exclusive modes.
+            // Keep a reliable destination available whenever area controls are enabled.
+            val needsDestination = config.noGoGroupsMasterEnabled || config.goToGroupsMasterEnabled
+            val destinationMissing = needsDestination && !hasDropArea
+
+            return when (config.exclusiveSmartFilterMode) {
+                ExclusiveSmartFilterMode.STANDARD -> !hasPickupDistance || !hasDropDistance ||
+                    !hasPickupArea || !hasDropArea
+                ExclusiveSmartFilterMode.FARE_MATCH -> !hasFare || destinationMissing
+                ExclusiveSmartFilterMode.DISTANCE_MATCH ->
+                    !hasPickupDistance || !hasDropDistance || destinationMissing
+                ExclusiveSmartFilterMode.KM_EARNINGS ->
+                    !hasFare || !hasPickupDistance || !hasDropDistance || destinationMissing
+                ExclusiveSmartFilterMode.MINIMUM_HOURLY ->
+                    !hasFare || !hasPickupDistance || !hasDropDistance || destinationMissing
+            }
         }
     }
 
