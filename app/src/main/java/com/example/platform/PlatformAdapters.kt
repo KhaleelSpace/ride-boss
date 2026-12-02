@@ -34,7 +34,6 @@ sealed class RapidoAcceptResult {
 
 enum class RapidoObservationStatus {
     CONFIRMED,
-    REJECTED,
     TRANSITIONAL,
     TAKEN_BY_ANOTHER,
     NONE
@@ -42,6 +41,17 @@ enum class RapidoObservationStatus {
 
 data class RapidoConfirmationObservation(
     val status: RapidoObservationStatus,
+    val matchedMarker: String? = null
+)
+
+enum class RapidoRejectObservationStatus {
+    REJECTED,
+    TRANSITIONAL,
+    NONE
+}
+
+data class RapidoRejectConfirmationObservation(
+    val status: RapidoRejectObservationStatus,
     val matchedMarker: String? = null
 )
 
@@ -110,21 +120,6 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             "another captain"
         )
 
-        // Only explicit positive result phrases can confirm a rejection.
-        // Generic "Reject"/"Decline" CTA labels are deliberately excluded.
-        val STRONG_REJECTED_KEYWORDS = listOf(
-            "order rejected successfully",
-            "ride rejected successfully",
-            "offer rejected successfully",
-            "order declined successfully",
-            "ride declined successfully",
-            "offer declined successfully",
-            "you have rejected this order",
-            "you declined this order",
-            "order has been rejected",
-            "ride has been rejected"
-        )
-
         // Transitional keywords during server-side order assignment (keep pending confirmation)
         val TRANSITIONAL_KEYWORDS = listOf(
             "thanks for accepting",
@@ -156,11 +151,6 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
             if (texts.isEmpty()) return RapidoConfirmationObservation(RapidoObservationStatus.NONE)
             val combined = texts.joinToString(" ").lowercase()
-
-            val rejectedMarker = STRONG_REJECTED_KEYWORDS.firstOrNull { combined.contains(it) }
-            if (rejectedMarker != null) {
-                return RapidoConfirmationObservation(RapidoObservationStatus.REJECTED, rejectedMarker)
-            }
 
             // 1. Explicit failure evidence: Order taken by another captain (immediate hard negative)
             val hardNegative = TAKEN_BY_ANOTHER_KEYWORDS.firstOrNull { combined.contains(it) }
@@ -195,6 +185,55 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
 
             return RapidoConfirmationObservation(RapidoObservationStatus.NONE)
+        }
+
+        private val STRONG_REJECTED_KEYWORDS = listOf(
+            "order rejected successfully",
+            "ride rejected successfully",
+            "offer rejected successfully",
+            "order declined successfully",
+            "ride declined successfully",
+            "offer declined successfully",
+            "you have rejected this order",
+            "you declined this order",
+            "order has been rejected",
+            "ride has been rejected"
+        )
+        private val REJECT_TRANSITIONAL_KEYWORDS = listOf(
+            "rejecting order",
+            "declining order",
+            "processing rejection",
+            "processing decline",
+            "please wait while we process your rejection"
+        )
+
+        /**
+         * A separate reject observer keeps the Accept result state machine unchanged.
+         * Only positive Rapido result phrases count as a completed rejection.
+         */
+        fun checkRejectConfirmationObservation(rootNode: Any?): RapidoRejectConfirmationObservation {
+            val texts = mutableListOf<String>()
+            when (rootNode) {
+                is AccessibilityNodeInfo -> {
+                    if (!rootNode.packageName?.toString().equals("com.rapido.rider", ignoreCase = true)) {
+                        return RapidoRejectConfirmationObservation(RapidoRejectObservationStatus.NONE)
+                    }
+                    extractNodeTextsBounded(rootNode, texts, maxDepth = 12)
+                }
+                is List<*> -> rootNode.forEach { it?.toString()?.trim()?.let { value -> if (value.isNotEmpty()) texts.add(value) } }
+                is String -> texts.add(rootNode)
+            }
+            if (texts.isEmpty()) return RapidoRejectConfirmationObservation(RapidoRejectObservationStatus.NONE)
+            val combined = texts.joinToString(" ").lowercase()
+            val positive = STRONG_REJECTED_KEYWORDS.firstOrNull { combined.contains(it) }
+            if (positive != null) {
+                return RapidoRejectConfirmationObservation(RapidoRejectObservationStatus.REJECTED, positive)
+            }
+            val transitional = REJECT_TRANSITIONAL_KEYWORDS.firstOrNull { combined.contains(it) }
+            if (transitional != null) {
+                return RapidoRejectConfirmationObservation(RapidoRejectObservationStatus.TRANSITIONAL, transitional)
+            }
+            return RapidoRejectConfirmationObservation(RapidoRejectObservationStatus.NONE)
         }
 
         fun isRapidoBundleOrder(rootNode: AccessibilityNodeInfo?, cardTexts: List<String> = emptyList()): Boolean {
@@ -337,10 +376,6 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             RapidoObservationStatus.CONFIRMED -> {
                 Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate positive confirmation: ${observation.matchedMarker}")
                 RapidoAcceptResult.Confirmed
-            }
-            RapidoObservationStatus.REJECTED -> {
-                Log.w(DIAG_TAG, "[ACCEPT RESULT] Reject marker appeared after Accept dispatch: ${observation.matchedMarker}")
-                RapidoAcceptResult.Failed("Rapido displayed a rejection result after Accept was requested")
             }
             RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
                 Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate order taken by another: ${observation.matchedMarker}")

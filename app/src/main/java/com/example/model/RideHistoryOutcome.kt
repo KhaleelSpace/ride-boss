@@ -2,6 +2,7 @@ package com.example.model
 
 enum class RideHistoryOutcome(val label: String) {
     ACCEPTED("Accepted"),
+    REJECTED("Rejected"),
     FILTERED("Filtered"),
     NOT_CONFIRMED("Not Confirmed"),
     SKIPPED("Skipped")
@@ -14,6 +15,10 @@ fun classifyRideHistoryOutcome(
 ): RideHistoryOutcome {
     val d = decision.trim().uppercase()
     val r = reason.trim().uppercase()
+
+    if (d == "SUCCESS-REJECTED" || d == "REJECT_CONFIRMED") {
+        return RideHistoryOutcome.REJECTED
+    }
 
     if (
         d == "ACCEPTED" ||
@@ -28,10 +33,15 @@ fun classifyRideHistoryOutcome(
     if (
         d == "DRIVER REVIEW REQUIRED" ||
         d == "ACCEPT DECISION" ||
+        d == "ACCEPT PENDING" ||
         d == "ACCEPT_FAILED" ||
         d == "TAKEN_BY_ANOTHER" ||
         d.contains("TAKEN BY ANOTHER") ||
+        d == "REJECT PENDING" ||
+        d == "REJECT FAILED" ||
+        d == "REJECT DECISION" ||
         r.contains("ACCEPT NOT CONFIRMED") ||
+        r.contains("REJECT NOT CONFIRMED") ||
         r.contains("FINAL RESULT NOT CONFIRMED") ||
         (d.startsWith("IGNORE") && (
             r.contains("RIDE MEETS ACTIVE") ||
@@ -45,7 +55,7 @@ fun classifyRideHistoryOutcome(
     if (
         d.startsWith("SKIP") ||
         r.contains("BUNDLE ORDER") ||
-        r.contains("BUNDLE / 1 STOP") || // Legacy combined records remain readable.
+        r.contains("BUNDLE / 1 STOP") ||
         r.contains("MULTI-STOP ORDERS OFF") ||
         r.contains("UNSUPPORTED") ||
         r.contains("NOT SUPPORTED") ||
@@ -57,7 +67,7 @@ fun classifyRideHistoryOutcome(
     }
 
     if (
-        d == "REJECTED" ||
+        d == "REJECTED" || // Older click-level records remain classified as filtered for compatibility.
         d == "RAPIDO REJECTED" ||
         d == "MANUAL REJECTED" ||
         d == "AREA_FILTERED" ||
@@ -75,7 +85,5 @@ fun classifyRideHistoryOutcome(
         return RideHistoryOutcome.FILTERED
     }
 
-    // Legacy/unknown "ignored" records are safest to present as deliberately skipped,
-    // rather than implying a filter failure or a confirmed reject action.
     return RideHistoryOutcome.SKIPPED
 }

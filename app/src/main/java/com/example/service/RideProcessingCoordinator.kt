@@ -43,6 +43,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import com.example.platform.DefaultRapidoActionExecutor
 import com.example.platform.RapidoObservationStatus
+import com.example.platform.RapidoRejectObservationStatus
 
 internal fun shouldPlayRideDecisionChime(soundAlertsEnabled: Boolean, quietModeEnabled: Boolean): Boolean =
     soundAlertsEnabled && !quietModeEnabled
@@ -387,37 +388,34 @@ class RideProcessingCoordinator(
                 delay(pollIntervalMs)
                 val activeRoot = activeNodeSupplier?.invoke()
                 if (activeRoot != null) {
-                    val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(activeRoot)
-                    val expectedPositive = when (pending.action) {
-                        RuleDecision.ACCEPT -> observation.status == RapidoObservationStatus.CONFIRMED
-                        RuleDecision.REJECT -> observation.status == RapidoObservationStatus.REJECTED
-                        else -> false
-                    }
-                    val oppositePositive = when (pending.action) {
-                        RuleDecision.ACCEPT -> observation.status == RapidoObservationStatus.REJECTED
-                        RuleDecision.REJECT -> observation.status == RapidoObservationStatus.CONFIRMED
-                        else -> false
-                    }
-                    when {
-                        expectedPositive -> {
-                            isDone = true
-                            onRapidoConfirmed(
-                                pending,
-                                observation.matchedMarker ?: if (pending.action == RuleDecision.ACCEPT) "active ride" else "rejected state"
-                            )
+                    if (pending.action == RuleDecision.ACCEPT) {
+                        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(activeRoot)
+                        when (observation.status) {
+                            RapidoObservationStatus.CONFIRMED -> {
+                                isDone = true
+                                onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+                            }
+                            RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
+                                isDone = true
+                                onRapidoFailed(pending, isTakenByAnother = true,
+                                    marker = observation.matchedMarker ?: "taken by another")
+                            }
+                            RapidoObservationStatus.TRANSITIONAL -> {
+                                Log.i("RideBossRapidoSpeed", "[ACCEPT PENDING] '${observation.matchedMarker}' observed after driver-confirmed Accept.")
+                            }
+                            RapidoObservationStatus.NONE -> Unit
                         }
-                        observation.status == RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
-                            isDone = true
-                            onRapidoFailed(pending, isTakenByAnother = true,
-                                marker = observation.matchedMarker ?: "taken by another")
-                        }
-                        oppositePositive -> {
-                            isDone = true
-                            onRapidoFailed(pending, isTakenByAnother = false,
-                                marker = "Unexpected opposite Rapido state after ${pending.action.name}")
-                        }
-                        observation.status == RapidoObservationStatus.TRANSITIONAL -> {
-                            Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [TRANSITIONAL_STATE] '${observation.matchedMarker}' observed at +${System.currentTimeMillis() - clickTimestamp}ms post-action | STATE=PENDING_CONFIRMATION")
+                    } else if (pending.action == RuleDecision.REJECT) {
+                        val observation = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(activeRoot)
+                        when (observation.status) {
+                            RapidoRejectObservationStatus.REJECTED -> {
+                                isDone = true
+                                onRapidoConfirmed(pending, observation.matchedMarker ?: "positive rejection result")
+                            }
+                            RapidoRejectObservationStatus.TRANSITIONAL -> {
+                                Log.i("RideBossRapidoReject", "[REJECT PENDING] '${observation.matchedMarker}' observed; awaiting a positive result.")
+                            }
+                            RapidoRejectObservationStatus.NONE -> Unit
                         }
                     }
                 }
@@ -439,42 +437,42 @@ class RideProcessingCoordinator(
         }
         if (pendingList.isEmpty() || rootNode == null) return false
 
-        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(rootNode)
         var handled = false
         pendingList.forEach { pending ->
-            val expectedPositive = when (pending.action) {
-                RuleDecision.ACCEPT -> observation.status == RapidoObservationStatus.CONFIRMED
-                RuleDecision.REJECT -> observation.status == RapidoObservationStatus.REJECTED
-                else -> false
-            }
-            val oppositePositive = when (pending.action) {
-                RuleDecision.ACCEPT -> observation.status == RapidoObservationStatus.REJECTED
-                RuleDecision.REJECT -> observation.status == RapidoObservationStatus.CONFIRMED
-                else -> false
-            }
-            when {
-                expectedPositive -> {
-                    onRapidoConfirmed(pending, observation.matchedMarker ?: "positive result")
-                    handled = true
+            when (pending.action) {
+                RuleDecision.ACCEPT -> {
+                    val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(rootNode)
+                    when (observation.status) {
+                        RapidoObservationStatus.CONFIRMED -> {
+                            onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+                            handled = true
+                        }
+                        RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
+                            onRapidoFailed(pending, isTakenByAnother = true,
+                                marker = observation.matchedMarker ?: "taken by another")
+                            handled = true
+                        }
+                        RapidoObservationStatus.TRANSITIONAL ->
+                            Log.i("RideBossRapidoSpeed", "[ACCEPT PENDING] '${observation.matchedMarker}' observed.")
+                        RapidoObservationStatus.NONE -> Unit
+                    }
                 }
-                observation.status == RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
-                    onRapidoFailed(pending, isTakenByAnother = true,
-                        marker = observation.matchedMarker ?: "taken by another")
-                    handled = true
+                RuleDecision.REJECT -> {
+                    val observation = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(rootNode)
+                    when (observation.status) {
+                        RapidoRejectObservationStatus.REJECTED -> {
+                            onRapidoConfirmed(pending, observation.matchedMarker ?: "positive rejection result")
+                            handled = true
+                        }
+                        RapidoRejectObservationStatus.TRANSITIONAL ->
+                            Log.i("RideBossRapidoReject", "[REJECT PENDING] '${observation.matchedMarker}' observed.")
+                        RapidoRejectObservationStatus.NONE -> Unit
+                    }
                 }
-                oppositePositive -> {
-                    onRapidoFailed(pending, isTakenByAnother = false,
-                        marker = "Unexpected opposite Rapido state after ${pending.action.name}")
-                    handled = true
-                }
+                else -> Unit
             }
         }
         if (handled) return true
-        if (observation.status == RapidoObservationStatus.TRANSITIONAL) {
-            pendingList.forEach { pending ->
-                Log.i("RideBossRapidoSpeed", "[RAPIDO SPEED] [TRANSITIONAL_STATE] '${observation.matchedMarker}' observed at +${System.currentTimeMillis() - pending.clickTimestamp}ms post-action | STATE=PENDING_CONFIRMATION")
-            }
-        }
         return false
     }
 
@@ -498,7 +496,7 @@ class RideProcessingCoordinator(
 
         // 2. Exactly once: Room Database History recorded as SUCCESS-ACCEPTED
         try {
-            val outcome = if (pending.action == RuleDecision.ACCEPT) "SUCCESS-ACCEPTED" else "REJECTED"
+            val outcome = if (pending.action == RuleDecision.ACCEPT) "SUCCESS-ACCEPTED" else "SUCCESS-REJECTED"
             val timing = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} • " +
                 "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} • " +
                 "Dispatched ${formatDriverReviewTime(pending.clickTimestamp)} • " +
@@ -575,7 +573,7 @@ class RideProcessingCoordinator(
                 result = pending.ruleResult.copy(reason = "$reason • $timing"),
                 customScreenshotRef = pending.customScreenshotRef,
                 actionExecuted = false,
-                truthfulDecision = if (pending.action == RuleDecision.ACCEPT) "ACCEPT DECISION" else "REJECT DECISION",
+                truthfulDecision = if (pending.action == RuleDecision.ACCEPT) "ACCEPT DECISION" else "REJECT FAILED",
                 latencyMs = now - pending.clickTimestamp,
                 clicksCount = 1
             )

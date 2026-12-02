@@ -33,24 +33,35 @@ class RapidoConfirmationObservationTest {
     }
 
     @Test
-    fun rejectionIsConfirmedOnlyByExplicitPositiveResultText() {
-        val buttonLabels = DefaultRapidoActionExecutor.checkConfirmationObservation(
-            listOf("Accept", "Decline", "Order details")
+    fun genericRejectAndDeclineControlsDoNotConfirmRejection() {
+        val buttonLabels = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(
+            listOf("Accept", "Decline", "Reject", "Order details")
         )
-        assertEquals(RapidoObservationStatus.NONE, buttonLabels.status)
+        assertEquals(RapidoRejectObservationStatus.NONE, buttonLabels.status)
+    }
 
-        val positive = DefaultRapidoActionExecutor.checkConfirmationObservation(
+    @Test
+    fun onlyExplicitPositiveResultTextConfirmsRejection() {
+        val positive = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(
             listOf("Order declined successfully")
         )
-        assertEquals(RapidoObservationStatus.REJECTED, positive.status)
+        assertEquals(RapidoRejectObservationStatus.REJECTED, positive.status)
         assertEquals("order declined successfully", positive.matchedMarker)
     }
 
     @Test
-    fun rejectedStateIsNotClassifiedAsAccepted() {
-        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(
-            listOf("You have rejected this order")
+    fun rejectionProcessingTextRemainsPending() {
+        val pending = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(
+            listOf("Processing rejection")
         )
-        assertEquals(RapidoObservationStatus.REJECTED, observation.status)
+        assertEquals(RapidoRejectObservationStatus.TRANSITIONAL, pending.status)
+    }
+
+    @Test
+    fun acceptedRideMarkersCannotConfirmRejection() {
+        val accepted = DefaultRapidoActionExecutor.checkRejectConfirmationObservation(
+            listOf("Order accepted", "Go to pickup zone")
+        )
+        assertEquals(RapidoRejectObservationStatus.NONE, accepted.status)
     }
 }
