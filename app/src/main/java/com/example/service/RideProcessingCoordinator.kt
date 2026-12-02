@@ -1049,9 +1049,9 @@ class RideProcessingCoordinator(
             ) {
                 acceptState = AcceptState.IGNORED
                 val isBlockedBundle = offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled
-                // Auto Reject is separate from alert display and is never dispatched live.
+                // Auto Reject is separate from alert display and may dispatch for live Rapido
+                // offers only through the adapter's verified, order-card-local Accessibility target.
                 val shouldAutoDecline = offer.platform == RidePlatform.RAPIDO &&
-                        !liveRuntime &&
                         ruleResult.decision == RuleDecision.REJECT &&
                         filterConfig.isAutoDeclineBadRidesEnabled &&
                         !isBlockedBundle
@@ -1081,9 +1081,9 @@ class RideProcessingCoordinator(
                     overlayManager.showBadRideAlert(
                         orderId = stableOrderId,
                         title = when {
+                            shouldAutoDecline && actionSuccess -> "Bad Ride Detected - Auto Rejected"
                             liveRuntime && ruleResult.decision == RuleDecision.REJECT -> "REJECT RECOMMENDED"
                             liveRuntime -> "IGNORE RECOMMENDED"
-                            shouldAutoDecline && actionSuccess -> "Bad Ride Detected - Auto Rejected"
                             else -> "Bad Ride Detected - Ignored"
                         },
                         reason = if (isBlockedBundle) "Bundle Order" else ruleResult.reason
