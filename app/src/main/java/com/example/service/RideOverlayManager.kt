@@ -386,7 +386,7 @@ class RideOverlayManager(
 
                 if (popupData.requiresDriverConfirmation) {
                     val reviewNotice = TextView(ctx).apply {
-                        text = "Confirm only when safely stopped. Ride Boss will recheck this exact Rapido offer before the requested action."
+                        text = "Review only. No live booking action is sent to Rapido from this build."
                         setTextColor(0xFF92400E.toInt())
                         textSize = 11f
                         setPadding(0, (8 * dm.density).toInt(), 0, (8 * dm.density).toInt())
@@ -394,7 +394,14 @@ class RideOverlayManager(
                     expandedLayout.addView(reviewNotice)
 
                     val confirmButton = TextView(ctx).apply {
-                        text = if (popupData.decision == RuleDecision.ACCEPT) "CONFIRM & ACCEPT" else "CONFIRM & REJECT"
+                        val actionHandlerAvailable = driverReviewActionHandler != null
+                        text = if (actionHandlerAvailable) {
+                            if (popupData.decision == RuleDecision.ACCEPT) "CONFIRM & ACCEPT" else "CONFIRM & REJECT"
+                        } else {
+                            "LIVE ACTION NOT ENABLED"
+                        }
+                        isEnabled = actionHandlerAvailable
+                        alpha = if (actionHandlerAvailable) 1f else 0.55f
                         setTextColor(Color.WHITE)
                         textSize = 14f
                         typeface = Typeface.DEFAULT_BOLD
@@ -414,7 +421,7 @@ class RideOverlayManager(
                             text = "REVALIDATING OFFER…"
                             val handler = driverReviewActionHandler
                             if (handler == null) {
-                                text = "ACCESSIBILITY SERVICE UNAVAILABLE"
+                                text = "LIVE ACTION NOT ENABLED"
                                 alpha = 1f
                                 isEnabled = false
                                 Log.w("RideBossRapidoReview", "Driver confirmation requested without a live service handler for $bId")

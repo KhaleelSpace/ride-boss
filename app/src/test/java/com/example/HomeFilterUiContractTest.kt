@@ -378,4 +378,14 @@ class HomeFilterUiContractTest {
         return if (direct.exists()) direct.readText()
         else File("app/src/main/java/com/example/$relative").readText()
     }
+
+    @Test
+    fun liveReviewOverlayNeverShowsAnEnabledActionWithoutARegisteredHandler() {
+        val overlay = source("service/RideOverlayManager.kt")
+        assertTrue(overlay.contains("Review only. No live booking action is sent to Rapido from this build."))
+        assertTrue(overlay.contains("val actionHandlerAvailable = driverReviewActionHandler != null"))
+        assertTrue(overlay.contains("isEnabled = actionHandlerAvailable"))
+        assertTrue(overlay.contains("LIVE ACTION NOT ENABLED"))
+    }
+
 }
