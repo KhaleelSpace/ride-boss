@@ -55,6 +55,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class MockOrderSimulationResult(
     val input: RideRuleInput,
@@ -68,6 +70,26 @@ data class FreeTrialUiState(
     val errorMessage: String? = null,
     val syncedElapsedRealtime: Long? = null
 )
+
+internal suspend fun saveDriverProfileWithPolicy(
+    requireRemoteSave: Boolean,
+    saveProfile: suspend () -> Result<UserProfile>
+): Result<UserProfile> {
+    return try {
+        if (requireRemoteSave) {
+            withTimeoutOrNull(20_000L) { saveProfile() }
+                ?: Result.failure(
+                    IllegalStateException("Saving took too long. Check your internet connection and try again.")
+                )
+        } else {
+            saveProfile()
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+}
 
 class RideBossViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -240,22 +262,28 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         mobileNumber: String? = null,
         vehicleType: VehicleType? = null,
         state: String? = null,
-        onSuccess: (() -> Unit)? = null
+        requireRemoteSave: Boolean = false,
+        onComplete: ((Result<UserProfile>) -> Unit)? = null
     ) {
         viewModelScope.launch {
-            val result = authRepository.updateDriverProfile(
-                name = name,
-                mobileNumber = mobileNumber,
-                vehicleType = vehicleType,
-                state = state
-            )
-            if (result.isSuccess) {
-                _uiToastEvent.emit("Driver profile saved successfully")
-                onSuccess?.invoke()
-            } else {
-                _uiToastEvent.emit("Profile saved locally")
-                onSuccess?.invoke()
+            val result = saveDriverProfileWithPolicy(requireRemoteSave) {
+                authRepository.updateDriverProfile(
+                    name = name,
+                    mobileNumber = mobileNumber,
+                    vehicleType = vehicleType,
+                    state = state,
+                    requireRemoteSave = requireRemoteSave
+                )
             }
+
+            if (onComplete == null) {
+                if (result.isSuccess) {
+                    _uiToastEvent.emit("Driver profile saved successfully")
+                } else {
+                    _uiToastEvent.emit("Profile could not be saved. Please try again.")
+                }
+            }
+            onComplete?.invoke(result)
         }
     }
 

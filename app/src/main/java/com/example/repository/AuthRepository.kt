@@ -29,6 +29,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.squareup.moshi.Types
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -605,7 +606,8 @@ class AuthRepository(
         name: String? = null,
         mobileNumber: String? = null,
         vehicleType: VehicleType? = null,
-        state: String? = null
+        state: String? = null,
+        requireRemoteSave: Boolean = false
     ): Result<UserProfile> = withContext(Dispatchers.IO) {
         val current = _currentUser.value
         val vehicleTypeString = when (vehicleType) {
@@ -615,6 +617,7 @@ class AuthRepository(
             null -> null
         }
 
+        var remoteSaveFailure = "The server could not confirm your profile details. Please try again."
         val token = sessionManager.getAccessToken()
         if (!token.isNullOrBlank()) {
             try {
@@ -625,19 +628,48 @@ class AuthRepository(
                     state = state
                 )
                 val response = apiService.updateProfile("Bearer $token", req)
-                if (response.isSuccessful && response.body()?.success == true && response.body()?.data != null) {
-                    val updated = mapProfileDtoToUserProfile(response.body()!!.data!!, current)
-                    _currentUser.value = updated
-                    _authState.value = AuthState.LoggedIn(updated)
-                    sessionManager.saveCachedUserProfile(updated)
-                    return@withContext Result.success(updated)
+                val responseBody = response.body()
+                if (response.isSuccessful && responseBody?.success == true && responseBody.data != null) {
+                    val mapped = mapProfileDtoToUserProfile(responseBody.data, current)
+                    // Some API versions omit fields from the update response. Preserve the exact
+                    // values submitted in this successful update, but never mask conflicting
+                    // values returned by the server.
+                    val updated = mapped.copy(
+                        displayName = if (responseBody.data.name.isNullOrBlank()) name ?: mapped.displayName else mapped.displayName,
+                        mobileNumber = responseBody.data.mobileNumber ?: mobileNumber ?: mapped.mobileNumber,
+                        vehicleType = if (responseBody.data.vehicleType.isNullOrBlank()) vehicleType ?: mapped.vehicleType else mapped.vehicleType,
+                        state = responseBody.data.state ?: state ?: mapped.state
+                    )
+                    val vehicleConfirmed = vehicleType == null || updated.vehicleType == vehicleType
+                    if (requireRemoteSave && (!updated.hasCompletedProfile() || !vehicleConfirmed)) {
+                        remoteSaveFailure = "The server did not confirm all saved details. Please try again."
+                    } else {
+                        _currentUser.value = updated
+                        _authState.value = AuthState.LoggedIn(updated)
+                        sessionManager.saveCachedUserProfile(updated)
+                        return@withContext Result.success(updated)
+                    }
+                } else {
+                    val errorDto = responseBody?.error ?: parseErrorDto(response.errorBody())
+                    remoteSaveFailure = errorDto?.message?.takeIf { it.isNotBlank() }
+                        ?: "The server could not save your profile. Please try again."
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
-                // Fallback to local update if network is transiently failing
+                remoteSaveFailure = "Could not reach the server. Check your internet connection and try again."
             }
+        } else {
+            remoteSaveFailure = "Your sign-in session expired. Please sign in again and retry."
         }
 
-        // Local state update fallback
+        // Registration must be confirmed by the backend before Home navigation. Keep the form
+        // open on network/server failure instead of treating a local cache write as success.
+        if (requireRemoteSave) {
+            return@withContext Result.failure(IllegalStateException(remoteSaveFailure))
+        }
+
+        // Existing profile-edit flows retain their previous local fallback behavior.
         val base = current ?: UserProfile(
             userId = "usr_local",
             displayName = name ?: "Driver",

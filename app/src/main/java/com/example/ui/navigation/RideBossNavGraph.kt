@@ -295,18 +295,20 @@ fun RideBossNavGraph(
                 onUpdateDriverPreferences = { vehicleType, platforms ->
                     appViewModel.updateDriverPreferences(vehicleType, platforms)
                 },
-                onSaveProfile = { name, mobile, vehicleType, state ->
+                onSaveProfile = { name, mobile, vehicleType, state, onComplete ->
                     appViewModel.updateDriverProfile(
                         name = name,
                         mobileNumber = mobile,
                         vehicleType = vehicleType,
                         state = state,
-                        onSuccess = {
-                            navController.navigate(Screen.Main.route) {
-                                popUpTo(Screen.Account.route) { inclusive = true }
-                            }
-                        }
+                        requireRemoteSave = user?.requiresDriverProfileCompletion() == true,
+                        onComplete = onComplete
                     )
+                },
+                onProfileSaved = {
+                    navController.navigate(Screen.Main.route) {
+                        popUpTo(Screen.Account.route) { inclusive = true }
+                    }
                 },
                 onSetAccountStateForTesting = { status ->
                     appViewModel.setAccountStateForTesting(status)

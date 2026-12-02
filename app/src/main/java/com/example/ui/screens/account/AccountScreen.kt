@@ -41,6 +41,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -59,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +80,8 @@ import com.example.model.VehicleType
 import com.example.model.isValidIndianMobile
 import com.example.model.normalizeIndianMobile
 import com.example.ui.theme.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -85,12 +89,16 @@ fun AccountScreen(
     user: UserProfile?,
     onSignOut: () -> Unit,
     onUpdateDriverPreferences: (VehicleType, Set<RidePlatform>) -> Unit = { _, _ -> },
-    onSaveProfile: (String, String, VehicleType, String) -> Unit = { _, _, _, _ -> },
+    onSaveProfile: (String, String, VehicleType, String, (Result<UserProfile>) -> Unit) -> Unit = { _, _, _, _, onComplete ->
+        onComplete(Result.failure(IllegalStateException("Profile save is unavailable")))
+    },
+    onProfileSaved: () -> Unit = {},
     onSetAccountStateForTesting: (AccountStatus) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val saveScope = rememberCoroutineScope()
     val isProfileIncomplete = user != null && user.requiresDriverProfileCompletion()
     val isAdminDriver = user?.isAdminAccount() == true
 
@@ -102,7 +110,9 @@ fun AccountScreen(
     // Driver Profile Editable State
     var driverName by remember(user?.displayName) { mutableStateOf(user?.displayName ?: "") }
     var mobileNumber by remember(user?.mobileNumber) { mutableStateOf(user?.mobileNumber ?: "") }
-    var selectedVehicleType by remember(user?.vehicleType) { mutableStateOf(user?.vehicleType ?: VehicleType.AUTO_RICKSHAW) }
+    var selectedVehicleType by remember(user?.vehicleType, isProfileIncomplete) {
+        mutableStateOf(if (isProfileIncomplete) null else user?.vehicleType)
+    }
     var selectedState by remember(user?.state) { mutableStateOf(user?.state ?: "") }
     var stateDropdownExpanded by remember { mutableStateOf(false) }
 
@@ -110,6 +120,10 @@ fun AccountScreen(
     var nameError by remember { mutableStateOf<String?>(null) }
     var mobileError by remember { mutableStateOf<String?>(null) }
     var stateError by remember { mutableStateOf<String?>(null) }
+    var vehicleError by remember { mutableStateOf<String?>(null) }
+    var profileSaveError by remember { mutableStateOf<String?>(null) }
+    var isSavingProfile by remember { mutableStateOf(false) }
+    var isNavigatingHome by remember { mutableStateOf(false) }
 
     // Complete India list: all 28 States + all 8 Union Territories.
     val indianStates = listOf(
@@ -402,64 +416,7 @@ fun AccountScreen(
                         }
                     }
 
-                    // Save Profile Button
-                    Button(
-                        onClick = {
-                            val trimmedName = driverName.trim()
-                            val trimmedMobile = mobileNumber.trim()
-                            val normalizedMobile = normalizeIndianMobile(trimmedMobile)
-                            val trimmedState = selectedState.trim()
 
-                            var hasError = false
-
-                            if (trimmedName.isBlank()) {
-                                nameError = "Please enter Driver Full Name"
-                                hasError = true
-                            } else {
-                                nameError = null
-                            }
-
-                            if (trimmedMobile.isBlank()) {
-                                mobileError = "Please enter 10-digit mobile number"
-                                hasError = true
-                            } else if (!isValidIndianMobile(trimmedMobile)) {
-                                mobileError = "Please enter a valid 10-digit mobile number"
-                                hasError = true
-                            } else {
-                                mobileError = null
-                            }
-
-                            if (trimmedState.isBlank()) {
-                                stateError = "Please select your operating state"
-                                hasError = true
-                            } else {
-                                stateError = null
-                            }
-
-                            if (hasError) {
-                                Toast.makeText(context, "Please complete all required fields correctly", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-
-                            onSaveProfile(
-                                trimmedName,
-                                normalizedMobile,
-                                selectedVehicleType,
-                                trimmedState
-                            )
-                            onUpdateDriverPreferences(selectedVehicleType, user.preferredPlatforms)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("save_driver_profile_btn"),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
-                    ) {
-                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Save Profile Details", fontWeight = FontWeight.Bold)
-                    }
                 }
             }
 
@@ -504,8 +461,10 @@ fun AccountScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clickable {
-                                        selectedVehicleType = vType
-                                        onUpdateDriverPreferences(vType, user.preferredPlatforms)
+                                        if (!isSavingProfile && !isNavigatingHome) {
+                                            selectedVehicleType = vType
+                                            vehicleError = null
+                                        }
                                     }
                                     .testTag("vehicle_type_${vType.name.lowercase()}"),
                                 shape = RoundedCornerShape(12.dp),
@@ -536,7 +495,110 @@ fun AccountScreen(
                             }
                         }
                     }
+
+                    if (vehicleError != null) {
+                        Text(
+                            text = vehicleError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
                 }
+            }
+
+            // Save Profile Button — placed after Vehicle Category so all required choices come first.
+            Button(
+                onClick = {
+                    if (isSavingProfile || isNavigatingHome) return@Button
+
+                    val trimmedName = driverName.trim()
+                    val trimmedMobile = mobileNumber.trim()
+                    val normalizedMobile = normalizeIndianMobile(trimmedMobile)
+                    val trimmedState = selectedState.trim()
+                    val chosenVehicleType = selectedVehicleType
+
+                    var hasError = false
+                    if (trimmedName.isBlank()) {
+                        nameError = "Please enter Driver Full Name"
+                        hasError = true
+                    } else nameError = null
+
+                    if (trimmedMobile.isBlank()) {
+                        mobileError = "Please enter 10-digit mobile number"
+                        hasError = true
+                    } else if (!isValidIndianMobile(trimmedMobile)) {
+                        mobileError = "Please enter a valid 10-digit mobile number"
+                        hasError = true
+                    } else mobileError = null
+
+                    if (trimmedState.isBlank()) {
+                        stateError = "Please select your operating state"
+                        hasError = true
+                    } else stateError = null
+
+                    if (chosenVehicleType == null) {
+                        vehicleError = "Please select your vehicle category"
+                        hasError = true
+                    } else vehicleError = null
+
+                    if (hasError) {
+                        Toast.makeText(context, "Please complete all required fields correctly", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
+
+                    profileSaveError = null
+                    isSavingProfile = true
+                    onSaveProfile(trimmedName, normalizedMobile, chosenVehicleType!!, trimmedState) { result ->
+                        isSavingProfile = false
+                        if (result.isSuccess) {
+                            isNavigatingHome = true
+                            Toast.makeText(context, "Profile details saved successfully", Toast.LENGTH_SHORT).show()
+                            saveScope.launch {
+                                delay(2200)
+                                onProfileSaved()
+                            }
+                        } else {
+                            val message = result.exceptionOrNull()?.message
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "Could not save profile. Please check your internet and try again."
+                            profileSaveError = message
+                            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                },
+                enabled = !isSavingProfile && !isNavigatingHome,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("save_driver_profile_btn"),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+            ) {
+                if (isSavingProfile) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Saving...", fontWeight = FontWeight.Bold)
+                } else {
+                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Save Profile Details", fontWeight = FontWeight.Bold)
+                }
+            }
+
+            profileSaveError?.let { message ->
+                Text(
+                    text = message,
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 13.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_save_error")
+                )
             }
 
             // Driver Configuration: Preferred Platforms
