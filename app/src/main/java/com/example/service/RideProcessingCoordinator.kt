@@ -105,6 +105,22 @@ class RideProcessingCoordinator(
         val noGo: List<NoGoArea>,
         val goTo: List<GoToGroup>
     )
+
+    private data class PendingDriverReview(
+        val offer: RideRuleInput,
+        val ruleResult: RideRuleResult,
+        val fingerprint: String,
+        val windowId: Int,
+        val rulesSnapshot: RuntimeRules,
+        val userId: String?,
+        val decisionTimestamp: Long,
+        val createdAt: Long,
+        var actionInProgress: Boolean = false
+    )
+
+    private val driverReviewLock = Any()
+    private val pendingDriverReviews = LinkedHashMap<String, PendingDriverReview>()
+
     private val cachedRules = kotlinx.coroutines.flow.MutableStateFlow<RuntimeRules?>(null)
     private val coordinatorScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     @Volatile private var cachedEngineEnabled = true
@@ -143,6 +159,7 @@ class RideProcessingCoordinator(
     fun getActiveFilterConfig(): RideFilterConfig = cachedRules.value?.config ?: RideFilterConfig()
     fun close() {
         clearPendingConfirmationsForTesting()
+        synchronized(driverReviewLock) { pendingDriverReviews.clear() }
         coordinatorScope.cancel()
     }
 
@@ -301,6 +318,35 @@ class RideProcessingCoordinator(
             pendingConfirmationsByBookingId.clear()
         }
     }
+
+    fun hasPendingDriverReview(bookingId: String): Boolean =
+        synchronized(driverReviewLock) { pendingDriverReviews.containsKey(bookingId) }
+
+    fun getPendingDriverReviewCount(): Int =
+        synchronized(driverReviewLock) { pendingDriverReviews.size }
+
+    suspend fun dismissPendingDriverReview(bookingId: String, reason: String = "Driver dismissed review"): Boolean {
+        val pending = synchronized(driverReviewLock) { pendingDriverReviews.remove(bookingId) }
+            ?: return false
+        val details = "$reason • Decision at " + formatDriverReviewTime(pending.decisionTimestamp)
+        try {
+            historyHook.recordEvaluatedRide(
+                input = pending.offer,
+                result = pending.ruleResult.copy(reason = "${pending.ruleResult.reason} • $details"),
+                actionExecuted = false,
+                truthfulDecision = "IGNORED",
+                latencyMs = (System.currentTimeMillis() - pending.offer.detectedTimestamp).coerceAtLeast(0L),
+                clicksCount = 0
+            )
+        } catch (error: Exception) {
+            Log.e("RideBossRapidoReview", "Could not record dismissed review for $bookingId", error)
+        }
+        return true
+    }
+
+    private fun formatDriverReviewTime(timestamp: Long): String =
+        java.text.SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()).format(java.util.Date(timestamp))
+
 
     fun registerPendingRapidoConfirmation(
         offer: RideRuleInput,
@@ -1013,7 +1059,7 @@ class RideProcessingCoordinator(
                     latencyMs = latencyMs,
                     clicksCount = clicksDispatched
                 ) }
-                if (liveRuntime) {
+                if (liveRuntime && !requiresDriverReview) {
                     coordinatorScope.launch(Dispatchers.IO) {
                         try { record() } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (e: Exception) { Log.e("RideBossRuntime", "History write failed", e) }
@@ -1031,6 +1077,42 @@ class RideProcessingCoordinator(
         } else {
             ruleResult.decision == RuleDecision.ACCEPT
         }
+        if (!alreadyExecuted && !alreadyProcessed && requiresDriverReview) {
+            val bookingId = offer.bookingId
+            val root = rootNode as? android.view.accessibility.AccessibilityNodeInfo
+            if (!bookingId.isNullOrBlank() && root != null &&
+                root.packageName?.toString().equals(
+                    RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE,
+                    ignoreCase = true
+                )
+            ) {
+                synchronized(driverReviewLock) {
+                    pendingDriverReviews[bookingId] = PendingDriverReview(
+                        offer = offer,
+                        ruleResult = ruleResult,
+                        fingerprint = offerFingerprint,
+                        windowId = root.windowId,
+                        rulesSnapshot = latestRules,
+                        userId = currentUser?.userId,
+                        decisionTimestamp = tRule,
+                        createdAt = System.currentTimeMillis()
+                    )
+                }
+                val preActionSnapshot = offer.copy(
+                    pickupArea = sanitizeLocation(offer.pickupArea),
+                    dropArea = sanitizeLocation(offer.dropArea)
+                )
+                overlayManager.showOfferPopup(
+                    preActionSnapshot,
+                    ruleResult,
+                    autoDismissSeconds = 300,
+                    requiresDriverConfirmation = true
+                )
+            } else {
+                Log.w("RideBossRapidoReview", "No stable booking ID or fresh Rapido root; offer cannot be confirmed from overlay.")
+            }
+        }
+
         if (!alreadyExecuted && !alreadyProcessed && shouldShowAcceptedPopup) {
             if (offer.platform == RidePlatform.RAPIDO) {
                 Log.i("RideBossAcceptedPopup", "[ACCEPT_CONFIRMED_CALLBACK] bookingId=${offer.bookingId} platform=${offer.platform.name}")
