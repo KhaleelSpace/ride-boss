@@ -368,7 +368,7 @@ class HomeFilterUiContractTest {
             assertTrue("Missing filter mode: $it", modes.contains(it))
         }
         assertTrue(modes.contains("kmSets.forEachIndexed"))
-        assertTrue(modes.contains("Text(\"Set $index\""))
+        assertTrue(modes.contains("Text(\"Set \$index\""))
         assertTrue(modes.contains("DROP distance only"))
         assertTrue(modes.contains("five waiting minutes"))
     }
