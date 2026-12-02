@@ -24,6 +24,10 @@ export class AuthController {
           deviceFingerprint: body.deviceFingerprint,
           deviceModel: body.deviceModel,
           androidVersion: body.androidVersion,
+          confirmSessionTakeover: body.confirmSessionTakeover === true,
+          expectedActiveSessionIds: Array.isArray(body.expectedActiveSessionIds)
+            ? body.expectedActiveSessionIds.filter((value: unknown): value is string => typeof value === 'string')
+            : undefined,
           userAgent: req.headers['user-agent'],
           ipAddress: req.ip,
         },
@@ -42,8 +46,9 @@ export class AuthController {
         },
       });
     } catch (err: any) {
-      const status =
-        err.code === ErrorCodes.DEVICE_NOT_AUTHORIZED ||
+      const status = err.code === 'SESSION_TAKEOVER_REQUIRED'
+        ? 409
+        : err.code === ErrorCodes.DEVICE_NOT_AUTHORIZED ||
         err.code === ErrorCodes.DEVICE_MISMATCH ||
         err.code === ErrorCodes.ACCOUNT_LOCKED
           ? 403
