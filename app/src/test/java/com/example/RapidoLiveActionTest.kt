@@ -315,6 +315,45 @@ class RapidoLiveActionTest {
     }
 
     @Test
+    fun testLiveRapidoAutoRejectRequiresDriverConfirmationAndNeverDispatchesDuringDetection() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.FARE,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 250f),
+                isAutoRejectBadOrdersEnabled = false,
+                isAutoDeclineBadRidesEnabled = true
+            )
+        )
+
+        val liveBadOffer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 80f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "Majestic",
+            dropDistanceKm = 3.0f,
+            dropArea = "Rajajinagar",
+            bookingId = "RL_LIVE_REVIEW_ONLY_01"
+        )
+
+        val result = coordinator.processOffer(
+            offer = liveBadOffer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true,
+            liveRuntime = true
+        )
+
+        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals(AcceptState.DRIVER_REVIEW_REQUIRED, result.acceptState)
+        assertFalse(result.actionExecuted)
+        assertEquals("No live Reject may be dispatched during offer detection", 0, mockExecutor.rejectCallCount)
+
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("DRIVER REVIEW REQUIRED", history[0].decision)
+    }
+
+    @Test
     fun testAutoRejectWorksIndependentlyFromBadRideAlerts() = runTest {
         mockExecutor.rejectShouldSucceed = true
 
