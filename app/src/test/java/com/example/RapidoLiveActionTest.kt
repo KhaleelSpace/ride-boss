@@ -30,7 +30,9 @@ import com.example.repository.RidePreferencesRepository
 import com.example.rules.RideRuleEngine
 import com.example.service.RideOverlayManager
 import com.example.service.RideProcessingCoordinator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -135,6 +137,18 @@ class RapidoLiveActionTest {
             overlayManager = overlayManager
         )
         coordinator.clearProcessedOffersForTesting()
+    }
+
+    private suspend fun awaitRuntimeFilterConfig(predicate: (RideFilterConfig) -> Boolean) {
+        withContext(Dispatchers.IO) {
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (!predicate(coordinator.getActiveFilterConfig())) {
+                check(System.currentTimeMillis() < deadline) {
+                    "Coordinator did not observe the persisted test filter configuration."
+                }
+                Thread.sleep(10L)
+            }
+        }
     }
 
     @After
@@ -1852,9 +1866,9 @@ class RapidoLiveActionTest {
 
     @Test
     fun liveRapidoEligibleOfferRequiresDriverReviewAndNeverDispatchesAccept() = runTest {
-        preferencesRepository.updateFilterConfig(
-            RideFilterConfig(isFastestModeEnabled = true)
-        )
+        val expectedConfig = RideFilterConfig(isFastestModeEnabled = true)
+        preferencesRepository.updateFilterConfig(expectedConfig)
+        awaitRuntimeFilterConfig { it.isFastestModeEnabled }
         val offer = RideRuleInput(
             platform = RidePlatform.RAPIDO,
             fareInRupees = 145f,
@@ -1887,13 +1901,16 @@ class RapidoLiveActionTest {
 
     @Test
     fun liveRapidoNonMatchingOfferRequiresDriverReviewAndNeverDispatchesReject() = runTest {
-        preferencesRepository.updateFilterConfig(
-            RideFilterConfig(
-                fareFilterConfig = FareFilterConfig(minFareRupees = 200f),
-                isAutoRejectBadOrdersEnabled = true,
-                isAutoDeclineBadRidesEnabled = true
-            )
+        val expectedConfig = RideFilterConfig(
+            fareFilterConfig = FareFilterConfig(minFareRupees = 200f),
+            isAutoRejectBadOrdersEnabled = true,
+            isAutoDeclineBadRidesEnabled = true
         )
+        preferencesRepository.updateFilterConfig(expectedConfig)
+        awaitRuntimeFilterConfig {
+            it.fareFilterConfig.minFareRupees == 200f &&
+                it.isAutoRejectBadOrdersEnabled && it.isAutoDeclineBadRidesEnabled
+        }
         val offer = RideRuleInput(
             platform = RidePlatform.RAPIDO,
             fareInRupees = 90f,
