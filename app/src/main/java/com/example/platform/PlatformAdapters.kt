@@ -447,8 +447,6 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return false
         }
 
-        val validatedRootCheck = bookingId?.let { validatedRejectRootChecks[it] }
-
         val guardKey = bookingId?.takeIf { it.isNotBlank() }
         if (guardKey != null) {
             val acquired = synchronized(rejectInFlightLock) { rejectInFlight.add(guardKey) }
@@ -512,7 +510,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
             // One bounded recovery attempt using a refreshed/current Rapido hierarchy.
             val refreshed = try { initialRoot.refresh() } catch (_: Exception) { false }
-            val strictFreshRootCheck = validatedRootCheck
+            val strictFreshRootCheck = bookingId?.let { validatedRejectRootChecks[it] }
             val freshRoot = try {
                 if (strictFreshRootCheck != null) {
                     // Never fall back to the old card when a driver-confirmed offer changed.
