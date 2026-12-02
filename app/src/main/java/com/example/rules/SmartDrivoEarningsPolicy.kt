@@ -41,7 +41,7 @@ object SmartDrivoEarningsPolicy {
         }
         val pickup = offer.pickupDistanceKm
         val drop = offer.dropDistanceKm
-        if (!offer.fareInRupees.isFinite() || offer.fareInRupees < 0f ||
+        if (!offer.fareInRupees.isFinite() || offer.fareInRupees <= 0f ||
             pickup?.isFinite() != true || drop?.isFinite() != true || drop <= 0f
         ) {
             return SmartDrivoEarningsEvaluation(false, "KM_EARNINGS_DATA_UNAVAILABLE",
