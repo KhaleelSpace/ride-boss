@@ -62,11 +62,6 @@ interface RapidoActionExecutor {
     fun performAcceptAndVerify(rootNode: Any?, bookingId: String? = null): RapidoAcceptResult {
         return if (performAccept(rootNode, bookingId)) RapidoAcceptResult.Confirmed else RapidoAcceptResult.Failed("Action failed")
     }
-    fun performAcceptAndVerify(
-        rootNode: Any?,
-        bookingId: String?,
-        onActionDispatched: () -> Unit
-    ): RapidoAcceptResult = performAcceptAndVerify(rootNode, bookingId)
 }
 
 class DefaultRapidoActionExecutor : RapidoActionExecutor {
@@ -301,6 +296,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
     private val rejectInFlight = mutableSetOf<String>()
     private val rejectInFlightLock = Any()
+    @Volatile var onAcceptActionDispatched: (() -> Unit)? = null
 
     // Used only during a driver-confirmed Reject. The existing executor's bounded
     // retry is retained, but its retry root must still represent the reviewed card.
@@ -322,14 +318,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
 
-    override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult =
-        performAcceptAndVerify(rootNode, bookingId) {}
-
-    override fun performAcceptAndVerify(
-        rootNode: Any?,
-        bookingId: String?,
-        onActionDispatched: () -> Unit
-    ): RapidoAcceptResult {
+    override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
         val node = rootNode as? AccessibilityNodeInfo ?: return RapidoAcceptResult.Failed("Root node is null or invalid")
         if (RideAccessibilityService.isRapidoLiveContextSafe() == false) {
             Log.w(DIAG_TAG, "[ACCEPT BLOCKED] Rapido Captain is not the foreground app")
@@ -358,7 +347,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                     false
                 }
             }
-            if (dispatched) onActionDispatched()
+            if (dispatched) onAcceptActionDispatched?.invoke()
             return dispatched
         }
 
@@ -402,7 +391,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                     "[ACCEPT GESTURE FALLBACK] Verified Rapido Accept bounds=$bounds center=($tapX,$tapY) bookingId=$bookingId"
                 )
                 clickDispatched = RideAccessibilityService.dispatchLastResortTap(tapX, tapY)
-                if (clickDispatched) onActionDispatched()
+                if (clickDispatched) onAcceptActionDispatched?.invoke()
                 Log.i(DIAG_TAG, "[ACCEPT GESTURE RESULT] success=$clickDispatched bookingId=$bookingId")
             } else {
                 Log.w(
@@ -1470,7 +1459,14 @@ class RapidoAdapter(
         bookingId: String?,
         onActionDispatched: () -> Unit
     ): RapidoAcceptResult {
-        return actionExecutor.performAcceptAndVerify(rootNode, bookingId, onActionDispatched)
+        val executor = actionExecutor as? DefaultRapidoActionExecutor
+            ?: return actionExecutor.performAcceptAndVerify(rootNode, bookingId)
+        executor.onAcceptActionDispatched = onActionDispatched
+        return try {
+            executor.performAcceptAndVerify(rootNode, bookingId)
+        } finally {
+            executor.onAcceptActionDispatched = null
+        }
     }
 
     fun checkConfirmation(rootNode: Any?): RapidoConfirmationObservation {
