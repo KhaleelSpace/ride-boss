@@ -427,7 +427,7 @@ export class AuthService {
     // Owner identity may retain unlimited registered device records, but it does not
     // bypass the one-active-device session policy. Client claims are ignored.
     const adminRole = await this.getAdminRoleForEmail(user.email);
-    // Normal customer accounts still require explicit confirmation before another phone takes over.
+    // Every account, including SUPER_ADMIN, requires explicit confirmation before another phone takes over.
 
     const rawRefreshToken = CryptoUtils.generateRandomToken(48);
     const refreshTokenHash = CryptoUtils.hashToken(rawRefreshToken);
@@ -701,7 +701,7 @@ export class AuthService {
 
       }
 
-       {
+      {
         // Exactly one active session for every account, including SUPER_ADMIN and
         // ADMIN_TEST_DEVICE paths. Historic Device rows remain reusable.
         await tx.session.updateMany({
