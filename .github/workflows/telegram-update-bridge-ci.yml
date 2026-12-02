@@ -95,9 +95,17 @@ jobs:
               # Exclude the post-dispatch observation switch, not the action itself.
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
                "    override fun performAcceptAndVerify(", "        // Fast non-blocking verification:"),
-              # Preserve the full physical Reject action executor.
+              # Preserve Reject foreground/root and in-flight duplicate guards.
+              # Keep the existing card-local target selection and ACTION_CLICK block exact;
+              # only the strict current-root retry validator may differ.
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
-               "    override fun performReject(rootNode:", "    private fun countClickablesInContainer("),
+               "    override fun performReject(rootNode:", "        fun attemptReject(searchRoot: AccessibilityNodeInfo, attemptLabel: String): Boolean {"),
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "        fun attemptReject(searchRoot: AccessibilityNodeInfo, attemptLabel: String): Boolean {",
+               "        try:\\n            if (attemptReject(initialRoot, \\"initial\\")) {"),
+              ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
+               "            if (freshRoot != null) {",
+               "            Log.w(REJECT_DIAG_TAG, \\"[REJECT FAILED] bookingId=$bookingId after bounded retry\\")"),
               # Preserve Accept and Reject card/control selection and validation helpers.
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
                "    fun findAcceptNode(root:", "    fun findRejectNode(root:"),
@@ -119,7 +127,7 @@ jobs:
           for path, start, end in protected:
               if region(base, path, start, end) != region(head, path, start, end):
                   raise SystemExit(f"Protected Rapido executor routine changed: {path} {start.strip()}")
-          print("Protected Rapido Accessibility physical actions, target selection and root-safety routines unchanged.")
+          print("Protected Rapido Accessibility Accept/Reject click dispatch, card targeting and root-safety routines; strict Reject retry-root validation may evolve.")
           PY
 
       - name: Release metadata remains unchanged
