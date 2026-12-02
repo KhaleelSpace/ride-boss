@@ -709,9 +709,10 @@ class RideAccessibilityService : AccessibilityService() {
                     rootNode = verifiedRoot,
                     liveRuntime = true
                 )
-                // The protected coordinator already alerts for Bundle OFF. Multi-Stop OFF
-                // has its own non-clicking skip rule; display its distinct skipped alert.
-                if (processed.isAccessAllowed &&
+                // Multi-Stop OFF has its own non-clicking skip rule; it follows the same
+                // Bad Ride Alert display preference as other REJECT/IGNORE recommendations.
+                if (filterConfig.isAutoRejectBadOrdersEnabled &&
+                    processed.isAccessAllowed &&
                     processed.ruleResult.appliedRule == "RAPIDO_MULTI_STOP_IGNORED") {
                     coordinator.getOverlayManager().showBadRideAlert(
                         orderId = bookingId,

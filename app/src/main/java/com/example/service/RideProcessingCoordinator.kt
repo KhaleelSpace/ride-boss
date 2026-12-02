@@ -48,6 +48,36 @@ import com.example.platform.RapidoRejectObservationStatus
 internal fun shouldPlayRideDecisionChime(soundAlertsEnabled: Boolean, quietModeEnabled: Boolean): Boolean =
     soundAlertsEnabled && !quietModeEnabled
 
+internal fun isBadRideAlertCandidate(result: RideRuleResult): Boolean {
+    if (result.decision == RuleDecision.REJECT) return true
+    if (result.decision != RuleDecision.IGNORE) return false
+
+    return result.appliedRule in setOf(
+        "NO_GO_AREA_RULE",
+        "GO_TO_AREA_MISMATCH_RULE",
+        "GO_TO_DISTANCE_MISMATCH_RULE",
+        "MIN_FARE_FILTER_RULE",
+        "MAX_PICKUP_DISTANCE_RULE",
+        "MAX_DROP_DISTANCE_RULE",
+        "MISSING_PICKUP_DISTANCE_RULE",
+        "MISSING_DROP_DISTANCE_RULE",
+        "MIN_EXTRA_AMOUNT_FILTER_RULE",
+        "MISSING_EXTRA_AMOUNT_RULE",
+        "NO_HOME_FILTERS_ENABLED_RULE",
+        "ENABLED_FILTERS_NO_MATCH_RULE",
+        "FASTEST_MODE_UNKNOWN_PICKUP_RULE",
+        "FASTEST_MODE_MAX_PICKUP_RULE",
+        "FARE_MATCH_NO_MATCH",
+        "DISTANCE_MATCH_NO_MATCH",
+        "KM_EARNINGS_NO_SET_MATCH",
+        "MIN_HOURLY_NO_MATCH",
+        "PICKUP_GUARD_GO_TO_MISMATCH_RULE",
+        "ADMIN_FLEX_MIN_FARE",
+        "ADMIN_FLEX_MAX_PICKUP",
+        "ADMIN_FLEX_MAX_DROP"
+    )
+}
+
 data class PendingRapidoOffer(
     val offer: RideRuleInput,
     val ruleResult: RideRuleResult,
@@ -930,8 +960,10 @@ class RideProcessingCoordinator(
         // Live Rapido offers are evaluated and recorded for driver review only.
         // The Accessibility executor remains intact, but live order events cannot
         // silently dispatch consequential booking actions.
+        // Only ACCEPT recommendations get the expanded review-only panel. REJECT/IGNORE
+        // recommendations use the compact Bad Ride Alert banner when that preference is ON.
         val requiresDriverReview = liveRuntime && offer.platform == RidePlatform.RAPIDO &&
-            (ruleResult.decision == RuleDecision.ACCEPT || ruleResult.decision == RuleDecision.REJECT)
+            ruleResult.decision == RuleDecision.ACCEPT
 
         if (requiresDriverReview) {
             acceptState = AcceptState.DRIVER_REVIEW_REQUIRED
@@ -1012,15 +1044,19 @@ class RideProcessingCoordinator(
                     }
                 }
             } else if (
-                ruleResult.decision == RuleDecision.REJECT ||
+                isBadRideAlertCandidate(ruleResult) ||
                 (offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled)
             ) {
                 acceptState = AcceptState.IGNORED
                 val isBlockedBundle = offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled
+                // Auto Reject is separate from alert display and is never dispatched live.
                 val shouldAutoDecline = offer.platform == RidePlatform.RAPIDO &&
+                        !liveRuntime &&
+                        ruleResult.decision == RuleDecision.REJECT &&
                         filterConfig.isAutoDeclineBadRidesEnabled &&
                         !isBlockedBundle
-                val shouldShowBadRideAlert = filterConfig.isAutoRejectBadOrdersEnabled || isBlockedBundle
+                // Bad Ride Alert controls only the visible banner. History is recorded independently.
+                val shouldShowBadRideAlert = filterConfig.isAutoRejectBadOrdersEnabled
 
                 if (shouldAutoDecline) {
                     currentCoroutineContext().ensureActive()
@@ -1044,10 +1080,11 @@ class RideProcessingCoordinator(
                     val stableOrderId = offer.bookingId?.takeIf { it.isNotBlank() } ?: offerFingerprint
                     overlayManager.showBadRideAlert(
                         orderId = stableOrderId,
-                        title = if (shouldAutoDecline && actionSuccess) {
-                            "Bad Ride Detected - Auto Rejected"
-                        } else {
-                            "Bad Ride Detected - Ignored"
+                        title = when {
+                            liveRuntime && ruleResult.decision == RuleDecision.REJECT -> "REJECT RECOMMENDED"
+                            liveRuntime -> "IGNORE RECOMMENDED"
+                            shouldAutoDecline && actionSuccess -> "Bad Ride Detected - Auto Rejected"
+                            else -> "Bad Ride Detected - Ignored"
                         },
                         reason = if (isBlockedBundle) "Bundle Order" else ruleResult.reason
                     )

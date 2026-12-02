@@ -62,6 +62,8 @@ class RideOverlayManager(
         fun resetInstanceForTesting() {
             instance = null
         }
+
+        const val BAD_RIDE_ALERT_DISPLAY_MS: Long = 3_500L
     }
 
     private val _activePopup = MutableStateFlow<RidePopupData?>(null)
@@ -290,8 +292,8 @@ class RideOverlayManager(
                         (14 * dm.density).toInt()
                     )
                     background = GradientDrawable().apply {
-                        setColor(0xFFFBF9F5.toInt()) // Natural Cream background
-                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xFF8A9A86.toInt()) // Natural Sage border
+                        setColor(0xE6FBF9F5.toInt()) // Translucent Natural Cream; preserves the expanded Ride Boss layout
+                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xCC8A9A86.toInt()) // Soft translucent Natural Sage border
                         cornerRadius = 24 * dm.density
                     }
                     elevation = 16f
@@ -459,8 +461,8 @@ class RideOverlayManager(
                         (8 * dm.density).toInt()
                     )
                     background = GradientDrawable().apply {
-                        setColor(0xFFFBF9F5.toInt()) // Natural Cream background
-                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xFF2D5A27.toInt()) // Forest Green border
+                        setColor(0xE6FBF9F5.toInt()) // Translucent Natural Cream pill
+                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xCC2D5A27.toInt()) // Soft translucent Forest border
                         cornerRadius = 28 * dm.density // Pill shape
                     }
                     elevation = 16f
@@ -901,7 +903,7 @@ class RideOverlayManager(
                         badRideBannerView = null
                     }
                 } catch (_: Exception) {}
-            }, 3500L)
+            }, BAD_RIDE_ALERT_DISPLAY_MS)
         } catch (e: Exception) {
             Log.w("RideOverlayManager", "Failed to display bad ride banner: ${e.message}")
         }

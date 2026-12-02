@@ -216,8 +216,12 @@ class RideRuleEngine {
         if (!platformEnabled) return RideRuleResult(
             RuleDecision.IGNORE, "Platform disabled", "PLATFORM_DISABLED_RULE"
         )
-        val failingDecision = if (config.isAutoRejectBadOrdersEnabled ||
-            config.isAutoDeclineBadRidesEnabled) RuleDecision.REJECT else RuleDecision.IGNORE
+        // Bad Ride Alert is display-only; only Auto Reject changes action classification.
+        val failingDecision = if (config.isAutoDeclineBadRidesEnabled) {
+            RuleDecision.REJECT
+        } else {
+            RuleDecision.IGNORE
+        }
         val valuesValid = listOf(config.adminFlexMinFareRupees,
             config.adminFlexMaxPickupKm, config.adminFlexMaxDropKm)
             .all { it.isFinite() && it >= 0f }
@@ -334,12 +338,13 @@ class RideRuleEngine {
             )
         }
 
-        // A failing active criterion is surfaced when either the Bad Ride Alert
-        // or the separate Auto Reject action is enabled. The coordinator decides
-        // whether to alert, decline, or both.
-        val badRideDecision = if (
-            filterConfig.isAutoRejectBadOrdersEnabled || filterConfig.isAutoDeclineBadRidesEnabled
-        ) RuleDecision.REJECT else RuleDecision.IGNORE
+        // Recommendation/action classification is controlled only by Auto Reject.
+        // Bad Ride Alert is a separate display preference consumed by the coordinator.
+        val badRideDecision = if (filterConfig.isAutoDeclineBadRidesEnabled) {
+            RuleDecision.REJECT
+        } else {
+            RuleDecision.IGNORE
+        }
 
         // Parse true Drop/Destination once so NO GO and GO TO use identical normalized segments.
         val dropSegments = CompleteLocationMatcher.destinationSegments(input.dropArea)
