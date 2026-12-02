@@ -57,7 +57,7 @@ class SmartDrivoEarningsPolicyTest {
     @Test fun zeroFareCannotQualifyKmEarningsOrMinimumHourly() {
         assertEquals("KM_EARNINGS_DATA_UNAVAILABLE",
             SmartDrivoEarningsPolicy.evaluateKmEarnings(
-                offer(fare = 0f), listOf(set(1, rate = 0f))
+                offer(fare = 0f), listOf(set(1, rate = 30f))
             ).rule)
         assertEquals("MIN_HOURLY_DATA_UNAVAILABLE",
             SmartDrivoEarningsPolicy.evaluateMinimumHourly(
