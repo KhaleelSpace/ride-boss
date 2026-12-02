@@ -48,4 +48,12 @@ class LiveRapidoOfferIdentityTest {
         val tracker = LiveRapidoOfferIdentity()
         assertNotEquals(tracker.observe(offer(), 11).bookingId, tracker.observe(offer(), 12).bookingId)
     }
+
+    @Test fun sameVisibleDetailsButDifferentSourceBookingIds_haveIndependentIdentities() {
+        val tracker = LiveRapidoOfferIdentity()
+        val first = tracker.observe(offer().copy(bookingId = "rapido-order-1001"), 11).bookingId
+        val second = tracker.observe(offer().copy(bookingId = "rapido-order-1002"), 11).bookingId
+        assertNotEquals(first, second)
+    }
+
 }

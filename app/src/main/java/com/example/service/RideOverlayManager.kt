@@ -113,6 +113,21 @@ class RideOverlayManager(
         }
 
     fun cleanState(source: String = "unknown") {
+        val currentReview = _activePopup.value
+        val isDispatchCleanup = source == "driver_action_dispatched" ||
+            source == "dismiss_driver_action_dispatched"
+        val isValidationCleanup = source == "driver_review_validation_failed"
+        if (currentReview?.requiresDriverConfirmation == true &&
+            !isDispatchCleanup && !isValidationCleanup
+        ) {
+            // Timeout, close, overlay replacement, or failed overlay creation cancels
+            // the review. It never dispatches an Accessibility action.
+            try {
+                driverReviewDismissHandler?.invoke(currentReview.bookingId)
+            } catch (error: Exception) {
+                Log.w("RideBossRapidoReview", "Could not cancel dismissed review ${currentReview.bookingId}", error)
+            }
+        }
         popupGeneration.incrementAndGet()
         pauseDeadlineElapsed = 0L
         Log.i("RideBossAcceptedPopup", "[POPUP_CLEANUP_CALLED] source=$source")
@@ -686,12 +701,6 @@ class RideOverlayManager(
     }
 
     fun dismissPopup(source: String = "user", remainingSec: Int = 0) {
-        val current = _activePopup.value
-        if (current?.requiresDriverConfirmation == true && source != "driver_action_dispatched") {
-            try { driverReviewDismissHandler?.invoke(current.bookingId) } catch (error: Exception) {
-                Log.w("RideBossRapidoReview", "Could not clear dismissed review ${current.bookingId}", error)
-            }
-        }
         Log.i("RideBossAcceptedPopup", "[POPUP_DISMISSED] source=$source remainingSec=$remainingSec")
         cleanState("dismiss_$source")
         Log.i("RideOverlayManager", "Popup dismissed. Ride Boss processing resumed.")
