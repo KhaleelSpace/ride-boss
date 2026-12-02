@@ -402,7 +402,7 @@ private fun FreeTrialCard(
             .testTag("free_trial_card"),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White
+            containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
         Column(

@@ -310,15 +310,7 @@ fun RideFiltersScreen(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            focusedLabelColor = accent,
-                            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            focusedBorderColor = accent,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                            cursorColor = accent
-                        ),
+                        colors = rideBossOutlinedTextFieldColors(accent),
                         modifier = Modifier
                             .fillMaxWidth()
                             .onFocusChanged { state ->

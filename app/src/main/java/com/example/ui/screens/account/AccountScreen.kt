@@ -77,6 +77,8 @@ import com.example.model.UserProfile
 import com.example.model.VehicleType
 import com.example.model.isValidIndianMobile
 import com.example.model.normalizeIndianMobile
+import com.example.ui.theme.rideBossOutlinedTextFieldColors
+import com.example.ui.theme.rideBossSoftSurface
 import com.example.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -165,8 +167,8 @@ fun AccountScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
-                    border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                    colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(Color(0xFFFFF6E4), Color(0xFF3B3121))),
+                    border = BorderStroke(1.dp, rideBossSoftSurface(Color(0xFFFDE68A), Color(0xFF8D7448)))
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -175,7 +177,7 @@ fun AccountScreen(
                         Icon(
                             imageVector = Icons.Default.Info,
                             contentDescription = null,
-                            tint = Color(0xFFD97706),
+                            tint = rideBossSoftSurface(Color(0xFFD97706), Color(0xFFF4C978)),
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
@@ -184,12 +186,12 @@ fun AccountScreen(
                                 text = "Profile Completion Required",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
-                                color = Color(0xFF92400E)
+                                color = rideBossSoftSurface(Color(0xFF92400E), Color(0xFFFFE3AE))
                             )
                             Text(
                                 text = "Please complete all mandatory fields (*) to start using Ride Boss.",
                                 fontSize = 12.sp,
-                                color = Color(0xFFB45309)
+                                color = rideBossSoftSurface(Color(0xFFB45309), Color(0xFFE9C98D))
                             )
                         }
                     }
@@ -320,9 +322,7 @@ fun AccountScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = NaturalSageMuted.copy(alpha = 0.5f)
-                        )
+                        colors = rideBossOutlinedTextFieldColors()
                     )
 
                     // Mobile Number (Mandatory - 10-digit Indian Mobile)

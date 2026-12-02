@@ -84,6 +84,7 @@ import com.example.model.TransactionStatus
 import com.example.model.UserProfile
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.QrCodeImage
+import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.*
 import com.example.util.OrderIdFormatter
 import kotlinx.coroutines.delay
@@ -594,10 +595,7 @@ fun PaymentScreen(
                                     onSubmitUtr(utrInput.trim())
                                 }
                             }),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = PrimaryForest,
-                                unfocusedBorderColor = NaturalSageBorder
-                            ),
+                            colors = rideBossOutlinedTextFieldColors(PrimaryForest),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()

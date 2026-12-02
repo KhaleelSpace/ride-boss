@@ -156,14 +156,14 @@ fun ReadOnlyProfileScreen(
                     modifier = Modifier
                         .size(68.dp)
                         .clip(CircleShape)
-                        .background(ForestSubtle),
+                        .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = trimmedName.ifBlank { "D" }.take(1).uppercase(),
                         fontSize = 28.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF00210A)
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
 

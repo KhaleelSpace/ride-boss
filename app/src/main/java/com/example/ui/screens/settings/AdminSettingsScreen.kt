@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.sp
 import com.example.model.AdminPickupLocations
 import com.example.model.DirectSaveText
 import com.example.model.RideFilterConfig
+import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
@@ -201,14 +202,7 @@ private fun AdminFlexFilterCard(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             textStyle = TextStyle(fontSize = 14.sp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                focusedContainerColor = Color(0xFFF9FAFD),
-                                unfocusedContainerColor = Color(0xFFF9FAFD),
-                                focusedBorderColor = PrimaryForest,
-                                unfocusedBorderColor = Color(0xFF899CA2)
-                            ),
+                            colors = rideBossOutlinedTextFieldColors(PrimaryForest),
                             modifier = Modifier.fillMaxWidth().testTag(tag)
                         )
                     }
@@ -319,17 +313,7 @@ private fun AdminPickupGuardCard(
                     onValueChange = { guardPickupDraft = it; guardPickupEdited = true },
                     modifier = Modifier.fillMaxWidth().testTag("pickup_reject_guard_max_km"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        focusedContainerColor = Color(0xFFF9FAFD),
-                        unfocusedContainerColor = Color(0xFFF9FAFD),
-                        focusedLabelColor = accent,
-                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        focusedBorderColor = accent,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                        cursorColor = accent
-                    ),
+                    colors = rideBossOutlinedTextFieldColors(accent),
                     singleLine = true
                     )
                 }
@@ -443,14 +427,7 @@ private fun AdminPickupRejectCard(
                 minLines = 3,
                 maxLines = 7,
                 textStyle = TextStyle(fontSize = 13.sp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    focusedContainerColor = Color(0xFFF9FAFD),
-                    unfocusedContainerColor = Color(0xFFF9FAFD),
-                    focusedBorderColor = PrimaryForest,
-                    unfocusedBorderColor = Color(0xFF899CA2)
-                )
+                colors = rideBossOutlinedTextFieldColors(PrimaryForest)
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

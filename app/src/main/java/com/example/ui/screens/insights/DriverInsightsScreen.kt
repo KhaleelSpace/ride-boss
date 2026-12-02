@@ -38,6 +38,7 @@ import com.example.model.RideHistoryOutcome
 import com.example.model.classifyRideHistoryOutcome
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
+import com.example.ui.theme.rideBossSoftSurface
 import com.example.ui.theme.*
 import java.text.NumberFormat
 import java.util.Calendar
@@ -131,25 +132,25 @@ fun DriverInsightsScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F4EE)),
+            colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(Color(0xFFE8F4EE), Color(0xFF24382D))),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(Color(0xFF9CCAB0)),
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossSoftSurface(Color(0xFF9CCAB0), Color(0xFF527D64))),
                 width = 1.dp
             )
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Accepted offer value (estimate)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF174B2B))
+                Text("Accepted offer value (estimate)", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
                 Text(
                     if (realRecords.isEmpty()) "—" else currencyFormat.format(acceptedOfferFare),
                     fontSize = 27.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF176B3A)
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Text(
                     "This totals displayed fares for records marked accepted. It is not verified earnings, completed-trip income, or money received.",
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
-                    color = Color(0xFF3F5D49)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
