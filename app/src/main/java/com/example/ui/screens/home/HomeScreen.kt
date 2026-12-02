@@ -498,7 +498,7 @@ private fun DriverProfileSummaryDialog(
                 .fillMaxWidth()
                 .testTag("home_driver_profile_summary"),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = PrimaryForest)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
         ) {
             Column(
                 modifier = Modifier
@@ -514,7 +514,7 @@ private fun DriverProfileSummaryDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = user.displayName.ifBlank { "Driver" },
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
                             maxLines = 1,
@@ -523,7 +523,7 @@ private fun DriverProfileSummaryDialog(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = user.email.ifBlank { "Email not available" },
-                            color = Color.White.copy(alpha = 0.8f),
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
                             fontSize = 12.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -536,7 +536,7 @@ private fun DriverProfileSummaryDialog(
                     ) {
                         Text(
                             text = badgeLabel,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
@@ -545,7 +545,7 @@ private fun DriverProfileSummaryDialog(
                 }
 
                 HorizontalDivider(
-                    color = Color.White.copy(alpha = 0.2f),
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.22f),
                     thickness = 1.dp
                 )
                 Row(
@@ -583,14 +583,14 @@ private fun DriverProfileSummaryValue(
         Text(
             text = title,
             fontSize = 11.sp,
-            color = Color.White.copy(alpha = 0.74f),
+            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f),
             maxLines = 1
         )
         Text(
             text = value,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onPrimary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -712,12 +712,7 @@ private fun CompactPlatformItem(
                 onCheckedChange = { if (!isLocked) onToggle(it) else onToggle(!isEnabled) },
                 enabled = !isLocked,
                 modifier = Modifier.scale(0.75f),
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = PrimaryForest,
-                    disabledUncheckedThumbColor = Slate400,
-                    disabledUncheckedTrackColor = Slate200
-                )
+                colors = rideBossSwitchColors()
             )
         }
     }

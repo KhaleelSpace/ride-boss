@@ -212,10 +212,10 @@ private fun AdminFlexFilterCard(
                 Button(
                     onClick = ::save,
                     enabled = edited,
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier.testTag("admin_flex_save")
                 ) {
-                    Text("SAVE", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("SAVE", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
                 }
             }
             if (config.adminFlexFilterEnabled) {
@@ -321,10 +321,10 @@ private fun AdminPickupGuardCard(
                     onClick = ::saveGuardPickup,
                     enabled = guardPickupEdited,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryForest,
-                        contentColor = Color.White,
-                        disabledContainerColor = NaturalSageContainer,
-                        disabledContentColor = PrimaryForestDark
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier.height(36.dp).testTag("pickup_reject_guard_save")
@@ -447,10 +447,10 @@ private fun AdminPickupRejectCard(
                         onSaveLocations(entries.joinToString("\n"))
                     },
                     enabled = edited,
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier.testTag("admin_pickup_reject_save")
                 ) {
-                    Text("SAVE", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("SAVE", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
                 }
             }
             if (config.adminPickupRejectEnabled) {

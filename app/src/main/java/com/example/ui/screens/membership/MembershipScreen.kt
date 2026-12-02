@@ -189,7 +189,7 @@ fun MembershipScreen(
                     .testTag("membership_current_status_card"),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (hasActiveAccess) PrimaryForest else NaturalSageContainer
+                    containerColor = if (hasActiveAccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
                 )
             ) {
                 Column(
@@ -198,7 +198,7 @@ fun MembershipScreen(
                     Text(
                         text = "Current Status",
                         fontSize = 11.sp,
-                        color = if (hasActiveAccess) ForestSubtle else Slate600
+                        color = if (hasActiveAccess) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(4.dp))
 
@@ -221,7 +221,7 @@ fun MembershipScreen(
                                 },
                                 fontSize = statusFontSize,
                                 fontWeight = FontWeight.Black,
-                                color = if (hasActiveAccess) Color.White else NaturalTextPrimary,
+                                color = if (hasActiveAccess) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
                                 softWrap = false
@@ -272,7 +272,7 @@ fun MembershipScreen(
                                         .testTag("membership_active_plan_value"),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onPrimary,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
@@ -301,7 +301,7 @@ fun MembershipScreen(
                                         .testTag("membership_remaining_value"),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onPrimary,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -328,7 +328,7 @@ fun MembershipScreen(
                                         .testTag("membership_expiry_value"),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onPrimary,
                                     maxLines = 1,
                                     softWrap = false
                                 )

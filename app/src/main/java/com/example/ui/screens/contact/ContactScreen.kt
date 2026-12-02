@@ -87,20 +87,20 @@ fun ContactScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = PrimaryForest)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(
                     text = "Driver Community & Support",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onPrimary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Need help setting up your pickup filters, adding area groups, or activating your membership? We are here to help.",
                     fontSize = 13.sp,
-                    color = ForestSubtle,
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
                     lineHeight = 18.sp
                 )
             }

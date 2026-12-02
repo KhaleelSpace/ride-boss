@@ -76,20 +76,20 @@ fun NativeArchitectureScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = PrimaryForest)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(
                     text = "System Architecture & Phase 2 Roadmap",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onPrimary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Ride Boss provides an Android native foundation with structured database persistence, local rule engine, and interfaces for background OS automation.",
                     fontSize = 13.sp,
-                    color = ForestSubtle,
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
                     lineHeight = 18.sp
                 )
             }
@@ -99,7 +99,7 @@ fun NativeArchitectureScreen(
         ArchitectureCard(
             title = "1. Local Rule Evaluation Engine",
             icon = Icons.Default.Memory,
-            iconColor = PrimaryForest,
+            iconColor = MaterialTheme.colorScheme.primary,
             items = listOf(
                 "Strict priority hierarchy: 1. NO GO Area -> 2. Platform Status -> 3. Distance Range -> 4. GO TO Area Group.",
                 "Zero cloud latency: All evaluations run instantaneously on-device in pure Kotlin.",
@@ -111,7 +111,7 @@ fun NativeArchitectureScreen(
         ArchitectureCard(
             title = "2. Background Native Services",
             icon = Icons.Default.Layers,
-            iconColor = PrimaryForestDark,
+            iconColor = MaterialTheme.colorScheme.primaryDark,
             items = listOf(
                 "RideDetectionService: Listens to incoming offer accessibility window events.",
                 "RideActionService: Dispatches simulated driver taps (Accept / Decline / Ignore).",
@@ -136,7 +136,7 @@ fun NativeArchitectureScreen(
         ArchitectureCard(
             title = "4. Driver Platform Adapters",
             icon = Icons.Default.Code,
-            iconColor = PrimaryForest,
+            iconColor = MaterialTheme.colorScheme.primary,
             items = listOf(
                 "RapidoAdapter: Parses ride package 'com.rapido.rider', fare and pickup markers.",
                 "UberAdapter: Parses driver package 'com.ubercab.driver', trip distance and drop.",

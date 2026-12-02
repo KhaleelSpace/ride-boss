@@ -255,7 +255,7 @@ fun PaymentScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = PrimaryForest)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Row(
@@ -470,7 +470,7 @@ fun PaymentScreen(
                                                 onGenerateNewQr(plan)
                                             }
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.testTag("generate_new_qr_btn")
                                     ) {
@@ -619,17 +619,17 @@ fun PaymentScreen(
                                 .height(50.dp)
                                 .testTag("submit_utr_btn"),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = PrimaryForest,
+                                containerColor = MaterialTheme.colorScheme.primary,
                                 disabledContainerColor = Slate400
                             ),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Icon(imageVector = Icons.Default.Send, contentDescription = "Submit", tint = Color.White)
+                            Icon(imageVector = Icons.Default.Send, contentDescription = "Submit", tint = MaterialTheme.colorScheme.onPrimary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Submit UTR for Verification",
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onPrimary,
                                 fontSize = 15.sp
                             )
                         }
@@ -739,10 +739,10 @@ fun PaymentProcessingScreen(
                 .fillMaxWidth()
                 .height(50.dp)
                 .testTag("confirm_payment_btn"),
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Icon(imageVector = Icons.Default.Refresh, contentDescription = "Check", tint = Color.White)
+            Icon(imageVector = Icons.Default.Refresh, contentDescription = "Check", tint = MaterialTheme.colorScheme.onPrimary)
             Spacer(modifier = Modifier.width(8.dp))
             Text("Refresh Payment Status", fontWeight = FontWeight.Bold, color = Color.White)
         }
@@ -833,7 +833,7 @@ fun PaymentSuccessScreen(
                 .fillMaxWidth()
                 .height(52.dp)
                 .testTag("continue_to_rideboss_btn"),
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             shape = RoundedCornerShape(14.dp)
         ) {
             Text(
@@ -903,10 +903,10 @@ fun PaymentPendingScreen(
                 .fillMaxWidth()
                 .height(50.dp)
                 .testTag("check_payment_status_btn"),
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Icon(imageVector = Icons.Default.Refresh, contentDescription = "Check", tint = Color.White)
+            Icon(imageVector = Icons.Default.Refresh, contentDescription = "Check", tint = MaterialTheme.colorScheme.onPrimary)
             Spacer(modifier = Modifier.width(8.dp))
             Text("Check Approval Status", fontWeight = FontWeight.Bold, color = Color.White)
         }
