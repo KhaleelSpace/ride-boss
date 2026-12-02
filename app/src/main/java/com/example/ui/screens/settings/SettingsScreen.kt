@@ -67,6 +67,7 @@ import com.example.model.RideFilterConfig
 import com.example.model.DirectNumericField
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collect
+import com.example.ui.theme.rideBossSwitchColors
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -530,12 +531,7 @@ private fun SettingSwitchRow(
         Switch(
             checked = isChecked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = PrimaryForest,
-                uncheckedThumbColor = Slate400,
-                uncheckedTrackColor = Slate200
-            )
+            colors = rideBossSwitchColors()
         )
     }
 }

@@ -112,7 +112,7 @@ fun ContactScreen(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                 width = 1.dp
             )
         ) {
@@ -141,7 +141,7 @@ fun ContactScreen(
                     }
                 )
 
-                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
 
                 ContactChannelRow(
                     title = "Telegram Community",
@@ -158,7 +158,7 @@ fun ContactScreen(
                     }
                 )
 
-                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
 
                 ContactChannelRow(
                     title = "Instagram Community",
@@ -175,7 +175,7 @@ fun ContactScreen(
                     }
                 )
 
-                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
 
                 ContactChannelRow(
                     title = "YouTube Channel",
@@ -192,7 +192,7 @@ fun ContactScreen(
                     }
                 )
 
-                HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp, modifier = Modifier.padding(vertical = 8.dp))
 
                 ContactChannelRow(
                     title = "Facebook Page",
@@ -218,7 +218,7 @@ fun ContactScreen(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                 width = 1.dp
             )
         ) {
@@ -296,7 +296,7 @@ private fun ContactChannelRow(
                 text = handle,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = PrimaryForest
+                color = MaterialTheme.colorScheme.primary
             )
         }
     }
@@ -309,13 +309,13 @@ private fun FaqItem(question: String, answer: String) {
             text = question,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            color = NaturalTextPrimary
+            color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = answer,
             fontSize = 12.sp,
-            color = Slate600,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             lineHeight = 16.sp
         )
     }

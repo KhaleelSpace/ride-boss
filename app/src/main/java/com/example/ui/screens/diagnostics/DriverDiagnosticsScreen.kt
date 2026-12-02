@@ -199,7 +199,7 @@ fun DriverDiagnosticsScreen(
             modifier = Modifier.fillMaxWidth(),
             fontSize = 11.sp,
             lineHeight = 16.sp,
-            color = Slate700
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

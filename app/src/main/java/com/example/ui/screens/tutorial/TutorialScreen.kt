@@ -72,7 +72,7 @@ fun TutorialScreen(
                 text = "Driver Guide ($currentStep of 5)",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                color = Slate600
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             OutlinedButton(
@@ -80,7 +80,7 @@ fun TutorialScreen(
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.height(36.dp)
             ) {
-                Text(text = "Skip", fontSize = 12.sp, color = Slate600)
+                Text(text = "Skip", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -152,7 +152,7 @@ fun TutorialScreen(
                         modifier = Modifier
                             .size(if (currentStep == index) 12.dp else 8.dp)
                             .clip(CircleShape)
-                            .background(if (currentStep == index) PrimaryForest else NaturalSageBorder)
+                            .background(if (currentStep == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                     )
                 }
             }
@@ -171,7 +171,7 @@ fun TutorialScreen(
                             .height(50.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Back", fontWeight = FontWeight.Bold, color = Slate600)
+                        Text("Back", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
@@ -259,7 +259,7 @@ private fun TutorialStepView(
         Text(
             text = description,
             fontSize = 13.sp,
-            color = Slate600,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             lineHeight = 19.sp
         )
