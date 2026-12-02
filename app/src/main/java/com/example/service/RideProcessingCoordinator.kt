@@ -761,7 +761,8 @@ class RideProcessingCoordinator(
         overrideBossRunning: Boolean? = null,
         customScreenshotRef: String? = null,
         overrideAutoAccept: Boolean? = null,
-        liveRuntime: Boolean = false
+        liveRuntime: Boolean = false,
+        stageOneAttemptId: Long? = null
     ): RideProcessingResult {
         val tEvent = offer.detectedTimestamp
         val tStart = System.currentTimeMillis()
@@ -980,6 +981,7 @@ class RideProcessingCoordinator(
                 if (isAutoAcceptEnabled && !isOlaProductionPaused) {
                     val adapter = offerDetector.getAdapterForPlatform(offer.platform) ?: offerDetector.getAdapterForPackage(offer.platform.name)
                     if (adapter is com.example.platform.RapidoAdapter && rootNode != null) {
+                        RapidoStageOneTelemetry.recordFirstAcceptDispatch(stageOneAttemptId)
                         val rapidoResult = adapter.performAcceptWithResult(rootNode, offer.bookingId)
                         actionEndTime = System.currentTimeMillis()
                         when (rapidoResult) {
