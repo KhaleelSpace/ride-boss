@@ -200,7 +200,7 @@ function numberField(label, key, value, filterNumber) {
 function renderStandardCard(filter) {
   const enabled = standardValue(filter, 'enabled');
   return `
-    <article class="filter-card">
+    <article class="filter-card standard-filter-card">
       <div class="filter-card-head">
         <h3>Ride Filter ${filter.number}</h3>
         <span class="filter-tag">${filter.number === 1 ? 'Primary' : 'Independent'}</span>
@@ -222,7 +222,7 @@ function renderStandardCard(filter) {
 
 function renderHomePage() {
   return `
-    <section class="hero">
+    <section class="hero page-hero page-hero-home">
       <div>
         <div class="hero-kicker">Home Page Settings</div>
         <h2>Set the boundaries for your next ride.</h2>
@@ -230,7 +230,7 @@ function renderHomePage() {
       </div>
       <div class="hero-art" aria-hidden="true"><span>RB</span></div>
     </section>
-    <section class="panel">
+    <section class="panel settings-panel home-filter-panel">
       <div class="panel-heading"><div><h2>Ride Filters 1–3</h2><p>Each filter has its own switch, minimum fare and distance limits.</p></div></div>
       <div class="filter-grid">${STANDARD_FILTERS.slice(0, 3).map(renderStandardCard).join('')}</div>
     </section>`;
@@ -284,7 +284,7 @@ function renderDynamicCollection(kind, title, description) {
     ? `${rules.length} additional entries; ${Math.min(total, MAX_DYNAMIC_RULES)}/${MAX_DYNAMIC_RULES} Android rule slots used`
     : `${total}/${MAX_DYNAMIC_RULES} Android rule slots used`;
   return `
-    <section class="panel">
+    <section class="panel settings-panel dynamic-panel dynamic-panel-${kind}">
       <div class="panel-heading">
         <div><h2>${title}</h2><p>${description}</p><p class="field-hint">${usedText}</p></div>
         <button class="button secondary" type="button" data-action="rule-add" data-kind="${kind}" ${canAdd ? '' : 'disabled'}>＋ Add rule</button>
@@ -297,7 +297,7 @@ function renderDynamicCollection(kind, title, description) {
 
 function renderFiltersPage() {
   return `
-    <section class="hero">
+    <section class="hero page-hero page-hero-filters">
       <div>
         <div class="hero-kicker">Filter Controls</div>
         <h2>Every filter stays in its own lane.</h2>
@@ -305,7 +305,7 @@ function renderFiltersPage() {
       </div>
       <div class="hero-art" aria-hidden="true"><span>6+</span></div>
     </section>
-    <section class="panel">
+    <section class="panel settings-panel standard-filters-panel">
       <div class="panel-heading"><div><h2>Ride Filters 4–6</h2><p>These controls stay independent from Ride Filters 1–3 and each other.</p></div></div>
       <div class="filter-grid">${STANDARD_FILTERS.slice(3).map(renderStandardCard).join('')}</div>
     </section>
@@ -326,40 +326,65 @@ function orderedGroups(groups, order) {
 
 function renderGroup(group, kind, visibleIndex, total) {
   const enabledKey = 'isEnabled';
+  const goTo = kind === 'goto';
   const areas = parseAreaList(group.areas);
-  const actionSelect = kind === 'nogo' ? `
-    <div class="field">
-      <label for="action-${escapeHtml(group.id)}">Preferred action</label>
-      <select id="action-${escapeHtml(group.id)}" data-group-kind="${kind}" data-group-id="${escapeHtml(group.id)}" data-group-field="preferredAction">
-        ${['REJECT', 'SKIP', 'IGNORE'].map((action) => `<option value="${action}" ${group.preferredAction === action ? 'selected' : ''}>${action}</option>`).join('')}
-      </select>
-    </div>` : '';
-  return `
-    <article class="group-card">
-      <div class="group-head">
-        <h3>${escapeHtml(group.name || (kind === 'goto' ? 'GO TO group' : 'NO GO group'))}</h3>
-        <span class="pill">${areas.length} ${areas.length === 1 ? 'area' : 'areas'}</span>
-      </div>
-      <div class="group-fields">
-        <div class="field">
-          <label for="group-name-${escapeHtml(group.id)}">Group name</label>
-          <input id="group-name-${escapeHtml(group.id)}" type="text" maxlength="100" value="${escapeHtml(group.name || '')}"
-            data-group-kind="${kind}" data-group-id="${escapeHtml(group.id)}" data-group-field="name">
-        </div>
-        <div class="field">
-          <label for="group-areas-${escapeHtml(group.id)}">Areas (one per line)</label>
-          <textarea id="group-areas-${escapeHtml(group.id)}" data-group-kind="${kind}" data-group-id="${escapeHtml(group.id)}" data-group-field="areas">${escapeHtml(formatAreaList(areas))}</textarea>
-        </div>
-        ${actionSelect}
-      </div>
-      <div class="group-actions">
-        <label class="rule-enabled"><input type="checkbox" data-group-kind="${kind}" data-group-id="${escapeHtml(group.id)}"
-          data-group-field="${enabledKey}" ${group.isEnabled ? 'checked' : ''}> Enabled</label>
-        <button class="button secondary small" type="button" data-action="group-move" data-kind="${kind}" data-group-id="${escapeHtml(group.id)}" data-direction="-1" ${visibleIndex === 0 ? 'disabled' : ''}>Move up</button>
-        <button class="button secondary small" type="button" data-action="group-move" data-kind="${kind}" data-group-id="${escapeHtml(group.id)}" data-direction="1" ${visibleIndex === total - 1 ? 'disabled' : ''}>Move down</button>
-        <button class="button danger small" type="button" data-action="group-delete" data-kind="${kind}" data-group-id="${escapeHtml(group.id)}">Delete</button>
-      </div>
-    </article>`;
+  const groupName = group.name || (goTo ? 'GO TO group' : 'NO GO group');
+  const areaChips = areas.length
+    ? areas.map((area) => '<span class="area-chip">' + escapeHtml(area) + '</span>').join('')
+    : '<span class="area-empty">No areas added yet. Add area names below.</span>';
+  const actionOptions = ['REJECT', 'SKIP', 'IGNORE'].map((action) =>
+    '<option value="' + action + '" ' + (group.preferredAction === action ? 'selected' : '') + '>' + action + '</option>'
+  ).join('');
+  const actionSelect = goTo ? '' : [
+    '<div class="group-preference">',
+    '  <div class="group-preference-copy"><span class="group-overline">NO GO RESPONSE</span><strong>Preferred action</strong></div>',
+    '  <div class="field">',
+    '    <label for="action-' + escapeHtml(group.id) + '">Choose action</label>',
+    '    <select id="action-' + escapeHtml(group.id) + '" data-group-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-group-field="preferredAction">',
+    actionOptions,
+    '    </select>',
+    '  </div>',
+    '</div>',
+  ].join('');
+  const enabled = Boolean(group.isEnabled);
+
+  return [
+    '<article class="group-card group-card-' + kind + '">',
+    '  <div class="group-card-heading">',
+    '    <div class="group-identity">',
+    '      <span class="group-symbol" aria-hidden="true">' + (goTo ? '↗' : '⊘') + '</span>',
+    '      <div class="group-identity-copy">',
+    '        <span class="group-overline">' + (goTo ? 'GO TO' : 'NO GO') + ' GROUP ' + String(visibleIndex + 1).padStart(2, '0') + '</span>',
+    '        <input id="group-name-' + escapeHtml(group.id) + '" class="group-name-input" type="text" maxlength="100"',
+    '          value="' + escapeHtml(group.name || '') + '" placeholder="' + (goTo ? 'Name this GO TO group' : 'Name this NO GO group') + '"',
+    '          aria-label="Group name" data-group-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-group-field="name">',
+    '      </div>',
+    '    </div>',
+    '    <div class="area-count"><strong>' + areas.length + '</strong><span>' + (areas.length === 1 ? 'Area' : 'Areas') + '</span></div>',
+    '  </div>',
+    '  <div class="group-area-section">',
+    '    <div class="group-section-heading"><strong>AREAS IN THIS GROUP</strong><span>Saved area list</span></div>',
+    '    <div class="area-chip-list" aria-label="Areas in ' + escapeHtml(groupName) + '">' + areaChips + '</div>',
+    '    <div class="field group-area-field">',
+    '      <label for="group-areas-' + escapeHtml(group.id) + '">Edit area list <span>One area per line</span></label>',
+    '      <textarea id="group-areas-' + escapeHtml(group.id) + '" class="group-area-textarea" data-group-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-group-field="areas">' + escapeHtml(formatAreaList(areas)) + '</textarea>',
+    '    </div>',
+    '  </div>',
+    actionSelect,
+    '  <div class="group-card-footer">',
+    '    <label class="rule-enabled group-enabled-control">',
+    '      <input type="checkbox" data-group-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-group-field="' + enabledKey + '" ' + (enabled ? 'checked' : '') + '>',
+    '      <span>Enabled</span>',
+    '      <span class="group-enabled-status ' + (enabled ? 'is-on' : 'is-off') + '">' + (enabled ? 'ON' : 'OFF') + '</span>',
+    '    </label>',
+    '    <div class="group-actions">',
+    '      <button class="button secondary small" type="button" data-action="group-move" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-direction="-1" ' + (visibleIndex === 0 ? 'disabled' : '') + '>↑ Move up</button>',
+    '      <button class="button secondary small" type="button" data-action="group-move" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-direction="1" ' + (visibleIndex === total - 1 ? 'disabled' : '') + '>↓ Move down</button>',
+    '      <button class="button danger small" type="button" data-action="group-delete" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '">Delete</button>',
+    '    </div>',
+    '  </div>',
+    '</article>',
+  ].join('');
 }
 
 function renderAreasPage(kind) {
@@ -370,25 +395,41 @@ function renderAreasPage(kind) {
   const title = goTo ? 'GO TO Areas' : 'NO GO Areas';
   const masterKey = goTo ? 'goToGroupsMasterEnabled' : 'noGoGroupsMasterEnabled';
   const masterEnabled = settings()[masterKey] !== false;
-  return `
-    <section class="hero">
-      <div><div class="hero-kicker">Area Preferences</div><h2>${goTo ? 'Choose the places worth going to.' : 'Keep excluded pickup zones clear.'}</h2>
-        <p>Area edits are saved in the same revision-aware user-data snapshot as your filters. Existing group properties are preserved.</p></div>
-      <div class="hero-art" aria-hidden="true"><span>${goTo ? 'GO' : 'NO'}</span></div>
-    </section>
-    <section class="panel">
-      <div class="panel-heading">
-        <div><h2>${title}</h2><p>${groups.length} saved ${groups.length === 1 ? 'group' : 'groups'}</p></div>
-        <button class="button" type="button" data-action="group-add" data-kind="${kind}">＋ Add group</button>
-      </div>
-      <div class="switch-row" style="margin-bottom:18px">
-        <div class="switch-label"><strong>${goTo ? 'GO TO groups' : 'NO GO groups'} master switch</strong><span>Controls the existing Android area-group master setting</span></div>
-        <label class="switch" aria-label="${title} master switch"><input type="checkbox" data-setting-toggle="${masterKey}" ${masterEnabled ? 'checked' : ''}><span class="switch-track"></span></label>
-      </div>
-      ${groups.length
-        ? `<div class="group-list">${groups.map((group, index) => renderGroup(group, kind, index, groups.length)).join('')}</div>`
-        : `<div class="empty-state">No ${goTo ? 'GO TO' : 'NO GO'} groups saved yet.</div>`}
-    </section>`;
+  const category = goTo ? 'GO TO' : 'NO GO';
+  const detail = goTo
+    ? 'Organize the pickup locations you prefer into clear, easy-to-scan groups.'
+    : 'Keep pickup locations you want to avoid organized into separate groups.';
+  return [
+    '<section class="hero area-hero area-hero-' + kind + '">',
+    '  <div><div class="hero-kicker">Area Preferences</div><h2>' + (goTo ? 'Choose the places worth going to.' : 'Keep excluded pickup zones clear.') + '</h2>',
+    '    <p>' + detail + ' Your changes continue to use the same revision-aware settings snapshot.</p></div>',
+    '  <div class="hero-art" aria-hidden="true"><span>' + (goTo ? 'GO' : 'NO') + '</span></div>',
+    '</section>',
+    '<section class="panel area-management-panel area-management-panel-' + kind + '">',
+    '  <div class="panel-heading area-panel-heading">',
+    '    <div><span class="area-panel-eyebrow">AREA COLLECTIONS</span><h2>' + title + '</h2>',
+    '      <p>Manage your saved ' + (goTo ? 'destination' : 'excluded area') + ' groups.</p>',
+    '      <span class="area-panel-count">' + groups.length + ' saved ' + (groups.length === 1 ? 'group' : 'groups') + '</span></div>',
+    '    <button class="button" type="button" data-action="group-add" data-kind="' + kind + '">＋ Add ' + category + ' group</button>',
+    '  </div>',
+    '  <div class="area-master-card area-master-card-' + kind + '">',
+    '    <div class="area-master-info">',
+    '      <span class="area-master-icon" aria-hidden="true">' + (goTo ? '↗' : '⊘') + '</span>',
+    '      <div class="area-master-copy"><span class="group-overline">MASTER CONTROL</span><strong>All ' + category + ' groups</strong>',
+    '        <small>' + (goTo ? 'Enable or pause your preferred pickup-area groups together.' : 'Enable or pause your excluded pickup-area groups together.') + '</small></div>',
+    '    </div>',
+    '    <div class="area-master-control">',
+    '      <span class="area-master-status ' + (masterEnabled ? 'is-on' : 'is-off') + '">' + (masterEnabled ? 'ON' : 'OFF') + '</span>',
+    '      <label class="switch" aria-label="' + title + ' master switch"><input type="checkbox" data-setting-toggle="' + masterKey + '" ' + (masterEnabled ? 'checked' : '') + '><span class="switch-track"></span></label>',
+    '    </div>',
+    '  </div>',
+    '  <div class="area-list-heading"><div><h3>Saved ' + (goTo ? 'destinations' : 'excluded areas') + '</h3>',
+    '    <p>Each group keeps its own area list and Enabled setting.</p></div><span>' + groups.length + ' ' + (groups.length === 1 ? 'group' : 'groups') + '</span></div>',
+    groups.length
+      ? '<div class="group-list group-grid group-grid-' + kind + '">' + groups.map((group, index) => renderGroup(group, kind, index, groups.length)).join('') + '</div>'
+      : '<div class="empty-state area-empty-state">No ' + category + ' groups saved yet. Add a group to start organizing your areas.</div>',
+    '</section>',
+  ].join('');
 }
 
 function renderAdminPage() {
@@ -396,12 +437,12 @@ function renderAdminPage() {
     ? settings().adminPickupBlockedLocations
     : [];
   return `
-    <section class="hero">
+    <section class="hero page-hero page-hero-admin">
       <div><div class="hero-kicker">Admin Settings</div><h2>Keep pickup safeguards explicit.</h2>
         <p>These existing Admin-only preferences are stored unchanged in your Ride Boss settings snapshot.</p></div>
       <div class="hero-art" aria-hidden="true"><span>+</span></div>
     </section>
-    <section class="panel">
+    <section class="panel settings-panel admin-toggle-panel">
       <div class="panel-heading"><div><h2>Auto Reject Pickup Orders</h2><p>Uses the existing Android Admin setting; Android requires at least one blocked location before this setting can take effect.</p></div></div>
       <div class="switch-row">
         <div class="switch-label"><strong>Auto Reject Pickup Orders</strong><span>Turn the existing pickup rejection preference ON or OFF</span></div>
@@ -411,7 +452,7 @@ function renderAdminPage() {
         </label>
       </div>
     </section>
-    <section class="panel">
+    <section class="panel settings-panel admin-locations-panel">
       <div class="panel-heading"><div><h2>Admin Pickup Blocked Locations</h2><p>Keep one location per line. Existing values remain untouched until you edit this field.</p></div></div>
       <div class="field">
         <label for="admin-blocked-locations">Blocked pickup locations</label>
@@ -427,22 +468,22 @@ function renderDashboard() {
   const goTo = Array.isArray(payload.goToGroups) ? payload.goToGroups.length : 0;
   const noGo = Array.isArray(payload.noGoGroups) ? payload.noGoGroups.length : 0;
   return `
-    <section class="hero">
+    <section class="hero page-hero page-hero-dashboard">
       <div><div class="hero-kicker">Driver Preferences</div><h2>Good to see you, ${escapeHtml(state.user?.name || 'Ride Boss driver')}.</h2>
         <p>Manage your saved Ride Boss settings and keep them synchronized with your Android device using revision-aware saves.</p></div>
       <div class="hero-art" aria-hidden="true"><span>RB</span></div>
     </section>
     <section class="stat-grid">
-      <article class="stat-card"><span>Server revision</span><strong>${state.revision}</strong></article>
-      <article class="stat-card"><span>Android normal rules</span><strong>${normal.length}</strong></article>
-      <article class="stat-card"><span>Extra amount rules</span><strong>${extra.length}</strong></article>
-      <article class="stat-card"><span>GO TO / NO GO groups</span><strong>${goTo} / ${noGo}</strong></article>
+      <article class="stat-card stat-card-revision"><span>Server revision</span><strong>${state.revision}</strong></article>
+      <article class="stat-card stat-card-normal"><span>Android normal rules</span><strong>${normal.length}</strong></article>
+      <article class="stat-card stat-card-extra"><span>Extra amount rules</span><strong>${extra.length}</strong></article>
+      <article class="stat-card stat-card-areas"><span>GO TO / NO GO groups</span><strong>${goTo} / ${noGo}</strong></article>
     </section>
-    <section class="panel">
+    <section class="panel settings-panel dashboard-quick-panel">
       <div class="panel-heading"><div><h2>Quick access</h2><p>Choose a settings area to review or update.</p></div></div>
       <div class="filter-grid">
         ${[['home', 'Home Page Settings', 'Ride Filters 1–3'], ['filters', 'Filters', 'Ride Filters 4–6 and DynamicFilterRules'], ['goto', 'GO TO Areas', `${goTo} groups saved`], ['nogo', 'NO GO Areas', `${noGo} groups saved`], ['admin', 'Admin Settings', 'Pickup rejection settings']].map(([page, title, detail]) =>
-          `<article class="filter-card"><div class="filter-card-head"><h3>${title}</h3><span class="filter-tag">Settings</span></div><p class="subtle" style="margin:12px 0">${detail}</p><button class="button secondary small" type="button" data-page="${page}">Open section →</button></article>`).join('')}
+          `<article class="filter-card quick-link-card quick-link-card-${page}"><div class="filter-card-head"><h3>${title}</h3><span class="filter-tag">Settings</span></div><p class="subtle" style="margin:12px 0">${detail}</p><button class="button secondary small" type="button" data-page="${page}">Open section →</button></article>`).join('')}
       </div>
     </section>`;
 }
@@ -464,8 +505,8 @@ function render() {
 
   const page = pages[state.page] || pages.dashboard;
   root.innerHTML = `
-    <div class="portal-layout">
-      <aside class="sidebar" id="portal-sidebar">
+    <div class="portal-layout portal-shell">
+      <aside class="sidebar app-sidebar" id="portal-sidebar">
         <div class="brand-row"><div class="brand-mark">RB</div><div class="brand-copy"><strong>Ride Boss</strong><span>Driver Portal</span></div></div>
         <div class="nav-label">WORKSPACE</div>
         <nav class="nav-list" aria-label="Portal sections">${pageNav()}</nav>
@@ -474,9 +515,9 @@ function render() {
           <button class="nav-button signout" type="button" data-action="logout">Sign out</button>
         </div>
       </aside>
-      <main class="main-shell">
-        <header class="topbar">
-          <div style="display:flex;align-items:center;gap:12px">
+      <main class="main-shell app-main">
+        <header class="topbar portal-topbar">
+          <div class="topbar-leading">
             <button class="button secondary mobile-menu" type="button" aria-label="Open navigation" data-action="menu">☰</button>
             <div class="page-heading"><h1>${page[0]}</h1><p>${escapeHtml(state.user.email || '')}</p></div>
           </div>
@@ -485,7 +526,7 @@ function render() {
             <button class="button" type="button" data-action="save" ${state.saving || !state.dirty || state.conflict ? 'disabled' : ''}>${state.saving ? 'Saving…' : 'Save changes'}</button>
           </div>
         </header>
-        <div class="page-content">
+        <div class="page-content portal-page-content">
           ${renderConflict()}
           ${state.error && !state.conflict ? `<div class="notice error" role="alert" style="margin-bottom:18px">${escapeHtml(state.error)}</div>` : ''}
           ${currentPageContent()}
