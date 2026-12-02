@@ -399,7 +399,7 @@ fun SettingsScreen(
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest)
                     ) {
-                        Text("Open Mock Order Simulator", color = PrimaryForest, fontWeight = FontWeight.Bold)
+                        Text("Open Mock Order Simulator", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -442,7 +442,7 @@ fun SettingsScreen(
                     ) {
                         Text(
                             "Switch Google Account",
-                            color = PrimaryForest,
+                            color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -482,7 +482,7 @@ fun SettingsScreen(
                 ) {
                     Icon(imageVector = Icons.Default.School, contentDescription = "Tutorial", tint = PrimaryForest)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Relaunch Driver Tutorial", color = PrimaryForest, fontWeight = FontWeight.Bold)
+                    Text("Relaunch Driver Tutorial", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
             }
         }

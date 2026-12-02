@@ -248,7 +248,7 @@ fun AccountScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                    brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                     width = 1.dp
                 )
             ) {
@@ -260,7 +260,7 @@ fun AccountScreen(
                         Icon(
                             imageVector = Icons.Default.Badge,
                             contentDescription = "Driver Details",
-                            tint = PrimaryForest,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -268,7 +268,7 @@ fun AccountScreen(
                             text = "Driver Information",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NaturalTextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
 
@@ -316,7 +316,7 @@ fun AccountScreen(
                                 text = "Verified",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = PrimaryForest,
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(end = 12.dp)
                             )
                         },
@@ -346,7 +346,7 @@ fun AccountScreen(
                             if (mobileError != null) {
                                 Text(mobileError!!, color = MaterialTheme.colorScheme.error)
                             } else {
-                                Text("10-digit Indian mobile number", fontSize = 11.sp, color = Slate500)
+                                Text("10-digit Indian mobile number", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         },
                         modifier = Modifier
@@ -469,7 +469,7 @@ fun AccountScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                    brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                     width = 1.dp
                 )
             ) {
@@ -478,12 +478,12 @@ fun AccountScreen(
                         text = "Vehicle Category",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NaturalTextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "Select your vehicle type: Auto, Bike, or Car",
                         fontSize = 12.sp,
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -545,7 +545,7 @@ fun AccountScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                    brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                     width = 1.dp
                 )
             ) {
@@ -554,12 +554,12 @@ fun AccountScreen(
                         text = "Preferred Platforms",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NaturalTextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "Choose which ride-hailing apps Ride Boss monitors for you",
                         fontSize = 12.sp,
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -600,16 +600,16 @@ fun AccountScreen(
                                     }
                                 } else null,
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = ForestSubtle,
-                                    selectedLabelColor = Color(0xFF00210A),
-                                    selectedLeadingIconColor = Color(0xFF00210A),
-                                    containerColor = NaturalSageMuted,
-                                    labelColor = NaturalTextPrimary
+                                    selectedContainerColor = rideBossSoftSurface(ForestSubtle, RideSoftMintDark),
+                                    selectedLabelColor = rideBossSoftSurface(Color(0xFF00210A), Color(0xFFD2EFDD)),
+                                    selectedLeadingIconColor = rideBossSoftSurface(Color(0xFF00210A), Color(0xFFD2EFDD)),
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    labelColor = MaterialTheme.colorScheme.onSurface
                                 ),
                                 border = FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = isSelected,
-                                    borderColor = NaturalSageBorder,
+                                    borderColor = MaterialTheme.colorScheme.outlineVariant,
                                     selectedBorderColor = PrimaryForest
                                 ),
                                 modifier = Modifier.testTag("driver_platform_${platform.id}")
@@ -627,7 +627,7 @@ fun AccountScreen(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = CardDefaults.outlinedCardBorder().copy(
-                        brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                        brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                         width = 1.dp
                     )
                 ) {
@@ -636,13 +636,13 @@ fun AccountScreen(
                             text = "Admin Test Device",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NaturalTextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = "Switch Google accounts without replacing this customer's normal device binding.",
                             fontSize = 12.5.sp,
-                            color = Slate600
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         androidx.compose.material3.OutlinedButton(
@@ -654,7 +654,7 @@ fun AccountScreen(
                         ) {
                             Text(
                                 text = "Switch Google Account",
-                                color = PrimaryForest,
+                                color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -675,7 +675,7 @@ private fun InfoRow(label: String, value: String) {
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, fontSize = 13.sp, color = Slate600)
-        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = NaturalTextPrimary)
+        Text(text = label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
     }
 }

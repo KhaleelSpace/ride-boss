@@ -246,7 +246,7 @@ fun PaymentScreen(
                 Text(
                     text = "Ride Boss Membership Unlock",
                     fontSize = 12.sp,
-                    color = Slate600
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -303,7 +303,7 @@ fun PaymentScreen(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = CardDefaults.outlinedCardBorder().copy(
-                        brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                        brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                         width = 1.5.dp
                     )
                 ) {
@@ -314,7 +314,7 @@ fun PaymentScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         CircularProgressIndicator(
-                            color = PrimaryForest,
+                            color = MaterialTheme.colorScheme.primary,
                             strokeWidth = 3.dp,
                             modifier = Modifier.size(36.dp)
                         )
@@ -329,7 +329,7 @@ fun PaymentScreen(
                         Text(
                             text = "Payment details will appear after Ride Boss confirms the server order.",
                             fontSize = 12.sp,
-                            color = Slate600,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -428,7 +428,7 @@ fun PaymentScreen(
                             Text(
                                 text = "Scan with GPay, PhonePe, Paytm, BHIM, or any UPI App",
                                 fontSize = 12.sp,
-                                color = Slate600,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
                             )
                         } else {
@@ -460,7 +460,7 @@ fun PaymentScreen(
                                     Text(
                                         text = "This payment request expired after 5 minutes. Generate a new QR code to proceed safely.",
                                         fontSize = 12.sp,
-                                        color = Slate600,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = TextAlign.Center
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
@@ -488,7 +488,7 @@ fun PaymentScreen(
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(color = NaturalSageBorder.copy(alpha = 0.6f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                         Spacer(modifier = Modifier.height(14.dp))
 
                         PaymentFieldRow(
@@ -543,11 +543,11 @@ fun PaymentScreen(
                                 Icon(
                                     imageVector = Icons.Default.OpenInNew,
                                     contentDescription = "Open UPI",
-                                    tint = PrimaryForest,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Pay via Installed UPI App", color = PrimaryForest, fontWeight = FontWeight.Bold)
+                                Text("Pay via Installed UPI App", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -558,7 +558,7 @@ fun PaymentScreen(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = CardDefaults.outlinedCardBorder().copy(
-                        brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                        brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                         width = 1.dp
                     )
                 ) {
@@ -573,7 +573,7 @@ fun PaymentScreen(
                         Text(
                             text = "After transferring ₹${checkoutTransaction.amountInRupees} to $upiId, enter your UPI Reference / UTR / Transaction ID below for manual verification.",
                             fontSize = 13.sp,
-                            color = Slate600,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 18.sp
                         )
 
@@ -638,7 +638,7 @@ fun PaymentScreen(
                         Text(
                             text = "• Verification Mode: UPI_MANUAL (Admin will verify and unlock membership access).\n• No payment gateway or automated card deduction.",
                             fontSize = 11.sp,
-                            color = Slate500,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp
                         )
                     }
@@ -662,12 +662,12 @@ private fun PaymentFieldRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = label, fontSize = 11.sp, color = Slate500)
+            Text(text = label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 text = value,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = NaturalTextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
         IconButton(
@@ -677,7 +677,7 @@ private fun PaymentFieldRow(
             Icon(
                 imageVector = Icons.Default.ContentCopy,
                 contentDescription = "Copy $label",
-                tint = PrimaryForest,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -706,7 +706,7 @@ fun PaymentProcessingScreen(
             contentAlignment = Alignment.Center
         ) {
             CircularProgressIndicator(
-                color = PrimaryForest,
+                color = MaterialTheme.colorScheme.primary,
                 strokeWidth = 3.5.dp,
                 modifier = Modifier.size(44.dp)
             )
@@ -726,7 +726,7 @@ fun PaymentProcessingScreen(
         Text(
             text = "Please wait while we check your membership status with the Ride Boss system.",
             fontSize = 14.sp,
-            color = Slate600,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             lineHeight = 20.sp
         )
@@ -775,7 +775,7 @@ fun PaymentSuccessScreen(
             Icon(
                 imageVector = Icons.Default.CheckCircle,
                 contentDescription = "Success",
-                tint = PrimaryForest,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(52.dp)
             )
         }
@@ -794,7 +794,7 @@ fun PaymentSuccessScreen(
         Text(
             text = "Your Ride Boss Membership is now Active.",
             fontSize = 14.sp,
-            color = Slate600,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
 
@@ -806,7 +806,7 @@ fun PaymentSuccessScreen(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                 width = 1.dp
             )
         ) {
@@ -890,7 +890,7 @@ fun PaymentPendingScreen(
         Text(
             text = "Your UTR reference has been submitted. An admin will review and verify your payment to unlock full membership access.",
             fontSize = 14.sp,
-            color = Slate600,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             lineHeight = 20.sp
         )
@@ -971,7 +971,7 @@ fun PaymentFailedScreen(
         Text(
             text = "Your payment could not be completed or verified. Your membership was not activated.",
             fontSize = 14.sp,
-            color = Slate600,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             lineHeight = 20.sp
         )
@@ -1010,7 +1010,7 @@ fun PaymentFailedScreen(
                 .height(50.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text("Contact Support", color = Slate600)
+            Text("Contact Support", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -1069,7 +1069,7 @@ fun PaymentHistoryScreen(
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = CardDefaults.outlinedCardBorder().copy(
-                            brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                            brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                             width = 1.dp
                         )
                     ) {
@@ -1095,13 +1095,13 @@ fun PaymentHistoryScreen(
                             Text(
                                 text = "Order ID: ${OrderIdFormatter.formatDisplayOrderId(item.orderId)}",
                                 fontSize = 12.sp,
-                                color = Slate600
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (!item.transactionId.isNullOrBlank()) {
                                 Text(
                                     text = "UTR / Ref: ${item.transactionId}",
                                     fontSize = 12.sp,
-                                    color = Slate600
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Text(
@@ -1119,7 +1119,7 @@ fun PaymentHistoryScreen(
                             Text(
                                 text = dateStr,
                                 fontSize = 11.sp,
-                                color = Slate500
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -1137,7 +1137,7 @@ private fun ReceiptRow(label: String, value: String) {
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, fontSize = 13.sp, color = Slate600)
+        Text(text = label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryForest)
     }
 }

@@ -403,7 +403,7 @@ fun HomeScreen(
                 Icon(
                     imageVector = icon,
                     contentDescription = permissionType.title,
-                    tint = PrimaryForest,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(32.dp)
                 )
             },
@@ -1203,7 +1203,7 @@ private fun RideStatsDashboardCard(
                         text = ordersLabel,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NaturalTextPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -1219,7 +1219,7 @@ private fun RideStatsDashboardCard(
                 StatMetricTile(
                     label = "Accepted",
                     value = "$accepted",
-                    color = PrimaryForest,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f)
                 )
                 StatMetricTile(
@@ -1471,7 +1471,7 @@ private fun ShortcutCard(
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = PrimaryForest,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.height(8.dp))

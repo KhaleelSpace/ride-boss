@@ -204,7 +204,7 @@ fun RideHistoryScreen(
                     Icon(
                         imageVector = Icons.Default.DeleteSweep,
                         contentDescription = "Clear History",
-                        tint = Slate500
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -241,7 +241,7 @@ fun RideHistoryScreen(
                         Icon(
                             imageVector = Icons.Default.CalendarMonth,
                             contentDescription = "Calendar",
-                            tint = PrimaryForest,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -655,7 +655,7 @@ private fun RideHistoryItemCard(
                 Icon(
                     imageVector = Icons.Default.Navigation,
                     contentDescription = "Pickup",
-                    tint = PrimaryForest,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .size(16.dp)
                         .padding(top = 2.dp)

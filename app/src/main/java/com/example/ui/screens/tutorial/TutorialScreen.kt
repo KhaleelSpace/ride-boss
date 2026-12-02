@@ -232,7 +232,7 @@ private fun TutorialStepView(
         Spacer(modifier = Modifier.height(24.dp))
 
         Surface(
-            color = PrimaryForest,
+            color = MaterialTheme.colorScheme.primary,
             shape = RoundedCornerShape(50)
         ) {
             Text(
