@@ -957,13 +957,10 @@ class RideProcessingCoordinator(
         var actionEndTime = 0L
         var acceptState = if (ruleResult.decision == RuleDecision.ACCEPT) AcceptState.ACCEPT_ATTEMPTED else AcceptState.IGNORED
         val alreadyExecuted = hasRecentlyExecutedAction(offer.bookingId)
-        // Live Rapido offers are evaluated and recorded for driver review only.
-        // The Accessibility executor remains intact, but live order events cannot
-        // silently dispatch consequential booking actions.
-        // Only ACCEPT recommendations get the expanded review-only panel. REJECT/IGNORE
-        // recommendations use the compact Bad Ride Alert banner when that preference is ON.
-        val requiresDriverReview = liveRuntime && offer.platform == RidePlatform.RAPIDO &&
-            ruleResult.decision == RuleDecision.ACCEPT
+        // Live Rapido ACCEPT and enabled Auto Reject decisions use the existing
+        // Accessibility executor. ACCEPT confirmation remains verified by the adapter;
+        // REJECT targets remain constrained to the matching order card.
+        val requiresDriverReview = false
 
         if (requiresDriverReview) {
             acceptState = AcceptState.DRIVER_REVIEW_REQUIRED
