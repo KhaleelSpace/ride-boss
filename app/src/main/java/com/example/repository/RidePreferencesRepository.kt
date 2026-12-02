@@ -129,6 +129,10 @@ class RidePreferencesRepository(private val context: Context) {
         val KM_EARNINGS_SETS = stringPreferencesKey("km_earnings_sets_v1")
         val MIN_HOURLY_RUPEES_PER_HOUR = stringPreferencesKey("min_hourly_rupees_per_hour_v1")
         val MIN_HOURLY_MAX_PICKUP_KM = stringPreferencesKey("min_hourly_max_pickup_km_v1")
+        val FARE_MATCH_MIN = stringPreferencesKey("fare_match_min_v1")
+        val FARE_MATCH_MAX = stringPreferencesKey("fare_match_max_v1")
+        val DISTANCE_MATCH_MAX_PICKUP = stringPreferencesKey("distance_match_max_pickup_v1")
+        val DISTANCE_MATCH_MAX_DROP = stringPreferencesKey("distance_match_max_drop_v1")
         val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 
@@ -394,6 +398,10 @@ class RidePreferencesRepository(private val context: Context) {
             kmEarningsSets = decodeKmEarningsSets(prefs[Keys.KM_EARNINGS_SETS]),
             minHourlyRupeesPerHour = prefs[Keys.MIN_HOURLY_RUPEES_PER_HOUR]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f },
             minHourlyMaxPickupKm = prefs[Keys.MIN_HOURLY_MAX_PICKUP_KM]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f },
+            fareMatchMinFareRupees = prefs[Keys.FARE_MATCH_MIN]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f },
+            fareMatchMaxFareRupees = prefs[Keys.FARE_MATCH_MAX]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f },
+            distanceMatchMaxPickupKm = prefs[Keys.DISTANCE_MATCH_MAX_PICKUP]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f },
+            distanceMatchMaxDropKm = prefs[Keys.DISTANCE_MATCH_MAX_DROP]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f },
             adminFlexFilterEnabled = prefs[Keys.ADMIN_FLEX_ENABLED] ?: false,
             adminFlexMinFareRupees = prefs[Keys.ADMIN_FLEX_MIN_FARE]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } ?: 80f,
             adminFlexMaxPickupKm = prefs[Keys.ADMIN_FLEX_MAX_PICKUP]?.toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f } ?: 0.7f,
@@ -588,6 +596,10 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.KM_EARNINGS_SETS] = encodeKmEarningsSets(config.kmEarningsSets)
             prefs[Keys.MIN_HOURLY_RUPEES_PER_HOUR] = config.minHourlyRupeesPerHour?.toString() ?: "DISABLED"
             prefs[Keys.MIN_HOURLY_MAX_PICKUP_KM] = config.minHourlyMaxPickupKm?.toString() ?: "DISABLED"
+            prefs[Keys.FARE_MATCH_MIN] = config.fareMatchMinFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.FARE_MATCH_MAX] = config.fareMatchMaxFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.DISTANCE_MATCH_MAX_PICKUP] = config.distanceMatchMaxPickupKm?.toString() ?: "DISABLED"
+            prefs[Keys.DISTANCE_MATCH_MAX_DROP] = config.distanceMatchMaxDropKm?.toString() ?: "DISABLED"
             prefs[Keys.MULTIPLE_FILTERS_MASTER] = config.effectiveNormalFilters()
                 .let { it.isNotEmpty() && it.all { rule -> rule.enabled } }
             prefs[Keys.EXTRA_FILTERS_MASTER] = config.extraAmountFilters
@@ -736,7 +748,11 @@ class RidePreferencesRepository(private val context: Context) {
             exclusiveSmartFilterMode = config.exclusiveSmartFilterMode.name,
             kmEarningsSets = config.kmEarningsSets.take(5),
             minHourlyRupeesPerHour = config.minHourlyRupeesPerHour,
-            minHourlyMaxPickupKm = config.minHourlyMaxPickupKm
+            minHourlyMaxPickupKm = config.minHourlyMaxPickupKm,
+            fareMatchMinFareRupees = config.fareMatchMinFareRupees,
+            fareMatchMaxFareRupees = config.fareMatchMaxFareRupees,
+            distanceMatchMaxPickupKm = config.distanceMatchMaxPickupKm,
+            distanceMatchMaxDropKm = config.distanceMatchMaxDropKm
         )
     }
 
@@ -761,6 +777,10 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.KM_EARNINGS_SETS] = encodeKmEarningsSets(snapshot.kmEarningsSets.take(5))
             prefs[Keys.MIN_HOURLY_RUPEES_PER_HOUR] = snapshot.minHourlyRupeesPerHour?.toString() ?: "DISABLED"
             prefs[Keys.MIN_HOURLY_MAX_PICKUP_KM] = snapshot.minHourlyMaxPickupKm?.toString() ?: "DISABLED"
+            prefs[Keys.FARE_MATCH_MIN] = snapshot.fareMatchMinFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.FARE_MATCH_MAX] = snapshot.fareMatchMaxFareRupees?.toString() ?: "DISABLED"
+            prefs[Keys.DISTANCE_MATCH_MAX_PICKUP] = snapshot.distanceMatchMaxPickupKm?.toString() ?: "DISABLED"
+            prefs[Keys.DISTANCE_MATCH_MAX_DROP] = snapshot.distanceMatchMaxDropKm?.toString() ?: "DISABLED"
             prefs[Keys.TUTORIAL_COMPLETED] = snapshot.tutorialCompleted
 
             val mode = try {
