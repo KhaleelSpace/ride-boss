@@ -309,9 +309,13 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         validateFreshRoot: (AccessibilityNodeInfo) -> Boolean
     ): Boolean {
         val key = bookingId?.takeIf { it.isNotBlank() } ?: return false
+        val initialRoot = rootNode as? AccessibilityNodeInfo ?: return false
+        // Validate immediately before entering the protected card-local Reject executor.
+        // The same validator is retained for its bounded fresh-root retry.
+        if (!runCatching { validateFreshRoot(initialRoot) }.getOrDefault(false)) return false
         if (validatedRejectRootChecks.putIfAbsent(key, validateFreshRoot) != null) return false
         return try {
-            performReject(rootNode, key)
+            performReject(initialRoot, key)
         } finally {
             validatedRejectRootChecks.remove(key, validateFreshRoot)
         }
@@ -443,13 +447,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return false
         }
 
-        // A driver-confirmed Reject must validate the initial root too, not only the retry.
-        // Otherwise a card replacement between overlay click and executor entry could be hit.
         val validatedRootCheck = bookingId?.let { validatedRejectRootChecks[it] }
-        if (validatedRootCheck != null && !runCatching { validatedRootCheck(initialRoot) }.getOrDefault(false)) {
-            Log.w(REJECT_DIAG_TAG, "[REJECT BLOCKED] initial root no longer matches the reviewed card bookingId=$bookingId")
-            return false
-        }
 
         val guardKey = bookingId?.takeIf { it.isNotBlank() }
         if (guardKey != null) {
