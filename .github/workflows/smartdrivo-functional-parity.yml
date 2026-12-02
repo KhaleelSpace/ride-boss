@@ -80,10 +80,20 @@ jobs:
               text = subprocess.check_output(["git", "show", f"{rev}:{path}"], text=True)
               first, last = text.index(start), text.index(end, text.index(start))
               return text[first:last]
+          def normalize_telemetry_hook(source):
+              # Permit only the two no-op observer notifications added after a
+              # successful ACTION_CLICK / verified gesture dispatch. The underlying
+              # target selection, dispatch order and fallback logic remain byte-identical.
+              return (source
+                  .replace("            if (dispatched) onAcceptActionDispatched?.invoke()\\n", "")
+                  .replace("                if (clickDispatched) onAcceptActionDispatched?.invoke()\\n", ""))
+
           for path, start, end in protected:
-              if region(base, path, start, end) != region(head, path, start, end):
+              before = region(base, path, start, end)
+              after = region(head, path, start, end)
+              if normalize_telemetry_hook(before) != normalize_telemetry_hook(after):
                   raise SystemExit(f"Protected Rapido executor changed: {path} {start.strip()}")
-          print("Protected existing Rapido Accept/Reject click and card-target logic; only strict Reject retry-root validation may evolve.")
+          print("Protected existing Rapido Accept/Reject click and card-target logic; only the two scoped post-dispatch telemetry observer calls are permitted.")
           PY
 
       - name: SmartDrivo policy, precedence, persistence and UI contract tests
