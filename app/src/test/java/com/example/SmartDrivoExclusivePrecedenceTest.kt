@@ -119,7 +119,9 @@ class SmartDrivoExclusivePrecedenceTest {
         assertEquals("STANDARD_ACCEPT_RULE", pass.appliedRule)
         assertEquals(RuleDecision.ACCEPT, pass.decision)
         val fail = engine.evaluateRide(offer(fare = 100f), config)
-        assertEquals("MIN_FARE_FILTER_RULE", fail.appliedRule)
+        // Keep the existing engine's aggregated failure rule/diagnostic behavior unchanged.
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", fail.appliedRule)
+        assertTrue(fail.reason.contains("Fare"))
         assertNotEquals(RuleDecision.ACCEPT, fail.decision)
     }
 

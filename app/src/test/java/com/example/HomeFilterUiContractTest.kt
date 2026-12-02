@@ -367,7 +367,8 @@ class HomeFilterUiContractTest {
         listOf("Standard", "Fare", "Distance", "KM Earnings", "₹/Hour").forEach {
             assertTrue("Missing filter mode: $it", modes.contains(it))
         }
-        for (index in 1..5) assertTrue(modes.contains("Set $index"))
+        assertTrue(modes.contains("kmSets.forEachIndexed"))
+        assertTrue(modes.contains("Text(\"Set $index\""))
         assertTrue(modes.contains("DROP distance only"))
         assertTrue(modes.contains("five waiting minutes"))
     }
