@@ -443,6 +443,14 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return false
         }
 
+        // A driver-confirmed Reject must validate the initial root too, not only the retry.
+        // Otherwise a card replacement between overlay click and executor entry could be hit.
+        val validatedRootCheck = bookingId?.let { validatedRejectRootChecks[it] }
+        if (validatedRootCheck != null && !runCatching { validatedRootCheck(initialRoot) }.getOrDefault(false)) {
+            Log.w(REJECT_DIAG_TAG, "[REJECT BLOCKED] initial root no longer matches the reviewed card bookingId=$bookingId")
+            return false
+        }
+
         val guardKey = bookingId?.takeIf { it.isNotBlank() }
         if (guardKey != null) {
             val acquired = synchronized(rejectInFlightLock) { rejectInFlight.add(guardKey) }
@@ -506,7 +514,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
             // One bounded recovery attempt using a refreshed/current Rapido hierarchy.
             val refreshed = try { initialRoot.refresh() } catch (_: Exception) { false }
-            val strictFreshRootCheck = bookingId?.let { validatedRejectRootChecks[it] }
+            val strictFreshRootCheck = validatedRootCheck
             val freshRoot = try {
                 if (strictFreshRootCheck != null) {
                     // Never fall back to the old card when a driver-confirmed offer changed.
