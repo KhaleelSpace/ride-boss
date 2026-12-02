@@ -101,3 +101,18 @@ jobs:
             --tests com.example.RideHistoryOutcomeTest \
             --tests com.example.UserDataSyncRepositoryTest
 
+      - name: Generate temporary CI-only debug signing key
+        run: |
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Compile Debug APK (CI verification only; no artifact upload)
+        run: ./gradlew :app:assembleDebug --no-build-cache
+
