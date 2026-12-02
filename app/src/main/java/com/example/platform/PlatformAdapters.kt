@@ -402,6 +402,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                     "[ACCEPT GESTURE FALLBACK] Verified Rapido Accept bounds=$bounds center=($tapX,$tapY) bookingId=$bookingId"
                 )
                 clickDispatched = RideAccessibilityService.dispatchLastResortTap(tapX, tapY)
+                if (clickDispatched) onActionDispatched()
                 Log.i(DIAG_TAG, "[ACCEPT GESTURE RESULT] success=$clickDispatched bookingId=$bookingId")
             } else {
                 Log.w(
