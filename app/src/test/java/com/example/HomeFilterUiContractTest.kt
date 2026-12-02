@@ -415,7 +415,7 @@ class HomeFilterUiContractTest {
         assertTrue(guardedReject.contains("countValidRejectTargets(candidate, it) == 1"))
         assertTrue(executor.contains("private fun findReviewedAcceptNode("))
         assertTrue(executor.contains("findRejectNode(searchRoot, acceptNode)"))
-        assertTrue(confirm.contains("isReviewedCard ->"))
+        assertTrue(confirm.contains("reviewedCard ->"))
         assertTrue(confirm.contains("REJECT_CONFIRMED"))
         assertTrue(confirm.contains("REJECT PENDING"))
         assertFalse(confirm.contains("performAcceptWithResult("))
