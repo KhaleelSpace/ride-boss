@@ -128,8 +128,8 @@ jobs:
               # Permit only no-op observer notifications after a successful
               # ACTION_CLICK / verified gesture dispatch; all action logic stays exact.
               return (source
-                  .replace("            if (dispatched) onAcceptActionDispatched?.invoke()\\n", "")
-                  .replace("                if (clickDispatched) onAcceptActionDispatched?.invoke()\\n", ""))
+                  .replace("            if (dispatched) onAcceptActionDispatched?.invoke()\n", "")
+                  .replace("                if (clickDispatched) onAcceptActionDispatched?.invoke()\n", ""))
 
           for path, start, end in protected:
               before = region(base, path, start, end)
