@@ -937,6 +937,25 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       );
     });
 
+    it('rejects login when fingerprint is missing and device is already bound', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          idToken: 'dev_mock_token_auditdriver@gmail.com',
+          installationUuid: 'some-random-new-uuid',
+          // deviceFingerprint omitted
+          deviceModel: 'Random Phone',
+          androidVersion: 'Android 14',
+        },
+      });
+
+      assert.equal(res.statusCode, 409);
+      const json = JSON.parse(res.payload);
+      assert.equal(json.success, false);
+      assert.equal(json.error.code, 'SESSION_TAKEOVER_REQUIRED');
+    });
+
     it('LEGACY MIGRATION: should safely bootstrap deviceFingerprint when existing authorized device has null fingerprint and incoming UUID matches', async () => {
       // Create a legacy user with deviceFingerprint = null in DB
       const legacyUser = await prisma.user.create({
