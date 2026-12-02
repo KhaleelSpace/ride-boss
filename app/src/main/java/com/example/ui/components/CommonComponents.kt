@@ -71,6 +71,7 @@ import com.example.R
 import com.example.model.AccountStatus
 import com.example.model.MembershipPlan
 import com.example.model.MembershipStatus
+import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.*
 
 enum class SectionHeaderStyle {
@@ -100,9 +101,9 @@ fun SectionHeader(
                 horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
             ) {
                 Surface(
-                    color = ForestSubtle.copy(alpha = 0.72f),
+                    color = MaterialTheme.colorScheme.primaryContainer,
                     shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, NaturalSageBorder)
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -111,7 +112,7 @@ fun SectionHeader(
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
-                            tint = PrimaryForest,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -119,7 +120,7 @@ fun SectionHeader(
                             text = eyebrow,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PrimaryForestDark
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                 }
@@ -139,7 +140,7 @@ fun SectionHeader(
                         Text(
                             text = it,
                             fontSize = 12.sp,
-                            color = Slate600,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp,
                             textAlign = TextAlign.Center
                         )
@@ -865,17 +866,7 @@ private fun RideFilterNumberField(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-            focusedContainerColor = Color(0xFFF9FAFD),
-            unfocusedContainerColor = Color(0xFFF9FAFD),
-            focusedLabelColor = rideBossFilterAccent(),
-            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            focusedBorderColor = rideBossFilterAccent(),
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            cursorColor = rideBossFilterAccent()
-        ),
+        colors = rideBossOutlinedTextFieldColors(rideBossFilterAccent()),
         modifier = Modifier.fillMaxWidth().onFocusChanged { state ->
             if (hadFocus && !state.isFocused) commitCompletedDraft()
             hadFocus = state.isFocused
