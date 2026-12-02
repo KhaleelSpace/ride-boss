@@ -1,5 +1,8 @@
 package com.example.ui.screens.history
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -56,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -87,6 +91,43 @@ fun RideHistoryScreen(
     modifier: Modifier = Modifier,
     onClearHistory: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val output = requireNotNull(context.contentResolver.openOutputStream(uri))
+                output.bufferedWriter(Charsets.UTF_8).use { writer ->
+                    val headers = listOf(
+                        "Platform", "Date", "Time", "Offer Fare (INR)",
+                        "Pickup Distance (km)", "Pickup Area", "Drop Distance (km)",
+                        "Drop Area", "Decision", "Decision Reason", "Processing Time (ms)"
+                    )
+                    writer.appendLine(headers.joinToString(",") { csvCell(it) })
+                    historyList.forEach { ride ->
+                        val values = listOf(
+                            ride.platform,
+                            ride.dateString,
+                            ride.timeString,
+                            String.format(Locale.US, "%.2f", ride.fare),
+                            String.format(Locale.US, "%.2f", ride.pickupDistance),
+                            ride.pickupArea,
+                            String.format(Locale.US, "%.2f", ride.dropDistance),
+                            ride.dropArea,
+                            ride.decision,
+                            ride.decisionReason,
+                            ride.processingTimeMs.toString()
+                        )
+                        writer.appendLine(values.joinToString(",") { csvCell(it) })
+                    }
+                }
+                Toast.makeText(context, "Exported ${historyList.size} ride records.", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(context, "Could not export ride history.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     var viewingScreenshotFile by remember { mutableStateOf<File?>(null) }
     var showClearConfirmation by remember { mutableStateOf(false) }
 
@@ -150,6 +191,12 @@ fun RideHistoryScreen(
             )
 
             if (historyList.isNotEmpty()) {
+                TextButton(
+                    onClick = { exportLauncher.launch("ride-boss-history.csv") },
+                    modifier = Modifier.testTag("export_history_csv_button")
+                ) {
+                    Text("Export CSV", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
                 IconButton(
                     onClick = { showClearConfirmation = true },
                     modifier = Modifier.testTag("clear_history_button")
@@ -157,7 +204,7 @@ fun RideHistoryScreen(
                     Icon(
                         imageVector = Icons.Default.DeleteSweep,
                         contentDescription = "Clear History",
-                        tint = Slate500
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -194,7 +241,7 @@ fun RideHistoryScreen(
                         Icon(
                             imageVector = Icons.Default.CalendarMonth,
                             contentDescription = "Calendar",
-                            tint = PrimaryForest,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -427,12 +474,14 @@ private fun RideHistoryItemCard(
     val outcome = classifyRideHistoryOutcome(item.decision, item.decisionReason, isBundleOrder)
     val cardColor = when (outcome) {
         RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+        RideHistoryOutcome.REJECTED -> rideBossSoftSurface(Color(0xFFFFE0D8), Color(0xFF69352D))
         RideHistoryOutcome.FILTERED -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
         RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
         RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)
     }
     val cardBorderColor = when (outcome) {
         RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(Color(0xFFB0DEC0), Color(0xFF507961))
+        RideHistoryOutcome.REJECTED -> rideBossSoftSurface(Color(0xFFF0B9AA), Color(0xFF7F564D))
         RideHistoryOutcome.FILTERED -> rideBossSoftSurface(Color(0xFFF2C6D0), Color(0xFF85515F))
         RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(Color(0xFFEBD7AC), Color(0xFF82704B))
         RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(Color(0xFFB4D7F4), Color(0xFF5B83A1))
@@ -440,6 +489,7 @@ private fun RideHistoryItemCard(
     val isDark = androidx.compose.foundation.isSystemInDarkTheme()
     val reasonColor = when (outcome) {
         RideHistoryOutcome.ACCEPTED -> if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark
+        RideHistoryOutcome.REJECTED -> if (isDark) Color(0xFFFFB4A7) else Color(0xFF9C2F1B)
         RideHistoryOutcome.FILTERED -> if (isDark) Color(0xFFFFA4AC) else CrimsonRed
         RideHistoryOutcome.NOT_CONFIRMED -> if (isDark) Color(0xFFFFCE7A) else RideAccentAmber
         RideHistoryOutcome.SKIPPED -> if (isDark) Color(0xFF98D4FF) else RideAccentBlue
@@ -605,7 +655,7 @@ private fun RideHistoryItemCard(
                 Icon(
                     imageVector = Icons.Default.Navigation,
                     contentDescription = "Pickup",
-                    tint = PrimaryForest,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .size(16.dp)
                         .padding(top = 2.dp)
@@ -691,6 +741,10 @@ private fun StatusBadge(
         RideHistoryOutcome.ACCEPTED -> Triple(
             "ACCEPTED", rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
             if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark
+        )
+        RideHistoryOutcome.REJECTED -> Triple(
+            "REJECTED", rideBossSoftSurface(Color(0xFFFFE0D8), Color(0xFF69352D)),
+            if (isDark) Color(0xFFFFB4A7) else Color(0xFF9C2F1B)
         )
         RideHistoryOutcome.FILTERED -> Triple(
             "FILTERED", rideBossSoftSurface(RideSoftRose, RideSoftRoseDark),
@@ -822,3 +876,19 @@ private fun StatItem(
     }
 }
 
+
+
+internal fun csvCell(value: String): String {
+    val normalized = value.replace("\r", " ").replace("\n", " ")
+    // Formula markers are dangerous even when preceded by spaces or a BOM.
+    val firstMeaningful = normalized.firstOrNull { !it.isWhitespace() && it != '\uFEFF' }
+    val safe = if (
+        firstMeaningful == '=' || firstMeaningful == '+' ||
+        firstMeaningful == '-' || firstMeaningful == '@'
+    ) {
+        "'$normalized"
+    } else {
+        normalized
+    }
+    return "\"" + safe.replace("\"", "\"\"") + "\""
+}

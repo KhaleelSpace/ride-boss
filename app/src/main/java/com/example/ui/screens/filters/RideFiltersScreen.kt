@@ -85,6 +85,7 @@ import com.example.ui.theme.RideSoftLavender
 import com.example.ui.theme.RideSoftLavenderDark
 import com.example.ui.theme.RideAccentLavender
 import com.example.ui.theme.rideBossSoftSurface
+import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.rideBossCardColors
 import com.example.ui.theme.ForestAccent
 import com.example.ui.theme.NaturalSageBorder
@@ -116,7 +117,8 @@ fun RideFiltersScreen(
     actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier,
     goToGroups: List<GoToGroup> = emptyList(),
-    noGoAreas: List<NoGoGroup> = emptyList()
+    noGoAreas: List<NoGoGroup> = emptyList(),
+    onSaveSmartDrivoSettings: (RideFilterConfig) -> Unit = {}
 ) {
     val context = LocalContext.current
     val accent = rideBossFilterAccent()
@@ -178,6 +180,13 @@ fun RideFiltersScreen(
                 )
             }
         }
+
+        SmartDrivoFilterModesSection(
+            config = config,
+            onSave = onSaveSmartDrivoSettings,
+            onValidationError = onValidationError,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         // 1. FASTEST MODE TOGGLE CARD
         Card(
@@ -302,15 +311,7 @@ fun RideFiltersScreen(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            focusedLabelColor = accent,
-                            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            focusedBorderColor = accent,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                            cursorColor = accent
-                        ),
+                        colors = rideBossOutlinedTextFieldColors(accent),
                         modifier = Modifier
                             .fillMaxWidth()
                             .onFocusChanged { state ->
@@ -397,7 +398,7 @@ fun RideFiltersScreen(
                                 color = rideControlsColors.content
                             )
                             Text(
-                                text = "Alerts for rides that don’t match your settings.",
+                                text = "Brief transparent popup for REJECT/IGNORE recommendations.",
                                 fontSize = 11.sp,
                                 color = rideControlsColors.secondary,
                                 lineHeight = 13.sp
@@ -407,10 +408,7 @@ fun RideFiltersScreen(
                     Switch(
                         checked = config.isAutoRejectBadOrdersEnabled,
                         onCheckedChange = { onSetToggle(DirectFilterToggle.BAD_RIDE_ALERT, it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = CrimsonRed
-                        ),
+                        colors = rideBossSwitchColors(),
                         modifier = Modifier
                             .scale(0.86f)
                             .testTag("toggle_bad_ride_alert")

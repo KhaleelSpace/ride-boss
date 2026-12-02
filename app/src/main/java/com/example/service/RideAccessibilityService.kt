@@ -13,6 +13,7 @@ import com.example.network.NetworkClient
 import com.example.network.SessionManager
 import com.example.platform.RideOfferDetector
 import com.example.platform.DefaultRapidoActionExecutor
+import com.example.platform.RapidoAdapter
 import com.example.repository.AreaRepository
 import com.example.repository.AuthRepository
 import com.example.repository.RideHistoryRepository
@@ -75,6 +76,10 @@ class RideAccessibilityService : AccessibilityService() {
     private val isRecheckPending = AtomicBoolean(false)
     @Volatile
     private var pendingPackageName: String? = null
+    private val pendingEventLock = Any()
+    private var pendingEventUptimeMs: Long? = null
+    private var pendingCallbackUptimeMs: Long? = null
+    private var pendingScheduledUptimeMs: Long? = null
 
     companion object {
         var isServiceConnected: Boolean = false
@@ -289,8 +294,14 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     fun getCoordinator(): RideProcessingCoordinator {
-        coordinatorOverride?.let { return it }
-        coordinator?.let { return it }
+        coordinatorOverride?.let {
+            bindDriverReviewActions(it)
+            return it
+        }
+        coordinator?.let {
+            bindDriverReviewActions(it)
+            return it
+        }
 
         RideOverlayManager.getInstance().attachContext(applicationContext)
         val db = RideBossDatabase.getInstance(applicationContext)
@@ -313,7 +324,60 @@ class RideAccessibilityService : AccessibilityService() {
             overlayManager = RideOverlayManager.getInstance()
         )
         coordinator = newCoordinator
+        bindDriverReviewActions(newCoordinator)
         return newCoordinator
+    }
+
+    /**
+     * A confirmation click always reacquires the exact foreground Rapido window.
+     * The reviewed card is reparsed before dispatch and again on the executor's
+     * bounded retry; stale detection-time AccessibilityNodeInfo is never reused.
+     */
+    private fun bindDriverReviewActions(target: RideProcessingCoordinator) {
+        target.getOverlayManager().setDriverReviewActionHandler(
+            onConfirm = { bookingId, requestedAction ->
+                serviceScope.launch {
+                    val adapter = offerDetector.getAdapterForPlatform(RidePlatform.RAPIDO) as? RapidoAdapter
+                    val freshRoot = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+                    val parsedOffer = if (adapter != null && freshRoot != null &&
+                        isRapidoForegroundForAutomation()
+                    ) {
+                        try { adapter.parseNodeHierarchy(freshRoot) } catch (_: Exception) { null }
+                    } else {
+                        null
+                    }
+                    val currentOffer = if (parsedOffer != null && freshRoot != null &&
+                        hasStopBadgeOnVerifiedOffer(freshRoot)
+                    ) {
+                        parsedOffer.copy(isMultiStopOrder = true)
+                    } else {
+                        parsedOffer
+                    }
+                    val expectedWindowId = freshRoot?.windowId
+                    val validateFreshRoot: (AccessibilityNodeInfo) -> Boolean = { candidate ->
+                        candidate.packageName?.toString() == RAPIDO_CAPTAIN_PACKAGE &&
+                            expectedWindowId != null && candidate.windowId == expectedWindowId &&
+                            isRapidoForegroundForAutomation()
+                    }
+
+                    target.confirmDriverReviewedAction(
+                        bookingId = bookingId,
+                        requestedAction = requestedAction,
+                        currentOffer = currentOffer,
+                        freshRoot = freshRoot,
+                        validateFreshRoot = validateFreshRoot
+                    )
+                }
+            },
+            onDismiss = { bookingId ->
+                serviceScope.launch {
+                    target.dismissPendingDriverReview(
+                        bookingId,
+                        "Driver dismissed the review or the review timed out"
+                    )
+                }
+            }
+        )
     }
 
     fun isDuplicateOffer(offer: RideRuleInput, now: Long = System.currentTimeMillis()): Boolean {
@@ -482,6 +546,8 @@ class RideAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        val callbackUptimeMs = android.os.SystemClock.uptimeMillis()
+        val eventUptimeMs = event.eventTime.takeIf { it > 0L }
         val pkg = event.packageName?.toString()
         val isRapidoEvent = pkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
         val isWindowTransition = event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
@@ -523,13 +589,20 @@ class RideAccessibilityService : AccessibilityService() {
 
         // 4. Single-flight processing: coalesced background execution
         pendingPackageName = RAPIDO_CAPTAIN_PACKAGE
-        if (isProcessingJobActive.compareAndSet(false, true)) {
+        val shouldStartWorker = synchronized(pendingEventLock) {
+            pendingEventUptimeMs = eventUptimeMs
+            pendingCallbackUptimeMs = callbackUptimeMs
+            pendingScheduledUptimeMs = android.os.SystemClock.uptimeMillis()
+            isProcessingJobActive.compareAndSet(false, true)
+        }
+        if (shouldStartWorker) {
             // First relevant event starts processing immediately on background serviceScope
             workerJob = serviceScope.launch {
                 processAccessibilityQueue(currentCoordinator)
             }
         } else {
-            // Already busy processing an offer/window; mark recheck pending for after the current pass
+            // Coalesced callbacks request a later fresh read; they are not fabricated click attempts.
+            RapidoStageOneTelemetry.recordCoalescedRead()
             isRecheckPending.set(true)
         }
     }
@@ -548,11 +621,32 @@ class RideAccessibilityService : AccessibilityService() {
                 val targetPkg = pendingPackageName
                 if (targetPkg != null) {
                     RideRuntime.health.processingStarted()
+                    // Snapshot both timestamps together. A callback arriving during this
+                    // read may replace the pending pair for the next coalesced pass.
+                    val eventTimes = synchronized(pendingEventLock) {
+                        Triple(pendingEventUptimeMs, pendingCallbackUptimeMs, pendingScheduledUptimeMs)
+                    }
+                    val stageOneAttemptId = RapidoStageOneTelemetry.beginRead(
+                        eventTimes.first,
+                        eventTimes.second,
+                        eventTimes.third
+                    )
+                    var readOutcome = "READ_COMPLETE"
                     try {
                         withTimeout(RuntimeHealthMonitor.WORKER_DEADLINE_MS) {
-                            processPlatformHierarchy(targetPkg, coordinator)
+                            processPlatformHierarchy(targetPkg, coordinator, stageOneAttemptId)
                         }
+                    } catch (e: TimeoutCancellationException) {
+                        readOutcome = "TIMEOUT"
+                        throw e
+                    } catch (e: CancellationException) {
+                        readOutcome = "CANCELLED"
+                        throw e
+                    } catch (e: Exception) {
+                        readOutcome = "ERROR"
+                        throw e
                     } finally {
+                        RapidoStageOneTelemetry.finishRead(stageOneAttemptId, readOutcome)
                         RideRuntime.health.processingEnded()
                     }
                 }
@@ -584,7 +678,11 @@ class RideAccessibilityService : AccessibilityService() {
      * Inspects the platform window hierarchy on the background thread and forwards any verified offer
      * to the RideProcessingCoordinator.
      */
-    private suspend fun processPlatformHierarchy(targetPackage: String, coordinator: RideProcessingCoordinator) {
+    private suspend fun processPlatformHierarchy(
+        targetPackage: String,
+        coordinator: RideProcessingCoordinator,
+        stageOneAttemptId: Long?
+    ) {
         currentCoroutineContext().ensureActive()
         if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
         if (!coordinator.isRuntimeReady()) {
@@ -676,11 +774,13 @@ class RideAccessibilityService : AccessibilityService() {
                 val processed = coordinator.processOffer(
                     offer = classifiedOffer,
                     rootNode = verifiedRoot,
-                    liveRuntime = true
+                    liveRuntime = true,
+                    stageOneAttemptId = stageOneAttemptId
                 )
-                // The protected coordinator already alerts for Bundle OFF. Multi-Stop OFF
-                // has its own non-clicking skip rule; display its distinct skipped alert.
-                if (processed.isAccessAllowed &&
+                // Multi-Stop OFF has its own non-clicking skip rule; it follows the same
+                // Bad Ride Alert display preference as other REJECT/IGNORE recommendations.
+                if (filterConfig.isAutoRejectBadOrdersEnabled &&
+                    processed.isAccessAllowed &&
                     processed.ruleResult.appliedRule == "RAPIDO_MULTI_STOP_IGNORED") {
                     coordinator.getOverlayManager().showBadRideAlert(
                         orderId = bookingId,
@@ -730,6 +830,7 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
+        coordinator?.getOverlayManager()?.setDriverReviewActionHandler(null, null)
         isServiceConnected = false
         RideRuntime.health.accessibility(false)
         watchdogJob?.cancel()
@@ -740,6 +841,8 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        coordinator?.getOverlayManager()?.setDriverReviewActionHandler(null, null)
+        serviceScope.cancel()
         super.onDestroy()
         isServiceConnected = false
         RideRuntime.health.accessibility(false)
@@ -751,6 +854,5 @@ class RideAccessibilityService : AccessibilityService() {
         isProcessingJobActive.set(false)
         isRecheckPending.set(false)
         pendingPackageName = null
-        serviceScope.cancel()
     }
 }

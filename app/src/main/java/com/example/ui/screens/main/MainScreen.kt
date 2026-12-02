@@ -54,6 +54,8 @@ import com.example.ui.navigation.BottomTab
 import com.example.ui.screens.areas.AreasScreen
 import com.example.ui.screens.filters.RideFiltersScreen
 import com.example.ui.screens.history.RideHistoryScreen
+import com.example.ui.screens.diagnostics.DriverDiagnosticsScreen
+import com.example.ui.screens.insights.DriverInsightsScreen
 import com.example.ui.screens.home.HomeScreen
 import com.example.ui.screens.more.MoreScreen
 import com.example.ui.theme.*
@@ -87,6 +89,8 @@ fun MainScreen(
     val context = LocalContext.current
     var selectedTabName by rememberSaveable { mutableStateOf(BottomTab.HOME.name) }
     var tabHistory by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var showDriverInsights by rememberSaveable { mutableStateOf(false) }
+    var showDriverDiagnostics by rememberSaveable { mutableStateOf(false) }
 
     val selectedTab = BottomTab.entries.firstOrNull { it.name == selectedTabName } ?: BottomTab.HOME
 
@@ -96,13 +100,24 @@ fun MainScreen(
         selectedTabName = tab.name
     }
 
-    BackHandler(enabled = selectedTab != BottomTab.HOME || tabHistory.isNotEmpty()) {
-        if (tabHistory.isNotEmpty()) {
+    BackHandler(enabled = selectedTab != BottomTab.HOME || tabHistory.isNotEmpty() || showDriverInsights || showDriverDiagnostics) {
+        if (selectedTab == BottomTab.MORE && showDriverInsights) {
+            showDriverInsights = false
+        } else if (selectedTab == BottomTab.MORE && showDriverDiagnostics) {
+            showDriverDiagnostics = false
+        } else if (tabHistory.isNotEmpty()) {
             val previousTabName = tabHistory.last()
             tabHistory = ArrayList(tabHistory.dropLast(1))
             selectedTabName = previousTabName
         } else if (selectedTab != BottomTab.HOME) {
             selectedTabName = BottomTab.HOME.name
+        }
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != BottomTab.MORE) {
+            showDriverInsights = false
+            showDriverDiagnostics = false
         }
     }
 
@@ -122,6 +137,7 @@ fun MainScreen(
 
     val weeklySummary by historyViewModel.weeklySummary.collectAsState()
     val historyList by historyViewModel.filteredHistory.collectAsState()
+    val allHistory by historyViewModel.allHistory.collectAsState()
     val selectedChip by historyViewModel.selectedChip.collectAsState()
 
     val currentUser = user
@@ -179,7 +195,7 @@ fun MainScreen(
         bottomBar = {
             NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp
+                tonalElevation = 3.dp
             ) {
                 BottomTab.entries.forEach { tab ->
                     val isSelected = selectedTab == tab
@@ -244,11 +260,11 @@ fun MainScreen(
                             )
                         },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF00210A),
-                            selectedTextColor = PrimaryForest,
-                            indicatorColor = ForestSubtle,
-                            unselectedIconColor = if (isLocked) Slate400 else Slate500,
-                            unselectedTextColor = if (isLocked) Slate500 else Slate600
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = if (isLocked) Slate400 else MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = if (isLocked) Slate500 else MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier.testTag("bottom_nav_${tab.name.lowercase()}")
                     )
@@ -319,6 +335,7 @@ fun MainScreen(
                         onPersistDynamic = filtersViewModel::setDirectDynamicRules,
                         onValidationError = filtersViewModel::reportValidationError,
                         actionSnackbarHost = actionSnackbarHost,
+                        onSaveSmartDrivoSettings = filtersViewModel::saveSmartDrivoFilterSettings,
                         goToGroups = goToGroups,
                         noGoAreas = noGoAreas
                     )
@@ -371,17 +388,39 @@ fun MainScreen(
                 }
 
                 BottomTab.MORE -> {
-                    MoreScreen(
-                        onNavigateToMembership = onNavigateToMembership,
-                        onNavigateToPaymentHistory = onNavigateToPaymentHistory,
-                        onNavigateToAccount = onNavigateToAccount,
-                        onNavigateToSettings = onNavigateToSettings,
-                        onNavigateToAdminSettings = onNavigateToAdminSettings,
-                        isAdmin = currentUser?.isAdminAccount() == true,
-                        onNavigateToContact = onNavigateToContact,
-                        onNavigateToTutorial = onNavigateToTutorial,
-                        onNavigateToNativeInfo = onNavigateToNativeInfo
-                    )
+                    if (showDriverInsights) {
+                        DriverInsightsScreen(
+                            historyList = allHistory,
+                            onBack = { showDriverInsights = false }
+                        )
+                    } else if (showDriverDiagnostics) {
+                        DriverDiagnosticsScreen(
+                            runtimeHealth = runtimeHealth,
+                            requestedRunning = isRunning,
+                            engineEnabled = appConfig.engineEnabled,
+                            onBack = { showDriverDiagnostics = false }
+                        )
+                    } else {
+                        MoreScreen(
+                            onNavigateToMembership = onNavigateToMembership,
+                            onNavigateToPaymentHistory = onNavigateToPaymentHistory,
+                            onNavigateToAccount = onNavigateToAccount,
+                            onNavigateToSettings = onNavigateToSettings,
+                            onNavigateToAdminSettings = onNavigateToAdminSettings,
+                            isAdmin = currentUser?.isAdminAccount() == true,
+                            onNavigateToContact = onNavigateToContact,
+                            onNavigateToTutorial = onNavigateToTutorial,
+                            onNavigateToInsights = {
+                                showDriverDiagnostics = false
+                                showDriverInsights = true
+                            },
+                            onNavigateToDiagnostics = {
+                                showDriverInsights = false
+                                showDriverDiagnostics = true
+                            },
+                            onNavigateToNativeInfo = onNavigateToNativeInfo
+                        )
+                    }
                 }
             }
         }

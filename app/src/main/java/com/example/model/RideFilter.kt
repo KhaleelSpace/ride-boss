@@ -91,7 +91,16 @@ data class RideFilterConfig(
     val adminFlexMaxDropKm: Float = 6.0f,
     // Explicit Admin-only pickup exclusions; never affect ordinary driver accounts.
     val adminPickupRejectEnabled: Boolean = false,
-    val adminPickupBlockedLocations: List<String> = emptyList()
+    val adminPickupBlockedLocations: List<String> = emptyList(),
+    // SmartDrivo-compatible, opt-in exclusive earnings modes. Defaults preserve current rules.
+    val exclusiveSmartFilterMode: ExclusiveSmartFilterMode = ExclusiveSmartFilterMode.STANDARD,
+    val kmEarningsSets: List<KmEarningsSet> = emptyList(),
+    val minHourlyRupeesPerHour: Float? = null,
+    val minHourlyMaxPickupKm: Float? = null,
+    val fareMatchMinFareRupees: Float? = null,
+    val fareMatchMaxFareRupees: Float? = null,
+    val distanceMatchMaxPickupKm: Float? = null,
+    val distanceMatchMaxDropKm: Float? = null
 ) {
     fun effectiveNormalFilters(): List<DynamicFilterRule> =
         additionalNormalFilters ?: DynamicFilterRules.fromLegacy(this)

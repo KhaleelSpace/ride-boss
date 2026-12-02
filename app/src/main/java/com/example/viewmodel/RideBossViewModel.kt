@@ -276,6 +276,26 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun confirmSessionTakeover(onSuccess: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            val result = authRepository.confirmSessionTakeover()
+            if (result.isSuccess) {
+                userDataSyncRepository.restoreOrSeedCurrentUser()
+                    .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after session takeover", it) }
+                refreshFreeTrialStatusInternal()
+                _uiToastEvent.emit("Signed in successfully")
+                onSuccess?.invoke()
+            } else {
+                val errorMsg = result.exceptionOrNull()?.message ?: "Could not continue on this device."
+                _uiToastEvent.emit(errorMsg)
+            }
+        }
+    }
+
+    fun cancelSessionTakeover() {
+        authRepository.cancelSessionTakeover()
+    }
+
     fun signOut() {
         viewModelScope.launch {
             preferencesRepository.setRideBossRunning(false)
@@ -436,9 +456,10 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 isBundleOrder = isBundleOrder
             )
 
+            val filterConfig = preferencesRepository.filterConfig.first()
             val result = RideRuleEngine().evaluateRide(
                 input = input,
-                filterConfig = preferencesRepository.filterConfig.first(),
+                filterConfig = filterConfig,
                 noGoAreas = areaRepository.noGoAreas.first(),
                 goToGroups = areaRepository.goToGroups.first()
             )
@@ -456,10 +477,14 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                     autoDismissSeconds = 300,
                     isMockSimulation = true
                 )
-            } else {
+            } else if (filterConfig.isAutoRejectBadOrdersEnabled) {
                 overlayManager.showBadRideAlert(
                     orderId = input.bookingId,
-                    title = "MOCK • Ride Ignored",
+                    title = if (result.decision == com.example.model.RuleDecision.REJECT) {
+                        "MOCK • REJECT RECOMMENDED"
+                    } else {
+                        "MOCK • IGNORE RECOMMENDED"
+                    },
                     reason = result.reason
                 )
             }
@@ -732,6 +757,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
+
+    suspend fun createLocalBackupJson(): String =
+        userDataSyncRepository.exportLocalBackupJson()
 
     fun requestUserDataBackup() {
         viewModelScope.launch {

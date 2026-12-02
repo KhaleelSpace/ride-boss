@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -22,6 +23,8 @@ import androidx.compose.ui.unit.sp
 import com.example.model.AdminPickupLocations
 import com.example.model.DirectSaveText
 import com.example.model.RideFilterConfig
+import com.example.service.RapidoStageOneTelemetry
+import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
@@ -102,6 +105,7 @@ fun AdminSettingsScreen(
                 onSaveLocations = onSaveAdminPickupBlockedLocations,
                 onValidationError = ::validation
             )
+            RapidoStageOneAdminCard()
         }
         notice?.let { (_, message) ->
             Snackbar(modifier = Modifier.align(Alignment.BottomCenter)
@@ -201,14 +205,7 @@ private fun AdminFlexFilterCard(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             textStyle = TextStyle(fontSize = 14.sp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                focusedContainerColor = Color(0xFFF9FAFD),
-                                unfocusedContainerColor = Color(0xFFF9FAFD),
-                                focusedBorderColor = PrimaryForest,
-                                unfocusedBorderColor = Color(0xFF899CA2)
-                            ),
+                            colors = rideBossOutlinedTextFieldColors(PrimaryForest),
                             modifier = Modifier.fillMaxWidth().testTag(tag)
                         )
                     }
@@ -218,10 +215,10 @@ private fun AdminFlexFilterCard(
                 Button(
                     onClick = ::save,
                     enabled = edited,
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier.testTag("admin_flex_save")
                 ) {
-                    Text("SAVE", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("SAVE", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
                 }
             }
             if (config.adminFlexFilterEnabled) {
@@ -319,17 +316,7 @@ private fun AdminPickupGuardCard(
                     onValueChange = { guardPickupDraft = it; guardPickupEdited = true },
                     modifier = Modifier.fillMaxWidth().testTag("pickup_reject_guard_max_km"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        focusedContainerColor = Color(0xFFF9FAFD),
-                        unfocusedContainerColor = Color(0xFFF9FAFD),
-                        focusedLabelColor = accent,
-                        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        focusedBorderColor = accent,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                        cursorColor = accent
-                    ),
+                    colors = rideBossOutlinedTextFieldColors(accent),
                     singleLine = true
                     )
                 }
@@ -337,10 +324,10 @@ private fun AdminPickupGuardCard(
                     onClick = ::saveGuardPickup,
                     enabled = guardPickupEdited,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = PrimaryForest,
-                        contentColor = Color.White,
-                        disabledContainerColor = NaturalSageContainer,
-                        disabledContentColor = PrimaryForestDark
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier.height(36.dp).testTag("pickup_reject_guard_save")
@@ -443,14 +430,7 @@ private fun AdminPickupRejectCard(
                 minLines = 3,
                 maxLines = 7,
                 textStyle = TextStyle(fontSize = 13.sp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                    focusedContainerColor = Color(0xFFF9FAFD),
-                    unfocusedContainerColor = Color(0xFFF9FAFD),
-                    focusedBorderColor = PrimaryForest,
-                    unfocusedBorderColor = Color(0xFF899CA2)
-                )
+                colors = rideBossOutlinedTextFieldColors(PrimaryForest)
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -470,15 +450,61 @@ private fun AdminPickupRejectCard(
                         onSaveLocations(entries.joinToString("\n"))
                     },
                     enabled = edited,
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier.testTag("admin_pickup_reject_save")
                 ) {
-                    Text("SAVE", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("SAVE", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
                 }
             }
             if (config.adminPickupRejectEnabled) {
                 Text("PICKUP LOCATION AUTO REJECT ACTIVE",
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, color = colors.content)
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun RapidoStageOneAdminCard() {
+    val snapshot by RapidoStageOneTelemetry.snapshots.collectAsState()
+    val context = LocalContext.current
+    val report = remember(snapshot) { RapidoStageOneTelemetry.report(snapshot) }
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("rapido_stage_one_admin_card"),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("RAPIDO STAGE 1", fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    Text("On-device observations • no speed guarantee", fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = snapshot.enabled,
+                    onCheckedChange = RapidoStageOneTelemetry::setCollectionEnabled,
+                    modifier = Modifier.testTag("rapido_stage_one_collection_toggle")
+                )
+            }
+            Text("Memory only. Automatically resets when the app process dies. Retains up to 128 fresh reads and 128 clicked attempts separately.",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Reads ${snapshot.attemptsRetained}/128  •  Clicked ${snapshot.clicksRetained}/128  •  Total reads ${snapshot.attemptsTotal}  •  Overwritten ${snapshot.attemptsOverwritten}  •  Coalesced ${snapshot.coalesced}",
+                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text("Only actual first Accept dispatches enter the click cohort. Idle and recovery reads cannot evict click samples.",
+                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(report, fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Rapido Stage 1", report))
+                    android.widget.Toast.makeText(context, if (clipboard != null) "Stage 1 report copied" else "Clipboard unavailable", android.widget.Toast.LENGTH_SHORT).show()
+                }, modifier = Modifier.weight(1f)) { Text("Copy report") }
+                OutlinedButton(onClick = RapidoStageOneTelemetry::reset,
+                    modifier = Modifier.weight(1f)) { Text("Reset memory") }
             }
         }
     }

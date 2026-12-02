@@ -126,7 +126,7 @@ fun MembershipScreen(
                     Text("Get full Ride Boss access for the next 24 hours.")
                     Text(
                         "No payment required. One free trial per eligible account/device.",
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             },
@@ -189,7 +189,7 @@ fun MembershipScreen(
                     .testTag("membership_current_status_card"),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (hasActiveAccess) PrimaryForest else NaturalSageContainer
+                    containerColor = if (hasActiveAccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
                 )
             ) {
                 Column(
@@ -198,7 +198,7 @@ fun MembershipScreen(
                     Text(
                         text = "Current Status",
                         fontSize = 11.sp,
-                        color = if (hasActiveAccess) ForestSubtle else Slate600
+                        color = if (hasActiveAccess) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(4.dp))
 
@@ -221,7 +221,7 @@ fun MembershipScreen(
                                 },
                                 fontSize = statusFontSize,
                                 fontWeight = FontWeight.Black,
-                                color = if (hasActiveAccess) Color.White else NaturalTextPrimary,
+                                color = if (hasActiveAccess) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                                 maxLines = 1,
                                 softWrap = false
@@ -243,7 +243,7 @@ fun MembershipScreen(
                     if (hasActiveAccess && user != null) {
                         Spacer(modifier = Modifier.height(12.dp))
                         HorizontalDivider(
-                            color = ForestSubtle.copy(alpha = 0.3f),
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f).copy(alpha = 0.3f),
                             thickness = 1.dp
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -259,7 +259,7 @@ fun MembershipScreen(
                                 Text(
                                     text = if (isAdmin) "Access Type" else "Active Plan",
                                     fontSize = 11.sp,
-                                    color = ForestSubtle
+                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                                 )
                                 Text(
                                     text = when {
@@ -272,7 +272,7 @@ fun MembershipScreen(
                                         .testTag("membership_active_plan_value"),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onPrimary,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
@@ -286,7 +286,7 @@ fun MembershipScreen(
                                 Text(
                                     text = "Remaining",
                                     fontSize = 11.sp,
-                                    color = ForestSubtle
+                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                                 )
                                 Text(
                                     text = when {
@@ -301,7 +301,7 @@ fun MembershipScreen(
                                         .testTag("membership_remaining_value"),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onPrimary,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -314,7 +314,7 @@ fun MembershipScreen(
                                 Text(
                                     text = "Expires",
                                     fontSize = 11.sp,
-                                    color = ForestSubtle
+                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                                 )
                                 val dateStr = if (isAdmin || user.isLifetimeFree) {
                                     "No Expiry"
@@ -328,7 +328,7 @@ fun MembershipScreen(
                                         .testTag("membership_expiry_value"),
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onPrimary,
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -339,7 +339,7 @@ fun MembershipScreen(
                         Text(
                             text = "Choose a membership plan below to unlock automated ride preferences and area filtering.",
                             fontSize = 12.5.sp,
-                            color = Slate600,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 17.sp
                         )
                     }
@@ -402,7 +402,7 @@ private fun FreeTrialCard(
             .testTag("free_trial_card"),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White
+            containerColor = MaterialTheme.colorScheme.surface
         )
     ) {
         Column(
@@ -424,7 +424,7 @@ private fun FreeTrialCard(
                     Text(
                         text = "24 hours full Ride Boss access",
                         fontSize = 12.5.sp,
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Text(
@@ -445,7 +445,7 @@ private fun FreeTrialCard(
                             modifier = Modifier.size(20.dp),
                             strokeWidth = 2.dp
                         )
-                        Text("Checking Free Trial eligibility…", color = Slate600)
+                        Text("Checking Free Trial eligibility…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
@@ -459,7 +459,7 @@ private fun FreeTrialCard(
                     Text(
                         text = "Expires: ${formatTrialExpiry(status.expiresAt)}",
                         fontSize = 13.sp,
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -467,7 +467,7 @@ private fun FreeTrialCard(
                     Text(
                         text = "No payment required. Start only when you are ready to use the next 24 hours.",
                         fontSize = 13.sp,
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
                         onClick = onStart,
@@ -496,20 +496,20 @@ private fun FreeTrialCard(
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = null,
-                            tint = PrimaryForest,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(17.dp)
                         )
                         Text(
                             text = "Free Trial Ended",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NaturalTextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Text(
                         text = "Choose a Paid Plan below",
                         fontSize = 13.sp,
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     status.expiresAt?.let {
                         Row(
@@ -519,13 +519,13 @@ private fun FreeTrialCard(
                             Icon(
                                 imageVector = Icons.Default.CalendarMonth,
                                 contentDescription = null,
-                                tint = Slate600,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 text = "Expired on: ${formatTrialExpiry(it)}",
                                 fontSize = 12.sp,
-                                color = Slate600
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -535,7 +535,7 @@ private fun FreeTrialCard(
                     Text(
                         text = trialUnavailableMessage(status.reasonCode),
                         fontSize = 13.sp,
-                        color = Slate600
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

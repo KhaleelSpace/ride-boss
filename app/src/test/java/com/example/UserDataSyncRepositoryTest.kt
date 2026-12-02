@@ -88,6 +88,67 @@ class UserDataSyncRepositoryTest {
     }
 
     @Test
+    fun localBackupExportUsesExistingSchemaAndOmitsAccountCredentials() = runBlocking {
+        assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        areaRepository.addGoToGroup(
+            GoToGroup(
+                id = "backup-export-go",
+                name = "Export Favorites",
+                isEnabled = true,
+                areas = listOf("Charminar"),
+                createdAt = 300L
+            )
+        )
+        areaRepository.addNoGoGroup(
+            NoGoGroup(
+                id = "backup-export-no",
+                name = "Avoid Roads",
+                isEnabled = true,
+                areas = listOf("Begumpet"),
+                preferredAction = AreaAction.REJECT,
+                createdAt = 400L
+            )
+        )
+        preferencesRepository.setQuietModeEnabled(true)
+        preferencesRepository.setHideRecentsPreviewEnabled(true)
+
+        val serverRevisionBeforeExport = api.serverRevision
+        val json = repository.exportLocalBackupJson()
+
+        assertEquals(serverRevisionBeforeExport, api.serverRevision)
+        assertTrue(json.contains("\"schemaVersion\": 1"))
+        assertTrue(json.contains("\"settings\""))
+        assertTrue(json.contains("\"goToGroups\""))
+        assertTrue(json.contains("\"noGoGroups\""))
+        assertTrue(json.contains("Export Favorites"))
+        assertTrue(json.contains("Charminar"))
+        assertTrue(json.contains("Avoid Roads"))
+        assertTrue(json.contains("Begumpet"))
+        assertFalse(json.contains("user_backup_1"))
+        assertFalse(json.contains("backup@example.com"))
+        assertFalse(json.contains("access"))
+        assertFalse(json.contains("refresh"))
+        assertFalse(json.contains("quiet_mode_enabled"))
+        assertFalse(json.contains("hide_recents_preview_enabled"))
+    }
+
+    @Test
+    fun localBackupExportRefusesWhenSignedInAccountDoesNotOwnLocalSnapshot() = runBlocking {
+        assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        sessionManager.saveTokens(
+            accessToken = "other-access",
+            refreshToken = "other-refresh",
+            userId = "different_user",
+            email = "different@example.com"
+        )
+
+        val result = runCatching { repository.exportLocalBackupJson() }
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("verifying this account") == true)
+    }
+
+    @Test
     fun `existing install seeds settings and areas then reinstall restores them`() = runBlocking {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(

@@ -36,9 +36,11 @@ const envSchema = z.object({
   // Initial Admin
   ADMIN_INITIAL_EMAIL: z.string().email().default('ridebossofficial@gmail.com'),
   ADMIN_INITIAL_NAME: z.string().min(2).default('Ride Boss Admin'),
-  ADMIN_INITIAL_PASSWORD: z.string().min(8).default('ChangeMeImmediately123!'),
+  // Required by the seed only when no existing Admin exists; never default this secret.
+  ADMIN_INITIAL_PASSWORD: z.string().optional(),
   // Internal Google account linkage for the Admin driver. This is never the public display identity.
   ADMIN_DRIVER_LOGIN_EMAIL: z.string().email().default('khaleelspace@gmail.com'),
+  // Development-only owner account linking; disabled unless explicitly enabled.
   WEB_AUTH_AUTO_LINK_OWNER: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
 
   // Google OAuth Credentials

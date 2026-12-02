@@ -195,11 +195,11 @@ class AdminFlexFilterTest {
         assertEquals(RuleDecision.ACCEPT, engine.evaluateRide(ride(multi = true), enabled).decision)
     }
 
-    @Test fun autoRejectAndBadRideAlertDetermineFailedDecisionWithoutFallback() {
+    @Test fun badRideAlertIsDisplayOnlyAndAutoRejectAloneDeterminesFailedDecision() {
         assertEquals(RuleDecision.IGNORE, engine.evaluateRide(ride(fare = 80f), flex).decision)
         assertEquals(RuleDecision.REJECT,
             engine.evaluateRide(ride(fare = 80f), flex.copy(isAutoDeclineBadRidesEnabled = true)).decision)
-        assertEquals(RuleDecision.REJECT,
+        assertEquals(RuleDecision.IGNORE,
             engine.evaluateRide(ride(fare = 80f), flex.copy(isAutoRejectBadOrdersEnabled = true)).decision)
     }
 
