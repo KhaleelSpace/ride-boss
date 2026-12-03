@@ -68,53 +68,32 @@ class DeviceBindingReinstallTest {
     }
 
     @Test
-    fun `same device with new installation UUID after reinstall is allowed and rebound`() = runBlocking {
+    fun `new installation with matching legacy fingerprint waits for explicit takeover confirmation`() = runBlocking {
+        val installationUuid = sessionManager.getInstallationUuid()
         val stableFingerprint = sessionManager.getDeviceFingerprint()
-
         var receivedRequest: GoogleLoginRequest? = null
 
         val mockApi = object : MockDeviceBindingApi() {
             override suspend fun authenticateWithGoogle(request: GoogleLoginRequest): Response<ApiResponse<AuthResponseDto>> {
                 receivedRequest = request
-                val authDto = AuthResponseDto(
-                    accessToken = "jwt_rebound_access_token",
-                    refreshToken = "jwt_rebound_refresh_token",
-                    expiresIn = 3600,
-                    user = UserDto(
-                        id = "usr_reinstall_001",
-                        name = "Ramesh Driver",
-                        email = "ramesh@rideboss.app",
-                        accountStatus = "ACTIVE"
-                    ),
-                    device = DeviceDto(
-                        installationUuid = request.installationUuid,
-                        deviceFingerprint = request.deviceFingerprint,
-                        deviceModel = request.deviceModel,
-                        status = "AUTHORIZED"
-                    ),
-                    membership = MembershipDto(
-                        status = "ACTIVE",
-                        startDate = "2026-08-27T00:00:00.000Z",
-                        expiryDate = "2026-09-27T00:00:00.000Z",
-                        isActive = true,
-                        daysRemaining = 30
-                    )
-                )
-                return Response.success(ApiResponse(success = true, data = authDto))
+                val errorBody = """{"success":false,"error":{"code":"SESSION_TAKEOVER_REQUIRED","message":"This account has a previously registered Ride Boss device. Continue here to authorize this installation?","details":{"expectedActiveSessionIds":[],"expectedActiveDeviceIds":["device-previous-installation"]}}}"""
+                return Response.error(409, errorBody.toResponseBody("application/json".toMediaType()))
             }
         }
 
         val authRepo = AuthRepository(sessionManager, mockApi)
         val result = authRepo.signInWithGoogle(context, "token_reinstalled_driver")
 
-        assertTrue(result.isSuccess)
+        assertTrue("A new installation must not silently rebind based on a matching legacy fingerprint", result.isFailure)
         assertNotNull(receivedRequest)
+        assertEquals(installationUuid, receivedRequest?.installationUuid)
         assertEquals(stableFingerprint, receivedRequest?.deviceFingerprint)
-        assertTrue(sessionManager.isLoggedIn())
-        assertEquals("jwt_rebound_access_token", sessionManager.getAccessToken())
+        assertFalse(receivedRequest?.confirmSessionTakeover ?: true)
+        assertFalse(sessionManager.isLoggedIn())
+        assertNull(sessionManager.getAccessToken())
 
         val state = authRepo.authState.first()
-        assertTrue(state is AuthState.LoggedIn)
+        assertTrue(state is AuthState.SessionTakeoverRequired)
     }
 
     @Test
