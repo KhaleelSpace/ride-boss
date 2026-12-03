@@ -63,10 +63,14 @@ export class DeviceService {
       // deviceFingerprint is an Android_ID-derived legacy hint, not a hardware identity.
       // It may change with the APK signing key and must never auto-rebind device records.
       const target = sameInstallation;
-      const otherRegisteredDeviceIds = normalDevices
-        .filter((item) => item.id !== sameInstallation?.id)
-        .map((item) => item.id)
-        .sort();
+      const otherRegisteredDeviceIds = [...new Set([
+        ...normalDevices
+          .filter((item) => item.id !== sameInstallation?.id)
+          .map((item) => item.id),
+        ...historicalDevices
+          .map((item) => item.id)
+          .filter((deviceId) => deviceId !== sameInstallation?.id),
+      ])].sort();
       const fingerprintChangedOnSameInstallation = !!sameInstallation?.deviceFingerprint &&
         (!deviceFingerprint || sameInstallation.deviceFingerprint !== deviceFingerprint);
       const deviceIdsRequiringConfirmation = [
@@ -78,6 +82,21 @@ export class DeviceService {
         where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
         select: { id: true, deviceId: true },
       });
+      const historicalSessionDevices = await tx.session.findMany({
+        where: { userId },
+        select: { deviceId: true },
+        distinct: ['deviceId'],
+      });
+      const historicalDeviceIds = historicalSessionDevices.map((row) => row.deviceId);
+      const historicalDevices = historicalDeviceIds.length > 0
+        ? await tx.device.findMany({
+            where: {
+              id: { in: historicalDeviceIds },
+              status: { notIn: [DeviceStatus.RESET, DeviceStatus.REVOKED] },
+            },
+            select: { id: true },
+          })
+        : [];
       const hasOtherActiveSession = activeSessions.some(
         (session) => session.deviceId !== target?.id
       );
