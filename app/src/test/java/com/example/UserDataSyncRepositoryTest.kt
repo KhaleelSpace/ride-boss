@@ -9,6 +9,8 @@ import com.example.database.NoGoDao
 import com.example.database.NoGoGroupEntity
 import com.example.model.AreaAction
 import com.example.model.DistanceFilterConfig
+import com.example.model.DynamicFilterRule
+import com.example.model.KmEarningsSet
 import com.example.model.FareFilterConfig
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
@@ -344,6 +346,43 @@ class UserDataSyncRepositoryTest {
         assertEquals(161f, restored.filter6FareFilterConfig.minFareRupees)
         assertEquals(1.6f, restored.filter6DistanceFilterConfig.maxPickupDistanceKm)
         assertEquals(12f, restored.filter6DistanceFilterConfig.maxDropDistanceKm)
+    }
+
+    @Test
+    fun `SmartDrivo extended filter settings survive backup snapshot restore`() = runBlocking {
+        val saved = UserSettingsBackupDto(
+            additionalNormalFilters = listOf(
+                DynamicFilterRule("smart-normal-1", enabled = true, minimumRupees = 275f, maxPickupKm = 0.8f, maxDropKm = 6.5f)
+            ),
+            extraAmountFilters = listOf(
+                DynamicFilterRule("smart-extra-1", enabled = true, minimumRupees = 350f)
+            ),
+            exclusiveSmartFilterMode = "KM_EARNINGS",
+            kmEarningsSets = listOf(
+                KmEarningsSet("earnings-set-1", enabled = true, maxPickupKm = 1.2f, minDropKm = 2.3f, minRupeesPerDropKm = 25f)
+            ),
+            minHourlyRupeesPerHour = 160f,
+            minHourlyMaxPickupKm = 2.1f,
+            fareMatchMinFareRupees = 125f,
+            fareMatchMaxFareRupees = 525f,
+            distanceMatchMaxPickupKm = 1.4f,
+            distanceMatchMaxDropKm = 7.2f
+        )
+
+        preferencesRepository.restoreBackupSnapshot(saved)
+        val recreated = RidePreferencesRepository(context)
+        val restored = recreated.createBackupSnapshot()
+
+        assertEquals(saved.additionalNormalFilters, restored.additionalNormalFilters)
+        assertEquals(saved.extraAmountFilters, restored.extraAmountFilters)
+        assertEquals(saved.exclusiveSmartFilterMode, restored.exclusiveSmartFilterMode)
+        assertEquals(saved.kmEarningsSets, restored.kmEarningsSets)
+        assertEquals(saved.minHourlyRupeesPerHour, restored.minHourlyRupeesPerHour)
+        assertEquals(saved.minHourlyMaxPickupKm, restored.minHourlyMaxPickupKm)
+        assertEquals(saved.fareMatchMinFareRupees, restored.fareMatchMinFareRupees)
+        assertEquals(saved.fareMatchMaxFareRupees, restored.fareMatchMaxFareRupees)
+        assertEquals(saved.distanceMatchMaxPickupKm, restored.distanceMatchMaxPickupKm)
+        assertEquals(saved.distanceMatchMaxDropKm, restored.distanceMatchMaxDropKm)
     }
 
     @Test
