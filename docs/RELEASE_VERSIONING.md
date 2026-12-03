@@ -1,39 +1,38 @@
 # Ride Boss release versioning
 
-Ride Boss uses a date-based version name and a compact, monotonically increasing Android version code.
+Ride Boss uses a date-based version name and a monotonically increasing Android version code.
 
 ## Format
 
-- `VERSION_NAME`: `YYYY.MM.DD` (the release date), for example `2026.11.10`.
-- `VERSION_CODE`: `YYMMDDNNN`, for example `261110001`.
+- `VERSION_NAME`: `YYYY.MM.DD` (the release date), for example `2026.12.04`.
+- `VERSION_CODE`: `YYMMDDNNN`, for example `261204001`.
   - `YYMMDD` is the same release date.
   - `NNN` is the three-digit release sequence for that date, starting at `001`.
 - `RELEASE_DATE`: `YYYY-MM-DD`, matching both values.
 
-Three sequence digits allow up to 999 distinct builds/releases on one date. A later date always produces a higher code. Android's version code is a signed integer with a maximum supported value of 2,100,000,000; the nine-digit format remains below one billion, avoiding the 2030 overflow that a `YYYYMMDDNN` code would cause.
+Three sequence digits allow up to 999 distinct builds/releases on one date. A later date always produces a higher code. Android's version code is a signed integer with a maximum supported value of 2,100,000,000; this nine-digit format remains below one billion.
 
-## Release procedure
+## Customer update release procedure
 
-1. For the first release on a date, set the sequence to `001`.
-2. For another release on the same date, increment it (`002`, `003`, etc.). Never reuse a code.
-3. On a later date, use that date's `YYMMDD` prefix and restart the sequence at `001`.
-4. Run `bash scripts/validate-release-version.sh` before building.
-5. Keep the same application ID and signing key so existing installations can update in place.
+1. Change `release-version.properties` for every customer APK release. Use the release date and a version code strictly greater than the previously merged value. For multiple releases on one date, increment the final three digits.
+2. Run `bash scripts/validate-release-version-transition.sh <previous-main-commit>` (CI runs this check automatically).
+3. Merge the release PR. The main-branch workflow builds the non-debuggable `distribution` APK only when `release-version.properties` changes.
+4. Distribute only the `app-distribution.apk` artifact from **Build Ride Boss Customer Update APK**.
 
-The displayed version name intentionally remains the date only. Same-day builds are distinguished by Android's version code and release records.
+The customer distribution build deliberately uses the established signing identity restored by `RIDE_BOSS_KEYSTORE_BASE64`, matching the existing main-branch customer APK workflow. Do not distribute temporary PR/CI debug APKs, locally signed APKs, or the separate `release` build unless their signing certificate has been proven identical to the customer's installed app. The package ID must remain `com.aistudio.rideboss.rkpvw`.
 
-## Existing installations and update policy
+The workflow verifies the package ID, signing certificate, release metadata, and a strictly increasing version code before uploading the APK. A normal in-place Android update retains the app's private local storage; customers should not need to uninstall or clear app data for future releases.
 
-Changing the version format does not require uninstalling the app or clearing user data. Android accepts an update when the package/application ID and signing identity match and the new version code is greater than the installed version code.
+## User-data policy
 
-A newer release should be offered as a normal update. Do not raise a minimum supported version or enable a mandatory-update gate just because a new release exists. Only consider blocking an older version for a separately reviewed critical security or compatibility reason, after a compatible update is available to users.
+This update work does not enable cloud user-data sync and does not change the current sync policy. Keep local areas and settings in place during normal updates. Treat uninstall/reinstall as a data-loss event until a separately reviewed backup/sync capability is implemented and verified; do not rely on Android backup as the only protection.
 
-## Current proposed metadata
+## Current next customer release metadata
 
 ```properties
-VERSION_CODE=261110001
-VERSION_NAME=2026.11.10
-RELEASE_DATE=2026-11-10
+VERSION_CODE=261204001
+VERSION_NAME=2026.12.04
+RELEASE_DATE=2026-12-04
 ```
 
-This is a proposed release metadata change in a draft PR. It does not publish an APK, deploy a backend, change production configuration, or activate mandatory updates.
+This is a proposed next customer build in a pull request. It does not publish a public APK/release, merge to `main`, deploy the backend, enable force-update policy, or change production user data.
