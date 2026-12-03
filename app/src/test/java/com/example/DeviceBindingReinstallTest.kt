@@ -187,6 +187,7 @@ class DeviceBindingReinstallTest {
         assertFalse(requests[0].confirmSessionTakeover)
         assertTrue(requests[1].confirmSessionTakeover)
         assertEquals(listOf("session-old-123", "session-old-456"), requests[1].expectedActiveSessionIds)
+        assertEquals(listOf("device-old-123"), requests[1].expectedActiveDeviceIds)
         assertEquals(originalInstallationUuid, sessionManager.getInstallationUuid())
         assertEquals(originalFingerprint, sessionManager.getDeviceFingerprint())
         assertTrue(sessionManager.isLoggedIn())
