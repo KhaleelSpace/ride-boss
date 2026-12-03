@@ -537,15 +537,17 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
     });
 
     it('should block API requests immediately if user account is locked', async () => {
-      // Re-login to get fresh active session
+      // Re-login using the latest explicitly authorized installation and its current fingerprint.
       const loginRes = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
         payload: {
           idToken: 'dev_mock_token_auditdriver@gmail.com',
-          installationUuid: testInstallationUuid1,
+          installationUuid: testInstallationUuidBeta,
+          deviceFingerprint: testFingerprintBeta,
         },
       });
+      assert.equal(loginRes.statusCode, 200);
       userTokens = JSON.parse(loginRes.payload).data.tokens;
 
       // Lock user account in DB
