@@ -168,6 +168,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(challenge.statusCode, 409);
       const challengeJson = JSON.parse(challenge.payload);
       assert.equal(challengeJson.error.code, 'SESSION_TAKEOVER_REQUIRED');
+      assert.match(challengeJson.error.message, /Debug\/Release signing change/);
       const expectedActiveSessionIds = challengeJson.error.details.expectedActiveSessionIds as string[];
       const expectedActiveDeviceIds = challengeJson.error.details.expectedActiveDeviceIds as string[];
       assert.ok(expectedActiveSessionIds.includes(previousSessionId));
