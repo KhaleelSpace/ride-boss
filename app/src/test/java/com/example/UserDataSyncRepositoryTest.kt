@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.Preferences
 import androidx.test.core.app.ApplicationProvider
 import com.example.database.GoToDao
 import com.example.database.GoToGroupEntity
@@ -348,7 +349,24 @@ class UserDataSyncRepositoryTest {
 
     @Test
     fun `fresh installation restores existing account data without a false conflict`() = runBlocking {
+        assertTrue(context.dataStore.data.first().asMap().isEmpty())
         val cleanSettings = preferencesRepository.createBackupSnapshot()
+        val normalizedCleanSettings = cleanSettings.copy(
+            additionalNormalFilters = cleanSettings.additionalNormalFilters?.takeIf { it.isNotEmpty() },
+            multipleFiltersMasterEnabled =
+                !cleanSettings.additionalNormalFilters.isNullOrEmpty() && cleanSettings.multipleFiltersMasterEnabled,
+            extraFiltersMasterEnabled =
+                cleanSettings.extraAmountFilters.isNotEmpty() && cleanSettings.extraFiltersMasterEnabled
+        )
+        println(
+            "FRESH_INSTALL_SETTINGS=" +
+                NetworkClient.moshi.adapter(UserSettingsBackupDto::class.java).toJson(cleanSettings)
+        )
+        assertEquals(
+            "Fresh-install settings must normalize to backup defaults",
+            UserSettingsBackupDto(),
+            normalizedCleanSettings
+        )
         assertFalse(cleanSettings.multipleFiltersMasterEnabled)
         assertFalse(cleanSettings.extraFiltersMasterEnabled)
         assertNull(cleanSettings.fastestModeMaxPickupDistanceKm)
