@@ -230,10 +230,11 @@ class SessionManager(context: Context) {
     }
 
     /**
-     * Clears authentication tokens and cached account/profile fields only.
+     * Clears authentication tokens and cached account/profile/membership cache fields only.
      * Do not replace this with prefs.edit().clear(): installation identity and
      * unrelated local Ride Boss data must survive a session sign-out/takeover.
-     * This method never deletes Room databases, areas, filters, history, or preferences.
+     * This method never deletes Room databases, saved areas, filters, ride history,
+     * or user app settings.
      */
     fun clearSession() {
         prefs.edit()
