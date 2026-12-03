@@ -535,13 +535,28 @@ export class AuthService {
         .filter((device) => device.id !== sameInstallation?.id)
         .map((device) => device.id)
         .sort();
+      // A changed or missing signer-scoped fingerprint on the same installation
+      // is not proof of a different phone, but it is a material identity change.
+      // Require confirmation instead of silently replacing the stored value.
+      const fingerprintChangedOnSameInstallation = !!sameInstallation?.deviceFingerprint &&
+        (!deviceFingerprint || sameInstallation.deviceFingerprint !== deviceFingerprint);
+      const deviceIdsRequiringConfirmation = [
+        ...otherRegisteredDeviceIds,
+        ...(fingerprintChangedOnSameInstallation && sameInstallation ? [sameInstallation.id] : []),
+      ].sort();
       // A fresh installation needs explicit approval even if the old phone has
       // already signed out or its previous session expired. The trusted Admin Test
       // Device allowlist remains separate and does not replace customer bindings.
       const hasOtherRegisteredDevice =
         !trustedAdminTestDevice && !sameInstallation && otherRegisteredDeviceIds.length > 0;
 
-      if ((hasOtherActiveDeviceSession || hasOtherRegisteredDevice) && !input.confirmSessionTakeover) {
+      if (
+        hasOtherActiveDeviceSession ||
+        hasOtherRegisteredDevice ||
+        fingerprintChangedOnSameInstallation
+      ) { 
+        // Confirmation is required for new installations and signer-scoped identity changes.
+        if (!input.confirmSessionTakeover) {
         const activeDevice = activeSessions[0]
           ? await tx.device.findUnique({
               where: { id: activeSessions[0].deviceId },
@@ -555,20 +570,21 @@ export class AuthService {
             currentDeviceModel: activeDevice?.model ?? 'another device',
             currentDeviceId: activeDevice?.id ?? null,
             expectedActiveSessionIds: activeSessions.map((active) => active.id).sort(),
-            expectedActiveDeviceIds: otherRegisteredDeviceIds,
+            expectedActiveDeviceIds: deviceIdsRequiringConfirmation,
           },
         };
+        }
       }
 
       if (input.confirmSessionTakeover) {
         const expectedIds = [...(input.expectedActiveSessionIds ?? [])].sort();
         const currentIds = activeSessions.map((active) => active.id).sort();
         const expectedDeviceIds = [...(input.expectedActiveDeviceIds ?? [])].sort();
-        const noChallengeState = currentIds.length === 0 && otherRegisteredDeviceIds.length === 0;
+        const noChallengeState = currentIds.length === 0 && deviceIdsRequiringConfirmation.length === 0;
         if (
           noChallengeState ||
           expectedIds.join('|') !== currentIds.join('|') ||
-          expectedDeviceIds.join('|') !== otherRegisteredDeviceIds.join('|')
+          expectedDeviceIds.join('|') !== deviceIdsRequiringConfirmation.join('|')
         ) {
           const activeDevice = activeSessions[0]
             ? await tx.device.findUnique({
@@ -583,7 +599,7 @@ export class AuthService {
               currentDeviceModel: activeDevice?.model ?? 'another device',
               currentDeviceId: activeDevice?.id ?? null,
               expectedActiveSessionIds: currentIds,
-              expectedActiveDeviceIds: otherRegisteredDeviceIds,
+              expectedActiveDeviceIds: deviceIdsRequiringConfirmation,
             },
           };
         }
