@@ -56,6 +56,8 @@ fun MoreScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToAdminSettings: () -> Unit = {},
     isAdmin: Boolean = false,
+    hasSavedLocalBackup: Boolean = false,
+    onRestoreSavedLocalBackup: () -> Unit = {},
     onNavigateToContact: () -> Unit,
     onNavigateToTutorial: () -> Unit,
     onNavigateToInsights: () -> Unit = {},
@@ -201,6 +203,16 @@ fun MoreScreen(
                     onClick = onNavigateToSettings
                 )
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                if (hasSavedLocalBackup) {
+                    MoreMenuItem(
+                        title = "Restore Saved Device Copy",
+                        subtitle = "Recover this account's archived settings and areas",
+                        icon = Icons.Default.Info,
+                        iconColor = PrimaryForest,
+                        onClick = onRestoreSavedLocalBackup
+                    )
+                    HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                }
                 if (isAdmin) {
                     MoreMenuItem(
                         title = "Admin Settings",
