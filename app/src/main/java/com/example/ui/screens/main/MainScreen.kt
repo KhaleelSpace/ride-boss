@@ -428,10 +428,10 @@ fun MainScreen(
             }
         }
 
-        if (userDataConflict != null) {
+        userDataConflict?.let { conflict ->
             val localBelongsToAnotherAccount =
-                userDataConflict.localOwnerUserId != null &&
-                    userDataConflict.localOwnerUserId != userDataConflict.userId
+                conflict.localOwnerUserId != null &&
+                    conflict.localOwnerUserId != conflict.userId
             AlertDialog(
                 onDismissRequest = {},
                 title = { Text("Settings changed on both devices") },
@@ -448,7 +448,7 @@ fun MainScreen(
                 },
                 confirmButton = {
                     Column(horizontalAlignment = Alignment.End) {
-                        if (userDataConflict.hasSavedLocalArchive) {
+                        if (conflict.hasSavedLocalArchive) {
                             TextButton(onClick = appViewModel::restoreSavedUserDataSnapshot) {
                                 Text("Restore Saved Device Copy")
                             }
