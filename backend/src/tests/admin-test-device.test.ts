@@ -214,6 +214,55 @@ describe('Trusted Admin Test Device multi-account binding exception', () => {
     assert.equal(newDevices.length, 2);
   });
 
+  it('SUPER_ADMIN Debug/Release fingerprint change on the same trusted installation requires confirmation and preserves the Admin Test Device role', async () => {
+    const trusted = await createTrustedAdminDevice();
+    const first = await login(
+      trusted.user.email,
+      trusted.device.installationUuid,
+      trusted.device.deviceFingerprint!
+    );
+    assert.equal(first.user.adminRole, AdminRole.SUPER_ADMIN);
+    const firstSessionId = first.refreshToken.split('.')[0];
+    await AuthService.logout(firstSessionId);
+
+    let challengeDetails: any;
+    const changedFingerprint = 'release-fingerprint-' + randomUUID();
+    await assert.rejects(
+      () => login(trusted.user.email, trusted.device.installationUuid, changedFingerprint),
+      (error: any) => {
+        assert.equal(error.code, 'SESSION_TAKEOVER_REQUIRED');
+        assert.deepEqual(error.details.expectedActiveSessionIds, []);
+        assert.ok(error.details.expectedActiveDeviceIds.includes(trusted.device.id));
+        challengeDetails = error.details;
+        return true;
+      }
+    );
+
+    const confirmed = await login(
+      trusted.user.email,
+      trusted.device.installationUuid,
+      changedFingerprint,
+      {
+        confirmSessionTakeover: true,
+        expectedActiveSessionIds: challengeDetails.expectedActiveSessionIds,
+        expectedActiveDeviceIds: challengeDetails.expectedActiveDeviceIds,
+      }
+    );
+    assert.equal(confirmed.user.adminRole, AdminRole.SUPER_ADMIN);
+    assert.equal(confirmed.isAdminTestDevice, true);
+
+    const [deviceAfter, activeSessions] = await Promise.all([
+      prisma.device.findUnique({ where: { id: trusted.device.id } }),
+      prisma.session.findMany({
+        where: { userId: trusted.user.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      }),
+    ]);
+    assert.equal(deviceAfter?.status, DeviceStatus.ADMIN_TEST_DEVICE);
+    assert.equal(deviceAfter?.deviceFingerprint, trusted.device.deviceFingerprint);
+    assert.equal(activeSessions.length, 1);
+    assert.equal(activeSessions[0].deviceId, trusted.device.id);
+  });
+
   it('SUPER_ADMIN returning from a logged-out trusted Admin Test Device still confirms a new phone', async () => {
     const trusted = await createTrustedAdminDevice();
     const first = await login(
