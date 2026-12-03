@@ -16,6 +16,7 @@ export interface GoogleAuthInput {
   ipAddress?: string;
   confirmSessionTakeover?: boolean;
   expectedActiveSessionIds?: string[];
+  expectedActiveDeviceIds?: string[];
 }
 
 export interface AuthSessionResult {
@@ -530,8 +531,17 @@ export class AuthService {
       const hasOtherActiveDeviceSession = activeSessions.some(
         (session) => session.deviceId !== targetDeviceId
       );
+      const otherRegisteredDeviceIds = normalDevices
+        .filter((device) => device.id !== sameInstallation?.id)
+        .map((device) => device.id)
+        .sort();
+      // A fresh installation needs explicit approval even if the old phone has
+      // already signed out or its previous session expired. The trusted Admin Test
+      // Device allowlist remains separate and does not replace customer bindings.
+      const hasOtherRegisteredDevice =
+        !trustedAdminTestDevice && !sameInstallation && otherRegisteredDeviceIds.length > 0;
 
-      if (hasOtherActiveDeviceSession && !input.confirmSessionTakeover) {
+      if ((hasOtherActiveDeviceSession || hasOtherRegisteredDevice) && !input.confirmSessionTakeover) {
         const activeDevice = activeSessions[0]
           ? await tx.device.findUnique({
               where: { id: activeSessions[0].deviceId },
@@ -545,6 +555,7 @@ export class AuthService {
             currentDeviceModel: activeDevice?.model ?? 'another device',
             currentDeviceId: activeDevice?.id ?? null,
             expectedActiveSessionIds: activeSessions.map((active) => active.id).sort(),
+            expectedActiveDeviceIds: otherRegisteredDeviceIds,
           },
         };
       }
@@ -552,7 +563,13 @@ export class AuthService {
       if (input.confirmSessionTakeover) {
         const expectedIds = [...(input.expectedActiveSessionIds ?? [])].sort();
         const currentIds = activeSessions.map((active) => active.id).sort();
-        if (expectedIds.length === 0 || expectedIds.join('|') !== currentIds.join('|')) {
+        const expectedDeviceIds = [...(input.expectedActiveDeviceIds ?? [])].sort();
+        const noChallengeState = currentIds.length === 0 && otherRegisteredDeviceIds.length === 0;
+        if (
+          noChallengeState ||
+          expectedIds.join('|') !== currentIds.join('|') ||
+          expectedDeviceIds.join('|') !== otherRegisteredDeviceIds.join('|')
+        ) {
           const activeDevice = activeSessions[0]
             ? await tx.device.findUnique({
                 where: { id: activeSessions[0].deviceId },
@@ -566,6 +583,7 @@ export class AuthService {
               currentDeviceModel: activeDevice?.model ?? 'another device',
               currentDeviceId: activeDevice?.id ?? null,
               expectedActiveSessionIds: currentIds,
+              expectedActiveDeviceIds: otherRegisteredDeviceIds,
             },
           };
         }
