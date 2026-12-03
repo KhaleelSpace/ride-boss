@@ -93,6 +93,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     )
     val userDataConflictState: StateFlow<UserDataConflictState?> =
         userDataSyncRepository.conflictState
+    val hasSavedLocalDataBackup: StateFlow<Boolean> =
+        userDataSyncRepository.hasSavedLocalSnapshot
 
     val currentUser: StateFlow<UserProfile?> = authRepository.currentUser
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
