@@ -45,7 +45,7 @@ jobs:
 
       - name: Read project Gradle version
         run: |
-          GRADLE_VERSION=$(sed -n 's#.*gradle-\\([0-9.]*\\)-\\(bin\\|all\\)\\.zip.*#\\1#p' gradle/wrapper/gradle-wrapper.properties)
+          GRADLE_VERSION=$(sed -n 's#.*gradle-\([0-9.]*\)-\(bin\|all\)\.zip.*#\1#p' gradle/wrapper/gradle-wrapper.properties)
           echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
           echo "Using Gradle $GRADLE_VERSION"
 
@@ -58,17 +58,16 @@ jobs:
         run: gradle :app:assembleDistribution
 
       - name: Verify APK package, version, and signing certificate
-        env:
-          EXPECTED_VERSION_CODE: ${{ steps.release_metadata.outputs.version_code }}
         run: |
           APK="app/build/outputs/apk/distribution/app-distribution.apk"
+          VERSION_CODE="$(sed -n 's/^VERSION_CODE=//p' release-version.properties)"
           test -s "$APK"
           AAPT="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -x "$AAPT"
           test -x "$APKSIGNER"
           BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\\n' "$BADGING" | grep -E "package: name='com.aistudio.rideboss.rkpvw' versionCode='$EXPECTED_VERSION_CODE' "
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.aistudio.rideboss.rkpvw' versionCode='$VERSION_CODE'"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
 
       - name: Upload official customer-update APK
