@@ -214,6 +214,58 @@ describe('Trusted Admin Test Device multi-account binding exception', () => {
     assert.equal(newDevices.length, 2);
   });
 
+  it('SUPER_ADMIN returning from a logged-out trusted Admin Test Device still confirms a new phone', async () => {
+    const trusted = await createTrustedAdminDevice();
+    const first = await login(
+      trusted.user.email,
+      trusted.device.installationUuid,
+      trusted.device.deviceFingerprint!
+    );
+    assert.equal(first.user.adminRole, AdminRole.SUPER_ADMIN);
+    const firstSessionId = first.refreshToken.split('.')[0];
+    await AuthService.logout(firstSessionId);
+
+    let challengeDetails: any;
+    await assert.rejects(
+      () => login(
+        trusted.user.email,
+        'owner-return-phone-' + randomUUID(),
+        'owner-return-fingerprint-' + randomUUID()
+      ),
+      (error: any) => {
+        assert.equal(error.code, 'SESSION_TAKEOVER_REQUIRED');
+        assert.deepEqual(error.details.expectedActiveSessionIds, []);
+        assert.ok(error.details.expectedActiveDeviceIds.includes(trusted.device.id));
+        challengeDetails = error.details;
+        return true;
+      }
+    );
+
+    const confirmed = await login(
+      trusted.user.email,
+      'owner-return-phone-confirmed-' + randomUUID(),
+      'owner-return-fingerprint-confirmed-' + randomUUID(),
+      {
+        confirmSessionTakeover: true,
+        expectedActiveSessionIds: challengeDetails.expectedActiveSessionIds,
+        expectedActiveDeviceIds: challengeDetails.expectedActiveDeviceIds,
+      }
+    );
+    assert.equal(confirmed.user.adminRole, AdminRole.SUPER_ADMIN);
+
+    const [activeSessions, oldTestDevice, deviceRows] = await Promise.all([
+      prisma.session.findMany({
+        where: { userId: trusted.user.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      }),
+      prisma.device.findUnique({ where: { id: trusted.device.id } }),
+      prisma.device.findMany({ where: { userId: trusted.user.id } }),
+    ]);
+    assert.equal(activeSessions.length, 1);
+    assert.ok(oldTestDevice, 'the trusted Admin Test Device record is preserved');
+    assert.equal(oldTestDevice?.status, DeviceStatus.ADMIN_TEST_DEVICE);
+    assert.ok(deviceRows.length >= 2);
+  });
+
   it('normal device plus new normal account still creates one authorized binding', async () => {
     const email = `normal-new-${randomUUID()}@example.com`;
     const { user } = await createUser(email, false);
