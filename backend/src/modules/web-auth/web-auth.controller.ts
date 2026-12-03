@@ -71,6 +71,12 @@ export class WebAuthController {
           error: { code: 'WEB_ADMIN_REQUIRED', message: 'The configured owner website identity is not currently authorized' },
         });
       }
+      if (!admin && !WebAuthService.isCustomerPortalAllowed(user.email)) {
+        return reply.status(403).send({
+          success: false,
+          error: { code: 'PORTAL_INVITE_REQUIRED', message: 'Website access is currently limited to invited Ride Boss pilot accounts' },
+        });
+      }
       const authorization = {
         authorized: true,
         role: admin?.role ?? 'CUSTOMER',
