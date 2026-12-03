@@ -1,7 +1,4 @@
 import java.util.Properties
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
 val releaseVersionProperties = Properties().apply {
@@ -10,9 +7,13 @@ val releaseVersionProperties = Properties().apply {
     versionFile.inputStream().use(::load)
   }
 }
-val rideBossVersionCode = releaseVersionProperties.getProperty("VERSION_CODE", "1").toInt()
-// Keep the displayed app version synced to the latest Release build date in India.
-val rideBossVersionName = LocalDate.now(ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))
+fun requiredReleaseProperty(name: String): String =
+  releaseVersionProperties.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
+    ?: throw GradleException("Missing required $name in release-version.properties")
+
+val rideBossVersionCode = requiredReleaseProperty("VERSION_CODE").toIntOrNull()
+  ?: throw GradleException("VERSION_CODE in release-version.properties must be an integer")
+val rideBossVersionName = requiredReleaseProperty("VERSION_NAME")
 
 // Developer/test-only PC screenshot mirror. Disabled for every normal build unless
 // this one-process environment variable is explicitly set before Gradle starts.
