@@ -73,10 +73,11 @@ class SessionManager(context: Context) {
      *
      * Important: on Android 8+, ANDROID_ID is scoped to the app-signing key, Android user,
      * and device. It can therefore change between Debug/Release certificates on the same
-     * phone. This value is sent only as legacy diagnostic metadata; it MUST NOT be used
-     * to identify a physical phone, authorize a device, or automatically rebind a device.
-     * Device switching is governed by the installation UUID and explicit server-side
-     * session-takeover confirmation.
+     * phone. This value is not a general physical-phone identity and MUST NOT auto-match
+     * or rebind normal driver-device records. The server may still require an exact
+     * fingerprint match as one part of its separately pre-authorized Admin Test Device
+     * allowlist. Normal device switching is governed by the installation UUID and
+     * explicit server-side session-takeover confirmation.
      *
      * No IMEI, serial number, phone number, or MAC address is accessed.
      */
