@@ -23,7 +23,7 @@ const userFixture = {
 const customerFixture = {
   id: 'user-customer-1',
   googleSub: 'google-sub-customer-1',
-  email: 'existing.customer@gmail.com',
+  email: 'webkaleem@gmail.com',
   emailVerified: true,
   name: 'Existing Customer',
   avatarUrl: null,
@@ -59,6 +59,7 @@ let adminLoginOriginal: typeof AdminService.login;
 let originalEnv: {
   NODE_ENV: typeof config.NODE_ENV;
   WEB_AUTH_AUTO_LINK_OWNER: boolean;
+  WEB_PORTAL_CUSTOMER_ALLOWLIST: string;
   GOOGLE_WEB_CLIENT_ID: string;
   GOOGLE_ANDROID_CLIENT_ID: string;
 };
@@ -124,6 +125,7 @@ describe('independent website authentication', () => {
     originalEnv = {
       NODE_ENV: config.NODE_ENV,
       WEB_AUTH_AUTO_LINK_OWNER: config.WEB_AUTH_AUTO_LINK_OWNER,
+      WEB_PORTAL_CUSTOMER_ALLOWLIST: config.WEB_PORTAL_CUSTOMER_ALLOWLIST,
       GOOGLE_WEB_CLIENT_ID: config.GOOGLE_WEB_CLIENT_ID,
       GOOGLE_ANDROID_CLIENT_ID: config.GOOGLE_ANDROID_CLIENT_ID,
     };
@@ -136,6 +138,7 @@ describe('independent website authentication', () => {
     config.GOOGLE_ANDROID_CLIENT_ID = 'android-client-id.apps.googleusercontent.com';
     config.NODE_ENV = 'test';
     config.WEB_AUTH_AUTO_LINK_OWNER = false;
+    config.WEB_PORTAL_CUSTOMER_ALLOWLIST = 'webkaleem@gmail.com';
 
     userRecord = { ...userFixture };
     adminRecord = { ...adminFixture };
@@ -233,6 +236,7 @@ describe('independent website authentication', () => {
   afterEach(() => {
     config.NODE_ENV = originalEnv.NODE_ENV;
     config.WEB_AUTH_AUTO_LINK_OWNER = originalEnv.WEB_AUTH_AUTO_LINK_OWNER;
+    config.WEB_PORTAL_CUSTOMER_ALLOWLIST = originalEnv.WEB_PORTAL_CUSTOMER_ALLOWLIST;
     config.GOOGLE_WEB_CLIENT_ID = originalEnv.GOOGLE_WEB_CLIENT_ID;
     config.GOOGLE_ANDROID_CLIENT_ID = originalEnv.GOOGLE_ANDROID_CLIENT_ID;
   });
@@ -401,14 +405,28 @@ describe('independent website authentication', () => {
     assert.equal((await login()).statusCode, 403);
   });
 
-  it('treats an unrelated Super Admin account as a customer without Admin Settings access', async () => {
+  it('rejects an unrelated existing account that is not on the customer pilot allowlist', async () => {
     userRecord = { ...userFixture, email: 'unrelated-super-admin@example.com' };
     adminRecord = { ...adminFixture, email: userRecord.email };
     setGooglePayload({ email: userRecord.email });
     const response = await login();
-    assert.equal(response.statusCode, 200);
-    assert.equal(response.json().data.authorization.role, 'CUSTOMER');
-    assert.equal(createdSession.userId, userFixture.id);
+    assert.equal(response.statusCode, 403);
+    assert.equal(response.json().error.code, 'PORTAL_INVITE_REQUIRED');
+    assert.equal(createdSession, null);
+  });
+
+  it('rejects an existing customer account that is not on the customer pilot allowlist', async () => {
+    adminRecord = null;
+    userRecord = { ...customerFixture, email: 'not-invited@gmail.com' };
+    setGooglePayload({
+      sub: userRecord.googleSub,
+      email: userRecord.email,
+      name: userRecord.name,
+    });
+    const response = await login();
+    assert.equal(response.statusCode, 403);
+    assert.equal(response.json().error.code, 'PORTAL_INVITE_REQUIRED');
+    assert.equal(createdSession, null);
   });
 
   it('looks up the existing User by Google subject rather than email', async () => {
@@ -537,6 +555,24 @@ describe('independent website authentication', () => {
       },
     });
     assert.equal(response.statusCode, 401);
+  });
+
+  it('blocks an existing customer WebSession after the pilot invite is removed', async () => {
+    adminRecord = null;
+    userRecord = { ...customerFixture };
+    lookedUpSession = validSession();
+    config.WEB_PORTAL_CUSTOMER_ALLOWLIST = 'someone-else@gmail.com';
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/v1/web/auth/me',
+      headers: {
+        cookie: `${WEB_SESSION_COOKIE}=browser-session-token`,
+        origin,
+      },
+    });
+    assert.equal(response.statusCode, 403);
+    assert.equal(response.json().error.code, 'PORTAL_INVITE_REQUIRED');
+    assert.equal(webSessionUpdateCalls.length, 0);
   });
 
   it('keeps an existing customer WebSession valid and rechecks the customer account on each request', async () => {
