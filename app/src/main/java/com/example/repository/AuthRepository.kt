@@ -147,7 +147,12 @@ class AuthRepository(
                 else -> null
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.i(TAG, "AUTH_1 Google sign-in cancelled by user")
+            // Keep diagnostics useful without logging account identifiers, credential bundles,
+            // ID tokens, or provider-supplied message text.
+            Log.w(
+                TAG,
+                "AUTH_1 Credential Manager cancellation: type=${e.type}, cause=${e.cause?.javaClass?.simpleName ?: "none"}"
+            )
             _authState.value = AuthState.LoggedOut
             return Result.failure(Exception("Google Sign-In was cancelled.", e))
         } catch (e: NoCredentialException) {
