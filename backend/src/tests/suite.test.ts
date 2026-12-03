@@ -147,23 +147,47 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       registeredUser = json.data.user;
     });
 
-    it('should allow subsequent login from the SAME authorized device', async () => {
-      const res = await app.inject({
+    it('requires explicit confirmation when the Debug/Release signing fingerprint changes on the same installation', async () => {
+      const payload = {
+        idToken: 'dev_mock_token_auditdriver@gmail.com',
+        installationUuid: testInstallationUuid1,
+        deviceFingerprint: testFingerprintBeta,
+        deviceModel: 'Pixel 8 Pro',
+        androidVersion: 'Android 14',
+      };
+      const previousSessionId = userTokens.refreshToken.split('.')[0];
+      const previousSession = await prisma.session.findUnique({ where: { id: previousSessionId } });
+      const previousDeviceId = previousSession?.deviceId;
+      assert.ok(previousDeviceId);
+
+      const challenge = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
-        payload: {
-          idToken: 'dev_mock_token_auditdriver@gmail.com',
-          installationUuid: testInstallationUuid1,
-          deviceFingerprint: testFingerprintBeta, // Different signing-key-scoped Android ID, same installation UUID
-          deviceModel: 'Pixel 8 Pro',
-          androidVersion: 'Android 14',
-        },
+        payload,
       });
+      assert.equal(challenge.statusCode, 409);
+      const challengeJson = JSON.parse(challenge.payload);
+      assert.equal(challengeJson.error.code, 'SESSION_TAKEOVER_REQUIRED');
+      const expectedActiveSessionIds = challengeJson.error.details.expectedActiveSessionIds as string[];
+      const expectedActiveDeviceIds = challengeJson.error.details.expectedActiveDeviceIds as string[];
+      assert.ok(expectedActiveSessionIds.includes(previousSessionId));
+      assert.deepEqual(expectedActiveDeviceIds, [previousDeviceId]);
 
-      assert.equal(res.statusCode, 200);
-      const json = JSON.parse(res.payload);
-      assert.equal(json.success, true);
-      userTokens = json.data.tokens;
+      const stillActive = await prisma.session.findUnique({ where: { id: previousSessionId } });
+      assert.equal(stillActive?.revokedAt, null, 'signing identity change does not silently sign out the old session');
+
+      const confirmed = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: { ...payload, confirmSessionTakeover: true, expectedActiveSessionIds, expectedActiveDeviceIds },
+      });
+      assert.equal(confirmed.statusCode, 200);
+      const confirmedJson = JSON.parse(confirmed.payload);
+      assert.equal(confirmedJson.success, true);
+      const previousDevice = await prisma.device.findUnique({ where: { id: previousDeviceId! } });
+      assert.ok(previousDevice);
+      assert.equal(previousDevice?.deviceFingerprint, testFingerprintBeta);
+      userTokens = confirmedJson.data.tokens;
     });
 
     it('requires explicit confirmation for a new installation even when its legacy fingerprint matches', async () => {
