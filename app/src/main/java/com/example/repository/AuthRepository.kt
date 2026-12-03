@@ -179,8 +179,9 @@ class AuthRepository(
                     }
                 }
 
-                // Gather device metadata (Installation UUID + Fingerprint + Model + OS).
-                // Existing device-binding behavior is intentionally unchanged.
+                // Gather device metadata (Installation UUID + legacy fingerprint + Model + OS).
+                // The fingerprint may vary across APK signing certificates; the backend
+                // uses a mismatch only to request explicit confirmation, never auto-rebind.
                 val installationUuid = sessionManager.getInstallationUuid()
                 val deviceFingerprint = sessionManager.getDeviceFingerprint()
                 val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}"
