@@ -118,11 +118,11 @@ class DeviceBindingReinstallTest {
     }
 
     @Test
-    fun `different device fingerprint is blocked with DEVICE_MISMATCH`() = runBlocking {
+    fun `different device fingerprint requests explicit session takeover`() = runBlocking {
         val mockApi = object : MockDeviceBindingApi() {
             override suspend fun authenticateWithGoogle(request: GoogleLoginRequest): Response<ApiResponse<AuthResponseDto>> {
-                val errorBody = "{\"success\":false,\"error\":{\"code\":\"DEVICE_MISMATCH\",\"message\":\"This Ride Boss account is already bound to another device. Please contact support (@RideBossSupport) to perform a device reset.\",\"details\":{\"currentAuthorizedModel\":\"Pixel 8 Pro\"}}}"
-                return Response.error(403, errorBody.toResponseBody("application/json".toMediaType()))
+                val errorBody = """{"success":false,"error":{"code":"SESSION_TAKEOVER_REQUIRED","message":"Your account is active on another device. Continue here and sign out the previous device?","details":{"expectedActiveSessionIds":["session-old-123"]}}}"""
+                return Response.error(409, errorBody.toResponseBody("application/json".toMediaType()))
             }
         }
 
@@ -131,22 +131,93 @@ class DeviceBindingReinstallTest {
 
         assertTrue(result.isFailure)
         assertFalse(sessionManager.isLoggedIn())
-
         val state = authRepo.authState.first()
-        assertTrue(state is AuthState.DeviceUnauthorized)
-        val devState = state as AuthState.DeviceUnauthorized
+        assertTrue(state is AuthState.SessionTakeoverRequired)
         assertEquals(
-            "This account is already linked to another Ride Boss installation. Ask Admin to reset the device binding.",
-            devState.message
+            "Your account is active on another device. Continue here and sign out the previous device?",
+            (state as AuthState.SessionTakeoverRequired).message
         )
     }
 
     @Test
-    fun `missing fingerprint does not bypass security and is rejected`() = runBlocking {
+    fun `confirmed session takeover sends the exact challenge IDs and preserves installation identity`() = runBlocking {
+        val requests = mutableListOf<GoogleLoginRequest>()
+        var calls = 0
         val mockApi = object : MockDeviceBindingApi() {
             override suspend fun authenticateWithGoogle(request: GoogleLoginRequest): Response<ApiResponse<AuthResponseDto>> {
-                val errorBody = "{\"success\":false,\"error\":{\"code\":\"DEVICE_MISMATCH\",\"message\":\"Account bound to another device. Missing or mismatched fingerprint.\",\"details\":{}}}"
-                return Response.error(403, errorBody.toResponseBody("application/json".toMediaType()))
+                requests += request
+                calls += 1
+                if (calls == 1) {
+                    val errorBody = """{"success":false,"error":{"code":"SESSION_TAKEOVER_REQUIRED","message":"Continue here?","details":{"expectedActiveSessionIds":["session-old-123","session-old-456"]}}}"""
+                    return Response.error(409, errorBody.toResponseBody("application/json".toMediaType()))
+                }
+                val authDto = AuthResponseDto(
+                    accessToken = "takeover_access_token",
+                    refreshToken = "takeover_refresh_token",
+                    expiresIn = 3600,
+                    user = UserDto(
+                        id = "usr_takeover_001",
+                        name = "Ride Boss Driver",
+                        email = "driver@example.com",
+                        accountStatus = "ACTIVE"
+                    ),
+                    device = DeviceDto(
+                        installationUuid = request.installationUuid,
+                        deviceFingerprint = request.deviceFingerprint,
+                        deviceModel = request.deviceModel,
+                        status = "AUTHORIZED"
+                    )
+                )
+                return Response.success(ApiResponse(success = true, data = authDto))
+            }
+        }
+
+        val originalInstallationUuid = sessionManager.getInstallationUuid()
+        val originalFingerprint = sessionManager.getDeviceFingerprint()
+        val authRepo = AuthRepository(sessionManager, mockApi)
+
+        val challenge = authRepo.signInWithGoogle(context, "token_takeover_driver")
+        assertTrue(challenge.isFailure)
+        assertTrue(authRepo.authState.first() is AuthState.SessionTakeoverRequired)
+        assertFalse(sessionManager.isLoggedIn())
+
+        val confirmed = authRepo.confirmSessionTakeover()
+        assertTrue(confirmed.isSuccess)
+        assertEquals(2, requests.size)
+        assertFalse(requests[0].confirmSessionTakeover)
+        assertTrue(requests[1].confirmSessionTakeover)
+        assertEquals(listOf("session-old-123", "session-old-456"), requests[1].expectedActiveSessionIds)
+        assertEquals(originalInstallationUuid, sessionManager.getInstallationUuid())
+        assertEquals(originalFingerprint, sessionManager.getDeviceFingerprint())
+        assertTrue(sessionManager.isLoggedIn())
+        assertTrue(authRepo.authState.first() is AuthState.LoggedIn)
+    }
+
+    @Test
+    fun `clearSession preserves installation identity while clearing only auth credentials`() {
+        val originalInstallationUuid = sessionManager.getInstallationUuid()
+        val originalFingerprint = sessionManager.getDeviceFingerprint()
+        sessionManager.saveTokens(
+            accessToken = "temporary_access",
+            refreshToken = "temporary_refresh",
+            userId = "usr_session_only",
+            email = "driver@example.com"
+        )
+
+        sessionManager.clearSession()
+
+        assertFalse(sessionManager.isLoggedIn())
+        assertEquals(null, sessionManager.getAccessToken())
+        assertEquals(originalInstallationUuid, sessionManager.getInstallationUuid())
+        assertEquals(originalFingerprint, sessionManager.getDeviceFingerprint())
+    }
+
+    @Test
+    fun `missing fingerprint still requires explicit session takeover`() = runBlocking {
+        val mockApi = object : MockDeviceBindingApi() {
+            override suspend fun authenticateWithGoogle(request: GoogleLoginRequest): Response<ApiResponse<AuthResponseDto>> {
+                val errorBody = """{"success":false,"error":{"code":"SESSION_TAKEOVER_REQUIRED","message":"Your account is active on another device. Continue here and sign out the previous device?","details":{"expectedActiveSessionIds":["session-old-789"]}}}"""
+                return Response.error(409, errorBody.toResponseBody("application/json".toMediaType()))
             }
         }
 
@@ -155,9 +226,7 @@ class DeviceBindingReinstallTest {
 
         assertTrue(result.isFailure)
         assertFalse(sessionManager.isLoggedIn())
-
-        val state = authRepo.authState.first()
-        assertTrue(state is AuthState.DeviceUnauthorized)
+        assertTrue(authRepo.authState.first() is AuthState.SessionTakeoverRequired)
     }
 
     @Test
