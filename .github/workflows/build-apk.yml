@@ -1,18 +1,24 @@
-name: Build Ride Boss APK
+name: Build Ride Boss Customer Update APK
 
 on:
   push:
     branches:
       - main
-  workflow_dispatch:
+    paths:
+      - 'release-version.properties'
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout repository history for release comparison
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -20,16 +26,26 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Restore Ride Boss signing keystore
+      - name: Restore the established customer-update signing key
         env:
           RIDE_BOSS_KEYSTORE_BASE64: ${{ secrets.RIDE_BOSS_KEYSTORE_BASE64 }}
         run: |
-          echo "$RIDE_BOSS_KEYSTORE_BASE64" | base64 -d > debug.keystore
+          if [[ -z "$RIDE_BOSS_KEYSTORE_BASE64" ]]; then
+            echo "Missing RIDE_BOSS_KEYSTORE_BASE64; refusing to build an installable customer APK." >&2
+            exit 1
+          fi
+          printf '%s' "$RIDE_BOSS_KEYSTORE_BASE64" | base64 -d > debug.keystore
           test -s debug.keystore
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null
+
+      - name: Validate release metadata and monotonic version code
+        env:
+          BASE_SHA: ${{ github.event.before }}
+        run: bash scripts/validate-release-version-transition.sh "$BASE_SHA"
 
       - name: Read project Gradle version
         run: |
-          GRADLE_VERSION=$(sed -n 's#.*gradle-\([0-9.]*\)-\(bin\|all\)\.zip.*#\1#p' gradle/wrapper/gradle-wrapper.properties)
+          GRADLE_VERSION=$(sed -n 's#.*gradle-\\([0-9.]*\\)-\\(bin\\|all\\)\\.zip.*#\\1#p' gradle/wrapper/gradle-wrapper.properties)
           echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
           echo "Using Gradle $GRADLE_VERSION"
 
@@ -38,11 +54,27 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
-      - name: Build debug APK
-        run: gradle assembleDebug
+      - name: Build customer distribution APK
+        run: gradle :app:assembleDistribution
 
-      - name: Upload Ride Boss APK
+      - name: Verify APK package, version, and signing certificate
+        env:
+          EXPECTED_VERSION_CODE: ${{ steps.release_metadata.outputs.version_code }}
+        run: |
+          APK="app/build/outputs/apk/distribution/app-distribution.apk"
+          test -s "$APK"
+          AAPT="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          test -x "$APKSIGNER"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\\n' "$BADGING" | grep -E "package: name='com.aistudio.rideboss.rkpvw' versionCode='$EXPECTED_VERSION_CODE' "
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+      - name: Upload official customer-update APK
         uses: actions/upload-artifact@v4
         with:
-          name: RideBoss-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: RideBoss-customer-update-${{ github.run_number }}
+          path: app/build/outputs/apk/distribution/app-distribution.apk
+          if-no-files-found: error
+          retention-days: 30
