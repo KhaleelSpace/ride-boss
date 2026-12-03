@@ -67,6 +67,12 @@ export class DeviceService {
         .filter((item) => item.id !== sameInstallation?.id)
         .map((item) => item.id)
         .sort();
+      const fingerprintChangedOnSameInstallation = !!sameInstallation?.deviceFingerprint &&
+        (!deviceFingerprint || sameInstallation.deviceFingerprint !== deviceFingerprint);
+      const deviceIdsRequiringConfirmation = [
+        ...otherRegisteredDeviceIds,
+        ...(fingerprintChangedOnSameInstallation && sameInstallation ? [sameInstallation.id] : []),
+      ].sort();
       const hasOtherRegisteredDevice = !sameInstallation && otherRegisteredDeviceIds.length > 0;
       const activeSessions = await tx.session.findMany({
         where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
@@ -76,7 +82,10 @@ export class DeviceService {
         (session) => session.deviceId !== target?.id
       );
 
-      if ((hasOtherActiveSession || hasOtherRegisteredDevice) && !input.confirmSessionTakeover) {
+      if (
+        (hasOtherActiveSession || hasOtherRegisteredDevice || fingerprintChangedOnSameInstallation) &&
+        !input.confirmSessionTakeover
+      ) {
         const activeDevice = normalDevices.find(
           (item) => item.id === activeSessions[0]?.deviceId
         );
@@ -86,7 +95,7 @@ export class DeviceService {
           details: {
             currentDeviceModel: activeDevice?.model ?? 'another device',
             expectedActiveSessionIds: activeSessions.map((active) => active.id).sort(),
-            expectedActiveDeviceIds: otherRegisteredDeviceIds,
+            expectedActiveDeviceIds: deviceIdsRequiringConfirmation,
           },
         };
       }
@@ -95,11 +104,11 @@ export class DeviceService {
         const expectedIds = [...(input.expectedActiveSessionIds ?? [])].sort();
         const currentIds = activeSessions.map((active) => active.id).sort();
         const expectedDeviceIds = [...(input.expectedActiveDeviceIds ?? [])].sort();
-        const noChallengeState = currentIds.length === 0 && otherRegisteredDeviceIds.length === 0;
+        const noChallengeState = currentIds.length === 0 && deviceIdsRequiringConfirmation.length === 0;
         if (
           noChallengeState ||
           expectedIds.join('|') !== currentIds.join('|') ||
-          expectedDeviceIds.join('|') !== otherRegisteredDeviceIds.join('|')
+          expectedDeviceIds.join('|') !== deviceIdsRequiringConfirmation.join('|')
         ) {
           const activeDevice = normalDevices.find(
             (item) => item.id === activeSessions[0]?.deviceId
@@ -110,7 +119,7 @@ export class DeviceService {
             details: {
               currentDeviceModel: activeDevice?.model ?? 'another device',
               expectedActiveSessionIds: currentIds,
-              expectedActiveDeviceIds: otherRegisteredDeviceIds,
+              expectedActiveDeviceIds: deviceIdsRequiringConfirmation,
             },
           };
         }
