@@ -78,7 +78,7 @@ export class AuthService {
       // This is an existing login-role alias, not a second Admin identity: resolve
       // the exact configured official owner row and preserve that row's role. Do
       // not create or promote a separate Co-Admin record for the driver email.
-      // Unlimited device sessions are checked separately by hasUnlimitedAdminDevices.
+      // Admin role grants permissions only; device/session policy is always enforced below.
       const ownerAdmin = await prisma.admin.findFirst({
         where: {
           email: { equals: officialAdminEmail, mode: 'insensitive' },
@@ -103,27 +103,12 @@ export class AuthService {
   }
 
   /**
-   * This is a device/session allowlist, not a role-assignment operation. The driver
-   * alias resolves to the official owner's existing role above, but no Admin row is
-   * created or promoted here. The server must verify SUPER_ADMIN from that owner row;
-   * the caller's request body is never used for this decision.
+   * Kept as a compatibility guard for older call sites. Admin role never grants
+   * simultaneous device sessions: every Ride Boss account uses the same one-active-
+   * session policy and explicit takeover confirmation.
    */
-  static async hasUnlimitedAdminDevices(email: string, resolvedRole?: string | null): Promise<boolean> {
-    const normalizedEmail = email.trim().toLowerCase();
-    const configuredOwnerEmails = new Set(
-      [config.ADMIN_INITIAL_EMAIL, config.ADMIN_DRIVER_LOGIN_EMAIL]
-        .map((value) => value.trim().toLowerCase())
-        .filter(Boolean)
-    );
-
-    if (!normalizedEmail || !configuredOwnerEmails.has(normalizedEmail)) {
-      return false;
-    }
-
-    const role = resolvedRole === undefined
-      ? await this.getAdminRoleForEmail(normalizedEmail)
-      : resolvedRole;
-    return role === 'SUPER_ADMIN';
+  static async hasUnlimitedAdminDevices(_email: string, _resolvedRole?: string | null): Promise<boolean> {
+    return false;
   }
 
   /**
@@ -424,9 +409,9 @@ export class AuthService {
       });
     }
 
-    // Resolve Admin role and unlimited multi-device access on the server.
-    // Owner identity may retain unlimited registered device records, but it does not
-    // bypass the one-active-device session policy. Client claims are ignored.
+    // Resolve Admin role for permissions only. Admin role never bypasses the
+    // universal one-active-phone/session policy enforced in the transaction below.
+    // Client claims are ignored.
     const adminRole = await this.getAdminRoleForEmail(user.email);
     // Every account, including SUPER_ADMIN, requires explicit confirmation before another phone takes over.
 
@@ -443,8 +428,8 @@ export class AuthService {
         SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE
       `;
 
-      // Trusted Admin Test Device remains a separate server-authorized device-binding path.
-      // It does not bypass customer session takeover or single-active-session enforcement.
+      // Trusted Admin Test Device is a limited device-binding exception for test workflows.
+      // It never bypasses the universal one-active-session policy for this account.
       const trustedAdminTestDevice = deviceFingerprint
         ? await tx.device.findFirst({
             where: {
@@ -727,8 +712,9 @@ export class AuthService {
       }
 
       {
-        // Exactly one active session for every account, including SUPER_ADMIN and
-        // ADMIN_TEST_DEVICE paths. Historic Device rows remain reusable.
+        // Exactly one active session for every account, including SUPER_ADMIN,
+        // ADMIN, SUPPORT and ADMIN_TEST_DEVICE login paths. Historic Device rows remain
+        // as records; they do not represent simultaneous active sessions.
         await tx.session.updateMany({
           where: {
             userId: user.id,
