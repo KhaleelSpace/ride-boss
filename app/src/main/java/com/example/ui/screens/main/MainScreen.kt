@@ -127,6 +127,7 @@ fun MainScreen(
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val appConfig by appViewModel.appConfig.collectAsState()
     val userDataConflict by appViewModel.userDataConflictState.collectAsState()
+    val hasSavedLocalBackup by appViewModel.hasSavedLocalDataBackup.collectAsState()
     var confirmKeepDeviceVersion by remember { mutableStateOf(false) }
 
     val filterConfig by filtersViewModel.filterConfig.collectAsState()
@@ -408,6 +409,8 @@ fun MainScreen(
                             onNavigateToSettings = onNavigateToSettings,
                             onNavigateToAdminSettings = onNavigateToAdminSettings,
                             isAdmin = currentUser?.isAdminAccount() == true,
+                            hasSavedLocalBackup = hasSavedLocalBackup,
+                            onRestoreSavedLocalBackup = appViewModel::restoreSavedUserDataSnapshot,
                             onNavigateToContact = onNavigateToContact,
                             onNavigateToTutorial = onNavigateToTutorial,
                             onNavigateToInsights = {
