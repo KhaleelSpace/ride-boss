@@ -103,9 +103,15 @@ export class DeviceService {
               id: { in: historicalDeviceIds },
               status: { notIn: [DeviceStatus.RESET, DeviceStatus.REVOKED] },
             },
-            select: { id: true },
+            select: { id: true, lastSeenAt: true },
           })
         : [];
+      const knownDevicesById = new Map([
+        ...normalDevices.map((item) => [item.id, item] as const),
+        ...historicalDevices.map((item) => [item.id, item] as const),
+      ]);
+      const mostRecentlyUsedDevice = [...knownDevicesById.values()]
+        .sort((left, right) => right.lastSeenAt.getTime() - left.lastSeenAt.getTime())[0];
       const otherRegisteredDeviceIds = [...new Set([
         ...normalDevices
           .filter((item) => item.id !== target?.id)
@@ -123,7 +129,9 @@ export class DeviceService {
         ...otherRegisteredDeviceIds,
         ...(fingerprintChangedOnSameInstallation && sameInstallation ? [sameInstallation.id] : []),
       ].sort();
-      const hasOtherRegisteredDevice = !target && otherRegisteredDeviceIds.length > 0;
+      const hasOtherRegisteredDevice =
+        otherRegisteredDeviceIds.length > 0 &&
+        (!target || mostRecentlyUsedDevice?.id !== target.id);
       const hasOtherActiveSession = activeSessions.some(
         (session) => session.deviceId !== target?.id
       );
