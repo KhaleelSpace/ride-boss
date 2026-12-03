@@ -56,7 +56,8 @@ interface AuthService {
         context: Context? = null,
         devMockToken: String? = null,
         confirmSessionTakeover: Boolean = false,
-        expectedActiveSessionIds: List<String> = emptyList()
+        expectedActiveSessionIds: List<String> = emptyList(),
+        expectedActiveDeviceIds: List<String> = emptyList()
     ): Result<UserProfile>
     suspend fun confirmSessionTakeover(): Result<UserProfile>
     fun cancelSessionTakeover()
@@ -113,12 +114,15 @@ class AuthRepository(
     private var pendingSessionTakeoverToken: String? = null
     @Volatile
     private var pendingSessionTakeoverExpectedIds: List<String> = emptyList()
+    @Volatile
+    private var pendingSessionTakeoverExpectedDeviceIds: List<String> = emptyList()
 
     override suspend fun signInWithGoogle(
         context: Context?,
         devMockToken: String?,
         confirmSessionTakeover: Boolean,
-        expectedActiveSessionIds: List<String>
+        expectedActiveSessionIds: List<String>,
+        expectedActiveDeviceIds: List<String>
     ): Result<UserProfile> {
         _authState.value = AuthState.SigningIn
 
@@ -186,7 +190,8 @@ class AuthRepository(
                     deviceModel = deviceModel,
                     androidVersion = androidVersion,
                     confirmSessionTakeover = confirmSessionTakeover,
-                    expectedActiveSessionIds = expectedActiveSessionIds
+                    expectedActiveSessionIds = expectedActiveSessionIds,
+                    expectedActiveDeviceIds = expectedActiveDeviceIds
                 )
 
                 Log.d(TAG, "AUTH_3 Sending Google credential to Ride Boss backend")
@@ -197,6 +202,7 @@ class AuthRepository(
 
                     pendingSessionTakeoverToken = null
                     pendingSessionTakeoverExpectedIds = emptyList()
+                    pendingSessionTakeoverExpectedDeviceIds = emptyList()
                     sessionManager.saveTokens(
                         accessToken = authData.accessToken,
                         refreshToken = authData.refreshToken,
@@ -241,6 +247,9 @@ class AuthRepository(
                             pendingSessionTakeoverExpectedIds = (errorDto?.details?.get("expectedActiveSessionIds") as? List<*>)
                                 ?.mapNotNull { it as? String }
                                 .orEmpty()
+                            pendingSessionTakeoverExpectedDeviceIds = (errorDto?.details?.get("expectedActiveDeviceIds") as? List<*>)
+                                ?.mapNotNull { it as? String }
+                                .orEmpty()
                             val message = errorDto?.message
                                 ?: "Your account is active on another device. Continue here and sign out the previous device?"
                             _authState.value = AuthState.SessionTakeoverRequired(message)
@@ -276,20 +285,23 @@ class AuthRepository(
         val token = pendingSessionTakeoverToken
             ?: return Result.failure(IllegalStateException("No pending device-session confirmation."))
         val expectedSessionIds = pendingSessionTakeoverExpectedIds
-        if (expectedSessionIds.isEmpty()) {
-            return Result.failure(IllegalStateException("The active device changed. Sign in again to review the current device."))
+        val expectedDeviceIds = pendingSessionTakeoverExpectedDeviceIds
+        if (expectedSessionIds.isEmpty() && expectedDeviceIds.isEmpty()) {
+            return Result.failure(IllegalStateException("The device/session list changed. Sign in again to review the current state."))
         }
         return signInWithGoogle(
             context = null,
             devMockToken = token,
             confirmSessionTakeover = true,
-            expectedActiveSessionIds = expectedSessionIds
+            expectedActiveSessionIds = expectedSessionIds,
+            expectedActiveDeviceIds = expectedDeviceIds
         )
     }
 
     override fun cancelSessionTakeover() {
         pendingSessionTakeoverToken = null
         pendingSessionTakeoverExpectedIds = emptyList()
+        pendingSessionTakeoverExpectedDeviceIds = emptyList()
         val cached = if (sessionManager.isLoggedIn()) sessionManager.getCachedUserProfile() else null
         _authState.value = cached?.let { AuthState.LoggedIn(it) } ?: AuthState.LoggedOut
     }
