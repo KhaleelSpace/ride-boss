@@ -28,6 +28,9 @@ export class DeviceController {
         expectedActiveSessionIds: Array.isArray(body.expectedActiveSessionIds)
           ? body.expectedActiveSessionIds.filter((value: unknown): value is string => typeof value === 'string')
           : undefined,
+        expectedActiveDeviceIds: Array.isArray(body.expectedActiveDeviceIds)
+          ? body.expectedActiveDeviceIds.filter((value: unknown): value is string => typeof value === 'string')
+          : undefined,
       });
 
       return reply.send({
