@@ -88,7 +88,11 @@ class UserDataSyncRepository(
             }
         refreshSavedLocalSnapshotAvailability(userId)
 
-        uploadMutex.withLock { synchronizeCurrentUser(userId) }
+        uploadMutex.withLock {
+            val result = synchronizeCurrentUser(userId)
+            refreshSavedLocalSnapshotAvailability(sessionManager.getUserId())
+            result
+        }
     }
 
     suspend fun exportLocalBackupJson(): String = withContext(Dispatchers.IO) {
