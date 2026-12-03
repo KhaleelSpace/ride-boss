@@ -13,6 +13,7 @@ import com.example.network.model.GoToGroupBackupDto
 import com.example.network.model.NoGoGroupBackupDto
 import com.example.network.model.UserDataBackupRequestDto
 import com.example.network.model.UserDataPayloadDto
+import com.example.network.model.UserSettingsBackupDto
 import com.squareup.moshi.Types
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +39,12 @@ data class UserDataConflictState(
     val userId: String,
     val localSnapshot: UserDataBackupDto,
     val remoteSnapshot: UserDataBackupDto?,
-    val serverRevision: Int
+    val serverRevision: Int,
+    val localOwnerUserId: String? = null,
+    val requiresLocalArchive: Boolean = false,
+    val localRevision: Long = 0L,
+    val hasSavedLocalArchive: Boolean = false,
+    val localArchiveKey: String? = null
 )
 
 class UserDataSyncRepository(
@@ -66,6 +72,7 @@ class UserDataSyncRepository(
         )
     )
     private val savedConflictAdapter = NetworkClient.moshi.adapter(UserDataConflictState::class.java)
+    private val backupAdapter = NetworkClient.moshi.adapter(UserDataBackupDto::class.java)
     private val payloadAdapter = NetworkClient.moshi.adapter(UserDataPayloadDto::class.java)
     private val payloadJsonAdapter = NetworkClient.moshi.adapter(Any::class.java)
     private val _conflictState = MutableStateFlow<UserDataConflictState?>(null)
@@ -78,11 +85,6 @@ class UserDataSyncRepository(
         uploadMutex.withLock { synchronizeCurrentUser(userId) }
     }
 
-    /**
-     * Creates an offline copy of this account's settings and area groups.
-     * Export is allowed only after the local snapshot is bound to the currently signed-in account.
-     * This method does not call the backup API or upload anything.
-     */
     suspend fun exportLocalBackupJson(): String = withContext(Dispatchers.IO) {
         val userId = sessionManager.getUserId()
             ?: throw IllegalStateException("Sign in before exporting your Ride Boss backup.")
@@ -212,7 +214,34 @@ class UserDataSyncRepository(
         if (remote != null && remote.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
             return Result.failure(IllegalStateException("Unsupported Ride Boss backup format."))
         }
-        if (remote != null && (localOwner != userId || serverRevision != acknowledgedRevision)) {
+        if (remote != null && localOwner != userId) {
+            // A missing/different sync-owner marker is not proof that this phone is empty.
+            // Detect meaningful local user data before restoring an existing account snapshot.
+            val localPayload = capturePayload()
+            if (hasMeaningfulLocalData(localPayload)) {
+                return recordConflict(
+                    userId = userId,
+                    remote = remote,
+                    serverRevision = serverRevision,
+                    localSnapshot = UserDataBackupDto(
+                        schemaVersion = SUPPORTED_SCHEMA_VERSION,
+                        payload = localPayload,
+                        revision = acknowledgedRevision
+                    ),
+                    localOwnerUserId = localOwner,
+                    requiresLocalArchive = true
+                )
+            }
+
+            // Only genuinely default/empty local data may be silently initialized from
+            // the authenticated account's established server snapshot.
+            applyPayload(remote.payload)
+            markSyncedOwner(userId, serverRevision)
+            clearConflict(userId)
+            return Result.success(UserDataSyncOutcome.RESTORED)
+        }
+
+        if (remote != null && serverRevision != acknowledgedRevision) {
             if (localOwner == userId && (
                     syncPrefs.getBoolean(KEY_DIRTY, false) ||
                         syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != localRevisionBeforeFetch
@@ -221,9 +250,8 @@ class UserDataSyncRepository(
                 return recordConflict(userId, remote, serverRevision)
             }
             applyPayload(remote.payload)
-            if (localOwner == userId &&
-                (syncPrefs.getBoolean(KEY_DIRTY, false) ||
-                    syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != localRevisionBeforeFetch)
+            if (sessionManager.getUserId() != userId ||
+                syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != localRevisionBeforeFetch
             ) {
                 return recordConflict(userId, remote, serverRevision)
             }
@@ -231,7 +259,25 @@ class UserDataSyncRepository(
             clearConflict(userId)
             return Result.success(UserDataSyncOutcome.RESTORED)
         }
+
         if (remote == null && localOwner != userId) {
+            val localPayload = capturePayload()
+            if (hasMeaningfulLocalData(localPayload)) {
+                // Even unclaimed data may be useful: never seed it to a new account or
+                // replace it with an empty server state without explicit conflict resolution.
+                return recordConflict(
+                    userId = userId,
+                    remote = null,
+                    serverRevision = 0,
+                    localSnapshot = UserDataBackupDto(
+                        schemaVersion = SUPPORTED_SCHEMA_VERSION,
+                        payload = localPayload,
+                        revision = getServerRevision(localOwner ?: userId)
+                    ),
+                    localOwnerUserId = localOwner,
+                    requiresLocalArchive = true
+                )
+            }
             if (localOwner != null) resetLocalUserScopedData()
             syncPrefs.edit()
                 .putString(KEY_LOCAL_OWNER_USER_ID, userId)
@@ -243,6 +289,55 @@ class UserDataSyncRepository(
         }
         if (localOwner != userId) markSyncedOwner(userId, serverRevision)
         return Result.success(UserDataSyncOutcome.ALREADY_SYNCED)
+    }
+
+    private fun hasMeaningfulLocalData(payload: UserDataPayloadDto): Boolean {
+        // createBackupSnapshot() serializes empty dynamic-normal rules as an empty list,
+        // while the DTO's factory default is null. Normalize that representation before
+        // comparing with factory defaults so a genuinely fresh install restores silently.
+        val hasNormalRules = !payload.settings.additionalNormalFilters.isNullOrEmpty()
+        val hasExtraRules = payload.settings.extraAmountFilters.isNotEmpty()
+        val normalizedSettings = payload.settings.copy(
+            additionalNormalFilters = payload.settings.additionalNormalFilters?.takeIf { it.isNotEmpty() },
+            // The preferences repository reports an empty rule set's master switch as OFF.
+            // Normalize the incoming snapshot and the clean baseline to the same derived value.
+            multipleFiltersMasterEnabled = hasNormalRules && payload.settings.multipleFiltersMasterEnabled,
+            extraFiltersMasterEnabled = hasExtraRules && payload.settings.extraFiltersMasterEnabled
+        )
+        val cleanDefaults = UserSettingsBackupDto().copy(
+            multipleFiltersMasterEnabled = false,
+            extraFiltersMasterEnabled = false
+        )
+        return normalizedSettings != cleanDefaults ||
+            payload.goToGroups.isNotEmpty() ||
+            payload.noGoGroups.isNotEmpty() ||
+            payload.goToOrder.isNotEmpty() ||
+            payload.noGoOrder.isNotEmpty()
+    }
+
+    private fun archiveLocalSnapshot(
+        localOwnerUserId: String?,
+        snapshot: UserDataBackupDto,
+        recoveryUserId: String
+    ): String? {
+        if (recoveryUserId.isBlank()) return null
+
+        // A known local owner can recover their own snapshot. Truly unclaimed data
+        // is scoped to the account that explicitly confirmed preserving/replacing it.
+        // Never publish an unclaimed archive under a global key shared by accounts.
+        val sourceOwnerId = localOwnerUserId?.takeIf { it.isNotBlank() }
+        val archiveAccessUserId = sourceOwnerId ?: recoveryUserId
+        val ownerKey = sourceOwnerId ?: "unclaimed_for_${recoveryUserId}"
+        val archiveKey = "${PRESERVED_LOCAL_SNAPSHOT_PREFIX}${ownerKey}_${System.currentTimeMillis()}_${syncPrefs.getLong(KEY_LOCAL_REVISION, 0L)}"
+        // Keep the original local payload only; payloadJson may also contain a conflict merge.
+        val archivedJson = backupAdapter.toJson(snapshot.copy(payloadJson = null))
+        val committed = syncPrefs.edit()
+            .putString(archiveKey, archivedJson)
+            .putString(archiveReferenceKey(archiveAccessUserId), archiveKey)
+            .commit()
+        if (!committed) return null
+        if (!prunePreservedLocalSnapshots(archiveAccessUserId)) return null
+        return archiveKey
     }
 
     private suspend fun uploadSnapshot(
@@ -313,7 +408,10 @@ class UserDataSyncRepository(
         userId: String,
         remote: UserDataBackupDto?,
         serverRevision: Int,
-        localSnapshot: UserDataBackupDto? = null
+        localSnapshot: UserDataBackupDto? = null,
+        localOwnerUserId: String? = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null),
+        requiresLocalArchive: Boolean = false,
+        localRevision: Long = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L)
     ): Result<UserDataSyncOutcome> {
         val snapshot = localSnapshot ?: UserDataBackupDto(
             schemaVersion = SUPPORTED_SCHEMA_VERSION,
@@ -323,12 +421,30 @@ class UserDataSyncRepository(
         val local = snapshot.copy(
             payloadJson = mergePayloadJson(remote?.payloadJson, snapshot.payload)
         )
-        val conflict = UserDataConflictState(userId, local, remote, serverRevision)
-        syncPrefs.edit()
+        val savedArchive = latestPreservedLocalSnapshot(userId)
+        val conflict = UserDataConflictState(
+            userId = userId,
+            localSnapshot = local,
+            remoteSnapshot = remote,
+            serverRevision = serverRevision,
+            localOwnerUserId = localOwnerUserId,
+            requiresLocalArchive = requiresLocalArchive,
+            localRevision = localRevision,
+            hasSavedLocalArchive = savedArchive != null,
+            localArchiveKey = savedArchive?.first
+        )
+        val editor = syncPrefs.edit()
             .putString(conflictKey(userId), savedConflictAdapter.toJson(conflict))
-            .putString(KEY_LOCAL_OWNER_USER_ID, userId)
-            .putBoolean(KEY_DIRTY, true)
-            .apply()
+        // Same-account dirty conflicts remain associated with this account. When the
+        // local data is unclaimed or belongs to another account, retain its original
+        // owner marker until the user explicitly resolves the conflict.
+        if (!requiresLocalArchive) {
+            editor.putString(KEY_LOCAL_OWNER_USER_ID, userId)
+                .putBoolean(KEY_DIRTY, true)
+        }
+        if (!editor.commit()) {
+            return Result.failure(IllegalStateException("Could not safely save the Ride Boss data conflict. No local data was replaced."))
+        }
         _conflictState.value = conflict
         return Result.success(UserDataSyncOutcome.CONFLICT)
     }
@@ -355,7 +471,9 @@ class UserDataSyncRepository(
                         IllegalStateException("Account changed during conflict resolution.")
                     )
                 }
-                if (latestRevision != conflict.serverRevision) {
+                if (latestRevision != conflict.serverRevision ||
+                    syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != conflict.localRevision
+                ) {
                     return@withLock recordConflict(
                         userId,
                         latest.data,
@@ -364,8 +482,32 @@ class UserDataSyncRepository(
                             schemaVersion = SUPPORTED_SCHEMA_VERSION,
                             payload = capturePayload(),
                             revision = conflict.localSnapshot.revision
-                        )
+                        ),
+                        localOwnerUserId = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null),
+                        requiresLocalArchive = conflict.requiresLocalArchive
                     ).map { Unit }
+                }
+                if (syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != conflict.localRevision) {
+                    return@withLock recordConflict(
+                        userId,
+                        latest.data,
+                        latestRevision,
+                        UserDataBackupDto(
+                            schemaVersion = SUPPORTED_SCHEMA_VERSION,
+                            payload = capturePayload(),
+                            revision = conflict.localSnapshot.revision
+                        ),
+                        localOwnerUserId = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null),
+                        requiresLocalArchive = conflict.requiresLocalArchive
+                    ).map { Unit }
+                }
+                // Every explicit "Use Website Version" choice replaces the local
+                // account-level settings/areas snapshot. Archive first, even for a
+                // same-account conflict, so unsynchronized edits remain recoverable.
+                if (archiveLocalSnapshot(conflict.localOwnerUserId, conflict.localSnapshot, userId) == null) {
+                    return@withLock Result.failure(
+                        IllegalStateException("Could not preserve the current device data backup. Nothing was replaced.")
+                    )
                 }
                 if (conflict.remoteSnapshot == null) resetLocalUserScopedData()
                 else applyPayload(conflict.remoteSnapshot.payload)
@@ -390,6 +532,116 @@ class UserDataSyncRepository(
         }
     }
 
+    /**
+     * Restore the latest local snapshot previously archived for this account.
+     * The currently displayed phone data is archived first, the server is fetched
+     * again, and a new conflict is created. Nothing is uploaded automatically.
+     */
+    suspend fun restoreSavedLocalSnapshotForCurrentAccount(): Result<UserDataSyncOutcome> =
+        withContext(Dispatchers.IO) {
+            val userId = sessionManager.getUserId()
+                ?: return@withContext Result.failure(IllegalStateException("No signed-in Ride Boss user."))
+            uploadMutex.withLock {
+                val conflict = _conflictState.value?.takeIf { it.userId == userId }
+                    ?: readConflict(userId)
+                    ?: return@withLock Result.failure(IllegalStateException("No synchronization conflict to resolve."))
+                val savedArchive = conflict.localArchiveKey
+                    ?.let { readPreservedLocalSnapshot(userId, it) }
+                    ?: latestPreservedLocalSnapshot(userId)
+                    ?: return@withLock Result.failure(IllegalStateException("No saved local copy exists for this Ride Boss account."))
+
+                val latestResponse = try {
+                    api.getUserData()
+                } catch (error: Exception) {
+                    return@withLock Result.failure(error)
+                }
+                if (!latestResponse.isSuccessful || latestResponse.body()?.success != true) {
+                    return@withLock Result.failure(IllegalStateException("Could not verify the latest website snapshot."))
+                }
+                if (sessionManager.getUserId() != userId) {
+                    return@withLock Result.failure(IllegalStateException("Account changed while restoring the saved local copy."))
+                }
+
+                val latest = latestResponse.body()!!
+                val latestRevision = latest.data?.revision ?: latest.revision ?: 0
+                val localRevisionBeforeRestore = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L)
+                val localOwner = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
+                val currentPayload = capturePayload()
+                if (syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != localRevisionBeforeRestore ||
+                    syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null) != localOwner
+                ) {
+                    return@withLock Result.failure(
+                        IllegalStateException("This phone's settings changed during backup recovery. No data was replaced; retry the restore.")
+                    )
+                }
+
+                if (hasMeaningfulLocalData(currentPayload)) {
+                    val currentSnapshot = UserDataBackupDto(
+                        schemaVersion = SUPPORTED_SCHEMA_VERSION,
+                        payload = currentPayload,
+                        revision = getServerRevision(localOwner ?: userId)
+                    )
+                    if (archiveLocalSnapshot(localOwner, currentSnapshot, userId) == null) {
+                        return@withLock Result.failure(
+                            IllegalStateException("Could not preserve the current phone data. Nothing was replaced.")
+                        )
+                    }
+                }
+
+                try {
+                    applyPayload(savedArchive.second.payload)
+                } catch (error: Exception) {
+                    return@withLock Result.failure(
+                        IllegalStateException("Saved copy was preserved, but could not be fully restored: ${error.message}")
+                    )
+                }
+                if (sessionManager.getUserId() != userId ||
+                    syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != localRevisionBeforeRestore ||
+                    syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null) != localOwner
+                ) {
+                    return@withLock Result.failure(
+                        IllegalStateException("Account or settings changed during backup recovery. The saved copy remains archived.")
+                    )
+                }
+
+                val restoredLocalRevision = localRevisionBeforeRestore + 1L
+                val committed = synchronized(syncPrefs) {
+                    if (sessionManager.getUserId() != userId ||
+                        syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != localRevisionBeforeRestore ||
+                        syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null) != localOwner
+                    ) {
+                        false
+                    } else {
+                        syncPrefs.edit()
+                            .putString(KEY_LOCAL_OWNER_USER_ID, userId)
+                            .putBoolean(KEY_DIRTY, true)
+                            .putLong(KEY_LOCAL_REVISION, restoredLocalRevision)
+                            .commit()
+                    }
+                }
+                if (!committed) {
+                    return@withLock Result.failure(
+                        IllegalStateException("Could not safely commit the restored local snapshot. The backup remains archived.")
+                    )
+                }
+
+                val restoredPayload = capturePayload()
+                recordConflict(
+                    userId = userId,
+                    remote = latest.data,
+                    serverRevision = latestRevision,
+                    localSnapshot = UserDataBackupDto(
+                        schemaVersion = SUPPORTED_SCHEMA_VERSION,
+                        payload = restoredPayload,
+                        revision = savedArchive.second.revision
+                    ),
+                    localOwnerUserId = userId,
+                    requiresLocalArchive = false,
+                    localRevision = restoredLocalRevision
+                )
+            }
+        }
+
     suspend fun keepDeviceVersionConfirmed(): Result<UserDataSyncOutcome> = withContext(Dispatchers.IO) {
         val userId = sessionManager.getUserId()
             ?: return@withContext Result.failure(IllegalStateException("No signed-in Ride Boss user."))
@@ -397,6 +649,11 @@ class UserDataSyncRepository(
             val conflict = _conflictState.value?.takeIf { it.userId == userId }
                 ?: readConflict(userId)
                 ?: return@withLock Result.failure(IllegalStateException("No synchronization conflict to resolve."))
+            if (conflict.localOwnerUserId != null && conflict.localOwnerUserId != userId) {
+                return@withLock Result.failure(
+                    IllegalStateException("These local settings belong to another Ride Boss account. They cannot be uploaded to the currently signed-in account.")
+                )
+            }
             val current = try {
                 api.getUserData()
             } catch (error: Exception) {
@@ -606,8 +863,82 @@ class UserDataSyncRepository(
         if (conflict.userId != userId) {
             throw IllegalStateException("Saved synchronization conflict belongs to another account.")
         }
-        return conflict
+        val savedArchive = conflict.localArchiveKey
+            ?.let { readPreservedLocalSnapshot(userId, it) }
+            ?: latestPreservedLocalSnapshot(userId)
+        return conflict.copy(
+            hasSavedLocalArchive = savedArchive != null,
+            localArchiveKey = savedArchive?.first
+        )
     }
+
+    private fun archivePrefixesForAccount(userId: String): List<String> = listOf(
+        "${PRESERVED_LOCAL_SNAPSHOT_PREFIX}${userId}_",
+        "${PRESERVED_LOCAL_SNAPSHOT_PREFIX}unclaimed_for_${userId}_"
+    )
+
+    private fun archiveReferenceKey(userId: String) = "saved_local_archive_key_${userId}"
+
+    private fun isArchiveKeyForAccount(userId: String, archiveKey: String): Boolean =
+        userId.isNotBlank() && archivePrefixesForAccount(userId).any(archiveKey::startsWith)
+
+    private fun readPreservedLocalSnapshot(
+        userId: String,
+        archiveKey: String
+    ): Pair<String, UserDataBackupDto>? {
+        // Validate the key against this account's allowed prefixes before reading it.
+        // This prevents a conflict reference from exposing another account's archive.
+        if (!isArchiveKeyForAccount(userId, archiveKey)) return null
+        val raw = syncPrefs.getString(archiveKey, null) ?: return null
+        val snapshot = backupAdapter.fromJson(raw) ?: return null
+        return archiveKey to snapshot
+    }
+
+    private fun archiveTimestamp(archiveKey: String): Long {
+        val parts = archiveKey.split('_')
+        return parts.getOrNull(parts.size - 2)?.toLongOrNull() ?: 0L
+    }
+
+    private fun prunePreservedLocalSnapshots(userId: String): Boolean {
+        val prefixes = archivePrefixesForAccount(userId)
+        val candidates = syncPrefs.all.keys
+            .filter { key -> prefixes.any(key::startsWith) }
+            .sortedWith(
+                compareByDescending<String> { archiveTimestamp(it) }
+                    .thenByDescending { it }
+            )
+        val stale = candidates.drop(MAX_PRESERVED_SNAPSHOTS_PER_ACCOUNT)
+        if (stale.isEmpty()) return true
+
+        val retainedLatest = candidates.firstOrNull { it !in stale }
+        val editor = syncPrefs.edit()
+        stale.forEach(editor::remove)
+        if (retainedLatest == null) editor.remove(archiveReferenceKey(userId))
+        else editor.putString(archiveReferenceKey(userId), retainedLatest)
+        return editor.commit()
+    }
+
+    private fun latestPreservedLocalSnapshot(userId: String): Pair<String, UserDataBackupDto>? {
+        if (userId.isBlank()) return null
+        val indexedKey = syncPrefs.getString(archiveReferenceKey(userId), null)
+        val indexed = indexedKey?.let { readPreservedLocalSnapshot(userId, it) }
+        if (indexed != null) return indexed
+
+        // The fallback scan is still strictly account-scoped. Legacy global
+        // "unclaimed" keys are deliberately not exposed because their owner is unknown.
+        val prefixes = archivePrefixesForAccount(userId)
+        val entry = syncPrefs.all.entries
+            .filter { candidate -> prefixes.any(candidate.key::startsWith) }
+            .maxByOrNull { archiveTimestamp(it.key) }
+            ?: return null
+        val raw = entry.value as? String ?: return null
+        val snapshot = backupAdapter.fromJson(raw) ?: return null
+        syncPrefs.edit().putString(archiveReferenceKey(userId), entry.key).commit()
+        return entry.key to snapshot
+    }
+
+    private fun hasPreservedLocalSnapshot(userId: String): Boolean =
+        latestPreservedLocalSnapshot(userId) != null
 
     private fun clearConflict(userId: String) {
         syncPrefs.edit().remove(conflictKey(userId)).apply()
@@ -619,12 +950,14 @@ class UserDataSyncRepository(
 
     companion object {
         const val SUPPORTED_SCHEMA_VERSION = 1
+        private const val MAX_PRESERVED_SNAPSHOTS_PER_ACCOUNT = 5
 
         private const val SYNC_PREFS_NAME = "ride_boss_user_data_sync"
         private const val KEY_LOCAL_OWNER_USER_ID = "local_owner_user_id"
         private const val KEY_DIRTY = "dirty"
         private const val KEY_LAST_SYNC_AT = "last_sync_at"
         private const val KEY_LOCAL_REVISION = "local_change_revision"
+        private const val PRESERVED_LOCAL_SNAPSHOT_PREFIX = "preserved_local_snapshot_"
 
         private const val AREA_ORDER_PREFS_NAME = "ride_boss_area_group_order"
         private const val GO_TO_ORDER_KEY = "go_to_group_order"
