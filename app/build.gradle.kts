@@ -8,7 +8,7 @@ val releaseVersionProperties = Properties().apply {
   }
 }
 val rideBossVersionCode = releaseVersionProperties.getProperty("VERSION_CODE", "1").toInt()
-// Keep the displayed app version synced to the latest Release build date in India.
+// Keep the displayed app version aligned with the checked-in release metadata.
 val rideBossVersionName = releaseVersionProperties.getProperty("VERSION_NAME", "1.0")
 
 // Developer/test-only PC screenshot mirror. Disabled for every normal build unless
