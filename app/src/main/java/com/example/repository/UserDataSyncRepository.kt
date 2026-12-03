@@ -77,6 +77,8 @@ class UserDataSyncRepository(
     private val payloadJsonAdapter = NetworkClient.moshi.adapter(Any::class.java)
     private val _conflictState = MutableStateFlow<UserDataConflictState?>(null)
     val conflictState: StateFlow<UserDataConflictState?> = _conflictState.asStateFlow()
+    private val _hasSavedLocalSnapshot = MutableStateFlow(false)
+    val hasSavedLocalSnapshot: StateFlow<Boolean> = _hasSavedLocalSnapshot.asStateFlow()
 
     suspend fun restoreOrSeedCurrentUser(): Result<UserDataSyncOutcome> = withContext(Dispatchers.IO) {
         val userId = sessionManager.getUserId()
@@ -337,6 +339,7 @@ class UserDataSyncRepository(
             .commit()
         if (!committed) return null
         if (!prunePreservedLocalSnapshots(archiveAccessUserId)) return null
+        refreshSavedLocalSnapshotAvailability(sessionManager.getUserId())
         return archiveKey
     }
 
@@ -544,8 +547,7 @@ class UserDataSyncRepository(
             uploadMutex.withLock {
                 val conflict = _conflictState.value?.takeIf { it.userId == userId }
                     ?: readConflict(userId)
-                    ?: return@withLock Result.failure(IllegalStateException("No synchronization conflict to resolve."))
-                val savedArchive = conflict.localArchiveKey
+                val savedArchive = conflict?.localArchiveKey
                     ?.let { readPreservedLocalSnapshot(userId, it) }
                     ?: latestPreservedLocalSnapshot(userId)
                     ?: return@withLock Result.failure(IllegalStateException("No saved local copy exists for this Ride Boss account."))
@@ -870,6 +872,11 @@ class UserDataSyncRepository(
             hasSavedLocalArchive = savedArchive != null,
             localArchiveKey = savedArchive?.first
         )
+    }
+
+    private fun refreshSavedLocalSnapshotAvailability(userId: String?) {
+        _hasSavedLocalSnapshot.value =
+            !userId.isNullOrBlank() && latestPreservedLocalSnapshot(userId) != null
     }
 
     private fun archivePrefixesForAccount(userId: String): List<String> = listOf(
