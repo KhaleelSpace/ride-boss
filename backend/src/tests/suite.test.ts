@@ -184,9 +184,12 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(confirmed.statusCode, 200);
       const confirmedJson = JSON.parse(confirmed.payload);
       assert.equal(confirmedJson.success, true);
+      const previousSessionAfterConfirm = await prisma.session.findUnique({ where: { id: previousSessionId } });
+      assert.ok(previousSessionAfterConfirm?.revokedAt, 'the old session is revoked only after explicit confirmation');
       const previousDevice = await prisma.device.findUnique({ where: { id: previousDeviceId! } });
       assert.ok(previousDevice);
       assert.equal(previousDevice?.deviceFingerprint, testFingerprintBeta);
+      assert.equal(previousDevice?.status, 'AUTHORIZED', 'signing-key change does not delete or reset the old device record');
       userTokens = confirmedJson.data.tokens;
     });
 
