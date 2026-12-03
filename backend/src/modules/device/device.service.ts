@@ -4,6 +4,8 @@ import { DeviceStatus, ErrorCodes } from '../../types/index.js';
 export interface DeviceRegisterInput {
   userId: string;
   installationUuid: string;
+  currentSessionId?: string;
+  currentSessionDeviceId?: string;
   deviceFingerprint?: string;
   model?: string;
   androidVersion?: string;
@@ -60,24 +62,31 @@ export class DeviceService {
       const sameInstallation = normalDevices.find(
         (item) => item.installationUuid === installationUuid
       );
-      // deviceFingerprint is an Android_ID-derived legacy hint, not a hardware identity.
-      // It may change with the APK signing key and must never auto-rebind device records.
-      const target = sameInstallation;
-      const otherRegisteredDeviceIds = [...new Set([
-        ...normalDevices
-          .filter((item) => item.id !== sameInstallation?.id)
-          .map((item) => item.id),
-        ...historicalDevices
-          .map((item) => item.id)
-          .filter((deviceId) => deviceId !== sameInstallation?.id),
-      ])].sort();
-      const fingerprintChangedOnSameInstallation = !!sameInstallation?.deviceFingerprint &&
-        (!deviceFingerprint || sameInstallation.deviceFingerprint !== deviceFingerprint);
-      const deviceIdsRequiringConfirmation = [
-        ...otherRegisteredDeviceIds,
-        ...(fingerprintChangedOnSameInstallation && sameInstallation ? [sameInstallation.id] : []),
-      ].sort();
-      const hasOtherRegisteredDevice = !sameInstallation && otherRegisteredDeviceIds.length > 0;
+      // A trusted Admin Test Device is deliberately excluded from normalDevices.
+      // Tie it to the authenticated JWT session so the same trusted phone is not
+      // mistaken for a new device after a signing-key change.
+      const authenticatedSession = input.currentSessionId && input.currentSessionDeviceId
+        ? await tx.session.findFirst({
+            where: {
+              id: input.currentSessionId,
+              userId,
+              deviceId: input.currentSessionDeviceId,
+              revokedAt: null,
+              expiresAt: { gt: new Date() },
+            },
+            select: { id: true, deviceId: true },
+          })
+        : null;
+      const sessionDevice = authenticatedSession
+        ? await tx.device.findUnique({ where: { id: authenticatedSession.deviceId } })
+        : null;
+      const trustedCurrentDevice =
+        sessionDevice?.status === DeviceStatus.ADMIN_TEST_DEVICE &&
+        sessionDevice.installationUuid === installationUuid
+          ? sessionDevice
+          : null;
+      const target = sameInstallation ?? trustedCurrentDevice;
+
       const activeSessions = await tx.session.findMany({
         where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
         select: { id: true, deviceId: true },
@@ -97,6 +106,24 @@ export class DeviceService {
             select: { id: true },
           })
         : [];
+      const otherRegisteredDeviceIds = [...new Set([
+        ...normalDevices
+          .filter((item) => item.id !== target?.id)
+          .map((item) => item.id),
+        ...historicalDevices
+          .map((item) => item.id)
+          .filter((deviceId) => deviceId !== target?.id),
+      ])].sort();
+      // AuthService has already prompted for a signer-scoped identity change before
+      // issuing this current session. Do not prompt a second time for that same session.
+      const fingerprintChangedOnSameInstallation = !trustedCurrentDevice &&
+        !!sameInstallation?.deviceFingerprint &&
+        (!deviceFingerprint || sameInstallation.deviceFingerprint !== deviceFingerprint);
+      const deviceIdsRequiringConfirmation = [
+        ...otherRegisteredDeviceIds,
+        ...(fingerprintChangedOnSameInstallation && sameInstallation ? [sameInstallation.id] : []),
+      ].sort();
+      const hasOtherRegisteredDevice = !target && otherRegisteredDeviceIds.length > 0;
       const hasOtherActiveSession = activeSessions.some(
         (session) => session.deviceId !== target?.id
       );
@@ -150,7 +177,19 @@ export class DeviceService {
 
 
       let result;
-      if (sameInstallation) {
+      if (trustedCurrentDevice) {
+        // Preserve the shared test-device record and its server-managed status.
+        result = await tx.device.update({
+          where: { id: trustedCurrentDevice.id },
+          data: { lastSeenAt: new Date() },
+        });
+      } else if (existingInstallationDevice?.status === DeviceStatus.ADMIN_TEST_DEVICE) {
+        throw {
+          code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
+          message: 'This Admin Test Device must be the device bound to the authenticated session.',
+          details: { deviceId: existingInstallationDevice.id },
+        };
+      } else if (sameInstallation) {
         result = await tx.device.update({
           where: { id: sameInstallation.id },
           data: {
@@ -204,7 +243,10 @@ export class DeviceService {
       return result;
     });
 
-    if (device.status !== DeviceStatus.AUTHORIZED) {
+    if (
+      device.status !== DeviceStatus.AUTHORIZED &&
+      device.status !== DeviceStatus.ADMIN_TEST_DEVICE
+    ) {
       throw {
         code: ErrorCodes.DEVICE_NOT_AUTHORIZED,
         message: 'This device is not authorized for this Ride Boss account.',
