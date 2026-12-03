@@ -386,6 +386,42 @@ class UserDataSyncRepositoryTest {
     }
 
     @Test
+    fun `SmartDrivo-only settings are protected when switching accounts`() = runBlocking {
+        repository.restoreOrSeedCurrentUser().getOrThrow()
+        preferencesRepository.restoreBackupSnapshot(
+            UserSettingsBackupDto(
+                exclusiveSmartFilterMode = "KM_EARNINGS",
+                kmEarningsSets = listOf(
+                    KmEarningsSet("account-switch-earnings", true, 1.1f, 2.2f, 24f)
+                )
+            )
+        )
+
+        sessionManager.saveTokens(
+            accessToken = "access-user-2",
+            refreshToken = "refresh-user-2",
+            userId = "user_backup_2",
+            email = "second@example.com"
+        )
+        api.remoteBackup = null
+        api.serverRevision = 0
+
+        assertEquals(UserDataSyncOutcome.CONFLICT, repository.restoreOrSeedCurrentUser().getOrThrow())
+        val conflict = repository.conflictState.value
+        assertNotNull(conflict)
+        assertTrue(conflict!!.requiresLocalArchive)
+        assertEquals("user_backup_1", conflict.localOwnerUserId)
+        assertEquals(
+            "user_backup_1",
+            context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+                .getString("local_owner_user_id", null)
+        )
+        val preserved = preferencesRepository.createBackupSnapshot()
+        assertEquals("KM_EARNINGS", preserved.exclusiveSmartFilterMode)
+        assertEquals("account-switch-earnings", preserved.kmEarningsSets.single().id)
+    }
+
+    @Test
     fun `fresh installation restores existing account data without a false conflict`() = runBlocking {
         assertTrue(context.dataStore.data.first().asMap().isEmpty())
         val cleanSettings = preferencesRepository.createBackupSnapshot()
