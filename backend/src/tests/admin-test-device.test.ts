@@ -96,7 +96,16 @@ async function createTrustedAdminDevice() {
   return { admin, user, device };
 }
 
-async function login(email: string, installationUuid: string, deviceFingerprint: string) {
+async function login(
+  email: string,
+  installationUuid: string,
+  deviceFingerprint: string,
+  takeover?: {
+    confirmSessionTakeover?: boolean;
+    expectedActiveSessionIds?: string[];
+    expectedActiveDeviceIds?: string[];
+  }
+) {
   return AuthService.loginWithGoogle(
     {
       idToken: tokenFor(email),
@@ -105,6 +114,7 @@ async function login(email: string, installationUuid: string, deviceFingerprint:
       deviceModel: 'Test Login Phone',
       androidVersion: 'Android Test',
       ipAddress: '127.0.0.1',
+      ...takeover,
     },
     () => 'test-access-token'
   );
@@ -133,6 +143,77 @@ after(async () => {
 });
 
 describe('Trusted Admin Test Device multi-account binding exception', () => {
+  it('SUPER_ADMIN still requires explicit confirmation and has only one active phone session', async () => {
+    const email = `single-session-super-admin-${randomUUID()}@example.com`;
+    const admin = await prisma.admin.create({
+      data: {
+        email,
+        passwordHash: 'test-only-hash',
+        name: 'Single Session Super Admin',
+        role: AdminRole.SUPER_ADMIN,
+        mustChangePassword: false,
+      },
+    });
+    createdAdminIds.push(admin.id);
+    const { user } = await createUser(email, false);
+
+    const first = await login(email, 'admin-phone-a-' + randomUUID(), 'admin-fp-a-' + randomUUID());
+    assert.equal(first.user.adminRole, AdminRole.SUPER_ADMIN);
+    const firstSessionId = first.refreshToken.split('.')[0];
+    const firstSession = await prisma.session.findUnique({ where: { id: firstSessionId } });
+    assert.ok(firstSession);
+    assert.equal(firstSession?.revokedAt, null);
+
+    let challengeDetails: any;
+    await assert.rejects(
+      () => login(email, 'admin-phone-b-' + randomUUID(), 'admin-fp-b-' + randomUUID()),
+      (error: any) => {
+        assert.equal(error.code, 'SESSION_TAKEOVER_REQUIRED');
+        challengeDetails = error.details;
+        return true;
+      }
+    );
+
+    // Cancel is represented by not submitting the confirmation. It cannot revoke
+    // the original Admin session or create the second phone's device record.
+    const stillActive = await prisma.session.findUnique({ where: { id: firstSessionId } });
+    assert.equal(stillActive?.revokedAt, null);
+    assert.equal(
+      await prisma.device.count({ where: { userId: user.id, installationUuid: { startsWith: 'admin-phone-b-' } } }),
+      0
+    );
+
+    assert.equal(
+      await AuthService.hasUnlimitedAdminDevices(email, AdminRole.SUPER_ADMIN),
+      false,
+      'even SUPER_ADMIN has no unlimited simultaneous-device exemption'
+    );
+
+    const secondInstallationUuid = 'admin-phone-b-' + randomUUID();
+    const secondFingerprint = 'admin-fp-b-' + randomUUID();
+    const second = await login(email, secondInstallationUuid, secondFingerprint, {
+      confirmSessionTakeover: true,
+      expectedActiveSessionIds: challengeDetails.expectedActiveSessionIds,
+      expectedActiveDeviceIds: challengeDetails.expectedActiveDeviceIds,
+    });
+    assert.equal(second.user.adminRole, AdminRole.SUPER_ADMIN);
+
+    const [oldSession, activeSessions, oldDevice, newDevices] = await Promise.all([
+      prisma.session.findUnique({ where: { id: firstSessionId } }),
+      prisma.session.findMany({
+        where: { userId: user.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      }),
+      prisma.device.findUnique({ where: { id: firstSession!.deviceId } }),
+      prisma.device.findMany({ where: { userId: user.id }, orderBy: { registeredAt: 'asc' } }),
+    ]);
+    assert.ok(oldSession?.revokedAt, 'old Admin session is revoked only after explicit confirmation');
+    assert.equal(activeSessions.length, 1);
+    assert.equal(activeSessions[0].deviceId, second.device.id);
+    assert.ok(oldDevice, 'previous Admin device record is retained');
+    assert.equal(oldDevice?.status, DeviceStatus.AUTHORIZED);
+    assert.equal(newDevices.length, 2);
+  });
+
   it('normal device plus new normal account still creates one authorized binding', async () => {
     const email = `normal-new-${randomUUID()}@example.com`;
     const { user } = await createUser(email, false);
