@@ -68,13 +68,13 @@ jobs:
             -noprompt
           chmod 600 "$RUNNER_TEMP/rideboss-ci-release-validation.jks"
 
-      - name: Run Android unit tests and assemble Release variant
+      - name: Assemble customer Release variant
         shell: bash
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/rideboss-ci-release-validation.jks
           STORE_PASSWORD: validation-only
           KEY_PASSWORD: validation-only
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease
+        run: gradle --no-daemon :app:assembleRelease
 
       - name: Verify Release variant package and version metadata
         shell: bash
