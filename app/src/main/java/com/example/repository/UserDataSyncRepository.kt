@@ -220,9 +220,9 @@ class UserDataSyncRepository(
 
         if (remote == null && localOwner != userId) {
             val localPayload = capturePayload()
-            if (localOwner != null && hasMeaningfulLocalData(localPayload)) {
-                // Preserve the previous account's data until the user explicitly switches.
-                // It must never be uploaded to the newly authenticated account.
+            if (hasMeaningfulLocalData(localPayload)) {
+                // Even unclaimed data may be useful: never seed it to a new account or
+                // replace it with an empty server state without explicit conflict resolution.
                 return recordConflict(
                     userId = userId,
                     remote = null,
@@ -398,7 +398,9 @@ class UserDataSyncRepository(
                         IllegalStateException("Account changed during conflict resolution.")
                     )
                 }
-                if (latestRevision != conflict.serverRevision) {
+                if (latestRevision != conflict.serverRevision ||
+                    syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != conflict.localRevision
+                ) {
                     return@withLock recordConflict(
                         userId,
                         latest.data,
@@ -426,9 +428,10 @@ class UserDataSyncRepository(
                         requiresLocalArchive = conflict.requiresLocalArchive
                     ).map { Unit }
                 }
-                if (conflict.requiresLocalArchive &&
-                    !archiveLocalSnapshot(conflict.localOwnerUserId, conflict.localSnapshot)
-                ) {
+                // Every explicit "Use Website Version" choice replaces the local
+                // account-level settings/areas snapshot. Archive first, even for a
+                // same-account conflict, so unsynchronized edits remain recoverable.
+                if (!archiveLocalSnapshot(conflict.localOwnerUserId, conflict.localSnapshot)) {
                     return@withLock Result.failure(
                         IllegalStateException("Could not preserve the current device data backup. Nothing was replaced.")
                     )
