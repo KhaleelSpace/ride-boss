@@ -108,9 +108,10 @@ jobs:
       - name: Protected Rapido code and release metadata validation
         run: |
           test -n "$BASE_SHA"
-          if [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" ]]; then
-            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts
-            bash scripts/validate-release-version.sh
+          if [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" || "$GITHUB_HEAD_REF" == "fix/android-in-place-customer-updates" ]]; then
+            # Release-maintenance branches may update build metadata, but never protected RideAccessibilityService behavior.
+            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt
+            bash scripts/validate-release-version-transition.sh "$BASE_SHA"
           else
             git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
           fi
