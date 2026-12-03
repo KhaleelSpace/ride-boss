@@ -426,18 +426,36 @@ fun MainScreen(
         }
 
         if (userDataConflict != null) {
+            val localBelongsToAnotherAccount =
+                userDataConflict.localOwnerUserId != null &&
+                    userDataConflict.localOwnerUserId != userDataConflict.userId
             AlertDialog(
                 onDismissRequest = {},
                 title = { Text("Settings changed on both devices") },
                 text = {
                     Text(
-                        "Your website and this device have different saved versions. " +
-                            "Choose which complete snapshot to keep; neither version will be merged automatically."
+                        if (localBelongsToAnotherAccount) {
+                            "This phone still has settings owned by another Ride Boss account. " +
+                                "They will not be uploaded to this account. Choose the website version only if you want to switch this phone to the current account; the previous account's local copy is archived first."
+                        } else {
+                            "Your website and this device have different saved versions. " +
+                                "Choose which complete snapshot to keep; neither version will be merged automatically."
+                        }
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = { confirmKeepDeviceVersion = true }) {
-                        Text("Keep This Device Version")
+                    Column(horizontalAlignment = Alignment.End) {
+                        if (userDataConflict.hasSavedLocalArchive) {
+                            TextButton(onClick = appViewModel::restoreSavedUserDataSnapshot) {
+                                Text("Restore Saved Device Copy")
+                            }
+                        }
+                        TextButton(
+                            enabled = !localBelongsToAnotherAccount,
+                            onClick = { confirmKeepDeviceVersion = true }
+                        ) {
+                            Text("Keep This Device Version")
+                        }
                     }
                 },
                 dismissButton = {
