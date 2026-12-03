@@ -24,22 +24,22 @@ New customer Releases use:
 
 The date is assigned using `Asia/Kolkata`. `NNN` starts at `001` for the first production Release on a later date and increments by exactly one for each additional distributed Release on the same date.
 
-Example candidate after the historical baseline:
+Current next customer update candidate after the historical baseline:
 
 ```properties
-VERSION_CODE=261120001
-VERSION_NAME=2026.11.20.001
-RELEASE_DATE=2026-11-20
+VERSION_CODE=261204001
+VERSION_NAME=2026.12.04.001
+RELEASE_DATE=2026-12-04
 LAST_DISTRIBUTED_VERSION_CODE=261110001
 LAST_DISTRIBUTED_RELEASE_DATE=2026-11-15
 ```
 
-For subsequent releases on November 20:
+For subsequent releases on December 4:
 
-- Second: `261120002` / `2026.11.20.002`
-- Third: `261120003` / `2026.11.20.003`
+- Second: `261204002` / `2026.12.04.002`
+- Third: `261204003` / `2026.12.04.003`
 
-The next day's first Release is `261121001` / `2026.11.21.001`, if it is greater than the distributed high-water mark.
+The next day's first Release is `261205001` / `2026.12.05.001`, if it is greater than the distributed high-water mark.
 
 All version fields in `release-version.properties` are the single source of truth for Gradle. Gradle must not derive the version name from the current build date.
 
