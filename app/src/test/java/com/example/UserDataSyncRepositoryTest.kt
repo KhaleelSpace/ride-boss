@@ -750,6 +750,30 @@ class UserDataSyncRepositoryTest {
     }
 
     @Test
+    fun `saved device copy can be restored after website conflict was already resolved`() = runBlocking {
+        repository.restoreOrSeedCurrentUser().getOrThrow()
+        val saved = api.remoteBackup!!
+        api.serverRevision += 1
+        api.remoteBackup = saved.copy(
+            revision = api.serverRevision,
+            payload = saved.payload.copy(settings = saved.payload.settings.copy(tutorialCompleted = true))
+        )
+        preferencesRepository.setSoundAlertsEnabled(false)
+        assertTrue(repository.markDirtyAndBackup().isSuccess)
+        assertNotNull(repository.conflictState.value)
+
+        assertTrue(repository.useWebsiteVersion().isSuccess)
+        assertNull(repository.conflictState.value)
+        assertTrue(repository.hasSavedLocalSnapshot.value)
+        assertEquals(true, preferencesRepository.createBackupSnapshot().tutorialCompleted)
+
+        val restored = repository.restoreSavedLocalSnapshotForCurrentAccount()
+        assertTrue(restored.isSuccess)
+        assertEquals(false, preferencesRepository.createBackupSnapshot().soundAlertsEnabled)
+        assertNotNull(repository.conflictState.value)
+    }
+
+    @Test
     fun `confirmed keep-device resolution uploads against the latest revision`() = runBlocking {
         repository.restoreOrSeedCurrentUser().getOrThrow()
         val saved = api.remoteBackup!!
