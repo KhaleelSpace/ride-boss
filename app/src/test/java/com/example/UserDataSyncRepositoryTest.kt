@@ -351,7 +351,9 @@ class UserDataSyncRepositoryTest {
         val cleanSettings = preferencesRepository.createBackupSnapshot()
         assertFalse(cleanSettings.multipleFiltersMasterEnabled)
         assertFalse(cleanSettings.extraFiltersMasterEnabled)
-        assertEquals(3.0f, cleanSettings.fastestModeMaxPickupDistanceKm)
+        assertNull(cleanSettings.fastestModeMaxPickupDistanceKm)
+        assertNull(preferencesRepository.filterConfig.first().fastestModeMaxPickupDistanceKm)
+        assertNull(RideFilterConfig().fastestModeMaxPickupDistanceKm)
         api.serverRevision = 4
         api.remoteBackup = UserDataBackupDto(
             schemaVersion = 1,

@@ -67,7 +67,7 @@ data class RideFilterConfig(
     val filter6FareFilterConfig: FareFilterConfig = FareFilterConfig(minFareRupees = 80f, maxFareRupees = null),
     val filter6DistanceFilterConfig: DistanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 0.7f, maxDropDistanceKm = 6.0f),
     // Dedicated Fastest Mode pickup limit. Kept separate so Filters 1–6 remain independent.
-    val fastestModeMaxPickupDistanceKm: Float? = 3.0f,
+    val fastestModeMaxPickupDistanceKm: Float? = null,
     // Independent, safe-by-default choice for 1 Stop / 2 Stops / higher-stop offers.
     val isMultiStopOrdersEnabled: Boolean = false,
     // null = legacy settings not yet migrated; an explicit empty list means no extra rules.

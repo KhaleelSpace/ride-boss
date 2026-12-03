@@ -298,7 +298,7 @@ fun RideFiltersScreen(
                         },
                         // Fixed label above the input avoids outlined-field label cutout.
                         label = null,
-                        placeholder = { Text("1.0", fontSize = 12.sp) },
+                        placeholder = { Text("Optional", fontSize = 12.sp) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -318,6 +318,12 @@ fun RideFiltersScreen(
                                 fastestPickupFocused = state.isFocused
                             }
                             .testTag("input_fastest_max_pickup")
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Leave blank for no pickup-distance limit.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
