@@ -1,0 +1,40 @@
+name: DrivePilot Android CI
+
+on:
+  push:
+    branches: ["standalone/driver-assistant"]
+    paths:
+      - "standalone-driver-assistant/**"
+      - ".github/workflows/drivepilot-android.yml"
+  pull_request:
+    paths:
+      - "standalone-driver-assistant/**"
+      - ".github/workflows/drivepilot-android.yml"
+  workflow_dispatch:
+
+jobs:
+  debug-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: standalone-driver-assistant
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build debug APK
+        run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drivepilot-debug-apk
+          path: standalone-driver-assistant/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
