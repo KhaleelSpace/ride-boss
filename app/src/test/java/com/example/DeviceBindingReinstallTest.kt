@@ -198,6 +198,8 @@ class DeviceBindingReinstallTest {
     fun `clearSession preserves installation identity while clearing only auth credentials`() {
         val originalInstallationUuid = sessionManager.getInstallationUuid()
         val originalFingerprint = sessionManager.getDeviceFingerprint()
+        val localPrefs = context.getSharedPreferences("ride_boss_session_prefs", Context.MODE_PRIVATE)
+        localPrefs.edit().putString("test_preserved_local_setting", "keep-me").apply()
         sessionManager.saveTokens(
             accessToken = "temporary_access",
             refreshToken = "temporary_refresh",
@@ -211,6 +213,7 @@ class DeviceBindingReinstallTest {
         assertEquals(null, sessionManager.getAccessToken())
         assertEquals(originalInstallationUuid, sessionManager.getInstallationUuid())
         assertEquals(originalFingerprint, sessionManager.getDeviceFingerprint())
+        assertEquals("keep-me", localPrefs.getString("test_preserved_local_setting", null))
     }
 
     @Test
