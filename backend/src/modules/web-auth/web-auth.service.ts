@@ -86,6 +86,16 @@ export class WebAuthService {
       normalizedEmail === config.ADMIN_DRIVER_LOGIN_EMAIL.trim().toLowerCase();
   }
 
+  static isCustomerPortalAllowed(email: string): boolean {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) return false;
+    return config.WEB_PORTAL_CUSTOMER_ALLOWLIST
+      .split(',')
+      .map((value) => value.trim().toLowerCase())
+      .filter(Boolean)
+      .includes(normalizedEmail);
+  }
+
   static async findAuthorizedAdmin(email: string): Promise<AuthorizedWebAdmin | null> {
     const normalizedEmail = email.trim().toLowerCase();
     const ownerEmail = config.ADMIN_INITIAL_EMAIL.trim().toLowerCase();
