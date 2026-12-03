@@ -597,7 +597,9 @@ export class AuthService {
       }
 
       let currentDevice: any;
-      const isAdminTestDeviceSession = !!trustedAdminTestDevice;
+      const isAdminTestDeviceSession =
+        !!trustedAdminTestDevice ||
+        existingInstallationDevice?.status === DeviceStatus.ADMIN_TEST_DEVICE;
 
       if (trustedAdminTestDevice) {
         // Exact same legacy exception: don't bind or rewrite the customer's Device row.
@@ -705,6 +707,14 @@ export class AuthService {
               console.warn('Legacy device fingerprint audit log error:', auditErr);
             }
           }
+        } else if (existingInstallationDevice?.status === DeviceStatus.ADMIN_TEST_DEVICE) {
+          // A signing-key change may invalidate the trusted-device fingerprint while
+          // the same installation UUID remains. Preserve the Admin Test Device role
+          // after the explicit takeover confirmation; never demote it to AUTHORIZED.
+          currentDevice = await tx.device.update({
+            where: { id: existingInstallationDevice.id },
+            data: { lastSeenAt: new Date() },
+          });
         } else if (existingInstallationDevice) {
           // Reuse an old LOCKED record created by legacy automatic second-device
           // rejection. RESET/REVOKED records were excluded above and stay blocked.
