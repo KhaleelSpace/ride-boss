@@ -205,7 +205,7 @@ fun MoreScreen(
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
                 if (hasSavedLocalBackup) {
                     MoreMenuItem(
-                        title = "Restore Saved Device Copy",
+                        title = "Restore Archived Copy",
                         subtitle = "Recover this account's archived settings and areas",
                         icon = Icons.Default.Info,
                         iconColor = PrimaryForest,
