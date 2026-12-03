@@ -521,12 +521,11 @@ export class AuthService {
       const sameInstallation = normalDevices.find(
         (device) => device.installationUuid === installationUuid
       );
-      const samePhysicalDevice = deviceFingerprint
-        ? normalDevices.find(
-            (device) => !!device.deviceFingerprint && device.deviceFingerprint === deviceFingerprint
-          )
-        : undefined;
-      const targetExistingDevice = sameInstallation || samePhysicalDevice;
+      // ANDROID_ID-derived fingerprints are scoped to the APK signing key on Android 8+.
+      // A signing-certificate change must never be treated as proof of the same physical phone.
+      // Only the installation UUID identifies this app installation; all new installations
+      // with an active account session go through the explicit, session-ID-bound takeover flow.
+      const targetExistingDevice = sameInstallation;
       const targetDeviceId = trustedAdminTestDevice?.id ?? targetExistingDevice?.id ?? null;
       const hasOtherActiveDeviceSession = activeSessions.some(
         (session) => session.deviceId !== targetDeviceId
@@ -681,61 +680,7 @@ export class AuthService {
               console.warn('Legacy device fingerprint audit log error:', auditErr);
             }
           }
-        } else if (samePhysicalDevice) {
-          // Reinstall on the same physical phone: update only its matching record.
-          // Its own stale sessions are revoked, never another phone's sessions.
-          const previousUuid = samePhysicalDevice.installationUuid;
-          if (existingInstallationDevice && existingInstallationDevice.id !== samePhysicalDevice.id) {
-            throw {
-              code: ErrorCodes.DEVICE_MISMATCH,
-              message: 'This installation is already associated with a different device record.',
-            };
-          }
-
-          currentDevice = await tx.device.update({
-            where: { id: samePhysicalDevice.id },
-            data: {
-              status: DeviceStatus.AUTHORIZED,
-              installationUuid,
-              model: deviceModel || samePhysicalDevice.model,
-              androidVersion: androidVersion || samePhysicalDevice.androidVersion,
-              lastSeenAt: new Date(),
-            },
-          });
-
-          await tx.session.updateMany({
-            where: {
-              userId: user.id,
-              deviceId: samePhysicalDevice.id,
-              revokedAt: null,
-            },
-            data: { revokedAt: new Date() },
-          });
-
-          try {
-            const superAdmin = await tx.admin.findFirst({
-              where: { role: 'SUPER_ADMIN' },
-              select: { id: true },
-            });
-            if (superAdmin) {
-              await AdminService.writeAuditLog(
-                {
-                  adminId: superAdmin.id,
-                  action: 'DEVICE_REINSTALL_REBOUND',
-                  targetType: 'User',
-                  targetId: user.id,
-                  previousValue: { installationUuid: previousUuid, deviceFingerprint },
-                  newValue: { installationUuid, deviceFingerprint },
-                  reason: 'Automatic re-bind for the same physical device after app reinstall; only matching device sessions were revoked',
-                  ipAddress,
-                },
-                tx
-              );
-            }
-          } catch (auditErr) {
-            console.warn('Audit log write error for reinstall rebind:', auditErr);
-          }
-        } else if (existingInstallationDevice) {
+        } else if (existingInstallationDevice) {        } else if (existingInstallationDevice) {
           // Reuse an old LOCKED record created by legacy automatic second-device
           // rejection. RESET/REVOKED records were excluded above and stay blocked.
           currentDevice = await tx.device.update({
