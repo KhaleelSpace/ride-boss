@@ -494,7 +494,7 @@ export class AuthService {
               id: { in: historicalDeviceIds },
               status: { notIn: [DeviceStatus.RESET, DeviceStatus.REVOKED] },
             },
-            select: { id: true },
+            select: { id: true, lastSeenAt: true },
           })
         : [];
 
@@ -516,13 +516,19 @@ export class AuthService {
       const hasOtherActiveDeviceSession = activeSessions.some(
         (session) => session.deviceId !== targetDeviceId
       );
+      const knownDevicesById = new Map([
+        ...normalDevices.map((device) => [device.id, device] as const),
+        ...historicalDevices.map((device) => [device.id, device] as const),
+      ]);
+      const mostRecentlyUsedDevice = [...knownDevicesById.values()]
+        .sort((left, right) => right.lastSeenAt.getTime() - left.lastSeenAt.getTime())[0];
       const otherRegisteredDeviceIds = [...new Set([
         ...normalDevices
-          .filter((device) => device.id !== sameInstallation?.id)
+          .filter((device) => device.id !== targetDeviceId)
           .map((device) => device.id),
         ...historicalDevices
           .map((device) => device.id)
-          .filter((deviceId) => deviceId !== sameInstallation?.id && deviceId !== trustedAdminTestDevice?.id),
+          .filter((deviceId) => deviceId !== targetDeviceId),
       ])].sort();
       // A changed or missing signer-scoped fingerprint on the same installation
       // is not proof of a different phone, but it is a material identity change.
@@ -537,7 +543,8 @@ export class AuthService {
       // already signed out or its previous session expired. The trusted Admin Test
       // Device allowlist remains separate and does not replace customer bindings.
       const hasOtherRegisteredDevice =
-        !trustedAdminTestDevice && !sameInstallation && otherRegisteredDeviceIds.length > 0;
+        otherRegisteredDeviceIds.length > 0 &&
+        (!targetDeviceId || mostRecentlyUsedDevice?.id !== targetDeviceId);
 
       if (
         (hasOtherActiveDeviceSession ||
