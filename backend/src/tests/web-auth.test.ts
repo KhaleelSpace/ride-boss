@@ -20,6 +20,16 @@ const userFixture = {
   accountStatus: 'ACTIVE',
 };
 
+const customerFixture = {
+  id: 'user-customer-1',
+  googleSub: 'google-sub-customer-1',
+  email: 'webkaleem@gmail.com',
+  emailVerified: true,
+  name: 'Existing Customer',
+  avatarUrl: null,
+  accountStatus: 'PENDING_PAYMENT',
+};
+
 const adminFixture = {
   id: 'owner-super-admin-1',
   email: config.ADMIN_INITIAL_EMAIL,
@@ -49,6 +59,7 @@ let adminLoginOriginal: typeof AdminService.login;
 let originalEnv: {
   NODE_ENV: typeof config.NODE_ENV;
   WEB_AUTH_AUTO_LINK_OWNER: boolean;
+  WEB_PORTAL_CUSTOMER_ALLOWLIST: string;
   GOOGLE_WEB_CLIENT_ID: string;
   GOOGLE_ANDROID_CLIENT_ID: string;
 };
@@ -79,6 +90,16 @@ async function login(token = 'valid-google-id-token', requestOrigin = origin) {
   });
 }
 
+async function loginAsCustomer(requestOrigin = origin) {
+  userRecord = { ...customerFixture };
+  setGooglePayload({
+    sub: customerFixture.googleSub,
+    email: customerFixture.email,
+    name: customerFixture.name,
+  });
+  return login('valid-google-id-token', requestOrigin);
+}
+
 function cookieFrom(response: { headers: Record<string, unknown> }): string {
   const setCookie = String(response.headers['set-cookie'] || '');
   const match = setCookie.match(new RegExp(`${WEB_SESSION_COOKIE}=([^;]+)`));
@@ -89,7 +110,7 @@ function cookieFrom(response: { headers: Record<string, unknown> }): string {
 function validSession() {
   return {
     id: 'web-session-1',
-    userId: userFixture.id,
+    userId: userRecord?.id ?? userFixture.id,
     tokenHash: WebAuthService.hashSessionToken('browser-session-token'),
     expiresAt: new Date(Date.now() + 60_000),
     revokedAt: null,
@@ -104,6 +125,7 @@ describe('independent website authentication', () => {
     originalEnv = {
       NODE_ENV: config.NODE_ENV,
       WEB_AUTH_AUTO_LINK_OWNER: config.WEB_AUTH_AUTO_LINK_OWNER,
+      WEB_PORTAL_CUSTOMER_ALLOWLIST: config.WEB_PORTAL_CUSTOMER_ALLOWLIST,
       GOOGLE_WEB_CLIENT_ID: config.GOOGLE_WEB_CLIENT_ID,
       GOOGLE_ANDROID_CLIENT_ID: config.GOOGLE_ANDROID_CLIENT_ID,
     };
@@ -116,6 +138,7 @@ describe('independent website authentication', () => {
     config.GOOGLE_ANDROID_CLIENT_ID = 'android-client-id.apps.googleusercontent.com';
     config.NODE_ENV = 'test';
     config.WEB_AUTH_AUTO_LINK_OWNER = false;
+    config.WEB_PORTAL_CUSTOMER_ALLOWLIST = 'webkaleem@gmail.com';
 
     userRecord = { ...userFixture };
     adminRecord = { ...adminFixture };
@@ -213,6 +236,7 @@ describe('independent website authentication', () => {
   afterEach(() => {
     config.NODE_ENV = originalEnv.NODE_ENV;
     config.WEB_AUTH_AUTO_LINK_OWNER = originalEnv.WEB_AUTH_AUTO_LINK_OWNER;
+    config.WEB_PORTAL_CUSTOMER_ALLOWLIST = originalEnv.WEB_PORTAL_CUSTOMER_ALLOWLIST;
     config.GOOGLE_WEB_CLIENT_ID = originalEnv.GOOGLE_WEB_CLIENT_ID;
     config.GOOGLE_ANDROID_CLIENT_ID = originalEnv.GOOGLE_ANDROID_CLIENT_ID;
   });
@@ -229,6 +253,26 @@ describe('independent website authentication', () => {
     assert.equal(response.json().data.authorization.role, 'SUPER_ADMIN');
     assert.equal(createdSession.userId, userFixture.id);
     assert.equal(googleCalls[0].audience, config.GOOGLE_WEB_CLIENT_ID);
+  });
+
+  it('allows an existing customer without an Admin record or active membership', async () => {
+    adminRecord = null;
+    const response = await loginAsCustomer();
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().data.authorization.authorized, true);
+    assert.equal(response.json().data.authorization.role, 'CUSTOMER');
+    assert.equal(response.json().data.user.id, customerFixture.id);
+    assert.equal(createdSession.userId, customerFixture.id);
+    assert.equal(userCreateCalls, 0);
+    assert.equal(deviceCreateCalls, 0);
+    assert.equal(androidSessionCreateCalls, 0);
+    assert.equal(androidSessionUpdateCalls, 0);
+  });
+
+  it('keeps the configured owner Super Admin as the only website Admin Settings identity', async () => {
+    const response = await login();
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.json().data.authorization.role, 'SUPER_ADMIN');
   });
 
   it('auto-links the verified Super Admin identity in explicitly enabled development mode', async () => {
@@ -361,16 +405,38 @@ describe('independent website authentication', () => {
     assert.equal((await login()).statusCode, 403);
   });
 
-  it('rejects an unrelated Super Admin identity', async () => {
+  it('rejects an unrelated existing account that is not on the customer pilot allowlist', async () => {
     userRecord = { ...userFixture, email: 'unrelated-super-admin@example.com' };
     adminRecord = { ...adminFixture, email: userRecord.email };
     setGooglePayload({ email: userRecord.email });
-    assert.equal((await login()).statusCode, 403);
+    const response = await login();
+    assert.equal(response.statusCode, 403);
+    assert.equal(response.json().error.code, 'PORTAL_INVITE_REQUIRED');
+    assert.equal(createdSession, null);
+  });
+
+  it('rejects an existing customer account that is not on the customer pilot allowlist', async () => {
+    adminRecord = null;
+    userRecord = { ...customerFixture, email: 'not-invited@gmail.com' };
+    setGooglePayload({
+      sub: userRecord.googleSub,
+      email: userRecord.email,
+      name: userRecord.name,
+    });
+    const response = await login();
+    assert.equal(response.statusCode, 403);
+    assert.equal(response.json().error.code, 'PORTAL_INVITE_REQUIRED');
+    assert.equal(createdSession, null);
   });
 
   it('looks up the existing User by Google subject rather than email', async () => {
     await login();
     assert.deepEqual(userLookupWhere, { googleSub: userFixture.googleSub });
+  });
+
+  it('rejects Google tokens whose email is not verified', async () => {
+    setGooglePayload({ email_verified: false });
+    assert.equal((await login()).statusCode, 401);
   });
 
   it('rejects an invalid Google signature', async () => {
@@ -489,6 +555,54 @@ describe('independent website authentication', () => {
       },
     });
     assert.equal(response.statusCode, 401);
+  });
+
+  it('blocks an existing customer WebSession after the pilot invite is removed', async () => {
+    adminRecord = null;
+    userRecord = { ...customerFixture };
+    lookedUpSession = validSession();
+    config.WEB_PORTAL_CUSTOMER_ALLOWLIST = 'someone-else@gmail.com';
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/v1/web/auth/me',
+      headers: {
+        cookie: `${WEB_SESSION_COOKIE}=browser-session-token`,
+        origin,
+      },
+    });
+    assert.equal(response.statusCode, 403);
+    assert.equal(response.json().error.code, 'PORTAL_INVITE_REQUIRED');
+    assert.equal(webSessionUpdateCalls.length, 0);
+  });
+
+  it('keeps an existing customer WebSession valid and rechecks the customer account on each request', async () => {
+    adminRecord = null;
+    userRecord = { ...customerFixture };
+    lookedUpSession = validSession();
+    const first = await app.inject({
+      method: 'GET',
+      url: '/api/v1/web/auth/me',
+      headers: {
+        cookie: `${WEB_SESSION_COOKIE}=browser-session-token`,
+        origin,
+      },
+    });
+    assert.equal(first.statusCode, 200);
+    assert.equal(first.json().data.authorization.role, 'CUSTOMER');
+    assert.equal(webSessionUpdateCalls.length, 1);
+
+    userRecord = { ...customerFixture, accountStatus: 'LOCKED' };
+    lookedUpSession = validSession();
+    const second = await app.inject({
+      method: 'GET',
+      url: '/api/v1/web/auth/me',
+      headers: {
+        cookie: `${WEB_SESSION_COOKIE}=browser-session-token`,
+        origin,
+      },
+    });
+    assert.equal(second.statusCode, 403);
+    assert.equal(webSessionUpdateCalls.length, 1);
   });
 
   it('returns safe identity and authorization data from authenticated /me', async () => {
@@ -676,6 +790,57 @@ describe('independent website authentication', () => {
     assert.equal(androidSessionCreateCalls, 0);
     assert.equal(androidSessionUpdateCalls, 0);
     assert.equal(deviceCreateCalls, 0);
+  });
+
+  it('scopes customer website data reads and revision-aware writes to the WebSession userId', async () => {
+    adminRecord = null;
+    userRecord = { ...customerFixture };
+    lookedUpSession = validSession();
+
+    const read = await app.inject({
+      method: 'GET',
+      url: '/api/v1/web/user-data',
+      headers: {
+        origin,
+        cookie: `${WEB_SESSION_COOKIE}=browser-session-token`,
+      },
+    });
+    assert.equal(read.statusCode, 200);
+    assert.deepEqual(userDataLookupWhere, { userId: customerFixture.id });
+
+    const write = await app.inject({
+      method: 'PUT',
+      url: '/api/v1/web/user-data',
+      headers: {
+        origin,
+        cookie: `${WEB_SESSION_COOKIE}=browser-session-token`,
+      },
+      payload: {
+        userId: 'another-customers-user-id',
+        schemaVersion: 1,
+        expectedRevision: 0,
+        payload: {
+          settings: {
+            adminPickupRejectEnabled: true,
+            adminPickupBlockedLocations: ['Customer-selected location'],
+            mainFilterEnabled: true,
+          },
+          goToGroups: [],
+          noGoGroups: [],
+          goToOrder: [],
+          noGoOrder: [],
+        },
+      },
+    });
+    assert.equal(write.statusCode, 200);
+    assert.equal(userDataCreateArgs.userId, customerFixture.id);
+    assert.equal(userDataCreateArgs.payload.settings.mainFilterEnabled, true);
+    assert.equal(Object.hasOwn(userDataCreateArgs.payload.settings, 'adminPickupRejectEnabled'), false);
+    assert.equal(Object.hasOwn(userDataCreateArgs.payload.settings, 'adminPickupBlockedLocations'), false);
+    assert.equal(write.json().revision, 1);
+    assert.equal(deviceCreateCalls, 0);
+    assert.equal(androidSessionCreateCalls, 0);
+    assert.equal(androidSessionUpdateCalls, 0);
   });
 
   it('rejects website data access without the independent WebSession', async () => {

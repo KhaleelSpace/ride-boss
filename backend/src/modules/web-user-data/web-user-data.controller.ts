@@ -63,10 +63,41 @@ export class WebUserDataController {
       });
     }
 
+    let safePayload = payload;
+    if (auth.authorization.role !== 'SUPER_ADMIN') {
+      const incomingPayload = payload as Record<string, unknown>;
+      const incomingSettings = incomingPayload.settings;
+      if (
+        incomingSettings &&
+        typeof incomingSettings === 'object' &&
+        !Array.isArray(incomingSettings)
+      ) {
+        const currentBackup = await UserDataService.getBackup(auth.session.userId);
+        const currentPayload = currentBackup?.payload;
+        const currentSettings =
+          currentPayload && typeof currentPayload === 'object' &&
+          !Array.isArray(currentPayload) &&
+          (currentPayload as Record<string, unknown>).settings &&
+          typeof (currentPayload as Record<string, unknown>).settings === 'object' &&
+          !Array.isArray((currentPayload as Record<string, unknown>).settings)
+            ? (currentPayload as Record<string, any>).settings
+            : {};
+        const customerSettings = { ...(incomingSettings as Record<string, unknown>) };
+        for (const key of ['adminPickupRejectEnabled', 'adminPickupBlockedLocations']) {
+          if (Object.prototype.hasOwnProperty.call(currentSettings, key)) {
+            customerSettings[key] = currentSettings[key];
+          } else {
+            delete customerSettings[key];
+          }
+        }
+        safePayload = { ...incomingPayload, settings: customerSettings };
+      }
+    }
+
     const result = await UserDataService.saveBackup(
       auth.session.userId,
       schemaVersion,
-      payload,
+      safePayload,
       expectedRevision as number
     );
     if (result.conflict) {
