@@ -69,13 +69,16 @@ class SessionManager(context: Context) {
     }
 
     /**
-     * Stable, privacy-safe hashed device fingerprint tied to Android Settings.Secure.ANDROID_ID
-     * and Ride Boss app identity/signing context.
+     * Legacy, privacy-safe hash derived from Android Settings.Secure.ANDROID_ID.
      *
-     * Privacy & Security Guarantees:
-     * - Does NOT use IMEI, serial number, phone number, MAC address, or restricted hardware IDs.
-     * - Stable across uninstall/reinstall on the same physical Android profile/signing context.
-     * - Hashed with SHA-256 to ensure no raw identifier leakage.
+     * Important: on Android 8+, ANDROID_ID is scoped to the app-signing key, Android user,
+     * and device. It can therefore change between Debug/Release certificates on the same
+     * phone. This value is sent only as legacy diagnostic metadata; it MUST NOT be used
+     * to identify a physical phone, authorize a device, or automatically rebind a device.
+     * Device switching is governed by the installation UUID and explicit server-side
+     * session-takeover confirmation.
+     *
+     * No IMEI, serial number, phone number, or MAC address is accessed.
      */
     fun getDeviceFingerprint(): String {
         return try {
@@ -225,6 +228,12 @@ class SessionManager(context: Context) {
         )
     }
 
+    /**
+     * Clears authentication tokens and cached account/profile fields only.
+     * Do not replace this with prefs.edit().clear(): installation identity and
+     * unrelated local Ride Boss data must survive a session sign-out/takeover.
+     * This method never deletes Room databases, areas, filters, history, or preferences.
+     */
     fun clearSession() {
         prefs.edit()
             .remove(KEY_ACCESS_TOKEN)
