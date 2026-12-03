@@ -75,7 +75,8 @@ data class GoogleLoginRequest(
     @Json(name = "deviceModel") val deviceModel: String? = null,
     @Json(name = "androidVersion") val androidVersion: String? = null,
     @Json(name = "confirmSessionTakeover") val confirmSessionTakeover: Boolean = false,
-    @Json(name = "expectedActiveSessionIds") val expectedActiveSessionIds: List<String> = emptyList()
+    @Json(name = "expectedActiveSessionIds") val expectedActiveSessionIds: List<String> = emptyList(),
+    @Json(name = "expectedActiveDeviceIds") val expectedActiveDeviceIds: List<String> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)

@@ -277,8 +277,9 @@ class RidePreferencesRepository(private val context: Context) {
             rawFastestMaxPickup == "DISABLED" -> null
             rawFastestMaxPickup != null -> rawFastestMaxPickup.toFloatOrNull()
             // Legacy Fastest Mode stored its pickup limit in MAX_PICKUP_KM.
-            // Use it only as a one-time fallback until the dedicated value is saved.
-            else -> maxPickup ?: 3.0f
+            // Reuse that value only when a legacy main-pickup preference was saved.
+            // A clean installation leaves this optional Fastest Mode limit blank.
+            else -> if (hasMaxPickup != null) maxPickup else null
         }
         val isAutoReject = prefs[Keys.AUTO_REJECT_BAD_ORDERS] ?: false
         val isAutoDecline = prefs[Keys.AUTO_DECLINE_BAD_RIDES] ?: false

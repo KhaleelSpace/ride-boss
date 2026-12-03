@@ -113,6 +113,7 @@ fun MainScreen(
     val appConfig by appViewModel.appConfig.collectAsState()
     val userDataConflict by appViewModel.userDataConflictState.collectAsState()
     var confirmKeepDeviceVersion by remember { mutableStateOf(false) }
+    var confirmUseWebsiteVersion by remember { mutableStateOf(false) }
 
     val filterConfig by filtersViewModel.filterConfig.collectAsState()
     val dashboardStats by appViewModel.dashboardStats.collectAsState()
@@ -125,6 +126,10 @@ fun MainScreen(
     val selectedChip by historyViewModel.selectedChip.collectAsState()
 
     val currentUser = user
+    val localSnapshotBelongsToAnotherAccount =
+        userDataConflict?.localOwnerUserId?.let { ownerId ->
+            ownerId.isNotBlank() && ownerId != currentUser?.userId
+        } == true
     val isPremiumAllowed = currentUser?.let { AccessManager.isPremiumAccessAllowed(it) } == true
 
     val actionSnackbarHost = remember { SnackbarHostState() }
@@ -391,19 +396,69 @@ fun MainScreen(
                 onDismissRequest = {},
                 title = { Text("Settings changed on both devices") },
                 text = {
-                    Text(
-                        "Your website and this device have different saved versions. " +
-                            "Choose which complete snapshot to keep; neither version will be merged automatically."
-                    )
+                    Column {
+                        Text(
+                            "Your Ride Boss account backup and this phone have different saved settings or GO TO / NO GO areas. " +
+                                "Choose which account-level snapshot to keep. Ride History and other device-local Room records are not part of this sync."
+                        )
+                        if (localSnapshotBelongsToAnotherAccount) {
+                            Text(
+                                "The current phone snapshot belongs to a different Ride Boss account. It cannot be uploaded to this account. " +
+                                    "You may archive it on this phone and restore this account's website version.",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        } else {
+                            Text(
+                                "No changes will be replaced until you confirm the next step. The current phone snapshot can be kept or safely archived before using the website version."
+                            )
+                        }
+                        if (userDataConflict?.hasSavedLocalArchive == true) {
+                            TextButton(onClick = appViewModel::restoreSavedUserDataSnapshot) {
+                                Text("Restore Saved Copy for This Account")
+                            }
+                        }
+                    }
                 },
                 confirmButton = {
-                    TextButton(onClick = { confirmKeepDeviceVersion = true }) {
+                    TextButton(
+                        enabled = !localSnapshotBelongsToAnotherAccount,
+                        onClick = { confirmKeepDeviceVersion = true }
+                    ) {
                         Text("Keep This Device Version")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = appViewModel::useWebsiteDataVersion) {
-                        Text("Use Website Version")
+                    TextButton(onClick = { confirmUseWebsiteVersion = true }) {
+                        Text("Review Website Version")
+                    }
+                }
+            )
+        }
+
+        if (confirmUseWebsiteVersion) {
+            AlertDialog(
+                onDismissRequest = { confirmUseWebsiteVersion = false },
+                title = { Text("Replace this phone's saved settings?") },
+                text = {
+                    Text(
+                        "Ride Boss will first save a recoverable copy of this phone's current settings and GO TO / NO GO areas. " +
+                            "Then it will replace those account-level items with the authenticated account's website backup (or defaults if none exists). " +
+                            "This does not upload another account's data. Ride History and other device-local Room records will remain on this phone."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmUseWebsiteVersion = false
+                            appViewModel.useWebsiteDataVersion()
+                        }
+                    ) {
+                        Text("Confirm and Replace")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmUseWebsiteVersion = false }) {
+                        Text("Cancel")
                     }
                 }
             )

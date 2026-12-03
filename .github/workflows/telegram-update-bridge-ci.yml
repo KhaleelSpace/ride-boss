@@ -114,7 +114,9 @@ jobs:
           else
             git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts release-version.properties
           fi
-      - name: Bridge, filter and Rapido offer-identity tests
+      - name: Focused user data sync repository regression tests
+        run: ./gradlew :app:testDebugUnitTest --tests com.example.UserDataSyncRepositoryTest
+      - name: Bridge, filter, device-binding and Rapido regression tests
         run: |
           ./gradlew :app:testDebugUnitTest \
             --tests com.example.TelegramUpdateBridgeTest \
@@ -126,7 +128,8 @@ jobs:
             --tests com.example.MainFilterPersistenceRegressionTest \
             --tests com.example.CompleteLocationMatchingTest \
             --tests com.example.LiveRapidoOfferIdentityTest \
-            --tests com.example.RapidoLiveActionTest
+            --tests com.example.RapidoLiveActionTest \
+            --tests com.example.DeviceBindingReinstallTest
       - name: Compile debug APK only (no publication or installation)
         run: ./gradlew :app:assembleDebug
       - name: Upload CI debug APK for inspection (temporary CI signing; not an update for an existing signed install)

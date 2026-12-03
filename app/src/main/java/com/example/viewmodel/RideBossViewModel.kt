@@ -276,6 +276,26 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun confirmSessionTakeover(onSuccess: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            val result = authRepository.confirmSessionTakeover()
+            if (result.isSuccess) {
+                userDataSyncRepository.restoreOrSeedCurrentUser()
+                    .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after session takeover", it) }
+                refreshFreeTrialStatusInternal()
+                _uiToastEvent.emit("Signed in successfully")
+                onSuccess?.invoke()
+            } else {
+                val errorMsg = result.exceptionOrNull()?.message ?: "Could not continue on this device."
+                _uiToastEvent.emit(errorMsg)
+            }
+        }
+    }
+
+    fun cancelSessionTakeover() {
+        authRepository.cancelSessionTakeover()
+    }
+
     fun signOut() {
         viewModelScope.launch {
             preferencesRepository.setRideBossRunning(false)
@@ -744,6 +764,14 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             userDataSyncRepository.useWebsiteVersion()
                 .onFailure { _uiToastEvent.emit(it.message ?: "Could not apply the website snapshot.") }
+        }
+    }
+
+    fun restoreSavedUserDataSnapshot() {
+        viewModelScope.launch {
+            userDataSyncRepository.restoreSavedLocalSnapshotForCurrentAccount()
+                .onFailure { _uiToastEvent.emit(it.message ?: "Could not restore the saved local copy.") }
+                .onSuccess { _uiToastEvent.emit("Saved copy restored locally. Review the versions before uploading.") }
         }
     }
 

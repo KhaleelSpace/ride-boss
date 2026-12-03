@@ -21,12 +21,17 @@ export class DeviceController {
       const device = await DeviceService.registerOrUpdateDevice({
         userId: session.sub,
         installationUuid: body.installationUuid,
+        currentSessionId: session.sid,
+        currentSessionDeviceId: session.deviceId,
         deviceFingerprint: body.deviceFingerprint,
         model: body.model,
         androidVersion: body.androidVersion,
         confirmSessionTakeover: body.confirmSessionTakeover === true,
         expectedActiveSessionIds: Array.isArray(body.expectedActiveSessionIds)
           ? body.expectedActiveSessionIds.filter((value: unknown): value is string => typeof value === 'string')
+          : undefined,
+        expectedActiveDeviceIds: Array.isArray(body.expectedActiveDeviceIds)
+          ? body.expectedActiveDeviceIds.filter((value: unknown): value is string => typeof value === 'string')
           : undefined,
       });
 
