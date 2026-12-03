@@ -121,7 +121,7 @@ class DeviceBindingReinstallTest {
     fun `different device fingerprint requests explicit session takeover`() = runBlocking {
         val mockApi = object : MockDeviceBindingApi() {
             override suspend fun authenticateWithGoogle(request: GoogleLoginRequest): Response<ApiResponse<AuthResponseDto>> {
-                val errorBody = """{"success":false,"error":{"code":"SESSION_TAKEOVER_REQUIRED","message":"Your account is active on another device. Continue here and sign out the previous device?","details":{"expectedActiveSessionIds":["session-old-123"]}}}"""
+                val errorBody = """{"success":false,"error":{"code":"SESSION_TAKEOVER_REQUIRED","message":"Your account is active on another device. Continue here and sign out the previous device?","details":{"expectedActiveSessionIds":["session-old-123"],"expectedActiveDeviceIds":["device-old-123"]}}}"""
                 return Response.error(409, errorBody.toResponseBody("application/json".toMediaType()))
             }
         }
@@ -148,7 +148,7 @@ class DeviceBindingReinstallTest {
                 requests += request
                 calls += 1
                 if (calls == 1) {
-                    val errorBody = """{"success":false,"error":{"code":"SESSION_TAKEOVER_REQUIRED","message":"Continue here?","details":{"expectedActiveSessionIds":["session-old-123","session-old-456"]}}}"""
+                    val errorBody = """{"success":false,"error":{"code":"SESSION_TAKEOVER_REQUIRED","message":"Continue here?","details":{"expectedActiveSessionIds":["session-old-123","session-old-456"],"expectedActiveDeviceIds":["device-old-123"]}}}"""
                     return Response.error(409, errorBody.toResponseBody("application/json".toMediaType()))
                 }
                 val authDto = AuthResponseDto(
@@ -217,7 +217,7 @@ class DeviceBindingReinstallTest {
     fun `missing fingerprint still requires explicit session takeover`() = runBlocking {
         val mockApi = object : MockDeviceBindingApi() {
             override suspend fun authenticateWithGoogle(request: GoogleLoginRequest): Response<ApiResponse<AuthResponseDto>> {
-                val errorBody = """{"success":false,"error":{"code":"SESSION_TAKEOVER_REQUIRED","message":"Your account is active on another device. Continue here and sign out the previous device?","details":{"expectedActiveSessionIds":["session-old-789"]}}}"""
+                val errorBody = """{"success":false,"error":{"code":"SESSION_TAKEOVER_REQUIRED","message":"Your account is active on another device. Continue here and sign out the previous device?","details":{"expectedActiveSessionIds":["session-old-789"],"expectedActiveDeviceIds":["device-old-789"]}}}"""
                 return Response.error(409, errorBody.toResponseBody("application/json".toMediaType()))
             }
         }
