@@ -2,7 +2,6 @@ package com.example
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.Preferences
 import androidx.test.core.app.ApplicationProvider
 import com.example.database.GoToDao
 import com.example.database.GoToGroupEntity
@@ -358,13 +357,13 @@ class UserDataSyncRepositoryTest {
             extraFiltersMasterEnabled =
                 cleanSettings.extraAmountFilters.isNotEmpty() && cleanSettings.extraFiltersMasterEnabled
         )
-        println(
-            "FRESH_INSTALL_SETTINGS=" +
-                NetworkClient.moshi.adapter(UserSettingsBackupDto::class.java).toJson(cleanSettings)
+        val expectedCleanDefaults = UserSettingsBackupDto().copy(
+            multipleFiltersMasterEnabled = false,
+            extraFiltersMasterEnabled = false
         )
         assertEquals(
-            "Fresh-install settings must normalize to backup defaults",
-            UserSettingsBackupDto(),
+            "Fresh-install settings must normalize to the repository's clean defaults",
+            expectedCleanDefaults,
             normalizedCleanSettings
         )
         assertFalse(cleanSettings.multipleFiltersMasterEnabled)

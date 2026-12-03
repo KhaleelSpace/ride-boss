@@ -260,11 +260,15 @@ class UserDataSyncRepository(
         val normalizedSettings = payload.settings.copy(
             additionalNormalFilters = payload.settings.additionalNormalFilters?.takeIf { it.isNotEmpty() },
             // The preferences repository reports an empty rule set's master switch as OFF.
-            // DTO defaults are ON for backward compatibility, so normalize both empty sets.
+            // Normalize the incoming snapshot and the clean baseline to the same derived value.
             multipleFiltersMasterEnabled = hasNormalRules && payload.settings.multipleFiltersMasterEnabled,
             extraFiltersMasterEnabled = hasExtraRules && payload.settings.extraFiltersMasterEnabled
         )
-        return normalizedSettings != UserSettingsBackupDto() ||
+        val cleanDefaults = UserSettingsBackupDto().copy(
+            multipleFiltersMasterEnabled = false,
+            extraFiltersMasterEnabled = false
+        )
+        return normalizedSettings != cleanDefaults ||
             payload.goToGroups.isNotEmpty() ||
             payload.noGoGroups.isNotEmpty() ||
             payload.goToOrder.isNotEmpty() ||

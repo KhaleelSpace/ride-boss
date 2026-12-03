@@ -116,6 +116,20 @@ jobs:
           fi
       - name: Focused user data sync repository regression tests
         run: ./gradlew :app:testDebugUnitTest --tests com.example.UserDataSyncRepositoryTest
+      - name: Bridge, filter, device-binding and Rapido regression tests
+        run: |
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.example.TelegramUpdateBridgeTest \
+            --tests com.example.DynamicExtraAmountFiltersTest \
+            --tests com.example.DynamicFilterMasterToggleTest \
+            --tests com.example.DynamicFilterValidationTest \
+            --tests com.example.NormalExtraOrCompositionTest \
+            --tests com.example.HomeFilterUiContractTest \
+            --tests com.example.MainFilterPersistenceRegressionTest \
+            --tests com.example.CompleteLocationMatchingTest \
+            --tests com.example.LiveRapidoOfferIdentityTest \
+            --tests com.example.RapidoLiveActionTest \
+            --tests com.example.DeviceBindingReinstallTest
       - name: Compile debug APK only (no publication or installation)
         run: ./gradlew :app:assembleDebug
       - name: Upload CI debug APK for inspection (temporary CI signing; not an update for an existing signed install)
