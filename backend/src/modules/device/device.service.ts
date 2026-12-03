@@ -91,7 +91,11 @@ export class DeviceService {
         );
         throw {
           code: 'SESSION_TAKEOVER_REQUIRED',
-          message: 'Your account is active on another device. Continue here and sign out the previous device?',
+          message: hasOtherActiveSession
+            ? `Your Ride Boss account is active on ${activeDevice?.model ?? 'another device'}. Continue here and sign out the previous session?`
+            : fingerprintChangedOnSameInstallation
+              ? 'The device identity for this installation has changed, which can happen after a Debug/Release signing change. Continue here to confirm this installation?'
+              : 'This account has a previously registered Ride Boss device. Continue here to authorize this installation?',
           details: {
             currentDeviceModel: activeDevice?.model ?? 'another device',
             expectedActiveSessionIds: activeSessions.map((active) => active.id).sort(),
