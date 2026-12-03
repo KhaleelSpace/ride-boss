@@ -450,7 +450,7 @@ fun MainScreen(
                     Column(horizontalAlignment = Alignment.End) {
                         if (conflict.hasSavedLocalArchive) {
                             TextButton(onClick = appViewModel::restoreSavedUserDataSnapshot) {
-                                Text("Restore Saved Device Copy")
+                                Text("Restore Archived Copy")
                             }
                         }
                         TextButton(
