@@ -456,6 +456,39 @@ class UserDataSyncRepositoryTest {
         val archived = NetworkClient.moshi.adapter(UserDataBackupDto::class.java).fromJson(archiveJson)
         assertEquals("Previous account list", archived?.payload?.noGoGroups?.single()?.name)
         assertEquals(listOf("Old area"), archived?.payload?.noGoGroups?.single()?.areas)
+
+        // Sign back into the original account. Its archived local snapshot is offered
+        // separately from the current phone/account data and is restored only on choice.
+        sessionManager.saveTokens(
+            accessToken = "previous-account-access",
+            refreshToken = "previous-account-refresh",
+            userId = "user_backup_previous",
+            email = "previous@example.com"
+        )
+        api.serverRevision = 5
+        api.remoteBackup = UserDataBackupDto(
+            schemaVersion = 1,
+            payload = UserDataPayloadDto(
+                settings = UserSettingsBackupDto(tutorialCompleted = false, minFareRupees = 500f)
+            ),
+            revision = 5,
+            versionedSyncEnabled = true
+        )
+
+        assertEquals(UserDataSyncOutcome.CONFLICT, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals("user_backup_1", repository.conflictState.value?.localOwnerUserId)
+        assertTrue(repository.conflictState.value?.hasSavedLocalArchive == true)
+
+        assertEquals(
+            UserDataSyncOutcome.CONFLICT,
+            repository.restoreSavedLocalSnapshotForCurrentAccount().getOrThrow()
+        )
+        assertEquals("user_backup_previous", syncPrefs.getString("local_owner_user_id", null))
+        assertEquals("Previous account list", areaRepository.noGoAreas.first().single().name)
+        assertEquals(listOf("Old area"), areaRepository.noGoAreas.first().single().areas)
+        assertEquals(false, preferencesRepository.soundAlertsEnabled.first())
+        assertTrue(repository.conflictState.value?.hasSavedLocalArchive == true)
+        assertNull(api.lastSavedRequest)
     }
 
     @Test
