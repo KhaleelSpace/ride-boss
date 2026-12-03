@@ -461,8 +461,8 @@ fun RideBossNavGraph(
             text = {
                 androidx.compose.material3.Text(
                     text = state.message +
-                        "\n\nContinue here will sign out the previous Ride Boss session only. " +
-                        "It will not send a wipe command or erase data stored on that phone.",
+                        "\n\nContinue here moves the active Ride Boss session to this phone. Other phones will be signed out when they next connect. " +
+                        "Their login and cached account details may be cleared, but saved areas, filters, ride history, app settings and Room data stay on those phones.",
                     color = com.example.ui.theme.Slate700,
                     lineHeight = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp)
                 )
