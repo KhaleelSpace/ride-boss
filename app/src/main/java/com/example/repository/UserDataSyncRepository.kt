@@ -255,8 +255,14 @@ class UserDataSyncRepository(
         // createBackupSnapshot() serializes empty dynamic-normal rules as an empty list,
         // while the DTO's factory default is null. Normalize that representation before
         // comparing with factory defaults so a genuinely fresh install restores silently.
+        val hasNormalRules = !payload.settings.additionalNormalFilters.isNullOrEmpty()
+        val hasExtraRules = payload.settings.extraAmountFilters.isNotEmpty()
         val normalizedSettings = payload.settings.copy(
-            additionalNormalFilters = payload.settings.additionalNormalFilters?.takeIf { it.isNotEmpty() }
+            additionalNormalFilters = payload.settings.additionalNormalFilters?.takeIf { it.isNotEmpty() },
+            // The preferences repository reports an empty rule set's master switch as OFF.
+            // DTO defaults are ON for backward compatibility, so normalize both empty sets.
+            multipleFiltersMasterEnabled = hasNormalRules && payload.settings.multipleFiltersMasterEnabled,
+            extraFiltersMasterEnabled = hasExtraRules && payload.settings.extraFiltersMasterEnabled
         )
         return normalizedSettings != UserSettingsBackupDto() ||
             payload.goToGroups.isNotEmpty() ||

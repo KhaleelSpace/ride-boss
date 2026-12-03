@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import com.example.database.GoToDao
 import com.example.database.GoToGroupEntity
@@ -24,6 +25,7 @@ import com.example.repository.AreaRepository
 import com.example.repository.RidePreferencesRepository
 import com.example.repository.UserDataSyncOutcome
 import com.example.repository.UserDataSyncRepository
+import com.example.repository.dataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -58,6 +60,7 @@ class UserDataSyncRepositoryTest {
     @Before
     fun setUp() = runBlocking {
         context = ApplicationProvider.getApplicationContext()
+        context.dataStore.edit { it.clear() }
         context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
             .edit().clear().commit()
         context.getSharedPreferences("ride_boss_area_group_order", Context.MODE_PRIVATE)
@@ -73,11 +76,11 @@ class UserDataSyncRepositoryTest {
         )
 
         preferencesRepository = RidePreferencesRepository(context)
-        preferencesRepository.restoreBackupSnapshot(UserSettingsBackupDto())
+        // Leave DataStore empty: defaults must come from the real fresh-install path.
         goToDao = FakeGoToDao()
         noGoDao = FakeNoGoDao()
         areaRepository = AreaRepository(goToDao, noGoDao)
-        api = FakeUserDataApi()
+        api = FakeUserDataApi(sessionManager)
 
         repository = UserDataSyncRepository(
             context = context,
@@ -174,8 +177,21 @@ class UserDataSyncRepositoryTest {
             )
         )
 
-        val seedResult = repository.restoreOrSeedCurrentUser()
-        assertEquals(UserDataSyncOutcome.SEEDED, seedResult.getOrThrow())
+        // Existing, unclaimed settings and areas require an explicit Keep Device choice.
+        val firstLogin = repository.restoreOrSeedCurrentUser()
+        assertEquals(UserDataSyncOutcome.CONFLICT, firstLogin.getOrThrow())
+        assertEquals(0, api.saveAttempts.size)
+        assertNull(repository.conflictState.value?.localOwnerUserId)
+        assertFalse(preferencesRepository.soundAlertsEnabled.first())
+        assertEquals("South West", areaRepository.goToGroups.first().single().name)
+
+        assertEquals(
+            UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES,
+            repository.keepDeviceVersionConfirmed().getOrThrow()
+        )
+        assertEquals(1, api.saveAttempts.size)
+        assertEquals("user_backup_1", api.saveAttempts.single().authenticatedUserId)
+
         val seeded = api.lastSavedRequest
         assertNotNull(seeded)
         assertEquals(123f, seeded!!.payload.settings.minFareRupees)
@@ -210,9 +226,11 @@ class UserDataSyncRepositoryTest {
         // Simulate uninstall/reinstall local-data loss. Authentication is re-established
         // before restore, so keep the signed-in user identity but clear user-scoped data
         // and sync metadata.
-        preferencesRepository.restoreBackupSnapshot(UserSettingsBackupDto())
         preferencesRepository.setRideBossRunning(true)
+        context.dataStore.edit { it.clear() }
         areaRepository.replaceAllAreas(emptyList(), emptyList())
+        context.getSharedPreferences("ride_boss_area_group_order", Context.MODE_PRIVATE)
+            .edit().clear().commit()
         context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
             .edit().clear().commit()
 
@@ -330,6 +348,10 @@ class UserDataSyncRepositoryTest {
 
     @Test
     fun `fresh installation restores existing account data without a false conflict`() = runBlocking {
+        val cleanSettings = preferencesRepository.createBackupSnapshot()
+        assertFalse(cleanSettings.multipleFiltersMasterEnabled)
+        assertFalse(cleanSettings.extraFiltersMasterEnabled)
+        assertEquals(3.0f, cleanSettings.fastestModeMaxPickupDistanceKm)
         api.serverRevision = 4
         api.remoteBackup = UserDataBackupDto(
             schemaVersion = 1,
@@ -720,9 +742,19 @@ class UserDataSyncRepositoryTest {
     }
 
     @Test
-    fun `account switching never seeds the prior account snapshot`() = runBlocking {
+    fun `account switching never uploads the previous account snapshot to the next account`() = runBlocking {
+        // Establish an owner on a clean installation before adding account-specific data.
+        assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals(1, api.saveAttempts.size)
+        assertEquals("user_backup_1", api.saveAttempts.single().authenticatedUserId)
+
         preferencesRepository.setSoundAlertsEnabled(false)
-        repository.restoreOrSeedCurrentUser().getOrThrow()
+        assertTrue(repository.markDirtyAndBackup().isSuccess)
+        assertEquals(2, api.saveAttempts.size)
+        assertEquals("user_backup_1", api.saveAttempts.last().authenticatedUserId)
+        assertEquals(false, api.remoteBackup?.payload?.settings?.soundAlertsEnabled)
+        val attemptsBeforeSwitch = api.saveAttempts.size
+
         sessionManager.saveTokens(
             accessToken = "other-access",
             refreshToken = "other-refresh",
@@ -732,10 +764,31 @@ class UserDataSyncRepositoryTest {
         api.remoteBackup = null
         api.serverRevision = 0
 
-        assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
-        assertEquals(true, api.lastSavedRequest?.payload?.settings?.soundAlertsEnabled)
-    }
+        assertEquals(UserDataSyncOutcome.CONFLICT, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals("user_backup_1", repository.conflictState.value?.localOwnerUserId)
+        assertEquals(false, repository.conflictState.value?.localSnapshot?.payload?.settings?.soundAlertsEnabled)
+        assertEquals(attemptsBeforeSwitch, api.saveAttempts.size)
+        assertTrue(api.saveAttempts.all { it.authenticatedUserId == "user_backup_1" })
 
+        // Explicit Keep Device cannot transfer one account's saved data to another account.
+        assertTrue(repository.keepDeviceVersionConfirmed().isFailure)
+        assertEquals(attemptsBeforeSwitch, api.saveAttempts.size)
+        assertTrue(api.saveAttempts.all { it.authenticatedUserId == "user_backup_1" })
+
+        // Choosing the new account's empty website state archives, rather than uploads,
+        // the previous account's local copy before switching the local owner marker.
+        assertTrue(repository.useWebsiteVersion().isSuccess)
+        assertEquals(true, preferencesRepository.soundAlertsEnabled.first())
+        val syncPrefs = context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+        assertEquals("user_backup_2", syncPrefs.getString("local_owner_user_id", null))
+        val archiveJson = syncPrefs.all.entries
+            .first { it.key.startsWith("preserved_local_snapshot_user_backup_1_") }
+            .value as String
+        val archived = NetworkClient.moshi.adapter(UserDataBackupDto::class.java).fromJson(archiveJson)
+        assertEquals(false, archived?.payload?.settings?.soundAlertsEnabled)
+        assertEquals(attemptsBeforeSwitch, api.saveAttempts.size)
+        assertTrue(api.saveAttempts.all { it.authenticatedUserId == "user_backup_1" })
+    }
     @Test
     fun `older upload response cannot clear newer local dirty state`() = runBlocking {
         api.beforeSave = {
@@ -751,7 +804,15 @@ class UserDataSyncRepositoryTest {
             .getInt("server_revision_user_backup_1", 0))
     }
 
-    private class FakeUserDataApi : UserDataApi {
+    private data class FakeSaveAttempt(
+        val authenticatedUserId: String?,
+        val request: UserDataBackupRequestDto
+    )
+
+    private class FakeUserDataApi(
+        private val sessionManager: SessionManager
+    ) : UserDataApi {
+        val saveAttempts = mutableListOf<FakeSaveAttempt>()
         var remoteBackup: UserDataBackupDto? = null
         var lastSavedRequest: UserDataBackupRequestDto? = null
         var serverRevision: Int = 0
@@ -777,6 +838,10 @@ class UserDataSyncRepositoryTest {
         override suspend fun saveUserData(
             request: UserDataBackupRequestDto
         ): Response<ApiResponse<UserDataBackupDto>> {
+            saveAttempts += FakeSaveAttempt(
+                authenticatedUserId = sessionManager.getUserId(),
+                request = request
+            )
             lastSavedRequest = request
             if (failUploads) return Response.error(
                 500,
