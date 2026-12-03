@@ -59,12 +59,9 @@ export class DeviceService {
       const sameInstallation = normalDevices.find(
         (item) => item.installationUuid === installationUuid
       );
-      const samePhysicalDevice = deviceFingerprint
-        ? normalDevices.find(
-            (item) => !!item.deviceFingerprint && item.deviceFingerprint === deviceFingerprint
-          )
-        : undefined;
-      const target = sameInstallation || samePhysicalDevice;
+      // deviceFingerprint is an Android_ID-derived legacy hint, not a hardware identity.
+      // It may change with the APK signing key and must never auto-rebind device records.
+      const target = sameInstallation;
       const activeSessions = await tx.session.findMany({
         where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
         select: { id: true, deviceId: true },
@@ -118,27 +115,7 @@ export class DeviceService {
             lastSeenAt: new Date(),
           },
         });
-      } else if (samePhysicalDevice) {
-        if (existingInstallationDevice && existingInstallationDevice.id !== samePhysicalDevice.id) {
-          throw {
-            code: ErrorCodes.DEVICE_MISMATCH,
-            message: 'This installation is already associated with a different device record.',
-          };
-        }
-
-        result = await tx.device.update({
-          where: { id: samePhysicalDevice.id },
-          data: {
-            status: DeviceStatus.AUTHORIZED,
-            installationUuid,
-            model: model || samePhysicalDevice.model,
-            androidVersion: androidVersion || samePhysicalDevice.androidVersion,
-            lastSeenAt: new Date(),
-          },
-        });
-        // AuthService owns login-session rotation/reinstall revocation. This
-        // authenticated registration endpoint must not sign out its caller.
-      } else if (existingInstallationDevice) {
+      } else if (existingInstallationDevice) {      } else if (existingInstallationDevice) {
         // Recover only legacy LOCKED records from the former automatic
         // second-device rejection. Explicit RESET/REVOKED records were blocked above.
         result = await tx.device.update({
