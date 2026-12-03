@@ -158,7 +158,10 @@ describe('Trusted Admin Test Device multi-account binding exception', () => {
     await assert.rejects(
       () => login(email, `other-install-${randomUUID()}`, `other-fp-${randomUUID()}`),
       (err: any) => {
-        assert.equal(err.code, 'DEVICE_MISMATCH');
+        assert.equal(err.code, 'SESSION_TAKEOVER_REQUIRED');
+        assert.ok(Array.isArray(err.details?.expectedActiveDeviceIds));
+        assert.equal(err.details.expectedActiveDeviceIds.length, 1);
+        assert.deepEqual(err.details.expectedActiveSessionIds, []);
         return true;
       }
     );
