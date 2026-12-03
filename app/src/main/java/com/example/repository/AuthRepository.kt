@@ -124,6 +124,9 @@ class AuthRepository(
         expectedActiveSessionIds: List<String>,
         expectedActiveDeviceIds: List<String>
     ): Result<UserProfile> {
+        pendingSessionTakeoverToken = null
+        pendingSessionTakeoverExpectedIds = emptyList()
+        pendingSessionTakeoverExpectedDeviceIds = emptyList()
         _authState.value = AuthState.SigningIn
 
         // Credential Manager can launch UI. Keep this work on the caller/Main dispatcher rather
