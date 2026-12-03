@@ -680,7 +680,7 @@ export class AuthService {
               console.warn('Legacy device fingerprint audit log error:', auditErr);
             }
           }
-        } else if (existingInstallationDevice) {        } else if (existingInstallationDevice) {
+        } else if (existingInstallationDevice) {
           // Reuse an old LOCKED record created by legacy automatic second-device
           // rejection. RESET/REVOKED records were excluded above and stay blocked.
           currentDevice = await tx.device.update({
