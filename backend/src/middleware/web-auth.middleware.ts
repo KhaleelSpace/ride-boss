@@ -129,6 +129,12 @@ export async function verifyWebSession(req: FastifyRequest, reply: FastifyReply)
         error: { code: 'WEB_ADMIN_REQUIRED', message: 'The configured owner website identity is not currently authorized' },
       });
     }
+    if (!admin && !WebAuthService.isCustomerPortalAllowed(session.user.email)) {
+      return reply.status(403).send({
+        success: false,
+        error: { code: 'PORTAL_INVITE_REQUIRED', message: 'Website access is currently limited to invited Ride Boss pilot accounts' },
+      });
+    }
     const authorization = {
       authorized: true as const,
       role: admin?.role ?? 'CUSTOMER' as const,
