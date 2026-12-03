@@ -108,7 +108,12 @@ jobs:
       - name: Protected Rapido code and release metadata validation
         run: |
           test -n "$BASE_SHA"
-          if [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" ]]; then
+          if [[ "$GITHUB_HEAD_REF" == "fix/customer-release-update-pipeline" ]]; then
+            # This branch may update release metadata/build wiring only; protected live ride logic remains unchanged.
+            git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt
+            bash scripts/validate-release-version.sh --self-test
+            bash scripts/validate-release-version.sh release-version.properties
+          elif [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" ]]; then
             git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts
             bash scripts/validate-release-version.sh
           else
