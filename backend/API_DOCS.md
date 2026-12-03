@@ -112,11 +112,11 @@ Returns enabled, active membership plans with exact prices and durations.
 
 ### 2. Authentication
 
-#### Website browser authentication (Admin pilot)
+#### Website browser authentication (Driver Portal)
 
-Website authentication is separate from the Android bearer-token and device-session flow. Login requires a verified Google ID token whose exact audience is `GOOGLE_WEB_CLIENT_ID`. The Google subject must already map to a User, and the verified email must match that User. Only an existing authorized Admin account (including the configured Admin-driver identity) is admitted; website login never creates or links Users.
+Website authentication is separate from the Android bearer-token and device-session flow. Login requires a verified Google ID token whose exact audience is `GOOGLE_WEB_CLIENT_ID`. The Google subject must match an existing `User.googleSub`, the token email must be verified, and the normalized verified email must match the stored User email with `User.emailVerified = true`. Unknown Google identities are rejected; customer Users are never created or auto-linked by website login. Existing customers can sign in without an Admin database record and without an active paid membership.
 
-For the initial pilot, access is limited to the configured owner Super Admin: the Admin record must have the email in `ADMIN_INITIAL_EMAIL` and role `SUPER_ADMIN`. The configured `ADMIN_DRIVER_LOGIN_EMAIL` Google identity is accepted only when it maps through an existing User to that same owner Super Admin record. Other Super Admin, Admin, and Support accounts are not admitted. Authorization is rechecked on every website session request.
+Normal existing customers receive the `CUSTOMER` website role and can use Dashboard, Home Page Settings, Filters, GO TO Areas, and NO GO Areas. Only the configured owner Super Admin receives `SUPER_ADMIN` website authorization and Admin Settings access. The owner Admin record must match `ADMIN_INITIAL_EMAIL` and have role `SUPER_ADMIN`. The configured `ADMIN_DRIVER_LOGIN_EMAIL` Google identity remains supported only when its existing User record matches that verified Google identity and it maps to the same configured owner Super Admin database record. Other Admin, Support, or unrelated Super Admin records never receive website Admin Settings permissions. Locked, disabled, unknown, email-mismatched, or unverified accounts are rejected. Account status and owner authorization are rechecked on every website session request. Membership status is not an additional website sign-in requirement.
 
 | Method | Endpoint | Authentication |
 |---|---|---|
@@ -292,7 +292,7 @@ Processes PhonePe payment verification and triggers the atomic membership activa
 `UserDataBackup.revision` is independent of `schemaVersion`. Existing backups retain their JSON payload and start at revision `1`; accounts without a backup report revision `0`.
 
 - Android: `GET /api/v1/user-data` and `PUT /api/v1/user-data` continue to use Android authentication.
-- Website: `GET /api/v1/web/user-data` and `PUT /api/v1/web/user-data` use the independent website `WebSession`. GET requires the website read-origin guard; PUT requires an exact same-origin `Origin`. Both are `Cache-Control: no-store`.
+- Website: `GET /api/v1/web/user-data` and `PUT /api/v1/web/user-data` use the independent website `WebSession`. Both select `UserDataBackup` only by the authenticated `WebSession.userId`; any client-supplied `userId` is ignored. GET requires the website read-origin guard; PUT requires an exact same-origin `Origin`. Both are `Cache-Control: no-store`. Customer writes cannot modify the owner-only `adminPickupRejectEnabled` or `adminPickupBlockedLocations` settings; existing server values are preserved.
 - A successful write response contains `{ success: true, data: { schemaVersion, payload, payloadJson, updatedAt, revision, versionedSyncEnabled }, revision, versionedSyncEnabled }`. `payloadJson` is a lossless serialized payload for older Android clients to retain additive fields.
 - A versioned PUT supplies `{ schemaVersion, payload, expectedRevision }`. The server atomically compares the expected revision, increments it, and permanently enables versioned sync for that account.
 - A stale write returns HTTP `409` with `{ success: false, error: { code: "REVISION_CONFLICT", message }, data: <latest backup or null>, revision, versionedSyncEnabled }`.
@@ -303,7 +303,7 @@ The website must submit the revision attached to the snapshot it edited. On `409
 
 ### Driver Portal
 
-The independent settings portal is served at `/driver-portal`; it does not replace the existing `/admin` panel. Its Google Identity Services client ID is read at runtime from `GET /api/v1/web/auth/config` (the client ID is public OAuth configuration, not a secret). Browser login, identity, logout, and snapshot requests use the existing `/api/v1/web/auth/*` and `/api/v1/web/user-data` routes with the independent HttpOnly WebSession cookie.
+The independent settings portal is served at `/driver-portal`; it does not replace the existing `/admin` panel. Its Google Identity Services client ID is read at runtime from `GET /api/v1/web/auth/config` (the client ID is public OAuth configuration, not a secret). Browser login, identity, logout, and snapshot requests use the existing `/api/v1/web/auth/*` and `/api/v1/web/user-data` routes with the independent HttpOnly WebSession cookie. Existing customers receive customer-level authorization; the sidebar and Dashboard omit Admin Settings for customers, and direct hash navigation is redirected to Dashboard. Only the configured owner Super Admin receives the server-issued `SUPER_ADMIN` website role.
 
 The portal edits the existing user-data snapshot in place. Standard filters map to `mainFilterEnabled`, `filter2Enabled` through `filter6Enabled`, `minFareRupees`, `filter2MinFareRupees` through `filter6MinFareRupees`, `maxPickupDistanceKm`, `filter2MaxPickupDistanceKm` through `filter6MaxPickupDistanceKm`, and corresponding `maxDropDistanceKm` keys. Android uses the ordered first five `additionalNormalFilters` rules as Filters 2–6 whenever that array is present; the portal keeps those rule fields synchronized with the legacy keys. The remainder of that list and `extraAmountFilters` are edited as complete DynamicFilterRule objects, retaining IDs, ordering, and additive properties.
 
