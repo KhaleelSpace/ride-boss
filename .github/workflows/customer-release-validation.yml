@@ -84,7 +84,7 @@ jobs:
           VERSION_CODE="$(sed -n 's/^VERSION_CODE=//p' release-version.properties)"
           VERSION_NAME="$(sed -n 's/^VERSION_NAME=//p' release-version.properties)"
           test -s "$APK"
-          BUILD_TOOLS="$(find "\${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          BUILD_TOOLS="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           AAPT="$BUILD_TOOLS/aapt"
           APKSIGNER="$BUILD_TOOLS/apksigner"
           test -x "$AAPT"
