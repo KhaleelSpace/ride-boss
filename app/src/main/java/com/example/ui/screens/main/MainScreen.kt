@@ -412,6 +412,11 @@ fun MainScreen(
                                 "No changes will be replaced until you confirm the next step. The current phone snapshot can be kept or safely archived before using the website version."
                             )
                         }
+                        if (userDataConflict?.hasSavedLocalArchive == true) {
+                            TextButton(onClick = appViewModel::restoreSavedUserDataSnapshot) {
+                                Text("Restore Saved Copy for This Account")
+                            }
+                        }
                     }
                 },
                 confirmButton = {
