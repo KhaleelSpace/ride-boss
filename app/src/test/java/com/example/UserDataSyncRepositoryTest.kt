@@ -18,6 +18,7 @@ import com.example.network.UserDataApi
 import com.example.network.model.ApiResponse
 import com.example.network.model.UserDataBackupDto
 import com.example.network.model.UserDataBackupRequestDto
+import com.example.network.model.UserDataPayloadDto
 import com.example.network.model.UserSettingsBackupDto
 import com.example.repository.AreaRepository
 import com.example.repository.RidePreferencesRepository
@@ -325,6 +326,157 @@ class UserDataSyncRepositoryTest {
         assertEquals(161f, restored.filter6FareFilterConfig.minFareRupees)
         assertEquals(1.6f, restored.filter6DistanceFilterConfig.maxPickupDistanceKm)
         assertEquals(12f, restored.filter6DistanceFilterConfig.maxDropDistanceKm)
+    }
+
+    @Test
+    fun `fresh installation restores existing account data without a false conflict`() = runBlocking {
+        api.serverRevision = 4
+        api.remoteBackup = UserDataBackupDto(
+            schemaVersion = 1,
+            payload = UserDataPayloadDto(
+                settings = UserSettingsBackupDto(tutorialCompleted = true, minFareRupees = 275f)
+            ),
+            revision = 4,
+            versionedSyncEnabled = true
+        )
+
+        val result = repository.restoreOrSeedCurrentUser()
+
+        assertEquals(UserDataSyncOutcome.RESTORED, result.getOrThrow())
+        assertEquals(true, preferencesRepository.isTutorialCompleted.first())
+        assertEquals(275f, preferencesRepository.filterConfig.first().fareFilterConfig.minFareRupees)
+        assertNull(repository.conflictState.value)
+        assertEquals(
+            "user_backup_1",
+            context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+                .getString("local_owner_user_id", null)
+        )
+        assertTrue(
+            context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+                .all.keys.none { it.startsWith("preserved_local_snapshot_") }
+        )
+    }
+
+    @Test
+    fun `unclaimed non-empty new phone data conflicts instead of being silently replaced by server data`() = runBlocking {
+        api.serverRevision = 6
+        api.remoteBackup = UserDataBackupDto(
+            schemaVersion = 1,
+            payload = UserDataPayloadDto(
+                settings = UserSettingsBackupDto(tutorialCompleted = true, minFareRupees = 300f)
+            ),
+            revision = 6,
+            versionedSyncEnabled = true
+        )
+        preferencesRepository.setSoundAlertsEnabled(false)
+        areaRepository.addGoToGroup(
+            GoToGroup(
+                id = "new-phone-local-go",
+                name = "Local phone areas",
+                isEnabled = true,
+                areas = listOf("Ameerpet", "Madhapur"),
+                createdAt = 444L
+            )
+        )
+
+        val result = repository.restoreOrSeedCurrentUser()
+
+        assertEquals(UserDataSyncOutcome.CONFLICT, result.getOrThrow())
+        assertEquals(false, preferencesRepository.soundAlertsEnabled.first())
+        assertEquals("Local phone areas", areaRepository.goToGroups.first().single().name)
+        assertEquals(300f, repository.conflictState.value?.remoteSnapshot?.payload?.settings?.minFareRupees)
+        assertEquals(null, repository.conflictState.value?.localOwnerUserId)
+        assertNull(api.lastSavedRequest)
+
+        // Cancel means doing nothing: no server upload and no local replacement.
+        assertEquals(false, preferencesRepository.soundAlertsEnabled.first())
+        assertEquals("Local phone areas", areaRepository.goToGroups.first().single().name)
+
+        // Explicitly selecting the account's website copy first archives this phone's data.
+        assertTrue(repository.useWebsiteVersion().isSuccess)
+        assertEquals(true, preferencesRepository.isTutorialCompleted.first())
+        assertEquals(300f, preferencesRepository.filterConfig.first().fareFilterConfig.minFareRupees)
+        assertTrue(areaRepository.goToGroups.first().isEmpty())
+
+        val syncPrefs = context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+        val archiveJson = syncPrefs.all.entries
+            .first { it.key.startsWith("preserved_local_snapshot_unclaimed_") }
+            .value as String
+        val archived = NetworkClient.moshi.adapter(UserDataBackupDto::class.java).fromJson(archiveJson)
+        assertEquals(false, archived?.payload?.settings?.soundAlertsEnabled)
+        assertEquals("Local phone areas", archived?.payload?.goToGroups?.single()?.name)
+    }
+
+    @Test
+    fun `different local account owner is preserved and cannot be uploaded to current account`() = runBlocking {
+        val syncPrefs = context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+        syncPrefs.edit()
+            .putString("local_owner_user_id", "user_backup_previous")
+            .putBoolean("dirty", false)
+            .commit()
+        api.serverRevision = 3
+        api.remoteBackup = UserDataBackupDto(
+            schemaVersion = 1,
+            payload = UserDataPayloadDto(
+                settings = UserSettingsBackupDto(tutorialCompleted = true, minFareRupees = 350f)
+            ),
+            revision = 3,
+            versionedSyncEnabled = true
+        )
+        preferencesRepository.setSoundAlertsEnabled(false)
+        areaRepository.addNoGoGroup(
+            NoGoGroup(
+                id = "previous-account-no-go",
+                name = "Previous account list",
+                isEnabled = true,
+                areas = listOf("Old area"),
+                preferredAction = AreaAction.REJECT,
+                createdAt = 555L
+            )
+        )
+
+        assertEquals(UserDataSyncOutcome.CONFLICT, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals("user_backup_previous", syncPrefs.getString("local_owner_user_id", null))
+        assertEquals(false, preferencesRepository.soundAlertsEnabled.first())
+        assertEquals("Previous account list", areaRepository.noGoAreas.first().single().name)
+
+        assertTrue(repository.keepDeviceVersionConfirmed().isFailure)
+        assertNull(api.lastSavedRequest)
+        assertEquals("user_backup_previous", syncPrefs.getString("local_owner_user_id", null))
+
+        assertTrue(repository.useWebsiteVersion().isSuccess)
+        assertEquals("user_backup_1", syncPrefs.getString("local_owner_user_id", null))
+        assertEquals(true, preferencesRepository.isTutorialCompleted.first())
+        assertEquals(350f, preferencesRepository.filterConfig.first().fareFilterConfig.minFareRupees)
+        assertTrue(areaRepository.noGoAreas.first().isEmpty())
+
+        val archiveJson = syncPrefs.all.entries
+            .first { it.key.startsWith("preserved_local_snapshot_user_backup_previous_") }
+            .value as String
+        val archived = NetworkClient.moshi.adapter(UserDataBackupDto::class.java).fromJson(archiveJson)
+        assertEquals("Previous account list", archived?.payload?.noGoGroups?.single()?.name)
+        assertEquals(listOf("Old area"), archived?.payload?.noGoGroups?.single()?.areas)
+    }
+
+    @Test
+    fun `unclaimed local data is not silently seeded when the new account has no server backup`() = runBlocking {
+        preferencesRepository.setSoundAlertsEnabled(false)
+        areaRepository.addGoToGroup(
+            GoToGroup(
+                id = "unclaimed-no-server",
+                name = "Unclaimed local list",
+                isEnabled = true,
+                areas = listOf("Banjara Hills"),
+                createdAt = 666L
+            )
+        )
+
+        assertEquals(UserDataSyncOutcome.CONFLICT, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals(false, preferencesRepository.soundAlertsEnabled.first())
+        assertEquals("Unclaimed local list", areaRepository.goToGroups.first().single().name)
+        assertNull(api.lastSavedRequest)
+        assertEquals(null, context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+            .getString("local_owner_user_id", null))
     }
 
     @Test
