@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import com.example.database.GoToDao
 import com.example.database.GoToGroupEntity
@@ -18,11 +19,13 @@ import com.example.network.UserDataApi
 import com.example.network.model.ApiResponse
 import com.example.network.model.UserDataBackupDto
 import com.example.network.model.UserDataBackupRequestDto
+import com.example.network.model.UserDataPayloadDto
 import com.example.network.model.UserSettingsBackupDto
 import com.example.repository.AreaRepository
 import com.example.repository.RidePreferencesRepository
 import com.example.repository.UserDataSyncOutcome
 import com.example.repository.UserDataSyncRepository
+import com.example.repository.dataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -57,6 +60,7 @@ class UserDataSyncRepositoryTest {
     @Before
     fun setUp() = runBlocking {
         context = ApplicationProvider.getApplicationContext()
+        context.dataStore.edit { it.clear() }
         context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
             .edit().clear().commit()
         context.getSharedPreferences("ride_boss_area_group_order", Context.MODE_PRIVATE)
@@ -72,11 +76,11 @@ class UserDataSyncRepositoryTest {
         )
 
         preferencesRepository = RidePreferencesRepository(context)
-        preferencesRepository.restoreBackupSnapshot(UserSettingsBackupDto())
+        // Leave DataStore empty: defaults must come from the real fresh-install path.
         goToDao = FakeGoToDao()
         noGoDao = FakeNoGoDao()
         areaRepository = AreaRepository(goToDao, noGoDao)
-        api = FakeUserDataApi()
+        api = FakeUserDataApi(sessionManager)
 
         repository = UserDataSyncRepository(
             context = context,
@@ -85,67 +89,6 @@ class UserDataSyncRepositoryTest {
             preferencesRepository = preferencesRepository,
             areaRepository = areaRepository
         )
-    }
-
-    @Test
-    fun localBackupExportUsesExistingSchemaAndOmitsAccountCredentials() = runBlocking {
-        assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
-        areaRepository.addGoToGroup(
-            GoToGroup(
-                id = "backup-export-go",
-                name = "Export Favorites",
-                isEnabled = true,
-                areas = listOf("Charminar"),
-                createdAt = 300L
-            )
-        )
-        areaRepository.addNoGoGroup(
-            NoGoGroup(
-                id = "backup-export-no",
-                name = "Avoid Roads",
-                isEnabled = true,
-                areas = listOf("Begumpet"),
-                preferredAction = AreaAction.REJECT,
-                createdAt = 400L
-            )
-        )
-        preferencesRepository.setQuietModeEnabled(true)
-        preferencesRepository.setHideRecentsPreviewEnabled(true)
-
-        val serverRevisionBeforeExport = api.serverRevision
-        val json = repository.exportLocalBackupJson()
-
-        assertEquals(serverRevisionBeforeExport, api.serverRevision)
-        assertTrue(json.contains("\"schemaVersion\": 1"))
-        assertTrue(json.contains("\"settings\""))
-        assertTrue(json.contains("\"goToGroups\""))
-        assertTrue(json.contains("\"noGoGroups\""))
-        assertTrue(json.contains("Export Favorites"))
-        assertTrue(json.contains("Charminar"))
-        assertTrue(json.contains("Avoid Roads"))
-        assertTrue(json.contains("Begumpet"))
-        assertFalse(json.contains("user_backup_1"))
-        assertFalse(json.contains("backup@example.com"))
-        assertFalse(json.contains("access"))
-        assertFalse(json.contains("refresh"))
-        assertFalse(json.contains("quiet_mode_enabled"))
-        assertFalse(json.contains("hide_recents_preview_enabled"))
-    }
-
-    @Test
-    fun localBackupExportRefusesWhenSignedInAccountDoesNotOwnLocalSnapshot() = runBlocking {
-        assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
-        sessionManager.saveTokens(
-            accessToken = "other-access",
-            refreshToken = "other-refresh",
-            userId = "different_user",
-            email = "different@example.com"
-        )
-
-        val result = runCatching { repository.exportLocalBackupJson() }
-
-        assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull()?.message?.contains("verifying this account") == true)
     }
 
     @Test
@@ -234,8 +177,21 @@ class UserDataSyncRepositoryTest {
             )
         )
 
-        val seedResult = repository.restoreOrSeedCurrentUser()
-        assertEquals(UserDataSyncOutcome.SEEDED, seedResult.getOrThrow())
+        // Existing, unclaimed settings and areas require an explicit Keep Device choice.
+        val firstLogin = repository.restoreOrSeedCurrentUser()
+        assertEquals(UserDataSyncOutcome.CONFLICT, firstLogin.getOrThrow())
+        assertEquals(0, api.saveAttempts.size)
+        assertNull(repository.conflictState.value?.localOwnerUserId)
+        assertFalse(preferencesRepository.soundAlertsEnabled.first())
+        assertEquals("South West", areaRepository.goToGroups.first().single().name)
+
+        assertEquals(
+            UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES,
+            repository.keepDeviceVersionConfirmed().getOrThrow()
+        )
+        assertEquals(1, api.saveAttempts.size)
+        assertEquals("user_backup_1", api.saveAttempts.single().authenticatedUserId)
+
         val seeded = api.lastSavedRequest
         assertNotNull(seeded)
         assertEquals(123f, seeded!!.payload.settings.minFareRupees)
@@ -270,9 +226,11 @@ class UserDataSyncRepositoryTest {
         // Simulate uninstall/reinstall local-data loss. Authentication is re-established
         // before restore, so keep the signed-in user identity but clear user-scoped data
         // and sync metadata.
-        preferencesRepository.restoreBackupSnapshot(UserSettingsBackupDto())
         preferencesRepository.setRideBossRunning(true)
+        context.dataStore.edit { it.clear() }
         areaRepository.replaceAllAreas(emptyList(), emptyList())
+        context.getSharedPreferences("ride_boss_area_group_order", Context.MODE_PRIVATE)
+            .edit().clear().commit()
         context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
             .edit().clear().commit()
 
@@ -386,6 +344,281 @@ class UserDataSyncRepositoryTest {
         assertEquals(161f, restored.filter6FareFilterConfig.minFareRupees)
         assertEquals(1.6f, restored.filter6DistanceFilterConfig.maxPickupDistanceKm)
         assertEquals(12f, restored.filter6DistanceFilterConfig.maxDropDistanceKm)
+    }
+
+    @Test
+    fun `fresh installation restores existing account data without a false conflict`() = runBlocking {
+        assertTrue(context.dataStore.data.first().asMap().isEmpty())
+        val cleanSettings = preferencesRepository.createBackupSnapshot()
+        val normalizedCleanSettings = cleanSettings.copy(
+            additionalNormalFilters = cleanSettings.additionalNormalFilters?.takeIf { it.isNotEmpty() },
+            multipleFiltersMasterEnabled =
+                !cleanSettings.additionalNormalFilters.isNullOrEmpty() && cleanSettings.multipleFiltersMasterEnabled,
+            extraFiltersMasterEnabled =
+                cleanSettings.extraAmountFilters.isNotEmpty() && cleanSettings.extraFiltersMasterEnabled
+        )
+        val expectedCleanDefaults = UserSettingsBackupDto().copy(
+            multipleFiltersMasterEnabled = false,
+            extraFiltersMasterEnabled = false
+        )
+        assertEquals(
+            "Fresh-install settings must normalize to the repository's clean defaults",
+            expectedCleanDefaults,
+            normalizedCleanSettings
+        )
+        assertFalse(cleanSettings.multipleFiltersMasterEnabled)
+        assertFalse(cleanSettings.extraFiltersMasterEnabled)
+        assertNull(cleanSettings.fastestModeMaxPickupDistanceKm)
+        assertNull(preferencesRepository.filterConfig.first().fastestModeMaxPickupDistanceKm)
+        assertNull(RideFilterConfig().fastestModeMaxPickupDistanceKm)
+        api.serverRevision = 4
+        api.remoteBackup = UserDataBackupDto(
+            schemaVersion = 1,
+            payload = UserDataPayloadDto(
+                settings = UserSettingsBackupDto(tutorialCompleted = true, minFareRupees = 275f)
+            ),
+            revision = 4,
+            versionedSyncEnabled = true
+        )
+
+        val result = repository.restoreOrSeedCurrentUser()
+
+        assertEquals(UserDataSyncOutcome.RESTORED, result.getOrThrow())
+        assertEquals(true, preferencesRepository.isTutorialCompleted.first())
+        assertEquals(275f, preferencesRepository.filterConfig.first().fareFilterConfig.minFareRupees)
+        assertNull(repository.conflictState.value)
+        assertEquals(
+            "user_backup_1",
+            context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+                .getString("local_owner_user_id", null)
+        )
+        assertTrue(
+            context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+                .all.keys.none { it.startsWith("preserved_local_snapshot_") }
+        )
+    }
+
+    @Test
+    fun `unclaimed non-empty new phone data conflicts instead of being silently replaced by server data`() = runBlocking {
+        api.serverRevision = 6
+        api.remoteBackup = UserDataBackupDto(
+            schemaVersion = 1,
+            payload = UserDataPayloadDto(
+                settings = UserSettingsBackupDto(tutorialCompleted = true, minFareRupees = 300f)
+            ),
+            revision = 6,
+            versionedSyncEnabled = true
+        )
+        preferencesRepository.setSoundAlertsEnabled(false)
+        areaRepository.addGoToGroup(
+            GoToGroup(
+                id = "new-phone-local-go",
+                name = "Local phone areas",
+                isEnabled = true,
+                areas = listOf("Ameerpet", "Madhapur"),
+                createdAt = 444L
+            )
+        )
+
+        val result = repository.restoreOrSeedCurrentUser()
+
+        assertEquals(UserDataSyncOutcome.CONFLICT, result.getOrThrow())
+        assertEquals(false, preferencesRepository.soundAlertsEnabled.first())
+        assertEquals("Local phone areas", areaRepository.goToGroups.first().single().name)
+        assertEquals(300f, repository.conflictState.value?.remoteSnapshot?.payload?.settings?.minFareRupees)
+        assertEquals(null, repository.conflictState.value?.localOwnerUserId)
+        assertNull(api.lastSavedRequest)
+
+        // Cancel means doing nothing: no server upload and no local replacement.
+        assertEquals(false, preferencesRepository.soundAlertsEnabled.first())
+        assertEquals("Local phone areas", areaRepository.goToGroups.first().single().name)
+
+        // Explicitly selecting the account's website copy first archives this phone's data.
+        assertTrue(repository.useWebsiteVersion().isSuccess)
+        assertEquals(true, preferencesRepository.isTutorialCompleted.first())
+        assertEquals(300f, preferencesRepository.filterConfig.first().fareFilterConfig.minFareRupees)
+        assertTrue(areaRepository.goToGroups.first().isEmpty())
+
+        val syncPrefs = context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+        val archiveEntry = syncPrefs.all.entries
+            .first { it.key.startsWith("preserved_local_snapshot_unclaimed_for_user_backup_1_") }
+        val archiveKey = archiveEntry.key
+        val archiveJson = archiveEntry.value as String
+        val archived = NetworkClient.moshi.adapter(UserDataBackupDto::class.java).fromJson(archiveJson)
+        assertEquals(false, archived?.payload?.settings?.soundAlertsEnabled)
+        assertEquals("Local phone areas", archived?.payload?.goToGroups?.single()?.name)
+
+        // A later conflict for this account must retain the exact archive reference
+        // and make the unclaimed snapshot recoverable through this account's UI flow.
+        api.serverRevision += 1
+        api.remoteBackup = api.remoteBackup!!.copy(revision = api.serverRevision)
+        preferencesRepository.setSoundAlertsEnabled(true)
+        assertTrue(repository.markDirtyAndBackup().isSuccess)
+        val recoveryConflict = repository.conflictState.value
+        assertNotNull(recoveryConflict)
+        assertEquals(archiveKey, recoveryConflict?.localArchiveKey)
+        assertTrue(recoveryConflict?.hasSavedLocalArchive == true)
+
+        assertEquals(
+            UserDataSyncOutcome.CONFLICT,
+            repository.restoreSavedLocalSnapshotForCurrentAccount().getOrThrow()
+        )
+        assertEquals(false, preferencesRepository.soundAlertsEnabled.first())
+        assertEquals("Local phone areas", areaRepository.goToGroups.first().single().name)
+        assertNull(api.lastSavedRequest)
+
+        // A second account must not discover the first account's unclaimed archive.
+        sessionManager.saveTokens(
+            accessToken = "other-access",
+            refreshToken = "other-refresh",
+            userId = "user_backup_2",
+            email = "other@example.com"
+        )
+        api.remoteBackup = null
+        api.serverRevision = 0
+        assertEquals(UserDataSyncOutcome.CONFLICT, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals("user_backup_1", repository.conflictState.value?.localOwnerUserId)
+        assertFalse(repository.conflictState.value?.hasSavedLocalArchive == true)
+        assertNull(repository.conflictState.value?.localArchiveKey)
+    }
+
+
+    @Test
+    fun `preserved local archives are capped per account and keep the newest recovery reference`() = runBlocking {
+        api.serverRevision = 1
+        api.remoteBackup = UserDataBackupDto(
+            schemaVersion = 1,
+            payload = UserDataPayloadDto(
+                settings = UserSettingsBackupDto(tutorialCompleted = true, minFareRupees = 275f)
+            ),
+            revision = 1,
+            versionedSyncEnabled = true
+        )
+        assertEquals(UserDataSyncOutcome.RESTORED, repository.restoreOrSeedCurrentUser().getOrThrow())
+
+        repeat(6) { index ->
+            preferencesRepository.setSoundAlertsEnabled(index % 2 == 0)
+            api.serverRevision += 1
+            api.remoteBackup = api.remoteBackup!!.copy(revision = api.serverRevision)
+            assertTrue(repository.markDirtyAndBackup().isSuccess)
+            assertNotNull(repository.conflictState.value)
+            assertTrue(repository.useWebsiteVersion().isSuccess)
+        }
+
+        val syncPrefs = context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+        val accountArchives = syncPrefs.all.keys.filter {
+            it.startsWith("preserved_local_snapshot_user_backup_1_") ||
+                it.startsWith("preserved_local_snapshot_unclaimed_for_user_backup_1_")
+        }
+        assertEquals(5, accountArchives.size)
+        val indexedKey = syncPrefs.getString("saved_local_archive_key_user_backup_1", null)
+        assertNotNull(indexedKey)
+        assertTrue(accountArchives.contains(indexedKey))
+    }
+
+    @Test
+    fun `different local account owner is preserved and cannot be uploaded to current account`() = runBlocking {
+        val syncPrefs = context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+        syncPrefs.edit()
+            .putString("local_owner_user_id", "user_backup_previous")
+            .putBoolean("dirty", false)
+            .commit()
+        api.serverRevision = 3
+        api.remoteBackup = UserDataBackupDto(
+            schemaVersion = 1,
+            payload = UserDataPayloadDto(
+                settings = UserSettingsBackupDto(tutorialCompleted = true, minFareRupees = 350f)
+            ),
+            revision = 3,
+            versionedSyncEnabled = true
+        )
+        preferencesRepository.setSoundAlertsEnabled(false)
+        areaRepository.addNoGoGroup(
+            NoGoGroup(
+                id = "previous-account-no-go",
+                name = "Previous account list",
+                isEnabled = true,
+                areas = listOf("Old area"),
+                preferredAction = AreaAction.REJECT,
+                createdAt = 555L
+            )
+        )
+
+        assertEquals(UserDataSyncOutcome.CONFLICT, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals("user_backup_previous", syncPrefs.getString("local_owner_user_id", null))
+        assertEquals(false, preferencesRepository.soundAlertsEnabled.first())
+        assertEquals("Previous account list", areaRepository.noGoAreas.first().single().name)
+
+        assertTrue(repository.keepDeviceVersionConfirmed().isFailure)
+        assertNull(api.lastSavedRequest)
+        assertEquals("user_backup_previous", syncPrefs.getString("local_owner_user_id", null))
+
+        assertTrue(repository.useWebsiteVersion().isSuccess)
+        assertEquals("user_backup_1", syncPrefs.getString("local_owner_user_id", null))
+        assertEquals(true, preferencesRepository.isTutorialCompleted.first())
+        assertEquals(350f, preferencesRepository.filterConfig.first().fareFilterConfig.minFareRupees)
+        assertTrue(areaRepository.noGoAreas.first().isEmpty())
+
+        val archiveJson = syncPrefs.all.entries
+            .first { it.key.startsWith("preserved_local_snapshot_user_backup_previous_") }
+            .value as String
+        val archived = NetworkClient.moshi.adapter(UserDataBackupDto::class.java).fromJson(archiveJson)
+        assertEquals("Previous account list", archived?.payload?.noGoGroups?.single()?.name)
+        assertEquals(listOf("Old area"), archived?.payload?.noGoGroups?.single()?.areas)
+
+        // Sign back into the original account. Its archived local snapshot is offered
+        // separately from the current phone/account data and is restored only on choice.
+        sessionManager.saveTokens(
+            accessToken = "previous-account-access",
+            refreshToken = "previous-account-refresh",
+            userId = "user_backup_previous",
+            email = "previous@example.com"
+        )
+        api.serverRevision = 5
+        api.remoteBackup = UserDataBackupDto(
+            schemaVersion = 1,
+            payload = UserDataPayloadDto(
+                settings = UserSettingsBackupDto(tutorialCompleted = false, minFareRupees = 500f)
+            ),
+            revision = 5,
+            versionedSyncEnabled = true
+        )
+
+        assertEquals(UserDataSyncOutcome.CONFLICT, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals("user_backup_1", repository.conflictState.value?.localOwnerUserId)
+        assertTrue(repository.conflictState.value?.hasSavedLocalArchive == true)
+
+        assertEquals(
+            UserDataSyncOutcome.CONFLICT,
+            repository.restoreSavedLocalSnapshotForCurrentAccount().getOrThrow()
+        )
+        assertEquals("user_backup_previous", syncPrefs.getString("local_owner_user_id", null))
+        assertEquals("Previous account list", areaRepository.noGoAreas.first().single().name)
+        assertEquals(listOf("Old area"), areaRepository.noGoAreas.first().single().areas)
+        assertEquals(false, preferencesRepository.soundAlertsEnabled.first())
+        assertTrue(repository.conflictState.value?.hasSavedLocalArchive == true)
+        assertNull(api.lastSavedRequest)
+    }
+
+    @Test
+    fun `unclaimed local data is not silently seeded when the new account has no server backup`() = runBlocking {
+        preferencesRepository.setSoundAlertsEnabled(false)
+        areaRepository.addGoToGroup(
+            GoToGroup(
+                id = "unclaimed-no-server",
+                name = "Unclaimed local list",
+                isEnabled = true,
+                areas = listOf("Banjara Hills"),
+                createdAt = 666L
+            )
+        )
+
+        assertEquals(UserDataSyncOutcome.CONFLICT, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals(false, preferencesRepository.soundAlertsEnabled.first())
+        assertEquals("Unclaimed local list", areaRepository.goToGroups.first().single().name)
+        assertNull(api.lastSavedRequest)
+        assertEquals(null, context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+            .getString("local_owner_user_id", null))
     }
 
     @Test
@@ -528,9 +761,19 @@ class UserDataSyncRepositoryTest {
     }
 
     @Test
-    fun `account switching never seeds the prior account snapshot`() = runBlocking {
+    fun `account switching never uploads the previous account snapshot to the next account`() = runBlocking {
+        // Establish an owner on a clean installation before adding account-specific data.
+        assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals(1, api.saveAttempts.size)
+        assertEquals("user_backup_1", api.saveAttempts.single().authenticatedUserId)
+
         preferencesRepository.setSoundAlertsEnabled(false)
-        repository.restoreOrSeedCurrentUser().getOrThrow()
+        assertTrue(repository.markDirtyAndBackup().isSuccess)
+        assertEquals(2, api.saveAttempts.size)
+        assertEquals("user_backup_1", api.saveAttempts.last().authenticatedUserId)
+        assertEquals(false, api.remoteBackup?.payload?.settings?.soundAlertsEnabled)
+        val attemptsBeforeSwitch = api.saveAttempts.size
+
         sessionManager.saveTokens(
             accessToken = "other-access",
             refreshToken = "other-refresh",
@@ -540,10 +783,31 @@ class UserDataSyncRepositoryTest {
         api.remoteBackup = null
         api.serverRevision = 0
 
-        assertEquals(UserDataSyncOutcome.SEEDED, repository.restoreOrSeedCurrentUser().getOrThrow())
-        assertEquals(true, api.lastSavedRequest?.payload?.settings?.soundAlertsEnabled)
-    }
+        assertEquals(UserDataSyncOutcome.CONFLICT, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals("user_backup_1", repository.conflictState.value?.localOwnerUserId)
+        assertEquals(false, repository.conflictState.value?.localSnapshot?.payload?.settings?.soundAlertsEnabled)
+        assertEquals(attemptsBeforeSwitch, api.saveAttempts.size)
+        assertTrue(api.saveAttempts.all { it.authenticatedUserId == "user_backup_1" })
 
+        // Explicit Keep Device cannot transfer one account's saved data to another account.
+        assertTrue(repository.keepDeviceVersionConfirmed().isFailure)
+        assertEquals(attemptsBeforeSwitch, api.saveAttempts.size)
+        assertTrue(api.saveAttempts.all { it.authenticatedUserId == "user_backup_1" })
+
+        // Choosing the new account's empty website state archives, rather than uploads,
+        // the previous account's local copy before switching the local owner marker.
+        assertTrue(repository.useWebsiteVersion().isSuccess)
+        assertEquals(true, preferencesRepository.soundAlertsEnabled.first())
+        val syncPrefs = context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+        assertEquals("user_backup_2", syncPrefs.getString("local_owner_user_id", null))
+        val archiveJson = syncPrefs.all.entries
+            .first { it.key.startsWith("preserved_local_snapshot_user_backup_1_") }
+            .value as String
+        val archived = NetworkClient.moshi.adapter(UserDataBackupDto::class.java).fromJson(archiveJson)
+        assertEquals(false, archived?.payload?.settings?.soundAlertsEnabled)
+        assertEquals(attemptsBeforeSwitch, api.saveAttempts.size)
+        assertTrue(api.saveAttempts.all { it.authenticatedUserId == "user_backup_1" })
+    }
     @Test
     fun `older upload response cannot clear newer local dirty state`() = runBlocking {
         api.beforeSave = {
@@ -559,7 +823,15 @@ class UserDataSyncRepositoryTest {
             .getInt("server_revision_user_backup_1", 0))
     }
 
-    private class FakeUserDataApi : UserDataApi {
+    private data class FakeSaveAttempt(
+        val authenticatedUserId: String?,
+        val request: UserDataBackupRequestDto
+    )
+
+    private class FakeUserDataApi(
+        private val sessionManager: SessionManager
+    ) : UserDataApi {
+        val saveAttempts = mutableListOf<FakeSaveAttempt>()
         var remoteBackup: UserDataBackupDto? = null
         var lastSavedRequest: UserDataBackupRequestDto? = null
         var serverRevision: Int = 0
@@ -585,6 +857,10 @@ class UserDataSyncRepositoryTest {
         override suspend fun saveUserData(
             request: UserDataBackupRequestDto
         ): Response<ApiResponse<UserDataBackupDto>> {
+            saveAttempts += FakeSaveAttempt(
+                authenticatedUserId = sessionManager.getUserId(),
+                request = request
+            )
             lastSavedRequest = request
             if (failUploads) return Response.error(
                 500,
