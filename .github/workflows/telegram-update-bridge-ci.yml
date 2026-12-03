@@ -127,7 +127,8 @@ jobs:
             --tests com.example.CompleteLocationMatchingTest \
             --tests com.example.LiveRapidoOfferIdentityTest \
             --tests com.example.RapidoLiveActionTest \
-            --tests com.example.DeviceBindingReinstallTest
+            --tests com.example.DeviceBindingReinstallTest \
+            --tests com.example.UserDataSyncRepositoryTest
       - name: Compile debug APK only (no publication or installation)
         run: ./gradlew :app:assembleDebug
       - name: Upload CI debug APK for inspection (temporary CI signing; not an update for an existing signed install)

@@ -399,12 +399,80 @@ class UserDataSyncRepositoryTest {
         assertTrue(areaRepository.goToGroups.first().isEmpty())
 
         val syncPrefs = context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
-        val archiveJson = syncPrefs.all.entries
-            .first { it.key.startsWith("preserved_local_snapshot_unclaimed_") }
-            .value as String
+        val archiveEntry = syncPrefs.all.entries
+            .first { it.key.startsWith("preserved_local_snapshot_unclaimed_for_user_backup_1_") }
+        val archiveKey = archiveEntry.key
+        val archiveJson = archiveEntry.value as String
         val archived = NetworkClient.moshi.adapter(UserDataBackupDto::class.java).fromJson(archiveJson)
         assertEquals(false, archived?.payload?.settings?.soundAlertsEnabled)
         assertEquals("Local phone areas", archived?.payload?.goToGroups?.single()?.name)
+
+        // A later conflict for this account must retain the exact archive reference
+        // and make the unclaimed snapshot recoverable through this account's UI flow.
+        api.serverRevision += 1
+        api.remoteBackup = api.remoteBackup!!.copy(revision = api.serverRevision)
+        preferencesRepository.setSoundAlertsEnabled(true)
+        assertTrue(repository.markDirtyAndBackup().isSuccess)
+        val recoveryConflict = repository.conflictState.value
+        assertNotNull(recoveryConflict)
+        assertEquals(archiveKey, recoveryConflict?.localArchiveKey)
+        assertTrue(recoveryConflict?.hasSavedLocalArchive == true)
+
+        assertEquals(
+            UserDataSyncOutcome.CONFLICT,
+            repository.restoreSavedLocalSnapshotForCurrentAccount().getOrThrow()
+        )
+        assertEquals(false, preferencesRepository.soundAlertsEnabled.first())
+        assertEquals("Local phone areas", areaRepository.goToGroups.first().single().name)
+        assertNull(api.lastSavedRequest)
+
+        // A second account must not discover the first account's unclaimed archive.
+        sessionManager.saveTokens(
+            accessToken = "other-access",
+            refreshToken = "other-refresh",
+            userId = "user_backup_2",
+            email = "other@example.com"
+        )
+        api.remoteBackup = null
+        api.serverRevision = 0
+        assertEquals(UserDataSyncOutcome.CONFLICT, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertEquals("user_backup_1", repository.conflictState.value?.localOwnerUserId)
+        assertFalse(repository.conflictState.value?.hasSavedLocalArchive == true)
+        assertNull(repository.conflictState.value?.localArchiveKey)
+    }
+
+
+    @Test
+    fun `preserved local archives are capped per account and keep the newest recovery reference`() = runBlocking {
+        api.serverRevision = 1
+        api.remoteBackup = UserDataBackupDto(
+            schemaVersion = 1,
+            payload = UserDataPayloadDto(
+                settings = UserSettingsBackupDto(tutorialCompleted = true, minFareRupees = 275f)
+            ),
+            revision = 1,
+            versionedSyncEnabled = true
+        )
+        assertEquals(UserDataSyncOutcome.RESTORED, repository.restoreOrSeedCurrentUser().getOrThrow())
+
+        repeat(6) { index ->
+            preferencesRepository.setSoundAlertsEnabled(index % 2 == 0)
+            api.serverRevision += 1
+            api.remoteBackup = api.remoteBackup!!.copy(revision = api.serverRevision)
+            assertTrue(repository.markDirtyAndBackup().isSuccess)
+            assertNotNull(repository.conflictState.value)
+            assertTrue(repository.useWebsiteVersion().isSuccess)
+        }
+
+        val syncPrefs = context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
+        val accountArchives = syncPrefs.all.keys.filter {
+            it.startsWith("preserved_local_snapshot_user_backup_1_") ||
+                it.startsWith("preserved_local_snapshot_unclaimed_for_user_backup_1_")
+        }
+        assertEquals(5, accountArchives.size)
+        val indexedKey = syncPrefs.getString("saved_local_archive_key_user_backup_1", null)
+        assertNotNull(indexedKey)
+        assertTrue(accountArchives.contains(indexedKey))
     }
 
     @Test

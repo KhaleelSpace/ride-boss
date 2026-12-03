@@ -128,7 +128,7 @@ fun MainScreen(
     val currentUser = user
     val localSnapshotBelongsToAnotherAccount =
         userDataConflict?.localOwnerUserId?.let { ownerId ->
-            ownerId.isNotBlank() && ownerId != currentUser?.id
+            ownerId.isNotBlank() && ownerId != currentUser?.userId
         } == true
     val isPremiumAllowed = currentUser?.let { AccessManager.isPremiumAccessAllowed(it) } == true
 
