@@ -82,7 +82,11 @@ class UserDataSyncRepository(
 
     suspend fun restoreOrSeedCurrentUser(): Result<UserDataSyncOutcome> = withContext(Dispatchers.IO) {
         val userId = sessionManager.getUserId()
-            ?: return@withContext Result.success(UserDataSyncOutcome.NO_SESSION)
+            ?: run {
+                _hasSavedLocalSnapshot.value = false
+                return@withContext Result.success(UserDataSyncOutcome.NO_SESSION)
+            }
+        refreshSavedLocalSnapshotAvailability(userId)
 
         uploadMutex.withLock { synchronizeCurrentUser(userId) }
     }
