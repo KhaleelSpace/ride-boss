@@ -1,7 +1,4 @@
 import java.util.Properties
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 
 val releaseVersionProperties = Properties().apply {
@@ -12,7 +9,7 @@ val releaseVersionProperties = Properties().apply {
 }
 val rideBossVersionCode = releaseVersionProperties.getProperty("VERSION_CODE", "1").toInt()
 // Keep the displayed app version synced to the latest Release build date in India.
-val rideBossVersionName = LocalDate.now(ZoneId.of("Asia/Kolkata")).format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))
+val rideBossVersionName = releaseVersionProperties.getProperty("VERSION_NAME", "1.0")
 
 // Developer/test-only PC screenshot mirror. Disabled for every normal build unless
 // this one-process environment variable is explicitly set before Gradle starts.
@@ -69,6 +66,14 @@ android {
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       signingConfig = signingConfigs.getByName("release")
+    }
+    // Customer updates must keep the established main-branch APK signing identity.
+    // This is a non-debuggable distribution build using the stable key restored by build-apk.yml.
+    create("distribution") {
+      initWith(getByName("release"))
+      signingConfig = signingConfigs.getByName("debugConfig")
+      isDebuggable = false
+      isMinifyEnabled = false
     }
     debug { signingConfig = signingConfigs.getByName("debugConfig") }
   }
