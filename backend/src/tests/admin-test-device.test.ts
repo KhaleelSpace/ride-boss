@@ -188,6 +188,16 @@ describe('Trusted Admin Test Device multi-account binding exception', () => {
       false,
       'even SUPER_ADMIN has no unlimited simultaneous-device exemption'
     );
+    assert.equal(
+      await AuthService.hasUnlimitedAdminDevices('ridebossofficial@gmail.com', AdminRole.SUPER_ADMIN),
+      false,
+      'the official owner account has the same one-active-session policy'
+    );
+    assert.equal(
+      await AuthService.hasUnlimitedAdminDevices('khaleelspace@gmail.com', AdminRole.SUPER_ADMIN),
+      false,
+      'the linked Admin driver login has the same one-active-session policy'
+    );
 
     const secondInstallationUuid = 'admin-phone-b-' + randomUUID();
     const secondFingerprint = 'admin-fp-b-' + randomUUID();
