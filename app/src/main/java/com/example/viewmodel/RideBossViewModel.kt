@@ -767,6 +767,14 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun restoreSavedUserDataSnapshot() {
+        viewModelScope.launch {
+            userDataSyncRepository.restoreSavedLocalSnapshotForCurrentAccount()
+                .onFailure { _uiToastEvent.emit(it.message ?: "Could not restore the saved local copy.") }
+                .onSuccess { _uiToastEvent.emit("Saved copy restored locally. Review the versions before uploading.") }
+        }
+    }
+
     fun keepDeviceDataVersionConfirmed() {
         viewModelScope.launch {
             userDataSyncRepository.keepDeviceVersionConfirmed()
