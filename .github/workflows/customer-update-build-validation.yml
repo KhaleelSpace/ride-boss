@@ -1,0 +1,72 @@
+name: Customer update APK compatibility validation
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'app/build.gradle.kts'
+      - 'release-version.properties'
+      - 'scripts/validate-release-version.sh'
+      - 'scripts/validate-release-version-transition.sh'
+      - '.github/workflows/build-apk.yml'
+      - '.github/workflows/customer-update-build-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Read project Gradle version
+        run: |
+          GRADLE_VERSION=$(sed -n 's#.*gradle-\([0-9.]*\)-\(bin\|all\)\.zip.*#\1#p' gradle/wrapper/gradle-wrapper.properties)
+          echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Create disposable signing key for build validation only
+        run: |
+          keytool -genkeypair -v \
+            -keystore debug.keystore \
+            -storepass android \
+            -keypass android \
+            -alias androiddebugkey \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 365 \
+            -dname "CN=Ride Boss CI Validation,O=Ride Boss,C=IN" \
+            -noprompt
+
+      - name: Validate release version and compare against main
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/validate-release-version-transition.sh "$BASE_SHA"
+
+      - name: Run Android regression tests and assemble customer distribution variant
+        run: gradle :app:testDebugUnitTest :app:assembleDistribution
+
+      - name: Verify distribution APK identity and installability
+        run: |
+          APK="app/build/outputs/apk/distribution/app-distribution.apk"
+          test -s "$APK"
+          AAPT="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          APKSIGNER="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.aistudio.rideboss.rkpvw' versionCode='261204001'"
+          "$APKSIGNER" verify "$APK"
