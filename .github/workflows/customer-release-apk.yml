@@ -1,0 +1,150 @@
+name: Build Ride Boss Customer Release APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Serialize all customer Release builds. Keep up to 100 pending runs instead
+# of silently replacing earlier pending runs. This workflow never publishes.
+concurrency:
+  group: ride-boss-customer-release
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  customer-release:
+    name: Build and verify customer Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: customer-release
+
+    steps:
+      - name: Check out approved main revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: true
+
+      - name: Require the latest main revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Customer Release builds may only be dispatched from main." >&2
+            exit 1
+          fi
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
+          if [[ -z "$CURRENT_MAIN_SHA" || "$CURRENT_MAIN_SHA" != "$GITHUB_SHA" ]]; then
+            echo "This queued workflow revision is stale. Dispatch a new run from the current main branch." >&2
+            exit 1
+          fi
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Read Gradle version from the project wrapper configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_VERSION="$(sed -n 's#.*gradle-\([0-9.]*\)-\(bin\|all\)\.zip.*#\1#p' gradle/wrapper/gradle-wrapper.properties)"
+          if [[ -z "$GRADLE_VERSION" ]]; then
+            echo "Could not determine Gradle version from gradle-wrapper.properties." >&2
+            exit 1
+          fi
+          echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
+
+      - name: Set up project Gradle version
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Run release-version validator self-tests
+        shell: bash
+        run: bash scripts/validate-release-version.sh --self-test
+
+      - name: Validate assigned customer Release version
+        shell: bash
+        run: bash scripts/validate-release-version.sh release-version.properties
+
+      - name: Record candidate version for artifact naming
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION_CODE="$(sed -n 's/^VERSION_CODE=//p' release-version.properties | head -n 1)"
+          test -n "$VERSION_CODE"
+          echo "RIDE_BOSS_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
+      - name: Restore protected original Release keystore
+        shell: bash
+        env:
+          RIDE_BOSS_RELEASE_KEYSTORE_BASE64: ${{ secrets.RIDE_BOSS_RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PATH: ${{ runner.temp }}/rideboss-release-upload.jks
+        run: |
+          set -euo pipefail
+          if [[ -z "$RIDE_BOSS_RELEASE_KEYSTORE_BASE64" ]]; then
+            echo "Missing protected environment secret RIDE_BOSS_RELEASE_KEYSTORE_BASE64." >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$RIDE_BOSS_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          echo "Release keystore restored to temporary runner storage."
+          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      - name: Build signed Release APK
+        shell: bash
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/rideboss-release-upload.jks
+          STORE_PASSWORD: ${{ secrets.RIDE_BOSS_RELEASE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.RIDE_BOSS_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$STORE_PASSWORD" || -z "$KEY_PASSWORD" ]]; then
+            echo "Missing protected Release signing password secrets." >&2
+            exit 1
+          fi
+          gradle --no-daemon :app:assembleRelease
+
+      - name: Verify customer Release APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          bash scripts/verify-customer-release-apk.sh "$APK_PATH" | tee "$RUNNER_TEMP/customer-release-verification.txt"
+          sha256sum "$APK_PATH" | tee "$RUNNER_TEMP/customer-release-apk.sha256"
+
+      - name: Ensure main did not advance during the build
+        shell: bash
+        run: |
+          set -euo pipefail
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
+          if [[ -z "$CURRENT_MAIN_SHA" || "$CURRENT_MAIN_SHA" != "$GITHUB_SHA" ]]; then
+            echo "main advanced during the build. Do not use this candidate; dispatch again from current main." >&2
+            exit 1
+          fi
+
+      - name: Upload verified customer Release artifact only
+        uses: actions/upload-artifact@v4
+        with:
+          name: RideBoss-customer-release-${{ env.RIDE_BOSS_VERSION_CODE }}
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            ${{ runner.temp }}/customer-release-verification.txt
+            ${{ runner.temp }}/customer-release-apk.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove temporary Release keystore
+        if: always()
+        shell: bash
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/rideboss-release-upload.jks
+        run: |
+          rm -f "$KEYSTORE_PATH"
