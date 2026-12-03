@@ -479,6 +479,24 @@ export class AuthService {
         },
         select: { id: true, deviceId: true },
       });
+      // Keep trusted Admin Test Device usage in the account's historical-device
+      // snapshot too. Its Device row is intentionally not a normal user binding,
+      // but a previously used phone must still require explicit approval after logout.
+      const historicalSessionDevices = await tx.session.findMany({
+        where: { userId: user.id },
+        select: { deviceId: true },
+        distinct: ['deviceId'],
+      });
+      const historicalDeviceIds = historicalSessionDevices.map((row) => row.deviceId);
+      const historicalDevices = historicalDeviceIds.length > 0
+        ? await tx.device.findMany({
+            where: {
+              id: { in: historicalDeviceIds },
+              status: { notIn: [DeviceStatus.RESET, DeviceStatus.REVOKED] },
+            },
+            select: { id: true },
+          })
+        : [];
 
       // Legacy fingerprint-less device records are not auto-matched to another
       // installation. They remain registered and are included in the explicit
@@ -498,10 +516,14 @@ export class AuthService {
       const hasOtherActiveDeviceSession = activeSessions.some(
         (session) => session.deviceId !== targetDeviceId
       );
-      const otherRegisteredDeviceIds = normalDevices
-        .filter((device) => device.id !== sameInstallation?.id)
-        .map((device) => device.id)
-        .sort();
+      const otherRegisteredDeviceIds = [...new Set([
+        ...normalDevices
+          .filter((device) => device.id !== sameInstallation?.id)
+          .map((device) => device.id),
+        ...historicalDevices
+          .map((device) => device.id)
+          .filter((deviceId) => deviceId !== sameInstallation?.id && deviceId !== trustedAdminTestDevice?.id),
+      ])].sort();
       // A changed or missing signer-scoped fingerprint on the same installation
       // is not proof of a different phone, but it is a material identity change.
       // Require confirmation instead of silently replacing the stored value.
