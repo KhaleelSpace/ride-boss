@@ -453,7 +453,7 @@ fun RideBossNavGraph(
             onDismissRequest = { appViewModel.cancelSessionTakeover() },
             title = {
                 androidx.compose.material3.Text(
-                    text = "Ride Boss is active on another device",
+                    text = "Confirm Ride Boss device change",
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = com.example.ui.theme.Slate900
                 )
