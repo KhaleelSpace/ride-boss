@@ -9,6 +9,7 @@ export interface DeviceRegisterInput {
   androidVersion?: string;
   confirmSessionTakeover?: boolean;
   expectedActiveSessionIds?: string[];
+  expectedActiveDeviceIds?: string[];
 }
 
 export class DeviceService {
@@ -62,6 +63,11 @@ export class DeviceService {
       // deviceFingerprint is an Android_ID-derived legacy hint, not a hardware identity.
       // It may change with the APK signing key and must never auto-rebind device records.
       const target = sameInstallation;
+      const otherRegisteredDeviceIds = normalDevices
+        .filter((item) => item.id !== sameInstallation?.id)
+        .map((item) => item.id)
+        .sort();
+      const hasOtherRegisteredDevice = !sameInstallation && otherRegisteredDeviceIds.length > 0;
       const activeSessions = await tx.session.findMany({
         where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
         select: { id: true, deviceId: true },
@@ -70,7 +76,7 @@ export class DeviceService {
         (session) => session.deviceId !== target?.id
       );
 
-      if (hasOtherActiveSession && !input.confirmSessionTakeover) {
+      if ((hasOtherActiveSession || hasOtherRegisteredDevice) && !input.confirmSessionTakeover) {
         const activeDevice = normalDevices.find(
           (item) => item.id === activeSessions[0]?.deviceId
         );
@@ -80,6 +86,7 @@ export class DeviceService {
           details: {
             currentDeviceModel: activeDevice?.model ?? 'another device',
             expectedActiveSessionIds: activeSessions.map((active) => active.id).sort(),
+            expectedActiveDeviceIds: otherRegisteredDeviceIds,
           },
         };
       }
@@ -87,7 +94,13 @@ export class DeviceService {
       if (input.confirmSessionTakeover) {
         const expectedIds = [...(input.expectedActiveSessionIds ?? [])].sort();
         const currentIds = activeSessions.map((active) => active.id).sort();
-        if (expectedIds.length === 0 || expectedIds.join('|') !== currentIds.join('|')) {
+        const expectedDeviceIds = [...(input.expectedActiveDeviceIds ?? [])].sort();
+        const noChallengeState = currentIds.length === 0 && otherRegisteredDeviceIds.length === 0;
+        if (
+          noChallengeState ||
+          expectedIds.join('|') !== currentIds.join('|') ||
+          expectedDeviceIds.join('|') !== otherRegisteredDeviceIds.join('|')
+        ) {
           const activeDevice = normalDevices.find(
             (item) => item.id === activeSessions[0]?.deviceId
           );
@@ -97,6 +110,7 @@ export class DeviceService {
             details: {
               currentDeviceModel: activeDevice?.model ?? 'another device',
               expectedActiveSessionIds: currentIds,
+              expectedActiveDeviceIds: otherRegisteredDeviceIds,
             },
           };
         }
