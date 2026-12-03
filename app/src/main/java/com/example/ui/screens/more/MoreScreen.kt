@@ -70,6 +70,7 @@ fun MoreScreen(
     onNavigateToNativeInfo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showRestoreArchiveConfirmation by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxSize()
