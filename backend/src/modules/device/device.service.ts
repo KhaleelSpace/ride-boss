@@ -115,7 +115,7 @@ export class DeviceService {
             lastSeenAt: new Date(),
           },
         });
-      } else if (existingInstallationDevice) {      } else if (existingInstallationDevice) {
+      } else if (existingInstallationDevice) {
         // Recover only legacy LOCKED records from the former automatic
         // second-device rejection. Explicit RESET/REVOKED records were blocked above.
         result = await tx.device.update({
