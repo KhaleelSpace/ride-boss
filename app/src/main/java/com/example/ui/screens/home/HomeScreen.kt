@@ -1262,7 +1262,7 @@ private fun StatMetricTile(
         "Skipped" -> rideBossSoftSurface(RideSoftBlue, RideSoftBlueDark)
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
-    val metricTextColor = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+    val metricTextColor = if (rideBossIsDarkTheme()) {
         when (label) {
             "Accepted" -> Color(0xFFA3F0BE)
             "Filtered" -> Color(0xFFFFA4AC)
