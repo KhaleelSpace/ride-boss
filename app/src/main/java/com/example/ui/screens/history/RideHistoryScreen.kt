@@ -1,3 +1,46 @@
+
+internal data class HistorySnapshotTotals(
+    val totalOrders: Int = 0,
+    val accepted: Int = 0,
+    val filtered: Int = 0,
+    val notConfirmed: Int = 0,
+    val skipped: Int = 0,
+    val acceptedFareRupees: Float = 0f
+)
+
+internal fun calculateHistorySnapshotTotals(records: List<RideHistoryEntity>): HistorySnapshotTotals {
+    val realRecords = records.filterNot {
+        it.id.startsWith("RH_MOCK-", ignoreCase = true) ||
+            it.decisionReason.startsWith("[MOCK SIMULATION]", ignoreCase = true)
+    }
+    if (realRecords.isEmpty()) return HistorySnapshotTotals()
+    val outcomes = realRecords.map {
+        classifyRideHistoryOutcome(
+            decision = it.decision,
+            reason = it.decisionReason,
+            isBundleOrder = it.decisionReason.contains("Bundle Order", ignoreCase = true) ||
+                it.pickupArea.contains("Bundle Order", ignoreCase = true) ||
+                it.dropArea.contains("Bundle Order", ignoreCase = true)
+        )
+    }
+    val accepted = outcomes.count { it == RideHistoryOutcome.ACCEPTED }
+    val filtered = outcomes.count {
+        it == RideHistoryOutcome.FILTERED || it == RideHistoryOutcome.REJECTED
+    }
+    val acceptedFare = realRecords.indices
+        .filter { outcomes[it] == RideHistoryOutcome.ACCEPTED }
+        .sumOf { realRecords[it].fare.toDouble() }
+        .toFloat()
+    return HistorySnapshotTotals(
+        totalOrders = realRecords.size,
+        accepted = accepted,
+        filtered = filtered,
+        notConfirmed = outcomes.count { it == RideHistoryOutcome.NOT_CONFIRMED },
+        skipped = outcomes.count { it == RideHistoryOutcome.SKIPPED },
+        acceptedFareRupees = acceptedFare
+    )
+}
+
 package com.example.ui.screens.history
 
 import android.widget.Toast
@@ -81,6 +124,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.Calendar
 
 @Composable
 fun RideHistoryScreen(
@@ -89,9 +133,38 @@ fun RideHistoryScreen(
     selectedChip: HistoryFilterChip,
     onSelectChip: (HistoryFilterChip) -> Unit,
     modifier: Modifier = Modifier,
-    onClearHistory: () -> Unit = {}
+    onClearHistory: () -> Unit = {},
+    allHistory: List<RideHistoryEntity> = historyList
 ) {
     val context = LocalContext.current
+    var selectedDateRange by remember { mutableStateOf("TODAY") }
+    val dateRange = remember(selectedDateRange) {
+        val today = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val start = (today.clone() as Calendar).apply {
+            when (selectedDateRange) {
+                "YESTERDAY" -> add(Calendar.DAY_OF_YEAR, -1)
+                "WEEK" -> add(Calendar.DAY_OF_YEAR, -6)
+            }
+        }
+        val end = (today.clone() as Calendar).apply {
+            if (selectedDateRange != "YESTERDAY") add(Calendar.DAY_OF_YEAR, 1)
+        }
+        start.timeInMillis until end.timeInMillis
+    }
+    val sourceHistory = if (allHistory.isEmpty()) historyList else allHistory
+    val snapshotRecords = remember(sourceHistory, dateRange) {
+        sourceHistory.filter { it.timestamp in dateRange }
+    }
+    val displayHistory = remember(historyList, dateRange) {
+        historyList.filter { it.timestamp in dateRange }
+    }
+    val snapshotTotals = remember(snapshotRecords) { calculateHistorySnapshotTotals(snapshotRecords) }
+    var exportRows by remember { mutableStateOf(emptyList<RideHistoryEntity>()) }
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
@@ -105,7 +178,7 @@ fun RideHistoryScreen(
                         "Drop Area", "Decision", "Decision Reason", "Processing Time (ms)"
                     )
                     writer.appendLine(headers.joinToString(",") { csvCell(it) })
-                    historyList.forEach { ride ->
+                    exportRows.forEach { ride ->
                         val values = listOf(
                             ride.platform,
                             ride.dateString,
@@ -122,7 +195,7 @@ fun RideHistoryScreen(
                         writer.appendLine(values.joinToString(",") { csvCell(it) })
                     }
                 }
-                Toast.makeText(context, "Exported ${historyList.size} ride records.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Exported ${exportRows.size} ride records.", Toast.LENGTH_SHORT).show()
             } catch (_: Exception) {
                 Toast.makeText(context, "Could not export ride history.", Toast.LENGTH_LONG).show()
             }
@@ -133,13 +206,13 @@ fun RideHistoryScreen(
 
     // LazyListState to ensure latest order at top is visible on open & on new order insertion
     val listState = rememberLazyListState()
-    val newestRideId = historyList.firstOrNull()?.id
+    val newestRideId = displayHistory.firstOrNull()?.id
     var lastSeenNewestId by remember { mutableStateOf<String?>(null) }
     var initialScrolled by remember { mutableStateOf(false) }
 
     // A. When Ride History screen is opened: immediately show top of the list
-    LaunchedEffect(historyList.isNotEmpty()) {
-        if (historyList.isNotEmpty() && !initialScrolled) {
+    LaunchedEffect(displayHistory.isNotEmpty()) {
+        if (displayHistory.isNotEmpty() && !initialScrolled) {
             initialScrolled = true
             lastSeenNewestId = newestRideId
             listState.scrollToItem(0)
@@ -161,8 +234,8 @@ fun RideHistoryScreen(
     }
 
     // When switching filter chips, show top of that filtered view
-    LaunchedEffect(selectedChip) {
-        if (historyList.isNotEmpty()) {
+    LaunchedEffect(selectedChip, selectedDateRange) {
+        if (displayHistory.isNotEmpty()) {
             listState.scrollToItem(0)
         }
     }
@@ -190,9 +263,12 @@ fun RideHistoryScreen(
                 modifier = Modifier.weight(1f)
             )
 
-            if (historyList.isNotEmpty()) {
+            if (displayHistory.isNotEmpty()) {
                 TextButton(
-                    onClick = { exportLauncher.launch("ride-boss-history.csv") },
+                    onClick = {
+                        exportRows = displayHistory
+                        exportLauncher.launch("ride-boss-history.csv")
+                    },
                     modifier = Modifier.testTag("export_history_csv_button")
                 ) {
                     Text("Export CSV", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -210,7 +286,26 @@ fun RideHistoryScreen(
             }
         }
 
-        // Today Summary Card
+        // Keep seven calendar days of order snapshots and allow direct day/week switching.
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("TODAY" to "Today", "YESTERDAY" to "Yesterday", "WEEK" to "Week").forEach { (key, label) ->
+                FilterChip(
+                    selected = selectedDateRange == key,
+                    onClick = { selectedDateRange = key },
+                    label = { Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                    modifier = Modifier.testTag("history_period_$key"),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = PrimaryForest,
+                        selectedLabelColor = Color.White
+                    )
+                )
+            }
+        }
+
+        // Period Snapshot Card
         Card(
             modifier = Modifier.fillMaxWidth().testTag("history_today_summary_card"),
             shape = RoundedCornerShape(16.dp),
@@ -246,7 +341,11 @@ fun RideHistoryScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Today",
+                            text = when (selectedDateRange) {
+                                "YESTERDAY" -> "Yesterday"
+                                "WEEK" -> "Last 7 days"
+                                else -> "Today"
+                            },
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -258,7 +357,8 @@ fun RideHistoryScreen(
                         color = rideBossSoftSurface(RideSoftLavender, RideSoftLavenderDark),
                         shape = RoundedCornerShape(50)
                     ) {
-                        val ordersLabel = if (weeklySummary.ridesDetected == 1) "1 Order" else "${weeklySummary.ridesDetected} Orders"
+                        val orderCount = snapshotTotals.totalOrders
+                        val ordersLabel = if (orderCount == 1) "1 Order" else "${orderCount} Orders"
                         Text(
                             text = ordersLabel,
                             fontSize = 11.sp,
@@ -271,10 +371,10 @@ fun RideHistoryScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                val accepted = weeklySummary.accepted
-                val filtered = weeklySummary.filtered
-                val notConfirmed = weeklySummary.notConfirmed
-                val skipped = weeklySummary.skipped
+                val accepted = snapshotTotals.accepted
+                val filtered = snapshotTotals.filtered
+                val notConfirmed = snapshotTotals.notConfirmed
+                val skipped = snapshotTotals.skipped
 
                 // Keep the four simple History totals: Accepted, Filtered, Not Confirmed, Skipped.
                 Row(
@@ -285,6 +385,31 @@ fun RideHistoryScreen(
                     StatItem(label = "Filtered", value = "$filtered", color = CrimsonRed)
                     StatItem(label = "Not Confirmed", value = "$notConfirmed", color = RideAccentAmber)
                     StatItem(label = "Skipped", value = "$skipped", color = RideAccentBlue)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "Accepted Fare",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Surface(
+                        color = rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = "₹${String.format(Locale.US, "%.0f", snapshotTotals.acceptedFareRupees)}",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (rideBossIsDarkTheme()) Color(0xFFA3F0BE) else PrimaryForestDark,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
                 }
             }
         }
@@ -310,7 +435,7 @@ fun RideHistoryScreen(
         }
 
         // Records List or Empty State
-        if (historyList.isEmpty()) {
+        if (displayHistory.isEmpty()) {
             EmptyStateView(
                 title = "No ride orders yet",
                 subtitle = "Ride orders and screenshots will show here when Ride Boss is running.",
@@ -327,7 +452,7 @@ fun RideHistoryScreen(
                     .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(historyList, key = { it.id }) { item ->
+                items(displayHistory, key = { it.id }) { item ->
                     RideHistoryItemCard(
                         item = item,
                         onViewScreenshot = { file -> viewingScreenshotFile = file }
