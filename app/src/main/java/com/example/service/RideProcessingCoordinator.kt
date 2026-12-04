@@ -1034,7 +1034,8 @@ class RideProcessingCoordinator(
                     }
                 }
             } else if (
-                isBadRideAlertCandidate(ruleResult) ||
+                (isBadRideAlertCandidate(ruleResult) &&
+                    !(ruleResult.appliedRule == "NO_GO_AREA_RULE" && ruleResult.decision == RuleDecision.IGNORE)) ||
                 (offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled)
             ) {
                 acceptState = AcceptState.IGNORED
@@ -1145,8 +1146,12 @@ class RideProcessingCoordinator(
                     ruleResult.decision == RuleDecision.ACCEPT &&
                         (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) ->
                         "ACCEPT DECISION"
+                    ruleResult.decision == RuleDecision.SKIP -> "SKIPPED"
+                    ruleResult.decision == RuleDecision.IGNORE -> "IGNORED"
                     ruleResult.decision == RuleDecision.REJECT && actionSuccess -> "REJECTED"
-                    ruleResult.decision == RuleDecision.REJECT || offer.isBundleOrder -> "IGNORED"
+                    ruleResult.decision == RuleDecision.REJECT && shouldAutoDecline -> "REJECT FAILED"
+                    ruleResult.decision == RuleDecision.REJECT -> "REJECT DECISION"
+                    offer.isBundleOrder -> "SKIPPED"
                     else -> "IGNORED"
                 }
                 val record: suspend () -> RideHistoryEntity = { historyHook.recordEvaluatedRide(
