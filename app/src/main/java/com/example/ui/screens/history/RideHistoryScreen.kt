@@ -342,7 +342,7 @@ fun RideHistoryScreen(
                         Text(
                             text = when (selectedDateRange) {
                                 "YESTERDAY" -> "Yesterday"
-                                "WEEK" -> "Last 7 days"
+                                "WEEK" -> "Week"
                                 else -> "Today"
                             },
                             fontSize = 15.sp,
