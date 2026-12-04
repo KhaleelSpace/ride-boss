@@ -241,7 +241,8 @@ fun AreasScreen(
                         ),
                         RoundedCornerShape(16.dp)
                     )
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .testTag("areas_section_heading")
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
