@@ -11,6 +11,7 @@ import {
   parseAreaList,
   fetchUserData,
   moveDynamicRule,
+  normalizeNoGoPreferredAction,
   saveUserData,
   updateDynamicRule,
   updatePayloadCollection,
@@ -18,7 +19,7 @@ import {
   updateStandardFilter,
   validateChangedRules,
   withActivePage,
-} from '/driver-portal-data.js?v=phase2c-2';
+} from '/driver-portal-data.js?v=phase2c-3';
 
 const root = document.getElementById('portal-root');
 const pages = {
@@ -332,8 +333,9 @@ function renderGroup(group, kind, visibleIndex, total) {
   const areaChips = areas.length
     ? areas.map((area) => '<span class="area-chip">' + escapeHtml(area) + '</span>').join('')
     : '<span class="area-empty">No areas added yet. Add area names below.</span>';
-  const actionOptions = ['REJECT', 'SKIP', 'IGNORE'].map((action) =>
-    '<option value="' + action + '" ' + (group.preferredAction === action ? 'selected' : '') + '>' + action + '</option>'
+  const selectedAction = normalizeNoGoPreferredAction(group.preferredAction);
+  const actionOptions = ['REJECT', 'SKIP'].map((action) =>
+    '<option value="' + action + '" ' + (selectedAction === action ? 'selected' : '') + '>' + action + '</option>'
   ).join('');
   const actionSelect = goTo ? '' : [
     '<div class="group-preference">',
@@ -651,6 +653,13 @@ async function saveChanges(expectedRevision = state.revision) {
     return;
   }
   const pendingSnapshot = cloneJson(state.snapshot);
+  // Normalize legacy website Ignore values to the two supported NO GO actions on save.
+  if (Array.isArray(pendingSnapshot.payload.noGoGroups)) {
+    pendingSnapshot.payload.noGoGroups = pendingSnapshot.payload.noGoGroups.map((group) => ({
+      ...group,
+      preferredAction: normalizeNoGoPreferredAction(group.preferredAction),
+    }));
+  }
   state.saving = true;
   state.error = '';
   state.status = 'saving';
