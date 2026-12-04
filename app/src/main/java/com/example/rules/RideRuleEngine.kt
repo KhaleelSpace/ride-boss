@@ -362,7 +362,7 @@ class RideRuleEngine {
             // action determines the result; REJECT still respects the global
             // Auto Decline gate, while SKIP and IGNORE never trigger an Accept.
             val decision = when (matchedNoGo.preferredAction) {
-                AreaAction.REJECT -> badRideDecision
+                AreaAction.REJECT -> RuleDecision.REJECT
                 AreaAction.SKIP -> RuleDecision.SKIP
                 AreaAction.IGNORE -> RuleDecision.IGNORE
             }
