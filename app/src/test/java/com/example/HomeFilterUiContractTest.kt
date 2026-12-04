@@ -86,7 +86,7 @@ class HomeFilterUiContractTest {
         // Every detailed vector must remain full-color, including inactive tabs.
         assertTrue(main.contains("tint = Color.Unspecified,"))
         assertFalse(main.contains("tint = if (isSelected) Color.Unspecified else if (isLocked) Slate400 else Slate500"))
-        assertTrue(main.contains("indicatorColor = MaterialTheme.colorScheme.primaryContainer"))
+        assertTrue(main.contains("indicatorColor = rideBossSoftSurface(Color(0xFFD7EBDD), Color(0xFF254834))"))
 
         val names = listOf("home", "filters", "areas", "history", "more")
         for (name in names) {
