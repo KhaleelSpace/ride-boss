@@ -33,6 +33,7 @@ import com.example.ui.screens.filters.RideFiltersScreen
 import com.example.ui.screens.history.RideHistoryScreen
 import com.example.ui.screens.home.HomeScreen
 import com.example.ui.screens.more.MoreScreen
+import com.example.ui.screens.settings.SettingsScreen
 import com.example.ui.theme.RideBossTheme
 import com.example.viewmodel.HistoryFilterChip
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
@@ -261,6 +262,15 @@ class RideBossAppWideThemeScreenshotTest {
         )
     }
 
+    private fun settingsContent(): @androidx.compose.runtime.Composable () -> Unit = {
+        SettingsScreen(
+            onRelaunchTutorial = {},
+            onBack = {},
+            isAdmin = false,
+            isAdminTestDevice = false
+        )
+    }
+
     @Test fun homeLight() = capture("home_light", false, "home_automation_card", homeContent())
     @Test fun homeDark() = capture("home_dark", true, "home_automation_card", homeContent())
 
@@ -300,6 +310,9 @@ class RideBossAppWideThemeScreenshotTest {
 
     @Test fun moreLight() = capture("more_light", false, "more_screen", moreContent())
     @Test fun moreDark() = capture("more_dark", true, "more_screen", moreContent())
+
+    @Test fun settingsLight() = capture("settings_light", false, "settings_screen", settingsContent())
+    @Test fun settingsDark() = capture("settings_dark", true, "settings_screen", settingsContent())
 
     @Test fun badRideRejectAlertLightScreenshot() =
         captureBadRideAlert("bad_ride_reject_light", false, "REJECT RECOMMENDED", "Fare ₹90 is below the ₹200 minimum.")
