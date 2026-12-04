@@ -486,7 +486,7 @@ private fun RideHistoryItemCard(
         RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(Color(0xFFEBD7AC), Color(0xFF82704B))
         RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(Color(0xFFB4D7F4), Color(0xFF5B83A1))
     }
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = rideBossIsDarkTheme()
     val reasonColor = when (outcome) {
         RideHistoryOutcome.ACCEPTED -> if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark
         RideHistoryOutcome.REJECTED -> if (isDark) Color(0xFFFFB4A7) else Color(0xFF9C2F1B)
@@ -736,7 +736,7 @@ private fun StatusBadge(
 ) {
     val outcome = classifyRideHistoryOutcome(decision, reason, isBundleOrder)
 
-    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val isDark = rideBossIsDarkTheme()
     val (label, containerColor, textColor) = when (outcome) {
         RideHistoryOutcome.ACCEPTED -> Triple(
             "ACCEPTED", rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
@@ -849,7 +849,7 @@ private fun StatItem(
         "Skipped" -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
-    val metricColor = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+    val metricColor = if (rideBossIsDarkTheme()) {
         when (label) {
             "Accepted" -> Color(0xFFA3F0BE)
             "Filtered" -> Color(0xFFFFA4AC)
