@@ -360,10 +360,17 @@ class RideRuleEngine {
             findMatchedNoGoArea(dropSegments, noGoAreas)
         } else null
         if (matchedNoGo != null) {
-            val decision = badRideDecision
+            // A matching NO GO group is always evaluated before GO TO. Its saved
+            // action determines the result; REJECT still respects the global
+            // Auto Decline gate, while SKIP and IGNORE never trigger an Accept.
+            val decision = when (matchedNoGo.preferredAction) {
+                AreaAction.REJECT -> badRideDecision
+                AreaAction.SKIP -> RuleDecision.SKIP
+                AreaAction.IGNORE -> RuleDecision.IGNORE
+            }
             return RideRuleResult(
                 decision = decision,
-                reason = "Matched Danger / NO GO Drop Area: '${matchedNoGo.name}'",
+                reason = "Matched Danger / NO GO Drop Area: '${matchedNoGo.name}' • ${matchedNoGo.preferredAction.displayName}",
                 appliedRule = "NO_GO_AREA_RULE",
                 processingTimeMs = System.currentTimeMillis() - startTime,
                 matchedArea = matchedNoGo.name
