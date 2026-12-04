@@ -160,17 +160,26 @@ enum class DuplicateConflictLocation(val userMessage: String) {
 data class DuplicateSubAreaConflict(
     val location: DuplicateConflictLocation,
     val groupName: String? = null,
-    val sameSide: Boolean = false
+    val sameSide: Boolean = false,
+    val crossSide: Boolean = false
 ) {
-    val isBlocking: Boolean get() = !sameSide
+    // Only a duplicate inside the group currently being edited blocks saving.
+    // Cross-side overlaps are allowed; the live rule engine gives NO GO priority.
+    val isBlocking: Boolean get() = !sameSide && !crossSide
 
     val userMessage: String
         get() = if (groupName.isNullOrBlank()) {
             "Already added to this group."
         } else {
             val side = if (location == DuplicateConflictLocation.GO_TO) "GO TO" else "NO GO"
-            if (sameSide) "Already in $side · $groupName. You can still add it here."
-            else "Already in $side · $groupName. Turn OFF first."
+            when {
+                sameSide -> "Already in $side · $groupName. You can still add it here."
+                crossSide && location == DuplicateConflictLocation.NO_GO ->
+                    "Also in NO GO · $groupName. NO GO takes priority."
+                crossSide ->
+                    "Also in GO TO · $groupName. NO GO takes priority."
+                else -> "Already in $side · $groupName. Turn OFF first."
+            }
         }
 }
 
@@ -200,9 +209,8 @@ fun findDuplicateSubAreaConflict(
         }
     }
 
-    // 3. Cross-category reuse is blocked only when the opposite MASTER is ON
-    // and the conflicting opposite group is individually enabled.
-    // This only affects editing; live ride precedence is unchanged.
+    // Cross-category reuse is permitted. When the opposite side is active,
+    // surface an advisory because the live rule engine gives NO GO priority.
     if (oppositeMasterEnabled && candidateIsGoTo) {
         for (group in allNoGoGroups.filter { it.isEnabled }) {
             for (area in group.areas) {
@@ -210,7 +218,8 @@ fun findDuplicateSubAreaConflict(
                 if (normCross == normCandidateCross && normCross != normExcludeCross) {
                     return DuplicateSubAreaConflict(
                         location = DuplicateConflictLocation.NO_GO,
-                        groupName = group.name.trim().ifBlank { "Unnamed group" }
+                        groupName = group.name.trim().ifBlank { "Unnamed group" },
+                        crossSide = true
                     )
                 }
             }
@@ -222,7 +231,8 @@ fun findDuplicateSubAreaConflict(
                 if (normCross == normCandidateCross && normCross != normExcludeCross) {
                     return DuplicateSubAreaConflict(
                         location = DuplicateConflictLocation.GO_TO,
-                        groupName = group.name.trim().ifBlank { "Unnamed group" }
+                        groupName = group.name.trim().ifBlank { "Unnamed group" },
+                        crossSide = true
                     )
                 }
             }
@@ -418,9 +428,8 @@ fun isAreasValidationNotice(message: String): Boolean =
     message.startsWith("Already added to this group.") ||
         message.startsWith("Already in GO TO ·") ||
         message.startsWith("Already in NO GO ·") ||
-        message.startsWith("Cannot turn ON ") ||
-        message.startsWith("Cannot turn all GO TO groups ON:") ||
-        message.startsWith("Cannot turn all NO GO groups ON:")
+        message.startsWith("Also in GO TO ·") ||
+        message.startsWith("Also in NO GO ·")
 
 fun areaActivationConflictMessage(
     side: AreaGroupSearchSide,
