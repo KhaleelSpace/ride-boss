@@ -325,7 +325,7 @@ class AreaGroupMasterToggleTest {
             decide(sharedRide, autoDecline, listOf(go), listOf(skip)).matchedArea)
     }
 
-    @Test fun noGoRejectPreferenceStillRespectsGlobalAutoDeclineGate() {
+    @Test fun explicitNoGoRejectActionDoesNotRequireGlobalAutoDecline() {
         val go = GoToGroup(
             id = "go-priority", name = "Preferred drops", isEnabled = true,
             areas = listOf("Airport Terminal")
@@ -341,7 +341,7 @@ class AreaGroupMasterToggleTest {
             listOf(no)
         )
         assertEquals("NO_GO_AREA_RULE", result.appliedRule)
-        assertEquals(RuleDecision.IGNORE, result.decision)
+        assertEquals(RuleDecision.REJECT, result.decision)
     }
 
     @Test fun mastersPersistIndependentlyThroughRestartEquivalentAndExistingBackupRestore() = runBlocking {
