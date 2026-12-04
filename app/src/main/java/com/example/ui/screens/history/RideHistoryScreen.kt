@@ -81,6 +81,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.Calendar
 
 internal data class HistorySnapshotTotals(
     val totalOrders: Int = 0,
@@ -123,7 +124,6 @@ internal fun calculateHistorySnapshotTotals(records: List<RideHistoryEntity>): H
         acceptedFareRupees = acceptedFare
     )
 }
-import java.util.Calendar
 
 @Composable
 fun RideHistoryScreen(
