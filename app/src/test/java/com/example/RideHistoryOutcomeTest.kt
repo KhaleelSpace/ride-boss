@@ -52,9 +52,9 @@ class RideHistoryOutcomeTest {
     }
 
     @Test
-    fun actuallyRejectedBundle_withoutBundleSkipMarker_remainsFiltered() {
+    fun successfullyRejectedBundle_isMarkedRejectedOnItsCard() {
         assertEquals(
-            RideHistoryOutcome.FILTERED,
+            RideHistoryOutcome.REJECTED,
             classifyRideHistoryOutcome(
                 decision = "REJECTED",
                 reason = "Pickup distance exceeds active filter",
@@ -74,17 +74,17 @@ class RideHistoryOutcomeTest {
     }
 
     @Test
-    fun skipAndIgnoreAreDistinctHistoryOutcomes() {
+    fun legacyIgnoreAndSkipShareOneSkippedHistoryOutcome() {
         assertEquals(
             RideHistoryOutcome.SKIPPED,
             classifyRideHistoryOutcome("SKIPPED", "Matched Danger / NO GO Drop Area: 'Blocked Areas' • Skip")
         )
         assertEquals(
-            RideHistoryOutcome.IGNORED,
+            RideHistoryOutcome.SKIPPED,
             classifyRideHistoryOutcome("IGNORED", "Matched Danger / NO GO Drop Area: 'Blocked Areas' • Ignore")
         )
         assertEquals(
-            RideHistoryOutcome.IGNORED,
+            RideHistoryOutcome.SKIPPED,
             classifyRideHistoryOutcome("IGNORED", "No supported action was taken")
         )
     }
