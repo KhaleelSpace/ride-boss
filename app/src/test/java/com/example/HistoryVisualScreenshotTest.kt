@@ -41,7 +41,7 @@ class HistoryVisualScreenshotTest {
             decisionReason = "[MOCK SIMULATION] Matched preferred GO TO Group: 'My Favourites' • Base ₹180 + Tip ₹19",
             processingTimeMs = 4L,
             screenshotRef = null,
-            timestamp = 0L
+            timestamp = System.currentTimeMillis()
         )
 
         composeTestRule.setContent {
