@@ -958,6 +958,7 @@ class RideProcessingCoordinator(
         var actionStartTime = 0L
         var actionEndTime = 0L
         var acceptState = if (ruleResult.decision == RuleDecision.ACCEPT) AcceptState.ACCEPT_ATTEMPTED else AcceptState.IGNORED
+        var autoDeclineWasEligible = false
         val alreadyExecuted = hasRecentlyExecutedAction(offer.bookingId)
         // Live Rapido Auto Reject uses the existing card-local verified executor immediately.
         // No confirmation overlay is inserted between rule evaluation and Reject.
@@ -1048,6 +1049,7 @@ class RideProcessingCoordinator(
                         ruleResult.decision == RuleDecision.REJECT &&
                         (isExplicitNoGoReject || filterConfig.isAutoDeclineBadRidesEnabled) &&
                         !isBlockedBundle
+                autoDeclineWasEligible = shouldAutoDecline
                 // Bad Ride Alert controls only the visible banner. History is recorded independently.
                 val shouldShowBadRideAlert = filterConfig.isAutoRejectBadOrdersEnabled
 
@@ -1149,7 +1151,7 @@ class RideProcessingCoordinator(
                     ruleResult.decision == RuleDecision.SKIP -> "SKIPPED"
                     ruleResult.decision == RuleDecision.IGNORE -> "IGNORED"
                     ruleResult.decision == RuleDecision.REJECT && actionSuccess -> "REJECTED"
-                    ruleResult.decision == RuleDecision.REJECT && shouldAutoDecline -> "REJECT FAILED"
+                    ruleResult.decision == RuleDecision.REJECT && autoDeclineWasEligible -> "REJECT FAILED"
                     ruleResult.decision == RuleDecision.REJECT -> "REJECT DECISION"
                     offer.isBundleOrder -> "SKIPPED"
                     else -> "IGNORED"
