@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +25,8 @@ import com.example.model.AdminPickupLocations
 import com.example.model.DirectSaveText
 import com.example.model.RideFilterConfig
 import com.example.service.RapidoStageOneTelemetry
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.*
 import kotlinx.coroutines.delay
@@ -70,14 +73,22 @@ fun AdminSettingsScreen(
                 .testTag("admin_settings_screen"),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onBackground)
+            SectionHeader(
+                title = "Admin Settings",
+                helperText = "Owner-only tools and live diagnostics.",
+                eyebrow = "ADMIN CONTROL CENTRE",
+                icon = Icons.Default.Settings,
+                style = SectionHeaderStyle.ICON_TILE,
+                trailing = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.Default.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
-                Text("Admin Settings", fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground)
-            }
+            )
             Surface(
                 color = rideBossSoftSurface(Color(0xFFDFEDF5), Color(0xFF31475A)), // Icy blue-grey: unique Admin Settings color.
                 shape = RoundedCornerShape(12.dp),
