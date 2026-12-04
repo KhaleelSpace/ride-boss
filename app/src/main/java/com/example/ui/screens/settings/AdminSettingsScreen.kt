@@ -73,22 +73,26 @@ fun AdminSettingsScreen(
                 .testTag("admin_settings_screen"),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            SectionHeader(
-                title = "Admin Settings",
-                helperText = "Owner-only tools and live diagnostics.",
-                eyebrow = "ADMIN CONTROL CENTRE",
-                icon = Icons.Default.Settings,
-                style = SectionHeaderStyle.ICON_TILE,
-                trailing = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.Default.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.Default.ArrowBack,
+                        contentDescription = "Back",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
                 }
-            )
+                SectionHeader(
+                    title = "Admin Settings",
+                    helperText = "Owner-only tools and live diagnostics.",
+                    eyebrow = "ADMIN CONTROL CENTRE",
+                    icon = Icons.Default.Settings,
+                    style = SectionHeaderStyle.ICON_TILE,
+                    modifier = Modifier.weight(1f)
+                )
+            }
             Surface(
                 color = rideBossSoftSurface(Color(0xFFDFEDF5), Color(0xFF31475A)), // Icy blue-grey: unique Admin Settings color.
                 shape = RoundedCornerShape(12.dp),
