@@ -362,14 +362,19 @@ class RideRuleEngine {
             // A matching NO GO group is always evaluated before GO TO. Its saved
             // action determines the result. REJECT uses the coordinator's verified card-local
             // Rapido Reject path; SKIP and IGNORE never trigger an Accept or Reject tap.
-            val decision = when (matchedNoGo.preferredAction) {
+            // Legacy saved IGNORE groups now use the same safe no-tap behavior as SKIP.
+            val selectedAction = if (matchedNoGo.preferredAction == AreaAction.IGNORE) {
+                AreaAction.SKIP
+            } else {
+                matchedNoGo.preferredAction
+            }
+            val decision = when (selectedAction) {
                 AreaAction.REJECT -> RuleDecision.REJECT
-                AreaAction.SKIP -> RuleDecision.SKIP
-                AreaAction.IGNORE -> RuleDecision.IGNORE
+                AreaAction.SKIP, AreaAction.IGNORE -> RuleDecision.SKIP
             }
             return RideRuleResult(
                 decision = decision,
-                reason = "Matched Danger / NO GO Drop Area: '${matchedNoGo.name}' • ${matchedNoGo.preferredAction.displayName}",
+                reason = "Matched Danger / NO GO Drop Area: '${matchedNoGo.name}' • ${selectedAction.displayName}",
                 appliedRule = "NO_GO_AREA_RULE",
                 processingTimeMs = System.currentTimeMillis() - startTime,
                 matchedArea = matchedNoGo.name
