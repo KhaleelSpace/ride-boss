@@ -225,6 +225,22 @@ fun AreasScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(
+                        rideBossSoftSurface(
+                            if (selectedTabIndex == 0) RideSoftMint else RideSoftRose,
+                            if (selectedTabIndex == 0) RideSoftMintDark else RideSoftRoseDark
+                        )
+                    )
+                    .border(
+                        1.dp,
+                        rideBossSoftSurface(
+                            if (selectedTabIndex == 0) Color(0xFFA6D3B3) else Color(0xFFE2AAB3),
+                            if (selectedTabIndex == 0) Color(0xFF4E8666) else Color(0xFF9D6573)
+                        ),
+                        RoundedCornerShape(16.dp)
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -235,7 +251,7 @@ fun AreasScreen(
                             .width(4.dp)
                             .height(40.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(PrimaryForest)
+                            .background(if (selectedTabIndex == 0) PrimaryForest else CrimsonRed)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
@@ -251,7 +267,7 @@ fun AreasScreen(
                                 text = "AREA RULES",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = PrimaryForest
+                                color = if (selectedTabIndex == 0) PrimaryForest else CrimsonRed
                             )
                         }
                         Text(

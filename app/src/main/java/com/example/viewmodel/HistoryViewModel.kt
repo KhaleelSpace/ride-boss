@@ -33,6 +33,10 @@ class HistoryViewModel(
     private val _selectedChip = MutableStateFlow(HistoryFilterChip.ALL)
     val selectedChip: StateFlow<HistoryFilterChip> = _selectedChip.asStateFlow()
 
+    /** Full local history for read-only insights; does not alter the selected History filter. */
+    val allHistory: StateFlow<List<RideHistoryEntity>> = historyRepository.historyList
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val weeklySummary: StateFlow<WeeklySummaryData> = historyRepository.weeklySummary
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), WeeklySummaryData())
 

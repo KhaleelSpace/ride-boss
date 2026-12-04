@@ -358,6 +358,9 @@ fun RideBossNavGraph(
                 },
                 onSoundAlertsChanged = { enabled, onApplied ->
                     appViewModel.setSoundAlertsEnabled(enabled, onApplied)
+                },
+                onCreateLocalBackupJson = {
+                    appViewModel.createLocalBackupJson()
                 }
             )
         }
