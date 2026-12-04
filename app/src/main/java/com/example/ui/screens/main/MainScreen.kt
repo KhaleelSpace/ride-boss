@@ -3,6 +3,8 @@ package com.example.ui.screens.main
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -200,8 +202,14 @@ fun MainScreen(
         },
         bottomBar = {
             NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 3.dp
+                modifier = Modifier.clip(
+                    RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+                ),
+                containerColor = rideBossSoftSurface(
+                    Color(0xFFF9FCFA),
+                    Color(0xFF17232B)
+                ),
+                tonalElevation = 8.dp
             ) {
                 BottomTab.entries.forEach { tab ->
                     val isSelected = selectedTab == tab
@@ -268,7 +276,7 @@ fun MainScreen(
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            indicatorColor = rideBossSoftSurface(Color(0xFFD7EBDD), Color(0xFF254834)),
                             unselectedIconColor = if (isLocked) Slate400 else MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = if (isLocked) Slate500 else MaterialTheme.colorScheme.onSurfaceVariant
                         ),
