@@ -939,6 +939,7 @@ class RideProcessingCoordinator(
         markOfferProcessed(offerFingerprint)
 
         val ruleResult = evaluateConfiguredRide()
+        RapidoStageOneTelemetry.recordRulesEvaluated(stageOneAttemptId)
         val tRule = System.currentTimeMillis()
 
         // Rapido matching rides should auto-accept whenever Ride Boss is actively running.
