@@ -8,11 +8,6 @@ import com.example.model.GoToGroup
 import com.example.model.normalizeAreaName
 import com.example.model.DirectSaveText
 import com.example.model.AreaGroupSearchSide
-import com.example.model.findAllGroupsEnableConflict
-import com.example.model.findMasterResumeConflict
-import com.example.model.masterResumeConflictMessage
-import com.example.model.areaActivationConflictMessage
-import com.example.model.countAllGroupsEnableConflictPairs
 import com.example.repository.RidePreferencesRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -56,24 +51,14 @@ class AreasViewModel(
         viewModelScope.launch {
             val outcome = areaSwitchMutex.withLock {
                 try {
-                    // Re-read persisted rows, not a possibly stale composable snapshot.
-                    val go = areaRepository.goToGroups.first()
-                    val no = areaRepository.noGoAreas.first()
-                    val config = preferencesRepository.filterConfig.first()
-                    val conflict = if (enabled) {
-                        findAllGroupsEnableConflict(side, go, no, config)
-                    } else null
-                    if (conflict != null) {
-                        return@withLock Pair(false, areaActivationConflictMessage(
-                            side, conflict, pairCount = countAllGroupsEnableConflictPairs(
-                                side, go, no, config)))
-                    }
                     if (side == AreaGroupSearchSide.GO_TO) {
+                        val groups = areaRepository.goToGroups.first()
                         areaRepository.setAllGoToGroupsEnabled(enabled)
-                        preferencesRepository.setGoToGroupsMasterEnabled(enabled && go.isNotEmpty())
+                        preferencesRepository.setGoToGroupsMasterEnabled(enabled && groups.isNotEmpty())
                     } else {
+                        val groups = areaRepository.noGoAreas.first()
                         areaRepository.setAllNoGoGroupsEnabled(enabled)
-                        preferencesRepository.setNoGoGroupsMasterEnabled(enabled && no.isNotEmpty())
+                        preferencesRepository.setNoGoGroupsMasterEnabled(enabled && groups.isNotEmpty())
                     }
                     Pair(true, "All ${if (side == AreaGroupSearchSide.GO_TO) "GO TO" else "NO GO"} groups ${if (enabled) "ON" else "OFF"}")
                 } catch (_: Exception) {
@@ -199,22 +184,8 @@ class AreasViewModel(
             val name = goToGroups.value.firstOrNull { it.id == groupId }?.name ?: "Group"
             val result = areaSwitchMutex.withLock {
                 try {
-                    // An individual ON must not reactivate a cross-side overlap
-                    // when it also resumes a previously OFF master gate.
-                    if (isEnabled) {
-                        val go = areaRepository.goToGroups.first()
-                        val no = areaRepository.noGoAreas.first()
-                        val current = preferencesRepository.filterConfig.first()
-                        val conflict = findMasterResumeConflict(
-                            AreaGroupSearchSide.GO_TO,
-                            go.map { if (it.id == groupId) it.copy(isEnabled = true) else it },
-                            no,
-                            current
-                        )
-                        if (conflict != null) return@withLock Pair(false,
-                            areaActivationConflictMessage(
-                                AreaGroupSearchSide.GO_TO, conflict, groupName = name))
-                    }
+                    // Individual switches are independent. Cross-side overlaps are
+                    // resolved by the live rule engine, where NO GO has priority.
                     areaRepository.toggleGoToGroup(groupId, isEnabled)
                     syncGoToGate()
                     Pair(true, DirectSaveText.areaGroup(true, name, isEnabled))
@@ -282,22 +253,8 @@ class AreasViewModel(
             val name = noGoAreas.value.firstOrNull { it.id == groupId }?.name ?: "Group"
             val result = areaSwitchMutex.withLock {
                 try {
-                    // An individual ON must not reactivate a cross-side overlap
-                    // when it also resumes a previously OFF master gate.
-                    if (isEnabled) {
-                        val go = areaRepository.goToGroups.first()
-                        val no = areaRepository.noGoAreas.first()
-                        val current = preferencesRepository.filterConfig.first()
-                        val conflict = findMasterResumeConflict(
-                            AreaGroupSearchSide.NO_GO,
-                            go,
-                            no.map { if (it.id == groupId) it.copy(isEnabled = true) else it },
-                            current
-                        )
-                        if (conflict != null) return@withLock Pair(false,
-                            areaActivationConflictMessage(
-                                AreaGroupSearchSide.NO_GO, conflict, groupName = name))
-                    }
+                    // Individual switches are independent. Cross-side overlaps are
+                    // resolved by the live rule engine, where NO GO has priority.
                     areaRepository.toggleNoGoGroup(groupId, isEnabled)
                     syncNoGoGate()
                     Pair(true, DirectSaveText.areaGroup(false, name, isEnabled))
