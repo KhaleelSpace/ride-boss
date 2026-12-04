@@ -326,6 +326,39 @@ class AreaGroupMasterToggleTest {
             decide(sharedRide, autoDecline, listOf(go), listOf(legacyIgnore)).decision)
     }
 
+    @Test fun manualChoiceHonorsNoGoRejectAndSkip_andMapsLegacyIgnoreToSkip() {
+        val blockedReject = NoGoGroup(
+            id = "manual-no-reject", name = "Manual Reject", isEnabled = true,
+            areas = listOf("Airport Terminal"), preferredAction = AreaAction.REJECT
+        )
+        val blockedSkip = blockedReject.copy(
+            id = "manual-no-skip", preferredAction = AreaAction.SKIP
+        )
+        val legacyIgnore = blockedReject.copy(
+            id = "manual-no-legacy-ignore", preferredAction = AreaAction.IGNORE
+        )
+        val manualConfig = config.copy(pickupRejectGuardEnabled = true)
+
+        assertEquals(
+            RuleDecision.REJECT,
+            engine.evaluatePickupRejectGuard(
+                ride("Airport Terminal"), manualConfig, listOf(blockedReject)
+            ).decision
+        )
+        assertEquals(
+            RuleDecision.SKIP,
+            engine.evaluatePickupRejectGuard(
+                ride("Airport Terminal"), manualConfig, listOf(blockedSkip)
+            ).decision
+        )
+        assertEquals(
+            RuleDecision.SKIP,
+            engine.evaluatePickupRejectGuard(
+                ride("Airport Terminal"), manualConfig, listOf(legacyIgnore)
+            ).decision
+        )
+    }
+
     @Test fun explicitNoGoRejectActionDoesNotRequireGlobalAutoDecline() {
         val go = GoToGroup(
             id = "go-priority", name = "Preferred drops", isEnabled = true,
