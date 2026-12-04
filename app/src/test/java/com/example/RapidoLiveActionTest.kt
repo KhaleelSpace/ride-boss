@@ -509,16 +509,17 @@ class RapidoLiveActionTest {
             overrideBossRunning = true
         )
 
-        assertEquals(RuleDecision.IGNORE, noGoResult.ruleResult.decision)
+        assertEquals(RuleDecision.REJECT, noGoResult.ruleResult.decision)
         assertEquals("NO_GO_AREA_RULE", noGoResult.ruleResult.appliedRule)
-        assertFalse(noGoResult.actionExecuted)
-        assertEquals(0, mockExecutor.rejectCallCount)
-        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
+        assertTrue("The group's default Reject action should dispatch even when global Auto Reject is OFF", noGoResult.actionExecuted)
+        assertEquals(1, mockExecutor.rejectCallCount)
+        assertEquals("Bad Ride Detected - Auto Rejected", overlayManager.lastBadRideAlert?.first)
 
         val noGoHistory = historyRepository.historyList.first()
-        assertEquals("IGNORED", noGoHistory.first().decision)
+        assertEquals("REJECTED", noGoHistory.first().decision)
         assertEquals(1, historyRepository.computeStats(noGoHistory).areaFiltered)
-        assertEquals(1, historyRepository.computeStats(noGoHistory).ignored)
+        assertEquals(1, historyRepository.computeStats(noGoHistory).filtered)
+        assertEquals(1, historyRepository.computeStats(noGoHistory).rejected)
 
         // Add GO TO Area
         areaRepository.addGoToGroup(
@@ -551,7 +552,8 @@ class RapidoLiveActionTest {
         assertEquals("GO_TO_AREA_MISMATCH_RULE", goToMismatchResult.ruleResult.appliedRule)
         val filteredHistory = historyRepository.historyList.first()
         assertEquals(2, historyRepository.computeStats(filteredHistory).areaFiltered)
-        assertEquals(2, historyRepository.computeStats(filteredHistory).ignored)
+        assertEquals(2, historyRepository.computeStats(filteredHistory).filtered)
+        assertEquals(1, historyRepository.computeStats(filteredHistory).ignored)
 
         val goToOffer = RideRuleInput(
             platform = RidePlatform.RAPIDO,
@@ -1425,6 +1427,8 @@ class RapidoLiveActionTest {
     @Test
     fun testManualChoiceNoGoRejectDispatchesWhenGlobalAutoDeclineIsOff() = runTest {
         mockExecutor.rejectShouldSucceed = true
+        val adminUser = premiumUser.copy(adminRole = "ADMIN")
+        authRepository.setUserForTesting(adminUser)
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 pickupRejectGuardEnabled = true,
@@ -1455,7 +1459,7 @@ class RapidoLiveActionTest {
         val result = coordinator.processOffer(
             offer = offer,
             rootNode = Any(),
-            overrideUser = premiumUser,
+            overrideUser = adminUser,
             overrideBossRunning = true
         )
 
