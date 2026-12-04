@@ -571,6 +571,7 @@ class RideAccessibilityService : AccessibilityService() {
             reportDetectionState("RAPIDO_FLOATING_WINDOW_TRANSITION")
         }
         RideRuntime.health.event()
+        RapidoStageOneTelemetry.recordEventCallback()
         reportDetectionState("RAPIDO_EVENT_RECEIVED")
 
         // 1. Gating: 5-minute popup pause check
@@ -717,9 +718,14 @@ class RideAccessibilityService : AccessibilityService() {
         }
         var verifiedRoot = platformRootNode ?: run {
             reportDetectionState("RAPIDO_RETRY_EXHAUSTED_ROOT")
+            RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "ROOT_UNAVAILABLE")
             return
         }
-        if (!verifiedRoot.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return
+        if (!verifiedRoot.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) {
+            RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "ROOT_PACKAGE_MISMATCH")
+            return
+        }
+        RapidoStageOneTelemetry.recordWindowRootAcquired(stageOneAttemptId)
 
         if (coordinator.hasPendingConfirmations()) coordinator.checkPendingConfirmations(verifiedRoot)
 
@@ -746,16 +752,19 @@ class RideAccessibilityService : AccessibilityService() {
         }
         if (detectedOffer == null) {
             reportDetectionState("RAPIDO_RETRY_EXHAUSTED_PARSER")
+            RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "OFFER_NOT_PARSED")
             // Only clear a visible-card identity when no Accept action remains in this root.
             if (stopMarkerAcceptFinder.findAcceptNode(verifiedRoot) == null) clearDuplicateCache()
             return
         }
         if (com.example.rules.RideRuleEngine.isLiveOfferIncomplete(detectedOffer, filterConfig)) {
             reportDetectionState("RAPIDO_RETRY_EXHAUSTED_INCOMPLETE")
+            RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "OFFER_INCOMPLETE")
             return
         }
+        RapidoStageOneTelemetry.recordOfferParsed(stageOneAttemptId)
 
-        if (detectedOffer != null && detectedOffer.platform == RidePlatform.RAPIDO) {
+        if (detectedOffer.platform == RidePlatform.RAPIDO) {
             // Re-check after parsing: an OFF action can happen while the hierarchy is being inspected.
             if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
             // Classify standalone 1 Stop / 2 Stops / higher-stop labels independently.
@@ -771,6 +780,7 @@ class RideAccessibilityService : AccessibilityService() {
                 val bookingId = classifiedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
 
                 // 1. Process offer on the critical path immediately without waiting for screenshot IO
+                RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "OFFER_FORWARDED")
                 val processed = coordinator.processOffer(
                     offer = classifiedOffer,
                     rootNode = verifiedRoot,
@@ -802,6 +812,7 @@ class RideAccessibilityService : AccessibilityService() {
                 }
             } else {
                 reportDetectionState("RAPIDO_VERIFIED_OFFER_DUPLICATE")
+                RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "DUPLICATE_SUPPRESSED")
             }
         }
     }
