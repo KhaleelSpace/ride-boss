@@ -87,7 +87,7 @@ fun MoreScreen(
             helperText = "Profile, membership, support and settings.",
             eyebrow = "ACCOUNT & SUPPORT",
             icon = Icons.Default.Settings,
-            style = SectionHeaderStyle.PILL
+            style = SectionHeaderStyle.ICON_TILE
         )
 
         // Priority support: always first for customers
