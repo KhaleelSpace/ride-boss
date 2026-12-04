@@ -3,6 +3,7 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.model.DynamicFilterRule
+import com.example.model.AreaAction
 import com.example.model.findDuplicateSubAreaConflict
 import com.example.model.checkDuplicateSubAreaConflict
 import com.example.model.isDuplicateSubArea
@@ -174,18 +175,19 @@ class AreaGroupMasterToggleTest {
         assertTrue(duplicateNoGo.isEnabled)
         assertNull(findDuplicateSubAreaConflict(
             "Arafath Nagar", emptyList(), allNoGoGroups = listOf(duplicateNoGo),
-            isCandidateGoTo = true, oppositeMasterEnabled = paused.noGoGroupsMasterEnabled
+            isCandidateGoTo = true, oppositeMasterEnabled = active.noGoGroupsMasterEnabled
         ))
     }
 
-    @Test fun noGoMasterOnStillBlocksGoToAreaFromEnabledNoGo() {
+    @Test fun noGoMasterOnAllowsGoToOverlapAndReportsNoGoPriority() {
         val active = config.copy(noGoGroupsMasterEnabled = true)
-        val conflict = findDuplicateSubAreaConflict(
+        val overlap = findDuplicateSubAreaConflict(
             "Arafath Nagar", emptyList(), allNoGoGroups = listOf(duplicateNoGo),
             isCandidateGoTo = true, oppositeMasterEnabled = active.noGoGroupsMasterEnabled
         )
-        assertNotNull(conflict)
-        assertEquals("Already in NO GO · H/OLD CITY. Turn OFF first.", conflict?.userMessage)
+        assertNotNull(overlap)
+        assertFalse(overlap!!.isBlocking)
+        assertEquals("Also in NO GO · H/OLD CITY. NO GO takes priority.", overlap.userMessage)
     }
 
     @Test fun goToMasterPausedAllowsNoGoAreaFromIndividuallyEnabledGoTo() {
@@ -197,14 +199,15 @@ class AreaGroupMasterToggleTest {
         ))
     }
 
-    @Test fun goToMasterOnStillBlocksNoGoAreaFromEnabledGoTo() {
+    @Test fun goToMasterOnAllowsNoGoOverlapAndReportsNoGoPriority() {
         val active = config.copy(goToGroupsMasterEnabled = true)
-        val conflict = findDuplicateSubAreaConflict(
+        val overlap = findDuplicateSubAreaConflict(
             "Arafath Nagar", emptyList(), allGoToGroups = listOf(duplicateGoTo),
             isCandidateGoTo = false, oppositeMasterEnabled = active.goToGroupsMasterEnabled
         )
-        assertNotNull(conflict)
-        assertEquals("Already in GO TO · GO TO Test. Turn OFF first.", conflict?.userMessage)
+        assertNotNull(overlap)
+        assertFalse(overlap!!.isBlocking)
+        assertEquals("Also in GO TO · GO TO Test. NO GO takes priority.", overlap.userMessage)
     }
 
     @Test fun pausingMastersForEditingNeverAltersIndividualSwitchesOrAreaLists() {
@@ -231,14 +234,18 @@ class AreaGroupMasterToggleTest {
     }
 
     @Test fun activeMasterPreservesCrossSideNormalizationAndDisabledGroupRules() {
-        assertNotNull(findDuplicateSubAreaConflict(
+        val inNoGo = findDuplicateSubAreaConflict(
             "  ARAFATH  nagar  ", emptyList(), allNoGoGroups = listOf(duplicateNoGo),
             isCandidateGoTo = true, oppositeMasterEnabled = true
-        ))
-        assertNotNull(findDuplicateSubAreaConflict(
+        )
+        val inGoTo = findDuplicateSubAreaConflict(
             "ArafathNagar", emptyList(), allGoToGroups = listOf(duplicateGoTo),
             isCandidateGoTo = false, oppositeMasterEnabled = true
-        ))
+        )
+        assertNotNull(inNoGo)
+        assertNotNull(inGoTo)
+        assertFalse(inNoGo!!.isBlocking)
+        assertFalse(inGoTo!!.isBlocking)
         assertNull(findDuplicateSubAreaConflict(
             "Arafath Nagar", emptyList(),
             allNoGoGroups = listOf(duplicateNoGo.copy(isEnabled = false)),
@@ -262,10 +269,15 @@ class AreaGroupMasterToggleTest {
             "Arafath Nagar", emptyList(), allGoToGroups = listOf(duplicateGoTo),
             isCandidateGoTo = false, oppositeMasterEnabled = false
         ))
+        // Active cross-side overlaps are advisories, never blocking conflicts.
+        assertNull(checkDuplicateSubAreaConflict(
+            "Arafath Nagar", emptyList(), allNoGoGroups = listOf(duplicateNoGo),
+            isCandidateGoTo = true, oppositeMasterEnabled = true
+        ))
     }
 
-    @Test fun bulkAddAndSaveAllowsPausedOppositeOverlapButRejectsCurrentGroupDuplicates() {
-        val paused = config.copy(noGoGroupsMasterEnabled = false)
+    @Test fun bulkAddAndSaveAllowsActiveOppositeOverlapButRejectsCurrentGroupDuplicates() {
+        val active = config.copy(noGoGroupsMasterEnabled = true)
         var groupAreas = listOf("Charminar")
         val incoming = parseBulkSubAreaNames("Arafath Nagar, ARAfath  Nagar - Falaknuma")
         var skipped = 0
@@ -284,6 +296,51 @@ class AreaGroupMasterToggleTest {
         assertEquals(listOf("Charminar", "Arafath Nagar", "Falaknuma"), saved.areas)
         assertTrue(duplicateNoGo.isEnabled)
         assertEquals(listOf("Arafath Nagar"), duplicateNoGo.areas)
+    }
+
+    @Test fun noGoPreferredActionWinsOverMatchingGoToForRejectSkipAndIgnore() {
+        val go = GoToGroup(
+            id = "go-priority", name = "Preferred drops", isEnabled = true,
+            areas = listOf("Airport Terminal")
+        )
+        val reject = NoGoGroup(
+            id = "no-reject", name = "Blocked drop", isEnabled = true,
+            areas = listOf("Airport Terminal"), preferredAction = AreaAction.REJECT
+        )
+        val skip = reject.copy(id = "no-skip", preferredAction = AreaAction.SKIP)
+        val ignore = reject.copy(id = "no-ignore", preferredAction = AreaAction.IGNORE)
+        val sharedRide = ride("Airport Terminal")
+        val autoDecline = config.copy(isAutoDeclineBadRidesEnabled = true)
+
+        assertEquals("NO_GO_AREA_RULE",
+            decide(sharedRide, autoDecline, listOf(go), listOf(reject)).appliedRule)
+        assertEquals(RuleDecision.REJECT,
+            decide(sharedRide, autoDecline, listOf(go), listOf(reject)).decision)
+        assertEquals(RuleDecision.SKIP,
+            decide(sharedRide, autoDecline, listOf(go), listOf(skip)).decision)
+        assertEquals(RuleDecision.IGNORE,
+            decide(sharedRide, autoDecline, listOf(go), listOf(ignore)).decision)
+        assertEquals("Blocked drop",
+            decide(sharedRide, autoDecline, listOf(go), listOf(skip)).matchedArea)
+    }
+
+    @Test fun noGoRejectPreferenceStillRespectsGlobalAutoDeclineGate() {
+        val go = GoToGroup(
+            id = "go-priority", name = "Preferred drops", isEnabled = true,
+            areas = listOf("Airport Terminal")
+        )
+        val no = NoGoGroup(
+            id = "no-priority", name = "Blocked drop", isEnabled = true,
+            areas = listOf("Airport Terminal"), preferredAction = AreaAction.REJECT
+        )
+        val result = decide(
+            ride("Airport Terminal"),
+            config.copy(isAutoDeclineBadRidesEnabled = false),
+            listOf(go),
+            listOf(no)
+        )
+        assertEquals("NO_GO_AREA_RULE", result.appliedRule)
+        assertEquals(RuleDecision.IGNORE, result.decision)
     }
 
     @Test fun mastersPersistIndependentlyThroughRestartEquivalentAndExistingBackupRestore() = runBlocking {
