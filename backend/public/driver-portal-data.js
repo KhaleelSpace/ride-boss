@@ -181,6 +181,14 @@ export function updateSetting(snapshot, key, value) {
   return copy;
 }
 
+/**
+ * Normalize NO GO actions to the supported Reject / Skip choices.
+ * Old saved Ignore values have always meant "do not tap"; map them to Skip.
+ */
+export function normalizeNoGoPreferredAction(value) {
+  return String(value || '').trim().toUpperCase() === 'REJECT' ? 'REJECT' : 'SKIP';
+}
+
 export function updatePayloadCollection(snapshot, key, value) {
   const copy = mutableSnapshot(snapshot);
   if (!Array.isArray(value)) throw new TypeError('Collection updates must be arrays.');
