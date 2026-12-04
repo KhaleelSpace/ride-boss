@@ -19,8 +19,9 @@ import java.util.ArrayDeque
 import kotlin.math.ceil
 
 /**
- * Stage 1 Rapido diagnostics. Process-memory only; intentionally not persisted or uploaded.
- * Read and clicked-attempt cohorts have independent bounded retention.
+ * Stage 1 Rapido diagnostics. Raw read/click samples stay in process memory;
+ * compact daily report text is retained privately on-device for seven calendar days.
+ * No order details or diagnostics are uploaded.
  */
 object RapidoStageOneTelemetry {
     private const val CAPACITY = 128
@@ -254,8 +255,10 @@ object RapidoStageOneTelemetry {
     }
 
     fun reset() = synchronized(lock) {
-        // Preserve the finished session before clearing live counters; archived days stay intact.
-        scheduleArchiveLocked()
+        // Queue the completed session immediately so a fresh session cannot cancel its archive.
+        pendingArchiveWrite?.cancel(false)
+        pendingArchiveWrite = null
+        archiveSnapshotLocked(snapshotLocked())
         reads.clear()
         clicks.clear()
         clickedAttemptIds.clear()
@@ -325,6 +328,25 @@ object RapidoStageOneTelemetry {
         scheduleArchiveLocked(snapshot)
     }
 
+    private fun archiveSnapshotLocked(snapshot: Snapshot) {
+        val context = archiveContext ?: return
+        val hasData = snapshot.eventCallbacksTotal > 0L ||
+            snapshot.attemptsTotal > 0L || snapshot.clicksTotal > 0L || snapshot.coalesced > 0L
+        if (!hasData) return
+        val date = dateKey(0)
+        val id = sessionId
+        val reportText = report(snapshot)
+        archiveExecutor.execute {
+            synchronized(lock) {
+                val updated = mutableArchivedReports.value.toMutableList()
+                val entry = ArchivedReport(date, id, System.currentTimeMillis(), reportText)
+                val index = updated.indexOfFirst { it.dateKey == date && it.sessionId == id }
+                if (index >= 0) updated[index] = entry else updated += entry
+                writeArchive(context, retainSevenDays(updated))
+            }
+        }
+    }
+
     private fun scheduleArchiveLocked(snapshot: Snapshot = snapshotLocked()) {
         val context = archiveContext ?: return
         val hasData = snapshot.eventCallbacksTotal > 0L ||
@@ -380,7 +402,7 @@ object RapidoStageOneTelemetry {
         context.getSharedPreferences(ARCHIVE_PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(ARCHIVE_KEY, array.toString())
-            .apply()
+            .commit()
         mutableArchivedReports.value = reports
     }
 
