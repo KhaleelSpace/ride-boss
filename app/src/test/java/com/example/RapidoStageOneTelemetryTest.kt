@@ -3,6 +3,7 @@ package com.example
 import com.example.service.RapidoStageOneTelemetry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -77,11 +78,13 @@ class RapidoStageOneTelemetryTest {
             elapsedNanos = 1_000_000L
         )
 
-        assertEquals(null, attemptId)
+        assertNull(attemptId)
         val snapshot = RapidoStageOneTelemetry.snapshots.value
         assertFalse(snapshot.enabled)
         assertEquals(0L, snapshot.eventCallbacksTotal)
         assertEquals(0L, snapshot.attemptsTotal)
         assertEquals(0L, snapshot.clicksTotal)
+        // Do not leak the disabled state into other tests sharing this process.
+        RapidoStageOneTelemetry.setCollectionEnabled(true)
     }
 }
