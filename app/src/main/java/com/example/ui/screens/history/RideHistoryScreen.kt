@@ -335,7 +335,7 @@ fun RideHistoryScreen(
                         )
                     }
                     val orderCount = snapshotTotals.totalOrders
-                    val ordersLabel = if (orderCount == 1) "1 Order" else "\${orderCount} Orders"
+                    val ordersLabel = if (orderCount == 1) "1 Order" else "${orderCount} Orders"
                     Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(50)) {
                         Text(ordersLabel, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -344,17 +344,17 @@ fun RideHistoryScreen(
                 }
                 Spacer(modifier = Modifier.height(7.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StatItem("Accepted", "\${snapshotTotals.accepted}", PrimaryForest, Modifier.weight(1f))
-                    StatItem("Filtered", "\${snapshotTotals.filtered}", CrimsonRed, Modifier.weight(1f))
-                    StatItem("Not Confirmed", "\${snapshotTotals.notConfirmed}", RideAccentAmber, Modifier.weight(1f))
-                    StatItem("Skipped", "\${snapshotTotals.skipped}", RideAccentBlue, Modifier.weight(1f))
+                    StatItem("Accepted", "${snapshotTotals.accepted}", PrimaryForest, Modifier.weight(1f))
+                    StatItem("Filtered", "${snapshotTotals.filtered}", CrimsonRed, Modifier.weight(1f))
+                    StatItem("Not Confirmed", "${snapshotTotals.notConfirmed}", RideAccentAmber, Modifier.weight(1f))
+                    StatItem("Skipped", "${snapshotTotals.skipped}", RideAccentBlue, Modifier.weight(1f))
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Accepted Fare", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("₹\${String.format(Locale.US, "%.0f", snapshotTotals.acceptedFareRupees)}",
+                    Text("₹${String.format(Locale.US, "%.0f", snapshotTotals.acceptedFareRupees)}",
                         fontSize = 16.sp, fontWeight = FontWeight.Black,
                         color = if (rideBossIsDarkTheme()) Color(0xFFA3F0BE) else PrimaryForestDark)
                 }
@@ -642,7 +642,7 @@ private fun RideHistoryItemCard(
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Total Fare", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("₹\${item.fare.toInt()}", fontSize = 19.sp, fontWeight = FontWeight.Black,
+                    Text("₹${item.fare.toInt()}", fontSize = 19.sp, fontWeight = FontWeight.Black,
                         color = if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark)
                     if (baseTipBreakdown != null) {
                         Spacer(modifier = Modifier.height(3.dp))
