@@ -468,8 +468,13 @@ private fun AdminPickupRejectCard(
 @Composable
 private fun RapidoStageOneAdminCard() {
     val snapshot by RapidoStageOneTelemetry.snapshots.collectAsState()
+    val archive by RapidoStageOneTelemetry.archivedReports.collectAsState()
     val context = LocalContext.current
-    val report = remember(snapshot) { RapidoStageOneTelemetry.report(snapshot) }
+    var selectedReportPeriod by remember { mutableStateOf("TODAY") }
+    LaunchedEffect(context) { RapidoStageOneTelemetry.initialize(context) }
+    val report = remember(snapshot, archive, selectedReportPeriod) {
+        RapidoStageOneTelemetry.reportForPeriod(selectedReportPeriod, snapshot)
+    }
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("rapido_stage_one_admin_card"),
         shape = RoundedCornerShape(14.dp),
@@ -490,12 +495,30 @@ private fun RapidoStageOneAdminCard() {
                     modifier = Modifier.testTag("rapido_stage_one_collection_toggle")
                 )
             }
-            Text("Memory only. Automatically resets when the app process dies. No order details are uploaded. Retains up to 128 fresh reads and 128 clicked attempts separately.",
+            Text("Seven-day on-device archive: Today, Yesterday and Week. Reports survive app restarts; no order/customer details are stored or uploaded. Each process session remains separately labelled.",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Relevant Rapido callbacks: ${snapshot.eventCallbacksTotal}",
                 fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Text("Reads ${snapshot.attemptsRetained}/128  •  Clicked ${snapshot.clicksRetained}/128  •  Total reads ${snapshot.attemptsTotal}  •  Overwritten ${snapshot.attemptsOverwritten}  •  Coalesced ${snapshot.coalesced}",
                 fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+
+            Text("${archive.map { it.dateKey }.distinct().size}/7 days saved",
+                fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("TODAY" to "Today", "YESTERDAY" to "Yesterday", "WEEK" to "Week").forEach { (key, label) ->
+                    FilterChip(
+                        selected = selectedReportPeriod == key,
+                        onClick = { selectedReportPeriod = key },
+                        label = { Text(label, fontSize = 11.sp) },
+                        modifier = Modifier.testTag("rapido_stage_one_period_$key"),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PrimaryForest,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
+            }
             if (!snapshot.enabled) {
                 Text("Collection is OFF. Turn it ON before testing to capture new measurements.",
                     fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
@@ -517,9 +540,9 @@ private fun RapidoStageOneAdminCard() {
                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                     clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Rapido Stage 1", report))
                     android.widget.Toast.makeText(context, if (clipboard != null) "Stage 1 report copied" else "Clipboard unavailable", android.widget.Toast.LENGTH_SHORT).show()
-                }, modifier = Modifier.weight(1f)) { Text("Copy report") }
+                }, modifier = Modifier.weight(1f)) { Text("Copy ${selectedReportPeriod.lowercase().replaceFirstChar { it.uppercase() }} report") }
                 OutlinedButton(onClick = RapidoStageOneTelemetry::reset,
-                    modifier = Modifier.weight(1f)) { Text("Reset memory") }
+                    modifier = Modifier.weight(1f)) { Text("Reset current session") }
             }
         }
     }
