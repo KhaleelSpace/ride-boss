@@ -1051,10 +1051,10 @@ private fun ActiveHomeDashboard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    PerformanceMiniStat("Accepted", todayPerformance.accepted.toString(), PrimaryForest)
-                    PerformanceMiniStat("Filtered", todayPerformance.filtered.toString(), CrimsonRed)
-                    PerformanceMiniStat("Not Confirmed", todayPerformance.notConfirmed.toString(), RideAccentAmber)
-                    PerformanceMiniStat("Skipped", todayPerformance.skipped.toString(), RideAccentBlue)
+                    PerformanceMiniStat("Accepted", todayPerformance.accepted.toString(), PrimaryForest, Modifier.weight(1f))
+                    PerformanceMiniStat("Filtered", todayPerformance.filtered.toString(), CrimsonRed, Modifier.weight(1f))
+                    PerformanceMiniStat("Not Confirmed", todayPerformance.notConfirmed.toString(), RideAccentAmber, Modifier.weight(1f))
+                    PerformanceMiniStat("Skipped", todayPerformance.skipped.toString(), RideAccentBlue, Modifier.weight(1f))
                 }
             }
         }
@@ -1074,7 +1074,8 @@ private fun ActiveHomeDashboard(
 private fun PerformanceMiniStat(
     label: String,
     value: String,
-    accent: Color
+    accent: Color,
+    modifier: Modifier = Modifier
 ) {
     val isDark = rideBossIsDarkTheme()
     val metricColor = when (label) {
@@ -1085,8 +1086,8 @@ private fun PerformanceMiniStat(
         else -> accent
     }
     Column(
-        modifier = Modifier
-            .width(68.dp)
+        modifier = modifier
+            .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(
                 if (isDark) accent.copy(alpha = 0.16f)
