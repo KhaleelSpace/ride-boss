@@ -18,12 +18,12 @@ import kotlinx.coroutines.launch
 enum class HistoryFilterChip(val label: String) {
     ALL("All"),
     ACCEPTED("Accepted"),
+    REJECTED("Rejected"),
     FILTERED("Filtered"),
     NOT_CONFIRMED("Not Confirmed"),
     SKIPPED("Skipped"),
-    RAPIDO("Rapido"),
-    UBER("Uber"),
-    OLA("Ola")
+    IGNORED("Ignored"),
+    RAPIDO("Rapido")
 }
 
 class HistoryViewModel(
@@ -49,6 +49,9 @@ class HistoryViewModel(
             HistoryFilterChip.ACCEPTED -> list.filter {
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.ACCEPTED
             }
+            HistoryFilterChip.REJECTED -> list.filter {
+                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.REJECTED
+            }
             HistoryFilterChip.FILTERED -> list.filter {
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.FILTERED
             }
@@ -58,9 +61,10 @@ class HistoryViewModel(
             HistoryFilterChip.SKIPPED -> list.filter {
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.SKIPPED
             }
+            HistoryFilterChip.IGNORED -> list.filter {
+                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.IGNORED
+            }
             HistoryFilterChip.RAPIDO -> list.filter { it.platform.equals("RAPIDO", ignoreCase = true) }
-            HistoryFilterChip.UBER -> list.filter { it.platform.equals("UBER", ignoreCase = true) }
-            HistoryFilterChip.OLA -> list.filter { it.platform.equals("OLA", ignoreCase = true) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
