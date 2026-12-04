@@ -1044,7 +1044,8 @@ class RideProcessingCoordinator(
                 // A NO GO group's explicit REJECT action is authoritative for that matched
                 // destination. Other filter-based rejections still require global Auto Decline.
                 // All live taps use the verified, order-card-local Accessibility target.
-                val isExplicitNoGoReject = ruleResult.appliedRule == "NO_GO_AREA_RULE"
+                val isExplicitNoGoReject = ruleResult.appliedRule == "NO_GO_AREA_RULE" ||
+                        ruleResult.appliedRule == "PICKUP_GUARD_NO_GO_RULE"
                 val shouldAutoDecline = offer.platform == RidePlatform.RAPIDO &&
                         ruleResult.decision == RuleDecision.REJECT &&
                         (isExplicitNoGoReject || filterConfig.isAutoDeclineBadRidesEnabled) &&
