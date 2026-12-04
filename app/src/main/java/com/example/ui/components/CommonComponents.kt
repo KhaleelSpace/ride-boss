@@ -130,7 +130,7 @@ fun SectionHeader(
                 if (centered) {
                     Text(
                         text = title,
-                        fontSize = 17.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
@@ -187,16 +187,26 @@ fun SectionHeader(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(NaturalSageContainer),
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(
+                            rideBossSoftSurface(
+                                Color(0xFFE2F0E5),
+                                Color(0xFF294635)
+                            )
+                        )
+                        .border(
+                            1.dp,
+                            rideBossSoftSurface(Color(0xFFC7DDCC), Color(0xFF4A6D55)),
+                            RoundedCornerShape(15.dp)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = PrimaryForest,
-                        modifier = Modifier.size(22.dp)
+                        tint = rideBossSoftSurface(PrimaryForestDark, Color(0xFFB9EBC6)),
+                        modifier = Modifier.size(23.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
@@ -205,7 +215,8 @@ fun SectionHeader(
                         text = eyebrow,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = PrimaryForest
+                        letterSpacing = 0.7.sp,
+                        color = rideBossSoftSurface(PrimaryForest, Color(0xFFA8DAB5))
                     )
                     Text(
                         text = title,
