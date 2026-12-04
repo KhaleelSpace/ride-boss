@@ -1,6 +1,17 @@
 package com.example.service
 
+import android.content.Context
 import android.os.SystemClock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,12 +73,82 @@ object RapidoStageOneTelemetry {
     private var coalesced = 0L
     private var clicksTotal = 0L
     private val clickedAttemptIds = mutableSetOf<Long>()
+    private const val ARCHIVE_PREFS = "rapido_stage_one_daily_archive"
+    private const val ARCHIVE_KEY = "reports"
+    private const val ARCHIVE_DAYS = 7
+    private var archiveContext: Context? = null
+    private var sessionId = UUID.randomUUID().toString()
+    private var pendingArchiveWrite: ScheduledFuture<*>? = null
+    private val archiveExecutor = Executors.newSingleThreadScheduledExecutor { task ->
+        Thread(task, "rideboss-rapido-archive").apply { isDaemon = true }
+    }
+
+    data class ArchivedReport(
+        val dateKey: String,
+        val sessionId: String,
+        val updatedAtMillis: Long,
+        val report: String
+    )
+
+    private val mutableArchivedReports = MutableStateFlow<List<ArchivedReport>>(emptyList())
+    val archivedReports: StateFlow<List<ArchivedReport>> = mutableArchivedReports.asStateFlow()
     private val mutableSnapshot = MutableStateFlow(snapshotLocked())
     val snapshots: StateFlow<Snapshot> = mutableSnapshot.asStateFlow()
+
+    /** Loads the private on-device report archive. Call once from app/service startup. */
+    fun initialize(context: Context) = synchronized(lock) {
+        if (archiveContext != null) return
+        val appContext = context.applicationContext
+        archiveContext = appContext
+        val loaded = readArchive(appContext)
+        val retained = retainSevenDays(loaded)
+        mutableArchivedReports.value = retained
+        if (retained.size != loaded.size) writeArchive(appContext, retained)
+    }
 
     fun setCollectionEnabled(value: Boolean) = synchronized(lock) {
         enabled = value
         publish()
+    }
+
+    /**
+     * Returns day-separated reports. The current app process contributes a live report;
+     * prior process sessions are read from the seven-day private archive.
+     */
+    fun reportForPeriod(period: String, snapshot: Snapshot = snapshots.value): String {
+        val today = dateKey(0)
+        val yesterday = dateKey(-1)
+        val from = when (period.uppercase(Locale.ROOT)) {
+            "YESTERDAY" -> yesterday
+            "WEEK" -> dateKey(-(ARCHIVE_DAYS - 1))
+            else -> today
+        }
+        val through = if (period.equals("YESTERDAY", ignoreCase = true)) yesterday else today
+        val entries = mutableArchivedReports.value
+            .filter { it.dateKey in from..through && it.sessionId != sessionId }
+            .toMutableList()
+
+        val hasLiveData = snapshot.eventCallbacksTotal > 0L ||
+            snapshot.attemptsTotal > 0L || snapshot.clicksTotal > 0L || snapshot.coalesced > 0L
+        if (today in from..through && hasLiveData) {
+            entries += ArchivedReport(today, sessionId, System.currentTimeMillis(), report(snapshot))
+        }
+
+        val ordered = entries.sortedWith(compareBy<ArchivedReport> { it.dateKey }.thenBy { it.updatedAtMillis })
+        return buildString {
+            appendLine("RAPIDO STAGE 1 — $period report")
+            appendLine("Retained locally for up to seven calendar days. No order/customer details are stored or uploaded.")
+            appendLine("Each section is a separate app-process session; percentiles are per session and are not pooled.")
+            if (ordered.isEmpty()) {
+                appendLine("No observations saved for this period yet. Leave collection ON while genuine Rapido offers arrive.")
+            } else {
+                ordered.forEachIndexed { index, entry ->
+                    appendLine()
+                    appendLine("===== ${entry.dateKey} • Session ${index + 1} =====")
+                    append(entry.report)
+                }
+            }
+        }
     }
 
     /** A relevant Rapido callback that passed the runtime/foreground gates. */
@@ -173,6 +254,8 @@ object RapidoStageOneTelemetry {
     }
 
     fun reset() = synchronized(lock) {
+        // Preserve the finished session before clearing live counters; archived days stay intact.
+        scheduleArchiveLocked()
         reads.clear()
         clicks.clear()
         clickedAttemptIds.clear()
@@ -182,12 +265,13 @@ object RapidoStageOneTelemetry {
         coalesced = 0
         clicksTotal = 0
         nextId = 1
+        sessionId = UUID.randomUUID().toString()
         publish()
     }
 
     fun report(snapshot: Snapshot = snapshots.value): String = buildString {
         appendLine("RAPIDO STAGE 1 — real on-device observations (not a speed guarantee)")
-        appendLine("Collection ${if (snapshot.enabled) "ON" else "OFF"}; memory only; resets on process death. Capacity: 128 recent reads + 128 clicked attempts (max 256 objects).")
+        appendLine("Collection ${if (snapshot.enabled) "ON" else "OFF"}; live counters are session-memory; report snapshots are archived locally for up to seven calendar days. Capacity: 128 recent reads + 128 clicked attempts (max 256 objects).")
         appendLine("Relevant Rapido callbacks=${snapshot.eventCallbacksTotal}")
         appendLine("Attempts total=${snapshot.attemptsTotal} retained=${snapshot.attemptsRetained} overwritten=${snapshot.attemptsOverwritten} coalesced=${snapshot.coalesced}")
         appendLine("Clicked retained=${snapshot.clicksRetained} total=${snapshot.clicksTotal}; idle/recovery reads cannot evict click samples.")
@@ -235,5 +319,82 @@ object RapidoStageOneTelemetry {
         coalesced, clicksTotal, clicks.size, reads.toList(), clicks.toList()
     )
 
-    private fun publish() { mutableSnapshot.value = snapshotLocked() }
+    private fun publish() {
+        val snapshot = snapshotLocked()
+        mutableSnapshot.value = snapshot
+        scheduleArchiveLocked(snapshot)
+    }
+
+    private fun scheduleArchiveLocked(snapshot: Snapshot = snapshotLocked()) {
+        val context = archiveContext ?: return
+        val hasData = snapshot.eventCallbacksTotal > 0L ||
+            snapshot.attemptsTotal > 0L || snapshot.clicksTotal > 0L || snapshot.coalesced > 0L
+        if (!hasData) return
+        val date = dateKey(0)
+        val id = sessionId
+        val reportText = report(snapshot)
+        pendingArchiveWrite?.cancel(false)
+        pendingArchiveWrite = archiveExecutor.schedule({
+            synchronized(lock) {
+                val updated = mutableArchivedReports.value.toMutableList()
+                val entry = ArchivedReport(date, id, System.currentTimeMillis(), reportText)
+                val existingIndex = updated.indexOfFirst {
+                    it.dateKey == date && it.sessionId == id
+                }
+                if (existingIndex >= 0) updated[existingIndex] = entry else updated += entry
+                val retained = retainSevenDays(updated)
+                writeArchive(context, retained)
+            }
+        }, 400, TimeUnit.MILLISECONDS)
+    }
+
+    private fun readArchive(context: Context): List<ArchivedReport> = runCatching {
+        val raw = context.getSharedPreferences(ARCHIVE_PREFS, Context.MODE_PRIVATE)
+            .getString(ARCHIVE_KEY, null) ?: return emptyList()
+        val array = JSONArray(raw)
+        buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val date = item.optString("date")
+                val id = item.optString("session")
+                val updated = item.optLong("updated")
+                val text = item.optString("report")
+                if (date.isNotBlank() && id.isNotBlank() && text.isNotBlank()) {
+                    add(ArchivedReport(date, id, updated, text))
+                }
+            }
+        }
+    }.getOrElse { emptyList() }
+
+    private fun writeArchive(context: Context, reports: List<ArchivedReport>) {
+        val array = JSONArray()
+        reports.forEach { entry ->
+            array.put(
+                JSONObject()
+                    .put("date", entry.dateKey)
+                    .put("session", entry.sessionId)
+                    .put("updated", entry.updatedAtMillis)
+                    .put("report", entry.report)
+            )
+        }
+        context.getSharedPreferences(ARCHIVE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(ARCHIVE_KEY, array.toString())
+            .apply()
+        mutableArchivedReports.value = reports
+    }
+
+    private fun retainSevenDays(reports: List<ArchivedReport>): List<ArchivedReport> {
+        val oldest = dateKey(-(ARCHIVE_DAYS - 1))
+        val today = dateKey(0)
+        return reports.filter { it.dateKey in oldest..today }
+            .distinctBy { "${it.dateKey}:${it.sessionId}" }
+            .sortedWith(compareBy<ArchivedReport> { it.dateKey }.thenBy { it.updatedAtMillis })
+    }
+
+    private fun dateKey(offsetDays: Int): String {
+        val calendar = Calendar.getInstance()
+        calendar.add(Calendar.DAY_OF_YEAR, offsetDays)
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(calendar.timeInMillis))
+    }
 }
