@@ -18,11 +18,9 @@ import kotlinx.coroutines.launch
 enum class HistoryFilterChip(val label: String) {
     ALL("All"),
     ACCEPTED("Accepted"),
-    REJECTED("Rejected"),
     FILTERED("Filtered"),
     NOT_CONFIRMED("Not Confirmed"),
     SKIPPED("Skipped"),
-    IGNORED("Ignored"),
     RAPIDO("Rapido")
 }
 
@@ -49,20 +47,15 @@ class HistoryViewModel(
             HistoryFilterChip.ACCEPTED -> list.filter {
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.ACCEPTED
             }
-            HistoryFilterChip.REJECTED -> list.filter {
-                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.REJECTED
-            }
             HistoryFilterChip.FILTERED -> list.filter {
-                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.FILTERED
+                val outcome = classifyRideHistoryOutcome(it.decision, it.decisionReason)
+                outcome == RideHistoryOutcome.FILTERED || outcome == RideHistoryOutcome.REJECTED
             }
             HistoryFilterChip.NOT_CONFIRMED -> list.filter {
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.NOT_CONFIRMED
             }
             HistoryFilterChip.SKIPPED -> list.filter {
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.SKIPPED
-            }
-            HistoryFilterChip.IGNORED -> list.filter {
-                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.IGNORED
             }
             HistoryFilterChip.RAPIDO -> list.filter { it.platform.equals("RAPIDO", ignoreCase = true) }
         }
