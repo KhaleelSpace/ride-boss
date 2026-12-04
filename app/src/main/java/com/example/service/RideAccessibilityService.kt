@@ -688,6 +688,7 @@ class RideAccessibilityService : AccessibilityService() {
         if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
         if (!coordinator.isRuntimeReady()) {
             reportDetectionState("OFFER_SCAN_WAITING_FOR_RULES")
+            RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "WAITING_FOR_RULES")
             return
         }
 
@@ -700,6 +701,7 @@ class RideAccessibilityService : AccessibilityService() {
         val filterConfig = coordinator.getActiveFilterConfig()
         if (!filterConfig.rapidoEnabled) {
             Log.d("RideAccessibilityService", "Rapido disabled; exiting before inspection.")
+            RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "RAPIDO_DISABLED")
             return
         }
 
@@ -810,6 +812,7 @@ class RideAccessibilityService : AccessibilityService() {
                         )
                     }
                 }
+                RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "OFFER_PROCESSED")
             } else {
                 reportDetectionState("RAPIDO_VERIFIED_OFFER_DUPLICATE")
                 RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "DUPLICATE_SUPPRESSED")
