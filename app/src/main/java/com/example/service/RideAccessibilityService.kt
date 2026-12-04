@@ -417,6 +417,7 @@ class RideAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        RapidoStageOneTelemetry.initialize(applicationContext)
         isServiceConnected = true
         serviceInstanceRef = WeakReference(this)
         RideOverlayManager.getInstance().attachContext(applicationContext)
