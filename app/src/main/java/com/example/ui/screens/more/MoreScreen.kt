@@ -27,13 +27,19 @@ import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +62,8 @@ fun MoreScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToAdminSettings: () -> Unit = {},
     isAdmin: Boolean = false,
+    hasSavedLocalBackup: Boolean = false,
+    onRestoreSavedLocalBackup: () -> Unit = {},
     onNavigateToContact: () -> Unit,
     onNavigateToTutorial: () -> Unit,
     onNavigateToInsights: () -> Unit = {},
@@ -63,6 +71,7 @@ fun MoreScreen(
     onNavigateToNativeInfo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showRestoreArchiveConfirmation by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -201,6 +210,16 @@ fun MoreScreen(
                     onClick = onNavigateToSettings
                 )
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                if (hasSavedLocalBackup) {
+                    MoreMenuItem(
+                        title = "Restore Archived Copy",
+                        subtitle = "Recover this account's archived settings and areas",
+                        icon = Icons.Default.Info,
+                        iconColor = PrimaryForest,
+                        onClick = { showRestoreArchiveConfirmation = true }
+                    )
+                    HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                }
                 if (isAdmin) {
                     MoreMenuItem(
                         title = "Admin Settings",
@@ -240,6 +259,34 @@ fun MoreScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+
+    if (showRestoreArchiveConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showRestoreArchiveConfirmation = false },
+            title = { Text("Restore archived settings?") },
+            text = {
+                Text(
+                    "The archived copy will be restored on this phone. Its current settings and areas are saved first, " +
+                        "then Ride Boss will ask you to review the website-versus-device versions. Nothing is uploaded automatically."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRestoreArchiveConfirmation = false
+                        onRestoreSavedLocalBackup()
+                    }
+                ) {
+                    Text("Restore Copy")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestoreArchiveConfirmation = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

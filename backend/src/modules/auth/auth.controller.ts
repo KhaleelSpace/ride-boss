@@ -28,6 +28,9 @@ export class AuthController {
           expectedActiveSessionIds: Array.isArray(body.expectedActiveSessionIds)
             ? body.expectedActiveSessionIds.filter((value: unknown): value is string => typeof value === 'string')
             : undefined,
+          expectedActiveDeviceIds: Array.isArray(body.expectedActiveDeviceIds)
+            ? body.expectedActiveDeviceIds.filter((value: unknown): value is string => typeof value === 'string')
+            : undefined,
           userAgent: req.headers['user-agent'],
           ipAddress: req.ip,
         },

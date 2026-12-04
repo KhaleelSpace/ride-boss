@@ -6,6 +6,10 @@ import com.example.ui.theme.NaturalTextPrimary
 import com.example.ui.theme.NaturalTextSecondary
 import com.example.ui.theme.PrimaryForest
 import com.example.ui.theme.RideAccentLavender
+import com.example.ui.theme.RideAccentAmber
+import com.example.ui.theme.RideAccentBlue
+import com.example.ui.theme.RideHistorySkippedBlue
+import com.example.ui.theme.RideSoftAmber
 import com.example.ui.theme.RideSoftLavender
 import com.example.ui.theme.RideSoftLavenderDark
 import com.example.ui.theme.Slate700
@@ -39,6 +43,8 @@ class RideBossThemeContrastTest {
         assertTrue(contrast(NaturalTextSecondary, NaturalCanvas) >= 4.5)
         assertTrue(contrast(Color.White, PrimaryForest) >= 4.5)
         assertTrue(contrast(RideAccentLavender, RideSoftLavender) >= 4.5)
+        assertTrue(contrast(RideAccentAmber, RideSoftAmber) >= 4.5)
+        assertTrue(contrast(RideAccentBlue, RideHistorySkippedBlue) >= 4.5)
     }
 
     @Test

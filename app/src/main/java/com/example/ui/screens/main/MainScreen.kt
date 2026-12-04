@@ -50,6 +50,7 @@ import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
 import com.example.model.DynamicFilterRule
 import com.example.rules.AccessManager
+import com.example.repository.UserDataSyncRepository
 import com.example.ui.navigation.BottomTab
 import com.example.ui.screens.areas.AreasScreen
 import com.example.ui.screens.filters.RideFiltersScreen
@@ -127,6 +128,7 @@ fun MainScreen(
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val appConfig by appViewModel.appConfig.collectAsState()
     val userDataConflict by appViewModel.userDataConflictState.collectAsState()
+    val hasSavedLocalBackup by appViewModel.hasSavedLocalDataBackup.collectAsState()
     var confirmKeepDeviceVersion by remember { mutableStateOf(false) }
 
     val filterConfig by filtersViewModel.filterConfig.collectAsState()
@@ -142,6 +144,10 @@ fun MainScreen(
 
     val currentUser = user
     val isPremiumAllowed = currentUser?.let { AccessManager.isPremiumAccessAllowed(it) } == true
+    val keepManualSyncConflict = UserDataSyncRepository.requiresManualConflictResolution(
+        currentUser?.email,
+        currentUser?.adminRole
+    )
 
     val actionSnackbarHost = remember { SnackbarHostState() }
     var noticeCounter by remember { mutableIntStateOf(0) }
@@ -408,6 +414,8 @@ fun MainScreen(
                             onNavigateToSettings = onNavigateToSettings,
                             onNavigateToAdminSettings = onNavigateToAdminSettings,
                             isAdmin = currentUser?.isAdminAccount() == true,
+                            hasSavedLocalBackup = hasSavedLocalBackup,
+                            onRestoreSavedLocalBackup = appViewModel::restoreSavedUserDataSnapshot,
                             onNavigateToContact = onNavigateToContact,
                             onNavigateToTutorial = onNavigateToTutorial,
                             onNavigateToInsights = {
@@ -425,30 +433,53 @@ fun MainScreen(
             }
         }
 
-        if (userDataConflict != null) {
-            AlertDialog(
-                onDismissRequest = {},
-                title = { Text("Settings changed on both devices") },
-                text = {
-                    Text(
-                        "Your website and this device have different saved versions. " +
-                            "Choose which complete snapshot to keep; neither version will be merged automatically."
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = { confirmKeepDeviceVersion = true }) {
-                        Text("Keep This Device Version")
+        // Keep the destructive, full-snapshot choice visible only to Admin/Super Admin
+        // and the two approved Phase 1 pilot accounts. Other customers auto-sync the website
+        // snapshot after the device snapshot has been safely archived by the repository.
+        if (keepManualSyncConflict) {
+            userDataConflict?.let { conflict ->
+                val localBelongsToAnotherAccount =
+                    conflict.localOwnerUserId != null &&
+                        conflict.localOwnerUserId != conflict.userId
+                AlertDialog(
+                    onDismissRequest = {},
+                    title = { Text("Settings changed on both devices") },
+                    text = {
+                        Text(
+                            if (localBelongsToAnotherAccount) {
+                                "This phone still has settings owned by another Ride Boss account. " +
+                                    "They will not be uploaded to this account. Choose the website version only if you want to switch this phone to the current account; the previous account's local copy is archived first."
+                            } else {
+                                "Your website and this device have different saved versions. " +
+                                    "Choose which complete snapshot to keep; neither version will be merged automatically."
+                            }
+                        )
+                    },
+                    confirmButton = {
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (conflict.hasSavedLocalArchive) {
+                                TextButton(onClick = appViewModel::restoreSavedUserDataSnapshot) {
+                                    Text("Restore Archived Copy")
+                                }
+                            }
+                            TextButton(
+                                enabled = !localBelongsToAnotherAccount,
+                                onClick = { confirmKeepDeviceVersion = true }
+                            ) {
+                                Text("Keep This Device Version")
+                            }
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = appViewModel::useWebsiteDataVersion) {
+                            Text("Use Website Version")
+                        }
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = appViewModel::useWebsiteDataVersion) {
-                        Text("Use Website Version")
-                    }
-                }
-            )
+                )
+            }
         }
 
-        if (confirmKeepDeviceVersion) {
+        if (keepManualSyncConflict && confirmKeepDeviceVersion) {
             AlertDialog(
                 onDismissRequest = { confirmKeepDeviceVersion = false },
                 title = { Text("Replace the website version?") },

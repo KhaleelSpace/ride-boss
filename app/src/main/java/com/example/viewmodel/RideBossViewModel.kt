@@ -93,6 +93,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     )
     val userDataConflictState: StateFlow<UserDataConflictState?> =
         userDataSyncRepository.conflictState
+    val hasSavedLocalDataBackup: StateFlow<Boolean> =
+        userDataSyncRepository.hasSavedLocalSnapshot
 
     val currentUser: StateFlow<UserProfile?> = authRepository.currentUser
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -772,6 +774,13 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             userDataSyncRepository.useWebsiteVersion()
                 .onFailure { _uiToastEvent.emit(it.message ?: "Could not apply the website snapshot.") }
+        }
+    }
+
+    fun restoreSavedUserDataSnapshot() {
+        viewModelScope.launch {
+            userDataSyncRepository.restoreSavedLocalSnapshotForCurrentAccount()
+                .onFailure { _uiToastEvent.emit(it.message ?: "Could not restore the saved device backup.") }
         }
     }
 

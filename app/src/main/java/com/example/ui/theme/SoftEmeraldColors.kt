@@ -49,8 +49,8 @@ val RideSoftLavenderDark = Color(0xFF302841)
 val RideAreaGoChipDark = Color(0xFF24513C)
 val RideAreaNoGoChipDark = Color(0xFF50313C)
 
-val RideAccentBlue = Color(0xFF166EC2)
-val RideAccentAmber = Color(0xFFA65E00)
+val RideAccentBlue = Color(0xFF0D4F91)
+val RideAccentAmber = Color(0xFF824500)
 val RideAccentLavender = Color(0xFF7046B5)
 val RideAccentOrange = Color(0xFFBD6100)
 
