@@ -1,8 +1,8 @@
 package com.example
 
 import com.example.database.RideHistoryEntity
-import com.example.model.RideHistoryOutcome
 import com.example.ui.screens.history.calculateHistorySnapshotTotals
+import com.example.ui.screens.history.historyTimestampRange
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -25,13 +25,31 @@ class HistorySnapshotTotalsTest {
         assertEquals(2, totals.filtered)
         assertEquals(1, totals.notConfirmed)
         assertEquals(1, totals.skipped)
-        assertEquals(141f, totals.acceptedFareRupees)
+        assertEquals(141f, totals.acceptedFareRupees, 0f)
+    }
+
+    @Test
+    fun todayYesterdayAndWeekRangesUseLocalCalendarDays() {
+        val now = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 5, 15, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val today = historyTimestampRange("TODAY", now)
+        val yesterday = historyTimestampRange("YESTERDAY", now)
+        val week = historyTimestampRange("WEEK", now)
+        val oneDay = 24L * 60 * 60 * 1000
+
+        assertEquals(oneDay, today.last - today.first + 1L)
+        assertEquals(oneDay, yesterday.last - yesterday.first + 1L)
+        assertEquals(7L * oneDay, week.last - week.first + 1L)
+        assertEquals(today.first - oneDay, yesterday.first)
+        assertEquals(today.first - 6L * oneDay, week.first)
     }
 
     @Test
     fun emptyHistoryProducesZeroSnapshotTotals() {
         assertEquals(0, calculateHistorySnapshotTotals(emptyList()).totalOrders)
-        assertEquals(0f, calculateHistorySnapshotTotals(emptyList()).acceptedFareRupees)
+        assertEquals(0f, calculateHistorySnapshotTotals(emptyList()).acceptedFareRupees, 0f)
     }
 
     private fun ride(
