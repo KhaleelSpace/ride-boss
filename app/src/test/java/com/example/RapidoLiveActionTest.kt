@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.database.RideBossDatabase
 import com.example.model.AccountStatus
+import com.example.model.AreaAction
 import com.example.model.AcceptState
 import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
@@ -1376,6 +1377,47 @@ class RapidoLiveActionTest {
         val history = historyRepository.historyList.first()
         assertEquals("REJECTED", history.first().decision)
         assertEquals(1, historyRepository.computeStats(history).rejected)
+    }
+
+    @Test
+    fun testExplicitNoGoRejectDispatchesWhenGlobalAutoDeclineIsOff() = runTest {
+        mockExecutor.rejectShouldSucceed = true
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isAutoDeclineBadRidesEnabled = false)
+        )
+        areaRepository.addNoGoArea(
+            NoGoArea(
+                id = "explicit-no-go-reject",
+                name = "Blocked drop",
+                isEnabled = true,
+                areas = listOf("Old City"),
+                preferredAction = AreaAction.REJECT
+            )
+        )
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 300f,
+            pickupDistanceKm = 1f,
+            pickupArea = "Abids",
+            dropDistanceKm = 5f,
+            dropArea = "Old City",
+            bookingId = "RP_EXPLICIT_NO_GO_REJECT"
+        )
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals("NO_GO_AREA_RULE", result.ruleResult.appliedRule)
+        assertTrue("Explicit NO GO REJECT must dispatch", result.actionExecuted)
+        assertEquals(0, mockExecutor.acceptCallCount)
+        assertEquals(1, mockExecutor.rejectCallCount)
+        val history = historyRepository.historyList.first()
+        assertEquals("REJECTED", history.single().decision)
     }
 
     @Test
