@@ -175,7 +175,7 @@ class AreaGroupMasterToggleTest {
         assertTrue(duplicateNoGo.isEnabled)
         assertNull(findDuplicateSubAreaConflict(
             "Arafath Nagar", emptyList(), allNoGoGroups = listOf(duplicateNoGo),
-            isCandidateGoTo = true, oppositeMasterEnabled = active.noGoGroupsMasterEnabled
+            isCandidateGoTo = true, oppositeMasterEnabled = paused.noGoGroupsMasterEnabled
         ))
     }
 
