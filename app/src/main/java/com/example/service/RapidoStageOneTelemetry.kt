@@ -126,7 +126,10 @@ object RapidoStageOneTelemetry {
         }
         val through = if (period.equals("YESTERDAY", ignoreCase = true)) yesterday else today
         val entries = mutableArchivedReports.value
-            .filter { it.dateKey in from..through && it.sessionId != sessionId }
+            .filter {
+                it.dateKey in from..through &&
+                    !(it.dateKey == today && it.sessionId == sessionId)
+            }
             .toMutableList()
 
         val hasLiveData = snapshot.eventCallbacksTotal > 0L ||
