@@ -95,6 +95,7 @@ import com.example.ui.theme.PrimaryForest
 import com.example.ui.theme.PrimaryForestDark
 import com.example.ui.theme.rideBossFilterAccent
 import com.example.ui.theme.rideBossFilterCardBackground
+import com.example.ui.theme.rideBossIsDarkTheme
 import com.example.ui.theme.rideBossFilterBorder
 import com.example.ui.theme.rideBossFilterSecondaryText
 import com.example.ui.theme.rideBossSwitchColors
@@ -568,7 +569,7 @@ fun RideFiltersScreen(
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFFCFB8FF) else RideAccentLavender,
+                color = if (rideBossIsDarkTheme()) Color(0xFFCFB8FF) else RideAccentLavender,
                 letterSpacing = 0.6.sp
             )
             Text(
