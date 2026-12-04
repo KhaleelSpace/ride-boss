@@ -389,7 +389,8 @@ fun MainScreen(
                         historyList = historyList,
                         selectedChip = selectedChip,
                         onSelectChip = { historyViewModel.selectFilterChip(it) },
-                        onClearHistory = { historyViewModel.clearHistory(context) }
+                        onClearHistory = { historyViewModel.clearHistory(context) },
+                        allHistory = allHistory
                     )
                 }
 
