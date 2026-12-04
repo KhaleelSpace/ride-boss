@@ -215,16 +215,21 @@ class RideHistoryRepository(
         return entity
     }
 
-    suspend fun purgeRecordsOlderThanToday(context: android.content.Context? = null) {
+    /**
+     * Retain the current local calendar day plus the previous six days (seven days total).
+     * Expired order rows and their screenshots are removed together.
+     */
+    suspend fun purgeRecordsOlderThanSevenDays(context: android.content.Context? = null) {
         val cal = Calendar.getInstance()
         cal.set(Calendar.HOUR_OF_DAY, 0)
         cal.set(Calendar.MINUTE, 0)
         cal.set(Calendar.SECOND, 0)
         cal.set(Calendar.MILLISECOND, 0)
-        val startOfToday = cal.timeInMillis
+        cal.add(Calendar.DAY_OF_YEAR, -6)
+        val retentionStart = cal.timeInMillis
 
         try {
-            val oldRecords = rideHistoryDao.getRecordsOlderThan(startOfToday)
+            val oldRecords = rideHistoryDao.getRecordsOlderThan(retentionStart)
             if (oldRecords.isNotEmpty()) {
                 if (context != null) {
                     val oldScreenshotRefs = oldRecords.mapNotNull { it.screenshotRef }
@@ -232,12 +237,16 @@ class RideHistoryRepository(
                         com.example.service.RealOrderScreenshotManager.purgeFiles(context, oldScreenshotRefs)
                     }
                 }
-                rideHistoryDao.deleteOlderThan(startOfToday)
+                rideHistoryDao.deleteOlderThan(retentionStart)
             }
         } catch (e: Exception) {
-            android.util.Log.w("RideHistoryRepository", "Failed during purgeRecordsOlderThanToday", e)
+            android.util.Log.w("RideHistoryRepository", "Failed during seven-day History retention purge", e)
         }
     }
+
+    /** Backward-compatible name for older callers. */
+    suspend fun purgeRecordsOlderThanToday(context: android.content.Context? = null) =
+        purgeRecordsOlderThanSevenDays(context)
 
     suspend fun clearHistory(context: android.content.Context? = null) {
         rideHistoryDao.clearAllHistory()
