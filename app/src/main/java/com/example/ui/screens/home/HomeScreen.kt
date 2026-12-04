@@ -992,7 +992,7 @@ private fun ActiveHomeDashboard(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            "Live summary from Ride History",
+                            "Accepted order fare • not wallet earnings",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
