@@ -138,22 +138,26 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Shared premium heading with a clear back affordance.
-        SectionHeader(
-            title = "Settings",
-            helperText = "Personalise alerts, privacy and your Ride Boss experience.",
-            eyebrow = "PREFERENCES",
-            icon = Icons.Default.Settings,
-            style = SectionHeaderStyle.ICON_TILE,
-            trailing = {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.Default.ArrowBack,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.Default.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
             }
-        )
+            SectionHeader(
+                title = "Settings",
+                helperText = "Personalise alerts, privacy and your Ride Boss experience.",
+                eyebrow = "PREFERENCES",
+                icon = Icons.Default.Settings,
+                style = SectionHeaderStyle.ICON_TILE,
+                modifier = Modifier.weight(1f)
+            )
+        }
 
         // Notification & Audio Alert Settings
         Card(
