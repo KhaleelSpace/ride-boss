@@ -1,46 +1,3 @@
-
-internal data class HistorySnapshotTotals(
-    val totalOrders: Int = 0,
-    val accepted: Int = 0,
-    val filtered: Int = 0,
-    val notConfirmed: Int = 0,
-    val skipped: Int = 0,
-    val acceptedFareRupees: Float = 0f
-)
-
-internal fun calculateHistorySnapshotTotals(records: List<RideHistoryEntity>): HistorySnapshotTotals {
-    val realRecords = records.filterNot {
-        it.id.startsWith("RH_MOCK-", ignoreCase = true) ||
-            it.decisionReason.startsWith("[MOCK SIMULATION]", ignoreCase = true)
-    }
-    if (realRecords.isEmpty()) return HistorySnapshotTotals()
-    val outcomes = realRecords.map {
-        classifyRideHistoryOutcome(
-            decision = it.decision,
-            reason = it.decisionReason,
-            isBundleOrder = it.decisionReason.contains("Bundle Order", ignoreCase = true) ||
-                it.pickupArea.contains("Bundle Order", ignoreCase = true) ||
-                it.dropArea.contains("Bundle Order", ignoreCase = true)
-        )
-    }
-    val accepted = outcomes.count { it == RideHistoryOutcome.ACCEPTED }
-    val filtered = outcomes.count {
-        it == RideHistoryOutcome.FILTERED || it == RideHistoryOutcome.REJECTED
-    }
-    val acceptedFare = realRecords.indices
-        .filter { outcomes[it] == RideHistoryOutcome.ACCEPTED }
-        .sumOf { realRecords[it].fare.toDouble() }
-        .toFloat()
-    return HistorySnapshotTotals(
-        totalOrders = realRecords.size,
-        accepted = accepted,
-        filtered = filtered,
-        notConfirmed = outcomes.count { it == RideHistoryOutcome.NOT_CONFIRMED },
-        skipped = outcomes.count { it == RideHistoryOutcome.SKIPPED },
-        acceptedFareRupees = acceptedFare
-    )
-}
-
 package com.example.ui.screens.history
 
 import android.widget.Toast
@@ -124,6 +81,48 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+internal data class HistorySnapshotTotals(
+    val totalOrders: Int = 0,
+    val accepted: Int = 0,
+    val filtered: Int = 0,
+    val notConfirmed: Int = 0,
+    val skipped: Int = 0,
+    val acceptedFareRupees: Float = 0f
+)
+
+internal fun calculateHistorySnapshotTotals(records: List<RideHistoryEntity>): HistorySnapshotTotals {
+    val realRecords = records.filterNot {
+        it.id.startsWith("RH_MOCK-", ignoreCase = true) ||
+            it.decisionReason.startsWith("[MOCK SIMULATION]", ignoreCase = true)
+    }
+    if (realRecords.isEmpty()) return HistorySnapshotTotals()
+    val outcomes = realRecords.map {
+        classifyRideHistoryOutcome(
+            decision = it.decision,
+            reason = it.decisionReason,
+            isBundleOrder = it.decisionReason.contains("Bundle Order", ignoreCase = true) ||
+                it.pickupArea.contains("Bundle Order", ignoreCase = true) ||
+                it.dropArea.contains("Bundle Order", ignoreCase = true)
+        )
+    }
+    val accepted = outcomes.count { it == RideHistoryOutcome.ACCEPTED }
+    val filtered = outcomes.count {
+        it == RideHistoryOutcome.FILTERED || it == RideHistoryOutcome.REJECTED
+    }
+    val acceptedFare = realRecords.indices
+        .filter { outcomes[it] == RideHistoryOutcome.ACCEPTED }
+        .sumOf { realRecords[it].fare.toDouble() }
+        .toFloat()
+    return HistorySnapshotTotals(
+        totalOrders = realRecords.size,
+        accepted = accepted,
+        filtered = filtered,
+        notConfirmed = outcomes.count { it == RideHistoryOutcome.NOT_CONFIRMED },
+        skipped = outcomes.count { it == RideHistoryOutcome.SKIPPED },
+        acceptedFareRupees = acceptedFare
+    )
+}
 import java.util.Calendar
 
 @Composable
