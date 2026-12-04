@@ -16,6 +16,8 @@ import com.example.model.NoGoArea
 import com.example.model.RideFilterConfig
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
+import com.example.model.RideHistoryOutcome
+import com.example.model.classifyRideHistoryOutcome
 import com.example.model.RideRuleResult
 import com.example.model.RuleDecision
 import com.example.model.UserProfile
@@ -1418,6 +1420,108 @@ class RapidoLiveActionTest {
         assertEquals(1, mockExecutor.rejectCallCount)
         val history = historyRepository.historyList.first()
         assertEquals("REJECTED", history.single().decision)
+    }
+
+    @Test
+    fun testNoGoSkipDoesNotTapAcceptOrRejectAndIsRecordedAsSkipped() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                isAutoDeclineBadRidesEnabled = true,
+                isAutoRejectBadOrdersEnabled = true
+            )
+        )
+        areaRepository.addNoGoArea(
+            NoGoArea(
+                id = "explicit-no-go-skip",
+                name = "Skipped drop",
+                isEnabled = true,
+                areas = listOf("Old City"),
+                preferredAction = AreaAction.SKIP
+            )
+        )
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 300f,
+            pickupDistanceKm = 1f,
+            pickupArea = "Abids",
+            dropDistanceKm = 5f,
+            dropArea = "Old City",
+            bookingId = "RP_EXPLICIT_NO_GO_SKIP"
+        )
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.SKIP, result.ruleResult.decision)
+        assertFalse("NO GO SKIP must not dispatch an Accept or Reject tap", result.actionExecuted)
+        assertEquals(0, mockExecutor.acceptCallCount)
+        assertEquals(0, mockExecutor.rejectCallCount)
+        assertNull("NO GO SKIP must not show a recommendation banner", overlayManager.lastBadRideAlert)
+        assertNull("NO GO SKIP must not show the accepted-order popup", overlayManager.activePopup.value)
+
+        val history = historyRepository.historyList.first { it.isNotEmpty() }
+        assertEquals("SKIPPED", history.single().decision)
+        assertEquals(
+            RideHistoryOutcome.SKIPPED,
+            classifyRideHistoryOutcome(history.single().decision, history.single().decisionReason)
+        )
+    }
+
+    @Test
+    fun testNoGoIgnoreIsSilentAndRecordedSeparatelyFromSkip() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                isAutoDeclineBadRidesEnabled = true,
+                isAutoRejectBadOrdersEnabled = true
+            )
+        )
+        areaRepository.addNoGoArea(
+            NoGoArea(
+                id = "explicit-no-go-ignore",
+                name = "Ignored drop",
+                isEnabled = true,
+                areas = listOf("Old City"),
+                preferredAction = AreaAction.IGNORE
+            )
+        )
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 300f,
+            pickupDistanceKm = 1f,
+            pickupArea = "Abids",
+            dropDistanceKm = 5f,
+            dropArea = "Old City",
+            bookingId = "RP_EXPLICIT_NO_GO_IGNORE"
+        )
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
+        assertFalse("NO GO IGNORE must not dispatch an Accept or Reject tap", result.actionExecuted)
+        assertEquals(0, mockExecutor.acceptCallCount)
+        assertEquals(0, mockExecutor.rejectCallCount)
+        assertNull("NO GO IGNORE must stay silent", overlayManager.lastBadRideAlert)
+        assertNull("NO GO IGNORE must not show the accepted-order popup", overlayManager.activePopup.value)
+
+        val history = historyRepository.historyList.first { it.isNotEmpty() }
+        assertEquals("IGNORED", history.single().decision)
+        assertEquals(
+            RideHistoryOutcome.IGNORED,
+            classifyRideHistoryOutcome(history.single().decision, history.single().decisionReason)
+        )
+        assertNotEquals(
+            classifyRideHistoryOutcome("SKIPPED", "NO GO Skip"),
+            classifyRideHistoryOutcome(history.single().decision, history.single().decisionReason)
+        )
     }
 
     @Test
