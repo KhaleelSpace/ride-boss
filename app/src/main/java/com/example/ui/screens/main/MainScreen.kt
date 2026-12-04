@@ -50,6 +50,7 @@ import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
 import com.example.model.DynamicFilterRule
 import com.example.rules.AccessManager
+import com.example.repository.UserDataSyncRepository
 import com.example.ui.navigation.BottomTab
 import com.example.ui.screens.areas.AreasScreen
 import com.example.ui.screens.filters.RideFiltersScreen
@@ -143,6 +144,10 @@ fun MainScreen(
 
     val currentUser = user
     val isPremiumAllowed = currentUser?.let { AccessManager.isPremiumAccessAllowed(it) } == true
+    val keepManualSyncConflict = UserDataSyncRepository.requiresManualConflictResolution(
+        currentUser?.email,
+        currentUser?.adminRole
+    )
 
     val actionSnackbarHost = remember { SnackbarHostState() }
     var noticeCounter by remember { mutableIntStateOf(0) }
@@ -428,7 +433,8 @@ fun MainScreen(
             }
         }
 
-        userDataConflict?.let { conflict ->
+        if (keepManualSyncConflict) {
+            userDataConflict?.let { conflict ->
             val localBelongsToAnotherAccount =
                 conflict.localOwnerUserId != null &&
                     conflict.localOwnerUserId != conflict.userId
@@ -467,9 +473,10 @@ fun MainScreen(
                     }
                 }
             )
+            }
         }
 
-        if (confirmKeepDeviceVersion) {
+        if (keepManualSyncConflict && confirmKeepDeviceVersion) {
             AlertDialog(
                 onDismissRequest = { confirmKeepDeviceVersion = false },
                 title = { Text("Replace the website version?") },
