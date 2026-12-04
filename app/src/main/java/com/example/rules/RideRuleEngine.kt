@@ -338,7 +338,8 @@ class RideRuleEngine {
             )
         }
 
-        // Recommendation/action classification is controlled only by Auto Reject.
+        // The saved NO GO action selects REJECT / SKIP / IGNORE. Only a requested
+        // REJECT is subject to the global Auto Decline execution gate.
         // Bad Ride Alert is a separate display preference consumed by the coordinator.
         val badRideDecision = if (filterConfig.isAutoDeclineBadRidesEnabled) {
             RuleDecision.REJECT
@@ -350,12 +351,9 @@ class RideRuleEngine {
         val dropSegments = CompleteLocationMatcher.destinationSegments(input.dropArea)
 
         // 3. PRIORITY 1: NO GO Areas Check
-        // When a NO GO area is enabled:
-        // any order whose Drop matches that enabled NO GO area must NEVER be accepted.
         // NO GO restrictions apply to Drop/Destination only (Pickup from NO GO remains allowed).
-        // NO GO has higher priority than GO TO.
-        // If an order matches both: NO GO wins -> do not Accept.
-        // Auto-Reject ON -> RuleDecision.REJECT, Auto-Reject OFF -> RuleDecision.IGNORE.
+        // NO GO always runs before GO TO. When both sides contain the same Sub-Area,
+        // the matching NO GO group's saved action decides the result; GO TO cannot rescue it.
         val matchedNoGo = if (filterConfig.noGoGroupsMasterEnabled) {
             findMatchedNoGoArea(dropSegments, noGoAreas)
         } else null
