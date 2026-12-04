@@ -1079,7 +1079,7 @@ private fun PerformanceMiniStat(
     val isDark = rideBossIsDarkTheme()
     Column(
         modifier = Modifier
-            .weight(1f)
+            .width(68.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(
                 if (isDark) accent.copy(alpha = 0.16f)
