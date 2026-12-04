@@ -959,33 +959,9 @@ class RideProcessingCoordinator(
         var actionEndTime = 0L
         var acceptState = if (ruleResult.decision == RuleDecision.ACCEPT) AcceptState.ACCEPT_ATTEMPTED else AcceptState.IGNORED
         val alreadyExecuted = hasRecentlyExecutedAction(offer.bookingId)
-        // Live Rapido REJECT decisions with Auto Reject enabled are review-only.
-        // No reject executor is reachable until the driver explicitly confirms the card.
-        // Simulations keep their existing non-live behaviour.
-        val isBlockedReviewBundle = offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled
-        val requiresDriverReview = liveRuntime &&
-            offer.platform == RidePlatform.RAPIDO &&
-            ruleResult.decision == RuleDecision.REJECT &&
-            filterConfig.isAutoDeclineBadRidesEnabled &&
-            !isBlockedReviewBundle
-
-        val reviewRoot = rootNode as? android.view.accessibility.AccessibilityNodeInfo
-        val canPresentDriverReview = requiresDriverReview &&
-            !offer.bookingId.isNullOrBlank() &&
-            reviewRoot?.packageName?.toString()?.equals(
-                RideAccessibilityService.RAPIDO_CAPTAIN_PACKAGE,
-                ignoreCase = true
-            ) == true
-
-        if (requiresDriverReview) {
-            acceptState = AcceptState.DRIVER_REVIEW_REQUIRED
-            actionSuccess = false
-            Log.i(
-                "RideBossRapidoReview",
-                "[DRIVER REVIEW REQUIRED] Live Rapido offer evaluated; no Accessibility action dispatched. " +
-                    "bookingId=${offer.bookingId} decision=${ruleResult.decision} rule=${ruleResult.appliedRule}"
-            )
-        } else if (!alreadyExecuted) {
+        // Live Rapido Auto Reject uses the existing card-local verified executor immediately.
+        // No confirmation overlay is inserted between rule evaluation and Reject.
+        if (!alreadyExecuted) {
             // A cancelled/timed-out worker must never resume into a stale Accept.
             currentCoroutineContext().ensureActive()
             actionStartTime = System.currentTimeMillis()
@@ -1159,14 +1135,10 @@ class RideProcessingCoordinator(
 
         // 7. Save to Local Room Database with Truthful Real Action History Status (deduplicated per offer)
         val historyEntity = if (!alreadyExecuted && !alreadyProcessed) {
-            if (canPresentDriverReview) {
-                // The final outcome is recorded once, when the driver confirms or dismisses.
-                null
-            } else if (offer.platform == RidePlatform.RAPIDO && acceptState == AcceptState.PENDING_CONFIRMATION) {
+            if (offer.platform == RidePlatform.RAPIDO && acceptState == AcceptState.PENDING_CONFIRMATION) {
                 null
             } else {
                 val truthfulDecision = when {
-                    acceptState == AcceptState.DRIVER_REVIEW_REQUIRED -> "DRIVER REVIEW REQUIRED"
                     acceptState == AcceptState.ACCEPT_CONFIRMED -> "SUCCESS-ACCEPTED"
                     ruleResult.decision == RuleDecision.ACCEPT &&
                         (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) ->
@@ -1189,7 +1161,7 @@ class RideProcessingCoordinator(
                     latencyMs = latencyMs,
                     clicksCount = clicksDispatched
                 ) }
-                if (liveRuntime && !requiresDriverReview) {
+                if (liveRuntime) {
                     coordinatorScope.launch(Dispatchers.IO) {
                         try { record() } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (e: Exception) { Log.e("RideBossRuntime", "History write failed", e) }
@@ -1207,37 +1179,6 @@ class RideProcessingCoordinator(
         } else {
             ruleResult.decision == RuleDecision.ACCEPT
         }
-        if (!alreadyExecuted && !alreadyProcessed && requiresDriverReview) {
-            val bookingId = offer.bookingId
-            val root = reviewRoot
-            if (canPresentDriverReview && !bookingId.isNullOrBlank() && root != null) {
-                synchronized(driverReviewLock) {
-                    pendingDriverReviews[bookingId] = PendingDriverReview(
-                        offer = offer,
-                        ruleResult = ruleResult,
-                        fingerprint = offerFingerprint,
-                        windowId = root.windowId,
-                        rulesSnapshot = latestRules,
-                        userId = currentUser?.userId,
-                        decisionTimestamp = tRule,
-                        createdAt = System.currentTimeMillis()
-                    )
-                }
-                val preActionSnapshot = offer.copy(
-                    pickupArea = sanitizeLocation(offer.pickupArea),
-                    dropArea = sanitizeLocation(offer.dropArea)
-                )
-                overlayManager.showOfferPopup(
-                    preActionSnapshot,
-                    ruleResult,
-                    autoDismissSeconds = 300,
-                    requiresDriverConfirmation = true
-                )
-            } else {
-                Log.w("RideBossRapidoReview", "No stable booking ID or fresh Rapido root; offer cannot be confirmed from overlay.")
-            }
-        }
-
         if (!alreadyExecuted && !alreadyProcessed && shouldShowAcceptedPopup) {
             if (offer.platform == RidePlatform.RAPIDO) {
                 Log.i("RideBossAcceptedPopup", "[ACCEPT_CONFIRMED_CALLBACK] bookingId=${offer.bookingId} platform=${offer.platform.name}")
