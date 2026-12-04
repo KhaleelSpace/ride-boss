@@ -812,7 +812,6 @@ class RideAccessibilityService : AccessibilityService() {
                         )
                     }
                 }
-                RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "OFFER_PROCESSED")
             } else {
                 reportDetectionState("RAPIDO_VERIFIED_OFFER_DUPLICATE")
                 RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "DUPLICATE_SUPPRESSED")
