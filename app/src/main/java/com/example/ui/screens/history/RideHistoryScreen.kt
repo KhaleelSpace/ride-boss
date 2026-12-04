@@ -272,19 +272,30 @@ fun RideHistoryScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 val accepted = weeklySummary.accepted
+                val rejected = weeklySummary.rejected
                 val filtered = weeklySummary.filtered
                 val notConfirmed = weeklySummary.notConfirmed
                 val skipped = weeklySummary.skipped
+                val ignored = weeklySummary.ignored
 
-                // Every detected order belongs to exactly one customer-facing outcome.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    StatItem(label = "Accepted", value = "$accepted", color = PrimaryForest)
-                    StatItem(label = "Filtered", value = "$filtered", color = CrimsonRed)
-                    StatItem(label = "Not Confirmed", value = "$notConfirmed", color = RideAccentAmber)
-                    StatItem(label = "Skipped", value = "$skipped", color = RideAccentBlue)
+                // Each detected order is shown in exactly one separate outcome.
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        StatItem(label = "Accepted", value = "$accepted", color = PrimaryForest)
+                        StatItem(label = "Rejected", value = "$rejected", color = Color(0xFF9C2F1B))
+                        StatItem(label = "Filtered", value = "$filtered", color = CrimsonRed)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        StatItem(label = "Not Confirmed", value = "$notConfirmed", color = RideAccentAmber)
+                        StatItem(label = "Skipped", value = "$skipped", color = RideAccentBlue)
+                        StatItem(label = "Ignored", value = "$ignored", color = Slate500)
+                    }
                 }
             }
         }
@@ -478,6 +489,7 @@ private fun RideHistoryItemCard(
         RideHistoryOutcome.FILTERED -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
         RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
         RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)
+        RideHistoryOutcome.IGNORED -> rideBossSoftSurface(Color(0xFFE8EAED), Color(0xFF39434C))
     }
     val cardBorderColor = when (outcome) {
         RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(Color(0xFFB0DEC0), Color(0xFF507961))
@@ -485,6 +497,7 @@ private fun RideHistoryItemCard(
         RideHistoryOutcome.FILTERED -> rideBossSoftSurface(Color(0xFFF2C6D0), Color(0xFF85515F))
         RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(Color(0xFFEBD7AC), Color(0xFF82704B))
         RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(Color(0xFFB4D7F4), Color(0xFF5B83A1))
+        RideHistoryOutcome.IGNORED -> rideBossSoftSurface(Color(0xFFD6DADF), Color(0xFF65717C))
     }
     val isDark = rideBossIsDarkTheme()
     val reasonColor = when (outcome) {
@@ -493,6 +506,7 @@ private fun RideHistoryItemCard(
         RideHistoryOutcome.FILTERED -> if (isDark) Color(0xFFFFA4AC) else CrimsonRed
         RideHistoryOutcome.NOT_CONFIRMED -> if (isDark) Color(0xFFFFCE7A) else RideAccentAmber
         RideHistoryOutcome.SKIPPED -> if (isDark) Color(0xFF98D4FF) else RideAccentBlue
+        RideHistoryOutcome.IGNORED -> if (isDark) Color(0xFFC3CAD1) else Slate500
     }
 
     Card(
@@ -757,6 +771,10 @@ private fun StatusBadge(
         RideHistoryOutcome.SKIPPED -> Triple(
             "SKIPPED", rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark),
             if (isDark) Color(0xFF98D4FF) else RideAccentBlue
+        )
+        RideHistoryOutcome.IGNORED -> Triple(
+            "IGNORED", rideBossSoftSurface(Color(0xFFE8EAED), Color(0xFF39434C)),
+            if (isDark) Color(0xFFC3CAD1) else Slate500
         )
     }
 
