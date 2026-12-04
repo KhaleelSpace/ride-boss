@@ -1423,6 +1423,53 @@ class RapidoLiveActionTest {
     }
 
     @Test
+    fun testManualChoiceNoGoRejectDispatchesWhenGlobalAutoDeclineIsOff() = runTest {
+        mockExecutor.rejectShouldSucceed = true
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                pickupRejectGuardEnabled = true,
+                pickupRejectGuardMaxPickupKm = 1.5f,
+                isAutoDeclineBadRidesEnabled = false
+            )
+        )
+        areaRepository.addNoGoArea(
+            NoGoArea(
+                id = "manual-choice-explicit-nogo",
+                name = "Manual blocked drop",
+                isEnabled = true,
+                areas = listOf("Old City"),
+                preferredAction = AreaAction.REJECT
+            )
+        )
+        awaitRuntimeFilterConfig { it.pickupRejectGuardEnabled && !it.isAutoDeclineBadRidesEnabled }
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 300f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "Abids",
+            dropDistanceKm = 5f,
+            dropArea = "Old City",
+            bookingId = "RP_MANUAL_CHOICE_NO_GO_REJECT"
+        )
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals("PICKUP_GUARD_NO_GO_RULE", result.ruleResult.appliedRule)
+        assertTrue("Manual Choice NO GO Reject is an explicit group action", result.actionExecuted)
+        assertEquals(0, mockExecutor.acceptCallCount)
+        assertEquals(1, mockExecutor.rejectCallCount)
+        val history = historyRepository.historyList.first { it.isNotEmpty() }
+        assertEquals("REJECTED", history.single().decision)
+        assertEquals(1, historyRepository.computeStats(history).filtered)
+    }
+
+    @Test
     fun testNoGoSkipDoesNotTapAcceptOrRejectAndIsRecordedAsSkipped() = runTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
