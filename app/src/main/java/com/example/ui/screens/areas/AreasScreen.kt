@@ -51,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -2097,6 +2098,7 @@ private fun NoGoGroupDialog(
     var areaInput by remember { mutableStateOf("") }
     var areaError by remember { mutableStateOf<String?>(null) }
     var areasList by remember { mutableStateOf(initialGroup?.areas ?: emptyList()) }
+    var selectedAction by remember { mutableStateOf(initialGroup?.preferredAction ?: AreaAction.REJECT) }
 
     // Sub-area editing state
     var editingSubAreaIndex by remember { mutableStateOf<Int?>(null) }
@@ -2190,6 +2192,47 @@ private fun NoGoGroupDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_nogo_group_name")
                 )
+
+                Text(
+                    text = "Action when a destination matches",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    listOf(
+                        AreaAction.REJECT to "Tap Rapido's verified Reject control.",
+                        AreaAction.SKIP to "Do not Accept or Reject; record the order as Skipped.",
+                        AreaAction.IGNORE to "Leave the order untouched; record it as Ignored."
+                    ).forEach { (action, description) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { selectedAction = action }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selectedAction == action,
+                                onClick = { selectedAction = action },
+                                modifier = Modifier.testTag("nogo_action_${action.name.lowercase()}")
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = action.displayName,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = description,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
 
                 // Sub-Area Input Row
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -2290,7 +2333,7 @@ private fun NoGoGroupDialog(
                             onValidationError(conflict.userMessage)
                             return@Button
                         }
-                        onSave(groupName, areasList, AreaAction.REJECT)
+                        onSave(groupName, areasList, selectedAction)
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
