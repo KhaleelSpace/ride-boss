@@ -1071,6 +1071,41 @@ private fun ActiveHomeDashboard(
 }
 
 @Composable
+private fun PerformanceMiniStat(
+    label: String,
+    value: String,
+    accent: Color
+) {
+    val isDark = rideBossIsDarkTheme()
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (isDark) accent.copy(alpha = 0.16f)
+                else accent.copy(alpha = 0.10f)
+            )
+            .padding(horizontal = 5.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(
+            text = value,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Black,
+            color = if (isDark) accent.copy(alpha = 0.95f) else accent
+        )
+        Text(
+            text = label,
+            fontSize = 9.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
 private fun CompactHomeFilters(
     config: RideFilterConfig,
     onSetToggle: (DirectFilterToggle, Boolean) -> Unit,
