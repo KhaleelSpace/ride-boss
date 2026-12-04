@@ -12,6 +12,7 @@ import {
   parseAreaList,
   legacyNormalRules,
   moveDynamicRule,
+  normalizeNoGoPreferredAction,
   saveUserData,
   updateDynamicRule,
   updatePayloadCollection,
@@ -122,6 +123,15 @@ describe('Driver Portal area list parsing and formatting', () => {
     assert.deepEqual(snapshot.payload.goToOrder, ['go-2', 'go-1']);
     assert.deepEqual(snapshot.payload.goToGroups[0].custom, { keep: true });
     assert.deepEqual(snapshot.payload.noGoGroups[0].custom, ['preserve']);
+  });
+});
+
+describe('Driver Portal NO GO action compatibility', () => {
+  it('exposes only Reject and Skip by normalizing legacy Ignore to Skip', () => {
+    assert.equal(normalizeNoGoPreferredAction('REJECT'), 'REJECT');
+    assert.equal(normalizeNoGoPreferredAction('SKIP'), 'SKIP');
+    assert.equal(normalizeNoGoPreferredAction('IGNORE'), 'SKIP');
+    assert.equal(normalizeNoGoPreferredAction(undefined), 'SKIP');
   });
 });
 
