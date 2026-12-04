@@ -5,17 +5,15 @@ enum class RideHistoryOutcome(val label: String) {
     REJECTED("Rejected"),
     FILTERED("Filtered"),
     NOT_CONFIRMED("Not Confirmed"),
-    SKIPPED("Skipped"),
-    IGNORED("Ignored")
+    SKIPPED("Skipped")
 }
 
 /**
- * Maps the persisted decision plus reason to one mutually-exclusive History outcome.
+ * Four customer-facing History buckets:
+ * Accepted; Filtered (including successfully rejected offers); Not Confirmed; Skipped.
  *
- * REJECTED means the Reject action was dispatched successfully; REJECT FAILED /
- * REJECT DECISION remain Not Confirmed. SKIPPED is an explicit skip/system skip,
- * while IGNORED means no action was requested. Legacy NO GO records without an
- * explicit IGNORE marker remain Filtered for backward compatibility.
+ * REJECTED remains distinct on an individual ride card. Its count is included in
+ * the Filtered summary/chip. Legacy Ignore records are mapped to Skipped.
  */
 fun classifyRideHistoryOutcome(
     decision: String,
@@ -70,6 +68,8 @@ fun classifyRideHistoryOutcome(
     if (
         d == "SKIPPED" ||
         d.startsWith("SKIP") ||
+        // Previous app versions persisted NO GO Ignore as IGNORED • Ignore.
+        (d == "IGNORED" && r.endsWith("• IGNORE")) ||
         r.contains("BUNDLE ORDER") ||
         r.contains("BUNDLE / 1 STOP") ||
         r.contains("MULTI-STOP ORDERS OFF") ||
@@ -80,15 +80,6 @@ fun classifyRideHistoryOutcome(
         r.contains("AUTO-ACCEPT DISABLED")
     ) {
         return RideHistoryOutcome.SKIPPED
-    }
-
-    // New explicit NO GO IGNORE records carry the chosen action in their reason.
-    // Older NO GO records have no such marker and retain their historical Filtered label.
-    if (
-        d == "IGNORED" &&
-        (r.endsWith("• IGNORE") || r.endsWith("ACTION: IGNORE"))
-    ) {
-        return RideHistoryOutcome.IGNORED
     }
 
     if (
@@ -107,10 +98,6 @@ fun classifyRideHistoryOutcome(
         return RideHistoryOutcome.FILTERED
     }
 
-    if (d == "IGNORED" || d.startsWith("IGNORE")) {
-        return RideHistoryOutcome.IGNORED
-    }
-
-    // Unknown legacy decisions are more accurately "Ignored" than "Skipped".
-    return RideHistoryOutcome.IGNORED
+    // Remaining legacy Ignore outcomes have no separate action category; show as Skipped.
+    return RideHistoryOutcome.SKIPPED
 }
