@@ -22,7 +22,7 @@ import {
   updateStandardFilter,
   validateChangedRules,
   withActivePage,
-} from '/driver-portal-data.js?v=phase2c-2';
+} from '/driver-portal-data.js?v=phase2c-3';
 
 const root = document.getElementById('portal-root');
 const pages = {
