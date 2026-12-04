@@ -328,6 +328,10 @@ class RapidoLiveActionTest {
                 isAutoDeclineBadRidesEnabled = true
             )
         )
+        awaitRuntimeFilterConfig {
+            it.isAutoDeclineBadRidesEnabled &&
+                it.fareFilterConfig.minFareRupees == 250f
+        }
 
         val liveBadOffer = RideRuleInput(
             platform = RidePlatform.RAPIDO,
