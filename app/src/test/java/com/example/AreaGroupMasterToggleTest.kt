@@ -299,7 +299,7 @@ class AreaGroupMasterToggleTest {
         assertEquals(listOf("Arafath Nagar"), duplicateNoGo.areas)
     }
 
-    @Test fun noGoPreferredActionWinsOverMatchingGoToForRejectSkipAndIgnore() {
+    @Test fun noGoRejectOrSkipWinsOverMatchingGoTo_andLegacyIgnoreBecomesSkip() {
         val go = GoToGroup(
             id = "go-priority", name = "Preferred drops", isEnabled = true,
             areas = listOf("Airport Terminal")
@@ -309,7 +309,7 @@ class AreaGroupMasterToggleTest {
             areas = listOf("Airport Terminal"), preferredAction = AreaAction.REJECT
         )
         val skip = reject.copy(id = "no-skip", preferredAction = AreaAction.SKIP)
-        val ignore = reject.copy(id = "no-ignore", preferredAction = AreaAction.IGNORE)
+        val legacyIgnore = reject.copy(id = "no-legacy-ignore", preferredAction = AreaAction.IGNORE)
         val sharedRide = ride("Airport Terminal")
         val autoDecline = config.copy(isAutoDeclineBadRidesEnabled = true)
 
@@ -319,10 +319,11 @@ class AreaGroupMasterToggleTest {
             decide(sharedRide, autoDecline, listOf(go), listOf(reject)).decision)
         assertEquals(RuleDecision.SKIP,
             decide(sharedRide, autoDecline, listOf(go), listOf(skip)).decision)
-        assertEquals(RuleDecision.IGNORE,
-            decide(sharedRide, autoDecline, listOf(go), listOf(ignore)).decision)
         assertEquals("Blocked drop",
             decide(sharedRide, autoDecline, listOf(go), listOf(skip)).matchedArea)
+        // Legacy saved Ignore is safely treated as Skip, never a third action.
+        assertEquals(RuleDecision.SKIP,
+            decide(sharedRide, autoDecline, listOf(go), listOf(legacyIgnore)).decision)
     }
 
     @Test fun explicitNoGoRejectActionDoesNotRequireGlobalAutoDecline() {
