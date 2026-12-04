@@ -217,7 +217,7 @@ object RapidoStageOneTelemetry {
         return "N=${sorted.size}/$cohortSize ${percentile(.50)} / ${percentile(.95)} / ${percentile(.99)}"
     }
 
-    private inline fun updateRead(attemptId: Long?, transform: (ReadSample) -> ReadSample) =
+    private fun updateRead(attemptId: Long?, transform: (ReadSample) -> ReadSample) =
         synchronized(lock) {
             if (!enabled || attemptId == null) return@synchronized
             updateReadLocked(attemptId, transform)
