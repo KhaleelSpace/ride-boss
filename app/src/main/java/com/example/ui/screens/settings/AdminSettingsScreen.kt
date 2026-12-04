@@ -490,11 +490,26 @@ private fun RapidoStageOneAdminCard() {
                     modifier = Modifier.testTag("rapido_stage_one_collection_toggle")
                 )
             }
-            Text("Memory only. Automatically resets when the app process dies. Retains up to 128 fresh reads and 128 clicked attempts separately.",
+            Text("Memory only. Automatically resets when the app process dies. No order details are uploaded. Retains up to 128 fresh reads and 128 clicked attempts separately.",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Relevant Rapido callbacks: ${snapshot.eventCallbacksTotal}",
+                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Text("Reads ${snapshot.attemptsRetained}/128  •  Clicked ${snapshot.clicksRetained}/128  •  Total reads ${snapshot.attemptsTotal}  •  Overwritten ${snapshot.attemptsOverwritten}  •  Coalesced ${snapshot.coalesced}",
                 fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Text("Only actual first Accept dispatches enter the click cohort. Idle and recovery reads cannot evict click samples.",
+            if (!snapshot.enabled) {
+                Text("Collection is OFF. Turn it ON before testing to capture new measurements.",
+                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+            } else if (snapshot.eventCallbacksTotal == 0L) {
+                Text("Waiting for a relevant Rapido accessibility event. Keep Ride Boss running and Rapido Captain in the foreground while a real offer arrives.",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (snapshot.clicksTotal == 0L) {
+                Text("Events are reaching Ride Boss, but no Accept dispatch has been measured yet. Complete a genuine matching offer to populate click timings.",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text("Accept dispatch samples are available. Review the stage percentiles below to find where time is spent.",
+                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            }
+            Text("Test routine: leave collection ON, receive and accept several real matching offers, then Copy report before resetting. Only the first real Accept dispatch per read enters speed percentiles; idle and recovery reads do not dilute click samples.",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(report, fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
