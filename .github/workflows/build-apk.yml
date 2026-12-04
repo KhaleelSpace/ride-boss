@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - integrate/smartdrivo-device-fix
+      - fix/area-toggle-no-go-priority
   workflow_dispatch:
 
 jobs:
