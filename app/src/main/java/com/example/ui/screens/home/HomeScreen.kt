@@ -962,6 +962,103 @@ private fun ActiveHomeDashboard(
             }
         }
 
+        // Read-only daily performance, sourced from the same accepted History records.
+        val todayPerformance = dashboardStats.todayStats
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag("home_todays_performance"),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = rideBossSoftSurface(Color(0xFFF2F8F3), Color(0xFF243B30))
+            ),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                rideBossSoftSurface(Color(0xFFC8DDCC), Color(0xFF456451))
+            )
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            "Today's Performance",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "Live summary from Ride History",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        color = rideBossSoftSurface(RideSoftLavender, RideSoftLavenderDark),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = "${todayPerformance.ridesDetected} Orders",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "ACCEPTED FARE",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.7.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "₹${String.format(java.util.Locale.US, "%.0f", todayPerformance.totalAcceptedFareRupees)}",
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (rideBossIsDarkTheme()) Color(0xFFA3F0BE) else PrimaryForestDark,
+                            modifier = Modifier.testTag("home_today_accepted_fare")
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            "${todayPerformance.accepted} accepted",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "${todayPerformance.acceptanceRatePercent.toInt()}% acceptance",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    PerformanceMiniStat("Accepted", todayPerformance.accepted.toString(), PrimaryForest)
+                    PerformanceMiniStat("Filtered", todayPerformance.filtered.toString(), CrimsonRed)
+                    PerformanceMiniStat("Not Confirmed", todayPerformance.notConfirmed.toString(), RideAccentAmber)
+                    PerformanceMiniStat("Skipped", todayPerformance.skipped.toString(), RideAccentBlue)
+                }
+            }
+        }
+
         CompactHomeFilters(
             config = filterConfig,
             onSetToggle = onSetToggle,
