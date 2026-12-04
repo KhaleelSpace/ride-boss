@@ -453,9 +453,9 @@ class UserDataSyncRepository(
         )
         val editor = syncPrefs.edit()
             .putString(conflictKey(userId), savedConflictAdapter.toJson(conflict))
-        // Same-account dirty conflicts remain associated with this account. When the
-        // local data is unclaimed or belongs to another account, retain its original
-        // owner marker until the user explicitly resolves the conflict.
+        // Same-account dirty conflicts remain associated with this account. When local
+        // data belongs to another account, retain its original owner marker until the
+        // account-safe automatic website restore or an approved manual choice completes.
         if (!requiresLocalArchive) {
             editor.putString(KEY_LOCAL_OWNER_USER_ID, userId)
                 .putBoolean(KEY_DIRTY, true)
@@ -651,8 +651,9 @@ class UserDataSyncRepository(
 
     /**
      * Restore the latest local snapshot previously archived for this account.
-     * The currently displayed phone data is archived first, the server is fetched
-     * again, and a new conflict is created. Nothing is uploaded automatically.
+     * The currently displayed phone data is archived first and the server is fetched
+     * again. Approved manual-review accounts receive a conflict choice; ordinary
+     * customers upload the explicitly restored archive against the latest revision.
      */
     suspend fun restoreSavedLocalSnapshotForCurrentAccount(): Result<UserDataSyncOutcome> =
         withContext(Dispatchers.IO) {
