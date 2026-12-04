@@ -103,6 +103,11 @@ fun rideBossSwitchColors(): SwitchColors = SwitchDefaults.colors(
     uncheckedBorderColor = if (MaterialTheme.colorScheme.background == Slate900) Slate400 else Slate500
 )
 
+/** Uses the active app palette so LIGHT/DARK overrides stay consistent with text accents. */
+@Composable
+fun rideBossIsDarkTheme(): Boolean =
+    MaterialTheme.colorScheme.background == Slate900
+
 @Composable
 fun RideBossTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
