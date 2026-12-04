@@ -187,8 +187,15 @@ class UserDataSyncRepository(
         }
         val localOwner = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
         val localRevisionBeforeFetch = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L)
-        _conflictState.value = readConflict(userId)
-        if (_conflictState.value != null) return Result.success(UserDataSyncOutcome.CONFLICT)
+        val savedConflict = readConflict(userId)
+        _conflictState.value = savedConflict
+        if (savedConflict != null) {
+            return if (requiresManualConflictResolution(userId)) {
+                Result.success(UserDataSyncOutcome.CONFLICT)
+            } else {
+                resolveCustomerConflictAutomatically(savedConflict)
+            }
+        }
 
         val remoteResponse = try {
             api.getUserData()
@@ -457,7 +464,106 @@ class UserDataSyncRepository(
             return Result.failure(IllegalStateException("Could not safely save the Ride Boss data conflict. No local data was replaced."))
         }
         _conflictState.value = conflict
-        return Result.success(UserDataSyncOutcome.CONFLICT)
+        return if (requiresManualConflictResolution(userId)) {
+            Result.success(UserDataSyncOutcome.CONFLICT)
+        } else {
+            resolveCustomerConflictAutomatically(conflict)
+        }
+    }
+
+    /**
+     * Ordinary customers do not need to choose between full snapshots.
+     * Keep the website revision authoritative, but archive the current device snapshot
+     * under its original account before restoring the website copy.
+     */
+    private suspend fun resolveCustomerConflictAutomatically(
+        conflict: UserDataConflictState
+    ): Result<UserDataSyncOutcome> {
+        val userId = conflict.userId
+        if (requiresManualConflictResolution(userId)) {
+            return Result.success(UserDataSyncOutcome.CONFLICT)
+        }
+        if (sessionManager.getUserId() != userId) {
+            return Result.failure(IllegalStateException("Account changed during automatic settings synchronization."))
+        }
+
+        val latestResponse = try {
+            api.getUserData()
+        } catch (error: Exception) {
+            return Result.failure(error)
+        }
+        if (!latestResponse.isSuccessful || latestResponse.body()?.success != true) {
+            return Result.failure(IllegalStateException("Could not verify the latest website snapshot. Device data remains unchanged."))
+        }
+        val latest = latestResponse.body()!!
+        val latestRevision = latest.data?.revision ?: latest.revision ?: 0
+        if (latest.data != null && latest.data.schemaVersion != SUPPORTED_SCHEMA_VERSION) {
+            return Result.failure(IllegalStateException("Unsupported Ride Boss backup format. Device data remains unchanged."))
+        }
+
+        val localOwnerBefore = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)
+        val localRevisionBefore = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L)
+        if (sessionManager.getUserId() != userId) {
+            return Result.failure(IllegalStateException("Account changed before automatic settings restore."))
+        }
+
+        // Re-capture when a newer local edit arrived after the conflict was first saved.
+        val snapshotToArchive = if (
+            localOwnerBefore == conflict.localOwnerUserId &&
+            localRevisionBefore == conflict.localRevision
+        ) {
+            conflict.localSnapshot
+        } else {
+            UserDataBackupDto(
+                schemaVersion = SUPPORTED_SCHEMA_VERSION,
+                payload = capturePayload(),
+                revision = getServerRevision(localOwnerBefore ?: userId)
+            )
+        }
+        if (syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != localRevisionBefore ||
+            syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null) != localOwnerBefore
+        ) {
+            return Result.failure(IllegalStateException("Device settings changed while preparing automatic sync. Retry synchronization."))
+        }
+
+        // Archive first. A regular customer never loses the device snapshot, even though
+        // the most recent website version becomes active automatically.
+        if (archiveLocalSnapshot(localOwnerBefore, snapshotToArchive, userId) == null) {
+            return Result.failure(IllegalStateException("Could not preserve the device snapshot. No website settings were applied."))
+        }
+        if (sessionManager.getUserId() != userId ||
+            syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != localRevisionBefore ||
+            syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null) != localOwnerBefore
+        ) {
+            return Result.failure(IllegalStateException("Account or device settings changed before automatic restore. The device snapshot was archived."))
+        }
+
+        try {
+            if (latest.data == null) resetLocalUserScopedData()
+            else applyPayload(latest.data.payload)
+        } catch (error: Exception) {
+            return Result.failure(IllegalStateException("Device snapshot was archived, but the website version could not be applied: ${error.message}"))
+        }
+
+        if (sessionManager.getUserId() != userId ||
+            syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != localRevisionBefore ||
+            syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null) != localOwnerBefore
+        ) {
+            return Result.failure(IllegalStateException("Settings changed during automatic restore. The archived device snapshot remains available; synchronization will retry."))
+        }
+
+        markSyncedOwner(userId, latestRevision)
+        clearConflict(userId)
+        return Result.success(UserDataSyncOutcome.RESTORED)
+    }
+
+    private fun requiresManualConflictResolution(userId: String): Boolean {
+        if (sessionManager.getUserId() != userId) return true
+        val profile = sessionManager.getCachedUserProfile()?.takeIf { it.userId == userId }
+        return requiresManualConflictResolution(
+            email = sessionManager.getUserEmail() ?: profile?.email,
+            adminRole = profile?.adminRole
+        )
     }
 
     suspend fun useWebsiteVersion(): Result<Unit> = withContext(Dispatchers.IO) {
@@ -635,20 +741,27 @@ class UserDataSyncRepository(
                     )
                 }
 
-                val restoredPayload = capturePayload()
-                recordConflict(
-                    userId = userId,
-                    remote = latest.data,
-                    serverRevision = latestRevision,
-                    localSnapshot = UserDataBackupDto(
-                        schemaVersion = SUPPORTED_SCHEMA_VERSION,
-                        payload = restoredPayload,
-                        revision = savedArchive.second.revision
-                    ),
-                    localOwnerUserId = userId,
-                    requiresLocalArchive = false,
-                    localRevision = restoredLocalRevision
-                )
+                if (requiresManualConflictResolution(userId)) {
+                    val restoredPayload = capturePayload()
+                    recordConflict(
+                        userId = userId,
+                        remote = latest.data,
+                        serverRevision = latestRevision,
+                        localSnapshot = UserDataBackupDto(
+                            schemaVersion = SUPPORTED_SCHEMA_VERSION,
+                            payload = restoredPayload,
+                            revision = savedArchive.second.revision
+                        ),
+                        localOwnerUserId = userId,
+                        requiresLocalArchive = false,
+                        localRevision = restoredLocalRevision
+                    )
+                } else {
+                    // Restore is an explicit user action: upload the selected archive
+                    // against the latest server revision rather than routing it back
+                    // through the ordinary customer website-wins conflict policy.
+                    uploadSnapshot(userId, latestRevision, restoredLocalRevision)
+                }
             }
         }
 
@@ -966,6 +1079,18 @@ class UserDataSyncRepository(
     companion object {
         const val SUPPORTED_SCHEMA_VERSION = 1
         private const val MAX_PRESERVED_SNAPSHOTS_PER_ACCOUNT = 5
+        private val MANUAL_CONFLICT_REVIEW_EMAILS = setOf(
+            "ridebossofficial@gmail.com",
+            "khaleelspace@gmail.com",
+            "webkaleem@gmail.com"
+        )
+
+        fun requiresManualConflictResolution(email: String?, adminRole: String?): Boolean {
+            val normalizedEmail = email?.trim()?.lowercase(java.util.Locale.ROOT)
+            val normalizedRole = adminRole?.trim()?.uppercase(java.util.Locale.ROOT)
+            return normalizedRole in setOf("ADMIN", "SUPER_ADMIN") ||
+                normalizedEmail in MANUAL_CONFLICT_REVIEW_EMAILS
+        }
 
         private const val SYNC_PREFS_NAME = "ride_boss_user_data_sync"
         private const val KEY_LOCAL_OWNER_USER_ID = "local_owner_user_id"
