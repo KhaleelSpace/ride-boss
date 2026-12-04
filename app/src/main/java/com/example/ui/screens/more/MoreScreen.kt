@@ -150,13 +150,9 @@ fun MoreScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = rideBossSoftSurface(RideSoftLavender, RideSoftLavenderDark)
-            ),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(
-                    rideBossSoftSurface(Color(0xFFB89DE3), Color(0xFF8C70C4))
-                ),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                 width = 1.dp
             )
         ) {
@@ -166,18 +162,18 @@ fun MoreScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    color = rideBossSoftSurface(Color(0xFF7046B5), Color(0xFFCBB7FF)),
+                    color = MaterialTheme.colorScheme.primary,
                     letterSpacing = 1.sp
                 )
                 MoreMenuItem(
                     title = "Driver Insights",
                     subtitle = "Ride activity, outcomes and offer timing patterns",
                     icon = Icons.Default.QueryStats,
-                    iconColor = Color(0xFF7655B5),
+                    iconColor = PrimaryForest,
                     onClick = onNavigateToInsights
                 )
                 HorizontalDivider(
-                    color = rideBossSoftSurface(Color(0xFFDCD0F1), Color(0xFF483866)),
+                    color = MaterialTheme.colorScheme.outlineVariant,
                     thickness = 1.dp,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )

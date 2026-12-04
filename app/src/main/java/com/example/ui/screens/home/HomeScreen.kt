@@ -216,9 +216,9 @@ fun HomeScreen(
         Card(
             modifier = Modifier.fillMaxWidth().testTag("home_theme_selector"),
             shape = RoundedCornerShape(14.dp),
-            // A cool blue appearance panel is visually distinct from the green automation card.
-            colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(Color(0xFFEAF3FF), Color(0xFF25394D))),
-            border = androidx.compose.foundation.BorderStroke(1.dp, rideBossSoftSurface(Color(0xFFB9D2EE), Color(0xFF4D647B)))
+            // Appearance controls share the Ride Boss forest/sage identity.
+            colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(Color(0xFFEAF4EC), Color(0xFF23392B))),
+            border = androidx.compose.foundation.BorderStroke(1.dp, rideBossSoftSurface(Color(0xFFC3D9C8), Color(0xFF45664D)))
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
@@ -253,10 +253,10 @@ fun HomeScreen(
                         onClick = { onThemeModeChanged("SYSTEM") },
                         label = { Text("System") },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = rideBossSoftSurface(Color(0xFFDCEBFA), Color(0xFF2C4156)),
-                            labelColor = MaterialTheme.colorScheme.onSurface,
-                            selectedContainerColor = rideBossFilterAccent(),
-                            selectedLabelColor = Color.White
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                     FilterChip(
@@ -264,10 +264,10 @@ fun HomeScreen(
                         onClick = { onThemeModeChanged("LIGHT") },
                         label = { Text("Light") },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color(0xFFDCEBFA),
-                            labelColor = Color(0xFF254665),
-                            selectedContainerColor = Color(0xFF245A83),
-                            selectedLabelColor = Color.White
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                     FilterChip(
@@ -275,10 +275,10 @@ fun HomeScreen(
                         onClick = { onThemeModeChanged("DARK") },
                         label = { Text("Dark") },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color(0xFFDCEBFA),
-                            labelColor = Color(0xFF254665),
-                            selectedContainerColor = Color(0xFF245A83),
-                            selectedLabelColor = Color.White
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                 }

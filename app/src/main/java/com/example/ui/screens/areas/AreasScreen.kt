@@ -939,7 +939,7 @@ private fun GoToGroupCard(
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier
 ) {
-    val palette = rideBossCardColors(paletteIndex)
+    val palette = rideBossAreaGroupColors(noGo = false, paletteIndex = paletteIndex)
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -1134,7 +1134,7 @@ private fun NoGoGroupCard(
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier
 ) {
-    val palette = rideBossCardColors(paletteIndex)
+    val palette = rideBossAreaGroupColors(noGo = true, paletteIndex = paletteIndex)
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),

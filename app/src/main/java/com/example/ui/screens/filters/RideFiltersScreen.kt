@@ -126,8 +126,20 @@ fun RideFiltersScreen(
     val context = LocalContext.current
     val accent = rideBossFilterAccent()
     val secondaryText = rideBossFilterSecondaryText()
-    val quickRandomColors = rideBossCardColors(11) // Deep Turquoise
-    val rideControlsColors = rideBossCardColors(19) // Deep Peach
+    val quickRandomColors = rideBossCardColors(11).copy(
+        background = rideBossSoftSurface(Color(0xFFEAF4EC), Color(0xFF23392B)),
+        border = rideBossSoftSurface(Color(0xFFBBD7C2), Color(0xFF45664D)),
+        chip = rideBossSoftSurface(Color(0xFFD9EBDD), Color(0xFF304F3A)),
+        content = MaterialTheme.colorScheme.onSurface,
+        secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    val rideControlsColors = rideBossCardColors(19).copy(
+        background = MaterialTheme.colorScheme.surface,
+        border = MaterialTheme.colorScheme.outlineVariant,
+        chip = MaterialTheme.colorScheme.surfaceVariant,
+        content = MaterialTheme.colorScheme.onSurface,
+        secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
@@ -549,10 +561,11 @@ fun RideFiltersScreen(
             Text(
                 text = "EXTRA AMOUNT FILTERS",
                 modifier = Modifier.fillMaxWidth()
-                    .background(rideBossSoftSurface(RideSoftLavender, RideSoftLavenderDark), RoundedCornerShape(9.dp))
+                    .background(rideBossSoftSurface(Color(0xFFE6F1E8), RideSoftMintDark), RoundedCornerShape(9.dp))
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
                 color = if (rideBossIsDarkTheme()) Color(0xFFCFB8FF) else RideAccentLavender,
                 letterSpacing = 0.6.sp
             )
