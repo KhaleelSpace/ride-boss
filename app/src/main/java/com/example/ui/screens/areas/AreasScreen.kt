@@ -478,7 +478,7 @@ fun AreasScreen(
                 if (noGoAreas.isEmpty()) {
                     EmptyStateView(
                         title = "No NO GO area groups added yet",
-                        subtitle = "Add restricted zones where you want Ride Boss to automatically reject, skip, or ignore ride requests.",
+                        subtitle = "Add restricted zones where Ride Boss should Reject an offer or leave it untouched.",
                         icon = Icons.Default.Warning,
                         buttonText = "Add Area Group",
                         onButtonClick = { showAddNoGoDialog = true },
@@ -2098,7 +2098,13 @@ private fun NoGoGroupDialog(
     var areaInput by remember { mutableStateOf("") }
     var areaError by remember { mutableStateOf<String?>(null) }
     var areasList by remember { mutableStateOf(initialGroup?.areas ?: emptyList()) }
-    var selectedAction by remember { mutableStateOf(initialGroup?.preferredAction ?: AreaAction.REJECT) }
+    var selectedAction by remember {
+        mutableStateOf(
+            initialGroup?.preferredAction?.let {
+                if (it == AreaAction.IGNORE) AreaAction.SKIP else it
+            } ?: AreaAction.REJECT
+        )
+    }
 
     // Sub-area editing state
     var editingSubAreaIndex by remember { mutableStateOf<Int?>(null) }
@@ -2202,8 +2208,7 @@ private fun NoGoGroupDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     listOf(
                         AreaAction.REJECT to "Tap Rapido's verified Reject control.",
-                        AreaAction.SKIP to "Do not Accept or Reject; record the order as Skipped.",
-                        AreaAction.IGNORE to "Leave the order untouched; record it as Ignored."
+                        AreaAction.SKIP to "No tap is sent; leave the offer untouched and record it as Skipped.",
                     ).forEach { (action, description) ->
                         Row(
                             modifier = Modifier
