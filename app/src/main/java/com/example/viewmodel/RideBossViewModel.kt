@@ -41,6 +41,7 @@ import com.example.service.MissingPermissionType
 import com.example.service.PermissionUtils
 import com.example.service.RideOverlayManager
 import com.example.service.RuntimeHealth
+import com.example.service.RapidoStageOneTelemetry
 import com.example.service.RideBossForegroundService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -156,9 +157,10 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 delay(10_000L)
             }
         }
-        // Purge expired history older than today immediately on launch (along with older screenshots)
+        // Load the private seven-day diagnostics archive and retain one week of order History.
+        RapidoStageOneTelemetry.initialize(application.applicationContext)
         viewModelScope.launch {
-            historyRepository.purgeRecordsOlderThanToday(getApplication())
+            historyRepository.purgeRecordsOlderThanSevenDays(getApplication())
         }
 
         // Synchronize remote config, plans, and session on launch
@@ -219,7 +221,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     fun onAppForegrounded() {
         viewModelScope.launch {
-            historyRepository.purgeRecordsOlderThanToday(getApplication())
+            historyRepository.purgeRecordsOlderThanSevenDays(getApplication())
             appConfigRepository.fetchAppConfig()
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()
