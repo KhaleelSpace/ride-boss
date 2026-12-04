@@ -5,9 +5,18 @@ enum class RideHistoryOutcome(val label: String) {
     REJECTED("Rejected"),
     FILTERED("Filtered"),
     NOT_CONFIRMED("Not Confirmed"),
-    SKIPPED("Skipped")
+    SKIPPED("Skipped"),
+    IGNORED("Ignored")
 }
 
+/**
+ * Maps the persisted decision plus reason to one mutually-exclusive History outcome.
+ *
+ * REJECTED means the Reject action was dispatched successfully; REJECT FAILED /
+ * REJECT DECISION remain Not Confirmed. SKIPPED is an explicit skip/system skip,
+ * while IGNORED means no action was requested. Legacy NO GO records without an
+ * explicit IGNORE marker remain Filtered for backward compatibility.
+ */
 fun classifyRideHistoryOutcome(
     decision: String,
     reason: String = "",
@@ -16,18 +25,24 @@ fun classifyRideHistoryOutcome(
     val d = decision.trim().uppercase()
     val r = reason.trim().uppercase()
 
-    if (d == "SUCCESS-REJECTED" || d == "REJECT_CONFIRMED") {
-        return RideHistoryOutcome.REJECTED
-    }
-
     if (
         d == "ACCEPTED" ||
         d == "ACCEPT_CONFIRMED" ||
         d == "SUCCESS — ACCEPTED" ||
         d == "SUCCESS-ACCEPTED" ||
-        d.contains("SUCCESS")
+        d.contains("SUCCESS-ACCEPTED")
     ) {
         return RideHistoryOutcome.ACCEPTED
+    }
+
+    if (
+        d == "SUCCESS-REJECTED" ||
+        d == "REJECT_CONFIRMED" ||
+        d == "REJECTED" ||
+        d == "RAPIDO REJECTED" ||
+        d == "MANUAL REJECTED"
+    ) {
+        return RideHistoryOutcome.REJECTED
     }
 
     if (
@@ -53,6 +68,7 @@ fun classifyRideHistoryOutcome(
     }
 
     if (
+        d == "SKIPPED" ||
         d.startsWith("SKIP") ||
         r.contains("BUNDLE ORDER") ||
         r.contains("BUNDLE / 1 STOP") ||
@@ -66,10 +82,16 @@ fun classifyRideHistoryOutcome(
         return RideHistoryOutcome.SKIPPED
     }
 
+    // New explicit NO GO IGNORE records carry the chosen action in their reason.
+    // Older NO GO records have no such marker and retain their historical Filtered label.
     if (
-        d == "REJECTED" || // Older click-level records remain classified as filtered for compatibility.
-        d == "RAPIDO REJECTED" ||
-        d == "MANUAL REJECTED" ||
+        d == "IGNORED" &&
+        (r.endsWith("• IGNORE") || r.endsWith("ACTION: IGNORE"))
+    ) {
+        return RideHistoryOutcome.IGNORED
+    }
+
+    if (
         d == "AREA_FILTERED" ||
         d == "AREA FILTERED" ||
         d == "FILTERED" ||
@@ -85,5 +107,10 @@ fun classifyRideHistoryOutcome(
         return RideHistoryOutcome.FILTERED
     }
 
-    return RideHistoryOutcome.SKIPPED
+    if (d == "IGNORED" || d.startsWith("IGNORE")) {
+        return RideHistoryOutcome.IGNORED
+    }
+
+    // Unknown legacy decisions are more accurately "Ignored" than "Skipped".
+    return RideHistoryOutcome.IGNORED
 }
