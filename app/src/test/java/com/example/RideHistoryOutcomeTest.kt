@@ -16,13 +16,13 @@ class RideHistoryOutcomeTest {
     }
 
     @Test
-    fun noGoAndRejectRecords_areFiltered() {
+    fun legacyNoGoWithoutChosenActionIsFiltered_butDispatchedRejectIsRejected() {
         assertEquals(
             RideHistoryOutcome.FILTERED,
             classifyRideHistoryOutcome("IGNORED", "Matched Danger / NO GO Drop Area: 'Blocked Areas'")
         )
         assertEquals(
-            RideHistoryOutcome.FILTERED,
+            RideHistoryOutcome.REJECTED,
             classifyRideHistoryOutcome("REJECTED", "Pickup distance exceeds active filter")
         )
     }
@@ -74,13 +74,17 @@ class RideHistoryOutcomeTest {
     }
 
     @Test
-    fun skippedAndUnknownIgnored_areSkipped() {
+    fun skipAndIgnoreAreDistinctHistoryOutcomes() {
         assertEquals(
             RideHistoryOutcome.SKIPPED,
-            classifyRideHistoryOutcome("SKIP", "Unsupported offer")
+            classifyRideHistoryOutcome("SKIPPED", "Matched Danger / NO GO Drop Area: 'Blocked Areas' • Skip")
         )
         assertEquals(
-            RideHistoryOutcome.SKIPPED,
+            RideHistoryOutcome.IGNORED,
+            classifyRideHistoryOutcome("IGNORED", "Matched Danger / NO GO Drop Area: 'Blocked Areas' • Ignore")
+        )
+        assertEquals(
+            RideHistoryOutcome.IGNORED,
             classifyRideHistoryOutcome("IGNORED", "No supported action was taken")
         )
     }
