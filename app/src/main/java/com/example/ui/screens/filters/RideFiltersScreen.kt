@@ -78,6 +78,8 @@ import com.example.model.DirectSaveText
 import com.example.model.DynamicFilterRule
 import com.example.model.RidePlatform
 import com.example.ui.components.DynamicFilterSection
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.RideSoftBlue
 import com.example.ui.theme.RideSoftBlueDark
@@ -155,32 +157,14 @@ fun RideFiltersScreen(
             .testTag("ride_filters_screen"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Top Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Default.Tune,
-                contentDescription = "Ride Filters",
-                tint = PrimaryForest,
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = "Ride Filters",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "Ride Actions & Extra Amount Filters",
-                    fontSize = 12.sp,
-                    color = secondaryText
-                )
-            }
-        }
+        // Shared premium page heading.
+        SectionHeader(
+            title = "Ride Filters",
+            helperText = "Tune fare, distance, actions and SmartDrivo modes.",
+            eyebrow = "RIDE PREFERENCES",
+            icon = Icons.Default.Tune,
+            style = SectionHeaderStyle.ICON_TILE
+        )
 
         SmartDrivoFilterModesSection(
             config = config,
