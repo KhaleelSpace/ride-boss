@@ -124,22 +124,13 @@ class RideHistoryRepository(
         }
 
         val accepted = outcomes.count { it == RideHistoryOutcome.ACCEPTED }
+        val rejected = outcomes.count { it == RideHistoryOutcome.REJECTED }
         val filtered = outcomes.count { it == RideHistoryOutcome.FILTERED }
         val notConfirmed = outcomes.count { it == RideHistoryOutcome.NOT_CONFIRMED }
         val skipped = outcomes.count { it == RideHistoryOutcome.SKIPPED }
+        val ignored = outcomes.count { it == RideHistoryOutcome.IGNORED }
 
-        // Legacy/internal diagnostic counters remain available, but customer-facing
-        // totals use the mutually-exclusive four outcomes above so they always add
-        // up exactly to Total Orders.
-        val rejected = records.count {
-            val d = it.decision.trim()
-            (d.equals("SUCCESS-REJECTED", ignoreCase = true) ||
-                d.equals("REJECTED", ignoreCase = true) ||
-                d.equals("RAPIDO REJECTED", ignoreCase = true) ||
-                d.equals("MANUAL REJECTED", ignoreCase = true)) &&
-                !d.contains("FAIL", ignoreCase = true) &&
-                !d.contains("FILTER", ignoreCase = true)
-        }
+        // These mutually-exclusive outcomes account for every detected order.
 
         fun isMissedDecision(decision: String): Boolean {
             val d = decision.trim()
@@ -151,7 +142,6 @@ class RideHistoryRepository(
 
         val missed = records.count { isMissedDecision(it.decision) }
         val areaFiltered = records.count { it.isAreaFiltered() }
-        val ignored = records.count { it.decision.startsWith("IGNORE", ignoreCase = true) }
 
         val acceptedList = records.filter {
             classifyRideHistoryOutcome(
