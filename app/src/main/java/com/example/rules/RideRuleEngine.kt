@@ -351,7 +351,7 @@ class RideRuleEngine {
             )
         }
 
-        // The saved NO GO action selects REJECT / SKIP / IGNORE.
+        // NO GO exposes Reject or Skip; legacy saved Ignore values are normalized to Skip.
         // An explicit group REJECT is dispatched by the coordinator through the verified
         // Rapido Reject executor, independently of global Auto Decline.
         // Bad Ride Alert is a separate display preference consumed by the coordinator.
