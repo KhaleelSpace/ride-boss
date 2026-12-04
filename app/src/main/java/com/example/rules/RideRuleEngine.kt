@@ -338,8 +338,9 @@ class RideRuleEngine {
             )
         }
 
-        // The saved NO GO action selects REJECT / SKIP / IGNORE. Only a requested
-        // REJECT is subject to the global Auto Decline execution gate.
+        // The saved NO GO action selects REJECT / SKIP / IGNORE.
+        // An explicit group REJECT is dispatched by the coordinator through the verified
+        // Rapido Reject executor, independently of global Auto Decline.
         // Bad Ride Alert is a separate display preference consumed by the coordinator.
         val badRideDecision = if (filterConfig.isAutoDeclineBadRidesEnabled) {
             RuleDecision.REJECT
@@ -359,8 +360,8 @@ class RideRuleEngine {
         } else null
         if (matchedNoGo != null) {
             // A matching NO GO group is always evaluated before GO TO. Its saved
-            // action determines the result; REJECT still respects the global
-            // Auto Decline gate, while SKIP and IGNORE never trigger an Accept.
+            // action determines the result. REJECT uses the coordinator's verified card-local
+            // Rapido Reject path; SKIP and IGNORE never trigger an Accept or Reject tap.
             val decision = when (matchedNoGo.preferredAction) {
                 AreaAction.REJECT -> RuleDecision.REJECT
                 AreaAction.SKIP -> RuleDecision.SKIP
