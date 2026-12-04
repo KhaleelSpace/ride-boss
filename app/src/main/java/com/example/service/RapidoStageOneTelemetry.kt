@@ -142,7 +142,7 @@ object RapidoStageOneTelemetry {
         return buildString {
             appendLine("RAPIDO STAGE 1 — $period report")
             appendLine("Retained locally for up to seven calendar days. No order/customer details are stored or uploaded.")
-            appendLine("Each section is a separate app-process session; percentiles are per session and are not pooled.")
+            appendLine("Each date/session section is kept separate; percentiles are per session and are not pooled.")
             if (ordered.isEmpty()) {
                 appendLine("No observations saved for this period yet. Leave collection ON while genuine Rapido offers arrive.")
             } else {
