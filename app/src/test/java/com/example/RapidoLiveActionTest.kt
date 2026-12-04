@@ -43,7 +43,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -1337,7 +1336,7 @@ class RapidoLiveActionTest {
         assertEquals(1, mockExecutor.rejectCallCount)
         val history = historyRepository.historyList.first()
         assertEquals("REJECTED", history.first().decision)
-        assertEquals(1, historyRepository.computeStats(history).rejected)
+        assertEquals("Auto Reject ON remains in the Filtered total", 1, historyRepository.computeStats(history).filtered)
     }
 
     @Test
@@ -1473,7 +1472,7 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testNoGoIgnoreIsSilentAndRecordedSeparatelyFromSkip() = runTest {
+    fun testLegacyNoGoIgnoreIsSafelyHandledAsSkip() = runTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 isAutoDeclineBadRidesEnabled = true,
@@ -1506,21 +1505,17 @@ class RapidoLiveActionTest {
             overrideBossRunning = true
         )
 
-        assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
-        assertFalse("NO GO IGNORE must not dispatch an Accept or Reject tap", result.actionExecuted)
+        assertEquals(RuleDecision.SKIP, result.ruleResult.decision)
+        assertFalse("Legacy NO GO Ignore must not dispatch an Accept or Reject tap", result.actionExecuted)
         assertEquals(0, mockExecutor.acceptCallCount)
         assertEquals(0, mockExecutor.rejectCallCount)
         assertNull("NO GO IGNORE must stay silent", overlayManager.lastBadRideAlert)
         assertNull("NO GO IGNORE must not show the accepted-order popup", overlayManager.activePopup.value)
 
         val history = historyRepository.historyList.first { it.isNotEmpty() }
-        assertEquals("IGNORED", history.single().decision)
+        assertEquals("SKIPPED", history.single().decision)
         assertEquals(
-            RideHistoryOutcome.IGNORED,
-            classifyRideHistoryOutcome(history.single().decision, history.single().decisionReason)
-        )
-        assertNotEquals(
-            classifyRideHistoryOutcome("SKIPPED", "NO GO Skip"),
+            RideHistoryOutcome.SKIPPED,
             classifyRideHistoryOutcome(history.single().decision, history.single().decisionReason)
         )
     }
