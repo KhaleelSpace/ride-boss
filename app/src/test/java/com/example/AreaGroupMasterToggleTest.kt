@@ -282,10 +282,11 @@ class AreaGroupMasterToggleTest {
         val incoming = parseBulkSubAreaNames("Arafath Nagar, ARAfath  Nagar - Falaknuma")
         var skipped = 0
         incoming.forEach { candidate ->
-            if (findDuplicateSubAreaConflict(
-                    candidate, groupAreas, allNoGoGroups = listOf(duplicateNoGo),
-                    isCandidateGoTo = true, oppositeMasterEnabled = paused.noGoGroupsMasterEnabled
-                ) == null) {
+            val conflict = findDuplicateSubAreaConflict(
+                candidate, groupAreas, allNoGoGroups = listOf(duplicateNoGo),
+                isCandidateGoTo = true, oppositeMasterEnabled = active.noGoGroupsMasterEnabled
+            )
+            if (conflict?.isBlocking != true) {
                 groupAreas = groupAreas + candidate
             } else {
                 skipped += 1
