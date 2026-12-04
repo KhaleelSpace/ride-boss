@@ -160,7 +160,8 @@ fun RideHistoryScreen(
 ) {
     val context = LocalContext.current
     var selectedDateRange by remember { mutableStateOf("TODAY") }
-    val dateRange = remember(selectedDateRange) {
+    val currentDateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    val dateRange = remember(selectedDateRange, currentDateKey) {
         historyTimestampRange(selectedDateRange)
     }
     val sourceHistory = if (allHistory.isEmpty()) historyList else allHistory
