@@ -125,6 +125,29 @@ internal fun calculateHistorySnapshotTotals(records: List<RideHistoryEntity>): H
     )
 }
 
+internal fun historyTimestampRange(
+    period: String,
+    nowMillis: Long = System.currentTimeMillis()
+): LongRange {
+    val today = Calendar.getInstance().apply {
+        timeInMillis = nowMillis
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val start = (today.clone() as Calendar).apply {
+        when (period.uppercase(Locale.ROOT)) {
+            "YESTERDAY" -> add(Calendar.DAY_OF_YEAR, -1)
+            "WEEK" -> add(Calendar.DAY_OF_YEAR, -6)
+        }
+    }
+    val end = (today.clone() as Calendar).apply {
+        if (!period.equals("YESTERDAY", ignoreCase = true)) add(Calendar.DAY_OF_YEAR, 1)
+    }
+    return start.timeInMillis until end.timeInMillis
+}
+
 @Composable
 fun RideHistoryScreen(
     weeklySummary: WeeklySummaryData,
@@ -138,22 +161,7 @@ fun RideHistoryScreen(
     val context = LocalContext.current
     var selectedDateRange by remember { mutableStateOf("TODAY") }
     val dateRange = remember(selectedDateRange) {
-        val today = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val start = (today.clone() as Calendar).apply {
-            when (selectedDateRange) {
-                "YESTERDAY" -> add(Calendar.DAY_OF_YEAR, -1)
-                "WEEK" -> add(Calendar.DAY_OF_YEAR, -6)
-            }
-        }
-        val end = (today.clone() as Calendar).apply {
-            if (selectedDateRange != "YESTERDAY") add(Calendar.DAY_OF_YEAR, 1)
-        }
-        start.timeInMillis until end.timeInMillis
+        historyTimestampRange(selectedDateRange)
     }
     val sourceHistory = if (allHistory.isEmpty()) historyList else allHistory
     val snapshotRecords = remember(sourceHistory, dateRange) {
