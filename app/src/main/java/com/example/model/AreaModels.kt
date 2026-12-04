@@ -3,6 +3,7 @@ package com.example.model
 enum class AreaAction(val displayName: String) {
     REJECT("Reject"),
     SKIP("Skip"),
+    // Retained only so older saved settings still deserialize; the rule engine maps it to SKIP.
     IGNORE("Ignore")
 }
 
