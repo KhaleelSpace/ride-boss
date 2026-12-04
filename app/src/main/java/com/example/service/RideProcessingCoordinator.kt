@@ -1039,11 +1039,13 @@ class RideProcessingCoordinator(
             ) {
                 acceptState = AcceptState.IGNORED
                 val isBlockedBundle = offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled
-                // Auto Reject is separate from alert display and may dispatch for live Rapido
-                // offers only through the adapter's verified, order-card-local Accessibility target.
+                // A NO GO group's explicit REJECT action is authoritative for that matched
+                // destination. Other filter-based rejections still require global Auto Decline.
+                // All live taps use the verified, order-card-local Accessibility target.
+                val isExplicitNoGoReject = ruleResult.appliedRule == "NO_GO_AREA_RULE"
                 val shouldAutoDecline = offer.platform == RidePlatform.RAPIDO &&
                         ruleResult.decision == RuleDecision.REJECT &&
-                        filterConfig.isAutoDeclineBadRidesEnabled &&
+                        (isExplicitNoGoReject || filterConfig.isAutoDeclineBadRidesEnabled) &&
                         !isBlockedBundle
                 // Bad Ride Alert controls only the visible banner. History is recorded independently.
                 val shouldShowBadRideAlert = filterConfig.isAutoRejectBadOrdersEnabled
