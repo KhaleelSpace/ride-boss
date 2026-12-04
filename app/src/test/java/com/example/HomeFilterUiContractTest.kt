@@ -25,9 +25,9 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("todayPerformance.totalAcceptedFareRupees"))
 
         val history = source("ui/screens/history/RideHistoryScreen.kt")
-        assertTrue(history.contains("TODAY" to "Today"))
-        assertTrue(history.contains("YESTERDAY" to "Yesterday"))
-        assertTrue(history.contains("WEEK" to "Week"))
+        assertTrue(history.contains("\"TODAY\" to \"Today\""))
+        assertTrue(history.contains("\"YESTERDAY\" to \"Yesterday\""))
+        assertTrue(history.contains("\"WEEK\" to \"Week\""))
         assertTrue(history.contains("Accepted Fare"))
         assertTrue(history.contains("historyTimestampRange"))
 
