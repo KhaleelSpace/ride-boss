@@ -1077,6 +1077,13 @@ private fun PerformanceMiniStat(
     accent: Color
 ) {
     val isDark = rideBossIsDarkTheme()
+    val metricColor = when (label) {
+        "Accepted" -> if (isDark) Color(0xFFA3F0BE) else PrimaryForest
+        "Filtered" -> if (isDark) Color(0xFFFFA4AC) else CrimsonRed
+        "Not Confirmed" -> if (isDark) Color(0xFFFFCE7A) else RideAccentAmber
+        "Skipped" -> if (isDark) Color(0xFF98D4FF) else RideAccentBlue
+        else -> accent
+    }
     Column(
         modifier = Modifier
             .width(68.dp)
@@ -1093,7 +1100,7 @@ private fun PerformanceMiniStat(
             text = value,
             fontSize = 16.sp,
             fontWeight = FontWeight.Black,
-            color = if (isDark) accent.copy(alpha = 0.95f) else accent
+            color = metricColor
         )
         Text(
             text = label,
