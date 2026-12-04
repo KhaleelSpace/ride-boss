@@ -149,12 +149,25 @@ class RideRuleEngine {
         val noGo = if (config.noGoGroupsMasterEnabled) {
             findMatchedNoGoArea(segments, noGoAreas)
         } else null
-        if (noGo != null) return RideRuleResult(
-            RuleDecision.REJECT,
-            "Manual Choice — NO GO Drop Area: '${noGo.name}'",
-            "PICKUP_GUARD_NO_GO_RULE",
-            matchedArea = noGo.name
-        )
+        if (noGo != null) {
+            // Manual Choice obeys the same NO GO preference as the normal rule path.
+            // Legacy Ignore is a no-tap Skip, never a third action.
+            val selectedAction = if (noGo.preferredAction == AreaAction.IGNORE) {
+                AreaAction.SKIP
+            } else {
+                noGo.preferredAction
+            }
+            val decision = when (selectedAction) {
+                AreaAction.REJECT -> RuleDecision.REJECT
+                AreaAction.SKIP, AreaAction.IGNORE -> RuleDecision.SKIP
+            }
+            return RideRuleResult(
+                decision,
+                "Manual Choice — NO GO Drop Area: '${noGo.name}' • ${selectedAction.displayName}",
+                "PICKUP_GUARD_NO_GO_RULE",
+                matchedArea = noGo.name
+            )
+        }
         val pickup = input.pickupDistanceKm
         val maximum = config.pickupRejectGuardMaxPickupKm
         if (pickup == null || !pickup.isFinite() || !maximum.isFinite() || maximum < 0f) {
