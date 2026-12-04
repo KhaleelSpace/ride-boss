@@ -862,17 +862,21 @@ private fun StatItem(
 ) {
     val tileBackground = when (label) {
         "Accepted" -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+        "Rejected" -> rideBossSoftSurface(Color(0xFFFFE0D8), Color(0xFF69352D))
         "Filtered" -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
         "Not Confirmed" -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
         "Skipped" -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)
+        "Ignored" -> rideBossSoftSurface(Color(0xFFE8EAED), Color(0xFF39434C))
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val metricColor = if (rideBossIsDarkTheme()) {
         when (label) {
             "Accepted" -> Color(0xFFA3F0BE)
+            "Rejected" -> Color(0xFFFFB4A7)
             "Filtered" -> Color(0xFFFFA4AC)
             "Not Confirmed" -> Color(0xFFFFCE7A)
             "Skipped" -> Color(0xFF98D4FF)
+            "Ignored" -> Color(0xFFC3CAD1)
             else -> MaterialTheme.colorScheme.onSurface
         }
     } else color
