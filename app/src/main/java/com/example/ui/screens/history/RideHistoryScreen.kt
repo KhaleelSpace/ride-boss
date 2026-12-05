@@ -395,10 +395,10 @@ fun RideHistoryScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .testTag("history_records_list"),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 8.dp),
-                modifier = Modifier.testTag("history_records_list")
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 8.dp)
             ) {
                 items(displayHistory, key = { it.id }) { item ->
                     RideHistoryItemCard(
