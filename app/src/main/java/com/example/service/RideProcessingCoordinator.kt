@@ -1147,6 +1147,7 @@ class RideProcessingCoordinator(
             } else {
                 val truthfulDecision = when {
                     acceptState == AcceptState.ACCEPT_CONFIRMED -> "SUCCESS-ACCEPTED"
+                    offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled -> "SKIPPED"
                     ruleResult.decision == RuleDecision.ACCEPT &&
                         (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) ->
                         "ACCEPT DECISION"
