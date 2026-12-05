@@ -62,7 +62,9 @@ jobs:
       - name: Update bridge backend tests
         run: npx tsx --test src/tests/telegram-update-bridge.test.ts
       - name: Authentication, device binding and session takeover integration tests
-        run: npx tsx --test src/tests/suite.test.ts
+        # Run the node:test suite in-process. The Node test-runner worker IPC
+        # intermittently fails to deserialize this TypeScript suite on CI.
+        run: npx tsx src/tests/suite.test.ts
 
   android:
     name: Android bridge, filters & Rapido regression tests
