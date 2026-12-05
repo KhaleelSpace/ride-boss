@@ -248,7 +248,7 @@ fun RideHistoryScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("ride_history_screen"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -308,7 +308,26 @@ fun RideHistoryScreen(
             }
         }
 
-        // Compact period snapshot; date tabs/totals remain fixed above the records list.
+        // Filter Chips Horizontal Row
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .testTag("history_outcome_filters"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            HistoryFilterChip.entries.forEach { chip ->
+                FilterChip(
+                    selected = selectedChip == chip,
+                    onClick = { onSelectChip(chip) },
+                    label = { Text(chip.label, fontSize = 12.sp) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = PrimaryForest,
+                        selectedLabelColor = Color.White
+                    )
+                )
+            }
+        }
+
+        // Compact period snapshot; date and outcome filters stay above it to reveal more ride cards.
         Card(
             modifier = Modifier.fillMaxWidth().testTag("history_today_summary_card"),
             shape = RoundedCornerShape(16.dp),
@@ -317,7 +336,7 @@ fun RideHistoryScreen(
                 brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant), width = 1.dp
             )
         ) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -342,8 +361,8 @@ fun RideHistoryScreen(
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
                     }
                 }
-                Spacer(modifier = Modifier.height(7.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     StatItem("Accepted", "${snapshotTotals.accepted}", PrimaryForest, Modifier.weight(1f))
                     StatItem("Filtered", "${snapshotTotals.filtered}", CrimsonRed, Modifier.weight(1f))
                     StatItem("Not Confirmed", "${snapshotTotals.notConfirmed}", RideAccentAmber, Modifier.weight(1f))
@@ -358,25 +377,6 @@ fun RideHistoryScreen(
                         fontSize = 16.sp, fontWeight = FontWeight.Black,
                         color = if (rideBossIsDarkTheme()) Color(0xFFA3F0BE) else PrimaryForestDark)
                 }
-            }
-        }
-
-        // Filter Chips Horizontal Row
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .testTag("history_outcome_filters"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            HistoryFilterChip.entries.forEach { chip ->
-                FilterChip(
-                    selected = selectedChip == chip,
-                    onClick = { onSelectChip(chip) },
-                    label = { Text(chip.label, fontSize = 12.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PrimaryForest,
-                        selectedLabelColor = Color.White
-                    )
-                )
             }
         }
 
