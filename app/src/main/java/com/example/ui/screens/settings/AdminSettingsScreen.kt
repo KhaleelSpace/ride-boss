@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +25,8 @@ import com.example.model.AdminPickupLocations
 import com.example.model.DirectSaveText
 import com.example.model.RideFilterConfig
 import com.example.service.RapidoStageOneTelemetry
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.*
 import kotlinx.coroutines.delay
@@ -70,13 +73,25 @@ fun AdminSettingsScreen(
                 .testTag("admin_settings_screen"),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onBackground)
+                    Icon(
+                        Icons.Default.ArrowBack,
+                        contentDescription = "Back",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
                 }
-                Text("Admin Settings", fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground)
+                SectionHeader(
+                    title = "Admin Settings",
+                    helperText = "Owner-only tools and live diagnostics.",
+                    eyebrow = "ADMIN CONTROL CENTRE",
+                    icon = Icons.Default.Settings,
+                    style = SectionHeaderStyle.ICON_TILE,
+                    modifier = Modifier.weight(1f)
+                )
             }
             Surface(
                 color = rideBossSoftSurface(Color(0xFFDFEDF5), Color(0xFF31475A)), // Icy blue-grey: unique Admin Settings color.
@@ -468,8 +483,13 @@ private fun AdminPickupRejectCard(
 @Composable
 private fun RapidoStageOneAdminCard() {
     val snapshot by RapidoStageOneTelemetry.snapshots.collectAsState()
+    val archive by RapidoStageOneTelemetry.archivedReports.collectAsState()
     val context = LocalContext.current
-    val report = remember(snapshot) { RapidoStageOneTelemetry.report(snapshot) }
+    var selectedReportPeriod by remember { mutableStateOf("TODAY") }
+    LaunchedEffect(context) { RapidoStageOneTelemetry.initialize(context) }
+    val report = remember(snapshot, archive, selectedReportPeriod) {
+        RapidoStageOneTelemetry.reportForPeriod(selectedReportPeriod, snapshot)
+    }
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("rapido_stage_one_admin_card"),
         shape = RoundedCornerShape(14.dp),
@@ -490,11 +510,44 @@ private fun RapidoStageOneAdminCard() {
                     modifier = Modifier.testTag("rapido_stage_one_collection_toggle")
                 )
             }
-            Text("Memory only. Automatically resets when the app process dies. Retains up to 128 fresh reads and 128 clicked attempts separately.",
+            Text("Seven-day on-device archive: Today, Yesterday and Week. Reports survive app restarts; no order/customer details are stored or uploaded. Each process session remains separately labelled.",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Relevant Rapido callbacks: ${snapshot.eventCallbacksTotal}",
+                fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Text("Reads ${snapshot.attemptsRetained}/128  •  Clicked ${snapshot.clicksRetained}/128  •  Total reads ${snapshot.attemptsTotal}  •  Overwritten ${snapshot.attemptsOverwritten}  •  Coalesced ${snapshot.coalesced}",
                 fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Text("Only actual first Accept dispatches enter the click cohort. Idle and recovery reads cannot evict click samples.",
+
+            Text("${archive.map { it.dateKey }.distinct().size}/7 days saved",
+                fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("TODAY" to "Today", "YESTERDAY" to "Yesterday", "WEEK" to "Week").forEach { (key, label) ->
+                    FilterChip(
+                        selected = selectedReportPeriod == key,
+                        onClick = { selectedReportPeriod = key },
+                        label = { Text(label, fontSize = 11.sp) },
+                        modifier = Modifier.testTag("rapido_stage_one_period_$key"),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PrimaryForest,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
+            }
+            if (!snapshot.enabled) {
+                Text("Collection is OFF. Turn it ON before testing to capture new measurements.",
+                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+            } else if (snapshot.eventCallbacksTotal == 0L) {
+                Text("Waiting for a relevant Rapido accessibility event. Keep Ride Boss running and Rapido Captain in the foreground while a real offer arrives.",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else if (snapshot.clicksTotal == 0L) {
+                Text("Events are reaching Ride Boss, but no Accept dispatch has been measured yet. Complete a genuine matching offer to populate click timings.",
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text("Accept dispatch samples are available. Review the stage percentiles below to find where time is spent.",
+                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+            }
+            Text("Test routine: leave collection ON, receive and accept several real matching offers, then Copy report before resetting. Only the first real Accept dispatch per read enters speed percentiles; idle and recovery reads do not dilute click samples.",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(report, fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -502,9 +555,9 @@ private fun RapidoStageOneAdminCard() {
                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                     clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Rapido Stage 1", report))
                     android.widget.Toast.makeText(context, if (clipboard != null) "Stage 1 report copied" else "Clipboard unavailable", android.widget.Toast.LENGTH_SHORT).show()
-                }, modifier = Modifier.weight(1f)) { Text("Copy report") }
+                }, modifier = Modifier.weight(1f)) { Text("Copy ${selectedReportPeriod.lowercase().replaceFirstChar { it.uppercase() }} report") }
                 OutlinedButton(onClick = RapidoStageOneTelemetry::reset,
-                    modifier = Modifier.weight(1f)) { Text("Reset memory") }
+                    modifier = Modifier.weight(1f)) { Text("Reset current session") }
             }
         }
     }

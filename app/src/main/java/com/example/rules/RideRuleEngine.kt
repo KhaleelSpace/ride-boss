@@ -149,12 +149,25 @@ class RideRuleEngine {
         val noGo = if (config.noGoGroupsMasterEnabled) {
             findMatchedNoGoArea(segments, noGoAreas)
         } else null
-        if (noGo != null) return RideRuleResult(
-            RuleDecision.REJECT,
-            "Manual Choice — NO GO Drop Area: '${noGo.name}'",
-            "PICKUP_GUARD_NO_GO_RULE",
-            matchedArea = noGo.name
-        )
+        if (noGo != null) {
+            // Manual Choice obeys the same NO GO preference as the normal rule path.
+            // Legacy Ignore is a no-tap Skip, never a third action.
+            val selectedAction = if (noGo.preferredAction == AreaAction.IGNORE) {
+                AreaAction.SKIP
+            } else {
+                noGo.preferredAction
+            }
+            val decision = when (selectedAction) {
+                AreaAction.REJECT -> RuleDecision.REJECT
+                AreaAction.SKIP, AreaAction.IGNORE -> RuleDecision.SKIP
+            }
+            return RideRuleResult(
+                decision,
+                "Manual Choice — NO GO Drop Area: '${noGo.name}' • ${selectedAction.displayName}",
+                "PICKUP_GUARD_NO_GO_RULE",
+                matchedArea = noGo.name
+            )
+        }
         val pickup = input.pickupDistanceKm
         val maximum = config.pickupRejectGuardMaxPickupKm
         if (pickup == null || !pickup.isFinite() || !maximum.isFinite() || maximum < 0f) {
@@ -338,7 +351,9 @@ class RideRuleEngine {
             )
         }
 
-        // Recommendation/action classification is controlled only by Auto Reject.
+        // NO GO exposes Reject or Skip; legacy saved Ignore values are normalized to Skip.
+        // An explicit group REJECT is dispatched by the coordinator through the verified
+        // Rapido Reject executor, independently of global Auto Decline.
         // Bad Ride Alert is a separate display preference consumed by the coordinator.
         val badRideDecision = if (filterConfig.isAutoDeclineBadRidesEnabled) {
             RuleDecision.REJECT
@@ -350,20 +365,29 @@ class RideRuleEngine {
         val dropSegments = CompleteLocationMatcher.destinationSegments(input.dropArea)
 
         // 3. PRIORITY 1: NO GO Areas Check
-        // When a NO GO area is enabled:
-        // any order whose Drop matches that enabled NO GO area must NEVER be accepted.
         // NO GO restrictions apply to Drop/Destination only (Pickup from NO GO remains allowed).
-        // NO GO has higher priority than GO TO.
-        // If an order matches both: NO GO wins -> do not Accept.
-        // Auto-Reject ON -> RuleDecision.REJECT, Auto-Reject OFF -> RuleDecision.IGNORE.
+        // NO GO always runs before GO TO. When both sides contain the same Sub-Area,
+        // the matching NO GO group's saved action decides the result; GO TO cannot rescue it.
         val matchedNoGo = if (filterConfig.noGoGroupsMasterEnabled) {
             findMatchedNoGoArea(dropSegments, noGoAreas)
         } else null
         if (matchedNoGo != null) {
-            val decision = badRideDecision
+            // A matching NO GO group is always evaluated before GO TO. Its saved
+            // action determines the result. REJECT uses the coordinator's verified card-local
+            // Rapido Reject path; SKIP and IGNORE never trigger an Accept or Reject tap.
+            // Legacy saved IGNORE groups now use the same safe no-tap behavior as SKIP.
+            val selectedAction = if (matchedNoGo.preferredAction == AreaAction.IGNORE) {
+                AreaAction.SKIP
+            } else {
+                matchedNoGo.preferredAction
+            }
+            val decision = when (selectedAction) {
+                AreaAction.REJECT -> RuleDecision.REJECT
+                AreaAction.SKIP, AreaAction.IGNORE -> RuleDecision.SKIP
+            }
             return RideRuleResult(
                 decision = decision,
-                reason = "Matched Danger / NO GO Drop Area: '${matchedNoGo.name}'",
+                reason = "Matched Danger / NO GO Drop Area: '${matchedNoGo.name}' • ${selectedAction.displayName}",
                 appliedRule = "NO_GO_AREA_RULE",
                 processingTimeMs = System.currentTimeMillis() - startTime,
                 matchedArea = matchedNoGo.name

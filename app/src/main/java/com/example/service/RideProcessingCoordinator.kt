@@ -939,6 +939,7 @@ class RideProcessingCoordinator(
         markOfferProcessed(offerFingerprint)
 
         val ruleResult = evaluateConfiguredRide()
+        RapidoStageOneTelemetry.recordRulesEvaluated(stageOneAttemptId)
         val tRule = System.currentTimeMillis()
 
         // Rapido matching rides should auto-accept whenever Ride Boss is actively running.
@@ -958,6 +959,7 @@ class RideProcessingCoordinator(
         var actionStartTime = 0L
         var actionEndTime = 0L
         var acceptState = if (ruleResult.decision == RuleDecision.ACCEPT) AcceptState.ACCEPT_ATTEMPTED else AcceptState.IGNORED
+        var autoDeclineWasEligible = false
         val alreadyExecuted = hasRecentlyExecutedAction(offer.bookingId)
         // Live Rapido Auto Reject uses the existing card-local verified executor immediately.
         // No confirmation overlay is inserted between rule evaluation and Reject.
@@ -1034,17 +1036,22 @@ class RideProcessingCoordinator(
                     }
                 }
             } else if (
-                isBadRideAlertCandidate(ruleResult) ||
+                (isBadRideAlertCandidate(ruleResult) &&
+                    !(ruleResult.appliedRule == "NO_GO_AREA_RULE" && ruleResult.decision == RuleDecision.IGNORE)) ||
                 (offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled)
             ) {
                 acceptState = AcceptState.IGNORED
                 val isBlockedBundle = offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled
-                // Auto Reject is separate from alert display and may dispatch for live Rapido
-                // offers only through the adapter's verified, order-card-local Accessibility target.
+                // A NO GO group's explicit REJECT action is authoritative for that matched
+                // destination. Other filter-based rejections still require global Auto Decline.
+                // All live taps use the verified, order-card-local Accessibility target.
+                val isExplicitNoGoReject = ruleResult.appliedRule == "NO_GO_AREA_RULE" ||
+                        ruleResult.appliedRule == "PICKUP_GUARD_NO_GO_RULE"
                 val shouldAutoDecline = offer.platform == RidePlatform.RAPIDO &&
                         ruleResult.decision == RuleDecision.REJECT &&
-                        filterConfig.isAutoDeclineBadRidesEnabled &&
+                        (isExplicitNoGoReject || filterConfig.isAutoDeclineBadRidesEnabled) &&
                         !isBlockedBundle
+                autoDeclineWasEligible = shouldAutoDecline
                 // Bad Ride Alert controls only the visible banner. History is recorded independently.
                 val shouldShowBadRideAlert = filterConfig.isAutoRejectBadOrdersEnabled
 
@@ -1140,11 +1147,16 @@ class RideProcessingCoordinator(
             } else {
                 val truthfulDecision = when {
                     acceptState == AcceptState.ACCEPT_CONFIRMED -> "SUCCESS-ACCEPTED"
+                    offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled -> "SKIPPED"
                     ruleResult.decision == RuleDecision.ACCEPT &&
                         (acceptState == AcceptState.ACCEPT_FAILED || acceptState == AcceptState.TAKEN_BY_ANOTHER || !actionSuccess) ->
                         "ACCEPT DECISION"
+                    ruleResult.decision == RuleDecision.SKIP -> "SKIPPED"
+                    ruleResult.decision == RuleDecision.IGNORE -> "IGNORED"
                     ruleResult.decision == RuleDecision.REJECT && actionSuccess -> "REJECTED"
-                    ruleResult.decision == RuleDecision.REJECT || offer.isBundleOrder -> "IGNORED"
+                    ruleResult.decision == RuleDecision.REJECT && autoDeclineWasEligible -> "REJECT FAILED"
+                    ruleResult.decision == RuleDecision.REJECT -> "REJECT DECISION"
+                    offer.isBundleOrder -> "SKIPPED"
                     else -> "IGNORED"
                 }
                 val record: suspend () -> RideHistoryEntity = { historyHook.recordEvaluatedRide(

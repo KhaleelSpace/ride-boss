@@ -57,15 +57,15 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = NaturalSageMuted,
     onSurfaceVariant = NaturalTextSecondary,
     outline = Color(0xFFB8C4D2),
-    outlineVariant = Color(0xFFDCE4ED)
+    outlineVariant = Color(0xFFD8E5DC)
 )
 
 private val RideBossShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(30.dp)
 )
 
 private val DarkFilterCard = RideSoftLavenderDark

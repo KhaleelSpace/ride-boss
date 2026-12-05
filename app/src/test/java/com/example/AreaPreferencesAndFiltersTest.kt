@@ -226,12 +226,17 @@ class AreaPreferencesAndFiltersTest {
         val goToGroup = GoToGroup(id = "g1", name = "Safe", areas = listOf("Charminar", "Kondapur"))
         val noGoGroup = NoGoGroup(id = "ng1", name = "Blocked", areas = listOf("Falaknuma"))
 
-        // Candidate matching existing NO GO sub-area should be rejected in GO TO
-        assertTrue(isDuplicateSubArea("Falaknuma", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = true))
-        assertTrue(isDuplicateSubArea("falaknuma", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = true))
-        // Candidate matching existing GO TO sub-area should be rejected in NO GO
-        assertTrue(isDuplicateSubArea("charminar", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = false))
-        assertTrue(isDuplicateSubArea("kondapur", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = false))
+        // Cross-side overlap is allowed. The live rule engine gives NO GO priority.
+        assertFalse(isDuplicateSubArea("Falaknuma", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = true))
+        assertFalse(isDuplicateSubArea("falaknuma", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = true))
+        assertFalse(isDuplicateSubArea("charminar", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = false))
+        assertFalse(isDuplicateSubArea("kondapur", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = false))
+        val crossSide = findDuplicateSubAreaConflict(
+            "Falaknuma", emptyList(), allGoToGroups = listOf(goToGroup),
+            allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = true
+        )
+        assertFalse(crossSide!!.isBlocking)
+        assertEquals("Also in NO GO · Blocked. NO GO takes priority.", crossSide.userMessage)
 
         // "Char Minar" with genuine internal space is allowed
         assertFalse(isDuplicateSubArea("Char Minar", emptyList(), allGoToGroups = listOf(goToGroup), allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = true))
@@ -353,11 +358,11 @@ class AreaPreferencesAndFiltersTest {
         )
     }
 
-    // TEST C: GO TO has Charminar. NO GO attempts Char Minar -> blocked
+    // TEST C: Cross-side overlap is allowed; runtime NO GO priority decides the ride.
     @Test
-    fun testFocusC_crossCategory_charminarVsCharMinar_blocked() {
+    fun testFocusC_crossCategory_charminarVsCharMinar_allowed() {
         val goToGroup = GoToGroup(id = "g1", name = "Heritage", areas = listOf("Charminar"))
-        assertTrue(
+        assertFalse(
             isDuplicateSubArea(
                 candidate = "Char Minar",
                 currentList = emptyList(),
@@ -367,11 +372,11 @@ class AreaPreferencesAndFiltersTest {
         )
     }
 
-    // TEST D: GO TO has Nam pally. NO GO attempts Nampally -> blocked
+    // TEST D: Normalized cross-side overlap is allowed; NO GO has runtime priority.
     @Test
-    fun testFocusD_crossCategory_namPallyVsNampally_blocked() {
+    fun testFocusD_crossCategory_namPallyVsNampally_allowed() {
         val goToGroup = GoToGroup(id = "g1", name = "Station", areas = listOf("Nam pally"))
-        assertTrue(
+        assertFalse(
             isDuplicateSubArea(
                 candidate = "Nampally",
                 currentList = emptyList(),
@@ -429,8 +434,9 @@ class AreaPreferencesAndFiltersTest {
             )
         )
 
-        // 2. Editing "Charminar" in GO TO to "Falak Numa" (which exists in NO GO as "Falaknuma") is blocked
-        assertTrue(
+        // 2. Editing "Charminar" in GO TO to "Falak Numa" is allowed;
+        // the NO GO entry remains the higher-priority live rule.
+        assertFalse(
             isDuplicateSubArea(
                 candidate = "Falak Numa",
                 currentList = listOf("Charminar", "Tolichowki"),
@@ -679,7 +685,7 @@ class AreaPreferencesAndFiltersTest {
         assertFalse(goToAdvisory?.isBlocking ?: true)
         assertEquals("Already in GO TO · Central. You can still add it here.", goToAdvisory?.userMessage)
 
-        // 2. Conflict with existing NO GO area when adding to GO TO (cross-category)
+        // 2. Cross-category overlap is non-blocking and clearly explains NO GO priority.
         val conflictNoGoInGoTo = checkDuplicateSubAreaConflict(
             candidate = "charminar",
             currentList = emptyList(),
@@ -687,10 +693,16 @@ class AreaPreferencesAndFiltersTest {
             allNoGoGroups = listOf(noGoGroup),
             isCandidateGoTo = true
         )
-        assertEquals(DuplicateConflictLocation.NO_GO, conflictNoGoInGoTo)
-        assertEquals("This area already exists in NO GO", conflictNoGoInGoTo?.userMessage)
+        assertNull(conflictNoGoInGoTo)
+        val noGoPriority = findDuplicateSubAreaConflict(
+            "charminar", emptyList(), allGoToGroups = listOf(goToGroup),
+            allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = true
+        )
+        assertEquals(DuplicateConflictLocation.NO_GO, noGoPriority?.location)
+        assertFalse(noGoPriority!!.isBlocking)
+        assertEquals("Also in NO GO · Zone A. NO GO takes priority.", noGoPriority.userMessage)
 
-        // 3. Conflict with existing GO TO area when adding to NO GO (cross-category)
+        // 3. Adding the same name to NO GO is also allowed when GO TO already contains it.
         val conflictGoToInNoGo = checkDuplicateSubAreaConflict(
             candidate = "Hitec City",
             currentList = emptyList(),
@@ -698,8 +710,14 @@ class AreaPreferencesAndFiltersTest {
             allNoGoGroups = listOf(noGoGroup),
             isCandidateGoTo = false
         )
-        assertEquals(DuplicateConflictLocation.GO_TO, conflictGoToInNoGo)
-        assertEquals("This area already exists in GO TO", conflictGoToInNoGo?.userMessage)
+        assertNull(conflictGoToInNoGo)
+        val goToOverlap = findDuplicateSubAreaConflict(
+            "Hitec City", emptyList(), allGoToGroups = listOf(goToGroup),
+            allNoGoGroups = listOf(noGoGroup), isCandidateGoTo = false
+        )
+        assertEquals(DuplicateConflictLocation.GO_TO, goToOverlap?.location)
+        assertFalse(goToOverlap!!.isBlocking)
+        assertEquals("Also in GO TO · Central. NO GO takes priority.", goToOverlap.userMessage)
 
         // 4. Same NO GO area in another NO GO group is advisory, not blocking
         val sameSideNoGo = checkDuplicateSubAreaConflict(
@@ -793,7 +811,7 @@ class AreaPreferencesAndFiltersTest {
     }
 
     @Test
-    fun testDuplicateConflict_activeOppositeGroupShowsGroupNameAndRequiresOff() {
+    fun testDuplicateConflict_activeOppositeGroupShowsNoGoPriorityAdvisory() {
         val activeGoTo = GoToGroup(
             id = "g-active",
             name = "CENTRAL/OLD CITY",
@@ -809,9 +827,10 @@ class AreaPreferencesAndFiltersTest {
         )
 
         assertEquals(DuplicateConflictLocation.GO_TO, conflict?.location)
+        assertFalse(conflict!!.isBlocking)
         assertEquals(
-            "Already in GO TO · CENTRAL/OLD CITY. Turn OFF first.",
-            conflict?.userMessage
+            "Also in GO TO · CENTRAL/OLD CITY. NO GO takes priority.",
+            conflict.userMessage
         )
     }
 
@@ -865,9 +884,10 @@ class AreaPreferencesAndFiltersTest {
         )
 
         assertEquals(DuplicateConflictLocation.NO_GO, conflict?.location)
+        assertFalse(conflict!!.isBlocking)
         assertEquals(
-            "Already in NO GO · Danger Zone. Turn OFF first.",
-            conflict?.userMessage
+            "Also in NO GO · Danger Zone. NO GO takes priority.",
+            conflict.userMessage
         )
     }
 

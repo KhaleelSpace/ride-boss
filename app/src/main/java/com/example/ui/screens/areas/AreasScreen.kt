@@ -51,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -240,7 +241,8 @@ fun AreasScreen(
                         ),
                         RoundedCornerShape(16.dp)
                     )
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .testTag("areas_section_heading")
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -477,7 +479,7 @@ fun AreasScreen(
                 if (noGoAreas.isEmpty()) {
                     EmptyStateView(
                         title = "No NO GO area groups added yet",
-                        subtitle = "Add restricted zones where you want Ride Boss to automatically reject, skip, or ignore ride requests.",
+                        subtitle = "Add restricted zones where Ride Boss should Reject an offer or leave it untouched.",
                         icon = Icons.Default.Warning,
                         buttonText = "Add Area Group",
                         onButtonClick = { showAddNoGoDialog = true },
@@ -937,7 +939,7 @@ private fun GoToGroupCard(
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier
 ) {
-    val palette = rideBossCardColors(paletteIndex)
+    val palette = rideBossAreaGroupColors(noGo = false, paletteIndex = paletteIndex)
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -1132,7 +1134,7 @@ private fun NoGoGroupCard(
     modifier: Modifier = Modifier,
     dragHandleModifier: Modifier = Modifier
 ) {
-    val palette = rideBossCardColors(paletteIndex)
+    val palette = rideBossAreaGroupColors(noGo = true, paletteIndex = paletteIndex)
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
@@ -2097,6 +2099,13 @@ private fun NoGoGroupDialog(
     var areaInput by remember { mutableStateOf("") }
     var areaError by remember { mutableStateOf<String?>(null) }
     var areasList by remember { mutableStateOf(initialGroup?.areas ?: emptyList()) }
+    var selectedAction by remember {
+        mutableStateOf(
+            initialGroup?.preferredAction?.let {
+                if (it == AreaAction.IGNORE) AreaAction.SKIP else it
+            } ?: AreaAction.REJECT
+        )
+    }
 
     // Sub-area editing state
     var editingSubAreaIndex by remember { mutableStateOf<Int?>(null) }
@@ -2190,6 +2199,46 @@ private fun NoGoGroupDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_nogo_group_name")
                 )
+
+                Text(
+                    text = "Action when a destination matches",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    listOf(
+                        AreaAction.REJECT to "Tap Rapido's verified Reject control.",
+                        AreaAction.SKIP to "No tap is sent; leave the offer untouched and record it as Skipped.",
+                    ).forEach { (action, description) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { selectedAction = action }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = selectedAction == action,
+                                onClick = { selectedAction = action },
+                                modifier = Modifier.testTag("nogo_action_${action.name.lowercase()}")
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = action.displayName,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = description,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
 
                 // Sub-Area Input Row
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -2290,7 +2339,7 @@ private fun NoGoGroupDialog(
                             onValidationError(conflict.userMessage)
                             return@Button
                         }
-                        onSave(groupName, areasList, AreaAction.REJECT)
+                        onSave(groupName, areasList, selectedAction)
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),

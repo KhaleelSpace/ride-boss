@@ -41,6 +41,7 @@ import com.example.service.MissingPermissionType
 import com.example.service.PermissionUtils
 import com.example.service.RideOverlayManager
 import com.example.service.RuntimeHealth
+import com.example.service.RapidoStageOneTelemetry
 import com.example.service.RideBossForegroundService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -156,9 +157,23 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 delay(10_000L)
             }
         }
-        // Purge expired history older than today immediately on launch (along with older screenshots)
+        // Load the private seven-day diagnostics archive and enforce seven-day History retention.
+        RapidoStageOneTelemetry.initialize(application.applicationContext)
         viewModelScope.launch {
-            historyRepository.purgeRecordsOlderThanToday(getApplication())
+            while (isActive) {
+                historyRepository.purgeRecordsOlderThanSevenDays(getApplication())
+
+                // Purge again just after each device-local midnight, even if Ride Boss
+                // remains running continuously for several days.
+                val nextLocalMidnight = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    set(java.util.Calendar.MINUTE, 5)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                    add(java.util.Calendar.DAY_OF_YEAR, 1)
+                }.timeInMillis
+                delay((nextLocalMidnight - System.currentTimeMillis()).coerceAtLeast(1_000L))
+            }
         }
 
         // Synchronize remote config, plans, and session on launch
@@ -219,7 +234,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     fun onAppForegrounded() {
         viewModelScope.launch {
-            historyRepository.purgeRecordsOlderThanToday(getApplication())
+            historyRepository.purgeRecordsOlderThanSevenDays(getApplication())
             appConfigRepository.fetchAppConfig()
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()

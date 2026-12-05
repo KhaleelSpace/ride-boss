@@ -216,9 +216,9 @@ fun HomeScreen(
         Card(
             modifier = Modifier.fillMaxWidth().testTag("home_theme_selector"),
             shape = RoundedCornerShape(14.dp),
-            // A cool blue appearance panel is visually distinct from the green automation card.
-            colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(Color(0xFFEAF3FF), Color(0xFF25394D))),
-            border = androidx.compose.foundation.BorderStroke(1.dp, rideBossSoftSurface(Color(0xFFB9D2EE), Color(0xFF4D647B)))
+            // Appearance controls share the Ride Boss forest/sage identity.
+            colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(Color(0xFFEAF4EC), Color(0xFF23392B))),
+            border = androidx.compose.foundation.BorderStroke(1.dp, rideBossSoftSurface(Color(0xFFC3D9C8), Color(0xFF45664D)))
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
@@ -253,10 +253,10 @@ fun HomeScreen(
                         onClick = { onThemeModeChanged("SYSTEM") },
                         label = { Text("System") },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = rideBossSoftSurface(Color(0xFFDCEBFA), Color(0xFF2C4156)),
-                            labelColor = MaterialTheme.colorScheme.onSurface,
-                            selectedContainerColor = rideBossFilterAccent(),
-                            selectedLabelColor = Color.White
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                     FilterChip(
@@ -264,10 +264,10 @@ fun HomeScreen(
                         onClick = { onThemeModeChanged("LIGHT") },
                         label = { Text("Light") },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color(0xFFDCEBFA),
-                            labelColor = Color(0xFF254665),
-                            selectedContainerColor = Color(0xFF245A83),
-                            selectedLabelColor = Color.White
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                     FilterChip(
@@ -275,10 +275,10 @@ fun HomeScreen(
                         onClick = { onThemeModeChanged("DARK") },
                         label = { Text("Dark") },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color(0xFFDCEBFA),
-                            labelColor = Color(0xFF254665),
-                            selectedContainerColor = Color(0xFF245A83),
-                            selectedLabelColor = Color.White
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                 }
@@ -962,6 +962,103 @@ private fun ActiveHomeDashboard(
             }
         }
 
+        // Read-only daily performance, sourced from the same accepted History records.
+        val todayPerformance = dashboardStats.todayStats
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag("home_todays_performance"),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = rideBossSoftSurface(Color(0xFFF2F8F3), Color(0xFF243B30))
+            ),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                rideBossSoftSurface(Color(0xFFC8DDCC), Color(0xFF456451))
+            )
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            "Today's Performance",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "Accepted order fare • not wallet earnings",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        color = rideBossSoftSurface(RideSoftLavender, RideSoftLavenderDark),
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = "${todayPerformance.ridesDetected} Orders",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "ACCEPTED FARE",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.7.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "₹${String.format(java.util.Locale.US, "%.0f", todayPerformance.totalAcceptedFareRupees)}",
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (rideBossIsDarkTheme()) Color(0xFFA3F0BE) else PrimaryForestDark,
+                            modifier = Modifier.testTag("home_today_accepted_fare")
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            "${todayPerformance.accepted} accepted",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "${todayPerformance.acceptanceRatePercent.toInt()}% acceptance",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    PerformanceMiniStat("Accepted", todayPerformance.accepted.toString(), PrimaryForest, Modifier.weight(1f))
+                    PerformanceMiniStat("Filtered", todayPerformance.filtered.toString(), CrimsonRed, Modifier.weight(1f))
+                    PerformanceMiniStat("Not Confirmed", todayPerformance.notConfirmed.toString(), RideAccentAmber, Modifier.weight(1f))
+                    PerformanceMiniStat("Skipped", todayPerformance.skipped.toString(), RideAccentBlue, Modifier.weight(1f))
+                }
+            }
+        }
+
         CompactHomeFilters(
             config = filterConfig,
             onSetToggle = onSetToggle,
@@ -969,6 +1066,49 @@ private fun ActiveHomeDashboard(
             onPersistDynamic = onPersistDynamic,
             onValidationError = onValidationError,
             actionSnackbarHost = actionSnackbarHost
+        )
+    }
+}
+
+@Composable
+private fun PerformanceMiniStat(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val isDark = rideBossIsDarkTheme()
+    val metricColor = when (label) {
+        "Accepted" -> if (isDark) Color(0xFFA3F0BE) else PrimaryForest
+        "Filtered" -> if (isDark) Color(0xFFFFA4AC) else CrimsonRed
+        "Not Confirmed" -> if (isDark) Color(0xFFFFCE7A) else RideAccentAmber
+        "Skipped" -> if (isDark) Color(0xFF98D4FF) else RideAccentBlue
+        else -> accent
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (isDark) accent.copy(alpha = 0.16f)
+                else accent.copy(alpha = 0.10f)
+            )
+            .padding(horizontal = 5.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(
+            text = value,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Black,
+            color = metricColor
+        )
+        Text(
+            text = label,
+            fontSize = 9.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            textAlign = TextAlign.Center
         )
     }
 }

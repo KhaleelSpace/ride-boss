@@ -1,6 +1,9 @@
 package com.example
 
 import com.example.service.shouldPlayRideDecisionChime
+import com.example.database.RideHistoryEntity
+import com.example.ui.screens.history.calculateHistorySnapshotTotals
+import com.example.ui.screens.history.historyTimestampRange
 import com.example.ui.screens.history.csvCell
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,7 +21,23 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("home_automation_card"))
         assertTrue(home.contains("toggle_ride_boss_btn"))
         assertTrue(home.indexOf("home_safety_reminder") < home.indexOf("home_automation_card"))
-        assertTrue(home.indexOf("home_automation_card") < home.indexOf("CompactHomeFilters("))
+        assertTrue(home.contains("home_todays_performance"))
+        assertTrue(home.indexOf("home_automation_card") < home.indexOf("home_todays_performance"))
+        assertTrue(home.indexOf("home_todays_performance") < home.indexOf("CompactHomeFilters("))
+        assertTrue(home.contains("ACCEPTED FARE"))
+        assertTrue(home.contains("todayPerformance.totalAcceptedFareRupees"))
+
+        val history = source("ui/screens/history/RideHistoryScreen.kt")
+        assertTrue(history.contains("\"TODAY\" to \"Today\""))
+        assertTrue(history.contains("\"YESTERDAY\" to \"Yesterday\""))
+        assertTrue(history.contains("\"WEEK\" to \"Week\""))
+        assertTrue(history.contains("Accepted Fare"))
+        assertTrue(history.contains("historyTimestampRange"))
+
+        val telemetry = source("service/RapidoStageOneTelemetry.kt")
+        assertTrue(telemetry.contains("ARCHIVE_DAYS = 7"))
+        assertTrue(telemetry.contains("getSharedPreferences"))
+        assertTrue(telemetry.contains("reportForPeriod"))
         assertTrue(home.contains("START RIDE BOSS"))
         assertTrue(home.contains("RIDE FILTERS"))
         assertTrue(home.contains("badge = \"FILTER 1\""))
@@ -86,7 +105,7 @@ class HomeFilterUiContractTest {
         // Every detailed vector must remain full-color, including inactive tabs.
         assertTrue(main.contains("tint = Color.Unspecified,"))
         assertFalse(main.contains("tint = if (isSelected) Color.Unspecified else if (isLocked) Slate400 else Slate500"))
-        assertTrue(main.contains("indicatorColor = MaterialTheme.colorScheme.primaryContainer"))
+        assertTrue(main.contains("indicatorColor = rideBossSoftSurface(Color(0xFFD7EBDD), Color(0xFF254834))"))
 
         val names = listOf("home", "filters", "areas", "history", "more")
         for (name in names) {
@@ -373,6 +392,60 @@ class HomeFilterUiContractTest {
         assertTrue(modes.contains("DROP distance only"))
         assertTrue(modes.contains("five waiting minutes"))
     }
+
+    @Test
+    fun historySnapshots_calculateAcceptedFareAndSevenCalendarDayRanges() {
+        val records = listOf(
+            snapshotRide("accepted-1", "SUCCESS-ACCEPTED", "Accepted", 141f),
+            snapshotRide("filtered-1", "AREA_FILTERED", "Drop not in GO TO", 95f),
+            snapshotRide("rejected-1", "SUCCESS-REJECTED", "Rejected by NO GO", 120f),
+            snapshotRide("pending-1", "ACCEPT DECISION", "Accept not confirmed", 80f),
+            snapshotRide("skipped-1", "SKIPPED", "NO GO • Skip", 70f),
+            snapshotRide("RH_MOCK-accepted", "SUCCESS-ACCEPTED", "[MOCK SIMULATION] Accepted", 999f)
+        )
+        val totals = calculateHistorySnapshotTotals(records)
+        assertEquals(5, totals.totalOrders)
+        assertEquals(1, totals.accepted)
+        assertEquals(2, totals.filtered)
+        assertEquals(1, totals.notConfirmed)
+        assertEquals(1, totals.skipped)
+        assertEquals(141f, totals.acceptedFareRupees, 0f)
+
+        val now = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 5, 15, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val today = historyTimestampRange("TODAY", now)
+        val yesterday = historyTimestampRange("YESTERDAY", now)
+        val week = historyTimestampRange("WEEK", now)
+        val oneDayMs = 24L * 60L * 60L * 1000L
+        assertEquals(oneDayMs, today.last - today.first + 1L)
+        assertEquals(oneDayMs, yesterday.last - yesterday.first + 1L)
+        assertEquals(7L * oneDayMs, week.last - week.first + 1L)
+        assertEquals(today.first - oneDayMs, yesterday.first)
+        assertEquals(today.first - 6L * oneDayMs, week.first)
+    }
+
+    private fun snapshotRide(
+        id: String,
+        decision: String,
+        reason: String,
+        fare: Float
+    ) = RideHistoryEntity(
+        id = id,
+        platform = "Rapido",
+        dateString = "05 Dec 2026",
+        timeString = "03:00 pm",
+        fare = fare,
+        pickupDistance = 0.5f,
+        pickupArea = "Pickup",
+        dropDistance = 5f,
+        dropArea = "Drop",
+        decision = decision,
+        decisionReason = reason,
+        processingTimeMs = 1L,
+        timestamp = System.currentTimeMillis()
+    )
 
     private fun source(relative: String): String {
         val direct = File("src/main/java/com/example/$relative")

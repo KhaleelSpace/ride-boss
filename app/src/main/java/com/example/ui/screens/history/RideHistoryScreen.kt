@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -73,14 +71,78 @@ import com.example.model.WeeklySummaryData
 import com.example.model.RideHistoryOutcome
 import com.example.model.classifyRideHistoryOutcome
 import com.example.ui.components.EmptyStateView
-import com.example.ui.components.SectionHeader
-import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.*
 import com.example.viewmodel.HistoryFilterChip
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.Calendar
+
+internal data class HistorySnapshotTotals(
+    val totalOrders: Int = 0,
+    val accepted: Int = 0,
+    val filtered: Int = 0,
+    val notConfirmed: Int = 0,
+    val skipped: Int = 0,
+    val acceptedFareRupees: Float = 0f
+)
+
+internal fun calculateHistorySnapshotTotals(records: List<RideHistoryEntity>): HistorySnapshotTotals {
+    val realRecords = records.filterNot {
+        it.id.startsWith("RH_MOCK-", ignoreCase = true) ||
+            it.decisionReason.startsWith("[MOCK SIMULATION]", ignoreCase = true)
+    }
+    if (realRecords.isEmpty()) return HistorySnapshotTotals()
+    val outcomes = realRecords.map {
+        classifyRideHistoryOutcome(
+            decision = it.decision,
+            reason = it.decisionReason,
+            isBundleOrder = it.decisionReason.contains("Bundle Order", ignoreCase = true) ||
+                it.pickupArea.contains("Bundle Order", ignoreCase = true) ||
+                it.dropArea.contains("Bundle Order", ignoreCase = true)
+        )
+    }
+    val accepted = outcomes.count { it == RideHistoryOutcome.ACCEPTED }
+    val filtered = outcomes.count {
+        it == RideHistoryOutcome.FILTERED || it == RideHistoryOutcome.REJECTED
+    }
+    val acceptedFare = realRecords.indices
+        .filter { outcomes[it] == RideHistoryOutcome.ACCEPTED }
+        .sumOf { realRecords[it].fare.toDouble() }
+        .toFloat()
+    return HistorySnapshotTotals(
+        totalOrders = realRecords.size,
+        accepted = accepted,
+        filtered = filtered,
+        notConfirmed = outcomes.count { it == RideHistoryOutcome.NOT_CONFIRMED },
+        skipped = outcomes.count { it == RideHistoryOutcome.SKIPPED },
+        acceptedFareRupees = acceptedFare
+    )
+}
+
+internal fun historyTimestampRange(
+    period: String,
+    nowMillis: Long = System.currentTimeMillis()
+): LongRange {
+    val today = Calendar.getInstance().apply {
+        timeInMillis = nowMillis
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val start = (today.clone() as Calendar).apply {
+        when (period.uppercase(Locale.ROOT)) {
+            "YESTERDAY" -> add(Calendar.DAY_OF_YEAR, -1)
+            "WEEK" -> add(Calendar.DAY_OF_YEAR, -6)
+        }
+    }
+    val end = (today.clone() as Calendar).apply {
+        if (!period.equals("YESTERDAY", ignoreCase = true)) add(Calendar.DAY_OF_YEAR, 1)
+    }
+    return start.timeInMillis until end.timeInMillis
+}
 
 @Composable
 fun RideHistoryScreen(
@@ -89,9 +151,24 @@ fun RideHistoryScreen(
     selectedChip: HistoryFilterChip,
     onSelectChip: (HistoryFilterChip) -> Unit,
     modifier: Modifier = Modifier,
-    onClearHistory: () -> Unit = {}
+    onClearHistory: () -> Unit = {},
+    allHistory: List<RideHistoryEntity> = historyList
 ) {
     val context = LocalContext.current
+    var selectedDateRange by remember { mutableStateOf("TODAY") }
+    val currentDateKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    val dateRange = remember(selectedDateRange, currentDateKey) {
+        historyTimestampRange(selectedDateRange)
+    }
+    val sourceHistory = if (allHistory.isEmpty()) historyList else allHistory
+    val snapshotRecords = remember(sourceHistory, dateRange) {
+        sourceHistory.filter { it.timestamp in dateRange }
+    }
+    val displayHistory = remember(historyList, dateRange) {
+        historyList.filter { it.timestamp in dateRange }
+    }
+    val snapshotTotals = remember(snapshotRecords) { calculateHistorySnapshotTotals(snapshotRecords) }
+    var exportRows by remember { mutableStateOf(emptyList<RideHistoryEntity>()) }
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
@@ -105,7 +182,7 @@ fun RideHistoryScreen(
                         "Drop Area", "Decision", "Decision Reason", "Processing Time (ms)"
                     )
                     writer.appendLine(headers.joinToString(",") { csvCell(it) })
-                    historyList.forEach { ride ->
+                    exportRows.forEach { ride ->
                         val values = listOf(
                             ride.platform,
                             ride.dateString,
@@ -122,7 +199,7 @@ fun RideHistoryScreen(
                         writer.appendLine(values.joinToString(",") { csvCell(it) })
                     }
                 }
-                Toast.makeText(context, "Exported ${historyList.size} ride records.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Exported ${exportRows.size} ride records.", Toast.LENGTH_SHORT).show()
             } catch (_: Exception) {
                 Toast.makeText(context, "Could not export ride history.", Toast.LENGTH_LONG).show()
             }
@@ -133,13 +210,13 @@ fun RideHistoryScreen(
 
     // LazyListState to ensure latest order at top is visible on open & on new order insertion
     val listState = rememberLazyListState()
-    val newestRideId = historyList.firstOrNull()?.id
+    val newestRideId = displayHistory.firstOrNull()?.id
     var lastSeenNewestId by remember { mutableStateOf<String?>(null) }
     var initialScrolled by remember { mutableStateOf(false) }
 
     // A. When Ride History screen is opened: immediately show top of the list
-    LaunchedEffect(historyList.isNotEmpty()) {
-        if (historyList.isNotEmpty() && !initialScrolled) {
+    LaunchedEffect(displayHistory.isNotEmpty()) {
+        if (displayHistory.isNotEmpty() && !initialScrolled) {
             initialScrolled = true
             lastSeenNewestId = newestRideId
             listState.scrollToItem(0)
@@ -161,8 +238,8 @@ fun RideHistoryScreen(
     }
 
     // When switching filter chips, show top of that filtered view
-    LaunchedEffect(selectedChip) {
-        if (historyList.isNotEmpty()) {
+    LaunchedEffect(selectedChip, selectedDateRange) {
+        if (displayHistory.isNotEmpty()) {
             listState.scrollToItem(0)
         }
     }
@@ -171,129 +248,70 @@ fun RideHistoryScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(16.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("ride_history_screen"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Screen Header
+        // Compact branded header keeps more of the first ride card in view.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SectionHeader(
-                title = "Ride History",
-                helperText = "Your processed rides.",
-                eyebrow = "RIDE RECORDS",
-                icon = Icons.Default.History,
-                style = SectionHeaderStyle.ICON_TILE,
-                modifier = Modifier.weight(1f)
-            )
-
-            if (historyList.isNotEmpty()) {
-                TextButton(
-                    onClick = { exportLauncher.launch("ride-boss-history.csv") },
-                    modifier = Modifier.testTag("export_history_csv_button")
+            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("Export CSV", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Default.History, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                 }
-                IconButton(
-                    onClick = { showClearConfirmation = true },
-                    modifier = Modifier.testTag("clear_history_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteSweep,
-                        contentDescription = "Clear History",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text("Ride History", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    Text("Processed rides • last 7 days", fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (displayHistory.isNotEmpty()) {
+                TextButton(
+                    onClick = { exportRows = displayHistory; exportLauncher.launch("ride-boss-history.csv") },
+                    modifier = Modifier.testTag("export_history_csv_button")
+                ) { Text("Export CSV", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                IconButton(onClick = { showClearConfirmation = true },
+                    modifier = Modifier.size(40.dp).testTag("clear_history_button")) {
+                    Icon(Icons.Default.DeleteSweep, contentDescription = "Clear History",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
 
-        // Today Summary Card
-        Card(
-            modifier = Modifier.fillMaxWidth().testTag("history_today_summary_card"),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(
-                    rideBossSoftSurface(Color(0xFFC7DAD7), Color(0xFF647D87))
-                ),
-                width = 1.dp
-            )
+        // Keep seven calendar days of order snapshots and allow direct day/week switching.
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .testTag("history_period_selector"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Blend all four outcome tints around the four stronger stat tiles.
-            val todayBrush = Brush.horizontalGradient(
-                listOf(
-                    rideBossSoftSurface(RideHistoryTodayMint, RideHistoryTodayMintDark),
-                    rideBossSoftSurface(RideHistoryTodayRose, RideHistoryTodayRoseDark),
-                    rideBossSoftSurface(RideHistoryTodayAmber, RideHistoryTodayAmberDark),
-                    rideBossSoftSurface(RideHistoryTodayBlue, RideHistoryTodayBlueDark)
+            listOf("TODAY" to "Today", "YESTERDAY" to "Yesterday", "WEEK" to "Week").forEach { (key, label) ->
+                FilterChip(
+                    selected = selectedDateRange == key,
+                    onClick = { selectedDateRange = key },
+                    label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                    modifier = Modifier.testTag("history_period_$key"),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = PrimaryForest,
+                        selectedLabelColor = Color.White
+                    )
                 )
-            )
-            Column(modifier = Modifier.background(todayBrush).padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarMonth,
-                            contentDescription = "Calendar",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Today",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    // Existing "XX Orders" pill/badge preserved as total count indicator
-                    Surface(
-                        color = rideBossSoftSurface(RideSoftLavender, RideSoftLavenderDark),
-                        shape = RoundedCornerShape(50)
-                    ) {
-                        val ordersLabel = if (weeklySummary.ridesDetected == 1) "1 Order" else "${weeklySummary.ridesDetected} Orders"
-                        Text(
-                            text = ordersLabel,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                val accepted = weeklySummary.accepted
-                val filtered = weeklySummary.filtered
-                val notConfirmed = weeklySummary.notConfirmed
-                val skipped = weeklySummary.skipped
-
-                // Every detected order belongs to exactly one customer-facing outcome.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    StatItem(label = "Accepted", value = "$accepted", color = PrimaryForest)
-                    StatItem(label = "Filtered", value = "$filtered", color = CrimsonRed)
-                    StatItem(label = "Not Confirmed", value = "$notConfirmed", color = RideAccentAmber)
-                    StatItem(label = "Skipped", value = "$skipped", color = RideAccentBlue)
-                }
             }
         }
 
         // Filter Chips Horizontal Row
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .testTag("history_outcome_filters"),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             HistoryFilterChip.entries.forEach { chip ->
@@ -309,8 +327,61 @@ fun RideHistoryScreen(
             }
         }
 
+        // Compact period snapshot; date and outcome filters stay above it to reveal more ride cards.
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag("history_today_summary_card"),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant), width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CalendarMonth, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text(
+                            text = when (selectedDateRange) {
+                                "YESTERDAY" -> "YESTERDAY"
+                                "WEEK" -> "THIS WEEK"
+                                else -> "TODAY"
+                            },
+                            fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    val orderCount = snapshotTotals.totalOrders
+                    val ordersLabel = if (orderCount == 1) "1 Order" else "${orderCount} Orders"
+                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(50)) {
+                        Text(ordersLabel, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    StatItem("Accepted", "${snapshotTotals.accepted}", PrimaryForest, Modifier.weight(1f))
+                    StatItem("Filtered", "${snapshotTotals.filtered}", CrimsonRed, Modifier.weight(1f))
+                    StatItem("Not Confirmed", "${snapshotTotals.notConfirmed}", RideAccentAmber, Modifier.weight(1f))
+                    StatItem("Skipped", "${snapshotTotals.skipped}", RideAccentBlue, Modifier.weight(1f))
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Accepted Fare", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("₹${String.format(Locale.US, "%.0f", snapshotTotals.acceptedFareRupees)}",
+                        fontSize = 16.sp, fontWeight = FontWeight.Black,
+                        color = if (rideBossIsDarkTheme()) Color(0xFFA3F0BE) else PrimaryForestDark)
+                }
+            }
+        }
+
         // Records List or Empty State
-        if (historyList.isEmpty()) {
+        if (displayHistory.isEmpty()) {
             EmptyStateView(
                 title = "No ride orders yet",
                 subtitle = "Ride orders and screenshots will show here when Ride Boss is running.",
@@ -324,10 +395,12 @@ fun RideHistoryScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .weight(1f)
+                    .testTag("history_records_list"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 8.dp)
             ) {
-                items(historyList, key = { it.id }) { item ->
+                items(displayHistory, key = { it.id }) { item ->
                     RideHistoryItemCard(
                         item = item,
                         onViewScreenshot = { file -> viewingScreenshotFile = file }
@@ -467,18 +540,15 @@ private fun RideHistoryItemCard(
     val screenshotFile = remember(item.screenshotRef) {
         item.screenshotRef?.let { File(it) }?.takeIf { it.exists() && it.length() > 0 }
     }
+    val screenshotBitmap = remember(screenshotFile) {
+        try { screenshotFile?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() } }
+        catch (_: Exception) { null }
+    }
     val isBundleOrder = item.decisionReason.contains("Bundle Order", ignoreCase = true) ||
         item.pickupArea.contains("Bundle Order", ignoreCase = true) ||
         item.dropArea.contains("Bundle Order", ignoreCase = true)
     // Same classification as the status badge: only visual presentation changes.
     val outcome = classifyRideHistoryOutcome(item.decision, item.decisionReason, isBundleOrder)
-    val cardColor = when (outcome) {
-        RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
-        RideHistoryOutcome.REJECTED -> rideBossSoftSurface(Color(0xFFFFE0D8), Color(0xFF69352D))
-        RideHistoryOutcome.FILTERED -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
-        RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
-        RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)
-    }
     val cardBorderColor = when (outcome) {
         RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(Color(0xFFB0DEC0), Color(0xFF507961))
         RideHistoryOutcome.REJECTED -> rideBossSoftSurface(Color(0xFFF0B9AA), Color(0xFF7F564D))
@@ -498,13 +568,13 @@ private fun RideHistoryItemCard(
     Card(
         modifier = Modifier.fillMaxWidth().testTag("history_order_card"),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = cardColor),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = CardDefaults.outlinedCardBorder().copy(
             brush = androidx.compose.ui.graphics.SolidColor(cardBorderColor),
             width = 1.dp
         )
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(10.dp)) {
             // Header: Platform Badge + Timestamp + Status Badge
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -564,89 +634,43 @@ private fun RideHistoryItemCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Real Order Screenshot Card (hidden completely if not available)
-            if (screenshotFile != null) {
-                val bitmap = remember(screenshotFile) {
-                    try {
-                        BitmapFactory.decodeFile(screenshotFile.absolutePath)?.asImageBitmap()
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-
-                if (bitmap != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(130.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, NaturalSageBorder, RoundedCornerShape(10.dp))
-                            .clickable { onViewScreenshot(screenshotFile) }
-                    ) {
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = "Order Screenshot Preview",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Surface(
-                            color = Color.Black.copy(alpha = 0.55f),
-                            shape = RoundedCornerShape(topStart = 8.dp),
-                            modifier = Modifier.align(Alignment.BottomEnd)
-                        ) {
-                            Text(
-                                text = "Tap to enlarge",
-                                fontSize = 10.sp,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
+            // Fare stays prominent; screenshot remains available as a compact tap-to-enlarge preview.
+            val baseTipBreakdown = remember(item.decisionReason) {
+                Regex("""Base ₹([0-9]+)\s*\+\s*Tip ₹([0-9]+)""").find(item.decisionReason)?.value
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Total Fare", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("₹${item.fare.toInt()}", fontSize = 19.sp, fontWeight = FontWeight.Black,
+                        color = if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark)
+                    if (baseTipBreakdown != null) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Surface(color = rideBossSoftSurface(RideSoftMint, RideSoftMintDark), shape = RoundedCornerShape(6.dp)) {
+                            Text(baseTipBreakdown, fontSize = 10.sp, fontWeight = FontWeight.Medium,
+                                color = if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
                         }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
                 }
-            }
-
-            // Fare Row (with Base + Tip breakdown if present)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Column {
-                    Text(
-                        text = "Total Fare",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "₹${item.fare.toInt()}",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Black,
-                        color = if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark
-                    )
-                }
-
-                // Extract Base + Tip if included in reason
-                val baseTipBreakdown = remember(item.decisionReason) {
-                    Regex("""Base ₹([0-9]+)\s*\+\s*Tip ₹([0-9]+)""").find(item.decisionReason)?.value
-                }
-                if (baseTipBreakdown != null) {
-                    Surface(
-                        color = rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
-                        shape = RoundedCornerShape(6.dp)
+                if (screenshotFile != null && screenshotBitmap != null) {
+                    Box(
+                        modifier = Modifier.width(76.dp).height(88.dp).clip(RoundedCornerShape(9.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(9.dp))
+                            .clickable { onViewScreenshot(screenshotFile) }
+                            .testTag("history_screenshot_thumbnail")
                     ) {
-                        Text(
-                            text = baseTipBreakdown,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (isDark) Color(0xFFA3F0BE) else PrimaryForestDark,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
+                        Image(bitmap = screenshotBitmap, contentDescription = "Order Screenshot Preview",
+                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        Surface(color = Color.Black.copy(alpha = 0.58f),
+                            shape = RoundedCornerShape(topStart = 8.dp), modifier = Modifier.align(Alignment.BottomEnd)) {
+                            Text("View", fontSize = 9.sp, color = Color.White,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                        }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(7.dp))
 
             // Pickup Row
             val pickupDistStr = if (item.pickupDistance > 0f) "${item.pickupDistance} km" else "—"
@@ -661,7 +685,7 @@ private fun RideHistoryItemCard(
                         .padding(top = 2.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Pickup ($pickupDistStr)",
                         fontSize = 11.sp,
@@ -670,6 +694,7 @@ private fun RideHistoryItemCard(
                     )
                     Text(
                         text = pickupLoc,
+                        modifier = Modifier.fillMaxWidth().testTag("history_pickup_address"),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 16.sp
@@ -692,7 +717,7 @@ private fun RideHistoryItemCard(
                         .padding(top = 2.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Drop ($dropDistStr)",
                         fontSize = 11.sp,
@@ -701,6 +726,7 @@ private fun RideHistoryItemCard(
                     )
                     Text(
                         text = dropLoc,
+                        modifier = Modifier.fillMaxWidth().testTag("history_drop_address"),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 16.sp
@@ -712,10 +738,10 @@ private fun RideHistoryItemCard(
             if (item.decisionReason.isNotBlank()) {
                 val cleanReason = sanitizeDisplayReason(item.decisionReason)
                 if (cleanReason.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(5.dp))
                     Text(
                         text = cleanReason,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = reasonColor,
                         lineHeight = 15.sp,
@@ -840,7 +866,8 @@ private fun ScreenshotPreviewDialog(
 private fun StatItem(
     label: String,
     value: String,
-    color: Color
+    color: Color,
+    modifier: Modifier = Modifier
 ) {
     val tileBackground = when (label) {
         "Accepted" -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
@@ -860,23 +887,14 @@ private fun StatItem(
     } else color
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.widthIn(min = 64.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(tileBackground)
-            .padding(horizontal = 4.dp, vertical = 8.dp)
+        modifier = modifier.clip(RoundedCornerShape(9.dp)).background(tileBackground)
+            .padding(horizontal = 2.dp, vertical = 5.dp)
     ) {
-        Text(text = value, fontSize = 16.sp, fontWeight = FontWeight.Black, color = metricColor)
-        Text(
-            text = label,
-            fontSize = 10.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            maxLines = 2
-        )
+        Text(value, fontSize = 15.sp, fontWeight = FontWeight.Black, color = metricColor)
+        Text(label, fontSize = 9.sp, lineHeight = 10.sp, color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center, maxLines = 2)
     }
 }
-
-
 
 internal fun csvCell(value: String): String {
     val normalized = value.replace("\r", " ").replace("\n", " ")

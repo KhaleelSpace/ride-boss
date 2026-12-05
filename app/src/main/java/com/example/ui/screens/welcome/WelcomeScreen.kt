@@ -194,7 +194,7 @@ fun WelcomeScreen(
 
                 FeatureCard(
                     title = "NO GO / Danger Areas",
-                    description = "Mark areas where you want Ride Boss to reject, skip, or ignore requests automatically.",
+                    description = "Mark areas where Ride Boss should reject a request or leave it untouched.",
                     icon = Icons.Default.Warning,
                     iconColor = CrimsonRed
                 )

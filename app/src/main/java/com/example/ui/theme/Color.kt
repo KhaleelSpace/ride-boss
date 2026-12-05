@@ -27,12 +27,12 @@ val CrimsonRedDark = Color(0xFF8C1D1D)
 val CrimsonRedLight = Color(0xFFFBE4E4)
 
 // Cool neutral foundation, used by both Material surfaces and older shared components.
-val NaturalCanvas = Color(0xFFF6F8FC)
-val NaturalSageContainer = Color(0xFFE3EDE5)
-val NaturalSageBorder = Color(0xFFD1DCE7)
-val NaturalSageMuted = Color(0xFFEEF2F8)
-val NaturalTextPrimary = Color(0xFF1C2633)
-val NaturalTextSecondary = Color(0xFF536276)
+val NaturalCanvas = Color(0xFFF4F8F5)
+val NaturalSageContainer = Color(0xFFE3F0E6)
+val NaturalSageBorder = Color(0xFFD1E0D5)
+val NaturalSageMuted = Color(0xFFEDF4EF)
+val NaturalTextPrimary = Color(0xFF1B2B20)
+val NaturalTextSecondary = Color(0xFF53695A)
 
 val Slate50 = Color(0xFFF6F8FC)
 val Slate100 = Color(0xFFEEF2F8)

@@ -8,6 +8,13 @@ enum class RideHistoryOutcome(val label: String) {
     SKIPPED("Skipped")
 }
 
+/**
+ * Four customer-facing History buckets:
+ * Accepted; Filtered (including successfully rejected offers); Not Confirmed; Skipped.
+ *
+ * REJECTED remains distinct on an individual ride card. Its count is included in
+ * the Filtered summary/chip. Legacy Ignore records are mapped to Skipped.
+ */
 fun classifyRideHistoryOutcome(
     decision: String,
     reason: String = "",
@@ -16,18 +23,24 @@ fun classifyRideHistoryOutcome(
     val d = decision.trim().uppercase()
     val r = reason.trim().uppercase()
 
-    if (d == "SUCCESS-REJECTED" || d == "REJECT_CONFIRMED") {
-        return RideHistoryOutcome.REJECTED
-    }
-
     if (
         d == "ACCEPTED" ||
         d == "ACCEPT_CONFIRMED" ||
         d == "SUCCESS — ACCEPTED" ||
         d == "SUCCESS-ACCEPTED" ||
-        d.contains("SUCCESS")
+        d.contains("SUCCESS-ACCEPTED")
     ) {
         return RideHistoryOutcome.ACCEPTED
+    }
+
+    if (
+        d == "SUCCESS-REJECTED" ||
+        d == "REJECT_CONFIRMED" ||
+        d == "REJECTED" ||
+        d == "RAPIDO REJECTED" ||
+        d == "MANUAL REJECTED"
+    ) {
+        return RideHistoryOutcome.REJECTED
     }
 
     if (
@@ -53,7 +66,10 @@ fun classifyRideHistoryOutcome(
     }
 
     if (
+        d == "SKIPPED" ||
         d.startsWith("SKIP") ||
+        // Previous app versions persisted NO GO Ignore as IGNORED • Ignore.
+        (d == "IGNORED" && r.endsWith("• IGNORE")) ||
         r.contains("BUNDLE ORDER") ||
         r.contains("BUNDLE / 1 STOP") ||
         r.contains("MULTI-STOP ORDERS OFF") ||
@@ -67,9 +83,6 @@ fun classifyRideHistoryOutcome(
     }
 
     if (
-        d == "REJECTED" || // Older click-level records remain classified as filtered for compatibility.
-        d == "RAPIDO REJECTED" ||
-        d == "MANUAL REJECTED" ||
         d == "AREA_FILTERED" ||
         d == "AREA FILTERED" ||
         d == "FILTERED" ||
@@ -85,5 +98,6 @@ fun classifyRideHistoryOutcome(
         return RideHistoryOutcome.FILTERED
     }
 
+    // Remaining legacy Ignore outcomes have no separate action category; show as Skipped.
     return RideHistoryOutcome.SKIPPED
 }
