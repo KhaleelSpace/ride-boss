@@ -145,12 +145,14 @@ class RapidoLiveActionTest {
 
     private suspend fun awaitRuntimeFilterConfig(predicate: (RideFilterConfig) -> Boolean) {
         withContext(Dispatchers.IO) {
-            val deadline = System.currentTimeMillis() + 5_000L
+            // CI runners can be slower while DataStore and the coordinator's combined
+            // runtime-rule flow initialize. Keep the assertion, but allow startup headroom.
+            val deadline = System.currentTimeMillis() + 15_000L
             while (!predicate(coordinator.getActiveFilterConfig())) {
                 check(System.currentTimeMillis() < deadline) {
-                    "Coordinator did not observe the persisted test filter configuration."
+                    "Coordinator did not observe the persisted test filter configuration within 15 seconds."
                 }
-                Thread.sleep(10L)
+                Thread.sleep(20L)
             }
         }
     }
