@@ -561,12 +561,11 @@ fun RideFiltersScreen(
             Text(
                 text = "EXTRA AMOUNT FILTERS",
                 modifier = Modifier.fillMaxWidth()
-                    .background(rideBossSoftSurface(Color(0xFFE6F1E8), RideSoftMintDark), RoundedCornerShape(9.dp))
+                    .background(rideBossSoftSurface(Color(0xFFE6F1E8), Color(0xFF20392D)), RoundedCornerShape(9.dp))
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
-                color = if (rideBossIsDarkTheme()) Color(0xFFCFB8FF) else RideAccentLavender,
                 letterSpacing = 0.6.sp
             )
             Text(
