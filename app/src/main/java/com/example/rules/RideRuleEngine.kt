@@ -209,7 +209,7 @@ class RideRuleEngine {
 
     /**
      * Independent Flex Filter criteria, available to every driver account; active after the coordinator
-     * strips the flag for non-Admin sessions. A matched Flex offer bypasses GO TO /
+     * applies the saved driver preference. A matched Flex offer bypasses GO TO /
      * NO GO and normal filters. A non-match is eligible for standard-filter fallback
      * in evaluateRide(). Bundle/Multi-Stop gates remain authoritative.
      */
