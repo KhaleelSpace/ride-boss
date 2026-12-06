@@ -314,7 +314,8 @@ class HomeFilterUiContractTest {
         assertTrue(adminControlsPosition > multipleFiltersPosition)
         assertFalse(home.contains("if (isAdmin)"))
         assertTrue(home.contains("home_ride_control_features"))
-        assertFalse(main.contains("HomeScreen(\\n                        user = user,\\n                        isAdmin ="))
+        val homeInvocation = main.substringAfter("HomeScreen(").substringBefore("plans = plans")
+        assertFalse(homeInvocation.contains("isAdmin ="))
 
         assertTrue(settings.contains("fun HomeRideControlFeatures("))
         val homeControls = settings.substringAfter("fun HomeRideControlFeatures(")
