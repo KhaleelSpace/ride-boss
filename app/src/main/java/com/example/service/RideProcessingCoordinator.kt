@@ -874,7 +874,7 @@ class RideProcessingCoordinator(
         val latestRules = if (liveRuntime) cachedRules.value ?: cachedRules.filterNotNull().first()
             else RuntimeRules(preferencesRepository.filterConfig.first(), areaRepository.noGoAreas.first(), areaRepository.goToGroups.first())
         val latestConfig = latestRules.config
-        // Admin-only filter overrides are active only for the authenticated Admin session.
+        // Legacy preference helper is a no-op: all three Home ride controls are available to all driver accounts.
         val filterConfig = latestConfig.withAdminOnlyPickupGuard(authRepository.currentUserValue)
         val noGoAreas = latestRules.noGo
         val goToGroups = latestRules.goTo
@@ -902,8 +902,8 @@ class RideProcessingCoordinator(
             )
         }
 
-        // Admin pickup exclusions are a veto. Manual Pickup Guard applies only
-        // when enabled and never overrides an active, role-authorized Admin Flex rule.
+        // Blocked pickup exclusions are a veto. Manual Pickup Guard applies only
+        // when enabled and never overrides an active Flex Filter rule.
         fun evaluateConfiguredRide(): RideRuleResult {
             ruleEngine.evaluateAdminPickupReject(offer, filterConfig)?.let { return it }
             return if (offer.platform == RidePlatform.RAPIDO &&
