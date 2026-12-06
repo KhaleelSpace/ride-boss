@@ -316,8 +316,10 @@ class RidePreferencesRepository(private val context: Context) {
             rawFastestMaxPickup == "DISABLED" -> null
             rawFastestMaxPickup != null -> rawFastestMaxPickup.toFloatOrNull()
             // Legacy Fastest Mode stored its pickup limit in MAX_PICKUP_KM.
-            // Use it only as a one-time fallback until the dedicated value is saved.
-            else -> maxPickup ?: 3.0f
+            // Preserve that saved value only when the legacy key actually exists.
+            // A fresh install must use RideFilterConfig's independent 3.0 km default,
+            // not inherit the Main Filter's unrelated 0.7 km default.
+            else -> if (hasMaxPickup != null) maxPickup else 3.0f
         }
         val isAutoReject = prefs[Keys.AUTO_REJECT_BAD_ORDERS] ?: false
         val isAutoDecline = prefs[Keys.AUTO_DECLINE_BAD_RIDES] ?: false
