@@ -203,24 +203,22 @@ class AdminFlexFilterTest {
             engine.evaluateRide(ride(fare = 80f), flex.copy(isAutoRejectBadOrdersEnabled = true)).decision)
     }
 
-    @Test fun onlyAuthoritativeAdminRoleMayActivateSavedFlexAndNormalUsersRetainOwnRules() {
-        fun user(role: String?) = UserProfile(
-            userId = "role-test", displayName = "Test", email = "test@example.invalid", adminRole = role
-        )
-        for (role in listOf("ADMIN", "SUPER_ADMIN")) {
-            val effective = flex.withAdminOnlyPickupGuard(user(role))
-            assertTrue(effective.adminFlexFilterEnabled)
-            assertEquals(RuleDecision.ACCEPT, engine.evaluateRide(ride(), effective, blockedArea, mismatchGoTo).decision)
+    @Test fun savedRideControlsAreNotStrippedByAdminRole() {
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        assertTrue(coordinator.contains("val filterConfig = latestConfig"))
+        assertFalse(coordinator.contains("withAdminOnlyPickupGuard"))
+        // Same saved config and rule result are available regardless of account role.
+        for (role in listOf<String?>(null, "DRIVER", "SUPPORT", "ADMIN", "SUPER_ADMIN")) {
+            val account = UserProfile(
+                userId = "role-test", displayName = "Test",
+                email = "test@example.invalid", adminRole = role
+            )
+            assertNotNull(account)
+            assertTrue(flex.adminFlexFilterEnabled)
+            assertTrue(flex.pickupRejectGuardEnabled)
+            assertEquals(RuleDecision.ACCEPT,
+                engine.evaluateRide(ride(), flex, blockedArea, mismatchGoTo).decision)
         }
-        for (role in listOf<String?>(null, "DRIVER", "SUPPORT", "")) {
-            val effective = flex.withAdminOnlyPickupGuard(user(role))
-            assertFalse(effective.adminFlexFilterEnabled)
-            assertFalse(effective.pickupRejectGuardEnabled)
-            assertNotEquals(RuleDecision.ACCEPT,
-                engine.evaluateRide(ride(), effective, blockedArea, mismatchGoTo).decision)
-        }
-        assertFalse(flex.withAdminOnlyPickupGuard(null).adminFlexFilterEnabled)
-        assertTrue(flex.adminFlexFilterEnabled) // Original saved preference left untouched
     }
 
     private fun source(relative: String): String {
@@ -252,15 +250,15 @@ class AdminFlexFilterTest {
         assertFalse(settings.contains("pickup_reject_guard_card"))
         assertTrue(nav.contains("if (adminAuthorized) {"))
         assertTrue(nav.contains("AdminSettingsScreen("))
-        assertTrue(home.contains("AdminHomeFeatureControls("))
-        assertTrue(home.contains("if (isAdmin)"))
+        assertTrue(home.contains("HomeRideControlFeatures("))
+        assertFalse(home.contains("if (isAdmin)"))
         assertTrue(main.contains("onSaveAdminFlex = filtersViewModel::saveAdminFlexCriteria"))
         assertTrue(main.contains("onSaveAdminPickupBlockedLocations = filtersViewModel::saveAdminPickupBlockedLocations"))
         assertTrue(admin.contains("RapidoStageOneAdminCard()"))
         assertTrue(prefs.contains("suspend fun setAdminFlexCriteria(minFare: Float, maxPickup: Float, maxDrop: Float)"))
         assertTrue(backup.contains("adminFlexFilterEnabled"))
         assertTrue(coordinator.contains("val latestConfig = latestRules.config"))
-        assertTrue(coordinator.contains(".withAdminOnlyPickupGuard(authRepository.currentUserValue)"))
+        assertFalse(coordinator.contains("withAdminOnlyPickupGuard"))
         assertTrue(coordinator.contains("!filterConfig.adminFlexFilterEnabled"))
     }
 }
