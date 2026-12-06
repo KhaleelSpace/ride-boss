@@ -62,6 +62,8 @@ class RideOverlayManager(
         fun resetInstanceForTesting() {
             instance = null
         }
+
+        const val BAD_RIDE_ALERT_DISPLAY_MS: Long = 3_500L
     }
 
     private val _activePopup = MutableStateFlow<RidePopupData?>(null)
@@ -78,6 +80,17 @@ class RideOverlayManager(
     private var overlayX: Int = -1
     private var overlayY: Int = -1
     private var isExpanded: Boolean = true
+
+    @Volatile private var driverReviewActionHandler: ((String, RuleDecision) -> Unit)? = null
+    @Volatile private var driverReviewDismissHandler: ((String) -> Unit)? = null
+
+    fun setDriverReviewActionHandler(
+        onConfirm: ((String, RuleDecision) -> Unit)?,
+        onDismiss: ((String) -> Unit)? = null
+    ) {
+        driverReviewActionHandler = onConfirm
+        driverReviewDismissHandler = onDismiss
+    }
 
     fun attachContext(context: Context) {
         appContext = context.applicationContext
@@ -102,6 +115,21 @@ class RideOverlayManager(
         }
 
     fun cleanState(source: String = "unknown") {
+        val currentReview = _activePopup.value
+        val isDispatchCleanup = source == "driver_action_dispatched" ||
+            source == "dismiss_driver_action_dispatched"
+        val isValidationCleanup = source == "driver_review_validation_failed"
+        if (currentReview?.requiresDriverConfirmation == true &&
+            !isDispatchCleanup && !isValidationCleanup
+        ) {
+            // Timeout, close, overlay replacement, or failed overlay creation cancels
+            // the review. It never dispatches an Accessibility action.
+            try {
+                driverReviewDismissHandler?.invoke(currentReview.bookingId)
+            } catch (error: Exception) {
+                Log.w("RideBossRapidoReview", "Could not cancel dismissed review ${currentReview.bookingId}", error)
+            }
+        }
         popupGeneration.incrementAndGet()
         pauseDeadlineElapsed = 0L
         Log.i("RideBossAcceptedPopup", "[POPUP_CLEANUP_CALLED] source=$source")
@@ -131,7 +159,8 @@ class RideOverlayManager(
         ride: RideRuleInput,
         result: RideRuleResult,
         autoDismissSeconds: Int = 300,
-        isMockSimulation: Boolean = false
+        isMockSimulation: Boolean = false,
+        requiresDriverConfirmation: Boolean = false
     ) {
         val bId = ride.bookingId ?: "BK_${System.currentTimeMillis() % 100000}"
         Log.i("RideBossAcceptedPopup", "[POPUP_REQUESTED] bookingId=$bId timerSec=$autoDismissSeconds")
@@ -187,7 +216,9 @@ class RideOverlayManager(
             autoDismissSeconds = autoDismissSeconds, // Configured auto-dismiss duration
             baseFareInRupees = ride.baseFareInRupees,
             tipFareInRupees = ride.tipFareInRupees,
-            isMockSimulation = isMockSimulation
+            isMockSimulation = isMockSimulation,
+            requiresDriverConfirmation = requiresDriverConfirmation && !isMockSimulation &&
+                (result.decision == RuleDecision.ACCEPT || result.decision == RuleDecision.REJECT)
         )
 
         val ctx = appContext
@@ -261,8 +292,8 @@ class RideOverlayManager(
                         (14 * dm.density).toInt()
                     )
                     background = GradientDrawable().apply {
-                        setColor(0xFFFBF9F5.toInt()) // Natural Cream background
-                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xFF8A9A86.toInt()) // Natural Sage border
+                        setColor(0xE6FBF9F5.toInt()) // Translucent Natural Cream; preserves the expanded Ride Boss layout
+                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xCC8A9A86.toInt()) // Soft translucent Natural Sage border
                         cornerRadius = 24 * dm.density
                     }
                     elevation = 16f
@@ -279,13 +310,17 @@ class RideOverlayManager(
                 }
 
                 val statusText = TextView(ctx).apply {
-                    val (icon, color) = when (popupData.decision) {
+                    val (icon, color) = if (popupData.requiresDriverConfirmation) {
+                        "⚠" to 0xFFB45309.toInt()
+                    } else when (popupData.decision) {
                         RuleDecision.ACCEPT -> "✅" to 0xFF2D5A27.toInt()
                         RuleDecision.REJECT -> "❌" to 0xFFB3261E.toInt()
                         RuleDecision.SKIP -> "⏭" to 0xFF436850.toInt()
                         RuleDecision.IGNORE -> "•" to 0xFF475569.toInt()
                     }
-                    val label = when (popupData.decision) {
+                    val label = if (popupData.requiresDriverConfirmation) {
+                        "DRIVER REVIEW REQUIRED • ${popupData.decision.displayName.uppercase()} RECOMMENDED"
+                    } else when (popupData.decision) {
                         RuleDecision.ACCEPT -> "${popupData.platform.displayName.uppercase()} ACCEPTED"
                         RuleDecision.REJECT -> "${popupData.platform.displayName.uppercase()} REJECTED"
                         RuleDecision.SKIP -> "${popupData.platform.displayName.uppercase()} SKIPPED"
@@ -366,6 +401,55 @@ class RideOverlayManager(
                 }
                 expandedLayout.addView(locInfo)
 
+                if (popupData.requiresDriverConfirmation) {
+                    val reviewNotice = TextView(ctx).apply {
+                        text = "Review this offer. No Reject action is sent until you tap CONFIRM & REJECT."
+                        setTextColor(0xFF92400E.toInt())
+                        textSize = 11f
+                        setPadding(0, (8 * dm.density).toInt(), 0, (8 * dm.density).toInt())
+                    }
+                    expandedLayout.addView(reviewNotice)
+
+                    val confirmButton = TextView(ctx).apply {
+                        val actionHandlerAvailable = driverReviewActionHandler != null
+                        text = if (actionHandlerAvailable) {
+                            if (popupData.decision == RuleDecision.ACCEPT) "CONFIRM & ACCEPT" else "CONFIRM & REJECT"
+                        } else {
+                            "LIVE ACTION NOT ENABLED"
+                        }
+                        isEnabled = actionHandlerAvailable
+                        alpha = if (actionHandlerAvailable) 1f else 0.55f
+                        setTextColor(Color.WHITE)
+                        textSize = 14f
+                        typeface = Typeface.DEFAULT_BOLD
+                        gravity = Gravity.CENTER
+                        minHeight = (48 * dm.density).toInt()
+                        setPadding((12 * dm.density).toInt(), (8 * dm.density).toInt(),
+                            (12 * dm.density).toInt(), (8 * dm.density).toInt())
+                        background = GradientDrawable().apply {
+                            setColor(if (popupData.decision == RuleDecision.ACCEPT) 0xFF236B3A.toInt() else 0xFFB3261E.toInt())
+                            cornerRadius = 12 * dm.density
+                        }
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener {
+                            isEnabled = false
+                            alpha = 0.7f
+                            text = "REVALIDATING OFFER…"
+                            val handler = driverReviewActionHandler
+                            if (handler == null) {
+                                text = "LIVE ACTION NOT ENABLED"
+                                alpha = 1f
+                                isEnabled = false
+                                Log.w("RideBossRapidoReview", "Driver confirmation requested without a live service handler for $bId")
+                            } else {
+                                handler.invoke(popupData.bookingId, popupData.decision)
+                            }
+                        }
+                    }
+                    expandedLayout.addView(confirmButton)
+                }
+
                 // 2. COMPACT FLOATING BAR (Auto-collapsed / toggled state)
                 val compactLayout = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -377,15 +461,20 @@ class RideOverlayManager(
                         (8 * dm.density).toInt()
                     )
                     background = GradientDrawable().apply {
-                        setColor(0xFFFBF9F5.toInt()) // Natural Cream background
-                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xFF2D5A27.toInt()) // Forest Green border
+                        setColor(0xE6FBF9F5.toInt()) // Translucent Natural Cream pill
+                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xCC2D5A27.toInt()) // Soft translucent Forest border
                         cornerRadius = 28 * dm.density // Pill shape
                     }
                     elevation = 16f
                 }
 
                 val compactStatusText = TextView(ctx).apply {
-                    text = if (popupData.isMockSimulation) "🧪 MOCK • Ride Accepted" else "✅ Ride Accepted"
+                    text = when {
+                        popupData.requiresDriverConfirmation -> "⚠ Driver review required"
+                        popupData.isMockSimulation -> "🧪 MOCK • Ride Accepted"
+                        popupData.decision == RuleDecision.REJECT -> "Ride Rejected"
+                        else -> "✅ Ride Accepted"
+                    }
                     setTextColor(0xFF2D5A27.toInt())
                     textSize = 13f
                     typeface = Typeface.DEFAULT_BOLD
@@ -543,8 +632,12 @@ class RideOverlayManager(
                     }
                 }
 
-                attachDragTouchListener(expandedLayout)
-                attachDragTouchListener(compactLayout)
+                // The review card has actionable controls; do not intercept their touch events
+                // with the parent drag gesture. Completed-result popups retain drag behavior.
+                if (!popupData.requiresDriverConfirmation) {
+                    attachDragTouchListener(expandedLayout)
+                    attachDragTouchListener(compactLayout)
+                }
 
                 try {
                     wm.addView(container, params)
@@ -574,7 +667,7 @@ class RideOverlayManager(
                         remainingSeconds--
 
                         // After ~4 seconds of initial display, auto-collapse into compact floating bar at 04:56
-                        if (remainingSeconds == 296 && isExpanded) {
+                        if (remainingSeconds == 296 && isExpanded && !popupData.requiresDriverConfirmation) {
                             compactTimerText.text = "⏳ 04:56"
                             collapseToCompact()
                         }
@@ -669,6 +762,85 @@ class RideOverlayManager(
         }
     }
 
+    /**
+     * Builds the exact compact translucent Bad Ride Alert banner without attaching it to WindowManager.
+     * Production uses this same view; Robolectric screenshot tests capture it directly.
+     */
+    internal fun buildBadRideBannerView(ctx: Context, title: String, reason: String): LinearLayout {
+        val dm = ctx.resources.displayMetrics
+        val banner = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val padH = (14 * dm.density).toInt()
+            val padV = (9 * dm.density).toInt()
+            setPadding(padH, padV, padH, padV)
+            elevation = 6 * dm.density
+            background = GradientDrawable().apply {
+                setColor(0xBF20242C.toInt()) // Translucent smoky dark grey (~75% opacity)
+                cornerRadius = 20 * dm.density // Rounded corners
+                setStroke((1 * dm.density).toInt(), 0x33FFFFFF.toInt()) // Soft translucent border
+            }
+        }
+
+        // Ride Boss app icon on the left
+        val appIcon = try {
+            ctx.packageManager.getApplicationIcon(ctx.packageName)
+        } catch (_: Exception) {
+            try { ctx.applicationInfo.loadIcon(ctx.packageManager) } catch (_: Exception) { null }
+        }
+
+        if (appIcon != null) {
+            val iconView = ImageView(ctx).apply {
+                setImageDrawable(appIcon)
+                val iconSize = (28 * dm.density).toInt()
+                val lp = LinearLayout.LayoutParams(iconSize, iconSize).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    marginEnd = (10 * dm.density).toInt()
+                }
+                layoutParams = lp
+                clipToOutline = true
+            }
+            banner.addView(iconView)
+        }
+
+        // Text Column: Title on first line, filtering reason below
+        val textCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val maxTextWidth = (dm.widthPixels * 0.70f).toInt()
+
+        val titleText = TextView(ctx).apply {
+            text = title
+            textSize = 13f
+            setTextColor(0xFFFFFFFF.toInt())
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            maxWidth = maxTextWidth
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        textCol.addView(titleText)
+
+        val reasonText = TextView(ctx).apply {
+            text = reason
+            textSize = 11.5f
+            setTextColor(0xFFE2E8F0.toInt())
+            setPadding(0, (2 * dm.density).toInt(), 0, 0)
+            maxLines = 2
+            maxWidth = maxTextWidth
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        textCol.addView(reasonText)
+
+        banner.addView(textCol)
+
+        return banner
+    }
+
     private fun showBadRideBanner(ctx: Context, title: String, reason: String) {
         try {
             val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
@@ -678,75 +850,7 @@ class RideOverlayManager(
             }
 
             val dm = ctx.resources.displayMetrics
-            val banner = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                val padH = (14 * dm.density).toInt()
-                val padV = (9 * dm.density).toInt()
-                setPadding(padH, padV, padH, padV)
-                elevation = 6 * dm.density
-                background = GradientDrawable().apply {
-                    setColor(0xBF20242C.toInt()) // Translucent smoky dark grey (~75% opacity)
-                    cornerRadius = 20 * dm.density // Rounded corners
-                    setStroke((1 * dm.density).toInt(), 0x33FFFFFF.toInt()) // Soft translucent border
-                }
-            }
-
-            // Ride Boss app icon on the left
-            val appIcon = try {
-                ctx.packageManager.getApplicationIcon(ctx.packageName)
-            } catch (_: Exception) {
-                try { ctx.applicationInfo.loadIcon(ctx.packageManager) } catch (_: Exception) { null }
-            }
-
-            if (appIcon != null) {
-                val iconView = ImageView(ctx).apply {
-                    setImageDrawable(appIcon)
-                    val iconSize = (28 * dm.density).toInt()
-                    val lp = LinearLayout.LayoutParams(iconSize, iconSize).apply {
-                        gravity = Gravity.CENTER_VERTICAL
-                        marginEnd = (10 * dm.density).toInt()
-                    }
-                    layoutParams = lp
-                    clipToOutline = true
-                }
-                banner.addView(iconView)
-            }
-
-            // Text Column: Title on first line, filtering reason below
-            val textCol = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            }
-
-            val maxTextWidth = (dm.widthPixels * 0.70f).toInt()
-
-            val titleText = TextView(ctx).apply {
-                text = title
-                textSize = 13f
-                setTextColor(0xFFFFFFFF.toInt())
-                typeface = Typeface.DEFAULT_BOLD
-                maxLines = 1
-                maxWidth = maxTextWidth
-                ellipsize = TextUtils.TruncateAt.END
-            }
-            textCol.addView(titleText)
-
-            val reasonText = TextView(ctx).apply {
-                text = reason
-                textSize = 11.5f
-                setTextColor(0xFFE2E8F0.toInt())
-                setPadding(0, (2 * dm.density).toInt(), 0, 0)
-                maxLines = 2
-                maxWidth = maxTextWidth
-                ellipsize = TextUtils.TruncateAt.END
-            }
-            textCol.addView(reasonText)
-
-            banner.addView(textCol)
+            val banner = buildBadRideBannerView(ctx, title, reason)
 
             val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -810,7 +914,7 @@ class RideOverlayManager(
                         badRideBannerView = null
                     }
                 } catch (_: Exception) {}
-            }, 3500L)
+            }, BAD_RIDE_ALERT_DISPLAY_MS)
         } catch (e: Exception) {
             Log.w("RideOverlayManager", "Failed to display bad ride banner: ${e.message}")
         }

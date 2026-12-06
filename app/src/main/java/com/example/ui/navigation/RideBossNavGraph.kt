@@ -2,6 +2,7 @@ package com.example.ui.navigation
 
 import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -358,6 +359,9 @@ fun RideBossNavGraph(
                 },
                 onSoundAlertsChanged = { enabled, onApplied ->
                     appViewModel.setSoundAlertsEnabled(enabled, onApplied)
+                },
+                onCreateLocalBackupJson = {
+                    appViewModel.createLocalBackupJson()
                 }
             )
         }
@@ -445,6 +449,59 @@ fun RideBossNavGraph(
         }
     }
 
+    // Confirm session takeover for a normal customer. Dismissing or cancelling
+    // only clears the pending in-memory Google token; it does not call the backend
+    // and therefore leaves the existing phone's session untouched.
+    if (authState is AuthState.SessionTakeoverRequired) {
+        val state = authState as AuthState.SessionTakeoverRequired
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { appViewModel.cancelSessionTakeover() },
+            title = {
+                androidx.compose.material3.Text(
+                    text = "Ride Boss is active on another device",
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = com.example.ui.theme.Slate900
+                )
+            },
+            text = {
+                androidx.compose.material3.Text(
+                    text = state.message,
+                    color = com.example.ui.theme.Slate700
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        appViewModel.confirmSessionTakeover {
+                            val currentUser = appViewModel.currentUser.value
+                            if (currentUser != null && currentUser.canEnterRideBossMain()) {
+                                navController.navigate(Screen.Main.route) {
+                                    popUpTo(Screen.Welcome.route) { inclusive = true }
+                                }
+                            } else {
+                                navController.navigate(Screen.Account.route) {
+                                    popUpTo(Screen.Welcome.route) { inclusive = true }
+                                }
+                            }
+                        }
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = com.example.ui.theme.PrimaryForest
+                    )
+                ) {
+                    androidx.compose.material3.Text("Continue here")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { appViewModel.cancelSessionTakeover() }
+                ) {
+                    androidx.compose.material3.Text("Cancel")
+                }
+            }
+        )
+    }
+
     // Handle Unauthorized Device State (One-device enforcement)
     if (authState is AuthState.DeviceUnauthorized) {
         val state = authState as AuthState.DeviceUnauthorized
@@ -460,7 +517,7 @@ fun RideBossNavGraph(
             text = {
                 androidx.compose.material3.Text(
                     text = state.message,
-                    color = com.example.ui.theme.Slate700,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp)
                 )
             },
@@ -469,9 +526,9 @@ fun RideBossNavGraph(
                     onClick = {
                         navController.navigate(Screen.Contact.route)
                     },
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = com.example.ui.theme.PrimaryForest)
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    androidx.compose.material3.Text("Contact Support")
+                    androidx.compose.material3.Text("Contact Support", color = MaterialTheme.colorScheme.onPrimary)
                 }
             },
             dismissButton = {

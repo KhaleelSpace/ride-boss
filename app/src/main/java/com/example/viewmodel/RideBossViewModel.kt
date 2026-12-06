@@ -41,6 +41,7 @@ import com.example.service.MissingPermissionType
 import com.example.service.PermissionUtils
 import com.example.service.RideOverlayManager
 import com.example.service.RuntimeHealth
+import com.example.service.RapidoStageOneTelemetry
 import com.example.service.RideBossForegroundService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -93,6 +94,8 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
     )
     val userDataConflictState: StateFlow<UserDataConflictState?> =
         userDataSyncRepository.conflictState
+    val hasSavedLocalDataBackup: StateFlow<Boolean> =
+        userDataSyncRepository.hasSavedLocalSnapshot
 
     val currentUser: StateFlow<UserProfile?> = authRepository.currentUser
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -154,9 +157,23 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 delay(10_000L)
             }
         }
-        // Purge expired history older than today immediately on launch (along with older screenshots)
+        // Load the private seven-day diagnostics archive and enforce seven-day History retention.
+        RapidoStageOneTelemetry.initialize(application.applicationContext)
         viewModelScope.launch {
-            historyRepository.purgeRecordsOlderThanToday(getApplication())
+            while (isActive) {
+                historyRepository.purgeRecordsOlderThanSevenDays(getApplication())
+
+                // Purge again just after each device-local midnight, even if Ride Boss
+                // remains running continuously for several days.
+                val nextLocalMidnight = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, 0)
+                    set(java.util.Calendar.MINUTE, 5)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                    add(java.util.Calendar.DAY_OF_YEAR, 1)
+                }.timeInMillis
+                delay((nextLocalMidnight - System.currentTimeMillis()).coerceAtLeast(1_000L))
+            }
         }
 
         // Synchronize remote config, plans, and session on launch
@@ -217,7 +234,7 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
 
     fun onAppForegrounded() {
         viewModelScope.launch {
-            historyRepository.purgeRecordsOlderThanToday(getApplication())
+            historyRepository.purgeRecordsOlderThanSevenDays(getApplication())
             appConfigRepository.fetchAppConfig()
             if (sessionManager.isLoggedIn()) {
                 authRepository.refreshProfile()
@@ -274,6 +291,26 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 _uiToastEvent.emit(errorMsg)
             }
         }
+    }
+
+    fun confirmSessionTakeover(onSuccess: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            val result = authRepository.confirmSessionTakeover()
+            if (result.isSuccess) {
+                userDataSyncRepository.restoreOrSeedCurrentUser()
+                    .onFailure { Log.w("RideBossViewModel", "User data restore unavailable after session takeover", it) }
+                refreshFreeTrialStatusInternal()
+                _uiToastEvent.emit("Signed in successfully")
+                onSuccess?.invoke()
+            } else {
+                val errorMsg = result.exceptionOrNull()?.message ?: "Could not continue on this device."
+                _uiToastEvent.emit(errorMsg)
+            }
+        }
+    }
+
+    fun cancelSessionTakeover() {
+        authRepository.cancelSessionTakeover()
     }
 
     fun signOut() {
@@ -436,9 +473,10 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 isBundleOrder = isBundleOrder
             )
 
+            val filterConfig = preferencesRepository.filterConfig.first()
             val result = RideRuleEngine().evaluateRide(
                 input = input,
-                filterConfig = preferencesRepository.filterConfig.first(),
+                filterConfig = filterConfig,
                 noGoAreas = areaRepository.noGoAreas.first(),
                 goToGroups = areaRepository.goToGroups.first()
             )
@@ -456,10 +494,14 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                     autoDismissSeconds = 300,
                     isMockSimulation = true
                 )
-            } else {
+            } else if (filterConfig.isAutoRejectBadOrdersEnabled) {
                 overlayManager.showBadRideAlert(
                     orderId = input.bookingId,
-                    title = "MOCK • Ride Ignored",
+                    title = if (result.decision == com.example.model.RuleDecision.REJECT) {
+                        "MOCK • REJECT RECOMMENDED"
+                    } else {
+                        "MOCK • IGNORE RECOMMENDED"
+                    },
                     reason = result.reason
                 )
             }
@@ -733,6 +775,9 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    suspend fun createLocalBackupJson(): String =
+        userDataSyncRepository.exportLocalBackupJson()
+
     fun requestUserDataBackup() {
         viewModelScope.launch {
             userDataSyncRepository.markDirtyAndBackup()
@@ -744,6 +789,13 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             userDataSyncRepository.useWebsiteVersion()
                 .onFailure { _uiToastEvent.emit(it.message ?: "Could not apply the website snapshot.") }
+        }
+    }
+
+    fun restoreSavedUserDataSnapshot() {
+        viewModelScope.launch {
+            userDataSyncRepository.restoreSavedLocalSnapshotForCurrentAccount()
+                .onFailure { _uiToastEvent.emit(it.message ?: "Could not restore the saved device backup.") }
         }
     }
 

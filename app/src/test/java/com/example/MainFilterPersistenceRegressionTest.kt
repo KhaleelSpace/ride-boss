@@ -150,6 +150,26 @@ class MainFilterPersistenceRegressionTest {
         assertTrue(areas.contains("maxDropKm = config.distanceFilterConfig.maxDropDistanceKm"))
     }
 
+    @Test
+    fun quietModeAndRecentAppsPrivacyPersistSeparatelyFromSoundAlerts() = runBlocking {
+        val repo = repository()
+        repo.setSoundAlertsEnabled(true)
+        repo.setQuietModeEnabled(false)
+        repo.setHideRecentsPreviewEnabled(false)
+
+        repo.setQuietModeEnabled(true)
+        repo.setHideRecentsPreviewEnabled(true)
+
+        val restored = repository()
+        assertTrue(restored.soundAlertsEnabled.first())
+        assertTrue(restored.quietModeEnabled.first())
+        assertTrue(restored.hideRecentsPreviewEnabled.first())
+
+        restored.setQuietModeEnabled(false)
+        restored.setHideRecentsPreviewEnabled(false)
+        assertTrue(restored.soundAlertsEnabled.first())
+    }
+
     private fun source(relative: String): String {
         val path = "src/main/java/com/example/$relative"
         return listOf(File(path), File("app/$path")).first { it.isFile }.readText()

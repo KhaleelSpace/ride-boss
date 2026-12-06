@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.DynamicFilterRule
 import com.example.model.DynamicFilterRules
+import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.NaturalSageContainer
 import com.example.ui.theme.PrimaryForest
@@ -602,17 +603,7 @@ private fun DynamicFilterNumberField(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-            focusedContainerColor = Color(0xFFF9FAFD),
-            unfocusedContainerColor = Color(0xFFF9FAFD),
-            focusedLabelColor = rideBossFilterAccent(),
-            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            focusedBorderColor = rideBossFilterAccent(),
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            cursorColor = rideBossFilterAccent()
-        ),
+        colors = rideBossOutlinedTextFieldColors(rideBossFilterAccent()),
         modifier = Modifier.fillMaxWidth().onFocusChanged { state ->
             if (hadFocus && !state.isFocused) currentOnCommit()
             hadFocus = state.isFocused

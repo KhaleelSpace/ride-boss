@@ -101,7 +101,7 @@ fun MockOrderSimulatorScreen(
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                 width = 1.dp
             )
         ) {
@@ -109,7 +109,7 @@ fun MockOrderSimulatorScreen(
                 text = "Synthetic test only. This simulator never taps Accept/Reject in Rapido, Uber or Ola. It evaluates the same Ride Boss filters and area rules and shows what Ride Boss WOULD do.",
                 modifier = Modifier.padding(14.dp),
                 fontSize = 13.sp,
-                color = Slate600,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 18.sp
             )
         }
@@ -244,7 +244,7 @@ fun MockOrderSimulatorScreen(
                     )
                     Text("Decision: ${simulation.result.decision.displayName}", fontWeight = FontWeight.SemiBold)
                     Text("Rule: ${simulation.result.appliedRule}", fontSize = 13.sp)
-                    Text("Reason: ${simulation.result.reason}", fontSize = 13.sp, color = Slate600)
+                    Text("Reason: ${simulation.result.reason}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     simulation.result.matchedArea?.let {
                         Text("Matched area: $it", fontSize = 13.sp)
                     }
@@ -252,7 +252,7 @@ fun MockOrderSimulatorScreen(
                         text = "No real partner-app action was executed.",
                         modifier = Modifier.fillMaxWidth(),
                         fontSize = 12.sp,
-                        color = Slate600,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                 }

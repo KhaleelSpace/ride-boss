@@ -1,5 +1,11 @@
 package com.example
 
+import com.example.service.shouldPlayRideDecisionChime
+import com.example.database.RideHistoryEntity
+import com.example.ui.screens.history.calculateHistorySnapshotTotals
+import com.example.ui.screens.history.historyTimestampRange
+import com.example.ui.screens.history.csvCell
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,7 +21,23 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("home_automation_card"))
         assertTrue(home.contains("toggle_ride_boss_btn"))
         assertTrue(home.indexOf("home_safety_reminder") < home.indexOf("home_automation_card"))
-        assertTrue(home.indexOf("home_automation_card") < home.indexOf("CompactHomeFilters("))
+        assertTrue(home.contains("home_todays_performance"))
+        assertTrue(home.indexOf("home_automation_card") < home.indexOf("home_todays_performance"))
+        assertTrue(home.indexOf("home_todays_performance") < home.indexOf("CompactHomeFilters("))
+        assertTrue(home.contains("ACCEPTED FARE"))
+        assertTrue(home.contains("todayPerformance.totalAcceptedFareRupees"))
+
+        val history = source("ui/screens/history/RideHistoryScreen.kt")
+        assertTrue(history.contains("\"TODAY\" to \"Today\""))
+        assertTrue(history.contains("\"YESTERDAY\" to \"Yesterday\""))
+        assertTrue(history.contains("\"WEEK\" to \"Week\""))
+        assertTrue(history.contains("Accepted Fare"))
+        assertTrue(history.contains("historyTimestampRange"))
+
+        val telemetry = source("service/RapidoStageOneTelemetry.kt")
+        assertTrue(telemetry.contains("ARCHIVE_DAYS = 7"))
+        assertTrue(telemetry.contains("getSharedPreferences"))
+        assertTrue(telemetry.contains("reportForPeriod"))
         assertTrue(home.contains("START RIDE BOSS"))
         assertTrue(home.contains("RIDE FILTERS"))
         assertTrue(home.contains("badge = \"FILTER 1\""))
@@ -37,12 +59,12 @@ class HomeFilterUiContractTest {
         val summary = source.substringAfter("private fun DriverProfileSummaryDialog(")
             .substringBefore("private fun DriverProfileSummaryValue(")
 
-        assertTrue(summary.contains("containerColor = PrimaryForest"))
-        // Muted Terracotta card and readable semantic OFF/ON colors.
-        assertTrue(automation.contains("containerColor = Color(0xFFF0DFD8)"))
-        assertTrue(automation.contains("BorderStroke(1.dp, Color(0xFFD8B7A9))"))
-        assertTrue(automation.contains("color = Color(0xFF61392D)"))
-        assertTrue(automation.contains("color = Color(0xFF704B40)"))
+        assertTrue(summary.contains("containerColor = MaterialTheme.colorScheme.primary"))
+        // Soft Emerald card with readable semantic OFF/ON colors in light and dark themes.
+        assertTrue(automation.contains("containerColor = rideBossSoftSurface(RideSoftMint, RideSoftMintDark)"))
+        assertTrue(automation.contains("rideBossSoftSurface(Color(0xFF9AC9A9), Color(0xFF4E8666))"))
+        assertTrue(automation.contains("rideBossSoftSurface(Color(0xFF1F4D32), Color(0xFFE8F4E9)"))
+        assertTrue(automation.contains("rideBossSoftSurface(Color(0xFF42634B), Color(0xFFD1E3D6)"))
         assertTrue(automation.contains("!requestedRunning -> Color(0xFFC62828)"))
         assertTrue(automation.contains("runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> Color(0xFF18834B)"))
         assertTrue(automation.contains("else -> Color(0xFF8A5A00)"))
@@ -83,7 +105,7 @@ class HomeFilterUiContractTest {
         // Every detailed vector must remain full-color, including inactive tabs.
         assertTrue(main.contains("tint = Color.Unspecified,"))
         assertFalse(main.contains("tint = if (isSelected) Color.Unspecified else if (isLocked) Slate400 else Slate500"))
-        assertTrue(main.contains("indicatorColor = ForestSubtle"))
+        assertTrue(main.contains("indicatorColor = rideBossSoftSurface(Color(0xFFD7EBDD), Color(0xFF254834))"))
 
         val names = listOf("home", "filters", "areas", "history", "more")
         for (name in names) {
@@ -303,9 +325,184 @@ class HomeFilterUiContractTest {
         assertTrue(preferences.contains("DirectNumericField.PICKUP_GUARD_MAX -> Keys.PICKUP_GUARD_MAX_KM"))
     }
 
+    @Test
+    fun smartDrivoSafetyFeaturesKeepLocalAndPlatformBoundaries() {
+        val activity = source("MainActivity.kt")
+        val settings = source("ui/screens/settings/SettingsScreen.kt")
+        val sync = source("repository/UserDataSyncRepository.kt")
+        val backupModel = source("network/model/UserDataBackupModels.kt")
+        val more = source("ui/screens/more/MoreScreen.kt")
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val areas = source("ui/screens/areas/AreasScreen.kt")
+
+        assertTrue(activity.contains("Build.VERSION_CODES.TIRAMISU"))
+        assertTrue(activity.contains("setRecentsScreenshotEnabled(!hideRecentsPreview)"))
+        assertFalse(activity.contains("FLAG_SECURE"))
+        assertTrue(settings.contains("title = \"Hide Recent Apps Preview\""))
+        assertTrue(settings.contains("Android may show the app window background instead"))
+        assertTrue(settings.contains("Device-only Quiet Mode and Recent Apps preview privacy are not included."))
+
+        val export = sync.substringAfter("suspend fun exportLocalBackupJson")
+            .substringBefore("suspend fun markDirtyAndBackup")
+        assertTrue(export.contains("sessionManager.getUserId() != userId"))
+        assertTrue(export.contains("syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null) != userId"))
+        assertFalse(export.contains("api."))
+        assertFalse(backupModel.contains("quiet_mode_enabled"))
+        assertFalse(backupModel.contains("hide_recents_preview_enabled"))
+
+        assertTrue(more.contains("DRIVER TOOLS"))
+        assertTrue(more.contains("title = \"Driver Insights\""))
+        assertTrue(more.contains("title = \"Service Diagnostics\""))
+        assertTrue(home.contains("rideBossSoftSurface(RideSoftMint, RideSoftMintDark)"))
+        assertTrue(areas.contains("if (selectedTabIndex == 0) RideSoftMint else RideSoftRose"))
+        assertTrue(areas.contains("if (selectedTabIndex == 0) PrimaryForest else CrimsonRed"))
+        assertTrue(areas.contains("go_to_master_switch"))
+        assertTrue(areas.contains("no_go_master_switch"))
+    }
+
+    @Test
+    fun quietModeAndCsvHelpersEnforceSafeLocalBehavior() {
+        assertTrue(shouldPlayRideDecisionChime(soundAlertsEnabled = true, quietModeEnabled = false))
+        assertFalse(shouldPlayRideDecisionChime(soundAlertsEnabled = true, quietModeEnabled = true))
+        assertFalse(shouldPlayRideDecisionChime(soundAlertsEnabled = false, quietModeEnabled = false))
+        assertFalse(shouldPlayRideDecisionChime(soundAlertsEnabled = false, quietModeEnabled = true))
+
+        assertEquals("\"'=1+1\"", csvCell("=1+1"))
+        assertEquals("\"'  =1+1\"", csvCell("  =1+1"))
+        assertEquals("\"'\t+cmd\"", csvCell("\t+cmd"))
+        assertEquals("\"'\uFEFF@SUM(A1)\"", csvCell("\uFEFF@SUM(A1)"))
+        assertEquals("\"A \"\"B\"\"\"", csvCell("A \"B\""))
+    }
+
+    @Test
+    fun smartDrivoExclusiveModesStayInsideFiltersTabAndExposeAllFiveModes() {
+        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
+        val modes = source("ui/screens/filters/SmartDrivoFilterModesSection.kt")
+        val main = source("ui/screens/main/MainScreen.kt")
+
+        assertTrue(filters.contains("SmartDrivoFilterModesSection("))
+        assertTrue(main.contains("BottomTab.FILTERS ->"))
+        assertTrue(main.contains("onSaveSmartDrivoSettings = filtersViewModel::saveSmartDrivoFilterSettings"))
+        listOf("Standard", "Fare", "Distance", "KM Earnings", "₹/Hour").forEach {
+            assertTrue("Missing filter mode: $it", modes.contains(it))
+        }
+        assertTrue(modes.contains("kmSets.forEachIndexed"))
+        assertTrue(modes.contains("Text(\"SET %02d\".format(index)"))
+        assertTrue(modes.contains("km_earnings_set_"))
+        assertTrue(modes.contains("DROP distance only"))
+        assertTrue(modes.contains("five waiting minutes"))
+    }
+
+    @Test
+    fun historySnapshots_calculateAcceptedFareAndSevenCalendarDayRanges() {
+        val records = listOf(
+            snapshotRide("accepted-1", "SUCCESS-ACCEPTED", "Accepted", 141f),
+            snapshotRide("filtered-1", "AREA_FILTERED", "Drop not in GO TO", 95f),
+            snapshotRide("rejected-1", "SUCCESS-REJECTED", "Rejected by NO GO", 120f),
+            snapshotRide("pending-1", "ACCEPT DECISION", "Accept not confirmed", 80f),
+            snapshotRide("skipped-1", "SKIPPED", "NO GO • Skip", 70f),
+            snapshotRide("RH_MOCK-accepted", "SUCCESS-ACCEPTED", "[MOCK SIMULATION] Accepted", 999f)
+        )
+        val totals = calculateHistorySnapshotTotals(records)
+        assertEquals(5, totals.totalOrders)
+        assertEquals(1, totals.accepted)
+        assertEquals(2, totals.filtered)
+        assertEquals(1, totals.notConfirmed)
+        assertEquals(1, totals.skipped)
+        assertEquals(141f, totals.acceptedFareRupees, 0f)
+
+        val now = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 5, 15, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val today = historyTimestampRange("TODAY", now)
+        val yesterday = historyTimestampRange("YESTERDAY", now)
+        val week = historyTimestampRange("WEEK", now)
+        val oneDayMs = 24L * 60L * 60L * 1000L
+        assertEquals(oneDayMs, today.last - today.first + 1L)
+        assertEquals(oneDayMs, yesterday.last - yesterday.first + 1L)
+        assertEquals(7L * oneDayMs, week.last - week.first + 1L)
+        assertEquals(today.first - oneDayMs, yesterday.first)
+        assertEquals(today.first - 6L * oneDayMs, week.first)
+    }
+
+    private fun snapshotRide(
+        id: String,
+        decision: String,
+        reason: String,
+        fare: Float
+    ) = RideHistoryEntity(
+        id = id,
+        platform = "Rapido",
+        dateString = "05 Dec 2026",
+        timeString = "03:00 pm",
+        fare = fare,
+        pickupDistance = 0.5f,
+        pickupArea = "Pickup",
+        dropDistance = 5f,
+        dropArea = "Drop",
+        decision = decision,
+        decisionReason = reason,
+        processingTimeMs = 1L,
+        timestamp = System.currentTimeMillis()
+    )
+
     private fun source(relative: String): String {
         val direct = File("src/main/java/com/example/$relative")
         return if (direct.exists()) direct.readText()
         else File("app/src/main/java/com/example/$relative").readText()
+    }
+
+    @Test
+    fun liveReviewOverlayNeverShowsAnEnabledActionWithoutARegisteredHandler() {
+        val overlay = source("service/RideOverlayManager.kt")
+        assertTrue(overlay.contains("Review this offer. No Reject action is sent until you tap CONFIRM & REJECT."))
+        assertTrue(overlay.contains("val actionHandlerAvailable = driverReviewActionHandler != null"))
+        assertTrue(overlay.contains("isEnabled = actionHandlerAvailable"))
+        assertTrue(overlay.contains("LIVE ACTION NOT ENABLED"))
+    }
+
+
+    @Test
+    fun liveRapidoReviewHandlerStaysNonDispatchingAndDismissalRemainsConnected() {
+        val service = source("service/RideAccessibilityService.kt")
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val overlay = source("service/RideOverlayManager.kt")
+
+        val binder = service.substringAfter("private fun bindDriverReviewActions(")
+            .substringBefore("fun isDuplicateOffer(")
+        assertTrue(binder.contains("onConfirm = { bookingId, requestedAction ->"))
+        assertTrue(binder.contains("confirmDriverReviewedAction("))
+        assertTrue(binder.contains("validateFreshRoot"))
+        assertTrue(binder.contains("onDismiss = { bookingId ->"))
+        assertTrue(binder.contains("dismissPendingDriverReview"))
+
+        val confirm = coordinator.substringAfter("suspend fun confirmDriverReviewedAction(")
+            .substringBefore("suspend fun processRawAccessibilityOffer(")
+        assertTrue(confirm.contains("performRejectWithValidatedFreshRoot("))
+        assertTrue(confirm.contains("isSameLiveRapidoOfferCard("))
+        val executor = source("platform/PlatformAdapters.kt")
+        val guardedReject = executor.substringAfter("fun performRejectWithValidatedFreshRoot(")
+            .substringBefore("override fun performAcceptAndVerify(")
+        assertTrue(guardedReject.contains("findReviewedAcceptNode(candidate, reviewedCardSelector)"))
+        assertTrue(guardedReject.contains("countValidRejectTargets(candidate, it) == 1"))
+        assertTrue(executor.contains("private fun findReviewedAcceptNode("))
+        assertTrue(executor.contains("findRejectNode(searchRoot, acceptNode)"))
+        assertTrue(confirm.contains("reviewedCard ->"))
+        assertTrue(confirm.contains("REJECT_CONFIRMED"))
+        assertTrue(confirm.contains("REJECT PENDING"))
+        assertFalse(confirm.contains("performAcceptWithResult("))
+        assertTrue(overlay.contains("isEnabled = actionHandlerAvailable"))
+    }
+
+
+    @Test
+    fun multiStopBadRideAlertRespectsTheSameDisplayPreference() {
+        val service = source("service/RideAccessibilityService.kt")
+        val alertBranch = service.substringAfter("// Multi-Stop OFF has its own non-clicking skip rule")
+            .substringBefore("// 2. Offload non-critical screenshot capture")
+        assertTrue(alertBranch.contains("filterConfig.isAutoRejectBadOrdersEnabled"))
+        assertTrue(alertBranch.contains("RAPIDO_MULTI_STOP_IGNORED"))
+        assertTrue(alertBranch.contains("showBadRideAlert("))
     }
 }

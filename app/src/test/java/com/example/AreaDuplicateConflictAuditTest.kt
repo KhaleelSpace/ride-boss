@@ -49,11 +49,14 @@ class AreaDuplicateConflictAuditTest {
         assertEquals("Already in NO GO · Old NO. You can still add it here.", conflict?.userMessage)
     }
 
-    @Test fun c_goToAdditionBlockedByActiveNoGoMaster() {
-        assertNotNull(findDuplicateSubAreaConflict(
+    @Test fun c_goToAdditionAllowsActiveNoGoOverlapWithPriorityAdvisory() {
+        val conflict = findDuplicateSubAreaConflict(
             "Yakutpura", emptyList(), allNoGoGroups = listOf(no),
             isCandidateGoTo = true, oppositeMasterEnabled = true
-        ))
+        )
+        assertNotNull(conflict)
+        assertFalse(conflict!!.isBlocking)
+        assertEquals("Also in NO GO · Old NO. NO GO takes priority.", conflict.userMessage)
     }
 
     @Test fun d_goToAdditionAllowedWhileNoGoMasterPaused() {
@@ -63,11 +66,14 @@ class AreaDuplicateConflictAuditTest {
         ))
     }
 
-    @Test fun e_noGoAdditionBlockedByActiveGoToMaster() {
-        assertNotNull(findDuplicateSubAreaConflict(
+    @Test fun e_noGoAdditionAllowsActiveGoToOverlapWithPriorityAdvisory() {
+        val conflict = findDuplicateSubAreaConflict(
             "Dabeerpura", emptyList(), allGoToGroups = listOf(go),
             isCandidateGoTo = false, oppositeMasterEnabled = true
-        ))
+        )
+        assertNotNull(conflict)
+        assertFalse(conflict!!.isBlocking)
+        assertEquals("Also in GO TO · Old GO. NO GO takes priority.", conflict.userMessage)
     }
 
     @Test fun f_noGoAdditionAllowedWhileGoToMasterPaused() {
@@ -124,7 +130,7 @@ class AreaDuplicateConflictAuditTest {
         ))
     }
 
-    @Test fun j_bulkPasteAndSaveBlockNewDuplicatesButAllowPausedOppositeSide() {
+    @Test fun j_bulkPasteAndSaveAllowActiveCrossSideOverlapButBlockCurrentGroupDuplicates() {
         val existingGo = go.copy(areas = listOf("Dabeerpura"))
         var draft = listOf("Charminar")
         val candidates = parseBulkSubAreaNames("Yakutpura, Dabeerpura, Rein Bazar - yakutpura")
@@ -144,7 +150,7 @@ class AreaDuplicateConflictAuditTest {
             allNoGoGroups = listOf(no), isCandidateGoTo = true,
             oppositeMasterEnabled = false
         ))
-        assertNotNull(findAreaGroupSaveConflict(
+        assertNull(findAreaGroupSaveConflict(
             draft, listOf("Charminar"), allGoToGroups = listOf(existingGo),
             allNoGoGroups = listOf(no), isCandidateGoTo = true,
             oppositeMasterEnabled = true
@@ -212,22 +218,22 @@ class AreaDuplicateConflictAuditTest {
             isCandidateGoTo = true, oppositeMasterEnabled = true))
     }
 
-    @Test fun n_oppositeSideRemainsBlockedAndNoGoDuplicateIsAdvisory() {
+    @Test fun n_crossSideOverlapIsAllowedAndNoGoPriorityIsExplained() {
         val metro = GoToGroup(id = "metro", name = "Metro Core", areas = listOf("Abids"))
         val central = NoGoGroup(id = "central", name = "Central Traffic", areas = listOf("Abids"))
-        val blocked = findDuplicateSubAreaConflict("Abids", emptyList(),
+        val crossSide = findDuplicateSubAreaConflict("Abids", emptyList(),
             allGoToGroups = listOf(metro), allNoGoGroups = listOf(central),
             isCandidateGoTo = true, oppositeMasterEnabled = true)
-        assertTrue(blocked!!.isBlocking)
-        assertEquals("Already in NO GO · Central Traffic. Turn OFF first.", blocked.userMessage)
-        val allowed = findDuplicateSubAreaConflict("Abids", emptyList(),
+        assertFalse(crossSide!!.isBlocking)
+        assertEquals("Also in NO GO · Central Traffic. NO GO takes priority.", crossSide.userMessage)
+        val sameSide = findDuplicateSubAreaConflict("Abids", emptyList(),
             allNoGoGroups = listOf(central), isCandidateGoTo = false)
-        assertFalse(allowed!!.isBlocking)
+        assertFalse(sameSide!!.isBlocking)
         assertEquals("Already in NO GO · Central Traffic. You can still add it here.",
-            allowed.userMessage)
+            sameSide.userMessage)
         assertNull(findAreaGroupSaveConflict(listOf("Abids"), emptyList(),
-            allNoGoGroups = listOf(central), isCandidateGoTo = false,
-            oppositeMasterEnabled = true))
+            allGoToGroups = listOf(metro), allNoGoGroups = listOf(central),
+            isCandidateGoTo = true, oppositeMasterEnabled = true))
     }
 
     @Test fun o_individualAndMasterMessagesLeadWithGroupsAndCountPairs() {
@@ -257,7 +263,8 @@ class AreaDuplicateConflictAuditTest {
         assertEquals(4_000L, AREAS_VALIDATION_NOTICE_MS)
         assertTrue(isAreasValidationNotice("Already added to this group."))
         assertTrue(isAreasValidationNotice("Already in GO TO · Metro Core. You can still add it here."))
-        assertTrue(isAreasValidationNotice("Cannot turn ON Metro Core: conflicts with NO GO · Central Traffic."))
+        assertTrue(isAreasValidationNotice("Also in NO GO · Central Traffic. NO GO takes priority."))
+        assertFalse(isAreasValidationNotice("Cannot turn ON Metro Core: conflicts with NO GO · Central Traffic."))
         assertFalse(isAreasValidationNotice("Filter changes applied successfully"))
         val file = listOf(File("src/main/java/com/example/ui/screens/main/MainScreen.kt"),
             File("app/src/main/java/com/example/ui/screens/main/MainScreen.kt")).first { it.isFile }
@@ -274,8 +281,10 @@ class AreaDuplicateConflictAuditTest {
         val main = source("ui/screens/main/MainScreen.kt")
         assertEquals(2, areaScreen.split("findAreaGroupSaveConflict(").size - 1)
         val areaViewModel = source("viewmodel/AreasViewModel.kt")
-        assertTrue(areaViewModel.contains("findAllGroupsEnableConflict(side, go, no, config)"))
-        assertTrue(areaViewModel.contains("areaActivationConflictMessage("))
+        assertFalse(areaViewModel.contains("findAllGroupsEnableConflict(side, go, no, config)"))
+        assertFalse(areaViewModel.contains("findMasterResumeConflict("))
+        assertTrue(areaViewModel.contains("areaRepository.setAllGoToGroupsEnabled(enabled)"))
+        assertTrue(areaViewModel.contains("areaRepository.setAllNoGoGroupsEnabled(enabled)"))
         assertTrue(main.contains("onValidationError = filtersViewModel::reportValidationError"))
         assertTrue(areaScreen.split("oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled").size - 1 >= 3)
     }

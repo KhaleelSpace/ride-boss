@@ -102,55 +102,49 @@ class AreaAllOnOffRegressionTest {
         assertTrue(no.map { it.copy(isEnabled = true) }.all { it.isEnabled })
     }
 
-    @Test fun goToAllOnConflictIncludesPreviouslyDisabledGroupAndIsAtomic() = runBlocking {
+    @Test fun goToAllOnIsNotBlockedByCrossSideOverlapAndSurvivesReload() = runBlocking {
         val other = listOf(NoGoGroup(id = "n", name = "Blocked", isEnabled = true,
             areas = listOf("YAKUTPURA")))
-        val config = RideFilterConfig(goToGroupsMasterEnabled = false,
-            noGoGroupsMasterEnabled = true)
-        withDiskRepository { repo, _ ->
+        withDiskRepository { repo, reopen ->
             go.forEach { repo.addGoToGroup(it) }
             other.forEach { repo.addNoGoGroup(it) }
-            val currentGo = repo.goToGroups.first()
-            val currentNo = repo.noGoAreas.first()
-            val conflict = findAllGroupsEnableConflict(
-                AreaGroupSearchSide.GO_TO, currentGo, currentNo, config)
-            assertNotNull(conflict)
-            assertTrue(masterResumeConflictMessage(conflict!!).contains("Blocked"))
-            if (conflict == null) repo.setAllGoToGroupsEnabled(true)
-            assertEquals(listOf(true, false, false), go.map { group ->
-                repo.goToGroups.first().first { it.id == group.id }.isEnabled
-            })
+            repo.setAllGoToGroupsEnabled(true)
+            assertTrue(repo.goToGroups.first().all { it.isEnabled })
             assertEquals(other, repo.noGoAreas.first())
+
+            val reloaded = reopen()
+            assertTrue(reloaded.goToGroups.first().all { it.isEnabled })
+            assertEquals(other, reloaded.noGoAreas.first())
         }
     }
 
-    @Test fun noGoAllOnConflictIncludesPreviouslyDisabledGroupAndIsAtomic() = runBlocking {
+    @Test fun noGoAllOnIsNotBlockedByCrossSideOverlapAndSurvivesReload() = runBlocking {
         val other = listOf(GoToGroup(id = "g", name = "Allowed", isEnabled = true,
             areas = listOf("Balapur")))
-        val config = RideFilterConfig(goToGroupsMasterEnabled = true,
-            noGoGroupsMasterEnabled = false)
-        withDiskRepository { repo, _ ->
+        withDiskRepository { repo, reopen ->
             no.forEach { repo.addNoGoGroup(it) }
             other.forEach { repo.addGoToGroup(it) }
-            val conflict = findAllGroupsEnableConflict(
-                AreaGroupSearchSide.NO_GO, repo.goToGroups.first(), repo.noGoAreas.first(), config)
-            assertNotNull(conflict)
-            if (conflict == null) repo.setAllNoGoGroupsEnabled(true)
-            assertEquals(no.associate { it.id to it.isEnabled },
-                repo.noGoAreas.first().associate { it.id to it.isEnabled })
-            assertEquals(1, repo.noGoAreas.first().count { it.isEnabled })
+            repo.setAllNoGoGroupsEnabled(true)
+            assertTrue(repo.noGoAreas.first().all { it.isEnabled })
+            assertEquals(other, repo.goToGroups.first())
+
+            val reloaded = reopen()
+            assertTrue(reloaded.noGoAreas.first().all { it.isEnabled })
+            assertEquals(other, reloaded.goToGroups.first())
         }
     }
 
-    @Test fun conflictFreeAndPausedOppositeMasterAllowAllOn() {
-        assertNull(findAllGroupsEnableConflict(AreaGroupSearchSide.GO_TO, go, no,
-            RideFilterConfig()))
-        val overlap = listOf(NoGoGroup(id = "n", name = "Paused", isEnabled = true,
-            areas = listOf("Yakutpura")))
-        assertNull(findAllGroupsEnableConflict(AreaGroupSearchSide.GO_TO, go, overlap,
-            RideFilterConfig(noGoGroupsMasterEnabled = false)))
-        assertNull(findAllGroupsEnableConflict(AreaGroupSearchSide.GO_TO, go,
-            overlap.map { it.copy(isEnabled = false) }, RideFilterConfig()))
+    @Test fun crossSideOverlapCanBeEnabledOnBothSides() = runBlocking {
+        val sharedGo = GoToGroup(id = "shared-go", name = "Preferred", areas = listOf("Yakutpura"))
+        val sharedNo = NoGoGroup(id = "shared-no", name = "Blocked", areas = listOf("Yakutpura"))
+        withDiskRepository { repo, _ ->
+            repo.addGoToGroup(sharedGo)
+            repo.addNoGoGroup(sharedNo)
+            repo.setAllGoToGroupsEnabled(true)
+            repo.setAllNoGoGroupsEnabled(true)
+            assertTrue(repo.goToGroups.first().single().isEnabled)
+            assertTrue(repo.noGoAreas.first().single().isEnabled)
+        }
     }
 
     @Test fun uiWiringKeepsAllOnMasterAndOneBulkUpdatePerSide() {
@@ -169,8 +163,10 @@ class AreaAllOnOffRegressionTest {
         assertTrue(screen.contains("val totalCount = if (selectedGoTo) goToGroups.size else noGoAreas.size"))
         assertTrue(main.contains("onToggleGoToMaster = areasViewModel::toggleAllGoToGroups"))
         assertTrue(main.contains("onToggleNoGoMaster = areasViewModel::toggleAllNoGoGroups"))
-        assertTrue(vm.indexOf("findAllGroupsEnableConflict(side, go, no, config)") <
-            vm.indexOf("areaRepository.setAllGoToGroupsEnabled(enabled)"))
+        assertFalse(vm.contains("findAllGroupsEnableConflict(side, go, no, config)"))
+        assertFalse(vm.contains("findMasterResumeConflict("))
+        assertTrue(vm.contains("areaRepository.setAllGoToGroupsEnabled(enabled)"))
+        assertTrue(vm.contains("areaRepository.setAllNoGoGroupsEnabled(enabled)"))
         assertTrue(vm.contains("syncGoToGate()") && vm.contains("syncNoGoGate()"))
         assertTrue(dao.contains("UPDATE goto_groups SET isEnabled = :isEnabled"))
         assertTrue(dao.contains("UPDATE nogo_groups SET isEnabled = :isEnabled"))

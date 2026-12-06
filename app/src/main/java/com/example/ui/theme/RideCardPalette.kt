@@ -98,3 +98,31 @@ fun rideBossCardColors(index: Int): RideCardColors {
         secondary = rideBossSoftSurface(Color(0xFF425363), Color(0xFFE8EDF2))
     )
 }
+
+/**
+ * Semantic area palette: GO TO remains forest/sage and NO GO remains restrained rose.
+ * Two subtle alternates distinguish adjacent groups without rainbow styling.
+ */
+@Composable
+fun rideBossAreaGroupColors(noGo: Boolean, paletteIndex: Int = 0): RideCardColors {
+    val alternate = paletteIndex % 2 != 0
+    return if (noGo) {
+        RideCardColors(
+            background = rideBossSoftSurface(if (alternate) Color(0xFFFCEDEF) else Color(0xFFFFF2F3),
+                if (alternate) Color(0xFF3D2A30) else Color(0xFF39272C)),
+            border = rideBossSoftSurface(Color(0xFFE4BFC5), Color(0xFF80515D)),
+            chip = rideBossSoftSurface(Color(0xFFF6DDE2), Color(0xFF50343D)),
+            content = rideBossSoftSurface(Color(0xFF482A31), Color(0xFFF4E2E6)),
+            secondary = rideBossSoftSurface(Color(0xFF78515A), Color(0xFFD9BFC7))
+        )
+    } else {
+        RideCardColors(
+            background = rideBossSoftSurface(if (alternate) Color(0xFFE8F3EB) else Color(0xFFEEF7F0),
+                if (alternate) Color(0xFF223B2D) else Color(0xFF20382B)),
+            border = rideBossSoftSurface(Color(0xFFBBD7C2), Color(0xFF4D795C)),
+            chip = rideBossSoftSurface(Color(0xFFD9EBDD), Color(0xFF304F3A)),
+            content = rideBossSoftSurface(Color(0xFF243B2B), Color(0xFFE4F1E8)),
+            secondary = rideBossSoftSurface(Color(0xFF506A57), Color(0xFFC4D8C9))
+        )
+    }
+}

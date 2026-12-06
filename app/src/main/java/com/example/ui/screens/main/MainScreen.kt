@@ -3,6 +3,8 @@ package com.example.ui.screens.main
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -50,10 +52,13 @@ import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
 import com.example.model.DynamicFilterRule
 import com.example.rules.AccessManager
+import com.example.repository.UserDataSyncRepository
 import com.example.ui.navigation.BottomTab
 import com.example.ui.screens.areas.AreasScreen
 import com.example.ui.screens.filters.RideFiltersScreen
 import com.example.ui.screens.history.RideHistoryScreen
+import com.example.ui.screens.diagnostics.DriverDiagnosticsScreen
+import com.example.ui.screens.insights.DriverInsightsScreen
 import com.example.ui.screens.home.HomeScreen
 import com.example.ui.screens.more.MoreScreen
 import com.example.ui.theme.*
@@ -87,6 +92,8 @@ fun MainScreen(
     val context = LocalContext.current
     var selectedTabName by rememberSaveable { mutableStateOf(BottomTab.HOME.name) }
     var tabHistory by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var showDriverInsights by rememberSaveable { mutableStateOf(false) }
+    var showDriverDiagnostics by rememberSaveable { mutableStateOf(false) }
 
     val selectedTab = BottomTab.entries.firstOrNull { it.name == selectedTabName } ?: BottomTab.HOME
 
@@ -96,13 +103,24 @@ fun MainScreen(
         selectedTabName = tab.name
     }
 
-    BackHandler(enabled = selectedTab != BottomTab.HOME || tabHistory.isNotEmpty()) {
-        if (tabHistory.isNotEmpty()) {
+    BackHandler(enabled = selectedTab != BottomTab.HOME || tabHistory.isNotEmpty() || showDriverInsights || showDriverDiagnostics) {
+        if (selectedTab == BottomTab.MORE && showDriverInsights) {
+            showDriverInsights = false
+        } else if (selectedTab == BottomTab.MORE && showDriverDiagnostics) {
+            showDriverDiagnostics = false
+        } else if (tabHistory.isNotEmpty()) {
             val previousTabName = tabHistory.last()
             tabHistory = ArrayList(tabHistory.dropLast(1))
             selectedTabName = previousTabName
         } else if (selectedTab != BottomTab.HOME) {
             selectedTabName = BottomTab.HOME.name
+        }
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != BottomTab.MORE) {
+            showDriverInsights = false
+            showDriverDiagnostics = false
         }
     }
 
@@ -112,6 +130,7 @@ fun MainScreen(
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
     val appConfig by appViewModel.appConfig.collectAsState()
     val userDataConflict by appViewModel.userDataConflictState.collectAsState()
+    val hasSavedLocalBackup by appViewModel.hasSavedLocalDataBackup.collectAsState()
     var confirmKeepDeviceVersion by remember { mutableStateOf(false) }
 
     val filterConfig by filtersViewModel.filterConfig.collectAsState()
@@ -122,10 +141,15 @@ fun MainScreen(
 
     val weeklySummary by historyViewModel.weeklySummary.collectAsState()
     val historyList by historyViewModel.filteredHistory.collectAsState()
+    val allHistory by historyViewModel.allHistory.collectAsState()
     val selectedChip by historyViewModel.selectedChip.collectAsState()
 
     val currentUser = user
     val isPremiumAllowed = currentUser?.let { AccessManager.isPremiumAccessAllowed(it) } == true
+    val keepManualSyncConflict = UserDataSyncRepository.requiresManualConflictResolution(
+        currentUser?.email,
+        currentUser?.adminRole
+    )
 
     val actionSnackbarHost = remember { SnackbarHostState() }
     var noticeCounter by remember { mutableIntStateOf(0) }
@@ -178,8 +202,14 @@ fun MainScreen(
         },
         bottomBar = {
             NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp
+                modifier = Modifier.clip(
+                    RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+                ),
+                containerColor = rideBossSoftSurface(
+                    Color(0xFFF9FCFA),
+                    Color(0xFF17232B)
+                ),
+                tonalElevation = 8.dp
             ) {
                 BottomTab.entries.forEach { tab ->
                     val isSelected = selectedTab == tab
@@ -244,11 +274,11 @@ fun MainScreen(
                             )
                         },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF00210A),
-                            selectedTextColor = PrimaryForest,
-                            indicatorColor = ForestSubtle,
-                            unselectedIconColor = if (isLocked) Slate400 else Slate500,
-                            unselectedTextColor = if (isLocked) Slate500 else Slate600
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = rideBossSoftSurface(Color(0xFFD7EBDD), Color(0xFF254834)),
+                            unselectedIconColor = if (isLocked) Slate400 else MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = if (isLocked) Slate500 else MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier.testTag("bottom_nav_${tab.name.lowercase()}")
                     )
@@ -319,6 +349,7 @@ fun MainScreen(
                         onPersistDynamic = filtersViewModel::setDirectDynamicRules,
                         onValidationError = filtersViewModel::reportValidationError,
                         actionSnackbarHost = actionSnackbarHost,
+                        onSaveSmartDrivoSettings = filtersViewModel::saveSmartDrivoFilterSettings,
                         goToGroups = goToGroups,
                         noGoAreas = noGoAreas
                     )
@@ -366,50 +397,98 @@ fun MainScreen(
                         historyList = historyList,
                         selectedChip = selectedChip,
                         onSelectChip = { historyViewModel.selectFilterChip(it) },
-                        onClearHistory = { historyViewModel.clearHistory(context) }
+                        onClearHistory = { historyViewModel.clearHistory(context) },
+                        allHistory = allHistory
                     )
                 }
 
                 BottomTab.MORE -> {
-                    MoreScreen(
-                        onNavigateToMembership = onNavigateToMembership,
-                        onNavigateToPaymentHistory = onNavigateToPaymentHistory,
-                        onNavigateToAccount = onNavigateToAccount,
-                        onNavigateToSettings = onNavigateToSettings,
-                        onNavigateToAdminSettings = onNavigateToAdminSettings,
-                        isAdmin = currentUser?.isAdminAccount() == true,
-                        onNavigateToContact = onNavigateToContact,
-                        onNavigateToTutorial = onNavigateToTutorial,
-                        onNavigateToNativeInfo = onNavigateToNativeInfo
-                    )
+                    if (showDriverInsights) {
+                        DriverInsightsScreen(
+                            historyList = allHistory,
+                            onBack = { showDriverInsights = false }
+                        )
+                    } else if (showDriverDiagnostics) {
+                        DriverDiagnosticsScreen(
+                            runtimeHealth = runtimeHealth,
+                            requestedRunning = isRunning,
+                            engineEnabled = appConfig.engineEnabled,
+                            onBack = { showDriverDiagnostics = false }
+                        )
+                    } else {
+                        MoreScreen(
+                            onNavigateToMembership = onNavigateToMembership,
+                            onNavigateToPaymentHistory = onNavigateToPaymentHistory,
+                            onNavigateToAccount = onNavigateToAccount,
+                            onNavigateToSettings = onNavigateToSettings,
+                            onNavigateToAdminSettings = onNavigateToAdminSettings,
+                            isAdmin = currentUser?.isAdminAccount() == true,
+                            hasSavedLocalBackup = hasSavedLocalBackup,
+                            onRestoreSavedLocalBackup = appViewModel::restoreSavedUserDataSnapshot,
+                            onNavigateToContact = onNavigateToContact,
+                            onNavigateToTutorial = onNavigateToTutorial,
+                            onNavigateToInsights = {
+                                showDriverDiagnostics = false
+                                showDriverInsights = true
+                            },
+                            onNavigateToDiagnostics = {
+                                showDriverInsights = false
+                                showDriverDiagnostics = true
+                            },
+                            onNavigateToNativeInfo = onNavigateToNativeInfo
+                        )
+                    }
                 }
             }
         }
 
-        if (userDataConflict != null) {
-            AlertDialog(
-                onDismissRequest = {},
-                title = { Text("Settings changed on both devices") },
-                text = {
-                    Text(
-                        "Your website and this device have different saved versions. " +
-                            "Choose which complete snapshot to keep; neither version will be merged automatically."
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = { confirmKeepDeviceVersion = true }) {
-                        Text("Keep This Device Version")
+        // Keep the destructive, full-snapshot choice visible only to Admin/Super Admin
+        // and the two approved Phase 1 pilot accounts. Other customers auto-sync the website
+        // snapshot after the device snapshot has been safely archived by the repository.
+        if (keepManualSyncConflict) {
+            userDataConflict?.let { conflict ->
+                val localBelongsToAnotherAccount =
+                    conflict.localOwnerUserId != null &&
+                        conflict.localOwnerUserId != conflict.userId
+                AlertDialog(
+                    onDismissRequest = {},
+                    title = { Text("Settings changed on both devices") },
+                    text = {
+                        Text(
+                            if (localBelongsToAnotherAccount) {
+                                "This phone still has settings owned by another Ride Boss account. " +
+                                    "They will not be uploaded to this account. Choose the website version only if you want to switch this phone to the current account; the previous account's local copy is archived first."
+                            } else {
+                                "Your website and this device have different saved versions. " +
+                                    "Choose which complete snapshot to keep; neither version will be merged automatically."
+                            }
+                        )
+                    },
+                    confirmButton = {
+                        Column(horizontalAlignment = Alignment.End) {
+                            if (conflict.hasSavedLocalArchive) {
+                                TextButton(onClick = appViewModel::restoreSavedUserDataSnapshot) {
+                                    Text("Restore Archived Copy")
+                                }
+                            }
+                            TextButton(
+                                enabled = !localBelongsToAnotherAccount,
+                                onClick = { confirmKeepDeviceVersion = true }
+                            ) {
+                                Text("Keep This Device Version")
+                            }
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = appViewModel::useWebsiteDataVersion) {
+                            Text("Use Website Version")
+                        }
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = appViewModel::useWebsiteDataVersion) {
-                        Text("Use Website Version")
-                    }
-                }
-            )
+                )
+            }
         }
 
-        if (confirmKeepDeviceVersion) {
+        if (keepManualSyncConflict && confirmKeepDeviceVersion) {
             AlertDialog(
                 onDismissRequest = { confirmKeepDeviceVersion = false },
                 title = { Text("Replace the website version?") },

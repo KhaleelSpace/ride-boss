@@ -1,5 +1,10 @@
 package com.example.ui.screens.settings
 
+import android.os.Build
+import java.io.File
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +68,9 @@ import com.example.model.RideFilterConfig
 import com.example.model.DirectNumericField
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collect
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SectionHeaderStyle
+import com.example.ui.theme.rideBossSwitchColors
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -74,14 +84,41 @@ fun SettingsScreen(
     onOpenMockOrderSimulator: () -> Unit = {},
     onSwitchGoogleAccount: () -> Unit = {},
     onSoundAlertsChanged: (Boolean, (Boolean) -> Unit) -> Unit = { _, _ -> },
+    onCreateLocalBackupJson: suspend () -> String = { throw IllegalStateException("Backup export is unavailable.") },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val preferencesRepository = remember { RidePreferencesRepository(context.applicationContext) }
     val scope = rememberCoroutineScope()
     val soundAlertsEnabled by preferencesRepository.soundAlertsEnabled.collectAsStateWithLifecycle(initialValue = true)
+    val quietModeEnabled by preferencesRepository.quietModeEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val hideRecentsPreviewEnabled by preferencesRepository.hideRecentsPreviewEnabled.collectAsStateWithLifecycle(initialValue = false)
     var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var noticeCounter by remember { mutableStateOf(0) }
+    // Keep only a private cache-file path in saved UI state, never the full JSON payload.
+    var pendingBackupFilePath by rememberSaveable { mutableStateOf<String?>(null) }
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        val file = pendingBackupFilePath?.let(::File)
+        pendingBackupFilePath = null
+        try {
+            if (uri != null && file?.isFile == true) {
+                file.inputStream().buffered().use { input ->
+                    requireNotNull(context.contentResolver.openOutputStream(uri)).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                Toast.makeText(context, "Ride Boss backup exported.", Toast.LENGTH_SHORT).show()
+            } else if (uri != null) {
+                Toast.makeText(context, "The prepared backup is no longer available. Please export again.", Toast.LENGTH_LONG).show()
+            }
+        } catch (_: Exception) {
+            Toast.makeText(context, "Could not write the backup file.", Toast.LENGTH_LONG).show()
+        } finally {
+            file?.delete()
+        }
+    }
     LaunchedEffect(notice) {
         val current = notice
         if (current != null) {
@@ -100,7 +137,7 @@ fun SettingsScreen(
             .testTag("settings_screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // App Bar
+        // Shared premium heading with a clear back affordance.
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -109,15 +146,16 @@ fun SettingsScreen(
                 Icon(
                     imageVector = Icons.Default.ArrowBack,
                     contentDescription = "Back",
-                    tint = MaterialTheme.colorScheme.onBackground
+                    tint = MaterialTheme.colorScheme.onSurface
                 )
             }
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "Settings",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
+            SectionHeader(
+                title = "Settings",
+                helperText = "Personalise alerts, privacy and your Ride Boss experience.",
+                eyebrow = "PREFERENCES",
+                icon = Icons.Default.Settings,
+                style = SectionHeaderStyle.ICON_TILE,
+                modifier = Modifier.weight(1f)
             )
         }
 
@@ -127,13 +165,13 @@ fun SettingsScreen(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                 width = 1.dp
             )
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Sound Alerts",
+                    text = "Sound & Quiet Controls",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -155,6 +193,134 @@ fun SettingsScreen(
                         }
                     }
                 )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                SettingSwitchRow(
+                    title = "Quiet Mode",
+                    subtitle = "Mute the Ride Boss acceptance chime without changing filters or ride decisions",
+                    isChecked = quietModeEnabled,
+                    onCheckedChange = { enabled ->
+                        scope.launch {
+                            try {
+                                preferencesRepository.setQuietModeEnabled(enabled)
+                                noticeCounter += 1
+                                notice = noticeCounter to if (enabled) {
+                                    "Quiet Mode ON — Ride Boss chimes are muted."
+                                } else {
+                                    "Quiet Mode OFF — your sound-alert setting is restored."
+                                }
+                            } catch (_: Exception) {
+                                noticeCounter += 1
+                                notice = noticeCounter to "Could not save Quiet Mode. Please retry."
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Privacy",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    SettingSwitchRow(
+                        title = "Hide Recent Apps Preview",
+                        subtitle = "Prevent Android from capturing the Ride Boss screen for its Recent Apps preview. Android may show the app window background instead; normal screenshots and screen recordings remain available.",
+                        isChecked = hideRecentsPreviewEnabled,
+                        onCheckedChange = { enabled ->
+                            scope.launch {
+                                try {
+                                    preferencesRepository.setHideRecentsPreviewEnabled(enabled)
+                                    noticeCounter += 1
+                                    notice = noticeCounter to if (enabled) {
+                                        "Recent Apps screen capture disabled."
+                                    } else {
+                                        "Recent Apps screen capture restored."
+                                    }
+                                } catch (_: Exception) {
+                                    noticeCounter += 1
+                                    notice = noticeCounter to "Could not save the privacy setting. Please retry."
+                                }
+                            }
+                        }
+                    )
+                } else {
+                    Text(
+                        text = "Hide Recent Apps Preview requires Android 13 (API 33) or newer. Your current Android version does not support this option.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 17.sp
+                    )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Local Backup",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Save a copy of your filter settings and GO TO / NO GO groups as a JSON file.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 18.sp
+                )
+                Text(
+                    text = "The file contains your saved area names and ride preferences. Keep it private. Device-only Quiet Mode and Recent Apps preview privacy are not included. Export stays on this device until you choose a save location; it does not upload or restore data.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 16.sp
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            try {
+                                val json = onCreateLocalBackupJson()
+                                val cacheFile = File.createTempFile("rideboss-backup-", ".json", context.cacheDir)
+                                cacheFile.writeText(json, Charsets.UTF_8)
+                                pendingBackupFilePath = cacheFile.absolutePath
+                                backupExportLauncher.launch("RideBoss-settings-backup.json")
+                            } catch (error: Exception) {
+                                pendingBackupFilePath?.let { File(it).delete() }
+                                pendingBackupFilePath = null
+                                Toast.makeText(
+                                    context,
+                                    error.message ?: "Could not prepare the local backup.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest)
+                ) {
+                    Text("Export Local Backup", fontWeight = FontWeight.Bold)
+                }
             }
         }
 
@@ -166,7 +332,7 @@ fun SettingsScreen(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                 width = 1.dp
             )
         ) {
@@ -211,7 +377,7 @@ fun SettingsScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                    brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                     width = 1.dp
                 )
             ) {
@@ -237,7 +403,7 @@ fun SettingsScreen(
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryForest)
                     ) {
-                        Text("Open Mock Order Simulator", color = PrimaryForest, fontWeight = FontWeight.Bold)
+                        Text("Open Mock Order Simulator", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -251,7 +417,7 @@ fun SettingsScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                    brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                     width = 1.dp
                 )
             ) {
@@ -280,7 +446,7 @@ fun SettingsScreen(
                     ) {
                         Text(
                             "Switch Google Account",
-                            color = PrimaryForest,
+                            color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -294,7 +460,7 @@ fun SettingsScreen(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                 width = 1.dp
             )
         ) {
@@ -320,7 +486,7 @@ fun SettingsScreen(
                 ) {
                     Icon(imageVector = Icons.Default.School, contentDescription = "Tutorial", tint = PrimaryForest)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Relaunch Driver Tutorial", color = PrimaryForest, fontWeight = FontWeight.Bold)
+                    Text("Relaunch Driver Tutorial", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -369,12 +535,7 @@ private fun SettingSwitchRow(
         Switch(
             checked = isChecked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = PrimaryForest,
-                uncheckedThumbColor = Slate400,
-                uncheckedTrackColor = Slate200
-            )
+            colors = rideBossSwitchColors()
         )
     }
 }

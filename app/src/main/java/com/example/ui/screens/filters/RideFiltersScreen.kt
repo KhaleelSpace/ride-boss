@@ -78,6 +78,8 @@ import com.example.model.DirectSaveText
 import com.example.model.DynamicFilterRule
 import com.example.model.RidePlatform
 import com.example.ui.components.DynamicFilterSection
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.RideSoftBlue
 import com.example.ui.theme.RideSoftBlueDark
@@ -85,6 +87,7 @@ import com.example.ui.theme.RideSoftLavender
 import com.example.ui.theme.RideSoftLavenderDark
 import com.example.ui.theme.RideAccentLavender
 import com.example.ui.theme.rideBossSoftSurface
+import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.rideBossCardColors
 import com.example.ui.theme.ForestAccent
 import com.example.ui.theme.NaturalSageBorder
@@ -94,6 +97,7 @@ import com.example.ui.theme.PrimaryForest
 import com.example.ui.theme.PrimaryForestDark
 import com.example.ui.theme.rideBossFilterAccent
 import com.example.ui.theme.rideBossFilterCardBackground
+import com.example.ui.theme.rideBossIsDarkTheme
 import com.example.ui.theme.rideBossFilterBorder
 import com.example.ui.theme.rideBossFilterSecondaryText
 import com.example.ui.theme.rideBossSwitchColors
@@ -116,13 +120,26 @@ fun RideFiltersScreen(
     actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier,
     goToGroups: List<GoToGroup> = emptyList(),
-    noGoAreas: List<NoGoGroup> = emptyList()
+    noGoAreas: List<NoGoGroup> = emptyList(),
+    onSaveSmartDrivoSettings: (RideFilterConfig) -> Unit = {}
 ) {
     val context = LocalContext.current
     val accent = rideBossFilterAccent()
     val secondaryText = rideBossFilterSecondaryText()
-    val quickRandomColors = rideBossCardColors(11) // Deep Turquoise
-    val rideControlsColors = rideBossCardColors(19) // Deep Peach
+    val quickRandomColors = rideBossCardColors(11).copy(
+        background = rideBossSoftSurface(Color(0xFFEAF4EC), Color(0xFF23392B)),
+        border = rideBossSoftSurface(Color(0xFFBBD7C2), Color(0xFF45664D)),
+        chip = rideBossSoftSurface(Color(0xFFD9EBDD), Color(0xFF304F3A)),
+        content = MaterialTheme.colorScheme.onSurface,
+        secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    val rideControlsColors = rideBossCardColors(19).copy(
+        background = MaterialTheme.colorScheme.surface,
+        border = MaterialTheme.colorScheme.outlineVariant,
+        chip = MaterialTheme.colorScheme.surfaceVariant,
+        content = MaterialTheme.colorScheme.onSurface,
+        secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
 
@@ -152,32 +169,21 @@ fun RideFiltersScreen(
             .testTag("ride_filters_screen"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Top Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.Default.Tune,
-                contentDescription = "Ride Filters",
-                tint = PrimaryForest,
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = "Ride Filters",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "Ride Actions & Extra Amount Filters",
-                    fontSize = 12.sp,
-                    color = secondaryText
-                )
-            }
-        }
+        // Shared premium page heading.
+        SectionHeader(
+            title = "Ride Filters",
+            helperText = "Tune fare, distance, actions and SmartDrivo modes.",
+            eyebrow = "RIDE PREFERENCES",
+            icon = Icons.Default.Tune,
+            style = SectionHeaderStyle.ICON_TILE
+        )
+
+        SmartDrivoFilterModesSection(
+            config = config,
+            onSave = onSaveSmartDrivoSettings,
+            onValidationError = onValidationError,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         // 1. FASTEST MODE TOGGLE CARD
         Card(
@@ -302,15 +308,7 @@ fun RideFiltersScreen(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            focusedLabelColor = accent,
-                            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            focusedBorderColor = accent,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                            cursorColor = accent
-                        ),
+                        colors = rideBossOutlinedTextFieldColors(accent),
                         modifier = Modifier
                             .fillMaxWidth()
                             .onFocusChanged { state ->
@@ -397,7 +395,7 @@ fun RideFiltersScreen(
                                 color = rideControlsColors.content
                             )
                             Text(
-                                text = "Alerts for rides that don’t match your settings.",
+                                text = "Brief transparent popup for REJECT/IGNORE recommendations.",
                                 fontSize = 11.sp,
                                 color = rideControlsColors.secondary,
                                 lineHeight = 13.sp
@@ -407,10 +405,7 @@ fun RideFiltersScreen(
                     Switch(
                         checked = config.isAutoRejectBadOrdersEnabled,
                         onCheckedChange = { onSetToggle(DirectFilterToggle.BAD_RIDE_ALERT, it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = CrimsonRed
-                        ),
+                        colors = rideBossSwitchColors(),
                         modifier = Modifier
                             .scale(0.86f)
                             .testTag("toggle_bad_ride_alert")
@@ -566,11 +561,11 @@ fun RideFiltersScreen(
             Text(
                 text = "EXTRA AMOUNT FILTERS",
                 modifier = Modifier.fillMaxWidth()
-                    .background(rideBossSoftSurface(RideSoftLavender, RideSoftLavenderDark), RoundedCornerShape(9.dp))
+                    .background(rideBossSoftSurface(Color(0xFFE6F1E8), Color(0xFF20392D)), RoundedCornerShape(9.dp))
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (androidx.compose.foundation.isSystemInDarkTheme()) Color(0xFFCFB8FF) else RideAccentLavender,
+                color = MaterialTheme.colorScheme.primary,
                 letterSpacing = 0.6.sp
             )
             Text(

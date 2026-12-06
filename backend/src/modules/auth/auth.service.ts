@@ -16,6 +16,7 @@ export interface GoogleAuthInput {
   ipAddress?: string;
   confirmSessionTakeover?: boolean;
   expectedActiveSessionIds?: string[];
+  expectedActiveDeviceIds?: string[];
 }
 
 export interface AuthSessionResult {
@@ -77,7 +78,7 @@ export class AuthService {
       // This is an existing login-role alias, not a second Admin identity: resolve
       // the exact configured official owner row and preserve that row's role. Do
       // not create or promote a separate Co-Admin record for the driver email.
-      // Unlimited device sessions are checked separately by hasUnlimitedAdminDevices.
+      // Admin role grants permissions only; device/session policy is always enforced below.
       const ownerAdmin = await prisma.admin.findFirst({
         where: {
           email: { equals: officialAdminEmail, mode: 'insensitive' },
@@ -102,27 +103,12 @@ export class AuthService {
   }
 
   /**
-   * This is a device/session allowlist, not a role-assignment operation. The driver
-   * alias resolves to the official owner's existing role above, but no Admin row is
-   * created or promoted here. The server must verify SUPER_ADMIN from that owner row;
-   * the caller's request body is never used for this decision.
+   * Kept as a compatibility guard for older call sites. Admin role never grants
+   * simultaneous device sessions: every Ride Boss account uses the same one-active-
+   * session policy and explicit takeover confirmation.
    */
-  static async hasUnlimitedAdminDevices(email: string, resolvedRole?: string | null): Promise<boolean> {
-    const normalizedEmail = email.trim().toLowerCase();
-    const configuredOwnerEmails = new Set(
-      [config.ADMIN_INITIAL_EMAIL, config.ADMIN_DRIVER_LOGIN_EMAIL]
-        .map((value) => value.trim().toLowerCase())
-        .filter(Boolean)
-    );
-
-    if (!normalizedEmail || !configuredOwnerEmails.has(normalizedEmail)) {
-      return false;
-    }
-
-    const role = resolvedRole === undefined
-      ? await this.getAdminRoleForEmail(normalizedEmail)
-      : resolvedRole;
-    return role === 'SUPER_ADMIN';
+  static async hasUnlimitedAdminDevices(_email: string, _resolvedRole?: string | null): Promise<boolean> {
+    return false;
   }
 
   /**
@@ -423,9 +409,9 @@ export class AuthService {
       });
     }
 
-    // Resolve Admin role and unlimited multi-device access on the server.
-    // Owner identity may retain unlimited registered device records, but it does not
-    // bypass the one-active-device session policy. Client claims are ignored.
+    // Resolve Admin role for permissions only. Admin role never bypasses the
+    // universal one-active-phone/session policy enforced in the transaction below.
+    // Client claims are ignored.
     const adminRole = await this.getAdminRoleForEmail(user.email);
     // Every account, including SUPER_ADMIN, requires explicit confirmation before another phone takes over.
 
@@ -442,8 +428,8 @@ export class AuthService {
         SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE
       `;
 
-      // Trusted Admin Test Device remains a separate server-authorized device-binding path.
-      // It does not bypass customer session takeover or single-active-session enforcement.
+      // Trusted Admin Test Device is a limited device-binding exception for test workflows.
+      // It never bypasses the universal one-active-session policy for this account.
       const trustedAdminTestDevice = deviceFingerprint
         ? await tx.device.findFirst({
             where: {
@@ -493,46 +479,79 @@ export class AuthService {
         },
         select: { id: true, deviceId: true },
       });
+      // Keep trusted Admin Test Device usage in the account's historical-device
+      // snapshot too. Its Device row is intentionally not a normal user binding,
+      // but a previously used phone must still require explicit approval after logout.
+      const historicalSessionDevices = await tx.session.findMany({
+        where: { userId: user.id },
+        select: { deviceId: true },
+        distinct: ['deviceId'],
+      });
+      const historicalDeviceIds = historicalSessionDevices.map((row) => row.deviceId);
+      const historicalDevices = historicalDeviceIds.length > 0
+        ? await tx.device.findMany({
+            where: {
+              id: { in: historicalDeviceIds },
+              status: { notIn: [DeviceStatus.RESET, DeviceStatus.REVOKED] },
+            },
+            select: { id: true, lastSeenAt: true },
+          })
+        : [];
 
-      // With no active session, a legacy fingerprint-less binding can only be
-      // bootstrapped from its exact original UUID. If another phone is currently
-      // active, allow the normal explicit takeover challenge to run below; the
-      // new phone is never activated until the user confirms that challenge.
-      const legacyUnfingerprintedDevice = authorizedDevices.find(
-        (device) => !device.deviceFingerprint
-      );
-      if (
-        activeSessions.length === 0 &&
-        legacyUnfingerprintedDevice &&
-        legacyUnfingerprintedDevice.installationUuid !== installationUuid
-      ) {
-        throw {
-          code: ErrorCodes.DEVICE_MISMATCH,
-          message: 'This legacy device must sign in with its original installation before device verification can be upgraded.',
-          details: {
-            deviceId: legacyUnfingerprintedDevice.id,
-            expectedInstallationUuid: legacyUnfingerprintedDevice.installationUuid,
-          },
-        };
-      }
+      // Legacy fingerprint-less device records are not auto-matched to another
+      // installation. They remain registered and are included in the explicit
+      // takeover snapshot, including when no old session is currently active.
 
       // ADMIN_TEST_DEVICE affects device binding only. Resolve the target phone
       // and enforce the same customer session policy before either device path.
       const sameInstallation = normalDevices.find(
         (device) => device.installationUuid === installationUuid
       );
-      const samePhysicalDevice = deviceFingerprint
-        ? normalDevices.find(
-            (device) => !!device.deviceFingerprint && device.deviceFingerprint === deviceFingerprint
-          )
-        : undefined;
-      const targetExistingDevice = sameInstallation || samePhysicalDevice;
+      // ANDROID_ID-derived fingerprints are scoped to the APK signing key on Android 8+.
+      // A signing-certificate change must never be treated as proof of the same physical phone.
+      // Only the installation UUID identifies this app installation; all new installations
+      // with an active account session go through the explicit, session-ID-bound takeover flow.
+      const targetExistingDevice = sameInstallation;
       const targetDeviceId = trustedAdminTestDevice?.id ?? targetExistingDevice?.id ?? null;
       const hasOtherActiveDeviceSession = activeSessions.some(
         (session) => session.deviceId !== targetDeviceId
       );
+      const knownDevicesById = new Map([
+        ...normalDevices.map((device) => [device.id, device] as const),
+        ...historicalDevices.map((device) => [device.id, device] as const),
+      ]);
+      const mostRecentlyUsedDevice = [...knownDevicesById.values()]
+        .sort((left, right) => right.lastSeenAt.getTime() - left.lastSeenAt.getTime())[0];
+      const otherRegisteredDeviceIds = [...new Set([
+        ...normalDevices
+          .filter((device) => device.id !== targetDeviceId)
+          .map((device) => device.id),
+        ...historicalDevices
+          .map((device) => device.id)
+          .filter((deviceId) => deviceId !== targetDeviceId),
+      ])].sort();
+      // A changed or missing signer-scoped fingerprint on the same installation
+      // is not proof of a different phone, but it is a material identity change.
+      // Require confirmation instead of silently replacing the stored value.
+      const fingerprintChangedOnSameInstallation = !!sameInstallation?.deviceFingerprint &&
+        (!deviceFingerprint || sameInstallation.deviceFingerprint !== deviceFingerprint);
+      const deviceIdsRequiringConfirmation = [
+        ...otherRegisteredDeviceIds,
+        ...(fingerprintChangedOnSameInstallation && sameInstallation ? [sameInstallation.id] : []),
+      ].sort();
+      // A fresh installation needs explicit approval even if the old phone has
+      // already signed out or its previous session expired. The trusted Admin Test
+      // Device allowlist remains separate and does not replace customer bindings.
+      const hasOtherRegisteredDevice =
+        otherRegisteredDeviceIds.length > 0 &&
+        (!targetDeviceId || mostRecentlyUsedDevice?.id !== targetDeviceId);
 
-      if (hasOtherActiveDeviceSession && !input.confirmSessionTakeover) {
+      if (
+        (hasOtherActiveDeviceSession ||
+          hasOtherRegisteredDevice ||
+          fingerprintChangedOnSameInstallation) &&
+        !input.confirmSessionTakeover
+      ) {
         const activeDevice = activeSessions[0]
           ? await tx.device.findUnique({
               where: { id: activeSessions[0].deviceId },
@@ -541,11 +560,16 @@ export class AuthService {
           : null;
         throw {
           code: 'SESSION_TAKEOVER_REQUIRED',
-          message: 'Your account is active on another device. Continue here and sign out the previous device?',
+          message: hasOtherActiveDeviceSession
+            ? `Your Ride Boss account is active on ${activeDevice?.model ?? 'another device'}. Continue here and sign out the previous session?`
+            : fingerprintChangedOnSameInstallation
+              ? 'The device identity for this installation has changed, which can happen after a Debug/Release signing change. Continue here to confirm this installation?'
+              : 'This account has a previously registered Ride Boss device. Continue here to authorize this installation?',
           details: {
             currentDeviceModel: activeDevice?.model ?? 'another device',
             currentDeviceId: activeDevice?.id ?? null,
             expectedActiveSessionIds: activeSessions.map((active) => active.id).sort(),
+            expectedActiveDeviceIds: deviceIdsRequiringConfirmation,
           },
         };
       }
@@ -553,7 +577,13 @@ export class AuthService {
       if (input.confirmSessionTakeover) {
         const expectedIds = [...(input.expectedActiveSessionIds ?? [])].sort();
         const currentIds = activeSessions.map((active) => active.id).sort();
-        if (expectedIds.length === 0 || expectedIds.join('|') !== currentIds.join('|')) {
+        const expectedDeviceIds = [...(input.expectedActiveDeviceIds ?? [])].sort();
+        const noChallengeState = currentIds.length === 0 && deviceIdsRequiringConfirmation.length === 0;
+        if (
+          noChallengeState ||
+          expectedIds.join('|') !== currentIds.join('|') ||
+          expectedDeviceIds.join('|') !== deviceIdsRequiringConfirmation.join('|')
+        ) {
           const activeDevice = activeSessions[0]
             ? await tx.device.findUnique({
                 where: { id: activeSessions[0].deviceId },
@@ -567,13 +597,16 @@ export class AuthService {
               currentDeviceModel: activeDevice?.model ?? 'another device',
               currentDeviceId: activeDevice?.id ?? null,
               expectedActiveSessionIds: currentIds,
+              expectedActiveDeviceIds: deviceIdsRequiringConfirmation,
             },
           };
         }
       }
 
       let currentDevice: any;
-      const isAdminTestDeviceSession = !!trustedAdminTestDevice;
+      const isAdminTestDeviceSession =
+        !!trustedAdminTestDevice ||
+        existingInstallationDevice?.status === DeviceStatus.ADMIN_TEST_DEVICE;
 
       if (trustedAdminTestDevice) {
         // Exact same legacy exception: don't bind or rewrite the customer's Device row.
@@ -681,60 +714,14 @@ export class AuthService {
               console.warn('Legacy device fingerprint audit log error:', auditErr);
             }
           }
-        } else if (samePhysicalDevice) {
-          // Reinstall on the same physical phone: update only its matching record.
-          // Its own stale sessions are revoked, never another phone's sessions.
-          const previousUuid = samePhysicalDevice.installationUuid;
-          if (existingInstallationDevice && existingInstallationDevice.id !== samePhysicalDevice.id) {
-            throw {
-              code: ErrorCodes.DEVICE_MISMATCH,
-              message: 'This installation is already associated with a different device record.',
-            };
-          }
-
+        } else if (existingInstallationDevice?.status === DeviceStatus.ADMIN_TEST_DEVICE) {
+          // A signing-key change may invalidate the trusted-device fingerprint while
+          // the same installation UUID remains. Preserve the Admin Test Device role
+          // after the explicit takeover confirmation; never demote it to AUTHORIZED.
           currentDevice = await tx.device.update({
-            where: { id: samePhysicalDevice.id },
-            data: {
-              status: DeviceStatus.AUTHORIZED,
-              installationUuid,
-              model: deviceModel || samePhysicalDevice.model,
-              androidVersion: androidVersion || samePhysicalDevice.androidVersion,
-              lastSeenAt: new Date(),
-            },
+            where: { id: existingInstallationDevice.id },
+            data: { lastSeenAt: new Date() },
           });
-
-          await tx.session.updateMany({
-            where: {
-              userId: user.id,
-              deviceId: samePhysicalDevice.id,
-              revokedAt: null,
-            },
-            data: { revokedAt: new Date() },
-          });
-
-          try {
-            const superAdmin = await tx.admin.findFirst({
-              where: { role: 'SUPER_ADMIN' },
-              select: { id: true },
-            });
-            if (superAdmin) {
-              await AdminService.writeAuditLog(
-                {
-                  adminId: superAdmin.id,
-                  action: 'DEVICE_REINSTALL_REBOUND',
-                  targetType: 'User',
-                  targetId: user.id,
-                  previousValue: { installationUuid: previousUuid, deviceFingerprint },
-                  newValue: { installationUuid, deviceFingerprint },
-                  reason: 'Automatic re-bind for the same physical device after app reinstall; only matching device sessions were revoked',
-                  ipAddress,
-                },
-                tx
-              );
-            }
-          } catch (auditErr) {
-            console.warn('Audit log write error for reinstall rebind:', auditErr);
-          }
         } else if (existingInstallationDevice) {
           // Reuse an old LOCKED record created by legacy automatic second-device
           // rejection. RESET/REVOKED records were excluded above and stay blocked.
@@ -764,8 +751,9 @@ export class AuthService {
       }
 
       {
-        // Exactly one active session for every account, including SUPER_ADMIN and
-        // ADMIN_TEST_DEVICE paths. Historic Device rows remain reusable.
+        // Exactly one active session for every account, including SUPER_ADMIN,
+        // ADMIN, SUPPORT and ADMIN_TEST_DEVICE login paths. Historic Device rows remain
+        // as records; they do not represent simultaneous active sessions.
         await tx.session.updateMany({
           where: {
             userId: user.id,

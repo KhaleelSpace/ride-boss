@@ -125,8 +125,8 @@ class LiveRidePipelineTest {
     }
 
     @Test
-    fun testFareFilterConnectedWithAutoReject() = runTest {
-        // Enable fare filter: min ₹200 with Auto-Reject ON
+    fun testFareFilterConnectedWithBadRideAlert() = runTest {
+        // Enable Bad Ride Alert only: it displays the IGNORE recommendation without enabling Auto Reject.
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 filterMode = FilterMode.FARE,
@@ -149,8 +149,9 @@ class LiveRidePipelineTest {
         )
 
         val result = coordinator.processOffer(lowFareOffer, overrideUser = authorizedUser)
-        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
         assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
+        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
 
         // Check history
         val history = historyRepository.historyList.first()
@@ -247,9 +248,10 @@ class LiveRidePipelineTest {
         )
 
         val result = coordinator.processOffer(noGoOffer, overrideUser = authorizedUser)
-        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
         assertEquals("NO_GO_AREA_RULE", result.ruleResult.appliedRule)
         assertTrue(result.ruleResult.reason.contains("Silk Board"))
+        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
 
         // Add a GO TO group
         areaRepository.addGoToGroup(
