@@ -259,7 +259,7 @@ jobs:
         run: npx tsx src/tests/suite.test.ts
 
       - name: Add focused customer Filters, Areas and Ride History sync API tests (PR #77)
-        if: matrix.pr == 77
+        if: always() && matrix.pr == 77
         shell: bash
         run: |
           cat > src/tests/ci-customer-data-sync.test.ts <<'TS'
