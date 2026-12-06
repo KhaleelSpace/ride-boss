@@ -301,26 +301,42 @@ class HomeFilterUiContractTest {
     }
 
     @Test
-    fun adminPickupGuard_isInAdminSettingsNotHome_andReusesSavedDirectControls() {
+    fun adminFeatureControls_moveUnderMultipleRideFiltersAndRemainAdminOnly() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val settings = source("ui/screens/settings/AdminSettingsScreen.kt")
         val navigation = source("ui/navigation/RideBossNavGraph.kt")
+        val main = source("ui/screens/main/MainScreen.kt")
         val preferences = source("repository/RidePreferencesRepository.kt")
-        assertFalse(home.contains("pickup_reject_guard_card"))
-        assertFalse(home.contains("pickup_reject_guard_toggle"))
+
+        val multipleFiltersPosition = home.indexOf("title = \"Multiple Ride Filters\"")
+        val adminControlsPosition = home.indexOf("AdminHomeFeatureControls(")
+        assertTrue(multipleFiltersPosition >= 0)
+        assertTrue(adminControlsPosition > multipleFiltersPosition)
+        assertTrue(home.contains("if (isAdmin)"))
+        assertTrue(home.contains("home_admin_feature_controls"))
+        assertTrue(main.contains("isAdmin = currentUser?.isAdminAccount() == true"))
+
+        assertTrue(settings.contains("fun AdminHomeFeatureControls("))
         assertTrue(settings.contains("if (!isAdmin) return"))
-        for (tag in listOf("pickup_reject_guard_card", "pickup_reject_guard_toggle",
-            "pickup_reject_guard_max_km", "pickup_reject_guard_save")) {
+        for (tag in listOf(
+            "admin_flex_filter_card", "admin_flex_filter_toggle",
+            "pickup_reject_guard_card", "pickup_reject_guard_toggle",
+            "admin_pickup_reject_card", "admin_pickup_reject_toggle"
+        )) {
             assertTrue(settings.contains(tag))
         }
-        assertTrue(settings.contains("Save Max Pickup before turning Manual Choice ON."))
-        assertTrue(settings.contains("Rejects rides beyond your pickup limit."))
-        assertTrue(settings.contains("colors = rideBossSwitchColors()"))
-        assertTrue(navigation.contains("isAdmin = user?.isAdminAccount() == true"))
-        assertTrue(navigation.contains("config = pickupGuardConfig"))
-        assertTrue(navigation.contains("filtersViewModel.setDirectToggle(DirectFilterToggle.PICKUP_REJECT_GUARD, enabled)"))
-        assertTrue(navigation.contains("filtersViewModel.setDirectNumeric(DirectNumericField.PICKUP_GUARD_MAX, raw)"))
-        assertTrue(navigation.contains("feedback = filtersViewModel.uiToastEvent"))
+
+        val adminSettingsOnly = settings.substringBefore("/** These controls are rendered on Home")
+        assertTrue(adminSettingsOnly.contains("RapidoStageOneAdminCard()"))
+        assertFalse(adminSettingsOnly.contains("AdminFlexFilterCard("))
+        assertFalse(adminSettingsOnly.contains("AdminPickupGuardCard("))
+        assertFalse(adminSettingsOnly.contains("AdminPickupRejectCard("))
+        assertTrue(navigation.contains("if (adminAuthorized) {"))
+        assertTrue(main.contains("onSetAdminFlexEnabled = { enabled ->"))
+        assertTrue(main.contains("onSaveAdminFlex = filtersViewModel::saveAdminFlexCriteria"))
+        assertTrue(main.contains("DirectFilterToggle.PICKUP_REJECT_GUARD"))
+        assertTrue(main.contains("DirectNumericField.PICKUP_GUARD_MAX"))
+        assertTrue(main.contains("DirectFilterToggle.ADMIN_PICKUP_REJECT"))
         assertTrue(preferences.contains("DirectFilterToggle.PICKUP_REJECT_GUARD -> Keys.PICKUP_REJECT_GUARD"))
         assertTrue(preferences.contains("DirectNumericField.PICKUP_GUARD_MAX -> Keys.PICKUP_GUARD_MAX_KM"))
     }
