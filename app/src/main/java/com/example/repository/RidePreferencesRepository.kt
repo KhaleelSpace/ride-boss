@@ -537,7 +537,7 @@ class RidePreferencesRepository(private val context: Context) {
         context.dataStore.edit { prefs -> prefs[key] = value?.toString() ?: "DISABLED" }
     }
 
-    /** Save all three Admin Flex criteria atomically, without altering any other filters. */
+    /** Save all three Flex Filter criteria atomically, without altering any other filters. */
     suspend fun setAdminFlexCriteria(minFare: Float, maxPickup: Float, maxDrop: Float) =
         withContext(Dispatchers.IO) {
             require(listOf(minFare, maxPickup, maxDrop).all { it.isFinite() && it >= 0f })
@@ -548,7 +548,7 @@ class RidePreferencesRepository(private val context: Context) {
             }
         }
 
-    /** Atomic Admin pickup-exclusion list; turning OFF is explicit and independent. */
+    /** Atomic blocked-pickup exclusion list; turning OFF is explicit and independent. */
     suspend fun setAdminPickupBlockedLocations(locations: List<String>) =
         withContext(Dispatchers.IO) {
             val clean = AdminPickupLocations.normalize(locations)
