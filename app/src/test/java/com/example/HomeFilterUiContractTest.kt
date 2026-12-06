@@ -313,7 +313,7 @@ class HomeFilterUiContractTest {
         assertTrue(multipleFiltersPosition >= 0)
         assertTrue(adminControlsPosition > multipleFiltersPosition)
         assertFalse(home.contains("if (isAdmin)"))
-        assertTrue(home.contains("home_admin_feature_controls"))
+        assertTrue(home.contains("home_ride_control_features"))
         assertFalse(main.contains("isAdmin = currentUser?.isAdminAccount() == true"))
 
         assertTrue(settings.contains("fun HomeRideControlFeatures("))
@@ -330,7 +330,7 @@ class HomeFilterUiContractTest {
             assertTrue(settings.contains(tag))
         }
 
-        val adminSettingsOnly = settings.substringBefore("/** These controls are rendered on Home")
+        val adminSettingsOnly = settings.substringBefore("/** These controls are available to every driver")
         assertTrue(adminSettingsOnly.contains("RapidoStageOneAdminCard()"))
         assertFalse(adminSettingsOnly.contains("AdminFlexFilterCard("))
         assertFalse(adminSettingsOnly.contains("AdminPickupGuardCard("))
