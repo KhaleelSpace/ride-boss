@@ -1,0 +1,331 @@
+name: Validate remaining PR head snapshots
+
+on:
+  push:
+    branches:
+      - validation/remaining-open-prs-2026-12-06
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: PR #${{ matrix.pr }} Android unit tests and debug compile
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pr: 75
+            ref: 4038eef6baa1486dde0edea2108396e35baf1612
+          - pr: 77
+            ref: 536634ccd69738970c86fc6e5793533d95574f55
+    env:
+      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=34,35
+    steps:
+      - name: Check out exact PR head snapshot
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Read project Gradle version
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_VERSION="$(sed -n 's#.*gradle-\([0-9.]*\)-\(bin\|all\)\.zip.*#\1#p' gradle/wrapper/gradle-wrapper.properties)"
+          test -n "$GRADLE_VERSION"
+          echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
+
+      - name: Set up project Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Generate CI-only Gradle wrapper
+        run: |
+          gradle wrapper --gradle-version "$GRADLE_VERSION" --distribution-type bin
+          chmod +x ./gradlew
+
+      - name: Create disposable debug keystore
+        run: |
+          keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Ride Boss CI Validation,O=Ride Boss,C=IN" -noprompt
+
+      - name: Run complete Android unit-test suite
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
+      - name: Compile Android debug APK (validation only)
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Upload Android test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ride-boss-pr-${{ matrix.pr }}-android-test-results
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  backend:
+    name: PR #${{ matrix.pr }} backend build and integration validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pr: 115
+            ref: 641d689d7a8b503604729adde680971a988af514
+          - pr: 77
+            ref: 536634ccd69738970c86fc6e5793533d95574f55
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: rideboss_ci
+          POSTGRES_PASSWORD: rideboss_ci_only
+          POSTGRES_DB: rideboss_pr_validation
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rideboss_ci -d rideboss_pr_validation"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://rideboss_ci:rideboss_ci_only@localhost:5432/rideboss_pr_validation?schema=public
+      JWT_ACCESS_SECRET: rideboss-ci-access-secret-123456789
+      JWT_REFRESH_SECRET: rideboss-ci-refresh-secret-123456789
+      ADMIN_SESSION_SECRET: rideboss-ci-admin-secret-123456789
+      ADMIN_INITIAL_EMAIL: ci-official-admin@rideboss.test
+      ADMIN_INITIAL_NAME: Ride Boss CI Admin
+      ADMIN_INITIAL_PASSWORD: ChangeMeImmediately123!
+      ADMIN_DRIVER_LOGIN_EMAIL: ci-technical-admin@rideboss.test
+      CUSTOMER_SYNC_TEST_KEY: ci-customer-sync-only-test-key
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out exact PR head snapshot
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Prepare disposable PostgreSQL only
+        run: npx prisma db push --skip-generate
+
+      - name: Seed disposable PostgreSQL
+        run: npm run seed
+
+      - name: Build backend TypeScript
+        run: npm run build
+
+      - name: Run existing Admin Test Device integration suite (PR #115)
+        if: matrix.pr == 115
+        run: npx tsx --test src/tests/admin-test-device.test.ts
+
+      - name: Add focused CI-only registration tests (PR #115)
+        if: matrix.pr == 115
+        shell: bash
+        run: |
+          cat > src/tests/ci-register-admin-test-device.test.ts <<'TS'
+import { after, before, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { prisma } from "../db/prisma.js";
+import { AdminService } from "../modules/admin/admin.service.js";
+import { AccountStatus, AdminRole, DeviceStatus, ErrorCodes } from "../types/index.js";
+
+const createdUserIds: string[] = [];
+const createdAdminIds: string[] = [];
+let auditAdminId = "";
+let technicalAdminUserId = "";
+
+async function createUser(email: string) {
+  const user = await prisma.user.create({
+    data: { googleSub: `ci-${randomUUID()}`, email, name: "CI Test User", accountStatus: AccountStatus.ACTIVE },
+  });
+  createdUserIds.push(user.id);
+  return user;
+}
+
+async function createSuperAdminSource(status = DeviceStatus.AUTHORIZED) {
+  const email = `source-admin-${randomUUID()}@rideboss.test`;
+  const admin = await prisma.admin.create({
+    data: { email, passwordHash: "ci-only-hash", name: "CI Source Admin", role: AdminRole.SUPER_ADMIN, mustChangePassword: false },
+  });
+  createdAdminIds.push(admin.id);
+  const user = await createUser(email);
+  const device = await prisma.device.create({
+    data: {
+      userId: user.id,
+      installationUuid: `ci-install-${randomUUID()}`,
+      deviceFingerprint: `ci-fingerprint-${randomUUID()}`,
+      model: "CI Samsung Device",
+      androidVersion: "CI Android",
+      status,
+    },
+  });
+  return { admin, user, device };
+}
+
+before(async () => {
+  await prisma.$connect();
+  const auditAdmin = await prisma.admin.create({
+    data: { email: `audit-admin-${randomUUID()}@rideboss.test`, passwordHash: "ci-only-hash", name: "CI Audit Admin", role: AdminRole.SUPER_ADMIN, mustChangePassword: false },
+  });
+  auditAdminId = auditAdmin.id;
+  createdAdminIds.push(auditAdmin.id);
+  const technical = await createUser(process.env.ADMIN_DRIVER_LOGIN_EMAIL || "ci-technical-admin@rideboss.test");
+  technicalAdminUserId = technical.id;
+});
+
+after(async () => {
+  if (auditAdminId) await prisma.adminAuditLog.deleteMany({ where: { adminId: auditAdminId } });
+  for (const userId of createdUserIds.reverse()) {
+    await prisma.user.delete({ where: { id: userId } }).catch(() => undefined);
+  }
+  for (const adminId of createdAdminIds.reverse()) {
+    await prisma.admin.delete({ where: { id: adminId } }).catch(() => undefined);
+  }
+  await prisma.$disconnect();
+});
+
+describe("PR #115 registerAdminTestDevice isolated integration checks", () => {
+  it("registers an authorized Super Admin source as a separate technical Admin device and preserves the source row", async () => {
+    const source = await createSuperAdminSource();
+    const result = await AdminService.registerAdminTestDevice({ adminId: auditAdminId, sourceDeviceId: source.device.id, reason: "CI registration safety test" });
+    assert.equal(result.sourceDeviceId, source.device.id);
+    assert.equal(result.status, DeviceStatus.ADMIN_TEST_DEVICE);
+    const registered = await prisma.device.findUnique({ where: { id: result.deviceId } });
+    const sourceAfter = await prisma.device.findUnique({ where: { id: source.device.id } });
+    assert.ok(registered);
+    assert.equal(registered?.userId, technicalAdminUserId);
+    assert.equal(registered?.installationUuid, source.device.installationUuid);
+    assert.equal(registered?.deviceFingerprint, source.device.deviceFingerprint);
+    assert.equal(registered?.status, DeviceStatus.ADMIN_TEST_DEVICE);
+    assert.equal(sourceAfter?.userId, source.user.id);
+    assert.equal(sourceAfter?.status, DeviceStatus.AUTHORIZED);
+    assert.equal(sourceAfter?.deviceFingerprint, source.device.deviceFingerprint);
+    const audit = await prisma.adminAuditLog.findFirst({ where: { adminId: auditAdminId, action: "ADMIN_TEST_DEVICE_REGISTERED", targetId: result.deviceId } });
+    assert.ok(audit, "registration must create an audit record");
+  });
+
+  it("rejects a customer-owned source device without creating a technical Admin device", async () => {
+    const customer = await createUser(`customer-${randomUUID()}@rideboss.test`);
+    const source = await prisma.device.create({ data: { userId: customer.id, installationUuid: `customer-install-${randomUUID()}`, deviceFingerprint: `customer-fp-${randomUUID()}`, status: DeviceStatus.AUTHORIZED } });
+    await assert.rejects(() => AdminService.registerAdminTestDevice({ adminId: auditAdminId, sourceDeviceId: source.id, reason: "CI rejects customer device" }), (error: any) => error.code === ErrorCodes.FORBIDDEN);
+    assert.equal(await prisma.device.count({ where: { userId: technicalAdminUserId, installationUuid: source.installationUuid } }), 0);
+    assert.equal((await prisma.device.findUnique({ where: { id: source.id } }))?.status, DeviceStatus.AUTHORIZED);
+  });
+
+  it("rejects a source that is not AUTHORIZED", async () => {
+    const source = await createSuperAdminSource(DeviceStatus.ADMIN_TEST_DEVICE);
+    await assert.rejects(() => AdminService.registerAdminTestDevice({ adminId: auditAdminId, sourceDeviceId: source.device.id, reason: "CI rejects wrong status" }), (error: any) => error.code === ErrorCodes.VALIDATION_ERROR);
+  });
+
+  it("rejects copying the technical Admin device onto itself", async () => {
+    const selfDevice = await prisma.device.create({ data: { userId: technicalAdminUserId, installationUuid: `self-install-${randomUUID()}`, deviceFingerprint: `self-fp-${randomUUID()}`, status: DeviceStatus.AUTHORIZED } });
+    await assert.rejects(() => AdminService.registerAdminTestDevice({ adminId: auditAdminId, sourceDeviceId: selfDevice.id, reason: "CI rejects self source" }), (error: any) => error.code === ErrorCodes.VALIDATION_ERROR);
+  });
+});
+TS
+          npx tsx --test src/tests/ci-register-admin-test-device.test.ts
+
+      - name: Run complete existing backend audit suite (PR #77)
+        if: matrix.pr == 77
+        run: npx tsx src/tests/suite.test.ts
+
+      - name: Add focused customer Filters, Areas and Ride History sync API tests (PR #77)
+        if: matrix.pr == 77
+        shell: bash
+        run: |
+          cat > src/tests/ci-customer-data-sync.test.ts <<'TS'
+import { after, before, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { buildApp } from "../app.js";
+import { prisma } from "../db/prisma.js";
+import { AccountStatus, DeviceStatus } from "../types/index.js";
+
+let app: Awaited<ReturnType<typeof buildApp>>;
+let userId = "";
+let deviceId = "";
+const testKey = process.env.CUSTOMER_SYNC_TEST_KEY || "ci-customer-sync-only-test-key";
+
+before(async () => {
+  await prisma.$connect();
+  const user = await prisma.user.create({ data: { googleSub: `sync-ci-${randomUUID()}`, email: `sync-ci-${randomUUID()}@rideboss.test`, name: "Customer Sync CI", accountStatus: AccountStatus.ACTIVE } });
+  userId = user.id;
+  const device = await prisma.device.create({ data: { userId, installationUuid: `sync-install-${randomUUID()}`, deviceFingerprint: `sync-fp-${randomUUID()}`, model: "CI Customer Device", androidVersion: "CI Android", status: DeviceStatus.AUTHORIZED } });
+  deviceId = device.id;
+  app = await buildApp();
+  await app.ready();
+});
+
+after(async () => {
+  if (app) await app.close();
+  if (userId) await prisma.user.delete({ where: { id: userId } }).catch(() => undefined);
+  await prisma.$disconnect();
+});
+
+function headers() { return { "x-rideboss-customer-sync-test-key": testKey, "x-rideboss-customer-sync-user-id": userId }; }
+
+describe("PR #77 customer account-scoped sync API", () => {
+  it("persists and returns account-scoped filter and GO TO/NO GO state", async () => {
+    const payload = { filterConfig: { minFare: 85, maxPickupKm: 2.5 }, goToGroups: [{ name: "Central", areas: ["Abids"] }], noGoGroups: [{ name: "Avoid", areas: ["Isolated Road"] }] };
+    const put = await app.inject({ method: "PUT", url: "/api/v1/customer-sync/state", headers: headers(), payload });
+    assert.equal(put.statusCode, 200, put.payload);
+    const get = await app.inject({ method: "GET", url: "/api/v1/customer-sync/state", headers: headers() });
+    assert.equal(get.statusCode, 200, get.payload);
+    const data = JSON.parse(get.payload).data;
+    assert.deepEqual(data.filterConfig, payload.filterConfig);
+    assert.deepEqual(data.goToGroups, payload.goToGroups);
+    assert.deepEqual(data.noGoGroups, payload.noGoGroups);
+    const row = await prisma.customerDataSync.findUnique({ where: { userId } });
+    assert.equal(row?.sourceDeviceId, deviceId);
+  });
+
+  it("rejects malformed state instead of persisting it", async () => {
+    const response = await app.inject({ method: "PUT", url: "/api/v1/customer-sync/state", headers: headers(), payload: { filterConfig: [], goToGroups: [], noGoGroups: [] } });
+    assert.equal(response.statusCode, 400, response.payload);
+  });
+
+  it("upserts ride history idempotently and returns the account history", async () => {
+    const entry = { clientRideId: `ci-ride-${randomUUID()}`, platform: "RAPIDO", dateString: "2026-12-06", timeString: "12:00", fare: 125, pickupDistance: 1.2, pickupArea: "Abids", dropDistance: 4.5, dropArea: "Secunderabad", decision: "ACCEPTED", decisionReason: "CI sync check", processingTimeMs: 40, timestampEpochMs: Date.now() };
+    const first = await app.inject({ method: "PUT", url: "/api/v1/customer-sync/history", headers: headers(), payload: { entries: [entry] } });
+    assert.equal(first.statusCode, 200, first.payload);
+    const second = await app.inject({ method: "PUT", url: "/api/v1/customer-sync/history", headers: headers(), payload: { entries: [entry] } });
+    assert.equal(second.statusCode, 200, second.payload);
+    assert.equal(JSON.parse(second.payload).data.syncedCount, 1);
+    const get = await app.inject({ method: "GET", url: "/api/v1/customer-sync/history", headers: headers() });
+    assert.equal(get.statusCode, 200, get.payload);
+    const rows = JSON.parse(get.payload).data;
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].clientRideId, entry.clientRideId);
+  });
+});
+TS
+          npx tsx --test src/tests/ci-customer-data-sync.test.ts
