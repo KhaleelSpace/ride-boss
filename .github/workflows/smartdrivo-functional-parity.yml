@@ -134,7 +134,7 @@ jobs:
           find "$SCREENSHOT_DIR" -maxdepth 1 -type f -name '*.png' -print 2>/dev/null || true
           COUNT=$(find "$SCREENSHOT_DIR" -maxdepth 1 -type f -name '*.png' 2>/dev/null | wc -l)
           echo "App-wide screenshot count: $COUNT"
-          test "$COUNT" -eq 14
+          test "$COUNT" -eq 16
 
       - name: Upload app-wide UI screenshots (no APK)
         if: always()
