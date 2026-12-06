@@ -49,7 +49,7 @@ class AdminFlexFilterTest {
         val result = engine.evaluateRide(ride(), flex, blockedArea, mismatchGoTo)
         assertEquals(RuleDecision.ACCEPT, result.decision)
         assertEquals("ADMIN_FLEX_ACCEPT_RULE", result.appliedRule)
-        assertTrue(result.reason.contains("Admin Flex"))
+        assertTrue(result.reason.contains("Flex Filter"))
     }
 
     /** Admin Flex and the existing filters are alternative acceptance paths. */
@@ -69,7 +69,7 @@ class AdminFlexFilterTest {
         val result = engine.evaluateRide(offer, config)
         assertEquals(RuleDecision.ACCEPT, result.decision)
         assertEquals("STANDARD_ACCEPT_RULE", result.appliedRule)
-        assertTrue(result.reason.contains("Admin Flex fallback"))
+        assertTrue(result.reason.contains("Flex Filter fallback"))
         assertFalse(RideRuleEngine.isLiveOfferIncomplete(offer, config))
     }
 
