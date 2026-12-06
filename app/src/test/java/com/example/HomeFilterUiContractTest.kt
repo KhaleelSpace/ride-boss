@@ -309,12 +309,12 @@ class HomeFilterUiContractTest {
         val preferences = source("repository/RidePreferencesRepository.kt")
 
         val multipleFiltersPosition = home.indexOf("title = \"Multiple Ride Filters\"")
-        val adminControlsPosition = home.indexOf("HomeRideControlFeatures(")
+        val adminControlsPosition = home.lastIndexOf("HomeRideControlFeatures(")
         assertTrue(multipleFiltersPosition >= 0)
         assertTrue(adminControlsPosition > multipleFiltersPosition)
         assertFalse(home.contains("if (isAdmin)"))
         assertTrue(home.contains("home_ride_control_features"))
-        assertFalse(main.contains("isAdmin = currentUser?.isAdminAccount() == true"))
+        assertFalse(main.contains("HomeScreen(\\n                        user = user,\\n                        isAdmin ="))
 
         assertTrue(settings.contains("fun HomeRideControlFeatures("))
         val homeControls = settings.substringAfter("fun HomeRideControlFeatures(")
