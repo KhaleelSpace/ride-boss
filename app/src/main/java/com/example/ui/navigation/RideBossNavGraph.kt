@@ -13,8 +13,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.model.PaymentState
-import com.example.model.DirectFilterToggle
-import com.example.model.DirectNumericField
 import com.example.repository.AuthState
 import com.example.ui.screens.account.AccountScreen
 import com.example.ui.screens.account.ReadOnlyProfileScreen
@@ -63,7 +61,6 @@ fun RideBossNavGraph(
     val mockOrderSimulation by appViewModel.mockOrderSimulation.collectAsState()
     val isRideBossRunning by appViewModel.isRideBossRunning.collectAsState()
     val runtimeHealth by appViewModel.runtimeHealth.collectAsState()
-    val pickupGuardConfig by filtersViewModel.filterConfig.collectAsState()
 
     // Global Toast listener
     LaunchedEffect(Unit) {
@@ -375,26 +372,6 @@ fun RideBossNavGraph(
             if (adminAuthorized) {
                 AdminSettingsScreen(
                     isAdmin = true,
-                    config = pickupGuardConfig,
-                    onSetAdminFlexEnabled = { enabled ->
-                        filtersViewModel.setDirectToggle(DirectFilterToggle.ADMIN_FLEX, enabled)
-                    },
-                    onSaveAdminFlex = { fare, pickup, drop ->
-                        filtersViewModel.saveAdminFlexCriteria(fare, pickup, drop)
-                    },
-                    onSetPickupGuardEnabled = { enabled ->
-                        filtersViewModel.setDirectToggle(DirectFilterToggle.PICKUP_REJECT_GUARD, enabled)
-                    },
-                    onSavePickupGuardMax = { raw ->
-                        filtersViewModel.setDirectNumeric(DirectNumericField.PICKUP_GUARD_MAX, raw)
-                    },
-                    onSetAdminPickupRejectEnabled = { enabled ->
-                        filtersViewModel.setDirectToggle(DirectFilterToggle.ADMIN_PICKUP_REJECT, enabled)
-                    },
-                    onSaveAdminPickupBlockedLocations = { raw ->
-                        filtersViewModel.saveAdminPickupBlockedLocations(raw)
-                    },
-                    feedback = filtersViewModel.uiToastEvent,
                     onBack = { navController.popBackStack() }
                 )
             }
