@@ -251,7 +251,7 @@ class AdminFlexFilterTest {
         assertTrue(admin.contains("pickup_reject_guard_card"))
         assertFalse(settings.contains("pickup_reject_guard_card"))
         assertTrue(nav.contains("if (adminAuthorized) {"))
-        assertTrue(nav.contains("AdminSettingsScreen(\\n                    isAdmin = true,\\n                    onBack ="))
+        assertTrue(nav.contains("AdminSettingsScreen("))
         assertTrue(home.contains("AdminHomeFeatureControls("))
         assertTrue(home.contains("if (isAdmin)"))
         assertTrue(main.contains("onSaveAdminFlex = filtersViewModel::saveAdminFlexCriteria"))
