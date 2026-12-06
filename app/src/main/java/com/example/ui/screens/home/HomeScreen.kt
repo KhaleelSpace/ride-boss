@@ -1072,7 +1072,13 @@ private fun ActiveHomeDashboard(
             onCommitNumber = onCommitNumber,
             onPersistDynamic = onPersistDynamic,
             onValidationError = onValidationError,
-            actionSnackbarHost = actionSnackbarHost
+            actionSnackbarHost = actionSnackbarHost,
+            onSetAdminFlexEnabled = onSetAdminFlexEnabled,
+            onSaveAdminFlex = onSaveAdminFlex,
+            onSetPickupGuardEnabled = onSetPickupGuardEnabled,
+            onSavePickupGuardMax = onSavePickupGuardMax,
+            onSetAdminPickupRejectEnabled = onSetAdminPickupRejectEnabled,
+            onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations
         )
     }
 }
@@ -1128,6 +1134,12 @@ private fun CompactHomeFilters(
     onPersistDynamic: (Boolean, List<DynamicFilterRule>, String, List<DynamicFilterRule>) -> Unit,
     onValidationError: (String) -> Unit,
     actionSnackbarHost: SnackbarHostState,
+    onSetAdminFlexEnabled: (Boolean) -> Unit,
+    onSaveAdminFlex: (String, String, String) -> Unit,
+    onSetPickupGuardEnabled: (Boolean) -> Unit,
+    onSavePickupGuardMax: (String) -> Unit,
+    onSetAdminPickupRejectEnabled: (Boolean) -> Unit,
+    onSaveAdminPickupBlockedLocations: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
@@ -1261,13 +1273,13 @@ private fun CompactHomeFilters(
         )
 
         HomeRideControlFeatures(
-                config = filterConfig,
-                onSetAdminFlexEnabled = onSetAdminFlexEnabled,
-                onSaveAdminFlex = onSaveAdminFlex,
-                onSetPickupGuardEnabled = onSetPickupGuardEnabled,
-                onSavePickupGuardMax = onSavePickupGuardMax,
-                onSetAdminPickupRejectEnabled = onSetAdminPickupRejectEnabled,
-                onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations,
+            config = config,
+            onSetAdminFlexEnabled = onSetAdminFlexEnabled,
+            onSaveAdminFlex = onSaveAdminFlex,
+            onSetPickupGuardEnabled = onSetPickupGuardEnabled,
+            onSavePickupGuardMax = onSavePickupGuardMax,
+            onSetAdminPickupRejectEnabled = onSetAdminPickupRejectEnabled,
+            onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations,
             onValidationError = onValidationError,
             modifier = Modifier.testTag("home_ride_control_features")
         )
