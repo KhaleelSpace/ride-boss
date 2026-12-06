@@ -576,9 +576,17 @@ class AreaPreferencesAndFiltersTest {
         assertTrue(isDuplicateSubArea("NAMPALLY", reordered, isCandidateGoTo = true))
         assertTrue(isDuplicateSubArea("Nam   pally", reordered, isCandidateGoTo = true))
 
-        // Cross-category collapsed blocking still applies
+        // Cross-side reuse is an advisory, not a save blocker: NO GO wins at runtime.
         val goToGroup = GoToGroup(id = "g1", name = "Group", areas = reordered)
-        assertTrue(
+        val crossSideConflict = findDuplicateSubAreaConflict(
+            candidate = "nam   pally",
+            currentList = emptyList(),
+            allGoToGroups = listOf(goToGroup),
+            isCandidateGoTo = false
+        )
+        assertTrue(crossSideConflict?.crossSide == true)
+        assertFalse(crossSideConflict?.isBlocking == true)
+        assertFalse(
             isDuplicateSubArea(
                 candidate = "nam   pally",
                 currentList = emptyList(),
