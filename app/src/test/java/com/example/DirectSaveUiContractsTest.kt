@@ -49,10 +49,12 @@ class DirectSaveUiContractsTest {
         assertTrue(main.contains("filtersViewModel.uiToastEvent.collect"))
         assertTrue(main.contains("areasViewModel.uiToastEvent.collect"))
         assertTrue(main.contains("Snackbar(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))"))
-        assertTrue(settings.contains(".padding(horizontal = 12.dp, vertical = 8.dp)"))
+        // Admin controls now live on Home, where the shared MainScreen snackbar consumes their feedback.
+        assertFalse(settings.contains("SharedFlow<String>?"))
+        assertFalse(settings.contains("delay(1800)"))
+        assertTrue(main.contains(".padding(horizontal = 12.dp, vertical = 8.dp)"))
         assertTrue(main.contains("AREAS_VALIDATION_NOTICE_MS"))
         assertTrue(main.contains("1_800L"))
-        assertTrue(settings.contains("delay(1800)"))
     }
 
     @Test fun dynamicNumericDraftsFlushAndSuccessFollowsVerifiedPersistence() {
