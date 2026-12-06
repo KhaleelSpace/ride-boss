@@ -29,13 +29,62 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.collect
 
-/** Server-authorized role is checked in navigation AND in the live coordinator. */
+/** Server-authorized role is checked in navigation AND at each admin feature surface. */
 @Composable
 fun AdminSettingsScreen(
+    isAdmin: Boolean,
+    onBack: () -> Unit
+) {
+    if (!isAdmin) return
+    Column(
+        modifier = Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)
+            .testTag("admin_settings_screen"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.Default.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            SectionHeader(
+                title = "Admin Settings",
+                helperText = "Owner-only tools and live diagnostics.",
+                eyebrow = "ADMIN CONTROL CENTRE",
+                icon = Icons.Default.Settings,
+                style = SectionHeaderStyle.ICON_TILE,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Surface(
+            color = rideBossSoftSurface(Color(0xFFDFEDF5), Color(0xFF31475A)),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                "Admin-only live diagnostics. Normal driver accounts cannot access this page.",
+                modifier = Modifier.padding(12.dp),
+                fontSize = 12.sp,
+                color = rideBossSoftSurface(Color(0xFF1E2D38), Color.White)
+            )
+        }
+        // Rapido Stage 1 stays in Admin Settings; it is intentionally not part of Home controls.
+        RapidoStageOneAdminCard()
+    }
+}
+
+/** These controls are rendered on Home, immediately below Multiple Ride Filters, for admins only. */
+@Composable
+fun AdminHomeFeatureControls(
     isAdmin: Boolean,
     config: RideFilterConfig,
     onSetAdminFlexEnabled: (Boolean) -> Unit,
@@ -44,88 +93,39 @@ fun AdminSettingsScreen(
     onSavePickupGuardMax: (String) -> Unit,
     onSetAdminPickupRejectEnabled: (Boolean) -> Unit,
     onSaveAdminPickupBlockedLocations: (String) -> Unit,
-    feedback: SharedFlow<String>?,
-    onBack: () -> Unit
+    onValidationError: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     if (!isAdmin) return
-    var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
-    var noticeCounter by remember { mutableIntStateOf(0) }
-    fun validation(message: String) {
-        noticeCounter++
-        notice = noticeCounter to message
-    }
-    LaunchedEffect(feedback) {
-        feedback?.collect { message -> validation(message) }
-    }
-    LaunchedEffect(notice) {
-        val n = notice
-        if (n != null) {
-            delay(1800)
-            if (notice == n) notice = null
-        }
-    }
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)
-                .testTag("admin_settings_screen"),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.Default.ArrowBack,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                SectionHeader(
-                    title = "Admin Settings",
-                    helperText = "Owner-only tools and live diagnostics.",
-                    eyebrow = "ADMIN CONTROL CENTRE",
-                    icon = Icons.Default.Settings,
-                    style = SectionHeaderStyle.ICON_TILE,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Surface(
-                color = rideBossSoftSurface(Color(0xFFDFEDF5), Color(0xFF31475A)), // Icy blue-grey: unique Admin Settings color.
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Admin-only controls. Normal driver accounts cannot access this page.",
-                    modifier = Modifier.padding(12.dp), fontSize = 12.sp,
-                    color = rideBossSoftSurface(Color(0xFF1E2D38), Color.White))
-            }
-            AdminFlexFilterCard(
-                config = config,
-                onSetEnabled = onSetAdminFlexEnabled,
-                onSaveCriteria = onSaveAdminFlex,
-                onValidationError = ::validation
-            )
-            AdminPickupGuardCard(
-                config = config,
-                onSetEnabled = onSetPickupGuardEnabled,
-                onSaveMaxPickup = onSavePickupGuardMax,
-                onValidationError = ::validation
-            )
-            AdminPickupRejectCard(
-                config = config,
-                onSetEnabled = onSetAdminPickupRejectEnabled,
-                onSaveLocations = onSaveAdminPickupBlockedLocations,
-                onValidationError = ::validation
-            )
-            RapidoStageOneAdminCard()
-        }
-        notice?.let { (_, message) ->
-            Snackbar(modifier = Modifier.align(Alignment.BottomCenter)
-                .padding(horizontal = 12.dp, vertical = 8.dp)) { Text(message) }
-        }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        SectionHeader(
+            title = "Admin Features",
+            helperText = "Owner-only ride controls.",
+            eyebrow = "ADMIN CONTROLS",
+            icon = Icons.Default.Settings,
+            style = SectionHeaderStyle.ICON_TILE
+        )
+        AdminFlexFilterCard(
+            config = config,
+            onSetEnabled = onSetAdminFlexEnabled,
+            onSaveCriteria = onSaveAdminFlex,
+            onValidationError = onValidationError
+        )
+        AdminPickupGuardCard(
+            config = config,
+            onSetEnabled = onSetPickupGuardEnabled,
+            onSaveMaxPickup = onSavePickupGuardMax,
+            onValidationError = onValidationError
+        )
+        AdminPickupRejectCard(
+            config = config,
+            onSetEnabled = onSetAdminPickupRejectEnabled,
+            onSaveLocations = onSaveAdminPickupBlockedLocations,
+            onValidationError = onValidationError
+        )
     }
 }
 
