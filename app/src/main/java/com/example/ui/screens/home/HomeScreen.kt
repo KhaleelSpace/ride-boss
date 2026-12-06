@@ -1268,10 +1268,9 @@ private fun CompactHomeFilters(
                 onSavePickupGuardMax = onSavePickupGuardMax,
                 onSetAdminPickupRejectEnabled = onSetAdminPickupRejectEnabled,
                 onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations,
-                onValidationError = onValidationError,
-                modifier = Modifier.testTag("home_ride_control_features")
-            )
-        }
+            onValidationError = onValidationError,
+            modifier = Modifier.testTag("home_ride_control_features")
+        )
 
         if (!config.isMainFilterEnabled &&
             config.effectiveNormalFilters().none { it.enabled } &&
