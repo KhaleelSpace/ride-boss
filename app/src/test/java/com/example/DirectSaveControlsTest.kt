@@ -34,7 +34,7 @@ class DirectSaveControlsTest {
             DirectFilterToggle.PICKUP_REJECT_GUARD to ("Manual Choice Mode ON" to "Manual Choice Mode OFF"),
             DirectFilterToggle.ADMIN_PICKUP_REJECT to
                 ("Auto Reject Pickup Orders ON" to "Auto Reject Pickup Orders OFF"),
-            DirectFilterToggle.ADMIN_FLEX to ("Admin Flex Filter ON" to "Admin Flex Filter OFF"),
+            DirectFilterToggle.ADMIN_FLEX to ("Flex Filter ON" to "Flex Filter OFF"),
             DirectFilterToggle.BAD_RIDE_ALERT to ("Bad Ride Alert ON" to "Bad Ride Alert OFF"),
             DirectFilterToggle.AUTO_REJECT to ("Auto Reject ON" to "Auto Reject OFF"),
             DirectFilterToggle.BUNDLE to
