@@ -295,7 +295,6 @@ fun MainScreen(
                 BottomTab.HOME -> {
                     HomeScreen(
                         user = user,
-                        isAdmin = currentUser?.isAdminAccount() == true,
                         onSetAdminFlexEnabled = { enabled ->
                             filtersViewModel.setDirectToggle(DirectFilterToggle.ADMIN_FLEX, enabled)
                         },
