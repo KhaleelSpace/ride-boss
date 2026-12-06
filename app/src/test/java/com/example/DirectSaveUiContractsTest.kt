@@ -72,8 +72,12 @@ class DirectSaveUiContractsTest {
         val mutexEnd = viewModel.indexOf("if (result.second != null)", mutexStart)
         assertTrue(mutexStart >= 0 && mutexEnd > mutexStart)
         assertFalse(viewModel.substring(mutexStart, mutexEnd).contains("_uiToastEvent.emit"))
-        assertTrue(sync.contains("if (ownerAfterFetch == userId)"))
-        assertTrue(sync.contains("val uploadRevision = syncPrefs.getLong"))
+        // Foreground sync must detect account-owner changes and concurrent local edits
+        // while the remote snapshot is being fetched before applying that snapshot.
+        assertTrue(sync.contains("val localOwner = syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null)"))
+        assertTrue(sync.contains("val localRevisionBeforeFetch = syncPrefs.getLong(KEY_LOCAL_REVISION, 0L)"))
+        assertTrue(sync.contains("syncPrefs.getString(KEY_LOCAL_OWNER_USER_ID, null) != localOwner"))
+        assertTrue(sync.contains("syncPrefs.getLong(KEY_LOCAL_REVISION, 0L) != localRevisionBeforeFetch"))
     }
 
 }
