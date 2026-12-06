@@ -106,12 +106,4 @@ data class RideFilterConfig(
         additionalNormalFilters ?: DynamicFilterRules.fromLegacy(this)
 }
 
-/**
- * Legacy compatibility helper. These ride controls are now available to every
- * authenticated driver account, so no settings are stripped based on admin role.
- */
-@Deprecated(
-    message = "Flex Filter, Pickup Guard and blocked pickup rules are driver features.",
-    replaceWith = ReplaceWith("this")
-)
-fun RideFilterConfig.withAdminOnlyPickupGuard(user: UserProfile?): RideFilterConfig = this
+
