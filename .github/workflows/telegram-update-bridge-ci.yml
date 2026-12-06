@@ -70,7 +70,7 @@ jobs:
     name: Android bridge, filters & Rapido regression tests
     runs-on: ubuntu-latest
     env:
-      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=35
+      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=34,35
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
       - uses: actions/checkout@v4
@@ -183,7 +183,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=35
+      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=34,35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -222,7 +222,7 @@ jobs:
           import glob
           import xml.etree.ElementTree as ET
           counts = dict(tests=0, failures=0, errors=0, skipped=0)
-          reports = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+          reports = [p for p in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")\n           if not p.endswith("TEST-Gradle-Test-Run--app-testDebugUnitTest.xml")]
           for path in reports:
               root = ET.parse(path).getroot()
               for key in counts:
