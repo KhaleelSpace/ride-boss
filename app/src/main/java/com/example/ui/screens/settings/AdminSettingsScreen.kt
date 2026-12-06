@@ -186,14 +186,14 @@ private fun AdminFlexFilterCard(
                     checked = config.adminFlexFilterEnabled,
                     onCheckedChange = { enabled ->
                         if (enabled && edited) {
-                            onValidationError("Save Admin Flex values before turning it ON.")
+                            onValidationError("Save Flex Filter values before turning it ON.")
                         } else onSetEnabled(enabled)
                     },
                     colors = rideBossSwitchColors(),
                     modifier = Modifier.testTag("admin_flex_filter_toggle")
                 )
             }
-            Text("If all three Admin Flex limits match, accept without GO TO / NO GO. Otherwise, check Main, Additional and Extra Amount Filters with their normal GO TO / NO GO rules. Ride Controls still apply.",
+            Text("If all three Flex Filter limits match, accept without GO TO / NO GO. Otherwise, check Main, Additional and Extra Amount Filters with their normal GO TO / NO GO rules. Ride Controls still apply.",
                 fontSize = 11.sp, color = palette.secondary)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
@@ -235,7 +235,7 @@ private fun AdminFlexFilterCard(
                 }
             }
             if (config.adminFlexFilterEnabled) {
-                Text("ADMIN FLEX ACTIVE • Normal filters remain available as fallback. Pickup Guard is temporarily overridden.",
+                Text("FLEX FILTER ACTIVE • Normal filters remain available as fallback. Pickup Guard is temporarily overridden.",
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, color = palette.content)
             }
         }
