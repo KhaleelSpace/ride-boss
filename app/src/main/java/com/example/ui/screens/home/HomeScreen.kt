@@ -118,7 +118,7 @@ import com.example.ui.components.isCompletedMainFilterNumberDraft
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.components.StatusBadge
-import com.example.ui.screens.settings.AdminHomeFeatureControls
+import com.example.ui.screens.settings.HomeRideControlFeatures
 import com.example.ui.theme.*
 
 const val OFFICIAL_UPDATE_TELEGRAM_URL = "https://t.me/RideBossOfficial"
@@ -151,7 +151,6 @@ fun HomeScreen(
     requestedRunning: Boolean = isRideBossRunning,
     themeMode: String = "SYSTEM",
     onThemeModeChanged: (String) -> Unit = {},
-    isAdmin: Boolean = false,
     onSetAdminFlexEnabled: (Boolean) -> Unit = {},
     onSaveAdminFlex: (String, String, String) -> Unit = { _, _, _ -> },
     onSetPickupGuardEnabled: (Boolean) -> Unit = {},
@@ -1261,9 +1260,7 @@ private fun CompactHomeFilters(
             modifier = Modifier.testTag("home_multiple_ride_filters")
         )
 
-        if (isAdmin) {
-            AdminHomeFeatureControls(
-                isAdmin = isAdmin,
+        HomeRideControlFeatures(
                 config = filterConfig,
                 onSetAdminFlexEnabled = onSetAdminFlexEnabled,
                 onSaveAdminFlex = onSaveAdminFlex,
