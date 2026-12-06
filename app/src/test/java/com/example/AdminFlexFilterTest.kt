@@ -10,13 +10,12 @@ import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
 import com.example.model.RuleDecision
 import com.example.model.UserProfile
-import com.example.model.withAdminOnlyPickupGuard
 import com.example.rules.RideRuleEngine
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
 
-/** Independent Admin filter must not interfere with ordinary customers or Rapido action safety. */
+/** Independent driver Flex Filter must preserve existing preferences and Rapido action safety. */
 class AdminFlexFilterTest {
     private val engine = RideRuleEngine()
     private val blockedArea = listOf(NoGoArea(id = "blocked", name = "Blocked Area", areas = listOf("Blocked Area")))
