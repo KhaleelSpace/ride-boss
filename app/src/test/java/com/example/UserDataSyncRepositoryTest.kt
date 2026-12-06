@@ -427,6 +427,19 @@ class UserDataSyncRepositoryTest {
     }
 
     @Test
+    fun `legacy Main Filter pickup value remains the Fastest Mode fallback when explicitly saved`() = runBlocking {
+        context.dataStore.edit {
+            it[androidx.datastore.preferences.core.stringPreferencesKey("max_pickup_km_val")] = "1.4"
+        }
+
+        assertEquals(
+            1.4f,
+            preferencesRepository.filterConfig.first().fastestModeMaxPickupDistanceKm!!,
+            0.001f
+        )
+    }
+
+    @Test
     fun `fresh installation restores existing account data without a false conflict`() = runBlocking {
         assertTrue(context.dataStore.data.first().asMap().isEmpty())
         val cleanSettings = preferencesRepository.createBackupSnapshot()
