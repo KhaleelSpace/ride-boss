@@ -178,7 +178,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 8dcf710
+          ref: 8dcf710a9a6eef8b4103316db191a38b040cc81c
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@v4
