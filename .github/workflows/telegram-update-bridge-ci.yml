@@ -190,6 +190,9 @@ jobs:
           ref: 8dcf710a9a6eef8b4103316db191a38b040cc81c
           fetch-depth: 0
           persist-credentials: false
+      - name: Align SDK-36-only tests with supported Robolectric SDK 35 for fair baseline comparison
+        run: |
+          sed -i 's/sdk = \[36\]/sdk = [35]/' app/src/test/java/com/example/GreetingScreenshotTest.kt app/src/test/java/com/example/Phase3IntegrationTest.kt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
