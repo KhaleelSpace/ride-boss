@@ -19,7 +19,7 @@ object DirectSaveText {
             if (on) "Quick Random Mode ON • Pickup only" else "Quick Random Mode OFF"
         DirectFilterToggle.PICKUP_REJECT_GUARD ->
             if (on) "Manual Choice Mode ON" else "Manual Choice Mode OFF"
-        DirectFilterToggle.ADMIN_FLEX -> "Admin Flex Filter ${onOff(on)}"
+        DirectFilterToggle.ADMIN_FLEX -> "Flex Filter ${onOff(on)}"
         DirectFilterToggle.ADMIN_PICKUP_REJECT -> "Auto Reject Pickup Orders ${onOff(on)}"
         DirectFilterToggle.BAD_RIDE_ALERT -> "Bad Ride Alert ${onOff(on)}"
         DirectFilterToggle.AUTO_REJECT -> "Auto Reject ${onOff(on)}"

@@ -29,14 +29,62 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.collect
 
-/** Server-authorized role is checked in navigation AND in the live coordinator. */
+/** Server-authorized role is checked in navigation AND at each admin feature surface. */
 @Composable
 fun AdminSettingsScreen(
     isAdmin: Boolean,
+    onBack: () -> Unit
+) {
+    if (!isAdmin) return
+    Column(
+        modifier = Modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)
+            .testTag("admin_settings_screen"),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.Default.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            SectionHeader(
+                title = "Admin Settings",
+                helperText = "Owner-only tools and live diagnostics.",
+                eyebrow = "ADMIN CONTROL CENTRE",
+                icon = Icons.Default.Settings,
+                style = SectionHeaderStyle.ICON_TILE,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Surface(
+            color = rideBossSoftSurface(Color(0xFFDFEDF5), Color(0xFF31475A)),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                "Admin-only live diagnostics. Normal driver accounts cannot access this page.",
+                modifier = Modifier.padding(12.dp),
+                fontSize = 12.sp,
+                color = rideBossSoftSurface(Color(0xFF1E2D38), Color.White)
+            )
+        }
+        // Rapido Stage 1 stays in Admin Settings; it is intentionally not part of Home controls.
+        RapidoStageOneAdminCard()
+    }
+}
+
+/** These controls are available to every driver on Home, immediately below Multiple Ride Filters. */
+@Composable
+fun HomeRideControlFeatures(
     config: RideFilterConfig,
     onSetAdminFlexEnabled: (Boolean) -> Unit,
     onSaveAdminFlex: (String, String, String) -> Unit,
@@ -44,88 +92,38 @@ fun AdminSettingsScreen(
     onSavePickupGuardMax: (String) -> Unit,
     onSetAdminPickupRejectEnabled: (Boolean) -> Unit,
     onSaveAdminPickupBlockedLocations: (String) -> Unit,
-    feedback: SharedFlow<String>?,
-    onBack: () -> Unit
+    onValidationError: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    if (!isAdmin) return
-    var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
-    var noticeCounter by remember { mutableIntStateOf(0) }
-    fun validation(message: String) {
-        noticeCounter++
-        notice = noticeCounter to message
-    }
-    LaunchedEffect(feedback) {
-        feedback?.collect { message -> validation(message) }
-    }
-    LaunchedEffect(notice) {
-        val n = notice
-        if (n != null) {
-            delay(1800)
-            if (notice == n) notice = null
-        }
-    }
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)
-                .testTag("admin_settings_screen"),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.Default.ArrowBack,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                SectionHeader(
-                    title = "Admin Settings",
-                    helperText = "Owner-only tools and live diagnostics.",
-                    eyebrow = "ADMIN CONTROL CENTRE",
-                    icon = Icons.Default.Settings,
-                    style = SectionHeaderStyle.ICON_TILE,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Surface(
-                color = rideBossSoftSurface(Color(0xFFDFEDF5), Color(0xFF31475A)), // Icy blue-grey: unique Admin Settings color.
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Admin-only controls. Normal driver accounts cannot access this page.",
-                    modifier = Modifier.padding(12.dp), fontSize = 12.sp,
-                    color = rideBossSoftSurface(Color(0xFF1E2D38), Color.White))
-            }
-            AdminFlexFilterCard(
-                config = config,
-                onSetEnabled = onSetAdminFlexEnabled,
-                onSaveCriteria = onSaveAdminFlex,
-                onValidationError = ::validation
-            )
-            AdminPickupGuardCard(
-                config = config,
-                onSetEnabled = onSetPickupGuardEnabled,
-                onSaveMaxPickup = onSavePickupGuardMax,
-                onValidationError = ::validation
-            )
-            AdminPickupRejectCard(
-                config = config,
-                onSetEnabled = onSetAdminPickupRejectEnabled,
-                onSaveLocations = onSaveAdminPickupBlockedLocations,
-                onValidationError = ::validation
-            )
-            RapidoStageOneAdminCard()
-        }
-        notice?.let { (_, message) ->
-            Snackbar(modifier = Modifier.align(Alignment.BottomCenter)
-                .padding(horizontal = 12.dp, vertical = 8.dp)) { Text(message) }
-        }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        SectionHeader(
+            title = "Extra Ride Controls",
+            helperText = "Additional ride rules for your account.",
+            eyebrow = "RIDE CONTROLS",
+            icon = Icons.Default.Settings,
+            style = SectionHeaderStyle.ICON_TILE
+        )
+        AdminFlexFilterCard(
+            config = config,
+            onSetEnabled = onSetAdminFlexEnabled,
+            onSaveCriteria = onSaveAdminFlex,
+            onValidationError = onValidationError
+        )
+        AdminPickupGuardCard(
+            config = config,
+            onSetEnabled = onSetPickupGuardEnabled,
+            onSaveMaxPickup = onSavePickupGuardMax,
+            onValidationError = onValidationError
+        )
+        AdminPickupRejectCard(
+            config = config,
+            onSetEnabled = onSetAdminPickupRejectEnabled,
+            onSaveLocations = onSaveAdminPickupBlockedLocations,
+            onValidationError = onValidationError
+        )
     }
 }
 
@@ -179,7 +177,7 @@ private fun AdminFlexFilterCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("ADMIN FLEX FILTER", fontSize = 14.sp,
+                    Text("FLEX FILTER", fontSize = 14.sp,
                         fontWeight = FontWeight.Bold, color = palette.content)
                     Text("Extra acceptance route with normal-filter fallback", fontSize = 11.sp,
                         color = palette.secondary)
@@ -188,14 +186,14 @@ private fun AdminFlexFilterCard(
                     checked = config.adminFlexFilterEnabled,
                     onCheckedChange = { enabled ->
                         if (enabled && edited) {
-                            onValidationError("Save Admin Flex values before turning it ON.")
+                            onValidationError("Save Flex Filter values before turning it ON.")
                         } else onSetEnabled(enabled)
                     },
                     colors = rideBossSwitchColors(),
                     modifier = Modifier.testTag("admin_flex_filter_toggle")
                 )
             }
-            Text("If all three Admin Flex limits match, accept without GO TO / NO GO. Otherwise, check Main, Additional and Extra Amount Filters with their normal GO TO / NO GO rules. Ride Controls still apply.",
+            Text("If all three Flex Filter limits match, accept without GO TO / NO GO. Otherwise, check Main, Additional and Extra Amount Filters with their normal GO TO / NO GO rules. Ride Controls still apply.",
                 fontSize = 11.sp, color = palette.secondary)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
@@ -237,14 +235,14 @@ private fun AdminFlexFilterCard(
                 }
             }
             if (config.adminFlexFilterEnabled) {
-                Text("ADMIN FLEX ACTIVE • Normal filters remain available as fallback. Pickup Guard is temporarily overridden.",
+                Text("FLEX FILTER ACTIVE • Normal filters remain available as fallback. Pickup Guard is temporarily overridden.",
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, color = palette.content)
             }
         }
     }
 }
 
-/** Same Admin-only Pickup Guard controls previously displayed below Home Main Filter. */
+/** Pickup Guard controls displayed in Home's Extra Ride Controls section. */
 @Composable
 private fun AdminPickupGuardCard(
     config: RideFilterConfig,
@@ -360,7 +358,7 @@ private fun AdminPickupGuardCard(
                     fontSize = 10.sp, fontWeight = FontWeight.Bold,
                     color = palette.content)
                 if (config.adminFlexFilterEnabled) {
-                    Text("Admin Flex has priority while ON.", fontSize = 10.sp, color = secondaryText)
+                    Text("Flex Filter has priority while ON.", fontSize = 10.sp, color = secondaryText)
                 }
                 if (config.isFastestModeEnabled && !config.adminFlexFilterEnabled) {
                     Text("Manual Choice takes priority over Quick Random Mode.",
@@ -373,7 +371,7 @@ private fun AdminPickupGuardCard(
 
 
 /**
- * This separate Admin pickup rejection switch is usable together with Pickup
+ * This separate blocked-pickup switch is usable together with Pickup
  * Guard. Fixed text labels, multiline input and a unique pale apricot card
  * retain the light-theme legibility/overflow guarantees.
  */
@@ -409,7 +407,7 @@ private fun AdminPickupRejectCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("AUTO REJECT PICKUP ORDERS", fontWeight = FontWeight.Bold,
                         fontSize = 13.sp, color = colors.content)
-                    Text("Admin Only • Blocked pickup locations", fontSize = 11.sp,
+                    Text("Blocked pickup locations", fontSize = 11.sp,
                         color = colors.secondary)
                 }
                 Switch(

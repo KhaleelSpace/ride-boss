@@ -219,7 +219,7 @@ fun MoreScreen(
                 if (isAdmin) {
                     MoreMenuItem(
                         title = "Admin Settings",
-                        subtitle = "Admin Flex, Pickup Guard & Pickup Rejection",
+                        subtitle = "Rapido Stage 1 telemetry & diagnostics",
                         icon = Icons.Default.Security,
                         iconColor = PrimaryForest,
                         onClick = onNavigateToAdminSettings

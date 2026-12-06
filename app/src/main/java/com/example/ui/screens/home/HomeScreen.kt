@@ -118,6 +118,7 @@ import com.example.ui.components.isCompletedMainFilterNumberDraft
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.components.StatusBadge
+import com.example.ui.screens.settings.HomeRideControlFeatures
 import com.example.ui.theme.*
 
 const val OFFICIAL_UPDATE_TELEGRAM_URL = "https://t.me/RideBossOfficial"
@@ -149,7 +150,13 @@ fun HomeScreen(
     runtimeHealth: com.example.service.RuntimeHealth = com.example.service.RuntimeHealth.STOPPED,
     requestedRunning: Boolean = isRideBossRunning,
     themeMode: String = "SYSTEM",
-    onThemeModeChanged: (String) -> Unit = {}
+    onThemeModeChanged: (String) -> Unit = {},
+    onSetAdminFlexEnabled: (Boolean) -> Unit = {},
+    onSaveAdminFlex: (String, String, String) -> Unit = { _, _, _ -> },
+    onSetPickupGuardEnabled: (Boolean) -> Unit = {},
+    onSavePickupGuardMax: (String) -> Unit = {},
+    onSetAdminPickupRejectEnabled: (Boolean) -> Unit = {},
+    onSaveAdminPickupBlockedLocations: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
@@ -352,6 +359,12 @@ fun HomeScreen(
                 onPersistDynamic = onPersistDynamic,
                 onValidationError = onValidationError,
                 actionSnackbarHost = actionSnackbarHost,
+                onSetAdminFlexEnabled = onSetAdminFlexEnabled,
+                onSaveAdminFlex = onSaveAdminFlex,
+                onSetPickupGuardEnabled = onSetPickupGuardEnabled,
+                onSavePickupGuardMax = onSavePickupGuardMax,
+                onSetAdminPickupRejectEnabled = onSetAdminPickupRejectEnabled,
+                onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations,
                 isEngineEnabled = isEngineEnabled,
                 dashboardStats = dashboardStats,
                 onToggleRideBoss = {
@@ -731,6 +744,12 @@ private fun ActiveHomeDashboard(
     onPersistDynamic: (Boolean, List<DynamicFilterRule>, String, List<DynamicFilterRule>) -> Unit,
     onValidationError: (String) -> Unit,
     actionSnackbarHost: SnackbarHostState,
+    onSetAdminFlexEnabled: (Boolean) -> Unit,
+    onSaveAdminFlex: (String, String, String) -> Unit,
+    onSetPickupGuardEnabled: (Boolean) -> Unit,
+    onSavePickupGuardMax: (String) -> Unit,
+    onSetAdminPickupRejectEnabled: (Boolean) -> Unit,
+    onSaveAdminPickupBlockedLocations: (String) -> Unit,
     isEngineEnabled: Boolean = true,
     dashboardStats: RideDashboardStats,
     onToggleRideBoss: () -> Unit,
@@ -1065,7 +1084,13 @@ private fun ActiveHomeDashboard(
             onCommitNumber = onCommitNumber,
             onPersistDynamic = onPersistDynamic,
             onValidationError = onValidationError,
-            actionSnackbarHost = actionSnackbarHost
+            actionSnackbarHost = actionSnackbarHost,
+            onSetAdminFlexEnabled = onSetAdminFlexEnabled,
+            onSaveAdminFlex = onSaveAdminFlex,
+            onSetPickupGuardEnabled = onSetPickupGuardEnabled,
+            onSavePickupGuardMax = onSavePickupGuardMax,
+            onSetAdminPickupRejectEnabled = onSetAdminPickupRejectEnabled,
+            onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations
         )
     }
 }
@@ -1121,6 +1146,12 @@ private fun CompactHomeFilters(
     onPersistDynamic: (Boolean, List<DynamicFilterRule>, String, List<DynamicFilterRule>) -> Unit,
     onValidationError: (String) -> Unit,
     actionSnackbarHost: SnackbarHostState,
+    onSetAdminFlexEnabled: (Boolean) -> Unit,
+    onSaveAdminFlex: (String, String, String) -> Unit,
+    onSetPickupGuardEnabled: (Boolean) -> Unit,
+    onSavePickupGuardMax: (String) -> Unit,
+    onSetAdminPickupRejectEnabled: (Boolean) -> Unit,
+    onSaveAdminPickupBlockedLocations: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
@@ -1227,8 +1258,6 @@ private fun CompactHomeFilters(
             tagPrefix = "home_main"
         )
 
-        // Admin Pickup Guard controls are available under More → Settings.
-
         DynamicFilterSection(
             title = "Multiple Ride Filters",
             helper = "Additional independent normal fare/pickup/drop choices.",
@@ -1253,6 +1282,18 @@ private fun CompactHomeFilters(
                 onSetToggle(DirectFilterToggle.MULTIPLE_MASTER, enabled)
             },
             modifier = Modifier.testTag("home_multiple_ride_filters")
+        )
+
+        HomeRideControlFeatures(
+            config = config,
+            onSetAdminFlexEnabled = onSetAdminFlexEnabled,
+            onSaveAdminFlex = onSaveAdminFlex,
+            onSetPickupGuardEnabled = onSetPickupGuardEnabled,
+            onSavePickupGuardMax = onSavePickupGuardMax,
+            onSetAdminPickupRejectEnabled = onSetAdminPickupRejectEnabled,
+            onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations,
+            onValidationError = onValidationError,
+            modifier = Modifier.testTag("home_ride_control_features")
         )
 
         if (!config.isMainFilterEnabled &&

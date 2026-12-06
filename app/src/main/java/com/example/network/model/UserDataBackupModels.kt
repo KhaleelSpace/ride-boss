@@ -83,12 +83,12 @@ data class UserSettingsBackupDto(
     // Additive Android-client backup fields. Older backups safely default to OFF.
     @Json(name = "pickupRejectGuardEnabled") val pickupRejectGuardEnabled: Boolean = false,
     @Json(name = "pickupRejectGuardMaxPickupKm") val pickupRejectGuardMaxPickupKm: Float = 0.6f,
-    // Additive v1 fields; older backups default to OFF and conservative limits.
+    // Additive driver Flex Filter fields; older backups default to OFF and conservative limits.
     @Json(name = "adminFlexFilterEnabled") val adminFlexFilterEnabled: Boolean = false,
     @Json(name = "adminFlexMinFareRupees") val adminFlexMinFareRupees: Float = 80f,
     @Json(name = "adminFlexMaxPickupKm") val adminFlexMaxPickupKm: Float = 0.7f,
     @Json(name = "adminFlexMaxDropKm") val adminFlexMaxDropKm: Float = 6f,
-    // Optional additions; older backups default to OFF with no blocked pickup addresses.
+    // Driver blocked-pickup preferences; older backups default to OFF with no addresses.
     @Json(name = "adminPickupRejectEnabled") val adminPickupRejectEnabled: Boolean = false,
     @Json(name = "adminPickupBlockedLocations") val adminPickupBlockedLocations: List<String> = emptyList(),
     // Optional additions remain backward-compatible with existing server snapshots.

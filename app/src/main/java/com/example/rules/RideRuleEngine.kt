@@ -41,7 +41,7 @@ class RideRuleEngine {
                 !guardDistanceReject) return true
             if (guardDistanceReject) return false
             if (config.adminFlexFilterEnabled) {
-                // Admin Flex is an additional ACCEPT route, not a global override.
+                // Flex Filter is an additional ACCEPT route, not a global override.
                 // A full Flex match bypasses Areas, but a non-match falls back to
                 // ordinary Main/Additional/Extra filters, which require location data.
                 val pickup = input.pickupDistanceKm
@@ -92,8 +92,8 @@ class RideRuleEngine {
     }
 
     /**
-     * The Admin-only blocked-pickup list is a safety veto. It is checked BEFORE
-     * Admin Flex, Pickup Guard, and the normal GO TO / NO GO filter pipeline.
+     * The driver-configured blocked-pickup list is a safety veto. It is checked BEFORE
+     * Flex Filter, Pickup Guard, and the normal GO TO / NO GO filter pipeline.
      * Saved names must match complete pickup address segments, never substrings.
      * One saved full address may span multiple comma-separated segments.
      */
@@ -208,13 +208,13 @@ class RideRuleEngine {
     }
 
     /**
-     * Independent Admin-only acceptance criteria; active only after the coordinator
-     * strips the flag for non-Admin sessions. A matched Flex offer bypasses GO TO /
+     * Independent Flex Filter criteria, available to every driver account; active after the coordinator
+     * applies the saved driver preference. A matched Flex offer bypasses GO TO /
      * NO GO and normal filters. A non-match is eligible for standard-filter fallback
      * in evaluateRide(). Bundle/Multi-Stop gates remain authoritative.
      */
     fun evaluateAdminFlex(input: RideRuleInput, config: RideFilterConfig): RideRuleResult {
-        require(config.adminFlexFilterEnabled) { "Admin Flex must be enabled and role-authorized" }
+        require(config.adminFlexFilterEnabled) { "Flex Filter must be enabled" }
         if (input.isBundleOrder && !config.isBundleOrdersEnabled) return RideRuleResult(
             RuleDecision.IGNORE, "Bundle Orders OFF", "RAPIDO_BUNDLE_IGNORED"
         )
@@ -239,26 +239,26 @@ class RideRuleEngine {
             config.adminFlexMaxPickupKm, config.adminFlexMaxDropKm)
             .all { it.isFinite() && it >= 0f }
         if (!valuesValid) return RideRuleResult(
-            RuleDecision.IGNORE, "Admin Flex settings are invalid", "ADMIN_FLEX_INVALID_RULE"
+            RuleDecision.IGNORE, "Flex Filter settings are invalid", "ADMIN_FLEX_INVALID_RULE"
         )
         val failure: Pair<String, String>? = when {
             !input.fareInRupees.isFinite() || input.fareInRupees <= 0f ->
-                "Admin Flex — Fare unavailable" to "ADMIN_FLEX_MISSING_FARE"
+                "Flex Filter — Fare unavailable" to "ADMIN_FLEX_MISSING_FARE"
             input.fareInRupees < config.adminFlexMinFareRupees ->
-                "Admin Flex — Fare ₹${input.fareInRupees.toInt()} below minimum ₹${config.adminFlexMinFareRupees.toInt()}" to "ADMIN_FLEX_MIN_FARE"
+                "Flex Filter — Fare ₹${input.fareInRupees.toInt()} below minimum ₹${config.adminFlexMinFareRupees.toInt()}" to "ADMIN_FLEX_MIN_FARE"
             input.pickupDistanceKm?.isFinite() != true ->
-                "Admin Flex — Pickup distance unavailable" to "ADMIN_FLEX_MISSING_PICKUP"
+                "Flex Filter — Pickup distance unavailable" to "ADMIN_FLEX_MISSING_PICKUP"
             input.pickupDistanceKm?.let { it > config.adminFlexMaxPickupKm } == true ->
-                "Admin Flex — Pickup ${input.pickupDistanceKm} km exceeds ${config.adminFlexMaxPickupKm} km" to "ADMIN_FLEX_MAX_PICKUP"
+                "Flex Filter — Pickup ${input.pickupDistanceKm} km exceeds ${config.adminFlexMaxPickupKm} km" to "ADMIN_FLEX_MAX_PICKUP"
             input.dropDistanceKm?.isFinite() != true ->
-                "Admin Flex — Drop distance unavailable" to "ADMIN_FLEX_MISSING_DROP"
+                "Flex Filter — Drop distance unavailable" to "ADMIN_FLEX_MISSING_DROP"
             input.dropDistanceKm?.let { it > config.adminFlexMaxDropKm } == true ->
-                "Admin Flex — Drop ${input.dropDistanceKm} km exceeds ${config.adminFlexMaxDropKm} km" to "ADMIN_FLEX_MAX_DROP"
+                "Flex Filter — Drop ${input.dropDistanceKm} km exceeds ${config.adminFlexMaxDropKm} km" to "ADMIN_FLEX_MAX_DROP"
             else -> null
         }
         return if (failure == null) RideRuleResult(
             RuleDecision.ACCEPT,
-            "Admin Flex matched • Fare ₹${input.fareInRupees.toInt()}, Pickup ${input.pickupDistanceKm} km, Drop ${input.dropDistanceKm} km",
+            "Flex Filter matched • Fare ₹${input.fareInRupees.toInt()}, Pickup ${input.pickupDistanceKm} km, Drop ${input.dropDistanceKm} km",
             "ADMIN_FLEX_ACCEPT_RULE"
         ) else RideRuleResult(failingDecision, failure.first, failure.second)
     }
@@ -290,7 +290,7 @@ class RideRuleEngine {
                             input, normalConfig, noGoAreas, goToGroups
                         )
                         if (fallback.decision == RuleDecision.ACCEPT)
-                            fallback.copy(reason = "Admin Flex fallback • " + fallback.reason)
+                            fallback.copy(reason = "Flex Filter fallback • " + fallback.reason)
                         else fallback
                     }
                 }
