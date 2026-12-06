@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
-      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=35
+      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=34,35
     steps:
       - uses: actions/checkout@v4
         with:
