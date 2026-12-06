@@ -160,6 +160,14 @@ jobs:
 
       - name: Complete Android unit-test suite (includes bridge, filters and Rapido regressions)
         run: ./gradlew :app:testDebugUnitTest
+      - name: Upload Android unit-test XML reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ride-boss-android-test-results
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn
+          retention-days: 7
       - name: Compile debug APK only (no publication or installation)
         run: ./gradlew :app:assembleDebug
       - name: Upload CI debug APK for inspection (temporary CI signing; not an update for an existing signed install)
@@ -199,6 +207,14 @@ jobs:
           keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Validation" -keyalg RSA -keysize 2048 -validity 2
       - name: Run complete Android unit-test suite at baseline commit
         run: ./gradlew :app:testDebugUnitTest
+      - name: Upload baseline Android unit-test XML reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ride-boss-android-baseline-test-results
+          path: app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn
+          retention-days: 7
       - name: Report baseline unit-test counts
         if: always()
         shell: python
