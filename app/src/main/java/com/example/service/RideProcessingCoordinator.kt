@@ -19,7 +19,6 @@ import com.example.model.RideRuleInput
 import com.example.model.RideRuleResult
 import com.example.model.RuleDecision
 import com.example.model.UserProfile
-import com.example.model.withAdminOnlyPickupGuard
 import com.example.platform.RideOfferDetector
 import com.example.repository.AppConfigRepository
 import com.example.repository.AreaRepository
@@ -874,8 +873,8 @@ class RideProcessingCoordinator(
         val latestRules = if (liveRuntime) cachedRules.value ?: cachedRules.filterNotNull().first()
             else RuntimeRules(preferencesRepository.filterConfig.first(), areaRepository.noGoAreas.first(), areaRepository.goToGroups.first())
         val latestConfig = latestRules.config
-        // Legacy preference helper is a no-op: all three Home ride controls are available to all driver accounts.
-        val filterConfig = latestConfig.withAdminOnlyPickupGuard(authRepository.currentUserValue)
+        // Flex Filter, Pickup Guard and blocked pickup rules are available to every driver account.
+        val filterConfig = latestConfig
         val noGoAreas = latestRules.noGo
         val goToGroups = latestRules.goTo
 
