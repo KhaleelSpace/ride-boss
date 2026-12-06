@@ -225,7 +225,10 @@ jobs:
           import glob
           import xml.etree.ElementTree as ET
           counts = dict(tests=0, failures=0, errors=0, skipped=0)
-          reports = [p for p in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")\n           if not p.endswith("TEST-Gradle-Test-Run--app-testDebugUnitTest.xml")]
+          reports = [
+              p for p in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+              if not p.endswith("TEST-Gradle-Test-Run--app-testDebugUnitTest.xml")
+          ]
           for path in reports:
               root = ET.parse(path).getroot()
               for key in counts:
