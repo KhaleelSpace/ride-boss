@@ -441,6 +441,13 @@ class UserDataSyncRepositoryTest {
 
     @Test
     fun `fresh installation restores existing account data without a false conflict`() = runBlocking {
+        // This scenario represents an ordinary customer, not an approved pilot account.
+        sessionManager.saveTokens(
+            accessToken = "access",
+            refreshToken = "refresh",
+            userId = "user_backup_1",
+            email = "customer@example.com"
+        )
         assertTrue(context.dataStore.data.first().asMap().isEmpty())
         val cleanSettings = preferencesRepository.createBackupSnapshot()
         val normalizedCleanSettings = cleanSettings.copy(
