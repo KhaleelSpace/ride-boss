@@ -82,10 +82,9 @@ fun AdminSettingsScreen(
     }
 }
 
-/** These controls are rendered on Home, immediately below Multiple Ride Filters, for admins only. */
+/** These controls are available to every driver on Home, immediately below Multiple Ride Filters. */
 @Composable
-fun AdminHomeFeatureControls(
-    isAdmin: Boolean,
+fun HomeRideControlFeatures(
     config: RideFilterConfig,
     onSetAdminFlexEnabled: (Boolean) -> Unit,
     onSaveAdminFlex: (String, String, String) -> Unit,
@@ -96,15 +95,14 @@ fun AdminHomeFeatureControls(
     onValidationError: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (!isAdmin) return
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         SectionHeader(
-            title = "Admin Features",
-            helperText = "Owner-only ride controls.",
-            eyebrow = "ADMIN CONTROLS",
+            title = "Extra Ride Controls",
+            helperText = "Additional ride rules for your account.",
+            eyebrow = "RIDE CONTROLS",
             icon = Icons.Default.Settings,
             style = SectionHeaderStyle.ICON_TILE
         )
@@ -179,7 +177,7 @@ private fun AdminFlexFilterCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("ADMIN FLEX FILTER", fontSize = 14.sp,
+                    Text("FLEX FILTER", fontSize = 14.sp,
                         fontWeight = FontWeight.Bold, color = palette.content)
                     Text("Extra acceptance route with normal-filter fallback", fontSize = 11.sp,
                         color = palette.secondary)
@@ -244,7 +242,7 @@ private fun AdminFlexFilterCard(
     }
 }
 
-/** Admin-only Pickup Guard controls displayed in Home's Admin Features section. */
+/** Pickup Guard controls displayed in Home's Extra Ride Controls section. */
 @Composable
 private fun AdminPickupGuardCard(
     config: RideFilterConfig,
@@ -360,7 +358,7 @@ private fun AdminPickupGuardCard(
                     fontSize = 10.sp, fontWeight = FontWeight.Bold,
                     color = palette.content)
                 if (config.adminFlexFilterEnabled) {
-                    Text("Admin Flex has priority while ON.", fontSize = 10.sp, color = secondaryText)
+                    Text("Flex Filter has priority while ON.", fontSize = 10.sp, color = secondaryText)
                 }
                 if (config.isFastestModeEnabled && !config.adminFlexFilterEnabled) {
                     Text("Manual Choice takes priority over Quick Random Mode.",
@@ -409,7 +407,7 @@ private fun AdminPickupRejectCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("AUTO REJECT PICKUP ORDERS", fontWeight = FontWeight.Bold,
                         fontSize = 13.sp, color = colors.content)
-                    Text("Admin Only • Blocked pickup locations", fontSize = 11.sp,
+                    Text("Blocked pickup locations", fontSize = 11.sp,
                         color = colors.secondary)
                 }
                 Switch(
