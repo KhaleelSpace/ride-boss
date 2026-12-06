@@ -244,7 +244,7 @@ private fun AdminFlexFilterCard(
     }
 }
 
-/** Same Admin-only Pickup Guard controls previously displayed below Home Main Filter. */
+/** Admin-only Pickup Guard controls displayed in Home's Admin Features section. */
 @Composable
 private fun AdminPickupGuardCard(
     config: RideFilterConfig,
