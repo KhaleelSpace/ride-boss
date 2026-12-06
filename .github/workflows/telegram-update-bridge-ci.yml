@@ -168,3 +168,50 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+
+  android-baseline-comparison:
+    name: Android full-suite baseline comparison (8dcf710)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8dcf710
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Read baseline Gradle version
+        run: |
+          GRADLE_VERSION=$(sed -n 's#.*gradle-\\([0-9.]*\\)-\\(bin\\|all\\)\\.zip.*#\\1#p' gradle/wrapper/gradle-wrapper.properties)
+          echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          cache-read-only: true
+      - name: Generate baseline wrapper in runner
+        run: |
+          gradle wrapper --gradle-version "$GRADLE_VERSION" --distribution-type bin
+          chmod +x ./gradlew
+      - name: Create disposable baseline debug keystore
+        run: |
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Validation" -keyalg RSA -keysize 2048 -validity 2
+      - name: Run complete Android unit-test suite at baseline commit
+        run: ./gradlew :app:testDebugUnitTest
+      - name: Report baseline unit-test counts
+        if: always()
+        shell: python
+        run: |
+          import glob
+          import xml.etree.ElementTree as ET
+          counts = dict(tests=0, failures=0, errors=0, skipped=0)
+          reports = glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
+          for path in reports:
+              root = ET.parse(path).getroot()
+              for key in counts:
+                  counts[key] += int(root.attrib.get(key, 0))
+          print(f"Baseline reports: {len(reports)}; {counts}")
