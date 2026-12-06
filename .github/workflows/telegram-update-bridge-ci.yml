@@ -233,6 +233,14 @@ jobs:
               p for p in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
               if not p.endswith("TEST-Gradle-Test-Run--app-testDebugUnitTest.xml")
           ]
+          if not reports:
+              print(
+                  "Baseline test reports unavailable: the baseline test task did not produce XML. "
+                  "Check the baseline test-step log; dependency resolution or an infrastructure "
+                  "failure may have prevented execution. This informational baseline does not "
+                  "replace the current-branch gating test suite."
+              )
+              raise SystemExit(0)
           for path in reports:
               root = ET.parse(path).getroot()
               for key in counts:
