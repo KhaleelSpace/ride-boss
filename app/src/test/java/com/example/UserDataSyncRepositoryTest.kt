@@ -686,9 +686,16 @@ class UserDataSyncRepositoryTest {
             versionedSyncEnabled = true
         )
 
-        assertEquals(UserDataSyncOutcome.CONFLICT, repository.restoreOrSeedCurrentUser().getOrThrow())
-        assertEquals("user_backup_1", repository.conflictState.value?.localOwnerUserId)
-        assertTrue(repository.conflictState.value?.hasSavedLocalArchive == true)
+        // Ordinary customers automatically restore the website copy on account switch.
+        // The previous account's device snapshot remains archived and can still be restored
+        // explicitly without uploading one account's data to another account.
+        assertEquals(UserDataSyncOutcome.RESTORED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertNull(repository.conflictState.value)
+        assertEquals("user_backup_previous", syncPrefs.getString("local_owner_user_id", null))
+        assertEquals(false, preferencesRepository.isTutorialCompleted.first())
+        assertEquals(500f, preferencesRepository.filterConfig.first().fareFilterConfig.minFareRupees)
+        assertTrue(areaRepository.noGoAreas.first().isEmpty())
+        assertTrue(syncPrefs.all.keys.any { it.startsWith("preserved_local_snapshot_user_backup_previous_") })
 
         assertEquals(
             UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES,
