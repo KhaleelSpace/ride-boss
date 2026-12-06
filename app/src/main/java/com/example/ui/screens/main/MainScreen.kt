@@ -295,6 +295,21 @@ fun MainScreen(
                 BottomTab.HOME -> {
                     HomeScreen(
                         user = user,
+                        isAdmin = currentUser?.isAdminAccount() == true,
+                        onSetAdminFlexEnabled = { enabled ->
+                            filtersViewModel.setDirectToggle(DirectFilterToggle.ADMIN_FLEX, enabled)
+                        },
+                        onSaveAdminFlex = filtersViewModel::saveAdminFlexCriteria,
+                        onSetPickupGuardEnabled = { enabled ->
+                            filtersViewModel.setDirectToggle(DirectFilterToggle.PICKUP_REJECT_GUARD, enabled)
+                        },
+                        onSavePickupGuardMax = { raw ->
+                            filtersViewModel.setDirectNumeric(DirectNumericField.PICKUP_GUARD_MAX, raw)
+                        },
+                        onSetAdminPickupRejectEnabled = { enabled ->
+                            filtersViewModel.setDirectToggle(DirectFilterToggle.ADMIN_PICKUP_REJECT, enabled)
+                        },
+                        onSaveAdminPickupBlockedLocations = filtersViewModel::saveAdminPickupBlockedLocations,
                         plans = plans,
                         isRideBossRunning = runtimeHealth == com.example.service.RuntimeHealth.HEALTHY,
                         filterConfig = filterConfig,
