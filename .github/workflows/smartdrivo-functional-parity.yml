@@ -19,6 +19,8 @@ jobs:
     name: Android policy, persistence, navigation and Rapido regression
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    env:
+      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=35
     steps:
       - uses: actions/checkout@v4
         with:
