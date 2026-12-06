@@ -1269,7 +1269,7 @@ private fun CompactHomeFilters(
                 onSetAdminPickupRejectEnabled = onSetAdminPickupRejectEnabled,
                 onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations,
                 onValidationError = onValidationError,
-                modifier = Modifier.testTag("home_admin_feature_controls")
+                modifier = Modifier.testTag("home_ride_control_features")
             )
         }
 
