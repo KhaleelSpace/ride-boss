@@ -301,7 +301,7 @@ class HomeFilterUiContractTest {
     }
 
     @Test
-    fun adminFeatureControls_moveUnderMultipleRideFiltersAndRemainAdminOnly() {
+    fun driverRideControls_moveUnderMultipleRideFiltersAndAreAvailableToAllAccounts() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val settings = source("ui/screens/settings/AdminSettingsScreen.kt")
         val navigation = source("ui/navigation/RideBossNavGraph.kt")
@@ -309,14 +309,18 @@ class HomeFilterUiContractTest {
         val preferences = source("repository/RidePreferencesRepository.kt")
 
         val multipleFiltersPosition = home.indexOf("title = \"Multiple Ride Filters\"")
-        val adminControlsPosition = home.indexOf("AdminHomeFeatureControls(")
+        val adminControlsPosition = home.indexOf("HomeRideControlFeatures(")
         assertTrue(multipleFiltersPosition >= 0)
         assertTrue(adminControlsPosition > multipleFiltersPosition)
-        assertTrue(home.contains("if (isAdmin)"))
+        assertFalse(home.contains("if (isAdmin)"))
         assertTrue(home.contains("home_admin_feature_controls"))
-        assertTrue(main.contains("isAdmin = currentUser?.isAdminAccount() == true"))
+        assertFalse(main.contains("isAdmin = currentUser?.isAdminAccount() == true"))
 
-        assertTrue(settings.contains("fun AdminHomeFeatureControls("))
+        assertTrue(settings.contains("fun HomeRideControlFeatures("))
+        val homeControls = settings.substringAfter("fun HomeRideControlFeatures(")
+            .substringBefore("private fun adminFlexNumber(")
+        assertFalse(homeControls.contains("isAdmin"))
+        assertFalse(homeControls.contains("if (!isAdmin) return"))
         assertTrue(settings.contains("if (!isAdmin) return"))
         for (tag in listOf(
             "admin_flex_filter_card", "admin_flex_filter_toggle",
