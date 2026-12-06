@@ -208,7 +208,11 @@ jobs:
       - name: Create disposable baseline debug keystore
         run: |
           keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Validation" -keyalg RSA -keysize 2048 -validity 2
-      - name: Run complete Android unit-test suite at baseline commit
+      - name: Run complete Android unit-test suite at baseline commit (informational baseline)
+        # The historical baseline is allowed to contain known failures. Keep running every test
+        # and retain XML/count reports, but do not make old baseline failures block the current PR.
+        # The current-branch complete Android suite above remains a required gating check.
+        continue-on-error: true
         run: ./gradlew :app:testDebugUnitTest
       - name: Upload baseline Android unit-test XML reports
         if: always()
@@ -229,6 +233,14 @@ jobs:
               p for p in glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")
               if not p.endswith("TEST-Gradle-Test-Run--app-testDebugUnitTest.xml")
           ]
+          if not reports:
+              print(
+                  "Baseline test reports unavailable: the baseline test task did not produce XML. "
+                  "Check the baseline test-step log; dependency resolution or an infrastructure "
+                  "failure may have prevented execution. This informational baseline does not "
+                  "replace the current-branch gating test suite."
+              )
+              raise SystemExit(0)
           for path in reports:
               root = ET.parse(path).getroot()
               for key in counts:

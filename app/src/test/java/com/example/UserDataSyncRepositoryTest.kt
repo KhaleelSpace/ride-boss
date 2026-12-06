@@ -441,6 +441,13 @@ class UserDataSyncRepositoryTest {
 
     @Test
     fun `fresh installation restores existing account data without a false conflict`() = runBlocking {
+        // This scenario represents an ordinary customer, not an approved pilot account.
+        sessionManager.saveTokens(
+            accessToken = "access",
+            refreshToken = "refresh",
+            userId = "user_backup_1",
+            email = "customer@example.com"
+        )
         assertTrue(context.dataStore.data.first().asMap().isEmpty())
         val cleanSettings = preferencesRepository.createBackupSnapshot()
         val normalizedCleanSettings = cleanSettings.copy(
@@ -614,6 +621,13 @@ class UserDataSyncRepositoryTest {
 
     @Test
     fun `different local account owner is preserved and cannot be uploaded to current account`() = runBlocking {
+        // This path verifies ordinary-customer auto-restore; pilot accounts use manual review.
+        sessionManager.saveTokens(
+            accessToken = "access",
+            refreshToken = "refresh",
+            userId = "user_backup_1",
+            email = "customer@example.com"
+        )
         val syncPrefs = context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
         syncPrefs.edit()
             .putString("local_owner_user_id", "user_backup_previous")
@@ -672,9 +686,16 @@ class UserDataSyncRepositoryTest {
             versionedSyncEnabled = true
         )
 
-        assertEquals(UserDataSyncOutcome.CONFLICT, repository.restoreOrSeedCurrentUser().getOrThrow())
-        assertEquals("user_backup_1", repository.conflictState.value?.localOwnerUserId)
-        assertTrue(repository.conflictState.value?.hasSavedLocalArchive == true)
+        // Ordinary customers automatically restore the website copy on account switch.
+        // The previous account's device snapshot remains archived and can still be restored
+        // explicitly without uploading one account's data to another account.
+        assertEquals(UserDataSyncOutcome.RESTORED, repository.restoreOrSeedCurrentUser().getOrThrow())
+        assertNull(repository.conflictState.value)
+        assertEquals("user_backup_previous", syncPrefs.getString("local_owner_user_id", null))
+        assertEquals(false, preferencesRepository.isTutorialCompleted.first())
+        assertEquals(500f, preferencesRepository.filterConfig.first().fareFilterConfig.minFareRupees)
+        assertTrue(areaRepository.noGoAreas.first().isEmpty())
+        assertTrue(syncPrefs.all.keys.any { it.startsWith("preserved_local_snapshot_user_backup_previous_") })
 
         assertEquals(
             UserDataSyncOutcome.UPLOADED_LOCAL_CHANGES,
