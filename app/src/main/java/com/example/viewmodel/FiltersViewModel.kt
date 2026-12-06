@@ -129,7 +129,7 @@ class FiltersViewModel(
         }
     }
 
-    /** Save the independent Admin Flex triple in one DataStore transaction. */
+    /** Save the independent Flex Filter criteria in one DataStore transaction. */
     /** Commit Admin pickup exclusions without changing any other filter or group. */
     fun saveAdminPickupBlockedLocations(raw: String) {
         val parsed = try {
@@ -154,13 +154,13 @@ class FiltersViewModel(
         val values = try {
             listOf(minFareRaw, pickupRaw, dropRaw).map { raw ->
                 DirectSaveText.safeNumber(raw)
-                    ?: throw IllegalArgumentException("Enter all three Admin Flex values.")
+                    ?: throw IllegalArgumentException("Enter all three Flex Filter values.")
             }
         } catch (e: IllegalArgumentException) {
-            reportValidationError(e.message ?: "Enter valid Admin Flex values.")
+            reportValidationError(e.message ?: "Enter valid Flex Filter values.")
             return
         }
-        commit("Admin Flex Filter settings saved") {
+        commit("Flex Filter settings saved") {
             val current = preferencesRepository.filterConfig.first()
             if (current.adminFlexMinFareRupees == values[0] &&
                 current.adminFlexMaxPickupKm == values[1] &&
@@ -170,7 +170,7 @@ class FiltersViewModel(
             check(saved.adminFlexMinFareRupees == values[0] &&
                 saved.adminFlexMaxPickupKm == values[1] &&
                 saved.adminFlexMaxDropKm == values[2]) {
-                "Admin Flex settings could not be verified."
+                "Flex Filter settings could not be verified."
             }
             true
         }
