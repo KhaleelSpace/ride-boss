@@ -83,13 +83,13 @@ data class RideFilterConfig(
     // Independent manual choice mode. OFF preserves all established auto-accept rules.
     val pickupRejectGuardEnabled: Boolean = false,
     val pickupRejectGuardMaxPickupKm: Float = 0.6f,
-    // Independent Admin-only alternative. Defaults OFF and requires all three criteria.
+    // Independent driver Flex Filter alternative. Defaults OFF and requires all three criteria.
     // Area groups, Main/Multiple/Extra and Quick Random are ignored only while enabled.
     val adminFlexFilterEnabled: Boolean = false,
     val adminFlexMinFareRupees: Float = 80f,
     val adminFlexMaxPickupKm: Float = 0.7f,
     val adminFlexMaxDropKm: Float = 6.0f,
-    // Explicit Admin-only pickup exclusions; never affect ordinary driver accounts.
+    // Explicit driver-configured pickup exclusions. Disabled by default.
     val adminPickupRejectEnabled: Boolean = false,
     val adminPickupBlockedLocations: List<String> = emptyList(),
     // SmartDrivo-compatible, opt-in exclusive earnings modes. Defaults preserve current rules.
@@ -107,11 +107,11 @@ data class RideFilterConfig(
 }
 
 /**
- * Apply the existing authenticated Admin role to Pickup Guard in memory only.
- * Customer sessions cannot use a Guard preference left by an Admin session;
- * the persisted preference is unchanged when returning to Admin.
+ * Legacy compatibility helper. These ride controls are now available to every
+ * authenticated driver account, so no settings are stripped based on admin role.
  */
-fun RideFilterConfig.withAdminOnlyPickupGuard(user: UserProfile?): RideFilterConfig =
-    if (user?.isAdminAccount() == true) this
-    else copy(pickupRejectGuardEnabled = false, adminFlexFilterEnabled = false,
-        adminPickupRejectEnabled = false)
+@Deprecated(
+    message = "Flex Filter, Pickup Guard and blocked pickup rules are driver features.",
+    replaceWith = ReplaceWith("this")
+)
+fun RideFilterConfig.withAdminOnlyPickupGuard(user: UserProfile?): RideFilterConfig = this
