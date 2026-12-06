@@ -208,7 +208,11 @@ jobs:
       - name: Create disposable baseline debug keystore
         run: |
           keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Validation" -keyalg RSA -keysize 2048 -validity 2
-      - name: Run complete Android unit-test suite at baseline commit
+      - name: Run complete Android unit-test suite at baseline commit (informational baseline)
+        # The historical baseline is allowed to contain known failures. Keep running every test
+        # and retain XML/count reports, but do not make old baseline failures block the current PR.
+        # The current-branch complete Android suite above remains a required gating check.
+        continue-on-error: true
         run: ./gradlew :app:testDebugUnitTest
       - name: Upload baseline Android unit-test XML reports
         if: always()
