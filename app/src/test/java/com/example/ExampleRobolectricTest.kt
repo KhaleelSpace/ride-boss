@@ -31,14 +31,19 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `fare filter rejects rides below minimum fare threshold when auto reject is ON`() {
+    fun `Bad Ride Alert keeps a below-minimum-fare ride review-only`() {
         val filterConfig = RideFilterConfig(
             filterMode = FilterMode.FARE,
             fareFilterConfig = FareFilterConfig(
                 minFareRupees = 150f,
                 maxFareRupees = null
             ),
-            isAutoRejectBadOrdersEnabled = true
+            distanceFilterConfig = DistanceFilterConfig(
+                maxPickupDistanceKm = 5f,
+                maxDropDistanceKm = 10f
+            ),
+            isAutoRejectBadOrdersEnabled = true,
+            isAutoDeclineBadRidesEnabled = false
         )
 
         val rideInput = RideRuleInput(
@@ -58,8 +63,9 @@ class ExampleRobolectricTest {
             goToGroups = emptyList()
         )
 
-        assertEquals(RuleDecision.REJECT, result.decision)
-        assertTrue(result.reason.contains("below minimum configured fare") || result.reason.contains("below minimum"))
+        assertEquals(RuleDecision.IGNORE, result.decision)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.appliedRule)
+        assertTrue(result.reason.contains("below minimum"))
     }
 
     @Test
@@ -113,7 +119,7 @@ class ExampleRobolectricTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "Koramangala",
             dropDistanceKm = 5.0f,
-            dropArea = "Silk Board Junction"
+            dropArea = "Silk Board"
         )
 
         val engine = RideRuleEngine()
@@ -125,6 +131,7 @@ class ExampleRobolectricTest {
         )
 
         assertEquals(RuleDecision.REJECT, result.decision)
+        assertEquals("NO_GO_AREA_RULE", result.appliedRule)
         assertTrue(result.reason.contains("Silk Board"))
     }
 }
