@@ -371,7 +371,7 @@ private fun AdminPickupGuardCard(
 
 
 /**
- * This separate Admin pickup rejection switch is usable together with Pickup
+ * This separate blocked-pickup switch is usable together with Pickup
  * Guard. Fixed text labels, multiline input and a unique pale apricot card
  * retain the light-theme legibility/overflow guarantees.
  */
