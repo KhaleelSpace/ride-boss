@@ -448,9 +448,9 @@ class UserDataSyncRepositoryTest {
         )
         assertFalse(cleanSettings.multipleFiltersMasterEnabled)
         assertFalse(cleanSettings.extraFiltersMasterEnabled)
-        assertNull(cleanSettings.fastestModeMaxPickupDistanceKm)
-        assertNull(preferencesRepository.filterConfig.first().fastestModeMaxPickupDistanceKm)
-        assertNull(RideFilterConfig().fastestModeMaxPickupDistanceKm)
+        assertEquals(3.0f, cleanSettings.fastestModeMaxPickupDistanceKm!!, 0.001f)
+        assertEquals(3.0f, preferencesRepository.filterConfig.first().fastestModeMaxPickupDistanceKm!!, 0.001f)
+        assertEquals(3.0f, RideFilterConfig().fastestModeMaxPickupDistanceKm!!, 0.001f)
         api.serverRevision = 4
         api.remoteBackup = UserDataBackupDto(
             schemaVersion = 1,
