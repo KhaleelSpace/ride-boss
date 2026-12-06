@@ -16,13 +16,13 @@ class RideHistoryOutcomeTest {
     }
 
     @Test
-    fun noGoAndRejectRecords_areFiltered() {
+    fun legacyNoGoWithoutChosenActionIsFiltered_butDispatchedRejectIsRejected() {
         assertEquals(
             RideHistoryOutcome.FILTERED,
             classifyRideHistoryOutcome("IGNORED", "Matched Danger / NO GO Drop Area: 'Blocked Areas'")
         )
         assertEquals(
-            RideHistoryOutcome.FILTERED,
+            RideHistoryOutcome.REJECTED,
             classifyRideHistoryOutcome("REJECTED", "Pickup distance exceeds active filter")
         )
     }
@@ -52,9 +52,9 @@ class RideHistoryOutcomeTest {
     }
 
     @Test
-    fun actuallyRejectedBundle_withoutBundleSkipMarker_remainsFiltered() {
+    fun successfullyRejectedBundle_isMarkedRejectedOnItsCard() {
         assertEquals(
-            RideHistoryOutcome.FILTERED,
+            RideHistoryOutcome.REJECTED,
             classifyRideHistoryOutcome(
                 decision = "REJECTED",
                 reason = "Pickup distance exceeds active filter",
@@ -64,10 +64,24 @@ class RideHistoryOutcomeTest {
     }
 
     @Test
-    fun skippedAndUnknownIgnored_areSkipped() {
+    fun confirmedRejectIsRejectedButDispatchPendingAndFailureAreNotConfirmed() {
+        assertEquals(RideHistoryOutcome.REJECTED,
+            classifyRideHistoryOutcome("SUCCESS-REJECTED", "Order rejected successfully"))
+        assertEquals(RideHistoryOutcome.NOT_CONFIRMED,
+            classifyRideHistoryOutcome("REJECT PENDING", "Reject click dispatched; waiting for Rapido"))
+        assertEquals(RideHistoryOutcome.NOT_CONFIRMED,
+            classifyRideHistoryOutcome("REJECT FAILED", "No positive rejection result observed"))
+    }
+
+    @Test
+    fun legacyIgnoreAndSkipShareOneSkippedHistoryOutcome() {
         assertEquals(
             RideHistoryOutcome.SKIPPED,
-            classifyRideHistoryOutcome("SKIP", "Unsupported offer")
+            classifyRideHistoryOutcome("SKIPPED", "Matched Danger / NO GO Drop Area: 'Blocked Areas' • Skip")
+        )
+        assertEquals(
+            RideHistoryOutcome.SKIPPED,
+            classifyRideHistoryOutcome("IGNORED", "Matched Danger / NO GO Drop Area: 'Blocked Areas' • Ignore")
         )
         assertEquals(
             RideHistoryOutcome.SKIPPED,

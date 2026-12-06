@@ -124,21 +124,17 @@ class RideHistoryRepository(
         }
 
         val accepted = outcomes.count { it == RideHistoryOutcome.ACCEPTED }
-        val filtered = outcomes.count { it == RideHistoryOutcome.FILTERED }
+        val rejected = outcomes.count { it == RideHistoryOutcome.REJECTED }
+        // A successful Reject is still a filtered offer; its individual card keeps REJECTED.
+        val filtered = outcomes.count {
+            it == RideHistoryOutcome.FILTERED || it == RideHistoryOutcome.REJECTED
+        }
         val notConfirmed = outcomes.count { it == RideHistoryOutcome.NOT_CONFIRMED }
         val skipped = outcomes.count { it == RideHistoryOutcome.SKIPPED }
+        // Retain the legacy diagnostic count without exposing a separate customer category.
+        val ignored = records.count { it.decision.startsWith("IGNORE", ignoreCase = true) }
 
-        // Legacy/internal diagnostic counters remain available, but customer-facing
-        // totals use the mutually-exclusive four outcomes above so they always add
-        // up exactly to Total Orders.
-        val rejected = records.count {
-            val d = it.decision.trim()
-            (d.equals("REJECTED", ignoreCase = true) ||
-                d.equals("RAPIDO REJECTED", ignoreCase = true) ||
-                d.equals("MANUAL REJECTED", ignoreCase = true)) &&
-                !d.contains("FAIL", ignoreCase = true) &&
-                !d.contains("FILTER", ignoreCase = true)
-        }
+        // Accepted + Filtered + Not Confirmed + Skipped accounts for every detected order.
 
         fun isMissedDecision(decision: String): Boolean {
             val d = decision.trim()
@@ -150,7 +146,6 @@ class RideHistoryRepository(
 
         val missed = records.count { isMissedDecision(it.decision) }
         val areaFiltered = records.count { it.isAreaFiltered() }
-        val ignored = records.count { it.decision.startsWith("IGNORE", ignoreCase = true) }
 
         val acceptedList = records.filter {
             classifyRideHistoryOutcome(
@@ -220,16 +215,21 @@ class RideHistoryRepository(
         return entity
     }
 
-    suspend fun purgeRecordsOlderThanToday(context: android.content.Context? = null) {
+    /**
+     * Retain the current local calendar day plus the previous six days (seven days total).
+     * Expired order rows and their screenshots are removed together.
+     */
+    suspend fun purgeRecordsOlderThanSevenDays(context: android.content.Context? = null) {
         val cal = Calendar.getInstance()
         cal.set(Calendar.HOUR_OF_DAY, 0)
         cal.set(Calendar.MINUTE, 0)
         cal.set(Calendar.SECOND, 0)
         cal.set(Calendar.MILLISECOND, 0)
-        val startOfToday = cal.timeInMillis
+        cal.add(Calendar.DAY_OF_YEAR, -6)
+        val retentionStart = cal.timeInMillis
 
         try {
-            val oldRecords = rideHistoryDao.getRecordsOlderThan(startOfToday)
+            val oldRecords = rideHistoryDao.getRecordsOlderThan(retentionStart)
             if (oldRecords.isNotEmpty()) {
                 if (context != null) {
                     val oldScreenshotRefs = oldRecords.mapNotNull { it.screenshotRef }
@@ -237,12 +237,16 @@ class RideHistoryRepository(
                         com.example.service.RealOrderScreenshotManager.purgeFiles(context, oldScreenshotRefs)
                     }
                 }
-                rideHistoryDao.deleteOlderThan(startOfToday)
+                rideHistoryDao.deleteOlderThan(retentionStart)
             }
         } catch (e: Exception) {
-            android.util.Log.w("RideHistoryRepository", "Failed during purgeRecordsOlderThanToday", e)
+            android.util.Log.w("RideHistoryRepository", "Failed during seven-day History retention purge", e)
         }
     }
+
+    /** Backward-compatible name for older callers. */
+    suspend fun purgeRecordsOlderThanToday(context: android.content.Context? = null) =
+        purgeRecordsOlderThanSevenDays(context)
 
     suspend fun clearHistory(context: android.content.Context? = null) {
         rideHistoryDao.clearAllHistory()

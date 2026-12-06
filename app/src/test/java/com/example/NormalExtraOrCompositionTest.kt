@@ -184,7 +184,7 @@ class NormalExtraOrCompositionTest {
         val both = config(main = true).copy(fareFilterConfig = FareFilterConfig(100f))
         val blocked = NoGoGroup(id = "blocked", name = "Blocked drops", areas = listOf("Hitech City"))
         val result = engine.evaluateRide(offer, both, noGoAreas = listOf(blocked))
-        assertEquals(RuleDecision.IGNORE, result.decision)
+        assertEquals(RuleDecision.REJECT, result.decision)
         assertEquals("NO_GO_AREA_RULE", result.appliedRule)
     }
 

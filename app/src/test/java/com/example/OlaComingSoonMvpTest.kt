@@ -202,6 +202,10 @@ class OlaComingSoonMvpTest {
             RideFilterConfig(
                 filterMode = FilterMode.FARE,
                 fareFilterConfig = FareFilterConfig(minFareRupees = 100f),
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 1f,
+                    maxDropDistanceKm = 5f
+                ),
                 rapidoEnabled = true,
                 autoAcceptEnabled = true
             )

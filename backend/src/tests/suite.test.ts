@@ -6,6 +6,7 @@ import { prisma } from '../db/prisma.js';
 import { CryptoUtils } from '../utils/crypto.js';
 import { PaymentService } from '../modules/payment/payment.service.js';
 import { AuthService } from '../modules/auth/auth.service.js';
+import { config } from '../config/env.js';
 import { AdminService } from '../modules/admin/admin.service.js';
 import { phonePeProvider } from '../modules/payment/phonepe.provider.js';
 import { AccountStatus, DeviceStatus, GrantSource, PaymentStatus } from '../types/index.js';
@@ -147,45 +148,611 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       registeredUser = json.data.user;
     });
 
-    it('should allow subsequent login from the SAME authorized device', async () => {
-      const res = await app.inject({
+    it('requires explicit confirmation when the Debug/Release signing fingerprint changes on the same installation', async () => {
+      const payload = {
+        idToken: 'dev_mock_token_auditdriver@gmail.com',
+        installationUuid: testInstallationUuid1,
+        deviceFingerprint: testFingerprintBeta,
+        deviceModel: 'Pixel 8 Pro',
+        androidVersion: 'Android 14',
+      };
+      const previousSessionId = userTokens.refreshToken.split('.')[0];
+      const previousSession = await prisma.session.findUnique({ where: { id: previousSessionId } });
+      const previousDeviceId = previousSession?.deviceId;
+      assert.ok(previousDeviceId);
+
+      const challenge = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload,
+      });
+      assert.equal(challenge.statusCode, 409);
+      const challengeJson = JSON.parse(challenge.payload);
+      assert.equal(challengeJson.error.code, 'SESSION_TAKEOVER_REQUIRED');
+      assert.match(challengeJson.error.message, /Debug\/Release signing change/);
+      const expectedActiveSessionIds = challengeJson.error.details.expectedActiveSessionIds as string[];
+      const expectedActiveDeviceIds = challengeJson.error.details.expectedActiveDeviceIds as string[];
+      assert.ok(expectedActiveSessionIds.includes(previousSessionId));
+      assert.deepEqual(expectedActiveDeviceIds, [previousDeviceId]);
+
+      const stillActive = await prisma.session.findUnique({ where: { id: previousSessionId } });
+      assert.equal(stillActive?.revokedAt, null, 'signing identity change does not silently sign out the old session');
+
+      const confirmed = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: { ...payload, confirmSessionTakeover: true, expectedActiveSessionIds, expectedActiveDeviceIds },
+      });
+      assert.equal(confirmed.statusCode, 200);
+      const confirmedJson = JSON.parse(confirmed.payload);
+      assert.equal(confirmedJson.success, true);
+      const previousSessionAfterConfirm = await prisma.session.findUnique({ where: { id: previousSessionId } });
+      assert.ok(previousSessionAfterConfirm?.revokedAt, 'the old session is revoked only after explicit confirmation');
+      const previousDevice = await prisma.device.findUnique({ where: { id: previousDeviceId! } });
+      assert.ok(previousDevice);
+      assert.equal(previousDevice?.deviceFingerprint, testFingerprintBeta);
+      assert.equal(previousDevice?.status, 'AUTHORIZED', 'signing-key change does not delete or reset the old device record');
+      userTokens = confirmedJson.data.tokens;
+    });
+
+    it('requires explicit confirmation for a new installation even when its legacy fingerprint matches', async () => {
+      const payload = {
+        idToken: 'dev_mock_token_auditdriver@gmail.com',
+        installationUuid: testInstallationUuid2Reinstalled,
+        deviceFingerprint: testFingerprintBeta,
+        deviceModel: 'Pixel 8 Pro',
+        androidVersion: 'Android 14',
+      };
+      const previousSessionId = userTokens.refreshToken.split('.')[0];
+      const previousSession = await prisma.session.findUnique({ where: { id: previousSessionId } });
+      const previousDeviceId = previousSession?.deviceId;
+      assert.ok(previousDeviceId);
+
+      const challenge = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload,
+      });
+      assert.equal(challenge.statusCode, 409);
+      const challengeJson = JSON.parse(challenge.payload);
+      assert.equal(challengeJson.error.code, 'SESSION_TAKEOVER_REQUIRED');
+      const expectedActiveSessionIds = challengeJson.error.details.expectedActiveSessionIds as string[];
+      const expectedActiveDeviceIds = challengeJson.error.details.expectedActiveDeviceIds as string[];
+      assert.ok(expectedActiveSessionIds.includes(previousSessionId));
+      assert.ok(expectedActiveDeviceIds.includes(previousDeviceId!));
+
+      const stillActive = await prisma.session.findUnique({ where: { id: previousSessionId } });
+      assert.equal(stillActive?.revokedAt, null, 'the previous session stays active until explicit confirmation');
+
+      const confirmed = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: { ...payload, confirmSessionTakeover: true, expectedActiveSessionIds, expectedActiveDeviceIds },
+      });
+      assert.equal(confirmed.statusCode, 200);
+      const confirmedJson = JSON.parse(confirmed.payload);
+      assert.equal(confirmedJson.success, true);
+      assert.equal(confirmedJson.data.device.installationUuid, testInstallationUuid2Reinstalled);
+
+      const revokedSession = await prisma.session.findUnique({ where: { id: previousSessionId } });
+      assert.ok(revokedSession?.revokedAt, 'only the previous server session is revoked');
+      const previousDeviceRecord = await prisma.device.findUnique({ where: { id: previousDeviceId! } });
+      assert.ok(previousDeviceRecord, 'the previous device record is retained');
+      assert.equal(previousDeviceRecord?.status, 'AUTHORIZED', 'the previous device record is not reset or deleted');
+
+      const activeCount = await prisma.session.count({
+        where: { userId: registeredUser.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      });
+      assert.equal(activeCount, 1);
+      userTokens = confirmedJson.data.tokens;
+    });
+
+    it('requires explicit approval for a new installation after the previous phone has already signed out', async () => {
+      await prisma.session.updateMany({
+        where: { userId: registeredUser.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      const previousDevices = await prisma.device.findMany({
+        where: { userId: registeredUser.id, status: 'AUTHORIZED' },
+        select: { id: true },
+      });
+      assert.ok(previousDevices.length > 0);
+
+      const payload = {
+        idToken: 'dev_mock_token_auditdriver@gmail.com',
+        installationUuid: 'test-uuid-device-after-signout-4444',
+        deviceFingerprint: testFingerprintAlpha,
+        deviceModel: 'OnePlus 12',
+        androidVersion: 'Android 14',
+      };
+      const challenge = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload,
+      });
+      assert.equal(challenge.statusCode, 409);
+      const challengeJson = JSON.parse(challenge.payload);
+      assert.equal(challengeJson.error.code, 'SESSION_TAKEOVER_REQUIRED');
+      assert.deepEqual(challengeJson.error.details.expectedActiveSessionIds, []);
+      const expectedActiveDeviceIds = challengeJson.error.details.expectedActiveDeviceIds as string[];
+      assert.deepEqual(expectedActiveDeviceIds.sort(), previousDevices.map((item) => item.id).sort());
+
+      const confirmed = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          ...payload,
+          confirmSessionTakeover: true,
+          expectedActiveSessionIds: [],
+          expectedActiveDeviceIds,
+        },
+      });
+      assert.equal(confirmed.statusCode, 200);
+      const confirmedJson = JSON.parse(confirmed.payload);
+      assert.equal(confirmedJson.success, true);
+      userTokens = confirmedJson.data.tokens;
+
+      const stillRetained = await prisma.device.findMany({
+        where: { userId: registeredUser.id, id: { in: expectedActiveDeviceIds } },
+      });
+      assert.equal(stillRetained.length, previousDevices.length);
+      assert.ok(stillRetained.every((device) => device.status === 'AUTHORIZED'));
+    });
+
+    it('syncs customer settings in both directions while switching one active session between phones', async () => {
+      const phoneAHeaders = { Authorization: `Bearer ${userTokens.accessToken}` };
+      const createBackup = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/user-data',
+        headers: phoneAHeaders,
+        payload: {
+          schemaVersion: 1,
+          expectedUpdatedAt: '',
+          payload: {
+            settings: { themeMode: 'DARK', additionalNormalFilters: [{ id: 'customer-rule-a', enabled: true }] },
+            goToGroups: [{ id: 'customer-go-a', name: 'Customer GO TO' }],
+            noGoGroups: [{ id: 'customer-no-a', name: 'Customer NO GO' }],
+            goToOrder: ['customer-go-a'],
+            noGoOrder: ['customer-no-a'],
+          },
+        },
+      });
+      assert.equal(createBackup.statusCode, 200);
+      const created = JSON.parse(createBackup.payload).data;
+      assert.ok(created.updatedAt);
+
+      const phoneBPayload = {
+        idToken: 'dev_mock_token_auditdriver@gmail.com',
+        installationUuid: testInstallationUuidBeta,
+        deviceFingerprint: testFingerprintBeta,
+        deviceModel: 'Samsung S24 Ultra',
+        androidVersion: 'Android 14',
+      };
+      const phoneBChallenge = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: phoneBPayload,
+      });
+      assert.equal(phoneBChallenge.statusCode, 409);
+      const phoneBChallengeDetails = JSON.parse(phoneBChallenge.payload).error.details;
+      const expectedForB = phoneBChallengeDetails.expectedActiveSessionIds as string[];
+      const expectedDeviceIdsForB = phoneBChallengeDetails.expectedActiveDeviceIds as string[];
+      const phoneBLogin = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: { ...phoneBPayload, confirmSessionTakeover: true, expectedActiveSessionIds: expectedForB, expectedActiveDeviceIds: expectedDeviceIdsForB },
+      });
+      assert.equal(phoneBLogin.statusCode, 200);
+      const phoneBTokens = JSON.parse(phoneBLogin.payload).data.tokens;
+
+      const phoneBRead = await app.inject({
+        method: 'GET',
+        url: '/api/v1/user-data',
+        headers: { Authorization: `Bearer ${phoneBTokens.accessToken}` },
+      });
+      assert.equal(phoneBRead.statusCode, 200);
+      const phoneBData = JSON.parse(phoneBRead.payload).data;
+      assert.equal(phoneBData.payload.settings.themeMode, 'DARK');
+      assert.deepEqual(phoneBData.payload.goToGroups, [{ id: 'customer-go-a', name: 'Customer GO TO' }]);
+      assert.deepEqual(phoneBData.payload.noGoOrder, ['customer-no-a']);
+
+      const phoneBUpdate = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/user-data',
+        headers: { Authorization: `Bearer ${phoneBTokens.accessToken}` },
+        payload: {
+          schemaVersion: 1,
+          expectedUpdatedAt: phoneBData.updatedAt,
+          payload: {
+            settings: { themeMode: 'LIGHT' },
+            goToGroups: [{ id: 'customer-go-b', name: 'Updated from Phone B' }],
+            goToOrder: ['customer-go-b'],
+          },
+        },
+      });
+      assert.equal(phoneBUpdate.statusCode, 200);
+
+      const phoneAChallenge = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
         payload: {
           idToken: 'dev_mock_token_auditdriver@gmail.com',
-          installationUuid: testInstallationUuid1,
+          installationUuid: testInstallationUuid2Reinstalled,
           deviceFingerprint: testFingerprintAlpha,
           deviceModel: 'Pixel 8 Pro',
           androidVersion: 'Android 14',
         },
       });
-
-      assert.equal(res.statusCode, 200);
-      const json = JSON.parse(res.payload);
-      assert.equal(json.success, true);
-    });
-
-    it('should allow automatic re-bind when app is reinstalled on the SAME physical device (new UUID, same fingerprint)', async () => {
-      const res = await app.inject({
+      assert.equal(phoneAChallenge.statusCode, 409);
+      const phoneAChallengeDetails = JSON.parse(phoneAChallenge.payload).error.details;
+      const expectedForA = phoneAChallengeDetails.expectedActiveSessionIds as string[];
+      const expectedDeviceIdsForA = phoneAChallengeDetails.expectedActiveDeviceIds as string[];
+      const phoneALogin = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
         payload: {
           idToken: 'dev_mock_token_auditdriver@gmail.com',
-          installationUuid: testInstallationUuid2Reinstalled, // New UUID created upon reinstall
-          deviceFingerprint: testFingerprintAlpha, // Same stable physical device fingerprint
+          installationUuid: testInstallationUuid2Reinstalled,
+          deviceFingerprint: testFingerprintAlpha,
           deviceModel: 'Pixel 8 Pro',
           androidVersion: 'Android 14',
+          confirmSessionTakeover: true,
+          expectedActiveSessionIds: expectedForA,
+          expectedActiveDeviceIds: expectedDeviceIdsForA,
+        },
+      });
+      assert.equal(phoneALogin.statusCode, 200);
+      userTokens = JSON.parse(phoneALogin.payload).data.tokens;
+
+      const phoneARead = await app.inject({
+        method: 'GET',
+        url: '/api/v1/user-data',
+        headers: { Authorization: `Bearer ${userTokens.accessToken}` },
+      });
+      assert.equal(phoneARead.statusCode, 200);
+      const phoneAData = JSON.parse(phoneARead.payload).data;
+      assert.equal(phoneAData.payload.settings.themeMode, 'LIGHT');
+      assert.deepEqual(phoneAData.payload.goToGroups, [{ id: 'customer-go-b', name: 'Updated from Phone B' }]);
+      assert.deepEqual(phoneAData.payload.noGoOrder, ['customer-no-a']);
+    });
+
+
+
+    it('strips legacy History and tombstones on both user-data save and GET serialization paths', async () => {
+      const maliciousHistoryPayload = {
+        settings: {
+          themeMode: 'DARK',
+          minFareRupees: 125,
+          historyTombstones: ['settings-tombstone'],
+          rideHistoryTombstones: ['nested-tombstone'],
+        },
+        rideHistory: [{ id: 'secret-ride', fare: 999 }],
+        history_tombstones: [{ id: 'deleted-ride' }],
+        goToGroups: [{
+          id: 'safe-group',
+          name: 'Safe Group',
+          areas: ['Madhapur'],
+          history: [{ id: 'nested-secret-ride' }],
+        }],
+        unknownLegacySection: { historyRecords: ['private'] },
+      };
+      const saved = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/user-data',
+        headers: { Authorization: `Bearer ${userTokens.accessToken}` },
+        payload: { schemaVersion: 1, payload: maliciousHistoryPayload },
+      });
+      assert.equal(saved.statusCode, 200);
+
+      const read = await app.inject({
+        method: 'GET',
+        url: '/api/v1/user-data',
+        headers: { Authorization: `Bearer ${userTokens.accessToken}` },
+      });
+      assert.equal(read.statusCode, 200);
+      const payload = JSON.parse(read.payload).data.payload;
+      const inspect = (value: any): string[] => {
+        if (Array.isArray(value)) return value.flatMap(inspect);
+        if (!value || typeof value !== 'object') return [];
+        return Object.entries(value).flatMap(([key, child]) => [
+          key.replace(/[^a-z0-9]/gi, '').toLowerCase(),
+          ...inspect(child),
+        ]);
+      };
+      const keys = inspect(payload);
+      assert.equal(keys.some((key) => key.includes('history') || key.includes('tombstone')), false);
+      assert.equal(payload.settings.themeMode, 'DARK');
+      assert.equal(payload.settings.minFareRupees, 125);
+      assert.deepEqual(payload.goToGroups, [{
+        id: 'safe-group', name: 'Safe Group', areas: ['Madhapur'],
+      }]);
+    });
+
+    it('serializes legacy and modern backup writes per account without losing newer additive fields', async () => {
+      const headers = { Authorization: `Bearer ${userTokens.accessToken}` };
+      const initialRead = await app.inject({
+        method: 'GET',
+        url: '/api/v1/user-data',
+        headers,
+      });
+      assert.equal(initialRead.statusCode, 200);
+      const baseline = JSON.parse(initialRead.payload).data;
+      assert.ok(baseline?.updatedAt);
+
+      const legacyWrite = app.inject({
+        method: 'PUT',
+        url: '/api/v1/user-data',
+        headers,
+        payload: { schemaVersion: 1, payload: { settings: { soundAlertsEnabled: false } } },
+      });
+      const modernPayload = {
+        schemaVersion: 1,
+        expectedUpdatedAt: baseline.updatedAt,
+        payload: {
+          settings: {
+            themeMode: 'DARK',
+            adminFlexFilterEnabled: true,
+            additionalNormalFilters: [{
+              id: 'new-client-dynamic-rule',
+              enabled: true,
+              minimumRupees: 275,
+            }],
+          },
+        },
+      };
+      const modernWrite = app.inject({
+        method: 'PUT',
+        url: '/api/v1/user-data',
+        headers,
+        payload: modernPayload,
+      });
+      const [legacyResult, modernResult] = await Promise.all([legacyWrite, modernWrite]);
+      assert.equal(legacyResult.statusCode, 200);
+      assert.ok([200, 409].includes(modernResult.statusCode));
+
+      let latestRead = await app.inject({ method: 'GET', url: '/api/v1/user-data', headers });
+      assert.equal(latestRead.statusCode, 200);
+      let latest = JSON.parse(latestRead.payload).data;
+      if (modernResult.statusCode === 409) {
+        const retry = await app.inject({
+          method: 'PUT',
+          url: '/api/v1/user-data',
+          headers,
+          payload: { ...modernPayload, expectedUpdatedAt: latest.updatedAt },
+        });
+        assert.equal(retry.statusCode, 200);
+        latestRead = await app.inject({ method: 'GET', url: '/api/v1/user-data', headers });
+        latest = JSON.parse(latestRead.payload).data;
+      }
+
+      assert.equal(latest.payload.settings.soundAlertsEnabled, false);
+      assert.equal(latest.payload.settings.themeMode, 'DARK');
+      assert.equal(latest.payload.settings.adminFlexFilterEnabled, true);
+      assert.deepEqual(latest.payload.settings.additionalNormalFilters, [{
+        id: 'new-client-dynamic-rule', enabled: true, minimumRupees: 275,
+      }]);
+    });
+
+
+
+    it('does not let ADMIN_TEST_DEVICE bypass customer single-active-session confirmation', async () => {
+      const currentSessionId = userTokens.refreshToken.split('.')[0];
+      const trustedInstallation = 'test-admin-test-device-session-policy';
+      const trustedFingerprint = 'trusted-admin-test-device-fingerprint-abcdef0123456789abcdef0123456789';
+      const trustedDevice = await prisma.device.create({
+        data: {
+          userId: registeredUser.id,
+          installationUuid: trustedInstallation,
+          deviceFingerprint: trustedFingerprint,
+          model: 'Trusted Admin Test Phone',
+          androidVersion: 'Android 14',
+          status: DeviceStatus.ADMIN_TEST_DEVICE,
         },
       });
 
-      assert.equal(res.statusCode, 200);
-      const json = JSON.parse(res.payload);
-      assert.equal(json.success, true);
-      assert.equal(json.data.device.installationUuid, testInstallationUuid2Reinstalled);
-      assert.equal(json.data.device.status, 'AUTHORIZED');
+      const payload = {
+        idToken: 'dev_mock_token_auditdriver@gmail.com',
+        installationUuid: trustedInstallation,
+        deviceFingerprint: trustedFingerprint,
+        deviceModel: 'Trusted Admin Test Phone',
+        androidVersion: 'Android 14',
+      };
+      const challenge = await app.inject({ method: 'POST', url: '/api/v1/auth/google', payload });
+      assert.equal(challenge.statusCode, 409);
+      const challengeJson = JSON.parse(challenge.payload);
+      assert.equal(challengeJson.error.code, 'SESSION_TAKEOVER_REQUIRED');
+      assert.ok(challengeJson.error.details.expectedActiveSessionIds.includes(currentSessionId));
 
-      // Update tokens for subsequent tests
-      userTokens = json.data.tokens;
+      const oldSession = await prisma.session.findUnique({ where: { id: currentSessionId } });
+      assert.equal(oldSession?.revokedAt, null, 'challenge must not terminate the ordinary phone session');
+
+      const confirmed = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: {
+          ...payload,
+          confirmSessionTakeover: true,
+          expectedActiveSessionIds: challengeJson.error.details.expectedActiveSessionIds,
+          expectedActiveDeviceIds: challengeJson.error.details.expectedActiveDeviceIds,
+        },
+      });
+      assert.equal(confirmed.statusCode, 200);
+      assert.equal(JSON.parse(confirmed.payload).data.isAdminTestDevice, true);
+
+      const oldSessionAfter = await prisma.session.findUnique({ where: { id: currentSessionId } });
+      assert.ok(oldSessionAfter?.revokedAt, 'confirmed Admin Test Device login must revoke the old customer session');
+      const activeCount = await prisma.session.count({
+        where: { userId: registeredUser.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      });
+      assert.equal(activeCount, 1);
+      userTokens = JSON.parse(confirmed.payload).data.tokens;
+      assert.equal(trustedDevice.status, DeviceStatus.ADMIN_TEST_DEVICE);
+    });
+
+
+
+    it('enforces explicit single-active-session takeover for owner Admin login aliases', async () => {
+      const officialEmail = config.ADMIN_INITIAL_EMAIL.toLowerCase();
+      const driverEmail = config.ADMIN_DRIVER_LOGIN_EMAIL.toLowerCase();
+      const previousOwnerAdmin = await prisma.admin.findUnique({ where: { email: officialEmail } });
+      const priorRole = previousOwnerAdmin?.role ?? null;
+
+      await prisma.admin.upsert({
+        where: { email: officialEmail },
+        create: {
+          email: officialEmail,
+          passwordHash: await CryptoUtils.hashPassword('TemporaryTestAdminPassword123!'),
+          name: 'Ride Boss Test Owner',
+          role: 'SUPER_ADMIN',
+          mustChangePassword: false,
+        },
+        update: { role: 'SUPER_ADMIN' },
+      });
+
+      assert.equal(await prisma.admin.findUnique({ where: { email: driverEmail } }), null,
+        'the driver login alias must not create a separate Admin/Co-Admin row');
+      assert.equal(await AuthService.getAdminRoleForEmail(driverEmail), 'SUPER_ADMIN',
+        'the configured driver login alias resolves through the existing official owner Admin role');
+      assert.equal(await AuthService.hasUnlimitedAdminDevices(officialEmail), false);
+      assert.equal(await AuthService.hasUnlimitedAdminDevices(driverEmail), false);
+
+      const createdGoogleSubs: string[] = [];
+      try {
+        for (const [accountEmail, accountTag] of [
+          [officialEmail, 'official-owner'],
+          [driverEmail, 'admin-driver'],
+        ] as const) {
+          const googleSub = `test-admin-single-session-${accountTag}-${Date.now()}`;
+          createdGoogleSubs.push(googleSub);
+          const tokenPayload = Buffer.from(JSON.stringify({
+            sub: googleSub,
+            email: accountEmail,
+            email_verified: true,
+            name: 'Ride Boss Test Admin',
+          })).toString('base64url');
+          const idToken = `e30.${tokenPayload}.test-signature`;
+          const loginPayload = (index: number) => ({
+            idToken,
+            installationUuid: `test-${accountTag}-installation-${index}`,
+            deviceFingerprint: `test-${accountTag}-fingerprint-${index}-abcdef0123456789`,
+            deviceModel: `Admin Test Phone ${index}`,
+            androidVersion: 'Android 14',
+          });
+
+          const firstLogin = await app.inject({
+            method: 'POST',
+            url: '/api/v1/auth/google',
+            payload: loginPayload(1),
+          });
+          assert.equal(firstLogin.statusCode, 200);
+          const firstData = JSON.parse(firstLogin.payload).data;
+          assert.equal(firstData.user.email, accountEmail);
+          const firstRefreshToken = firstData.tokens.refreshToken;
+
+          const secondLogin = await app.inject({
+            method: 'POST',
+            url: '/api/v1/auth/google',
+            payload: loginPayload(2),
+          });
+          assert.equal(secondLogin.statusCode, 409,
+            `${accountEmail} second phone must require explicit takeover confirmation`);
+          const challenge = JSON.parse(secondLogin.payload);
+          assert.equal(challenge.error.code, 'SESSION_TAKEOVER_REQUIRED');
+          assert.ok(Array.isArray(challenge.error.details.expectedActiveSessionIds));
+          assert.equal(challenge.error.details.expectedActiveSessionIds.length, 1);
+
+          const confirmedLogin = await app.inject({
+            method: 'POST',
+            url: '/api/v1/auth/google',
+            payload: {
+              ...loginPayload(2),
+              confirmSessionTakeover: true,
+              expectedActiveSessionIds: challenge.error.details.expectedActiveSessionIds,
+              expectedActiveDeviceIds: challenge.error.details.expectedActiveDeviceIds,
+            },
+          });
+          assert.equal(confirmedLogin.statusCode, 200,
+            `${accountEmail} should switch phones after explicit confirmation`);
+          const confirmedData = JSON.parse(confirmedLogin.payload).data;
+          assert.equal(confirmedData.user.email, accountEmail);
+          assert.notEqual(confirmedData.device.id, firstData.device.id);
+
+          const accountUser = await prisma.user.findUnique({ where: { googleSub } });
+          assert.ok(accountUser);
+          const activeSessions = await prisma.session.findMany({
+            where: {
+              userId: accountUser!.id,
+              revokedAt: null,
+              expiresAt: { gt: new Date() },
+            },
+          });
+          assert.equal(activeSessions.length, 1,
+            'owner Admin identities also have exactly one active session');
+          const oldDevice = await prisma.device.findUnique({ where: { id: firstData.device.id } });
+          assert.equal(oldDevice?.status, DeviceStatus.AUTHORIZED,
+            'takeover preserves the previous device record for later switching back');
+          const oldSession = await prisma.session.findUnique({
+            where: { id: firstRefreshToken.split('.')[0] },
+          });
+          if (oldSession) assert.ok(oldSession.revokedAt);
+
+          const oldRefresh = await app.inject({
+            method: 'POST',
+            url: '/api/v1/auth/refresh',
+            payload: { refreshToken: firstRefreshToken },
+          });
+          assert.equal(oldRefresh.statusCode, 401,
+            'the previous phone session cannot refresh after confirmed takeover');
+
+          const initialRead = await app.inject({
+            method: 'GET',
+            url: '/api/v1/user-data',
+            headers: { Authorization: `Bearer ${confirmedData.tokens.accessToken}` },
+          });
+          assert.equal(initialRead.statusCode, 200);
+          const initialPayload = JSON.parse(initialRead.payload).data?.payload ?? null;
+          if (accountTag === 'admin-driver') {
+            assert.equal(initialPayload, null,
+              'the driver login alias must not inherit the Official Admin account backup');
+          } else {
+            const saved = await app.inject({
+              method: 'PUT',
+              url: '/api/v1/user-data',
+              headers: { Authorization: `Bearer ${confirmedData.tokens.accessToken}` },
+              payload: {
+                schemaVersion: 1,
+                payload: { settings: { themeMode: 'DARK' } },
+              },
+            });
+            assert.equal(saved.statusCode, 200);
+          }
+        }
+
+        assert.equal(
+          await AuthService.hasUnlimitedAdminDevices('normal-customer@gmail.com'),
+          false,
+          'an ordinary customer must not inherit the Admin device-registration allowance'
+        );
+      } finally {
+        for (const googleSub of createdGoogleSubs) {
+          const user = await prisma.user.findUnique({ where: { googleSub } });
+          if (user) {
+            await prisma.session.deleteMany({ where: { userId: user.id } });
+            await prisma.userDataBackup.deleteMany({ where: { userId: user.id } });
+            await prisma.device.deleteMany({ where: { userId: user.id } });
+            await prisma.user.delete({ where: { id: user.id } });
+          }
+        }
+
+        if (previousOwnerAdmin) {
+          await prisma.admin.update({
+            where: { id: previousOwnerAdmin.id },
+            data: { role: priorRole ?? previousOwnerAdmin.role },
+          });
+        } else {
+          await prisma.admin.deleteMany({ where: { email: officialEmail } });
+        }
+      }
     });
 
     it('requires confirmation to switch phones and keeps exactly one active session', async () => {
@@ -207,7 +774,9 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const challengeJson = JSON.parse(challenge.payload);
       assert.equal(challengeJson.error.code, 'SESSION_TAKEOVER_REQUIRED');
       const expectedActiveSessionIds = challengeJson.error.details.expectedActiveSessionIds as string[];
+      const expectedActiveDeviceIds = challengeJson.error.details.expectedActiveDeviceIds as string[];
       assert.ok(expectedActiveSessionIds.includes(previousSessionId));
+      assert.ok(expectedActiveDeviceIds.length > 0);
 
       const previousSession = await prisma.session.findUnique({ where: { id: previousSessionId } });
       assert.equal(previousSession?.revokedAt, null, 'unconfirmed switch must preserve the current phone');
@@ -215,7 +784,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const confirmed = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
-        payload: { ...payload, confirmSessionTakeover: true, expectedActiveSessionIds },
+        payload: { ...payload, confirmSessionTakeover: true, expectedActiveSessionIds, expectedActiveDeviceIds },
       });
       assert.equal(confirmed.statusCode, 200);
       const confirmedJson = JSON.parse(confirmed.payload);
@@ -231,7 +800,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       userTokens = confirmedJson.data.tokens;
     });
 
-    it('should REJECT login when fingerprint is missing and device is already bound (missing fingerprint does not bypass security)', async () => {
+    it('requires explicit takeover when fingerprint is missing; a fingerprint is not an authorization credential', async () => {
       const res = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
@@ -250,8 +819,8 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(json.error.code, 'SESSION_TAKEOVER_REQUIRED');
     });
 
-    it('LEGACY MIGRATION: should safely bootstrap deviceFingerprint when existing authorized device has null fingerprint and incoming UUID matches', async () => {
-      // Create a legacy user with deviceFingerprint = null in DB
+    it('LEGACY MIGRATION: preserves an old fingerprint-less device and requires confirmation for new installations', async () => {
+      // Create a legacy user with a device record that predates fingerprint support.
       const legacyUser = await prisma.user.create({
         data: {
           googleSub: 'google_sub_legacyuser@gmail.com',
@@ -262,45 +831,49 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       });
 
       const legacyUuid = 'legacy-installation-uuid-8888';
-      await prisma.device.create({
+      const legacyDevice = await prisma.device.create({
         data: {
           userId: legacyUser.id,
           installationUuid: legacyUuid,
-          deviceFingerprint: null, // Legacy state!
+          deviceFingerprint: null,
           model: 'OnePlus 11',
           status: 'AUTHORIZED',
         },
       });
 
-      // 1. Attempt from a DIFFERENT installation UUID before bootstrap => MUST BE REJECTED (never bootstrap differing UUID)
+      // A different installation is not auto-bound, but can proceed after explicit approval.
+      const differentInstallationUuid = 'different-uuid-before-bootstrap';
+      const diffPayload = {
+        idToken: 'dev_mock_token_legacyuser@gmail.com',
+        installationUuid: differentInstallationUuid,
+        deviceFingerprint: 'legacy-fingerprint-9999',
+        deviceModel: 'OnePlus 11',
+        androidVersion: 'Android 14',
+      };
       const diffRes = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
-        payload: {
-          idToken: 'dev_mock_token_legacyuser@gmail.com',
-          installationUuid: 'different-uuid-before-bootstrap',
-          deviceFingerprint: 'legacy-fingerprint-9999',
-          deviceModel: 'OnePlus 11',
-          androidVersion: 'Android 14',
-        },
+        payload: diffPayload,
       });
-      assert.equal(diffRes.statusCode, 403);
+      assert.equal(diffRes.statusCode, 409);
       const diffJson = JSON.parse(diffRes.payload);
-      assert.equal(diffJson.success, false);
-      assert.ok(diffJson.error.code === 'DEVICE_MISMATCH' || diffJson.error.code === 'DEVICE_NOT_AUTHORIZED');
+      assert.equal(diffJson.error.code, 'SESSION_TAKEOVER_REQUIRED');
+      assert.deepEqual(diffJson.error.details.expectedActiveSessionIds, []);
+      assert.deepEqual(diffJson.error.details.expectedActiveDeviceIds, [legacyDevice.id]);
 
-      // Verify fingerprint is STILL null in DB
-      const devBefore = await prisma.device.findFirst({ where: { userId: legacyUser.id, status: 'AUTHORIZED' } });
+      // The unconfirmed request cannot change the legacy device fingerprint or its record.
+      const devBefore = await prisma.device.findUnique({ where: { id: legacyDevice.id } });
       assert.equal(devBefore?.deviceFingerprint, null);
+      assert.equal(devBefore?.status, 'AUTHORIZED');
 
-      // 2. Incoming login with MATCHING installation UUID => ONE-TIME LEGACY BOOTSTRAP
+      // The exact original installation may still bootstrap its missing legacy fingerprint.
       const legacyFingerprint = 'legacy-phone-fingerprint-sha256-abcdef123456';
       const bootRes = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
         payload: {
           idToken: 'dev_mock_token_legacyuser@gmail.com',
-          installationUuid: legacyUuid, // Exact matching installation UUID
+          installationUuid: legacyUuid,
           deviceFingerprint: legacyFingerprint,
           deviceModel: 'OnePlus 11',
           androidVersion: 'Android 14',
@@ -309,12 +882,10 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(bootRes.statusCode, 200);
       const bootJson = JSON.parse(bootRes.payload);
       assert.equal(bootJson.success, true);
-      assert.equal(bootJson.data.device.installationUuid, legacyUuid); // Public response exposes binding ID, not the private fingerprint.
+      assert.equal(bootJson.data.device.installationUuid, legacyUuid);
 
-      // Verify DB has stored fingerprint and audit log was recorded
-      const devAfter = await prisma.device.findFirst({ where: { userId: legacyUser.id, status: 'AUTHORIZED' } });
+      const devAfter = await prisma.device.findUnique({ where: { id: legacyDevice.id } });
       assert.equal(devAfter?.deviceFingerprint, legacyFingerprint);
-
       const auditLog = await prisma.adminAuditLog.findFirst({
         where: {
           targetId: legacyUser.id,
@@ -323,23 +894,53 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       });
       assert.ok(auditLog, 'DEVICE_FINGERPRINT_BOOTSTRAPPED audit log should be recorded');
 
-      // 3. Now test reinstall on this legacy user (same fingerprint, new UUID) => auto rebind succeeds!
+      // A new UUID with the same fingerprint is still a new installation and requires consent.
       const newUuidAfterReinstall = 'new-uuid-after-reinstall-legacy-7777';
-      const reinstallRes = await app.inject({
+      const previousSessionId = bootJson.data.tokens.refreshToken.split('.')[0];
+      const reinstallPayload = {
+        idToken: 'dev_mock_token_legacyuser@gmail.com',
+        installationUuid: newUuidAfterReinstall,
+        deviceFingerprint: legacyFingerprint,
+        deviceModel: 'OnePlus 11',
+        androidVersion: 'Android 14',
+      };
+      const reinstallChallenge = await app.inject({
+        method: 'POST',
+        url: '/api/v1/auth/google',
+        payload: reinstallPayload,
+      });
+      assert.equal(reinstallChallenge.statusCode, 409);
+      const reinstallJson = JSON.parse(reinstallChallenge.payload);
+      assert.equal(reinstallJson.error.code, 'SESSION_TAKEOVER_REQUIRED');
+      const expectedActiveSessionIds = reinstallJson.error.details.expectedActiveSessionIds as string[];
+      const expectedActiveDeviceIds = reinstallJson.error.details.expectedActiveDeviceIds as string[];
+      assert.ok(expectedActiveSessionIds.includes(previousSessionId));
+      assert.ok(expectedActiveDeviceIds.includes(legacyDevice.id));
+
+      const confirmed = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
         payload: {
-          idToken: 'dev_mock_token_legacyuser@gmail.com',
-          installationUuid: newUuidAfterReinstall,
-          deviceFingerprint: legacyFingerprint,
-          deviceModel: 'OnePlus 11',
-          androidVersion: 'Android 14',
+          ...reinstallPayload,
+          confirmSessionTakeover: true,
+          expectedActiveSessionIds,
+          expectedActiveDeviceIds,
         },
       });
-      assert.equal(reinstallRes.statusCode, 200);
-      const reinstallJson = JSON.parse(reinstallRes.payload);
-      assert.equal(reinstallJson.success, true);
-      assert.equal(reinstallJson.data.device.installationUuid, newUuidAfterReinstall);
+      assert.equal(confirmed.statusCode, 200);
+      const confirmedJson = JSON.parse(confirmed.payload);
+      assert.equal(confirmedJson.success, true);
+      assert.equal(confirmedJson.data.device.installationUuid, newUuidAfterReinstall);
+
+      const [oldDeviceAfterTakeover, activeCount] = await Promise.all([
+        prisma.device.findUnique({ where: { id: legacyDevice.id } }),
+        prisma.session.count({
+          where: { userId: legacyUser.id, revokedAt: null, expiresAt: { gt: new Date() } },
+        }),
+      ]);
+      assert.ok(oldDeviceAfterTakeover, 'the previous device record remains stored');
+      assert.equal(oldDeviceAfterTakeover?.status, 'AUTHORIZED');
+      assert.equal(activeCount, 1);
     });
 
     it('GET /api/v1/me should return authenticated user profile', async () => {
@@ -394,15 +995,17 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
     });
 
     it('should block API requests immediately if user account is locked', async () => {
-      // Re-login to get fresh active session
+      // Re-login using the latest explicitly authorized installation and its current fingerprint.
       const loginRes = await app.inject({
         method: 'POST',
         url: '/api/v1/auth/google',
         payload: {
           idToken: 'dev_mock_token_auditdriver@gmail.com',
-          installationUuid: testInstallationUuid1,
+          installationUuid: testInstallationUuidBeta,
+          deviceFingerprint: testFingerprintBeta,
         },
       });
+      assert.equal(loginRes.statusCode, 200);
       userTokens = JSON.parse(loginRes.payload).data.tokens;
 
       // Lock user account in DB
@@ -611,6 +1214,20 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
   describe('6. Admin Panel, Management, Audit Trail & Security', () => {
     let adminToken: string;
     let targetUser: any;
+
+    it('startup Admin bootstrap preserves an existing password, name and role', async () => {
+      const adminEmail = config.ADMIN_INITIAL_EMAIL.toLowerCase();
+      const before = await prisma.admin.findUnique({ where: { email: adminEmail } });
+      assert.ok(before, 'CI seed should create the first Admin before this regression test');
+
+      const syncResult = await AdminService.syncSuperAdminFromEnv();
+      const after = await prisma.admin.findUnique({ where: { id: before!.id } });
+
+      assert.equal(syncResult?.id, before!.id);
+      assert.equal(after?.passwordHash, before!.passwordHash);
+      assert.equal(after?.name, before!.name);
+      assert.equal(after?.role, before!.role);
+    });
 
     it('POST /api/v1/admin/auth/login should authenticate super admin and return session', async () => {
       const res = await app.inject({

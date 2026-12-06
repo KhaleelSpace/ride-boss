@@ -18,8 +18,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,10 +69,10 @@ fun TutorialScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Driver Tutorial ($currentStep of 3)",
+                text = "Driver Guide ($currentStep of 5)",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
-                color = Slate600
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             OutlinedButton(
@@ -78,7 +80,7 @@ fun TutorialScreen(
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.height(36.dp)
             ) {
-                Text(text = "Skip", fontSize = 12.sp, color = Slate600)
+                Text(text = "Skip", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
@@ -96,23 +98,37 @@ fun TutorialScreen(
                 1 -> TutorialStepView(
                     stepNumber = "Step 1",
                     title = "Set Ride Filters",
-                    description = "Choose your fare, pickup distance, and drop distance limits. Ride Boss checks each detected offer against these saved rules.",
+                    description = "Choose the fare, pickup-distance and drop-distance limits that fit your preferences. Review the enabled filter cards before starting.",
                     icon = Icons.Default.Tune,
-                    iconColor = PrimaryForest
+                    iconColor = Color(0xFF3976C6)
                 )
                 2 -> TutorialStepView(
                     stepNumber = "Step 2",
-                    title = "Set Your Areas",
-                    description = "Add preferred places to GO TO and places you want to avoid to NO GO. Use area groups to keep your ride choices simple.",
+                    title = "Manage GO TO & NO GO",
+                    description = "Create named area groups, search for places, check duplicate warnings and review each group's Enabled setting before saving.",
                     icon = Icons.Default.LocationOn,
-                    iconColor = PrimaryForestDark
+                    iconColor = PrimaryForest
                 )
                 3 -> TutorialStepView(
                     stepNumber = "Step 3",
-                    title = "Start Ride Boss",
-                    description = "Tap START RIDE BOSS before taking rides. Keep the required permissions enabled so Ride Boss can apply your filters and areas.",
+                    title = "Check Service Health",
+                    description = "The Home status reflects observed permission and service health. If Ride Boss says it is starting or needs attention, follow the displayed recovery guidance.",
                     icon = Icons.Default.PlayArrow,
-                    iconColor = ForestAccent
+                    iconColor = Color(0xFF168A91)
+                )
+                4 -> TutorialStepView(
+                    stepNumber = "Step 4",
+                    title = "Review Ride History",
+                    description = "Use History to review recorded decisions and reasons. Export the visible records to a CSV file when you need your own copy.",
+                    icon = Icons.Default.History,
+                    iconColor = Color(0xFF7655B5)
+                )
+                5 -> TutorialStepView(
+                    stepNumber = "Step 5",
+                    title = "Stay in Control",
+                    description = "Keep alerts optional and non-intrusive. Make ride decisions yourself, and only adjust settings or permissions when safely stopped.",
+                    icon = Icons.Default.Shield,
+                    iconColor = CrimsonRed
                 )
             }
         }
@@ -131,12 +147,12 @@ fun TutorialScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                (1..3).forEach { index ->
+                (1..5).forEach { index ->
                     Box(
                         modifier = Modifier
                             .size(if (currentStep == index) 12.dp else 8.dp)
                             .clip(CircleShape)
-                            .background(if (currentStep == index) PrimaryForest else NaturalSageBorder)
+                            .background(if (currentStep == index) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                     )
                 }
             }
@@ -155,13 +171,13 @@ fun TutorialScreen(
                             .height(50.dp),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Back", fontWeight = FontWeight.Bold, color = Slate600)
+                        Text("Back", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
                 Button(
                     onClick = {
-                        if (currentStep < 3) {
+                        if (currentStep < 5) {
                             currentStep += 1
                         } else {
                             onFinishTutorial()
@@ -174,7 +190,7 @@ fun TutorialScreen(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
-                        text = if (currentStep == 3) "Get Started" else "Next",
+                        text = if (currentStep == 5) "Finish Guide" else "Next",
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp,
                         color = Color.White
@@ -216,7 +232,7 @@ private fun TutorialStepView(
         Spacer(modifier = Modifier.height(24.dp))
 
         Surface(
-            color = PrimaryForest,
+            color = MaterialTheme.colorScheme.primary,
             shape = RoundedCornerShape(50)
         ) {
             Text(
@@ -243,7 +259,7 @@ private fun TutorialStepView(
         Text(
             text = description,
             fontSize = 13.sp,
-            color = Slate600,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             lineHeight = 19.sp
         )

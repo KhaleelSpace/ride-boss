@@ -19,19 +19,27 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardMembership
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContactSupport
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,11 +62,16 @@ fun MoreScreen(
     onNavigateToSettings: () -> Unit,
     onNavigateToAdminSettings: () -> Unit = {},
     isAdmin: Boolean = false,
+    hasSavedLocalBackup: Boolean = false,
+    onRestoreSavedLocalBackup: () -> Unit = {},
     onNavigateToContact: () -> Unit,
     onNavigateToTutorial: () -> Unit,
+    onNavigateToInsights: () -> Unit = {},
+    onNavigateToDiagnostics: () -> Unit = {},
     onNavigateToNativeInfo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showRestoreArchiveConfirmation by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -74,16 +87,16 @@ fun MoreScreen(
             helperText = "Profile, membership, support and settings.",
             eyebrow = "ACCOUNT & SUPPORT",
             icon = Icons.Default.Settings,
-            style = SectionHeaderStyle.PILL
+            style = SectionHeaderStyle.ICON_TILE
         )
 
         // Priority support: always first for customers
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = ForestSubtle.copy(alpha = 0.55f)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(PrimaryForest.copy(alpha = 0.35f)),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                 width = 1.dp
             )
         ) {
@@ -103,7 +116,7 @@ fun MoreScreen(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                 width = 1.dp
             )
         ) {
@@ -134,6 +147,46 @@ fun MoreScreen(
             }
         }
 
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                Text(
+                    text = "DRIVER TOOLS",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    letterSpacing = 1.sp
+                )
+                MoreMenuItem(
+                    title = "Driver Insights",
+                    subtitle = "Ride activity, outcomes and offer timing patterns",
+                    icon = Icons.Default.QueryStats,
+                    iconColor = PrimaryForest,
+                    onClick = onNavigateToInsights
+                )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    thickness = 1.dp,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                MoreMenuItem(
+                    title = "Service Diagnostics",
+                    subtitle = "Runtime status and safe troubleshooting steps",
+                    icon = Icons.Default.Info,
+                    iconColor = Color(0xFF168A91),
+                    onClick = onNavigateToDiagnostics
+                )
+            }
+        }
+
         // App preferences & help
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -153,6 +206,16 @@ fun MoreScreen(
                     onClick = onNavigateToSettings
                 )
                 HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                if (hasSavedLocalBackup) {
+                    MoreMenuItem(
+                        title = "Restore Archived Copy",
+                        subtitle = "Recover this account's archived settings and areas",
+                        icon = Icons.Default.Info,
+                        iconColor = PrimaryForest,
+                        onClick = { showRestoreArchiveConfirmation = true }
+                    )
+                    HorizontalDivider(color = Slate200, thickness = 1.dp, modifier = Modifier.padding(horizontal = 16.dp))
+                }
                 if (isAdmin) {
                     MoreMenuItem(
                         title = "Admin Settings",
@@ -165,7 +228,7 @@ fun MoreScreen(
                 }
                 MoreMenuItem(
                     title = "Driver Tutorial",
-                    subtitle = "3-step guide to filters & areas",
+                    subtitle = "5-step guide to filters, areas, service health & history",
                     icon = Icons.Default.School,
                     iconColor = ForestAccent,
                     onClick = onNavigateToTutorial
@@ -192,6 +255,34 @@ fun MoreScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+
+    if (showRestoreArchiveConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showRestoreArchiveConfirmation = false },
+            title = { Text("Restore archived settings?") },
+            text = {
+                Text(
+                    "The archived copy will be restored on this phone. Its current settings and areas are saved first, " +
+                        "then Ride Boss will ask you to review the website-versus-device versions. Nothing is uploaded automatically."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRestoreArchiveConfirmation = false
+                        onRestoreSavedLocalBackup()
+                    }
+                ) {
+                    Text("Restore Copy")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestoreArchiveConfirmation = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

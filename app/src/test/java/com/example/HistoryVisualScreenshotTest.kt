@@ -1,6 +1,8 @@
 package com.example
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import com.example.database.RideHistoryEntity
@@ -34,14 +36,14 @@ class HistoryVisualScreenshotTest {
             timeString = "11:24 pm",
             fare = 199f,
             pickupDistance = 0.8f,
-            pickupArea = "Test Pickup",
+            pickupArea = "Nehru Zoological Park, 19-2-197/A/27/1, Salar Nagar, Hyderabad 500064",
             dropDistance = 5.0f,
-            dropArea = "Charminar",
+            dropArea = "Osmania General Hospital, Afzalgunj, Hyderabad, Telangana 500012",
             decision = "SUCCESS-ACCEPTED",
             decisionReason = "[MOCK SIMULATION] Matched preferred GO TO Group: 'My Favourites' • Base ₹180 + Tip ₹19",
             processingTimeMs = 4L,
             screenshotRef = null,
-            timestamp = 0L
+            timestamp = System.currentTimeMillis()
         )
 
         composeTestRule.setContent {
@@ -60,7 +62,13 @@ class HistoryVisualScreenshotTest {
         composeTestRule.onNodeWithText("ACCEPTED").fetchSemanticsNode()
         composeTestRule.onNodeWithText("₹199").fetchSemanticsNode()
         composeTestRule.onNodeWithText("Base ₹180 + Tip ₹19").fetchSemanticsNode()
-        composeTestRule.onNodeWithText("Charminar").fetchSemanticsNode()
+        composeTestRule.onNodeWithText("Osmania General Hospital", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("history_period_selector").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("history_today_summary_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("history_outcome_filters").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("history_records_list").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("history_pickup_address").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("history_drop_address").assertIsDisplayed()
 
         val screenshotFile = java.io.File(
             System.getProperty("user.dir"),

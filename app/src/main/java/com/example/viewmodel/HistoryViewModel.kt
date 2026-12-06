@@ -21,9 +21,7 @@ enum class HistoryFilterChip(val label: String) {
     FILTERED("Filtered"),
     NOT_CONFIRMED("Not Confirmed"),
     SKIPPED("Skipped"),
-    RAPIDO("Rapido"),
-    UBER("Uber"),
-    OLA("Ola")
+    RAPIDO("Rapido")
 }
 
 class HistoryViewModel(
@@ -32,6 +30,10 @@ class HistoryViewModel(
 
     private val _selectedChip = MutableStateFlow(HistoryFilterChip.ALL)
     val selectedChip: StateFlow<HistoryFilterChip> = _selectedChip.asStateFlow()
+
+    /** Full local history for read-only insights; does not alter the selected History filter. */
+    val allHistory: StateFlow<List<RideHistoryEntity>> = historyRepository.historyList
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val weeklySummary: StateFlow<WeeklySummaryData> = historyRepository.weeklySummary
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), WeeklySummaryData())
@@ -46,7 +48,8 @@ class HistoryViewModel(
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.ACCEPTED
             }
             HistoryFilterChip.FILTERED -> list.filter {
-                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.FILTERED
+                val outcome = classifyRideHistoryOutcome(it.decision, it.decisionReason)
+                outcome == RideHistoryOutcome.FILTERED || outcome == RideHistoryOutcome.REJECTED
             }
             HistoryFilterChip.NOT_CONFIRMED -> list.filter {
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.NOT_CONFIRMED
@@ -55,8 +58,6 @@ class HistoryViewModel(
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.SKIPPED
             }
             HistoryFilterChip.RAPIDO -> list.filter { it.platform.equals("RAPIDO", ignoreCase = true) }
-            HistoryFilterChip.UBER -> list.filter { it.platform.equals("UBER", ignoreCase = true) }
-            HistoryFilterChip.OLA -> list.filter { it.platform.equals("OLA", ignoreCase = true) }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

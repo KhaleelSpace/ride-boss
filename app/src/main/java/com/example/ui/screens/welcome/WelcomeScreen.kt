@@ -75,7 +75,7 @@ fun WelcomeScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(NaturalCanvas)
+            .background(MaterialTheme.colorScheme.background)
             .testTag("welcome_screen"),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
@@ -150,7 +150,7 @@ fun WelcomeScreen(
                         Icon(
                             imageVector = Icons.Default.AccountCircle,
                             contentDescription = "Google Sign In",
-                            tint = PrimaryForest,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -175,7 +175,7 @@ fun WelcomeScreen(
                     text = "Main Features",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NaturalTextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 FeatureCard(
@@ -194,7 +194,7 @@ fun WelcomeScreen(
 
                 FeatureCard(
                     title = "NO GO / Danger Areas",
-                    description = "Mark areas where you want Ride Boss to reject, skip, or ignore requests automatically.",
+                    description = "Mark areas where Ride Boss should reject a request or leave it untouched.",
                     icon = Icons.Default.Warning,
                     iconColor = CrimsonRed
                 )
@@ -222,9 +222,9 @@ fun WelcomeScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                    brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                     width = 1.dp
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -237,7 +237,7 @@ fun WelcomeScreen(
                         text = "How It Works",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = NaturalTextPrimary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     HowItWorksStep(
@@ -265,9 +265,9 @@ fun WelcomeScreen(
                     )
 
                     Surface(
-                        color = NaturalSageMuted,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, NaturalSageBorder),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -285,7 +285,7 @@ fun WelcomeScreen(
                                 text = "Ride Boss remains locked until your membership is Active.",
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = NaturalTextPrimary,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 lineHeight = 17.sp
                             )
                         }
@@ -304,12 +304,12 @@ fun WelcomeScreen(
                     text = "Membership Plans",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NaturalTextPrimary
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "Choose the right access pass for your daily driving schedule:",
                     fontSize = 13.5.sp,
-                    color = Slate600
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -334,9 +334,9 @@ fun WelcomeScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                    brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                     width = 1.dp
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -357,19 +357,19 @@ fun WelcomeScreen(
                             text = "Payment Information",
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NaturalTextPrimary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
 
                     Text(
                         text = "Membership access passes are paid via UPI using any supported UPI app. Once payment is received and verified by Admin, membership is activated for your device.",
                         fontSize = 13.5.sp,
-                        color = Slate600,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 19.sp
                     )
 
                     Surface(
-                        color = NaturalSageMuted,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = RoundedCornerShape(10.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, NaturalSageBorder)
                     ) {
@@ -377,7 +377,7 @@ fun WelcomeScreen(
                             text = "Supported: UPI Intent • PhonePe • GPay • UPI ID: BHARATPE2U0J0T1J8G45363@unitype",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = NaturalTextPrimary,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
                     }
@@ -392,9 +392,9 @@ fun WelcomeScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
+                    brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
                     width = 1.dp
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -430,19 +430,19 @@ fun WelcomeScreen(
                                 text = "Contact Ride Boss",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = NaturalTextPrimary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = "Telegram community & driver support",
                                 fontSize = 13.sp,
-                                color = Slate600
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
 
                     Button(
                         onClick = onContactClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.height(42.dp)
                     ) {
@@ -450,7 +450,7 @@ fun WelcomeScreen(
                             text = "Contact",
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = MaterialTheme.colorScheme.onPrimary
                         )
                     }
                 }
@@ -470,7 +470,7 @@ fun WelcomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(
@@ -484,14 +484,14 @@ fun WelcomeScreen(
                         text = "Continue with Google",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = MaterialTheme.colorScheme.onPrimary
                     )
                 }
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = "Ride Boss v1.0 • Native Android Foundation",
                     fontSize = 11.5.sp,
-                    color = Slate500
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(24.dp))
             }
@@ -506,14 +506,14 @@ fun WelcomeScreen(
                 Text(
                     text = "Sign in Required",
                     fontWeight = FontWeight.Bold,
-                    color = NaturalTextPrimary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 18.sp
                 )
             },
             text = {
                 Text(
                     text = "Sign in with your Google account to proceed with the ${selectedPendingPlan?.name ?: "selected"} plan.",
-                    color = Slate600,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
@@ -524,10 +524,10 @@ fun WelcomeScreen(
                         showSignInPromptDialog = false
                         onContinueWithGoogle()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("Continue with Google", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Continue with Google", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -535,10 +535,10 @@ fun WelcomeScreen(
                     onClick = { showSignInPromptDialog = false },
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("Cancel", color = Slate600)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            containerColor = Color.White,
+            containerColor = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(18.dp)
         )
     }
@@ -559,12 +559,12 @@ private fun HowItWorksStep(
             modifier = Modifier
                 .size(32.dp)
                 .clip(CircleShape)
-                .background(PrimaryForest),
+                .background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = stepNumber,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -575,13 +575,13 @@ private fun HowItWorksStep(
                 text = "$stepNumber. $title",
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = NaturalTextPrimary
+                color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = description,
                 fontSize = 13.5.sp,
-                color = Slate600,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 19.sp
             )
         }

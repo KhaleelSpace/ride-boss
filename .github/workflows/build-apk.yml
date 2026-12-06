@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+      - integrate/smartdrivo-device-fix
+      - fix/area-toggle-no-go-priority
   workflow_dispatch:
 
 jobs:
@@ -24,8 +26,13 @@ jobs:
         env:
           RIDE_BOSS_KEYSTORE_BASE64: ${{ secrets.RIDE_BOSS_KEYSTORE_BASE64 }}
         run: |
+          test -n "$RIDE_BOSS_KEYSTORE_BASE64"
           echo "$RIDE_BOSS_KEYSTORE_BASE64" | base64 -d > debug.keystore
           test -s debug.keystore
+
+      - name: Report signing certificate fingerprint
+        run: |
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E 'Owner:|Issuer:|SHA1:|SHA256:'
 
       - name: Read project Gradle version
         run: |
@@ -44,5 +51,5 @@ jobs:
       - name: Upload Ride Boss APK
         uses: actions/upload-artifact@v4
         with:
-          name: RideBoss-debug-apk
+          name: RideBoss-debug-apk-signed
           path: app/build/outputs/apk/debug/app-debug.apk

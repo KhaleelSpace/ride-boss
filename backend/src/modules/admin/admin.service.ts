@@ -42,55 +42,41 @@ export class AdminService {
     };
   }
   /**
-   * Ensure Super Admin in Neon DB matches Render environment:
-   * ADMIN_INITIAL_EMAIL and ADMIN_INITIAL_PASSWORD.
-   * Safely updates / resets existing super-admin record without creating duplicates.
+   * Bootstrap the first Super Admin from the Render environment when the database
+   * has no Super Admin. Startup must never reset an existing password, promote a
+   * role, rename an Admin account, or replace a user-managed credential.
    */
   static async syncSuperAdminFromEnv() {
     try {
       const adminEmail = (config.ADMIN_INITIAL_EMAIL || 'ridebossofficial@gmail.com').toLowerCase().trim();
       const adminName = (config.ADMIN_INITIAL_NAME || 'Ride Boss Admin').trim();
-      const adminPass = config.ADMIN_INITIAL_PASSWORD || 'ChangeMeImmediately123!';
-      const passwordHash = await CryptoUtils.hashPassword(adminPass);
 
-      // 1. Check if admin exists with this exact email
       const existingByEmail = await prisma.admin.findUnique({
         where: { email: adminEmail },
       });
-
       if (existingByEmail) {
-        const updated = await prisma.admin.update({
-          where: { id: existingByEmail.id },
-          data: {
-            name: adminName,
-            passwordHash,
-            role: AdminRole.SUPER_ADMIN,
-          },
-        });
-        console.log(`✓ Synchronized Super Admin in DB: ${adminName} <${adminEmail}>`);
-        return updated;
+        console.log(`ℹ Existing Admin preserved at startup: ${adminEmail}`);
+        return existingByEmail;
       }
 
-      // 2. Check if another SUPER_ADMIN exists in DB (e.g. from previous default seed)
       const existingSuperAdmin = await prisma.admin.findFirst({
         where: { role: AdminRole.SUPER_ADMIN },
       });
-
       if (existingSuperAdmin) {
-        const updated = await prisma.admin.update({
-          where: { id: existingSuperAdmin.id },
-          data: {
-            email: adminEmail,
-            name: adminName,
-            passwordHash,
-            role: AdminRole.SUPER_ADMIN,
-          },
-        });
-        console.log(`✓ Updated existing Super Admin to Render env (${existingSuperAdmin.email} -> ${adminEmail})`);
-        return updated;
+        console.log(
+          `ℹ Existing SUPER_ADMIN preserved at startup: ${existingSuperAdmin.email}; no rename or credential reset performed.`
+        );
+        return existingSuperAdmin;
       }
 
-      // 3. Create initial super admin if none exists
+      const adminPass = config.ADMIN_INITIAL_PASSWORD;
+      if (!adminPass || adminPass.length < 20) {
+        throw new Error(
+          'ADMIN_INITIAL_PASSWORD must contain at least 20 characters before the first Super Admin can be created.'
+        );
+      }
+
+      const passwordHash = await CryptoUtils.hashPassword(adminPass);
       const created = await prisma.admin.create({
         data: {
           email: adminEmail,
@@ -109,10 +95,10 @@ export class AdminService {
         reason: 'Initial super admin initialized from environment',
       });
 
-      console.log(`✓ Created Super Admin from Render env: ${adminEmail}`);
+      console.log(`✓ Created first Super Admin from Render env: ${adminEmail}`);
       return created;
     } catch (err: any) {
-      console.warn('Super Admin env sync notice:', err.message || err);
+      console.warn('Super Admin bootstrap notice:', err.message || err);
     }
   }
 

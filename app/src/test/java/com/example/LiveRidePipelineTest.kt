@@ -125,8 +125,8 @@ class LiveRidePipelineTest {
     }
 
     @Test
-    fun testFareFilterConnectedWithAutoReject() = runTest {
-        // Enable fare filter: min ₹200 with Auto-Reject ON
+    fun testFareFilterConnectedWithBadRideAlert() = runTest {
+        // Enable Bad Ride Alert only: it displays the IGNORE recommendation without enabling Auto Reject.
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 filterMode = FilterMode.FARE,
@@ -134,7 +134,12 @@ class LiveRidePipelineTest {
                     minFareRupees = 200f,
                     maxFareRupees = 1000f
                 ),
-                isAutoRejectBadOrdersEnabled = true
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 1.5f,
+                    maxDropDistanceKm = 5f
+                ),
+                isAutoRejectBadOrdersEnabled = true,
+                isAutoDeclineBadRidesEnabled = false
             )
         )
 
@@ -149,8 +154,10 @@ class LiveRidePipelineTest {
         )
 
         val result = coordinator.processOffer(lowFareOffer, overrideUser = authorizedUser)
-        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
-        assertEquals("MIN_FARE_FILTER_RULE", result.ruleResult.appliedRule)
+        assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.ruleResult.reason.contains("below minimum ₹200"))
+        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
 
         // Check history
         val history = historyRepository.historyList.first()
@@ -188,7 +195,8 @@ class LiveRidePipelineTest {
         val result = coordinator.processOffer(farPickupOffer, overrideUser = authorizedUser)
         // Since AutoReject is OFF, decision must be IGNORE
         assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
-        assertEquals("MAX_PICKUP_DISTANCE_RULE", result.ruleResult.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
+        assertTrue(result.ruleResult.reason.contains("exceeds maximum 0.7 km"))
 
         overlayManager.dismissPopup()
     }
@@ -224,7 +232,14 @@ class LiveRidePipelineTest {
     @Test
     fun testAreasConnected() = runTest {
         preferencesRepository.updateFilterConfig(
-            RideFilterConfig(isAutoRejectBadOrdersEnabled = true)
+            RideFilterConfig(
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 1.5f,
+                    maxDropDistanceKm = 20f
+                ),
+                isAutoRejectBadOrdersEnabled = true,
+                isAutoDeclineBadRidesEnabled = false
+            )
         )
 
         // Add a NO GO area
@@ -242,14 +257,16 @@ class LiveRidePipelineTest {
             pickupDistanceKm = 1.0f,
             pickupArea = "BTM",
             dropDistanceKm = 3.0f,
-            dropArea = "Silk Board Junction",
+            dropArea = "Silk Board",
             bookingId = "RP_NOGO"
         )
 
         val result = coordinator.processOffer(noGoOffer, overrideUser = authorizedUser)
         assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
         assertEquals("NO_GO_AREA_RULE", result.ruleResult.appliedRule)
+        assertFalse(result.actionExecuted)
         assertTrue(result.ruleResult.reason.contains("Silk Board"))
+        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
 
         // Add a GO TO group
         areaRepository.addGoToGroup(
@@ -304,9 +321,13 @@ class LiveRidePipelineTest {
         // After cooldown (e.g. 9000ms later): NOT a duplicate (cooldown is 8000ms)
         assertFalse(service.isDuplicateOffer(offer, now = t0 + 9000L))
 
-        // Different offer: NOT a duplicate
-        val differentOffer = offer.copy(fareInRupees = 300f)
-        assertFalse(service.isDuplicateOffer(differentOffer, now = t0 + 9500L))
+        // A changed fare on the same booking remains the same visible card.
+        val sameCardUpdatedFare = offer.copy(fareInRupees = 300f)
+        assertTrue(service.isDuplicateOffer(sameCardUpdatedFare, now = t0 + 9500L))
+
+        // A different booking ID is a different visible card.
+        val differentOffer = offer.copy(fareInRupees = 300f, bookingId = "RP_DUP_TEST_2")
+        assertFalse(service.isDuplicateOffer(differentOffer, now = t0 + 9600L))
     }
 
     @Test

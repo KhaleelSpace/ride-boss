@@ -3,6 +3,7 @@ package com.example
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
 import com.example.service.LiveRapidoOfferIdentity
+import com.example.service.isSameLiveRapidoOfferCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -19,6 +20,16 @@ class LiveRapidoOfferIdentityTest {
             dropArea = drop,
             isMultiStopOrder = stop
         )
+
+    @Test fun freshParserIdentityMayDifferButSameCardDetailsStillMatch() {
+        val reviewed = offer().copy(bookingId = "RL_reviewed_card")
+        val reparsed = offer().copy(bookingId = "RP_parser_card")
+        assertTrue(isSameLiveRapidoOfferCard(reviewed, reparsed))
+    }
+
+    @Test fun changedDropAreaDoesNotMatchTheReviewedCard() {
+        assertTrue(!isSameLiveRapidoOfferCard(offer(), offer(drop = "Kachiguda")))
+    }
 
     @Test fun repeatedEventsForSameVisibleCard_shareIdentity() {
         val tracker = LiveRapidoOfferIdentity()
@@ -48,4 +59,12 @@ class LiveRapidoOfferIdentityTest {
         val tracker = LiveRapidoOfferIdentity()
         assertNotEquals(tracker.observe(offer(), 11).bookingId, tracker.observe(offer(), 12).bookingId)
     }
+
+    @Test fun sameVisibleDetailsButDifferentSourceBookingIds_haveIndependentIdentities() {
+        val tracker = LiveRapidoOfferIdentity()
+        val first = tracker.observe(offer().copy(bookingId = "rapido-order-1001"), 11).bookingId
+        val second = tracker.observe(offer().copy(bookingId = "rapido-order-1002"), 11).bookingId
+        assertNotEquals(first, second)
+    }
+
 }
