@@ -621,6 +621,13 @@ class UserDataSyncRepositoryTest {
 
     @Test
     fun `different local account owner is preserved and cannot be uploaded to current account`() = runBlocking {
+        // This path verifies ordinary-customer auto-restore; pilot accounts use manual review.
+        sessionManager.saveTokens(
+            accessToken = "access",
+            refreshToken = "refresh",
+            userId = "user_backup_1",
+            email = "customer@example.com"
+        )
         val syncPrefs = context.getSharedPreferences("ride_boss_user_data_sync", Context.MODE_PRIVATE)
         syncPrefs.edit()
             .putString("local_owner_user_id", "user_backup_previous")
