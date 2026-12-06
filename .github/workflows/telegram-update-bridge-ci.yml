@@ -70,6 +70,7 @@ jobs:
     name: Android bridge, filters & Rapido regression tests
     runs-on: ubuntu-latest
     env:
+      JAVA_TOOL_OPTIONS: -Drobolectric.enabledSdks=35
       BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
     steps:
       - uses: actions/checkout@v4
