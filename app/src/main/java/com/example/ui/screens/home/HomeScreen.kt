@@ -118,6 +118,7 @@ import com.example.ui.components.isCompletedMainFilterNumberDraft
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.components.StatusBadge
+import com.example.ui.screens.settings.AdminHomeFeatureControls
 import com.example.ui.theme.*
 
 const val OFFICIAL_UPDATE_TELEGRAM_URL = "https://t.me/RideBossOfficial"
@@ -149,7 +150,14 @@ fun HomeScreen(
     runtimeHealth: com.example.service.RuntimeHealth = com.example.service.RuntimeHealth.STOPPED,
     requestedRunning: Boolean = isRideBossRunning,
     themeMode: String = "SYSTEM",
-    onThemeModeChanged: (String) -> Unit = {}
+    onThemeModeChanged: (String) -> Unit = {},
+    isAdmin: Boolean = false,
+    onSetAdminFlexEnabled: (Boolean) -> Unit = {},
+    onSaveAdminFlex: (String, String, String) -> Unit = { _, _, _ -> },
+    onSetPickupGuardEnabled: (Boolean) -> Unit = {},
+    onSavePickupGuardMax: (String) -> Unit = {},
+    onSetAdminPickupRejectEnabled: (Boolean) -> Unit = {},
+    onSaveAdminPickupBlockedLocations: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
@@ -1227,8 +1235,6 @@ private fun CompactHomeFilters(
             tagPrefix = "home_main"
         )
 
-        // Admin Pickup Guard controls are available under More → Settings.
-
         DynamicFilterSection(
             title = "Multiple Ride Filters",
             helper = "Additional independent normal fare/pickup/drop choices.",
@@ -1254,6 +1260,21 @@ private fun CompactHomeFilters(
             },
             modifier = Modifier.testTag("home_multiple_ride_filters")
         )
+
+        if (isAdmin) {
+            AdminHomeFeatureControls(
+                isAdmin = isAdmin,
+                config = filterConfig,
+                onSetAdminFlexEnabled = onSetAdminFlexEnabled,
+                onSaveAdminFlex = onSaveAdminFlex,
+                onSetPickupGuardEnabled = onSetPickupGuardEnabled,
+                onSavePickupGuardMax = onSavePickupGuardMax,
+                onSetAdminPickupRejectEnabled = onSetAdminPickupRejectEnabled,
+                onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations,
+                onValidationError = onValidationError,
+                modifier = Modifier.testTag("home_admin_feature_controls")
+            )
+        }
 
         if (!config.isMainFilterEnabled &&
             config.effectiveNormalFilters().none { it.enabled } &&
