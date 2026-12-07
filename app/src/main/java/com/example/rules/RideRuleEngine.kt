@@ -562,6 +562,15 @@ class RideRuleEngine {
             extraOnly: Boolean = false
         ): Pair<String, String>? {
             val minFare = fareConfig.minFareRupees
+            val hasActiveFareCriterion = evaluateFareCriteria &&
+                (extraOnly || minFare != null || fareConfig.maxFareRupees != null)
+            val hasActiveDistanceCriterion = evaluateDistanceCriteria &&
+                (distanceConfig.maxPickupDistanceKm != null || distanceConfig.maxDropDistanceKm != null)
+            if (!hasActiveFareCriterion && !hasActiveDistanceCriterion) {
+                return "$label: No criteria are configured for the selected Global Filter Mode" to
+                    "NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE"
+            }
+
             if (evaluateFareCriteria) {
                 if (extraOnly) {
                     // Extra rules only require verified header extra when fare criteria are active.
