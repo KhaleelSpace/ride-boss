@@ -563,7 +563,8 @@ class RideRuleEngine {
         ): Pair<String, String>? {
             val minFare = fareConfig.minFareRupees
             val hasActiveFareCriterion = evaluateFareCriteria &&
-                (extraOnly || minFare != null || fareConfig.maxFareRupees != null)
+                if (extraOnly) minFare != null
+                else minFare != null || fareConfig.maxFareRupees != null
             val hasActiveDistanceCriterion = evaluateDistanceCriteria &&
                 (distanceConfig.maxPickupDistanceKm != null || distanceConfig.maxDropDistanceKm != null)
             if (!hasActiveFareCriterion && !hasActiveDistanceCriterion) {
@@ -675,6 +676,22 @@ class RideRuleEngine {
                 fareConfig = candidate.fareConfig,
                 distanceConfig = candidate.distanceConfig,
                 extraOnly = candidate.extraOnly
+            )
+        }
+
+        // If the selected global mode leaves every enabled rule with no applicable
+        // saved criterion, leave the offer untouched even when Auto Reject is ON.
+        // A mode change must never turn an empty rule into a fail-all rejection.
+        if (evaluated.isNotEmpty() && evaluated.all { (_, failure) ->
+                failure?.second == "NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE"
+            }
+        ) {
+            return RideRuleResult(
+                decision = RuleDecision.IGNORE,
+                reason = "No enabled filter has criteria for the selected Global Filter Mode; offer left untouched.",
+                appliedRule = "NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE",
+                processingTimeMs = System.currentTimeMillis() - startTime,
+                matchedArea = matchedFilterSettingsGoToGroup?.name
             )
         }
 
