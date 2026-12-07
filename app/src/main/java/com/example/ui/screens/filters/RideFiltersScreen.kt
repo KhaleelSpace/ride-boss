@@ -664,8 +664,6 @@ private fun GlobalFilterModeCard(
     modifier: Modifier = Modifier
 ) {
     var draftMode by remember(selectedMode) { mutableStateOf(selectedMode) }
-    val cardColors = rideBossCardColors(19)
-
     Card(
         modifier = modifier.testTag("global_filter_mode_card"),
         shape = RoundedCornerShape(16.dp),
