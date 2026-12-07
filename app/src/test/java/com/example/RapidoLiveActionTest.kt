@@ -161,6 +161,9 @@ class RapidoLiveActionTest {
     fun tearDown() {
         overlayManager.dismissPopup()
         coordinator.clearProcessedOffersForTesting()
+        // Stop the coordinator's DataStore/area collectors before the next Robolectric
+        // test deletes and recreates the shared app DataStore files.
+        coordinator.close()
         database.close()
     }
 
