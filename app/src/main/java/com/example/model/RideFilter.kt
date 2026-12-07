@@ -28,7 +28,8 @@ data class DistanceFilterConfig(
 )
 
 data class RideFilterConfig(
-    // Legacy compatibility only. The final 6-filter architecture ignores this value.
+    // Global mode selects fare, distance, or both across every enabled Main/Multiple/Extra filter.
+    // It is persisted using the existing filter_mode_setting key and backup field.
     val filterMode: FilterMode = FilterMode.BOTH,
     // Filter 1 / Main Filter.
     val isMainFilterEnabled: Boolean = true,
@@ -92,7 +93,7 @@ data class RideFilterConfig(
     // Explicit driver-configured pickup exclusions. Disabled by default.
     val adminPickupRejectEnabled: Boolean = false,
     val adminPickupBlockedLocations: List<String> = emptyList(),
-    // SmartDrivo-compatible, opt-in exclusive earnings modes. Defaults preserve current rules.
+    // Retained only to decode and round-trip older backups; these modes are no longer exposed or evaluated.
     val exclusiveSmartFilterMode: ExclusiveSmartFilterMode = ExclusiveSmartFilterMode.STANDARD,
     val kmEarningsSets: List<KmEarningsSet> = emptyList(),
     val minHourlyRupeesPerHour: Float? = null,
