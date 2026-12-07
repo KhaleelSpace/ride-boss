@@ -179,6 +179,52 @@ class GlobalFilterModeTest {
     }
 
     @Test
+    fun filtersWithOnlyIgnoredCriteriaCannotBecomePassAllRules() {
+        val distanceOnlyRule = DynamicFilterRule("distance-only", true, null, 0.5f, 2f)
+        val fareOnlyRule = DynamicFilterRule("fare-only", true, 120f, null, null)
+
+        val fareMode = engine.evaluateRide(
+            offer(fare = 150f, pickup = 4f, drop = 6f),
+            RideFilterConfig(
+                filterMode = FilterMode.FARE,
+                isMainFilterEnabled = false,
+                additionalNormalFilters = listOf(distanceOnlyRule),
+                extraAmountFilters = emptyList()
+            )
+        )
+        assertNotEquals(RuleDecision.ACCEPT, fareMode.decision)
+        assertTrue(fareMode.reason.contains("No criteria are configured"))
+
+        val distanceMode = engine.evaluateRide(
+            offer(fare = 150f, pickup = 0.4f, drop = 1.5f),
+            RideFilterConfig(
+                filterMode = FilterMode.DISTANCE,
+                isMainFilterEnabled = false,
+                additionalNormalFilters = listOf(fareOnlyRule),
+                extraAmountFilters = emptyList()
+            )
+        )
+        assertNotEquals(RuleDecision.ACCEPT, distanceMode.decision)
+        assertTrue(distanceMode.reason.contains("No criteria are configured"))
+    }
+
+    @Test
+    fun mainMaximumFareIsAppliedOnlyWhenFareCriteriaAreSelected() {
+        val fareBounded = mainConfig(FilterMode.FARE).copy(
+            fareFilterConfig = FareFilterConfig(100f, 200f)
+        )
+        val tooExpensive = engine.evaluateRide(offer(fare = 220f), fareBounded)
+        assertNotEquals(RuleDecision.ACCEPT, tooExpensive.decision)
+        assertEquals("MAX_FARE_FILTER_RULE", tooExpensive.appliedRule)
+
+        val distanceOnly = engine.evaluateRide(
+            offer(fare = 220f),
+            fareBounded.copy(filterMode = FilterMode.DISTANCE)
+        )
+        assertEquals(RuleDecision.ACCEPT, distanceOnly.decision)
+    }
+
+    @Test
     fun quickRandomKeepsItsDedicatedPickupLimitAndAreaPrecedence() {
         val config = mainConfig(FilterMode.FARE).copy(
             isFastestModeEnabled = true,
