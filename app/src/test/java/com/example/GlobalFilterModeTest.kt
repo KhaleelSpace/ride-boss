@@ -188,24 +188,28 @@ class GlobalFilterModeTest {
             RideFilterConfig(
                 filterMode = FilterMode.FARE,
                 isMainFilterEnabled = false,
+                isAutoDeclineBadRidesEnabled = true,
                 additionalNormalFilters = listOf(distanceOnlyRule),
                 extraAmountFilters = emptyList()
             )
         )
-        assertNotEquals(RuleDecision.ACCEPT, fareMode.decision)
-        assertTrue(fareMode.reason.contains("No criteria are configured"))
+        assertEquals(RuleDecision.IGNORE, fareMode.decision)
+        assertEquals("NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE", fareMode.appliedRule)
+        assertTrue(fareMode.reason.contains("offer left untouched"))
 
         val distanceMode = engine.evaluateRide(
             offer(fare = 150f, pickup = 0.4f, drop = 1.5f),
             RideFilterConfig(
                 filterMode = FilterMode.DISTANCE,
                 isMainFilterEnabled = false,
+                isAutoDeclineBadRidesEnabled = true,
                 additionalNormalFilters = listOf(fareOnlyRule),
                 extraAmountFilters = emptyList()
             )
         )
-        assertNotEquals(RuleDecision.ACCEPT, distanceMode.decision)
-        assertTrue(distanceMode.reason.contains("No criteria are configured"))
+        assertEquals(RuleDecision.IGNORE, distanceMode.decision)
+        assertEquals("NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE", distanceMode.appliedRule)
+        assertTrue(distanceMode.reason.contains("offer left untouched"))
     }
 
     @Test
