@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.model.ExclusiveSmartFilterMode
 import com.example.model.KmEarningsSet
+import com.example.model.FilterMode
 import com.example.model.RideFilterConfig
 import com.example.network.model.UserSettingsBackupDto
 import com.example.repository.RidePreferencesRepository
@@ -95,6 +96,37 @@ class SmartDrivoFilterPersistenceTest {
         assertEquals(275f, restored.minHourlyRupeesPerHour)
         assertEquals(90f, restored.fareMatchMinFareRupees)
         assertEquals(9f, restored.distanceMatchMaxDropKm)
+    }
+
+    @Test fun globalFilterModePersistsAndRoundTripsWithoutChangingIndividualCriteria() = runBlocking {
+        val repository = repository()
+        val original = repository.filterConfig.first()
+        val individualCriteria = original.copy(
+            fareFilterConfig = com.example.model.FareFilterConfig(125f, 450f),
+            distanceFilterConfig = com.example.model.DistanceFilterConfig(1.2f, 8.5f),
+            additionalNormalFilters = listOf(
+                com.example.model.DynamicFilterRule("filter-2", true, 140f, 1.4f, 7.5f)
+            )
+        )
+        repository.updateFilterConfig(individualCriteria)
+        repository.setGlobalFilterMode(FilterMode.FARE)
+
+        val saved = repository.filterConfig.first()
+        assertEquals(FilterMode.FARE, saved.filterMode)
+        assertEquals(individualCriteria.fareFilterConfig, saved.fareFilterConfig)
+        assertEquals(individualCriteria.distanceFilterConfig, saved.distanceFilterConfig)
+        assertEquals(individualCriteria.effectiveNormalFilters(), saved.effectiveNormalFilters())
+
+        val snapshot = repository.createBackupSnapshot()
+        assertEquals("FARE", snapshot.filterMode)
+
+        repository.setGlobalFilterMode(FilterMode.DISTANCE)
+        repository.restoreBackupSnapshot(snapshot)
+        val restored = repository.filterConfig.first()
+        assertEquals(FilterMode.FARE, restored.filterMode)
+        assertEquals(individualCriteria.fareFilterConfig, restored.fareFilterConfig)
+        assertEquals(individualCriteria.distanceFilterConfig, restored.distanceFilterConfig)
+        assertEquals(individualCriteria.effectiveNormalFilters(), restored.effectiveNormalFilters())
     }
 
     @Test fun olderBackupPayloadDefaultsToStandardWithoutChangingItsSchema() {
