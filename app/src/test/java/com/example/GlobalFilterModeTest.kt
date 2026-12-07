@@ -124,11 +124,20 @@ class GlobalFilterModeTest {
         val matchingHeader = engine.evaluateRide(offer(extra = 40f, pickup = 5f, drop = 8f), config)
         assertEquals(RuleDecision.ACCEPT, matchingHeader.decision)
 
-        val distanceOnly = engine.evaluateRide(
+        val distanceOnlyWithoutHeader = engine.evaluateRide(
             offer(extra = null, pickup = 0.4f, drop = 1.5f),
             config.copy(filterMode = FilterMode.DISTANCE)
         )
-        assertEquals(RuleDecision.ACCEPT, distanceOnly.decision)
+        assertNotEquals(RuleDecision.ACCEPT, distanceOnlyWithoutHeader.decision)
+        assertEquals("MISSING_EXTRA_AMOUNT_RULE", distanceOnlyWithoutHeader.appliedRule)
+
+        // Distance Only ignores the minimum extra amount threshold but still requires
+        // a verified +₹ header so an Extra Filter never qualifies an ordinary offer.
+        val distanceOnlyWithHeader = engine.evaluateRide(
+            offer(extra = 10f, pickup = 0.4f, drop = 1.5f),
+            config.copy(filterMode = FilterMode.DISTANCE)
+        )
+        assertEquals(RuleDecision.ACCEPT, distanceOnlyWithHeader.decision)
     }
 
     @Test
