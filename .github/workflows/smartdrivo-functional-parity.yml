@@ -134,8 +134,16 @@ jobs:
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Compile Debug APK (CI verification only; no artifact upload)
+      - name: Compile Global Filter Mode Debug APK
         run: ./gradlew :app:assembleDebug --no-build-cache
+
+      - name: Upload Global Filter Mode Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ride-boss-global-filter-mode-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Verify app-wide screenshot evidence
         if: always()
