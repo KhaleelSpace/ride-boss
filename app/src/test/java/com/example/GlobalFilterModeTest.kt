@@ -129,7 +129,8 @@ class GlobalFilterModeTest {
             config.copy(filterMode = FilterMode.DISTANCE)
         )
         assertNotEquals(RuleDecision.ACCEPT, distanceOnlyWithoutHeader.decision)
-        assertEquals("MISSING_EXTRA_AMOUNT_RULE", distanceOnlyWithoutHeader.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", distanceOnlyWithoutHeader.appliedRule)
+        assertTrue(distanceOnlyWithoutHeader.reason.contains("No verified +₹ extra"))
 
         // Distance Only ignores the minimum extra amount threshold but still requires
         // a verified +₹ header so an Extra Filter never qualifies an ordinary offer.
@@ -228,7 +229,8 @@ class GlobalFilterModeTest {
         )
         val tooExpensive = engine.evaluateRide(offer(fare = 220f), fareBounded)
         assertNotEquals(RuleDecision.ACCEPT, tooExpensive.decision)
-        assertEquals("MAX_FARE_FILTER_RULE", tooExpensive.appliedRule)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", tooExpensive.appliedRule)
+        assertTrue(tooExpensive.reason.contains("exceeds maximum"))
 
         val distanceOnly = engine.evaluateRide(
             offer(fare = 220f),
