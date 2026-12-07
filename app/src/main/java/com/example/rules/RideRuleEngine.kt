@@ -572,24 +572,24 @@ class RideRuleEngine {
                     "NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE"
             }
 
-            if (evaluateFareCriteria) {
-                if (extraOnly) {
-                    // Extra rules only require verified header extra when fare criteria are active.
-                    val extra = if (input.platform == RidePlatform.RAPIDO) input.extraAmountInRupees else null
-                    if (extra == null) {
-                        return "$label: No verified +₹ extra in Rapido offer header" to "MISSING_EXTRA_AMOUNT_RULE"
-                    }
-                    if (minFare != null && extra < minFare) {
-                        return "$label: Header extra ₹${extra.toInt()} below minimum ₹${minFare.toInt()}" to "MIN_EXTRA_AMOUNT_FILTER_RULE"
-                    }
-                } else {
-                    if (minFare != null && input.fareInRupees < minFare) {
-                        return "$label: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
-                    }
-                    val maxFare = fareConfig.maxFareRupees
-                    if (maxFare != null && input.fareInRupees > maxFare) {
-                        return "$label: Fare ₹${input.fareInRupees.toInt()} exceeds maximum ₹${maxFare.toInt()}" to "MAX_FARE_FILTER_RULE"
-                    }
+            if (extraOnly) {
+                // Extra Amount Filters remain exclusive to offers with a verified +₹ header,
+                // even when Global Filter Mode is Distance Only. The extra threshold itself
+                // is a fare criterion and is evaluated only in Fare Only / Both.
+                val extra = if (input.platform == RidePlatform.RAPIDO) input.extraAmountInRupees else null
+                if (extra == null) {
+                    return "$label: No verified +₹ extra in Rapido offer header" to "MISSING_EXTRA_AMOUNT_RULE"
+                }
+                if (evaluateFareCriteria && minFare != null && extra < minFare) {
+                    return "$label: Header extra ₹${extra.toInt()} below minimum ₹${minFare.toInt()}" to "MIN_EXTRA_AMOUNT_FILTER_RULE"
+                }
+            } else if (evaluateFareCriteria) {
+                if (minFare != null && input.fareInRupees < minFare) {
+                    return "$label: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
+                }
+                val maxFare = fareConfig.maxFareRupees
+                if (maxFare != null && input.fareInRupees > maxFare) {
+                    return "$label: Fare ₹${input.fareInRupees.toInt()} exceeds maximum ₹${maxFare.toInt()}" to "MAX_FARE_FILTER_RULE"
                 }
             }
 
