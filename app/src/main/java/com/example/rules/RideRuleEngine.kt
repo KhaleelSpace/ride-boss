@@ -8,7 +8,7 @@ import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
 import com.example.model.RideRuleResult
 import com.example.model.RuleDecision
-import com.example.model.ExclusiveSmartFilterMode
+import com.example.model.FilterMode
 
 class RideRuleEngine {
     companion object {
@@ -72,21 +72,18 @@ class RideRuleEngine {
                 return !hasPickupDistance || !hasDropArea
             }
 
-            // NO GO/GO TO are evaluated before all SmartDrivo exclusive modes.
-            // Keep a reliable destination available whenever area controls are enabled.
+            // Area precedence remains independent of the selected global fare/distance mode.
             val needsDestination = config.noGoGroupsMasterEnabled || config.goToGroupsMasterEnabled
             val destinationMissing = needsDestination && !hasDropArea
 
-            return when (config.exclusiveSmartFilterMode) {
-                ExclusiveSmartFilterMode.STANDARD -> !hasPickupDistance || !hasDropDistance ||
+            // Quick Random keeps its dedicated pickup-only requirements and precedence.
+            if (config.isFastestModeEnabled) return !hasPickupDistance || destinationMissing
+
+            return when (config.filterMode) {
+                FilterMode.FARE -> !hasFare || destinationMissing
+                FilterMode.DISTANCE -> !hasPickupDistance || !hasDropDistance || destinationMissing
+                FilterMode.BOTH -> !hasFare || !hasPickupDistance || !hasDropDistance ||
                     !hasPickupArea || !hasDropArea
-                ExclusiveSmartFilterMode.FARE_MATCH -> !hasFare || destinationMissing
-                ExclusiveSmartFilterMode.DISTANCE_MATCH ->
-                    !hasPickupDistance || !hasDropDistance || destinationMissing
-                ExclusiveSmartFilterMode.KM_EARNINGS ->
-                    !hasFare || !hasPickupDistance || !hasDropDistance || destinationMissing
-                ExclusiveSmartFilterMode.MINIMUM_HOURLY ->
-                    !hasFare || !hasPickupDistance || !hasDropDistance || destinationMissing
             }
         }
     }
@@ -417,27 +414,34 @@ class RideRuleEngine {
         }
 
         // 5. PRIORITY 3: FILTER CRITERIA EVALUATION
-        // Final architecture: each enabled Home filter evaluates its full criteria:
-        // Min Fare + Max Pickup + Max Drop. Legacy FilterMode is intentionally ignored.
+        // Global mode selects fare, distance, or both for every enabled filter.
+        // Individual criterion values remain independent on each saved filter/group.
         // Repeated GO TO Sub-Areas use OR behavior: ANY matching active group's applicable settings may pass.
         val failDecision = badRideDecision
+        val evaluateFareCriteria = filterConfig.filterMode != FilterMode.DISTANCE
+        val evaluateDistanceCriteria = filterConfig.filterMode != FilterMode.FARE
 
-        // Legacy Max Fare is no longer an active GO TO criterion.
-        // Existing saved values remain readable for backup compatibility.
         fun usesCustomGoToSettings(group: GoToGroup): Boolean =
-            group.overrideMinFare ||
-                group.overrideMaxPickupDistance ||
-                group.overrideMaxDropDistance
+            (evaluateFareCriteria && (group.overrideMinFare || group.overrideMaxFare)) ||
+                (evaluateDistanceCriteria &&
+                    (group.overrideMaxPickupDistance || group.overrideMaxDropDistance))
 
         fun evaluateCustomGoTo(group: GoToGroup): Pair<String, String>? {
-            if (group.overrideMinFare) {
+            if (evaluateFareCriteria && group.overrideMinFare) {
                 val minFare = group.minFareRupees
                 if (minFare != null && input.fareInRupees < minFare) {
                     return "GO TO Custom: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
                 }
             }
 
-            if (group.overrideMaxPickupDistance) {
+            if (evaluateFareCriteria && group.overrideMaxFare) {
+                val maxFare = group.maxFareRupees
+                if (maxFare != null && input.fareInRupees > maxFare) {
+                    return "GO TO Custom: Fare ₹${input.fareInRupees.toInt()} exceeds maximum ₹${maxFare.toInt()}" to "MAX_FARE_FILTER_RULE"
+                }
+            }
+
+            if (evaluateDistanceCriteria && group.overrideMaxPickupDistance) {
                 val maxPickup = group.maxPickupDistanceKm
                 if (maxPickup != null) {
                     if (input.pickupDistanceKm == null) {
@@ -449,7 +453,7 @@ class RideRuleEngine {
                 }
             }
 
-            if (group.overrideMaxDropDistance) {
+            if (evaluateDistanceCriteria && group.overrideMaxDropDistance) {
                 val maxDrop = group.maxDropDistanceKm
                 if (maxDrop != null && input.dropDistanceKm == null) {
                     return "GO TO Custom: Drop distance missing (max $maxDrop km)" to "GO_TO_DISTANCE_MISMATCH_RULE"
@@ -551,73 +555,6 @@ class RideRuleEngine {
             )
         }
 
-        // SmartDrivo's four mutually exclusive filter modes. Their evaluation occurs
-        // only after NO GO, GO TO destination matching and any matching GO TO Custom
-        // settings have been resolved. Therefore an exclusive mode cannot rescue a
-        // blocked destination or bypass group-specific criteria.
-        when (filterConfig.exclusiveSmartFilterMode) {
-            ExclusiveSmartFilterMode.FARE_MATCH -> {
-                val evaluation = SmartDrivoEarningsPolicy.evaluateFareMatch(
-                    input, filterConfig.fareMatchMinFareRupees, filterConfig.fareMatchMaxFareRupees
-                )
-                val decision = when {
-                    evaluation.rule.endsWith("INVALID_SETTINGS") ||
-                        evaluation.rule.endsWith("DATA_UNAVAILABLE") -> RuleDecision.IGNORE
-                    evaluation.matched -> RuleDecision.ACCEPT
-                    else -> failDecision
-                }
-                return RideRuleResult(
-                    decision, evaluation.reason, evaluation.rule,
-                    System.currentTimeMillis() - startTime
-                )
-            }
-            ExclusiveSmartFilterMode.DISTANCE_MATCH -> {
-                val evaluation = SmartDrivoEarningsPolicy.evaluateDistanceMatch(
-                    input, filterConfig.distanceMatchMaxPickupKm, filterConfig.distanceMatchMaxDropKm
-                )
-                val decision = when {
-                    evaluation.rule.endsWith("INVALID_SETTINGS") ||
-                        evaluation.rule.endsWith("DATA_UNAVAILABLE") -> RuleDecision.IGNORE
-                    evaluation.matched -> RuleDecision.ACCEPT
-                    else -> failDecision
-                }
-                return RideRuleResult(
-                    decision, evaluation.reason, evaluation.rule,
-                    System.currentTimeMillis() - startTime
-                )
-            }
-            ExclusiveSmartFilterMode.KM_EARNINGS -> {
-                val evaluation = SmartDrivoEarningsPolicy.evaluateKmEarnings(input, filterConfig.kmEarningsSets)
-                val decision = when {
-                    evaluation.rule == "KM_EARNINGS_NO_ACTIVE_SET" ||
-                        evaluation.rule == "KM_EARNINGS_INVALID_SET" ||
-                        evaluation.rule == "KM_EARNINGS_DATA_UNAVAILABLE" -> RuleDecision.IGNORE
-                    evaluation.matched -> RuleDecision.ACCEPT
-                    else -> failDecision
-                }
-                return RideRuleResult(
-                    decision, evaluation.reason, evaluation.rule,
-                    System.currentTimeMillis() - startTime
-                )
-            }
-            ExclusiveSmartFilterMode.MINIMUM_HOURLY -> {
-                val evaluation = SmartDrivoEarningsPolicy.evaluateMinimumHourly(
-                    input, filterConfig.minHourlyRupeesPerHour, filterConfig.minHourlyMaxPickupKm
-                )
-                val decision = when {
-                    evaluation.rule.startsWith("MIN_HOURLY_INVALID") ||
-                        evaluation.rule == "MIN_HOURLY_DATA_UNAVAILABLE" -> RuleDecision.IGNORE
-                    evaluation.matched -> RuleDecision.ACCEPT
-                    else -> failDecision
-                }
-                return RideRuleResult(
-                    decision, evaluation.reason, evaluation.rule,
-                    System.currentTimeMillis() - startTime
-                )
-            }
-            ExclusiveSmartFilterMode.STANDARD -> Unit
-        }
-
         fun evaluateFilterSet(
             label: String,
             fareConfig: com.example.model.FareFilterConfig,
@@ -625,34 +562,43 @@ class RideRuleEngine {
             extraOnly: Boolean = false
         ): Pair<String, String>? {
             val minFare = fareConfig.minFareRupees
-            if (extraOnly) {
-                // Extra rules never rescue an ordinary order without a verified +₹ header.
-                val extra = if (input.platform == RidePlatform.RAPIDO) input.extraAmountInRupees else null
-                if (extra == null) {
-                    return "$label: No verified +₹ extra in Rapido offer header" to "MISSING_EXTRA_AMOUNT_RULE"
+            if (evaluateFareCriteria) {
+                if (extraOnly) {
+                    // Extra rules only require verified header extra when fare criteria are active.
+                    val extra = if (input.platform == RidePlatform.RAPIDO) input.extraAmountInRupees else null
+                    if (extra == null) {
+                        return "$label: No verified +₹ extra in Rapido offer header" to "MISSING_EXTRA_AMOUNT_RULE"
+                    }
+                    if (minFare != null && extra < minFare) {
+                        return "$label: Header extra ₹${extra.toInt()} below minimum ₹${minFare.toInt()}" to "MIN_EXTRA_AMOUNT_FILTER_RULE"
+                    }
+                } else {
+                    if (minFare != null && input.fareInRupees < minFare) {
+                        return "$label: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
+                    }
+                    val maxFare = fareConfig.maxFareRupees
+                    if (maxFare != null && input.fareInRupees > maxFare) {
+                        return "$label: Fare ₹${input.fareInRupees.toInt()} exceeds maximum ₹${maxFare.toInt()}" to "MAX_FARE_FILTER_RULE"
+                    }
                 }
-                if (minFare != null && extra < minFare) {
-                    return "$label: Header extra ₹${extra.toInt()} below minimum ₹${minFare.toInt()}" to "MIN_EXTRA_AMOUNT_FILTER_RULE"
-                }
-            } else if (minFare != null && input.fareInRupees < minFare) {
-                return "$label: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
             }
 
-            // Neither normal filters nor GO TO custom settings impose a Maximum Fare limit.
-            val maxPickup = distanceConfig.maxPickupDistanceKm
-            if (maxPickup != null && input.pickupDistanceKm == null) {
-                return "$label: Pickup distance missing; no automatic accept" to "MISSING_PICKUP_DISTANCE_RULE"
-            }
-            if (maxPickup != null && input.pickupDistanceKm?.let { it > maxPickup } == true) {
-                return "$label: Pickup ${input.pickupDistanceKm} km exceeds maximum $maxPickup km" to "MAX_PICKUP_DISTANCE_RULE"
-            }
+            if (evaluateDistanceCriteria) {
+                val maxPickup = distanceConfig.maxPickupDistanceKm
+                if (maxPickup != null && input.pickupDistanceKm == null) {
+                    return "$label: Pickup distance missing; no automatic accept" to "MISSING_PICKUP_DISTANCE_RULE"
+                }
+                if (maxPickup != null && input.pickupDistanceKm?.let { it > maxPickup } == true) {
+                    return "$label: Pickup ${input.pickupDistanceKm} km exceeds maximum $maxPickup km" to "MAX_PICKUP_DISTANCE_RULE"
+                }
 
-            val maxDrop = distanceConfig.maxDropDistanceKm
-            if (maxDrop != null && input.dropDistanceKm == null) {
-                return "$label: Drop distance missing; no automatic accept" to "MISSING_DROP_DISTANCE_RULE"
-            }
-            if (maxDrop != null && input.dropDistanceKm?.let { it > maxDrop } == true) {
-                return "$label: Drop ${input.dropDistanceKm} km exceeds maximum $maxDrop km" to "MAX_DROP_DISTANCE_RULE"
+                val maxDrop = distanceConfig.maxDropDistanceKm
+                if (maxDrop != null && input.dropDistanceKm == null) {
+                    return "$label: Drop distance missing; no automatic accept" to "MISSING_DROP_DISTANCE_RULE"
+                }
+                if (maxDrop != null && input.dropDistanceKm?.let { it > maxDrop } == true) {
+                    return "$label: Drop ${input.dropDistanceKm} km exceeds maximum $maxDrop km" to "MAX_DROP_DISTANCE_RULE"
+                }
             }
 
             return null
