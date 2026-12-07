@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.AdminPickupLocations
 import com.example.model.RideFilterConfig
+import com.example.model.FilterMode
 import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
 import com.example.model.DirectSaveText
@@ -75,6 +76,17 @@ class FiltersViewModel(
 
     fun reportValidationError(message: String) {
         viewModelScope.launch { _uiToastEvent.emit(message) }
+    }
+
+    fun saveGlobalFilterMode(mode: FilterMode) {
+        commit("Global Filter Mode saved") {
+            val current = preferencesRepository.filterConfig.first()
+            if (current.filterMode == mode) return@commit false
+            preferencesRepository.setGlobalFilterMode(mode)
+            val saved = preferencesRepository.filterConfig.first()
+            check(saved.filterMode == mode) { "Global Filter Mode save could not be verified." }
+            true
+        }
     }
 
     fun setDirectToggle(setting: DirectFilterToggle, enabled: Boolean) {
