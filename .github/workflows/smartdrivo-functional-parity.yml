@@ -1,4 +1,4 @@
-name: SmartDrivo parity and Rapido regression
+name: Global Filter Mode and Rapido regression
 
 on:
   push:
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   android-regression:
-    name: Android policy, persistence, navigation and Rapido regression
+    name: Global filter policy, persistence, navigation and Rapido regression
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -94,11 +94,11 @@ jobs:
           print("Protected existing Rapido Accept/Reject click and card-target logic; only the two scoped post-dispatch telemetry observer calls are permitted.")
           PY
 
-      - name: SmartDrivo policy, precedence, persistence and UI contract tests
+      - name: Global Filter Mode policy, persistence and UI contract tests
         run: |
           ./gradlew :app:testDebugUnitTest \
             --tests com.example.SmartDrivoEarningsPolicyTest \
-            --tests com.example.SmartDrivoExclusivePrecedenceTest \
+            --tests com.example.GlobalFilterModeTest \
             --tests com.example.SmartDrivoFilterPersistenceTest \
             --tests com.example.HomeFilterUiContractTest \
             --tests com.example.CompleteLocationMatchingTest \
