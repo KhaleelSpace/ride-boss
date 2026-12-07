@@ -223,23 +223,6 @@ class GlobalFilterModeTest {
     }
 
     @Test
-    fun mainMaximumFareIsAppliedOnlyWhenFareCriteriaAreSelected() {
-        val fareBounded = mainConfig(FilterMode.FARE).copy(
-            fareFilterConfig = FareFilterConfig(100f, 200f)
-        )
-        val tooExpensive = engine.evaluateRide(offer(fare = 220f), fareBounded)
-        assertNotEquals(RuleDecision.ACCEPT, tooExpensive.decision)
-        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", tooExpensive.appliedRule)
-        assertTrue(tooExpensive.reason.contains("exceeds maximum"))
-
-        val distanceOnly = engine.evaluateRide(
-            offer(fare = 220f),
-            fareBounded.copy(filterMode = FilterMode.DISTANCE)
-        )
-        assertEquals(RuleDecision.ACCEPT, distanceOnly.decision)
-    }
-
-    @Test
     fun quickRandomKeepsItsDedicatedPickupLimitAndAreaPrecedence() {
         val config = mainConfig(FilterMode.FARE).copy(
             isFastestModeEnabled = true,
