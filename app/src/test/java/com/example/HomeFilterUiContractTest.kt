@@ -396,22 +396,20 @@ class HomeFilterUiContractTest {
     }
 
     @Test
-    fun smartDrivoExclusiveModesStayInsideFiltersTabAndExposeAllFiveModes() {
+    fun globalFilterModeReplacesSmartDrivoModesAndSavesFromFiltersTab() {
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
-        val modes = source("ui/screens/filters/SmartDrivoFilterModesSection.kt")
         val main = source("ui/screens/main/MainScreen.kt")
 
-        assertTrue(filters.contains("SmartDrivoFilterModesSection("))
-        assertTrue(main.contains("BottomTab.FILTERS ->"))
-        assertTrue(main.contains("onSaveSmartDrivoSettings = filtersViewModel::saveSmartDrivoFilterSettings"))
-        listOf("Standard", "Fare", "Distance", "KM Earnings", "₹/Hour").forEach {
-            assertTrue("Missing filter mode: $it", modes.contains(it))
+        assertTrue(filters.contains("GlobalFilterModeCard("))
+        assertTrue(filters.contains("Global Filter Mode"))
+        listOf("Fare Only", "Distance Only", "Both").forEach {
+            assertTrue("Missing Global Filter Mode choice: $it", filters.contains(it))
         }
-        assertTrue(modes.contains("kmSets.forEachIndexed"))
-        assertTrue(modes.contains("Text(\"SET %02d\".format(index)"))
-        assertTrue(modes.contains("km_earnings_set_"))
-        assertTrue(modes.contains("DROP distance only"))
-        assertTrue(modes.contains("five waiting minutes"))
+        assertTrue(filters.contains("SAVE SETTINGS"))
+        assertTrue(filters.contains("Individual values stay unchanged."))
+        assertFalse(filters.contains("SmartDrivoFilterModesSection("))
+        assertTrue(main.contains("BottomTab.FILTERS ->"))
+        assertTrue(main.contains("onSaveGlobalFilterMode = filtersViewModel::saveGlobalFilterMode"))
     }
 
     @Test
