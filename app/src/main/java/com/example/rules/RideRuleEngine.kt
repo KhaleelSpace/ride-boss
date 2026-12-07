@@ -422,7 +422,7 @@ class RideRuleEngine {
         val evaluateDistanceCriteria = filterConfig.filterMode != FilterMode.FARE
 
         fun usesCustomGoToSettings(group: GoToGroup): Boolean =
-            (evaluateFareCriteria && (group.overrideMinFare || group.overrideMaxFare)) ||
+            (evaluateFareCriteria && group.overrideMinFare) ||
                 (evaluateDistanceCriteria &&
                     (group.overrideMaxPickupDistance || group.overrideMaxDropDistance))
 
@@ -431,13 +431,6 @@ class RideRuleEngine {
                 val minFare = group.minFareRupees
                 if (minFare != null && input.fareInRupees < minFare) {
                     return "GO TO Custom: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
-                }
-            }
-
-            if (evaluateFareCriteria && group.overrideMaxFare) {
-                val maxFare = group.maxFareRupees
-                if (maxFare != null && input.fareInRupees > maxFare) {
-                    return "GO TO Custom: Fare ₹${input.fareInRupees.toInt()} exceeds maximum ₹${maxFare.toInt()}" to "MAX_FARE_FILTER_RULE"
                 }
             }
 
@@ -562,9 +555,7 @@ class RideRuleEngine {
             extraOnly: Boolean = false
         ): Pair<String, String>? {
             val minFare = fareConfig.minFareRupees
-            val hasActiveFareCriterion = evaluateFareCriteria &&
-                if (extraOnly) minFare != null
-                else minFare != null || fareConfig.maxFareRupees != null
+            val hasActiveFareCriterion = evaluateFareCriteria && minFare != null
             val hasActiveDistanceCriterion = evaluateDistanceCriteria &&
                 (distanceConfig.maxPickupDistanceKm != null || distanceConfig.maxDropDistanceKm != null)
             if (!hasActiveFareCriterion && !hasActiveDistanceCriterion) {
@@ -586,10 +577,6 @@ class RideRuleEngine {
             } else if (evaluateFareCriteria) {
                 if (minFare != null && input.fareInRupees < minFare) {
                     return "$label: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
-                }
-                val maxFare = fareConfig.maxFareRupees
-                if (maxFare != null && input.fareInRupees > maxFare) {
-                    return "$label: Fare ₹${input.fareInRupees.toInt()} exceeds maximum ₹${maxFare.toInt()}" to "MAX_FARE_FILTER_RULE"
                 }
             }
 
