@@ -213,7 +213,7 @@ class RideBossAppWideThemeScreenshotTest {
             actionSnackbarHost = SnackbarHostState(),
             goToGroups = goTo,
             noGoAreas = noGo,
-            onSaveSmartDrivoSettings = {}
+            onSaveGlobalFilterMode = {}
         )
     }
 
