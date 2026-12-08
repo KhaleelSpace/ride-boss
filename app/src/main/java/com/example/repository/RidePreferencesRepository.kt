@@ -537,6 +537,13 @@ class RidePreferencesRepository(private val context: Context) {
         context.dataStore.edit { prefs -> prefs[key] = value?.toString() ?: "DISABLED" }
     }
 
+    /** Persist only the global criterion mode; all individual filter values remain untouched. */
+    suspend fun setGlobalFilterMode(mode: FilterMode) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.FILTER_MODE] = mode.name
+        }
+    }
+
     /** Save all three Flex Filter criteria atomically, without altering any other filters. */
     suspend fun setAdminFlexCriteria(minFare: Float, maxPickup: Float, maxDrop: Float) =
         withContext(Dispatchers.IO) {

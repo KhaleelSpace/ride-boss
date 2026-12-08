@@ -1,4 +1,4 @@
-name: SmartDrivo parity and Rapido regression
+name: Global Filter Mode and Rapido regression
 
 on:
   push:
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   android-regression:
-    name: Android policy, persistence, navigation and Rapido regression
+    name: Global filter policy, persistence, navigation and Rapido regression
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -94,11 +94,11 @@ jobs:
           print("Protected existing Rapido Accept/Reject click and card-target logic; only the two scoped post-dispatch telemetry observer calls are permitted.")
           PY
 
-      - name: SmartDrivo policy, precedence, persistence and UI contract tests
+      - name: Global Filter Mode policy, persistence and UI contract tests
         run: |
           ./gradlew :app:testDebugUnitTest \
             --tests com.example.SmartDrivoEarningsPolicyTest \
-            --tests com.example.SmartDrivoExclusivePrecedenceTest \
+            --tests com.example.GlobalFilterModeTest \
             --tests com.example.SmartDrivoFilterPersistenceTest \
             --tests com.example.HomeFilterUiContractTest \
             --tests com.example.CompleteLocationMatchingTest \
@@ -122,20 +122,31 @@ jobs:
           retention-days: 7
 
 
-      - name: Generate temporary CI-only debug signing key
+      - name: Restore Ride Boss signing keystore
+        env:
+          RIDE_BOSS_KEYSTORE_BASE64: ${{ secrets.RIDE_BOSS_KEYSTORE_BASE64 }}
         run: |
-          keytool -genkeypair -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          test -n "$RIDE_BOSS_KEYSTORE_BASE64"
+          echo "$RIDE_BOSS_KEYSTORE_BASE64" | base64 -d > debug.keystore
+          test -s debug.keystore
 
-      - name: Compile Debug APK (CI verification only; no artifact upload)
+      - name: Verify installed-app signing certificate
+        run: |
+          ACTUAL_SHA1=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | sed -n 's/^[[:space:]]*SHA1: //p' | tr '[:lower:]' '[:upper:]')
+          EXPECTED_SHA1="E2:0F:17:94:61:2A:6F:F7:26:D4:CD:FE:34:2D:09:F6:5E:58:21:F7"
+          echo "Signing certificate SHA-1: $ACTUAL_SHA1"
+          test "$ACTUAL_SHA1" = "$EXPECTED_SHA1"
+
+      - name: Compile Global Filter Mode Debug APK
         run: ./gradlew :app:assembleDebug --no-build-cache
+
+      - name: Upload Global Filter Mode Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ride-boss-global-filter-mode-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Verify app-wide screenshot evidence
         if: always()

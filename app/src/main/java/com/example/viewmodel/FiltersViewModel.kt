@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.AdminPickupLocations
 import com.example.model.RideFilterConfig
+import com.example.model.FilterMode
 import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
 import com.example.model.DirectSaveText
@@ -75,6 +76,17 @@ class FiltersViewModel(
 
     fun reportValidationError(message: String) {
         viewModelScope.launch { _uiToastEvent.emit(message) }
+    }
+
+    fun saveGlobalFilterMode(mode: FilterMode) {
+        commit("Global Filter Mode saved") {
+            val current = preferencesRepository.filterConfig.first()
+            if (current.filterMode == mode) return@commit false
+            preferencesRepository.setGlobalFilterMode(mode)
+            val saved = preferencesRepository.filterConfig.first()
+            check(saved.filterMode == mode) { "Global Filter Mode save could not be verified." }
+            true
+        }
     }
 
     fun setDirectToggle(setting: DirectFilterToggle, enabled: Boolean) {
@@ -205,64 +217,4 @@ class FiltersViewModel(
         }
     }
 
-    fun saveSmartDrivoFilterSettings(proposed: RideFilterConfig) {
-        commit("Smart Filter Mode settings saved") {
-            val current = preferencesRepository.filterConfig.first()
-            val candidate = current.copy(
-                exclusiveSmartFilterMode = proposed.exclusiveSmartFilterMode,
-                kmEarningsSets = proposed.kmEarningsSets,
-                minHourlyRupeesPerHour = proposed.minHourlyRupeesPerHour,
-                minHourlyMaxPickupKm = proposed.minHourlyMaxPickupKm,
-                fareMatchMinFareRupees = proposed.fareMatchMinFareRupees,
-                fareMatchMaxFareRupees = proposed.fareMatchMaxFareRupees,
-                distanceMatchMaxPickupKm = proposed.distanceMatchMaxPickupKm,
-                distanceMatchMaxDropKm = proposed.distanceMatchMaxDropKm
-            )
-            if (candidate.exclusiveSmartFilterMode == current.exclusiveSmartFilterMode &&
-                candidate.kmEarningsSets == current.kmEarningsSets &&
-                candidate.minHourlyRupeesPerHour == current.minHourlyRupeesPerHour &&
-                candidate.minHourlyMaxPickupKm == current.minHourlyMaxPickupKm &&
-                candidate.fareMatchMinFareRupees == current.fareMatchMinFareRupees &&
-                candidate.fareMatchMaxFareRupees == current.fareMatchMaxFareRupees &&
-                candidate.distanceMatchMaxPickupKm == current.distanceMatchMaxPickupKm &&
-                candidate.distanceMatchMaxDropKm == current.distanceMatchMaxDropKm
-            ) return@commit false
-
-            preferencesRepository.setSmartDrivoFilterSettings(candidate)
-            val saved = preferencesRepository.filterConfig.first()
-            check(
-                saved.exclusiveSmartFilterMode == candidate.exclusiveSmartFilterMode &&
-                    saved.kmEarningsSets == candidate.kmEarningsSets &&
-                    saved.minHourlyRupeesPerHour == candidate.minHourlyRupeesPerHour &&
-                    saved.minHourlyMaxPickupKm == candidate.minHourlyMaxPickupKm &&
-                    saved.fareMatchMinFareRupees == candidate.fareMatchMinFareRupees &&
-                    saved.fareMatchMaxFareRupees == candidate.fareMatchMaxFareRupees &&
-                    saved.distanceMatchMaxPickupKm == candidate.distanceMatchMaxPickupKm &&
-                    saved.distanceMatchMaxDropKm == candidate.distanceMatchMaxDropKm
-            ) { "Smart Filter Mode save could not be verified." }
-            true
-        }
-    }
-
-    fun setGoToGroupsMasterEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            preferencesRepository.setGoToGroupsMasterEnabled(enabled)
-            userDataSyncRepository?.markDirtyAndBackup()
-        }
-    }
-
-    fun setNoGoGroupsMasterEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            preferencesRepository.setNoGoGroupsMasterEnabled(enabled)
-            userDataSyncRepository?.markDirtyAndBackup()
-        }
-    }
-
-    fun applyChanges(config: RideFilterConfig) {
-        viewModelScope.launch {
-            preferencesRepository.updateFilterConfig(config)
-            userDataSyncRepository?.markDirtyAndBackup()
-            _uiToastEvent.emit("Filter changes applied successfully")
-        }
-    }
 }
