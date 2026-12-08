@@ -617,6 +617,7 @@ function renderDashboard() {
     quickAccessPages.push(['admin', 'Admin Settings', 'Pickup rejection settings']);
   }
   return `
+    <div class="dashboard-page">
     <section class="hero page-hero page-hero-dashboard">
       <div><div class="hero-kicker">Driver Preferences</div><h2>Good to see you, ${escapeHtml(state.user?.name || 'Ride Boss driver')}.</h2>
         <p>Manage your saved Ride Boss settings and keep them synchronized with your Android device using revision-aware saves.</p></div>
@@ -634,7 +635,8 @@ function renderDashboard() {
         ${quickAccessPages.map(([page, title, detail]) =>
           `<article class="filter-card quick-link-card quick-link-card-${page}"><div class="filter-card-head"><h3>${title}</h3><span class="filter-tag">Settings</span></div><p class="subtle" style="margin:12px 0">${detail}</p><button class="button secondary small" type="button" data-page="${page}">Open section →</button></article>`).join('')}
       </div>
-    </section>`;
+    </section>
+    </div>`;
 }
 
 function currentPageContent() {
