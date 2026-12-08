@@ -50,6 +50,7 @@ const state = {
   error: '',
   googleClientId: '',
   loading: true,
+  expandedAreaGroups: new Set(),
 };
 
 const filterDefaults = {
@@ -341,8 +342,93 @@ function orderedGroups(groups, order) {
     }).map((entry) => entry.group);
 }
 
+function areaGroupUiKey(kind, id) {
+  return String(kind) + ':' + String(id);
+}
+
+function displayAreaFilterValue(value, unit = '') {
+  if (value === null || value === undefined || value === '') return '—';
+  const formatted = Number.isInteger(Number(value)) ? String(Number(value)) : String(value);
+  return formatted + unit;
+}
+
+function renderSharedAreaFilterSummary() {
+  const standardRows = STANDARD_FILTERS.map((filter) => {
+    const enabled = Boolean(standardValue(filter, 'enabled'));
+    return [
+      '<div class="area-filter-summary-row">',
+      '  <strong>Ride Filter ' + filter.number + '</strong>',
+      '  <span class="' + (enabled ? 'is-enabled' : 'is-disabled') + '">' + (enabled ? 'ON' : 'OFF') + '</span>',
+      '  <span>₹' + displayAreaFilterValue(standardValue(filter, 'minimum')) + '</span>',
+      '  <span>' + displayAreaFilterValue(standardValue(filter, 'pickup'), ' km') + '</span>',
+      '  <span>' + displayAreaFilterValue(standardValue(filter, 'drop'), ' km') + '</span>',
+      '</div>',
+    ].join('');
+  }).join('');
+
+  const multipleRows = additionalRules(settings(), 'normal').map((rule, index) => [
+    '<div class="area-filter-summary-row">',
+    '  <strong>Multiple Filter ' + (index + 1) + '</strong>',
+    '  <span class="' + (rule.enabled ? 'is-enabled' : 'is-disabled') + '">' + (rule.enabled ? 'ON' : 'OFF') + '</span>',
+    '  <span>₹' + displayAreaFilterValue(rule.minimumRupees) + '</span>',
+    '  <span>' + displayAreaFilterValue(rule.maxPickupKm, ' km') + '</span>',
+    '  <span>' + displayAreaFilterValue(rule.maxDropKm, ' km') + '</span>',
+    '</div>',
+  ].join('')).join('');
+
+  const extraRows = allRules(settings(), 'extra').map((rule, index) => [
+    '<div class="area-filter-summary-row">',
+    '  <strong>Extra Filter ' + (index + 1) + '</strong>',
+    '  <span class="' + (rule.enabled ? 'is-enabled' : 'is-disabled') + '">' + (rule.enabled ? 'ON' : 'OFF') + '</span>',
+    '  <span>+₹' + displayAreaFilterValue(rule.minimumRupees) + '</span>',
+    '  <span>' + displayAreaFilterValue(rule.maxPickupKm, ' km') + '</span>',
+    '  <span>' + displayAreaFilterValue(rule.maxDropKm, ' km') + '</span>',
+    '</div>',
+  ].join('')).join('');
+
+  return [
+    '<details class="area-shared-filter-details">',
+    '  <summary>View saved Home and Filters settings</summary>',
+    '  <div class="area-filter-summary-table">',
+    '    <div class="area-filter-summary-head"><span>Filter</span><span>Status</span><span>Min Fare</span><span>Max Pickup</span><span>Max Drop</span></div>',
+    standardRows,
+    multipleRows,
+    extraRows,
+    '  </div>',
+    '  <p>These are read-only shared settings. Edit their values from Home or Filters.</p>',
+    '</details>',
+  ].join('');
+}
+
+function renderGoToAreaFilterSettings(group) {
+  const isCustom = Boolean(
+    group.overrideMinFare ||
+    group.overrideMaxPickupDistance ||
+    group.overrideMaxDropDistance
+  );
+  return [
+    '<section class="group-filter-settings">',
+    '  <div class="group-editor-section-heading"><div><h3>GO TO Filters</h3><p>Use your saved filters or set different rules for this group.</p></div></div>',
+    '  <div class="area-filter-mode-buttons">',
+    '    <button class="button ' + (!isCustom ? '' : 'secondary') + ' small" type="button" data-action="group-filter-mode" data-mode="shared" data-kind="goto" data-group-id="' + escapeHtml(group.id) + '">Use Filter Settings</button>',
+    '    <button class="button ' + (isCustom ? '' : 'secondary') + ' small" type="button" data-action="group-filter-mode" data-mode="custom" data-kind="goto" data-group-id="' + escapeHtml(group.id) + '">Custom Area Settings</button>',
+    '  </div>',
+    isCustom ? [
+      '  <div class="area-custom-filter-fields">',
+      '    <div class="field"><label for="area-min-fare-' + escapeHtml(group.id) + '">Min Fare (₹)</label><input id="area-min-fare-' + escapeHtml(group.id) + '" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 70" value="' + escapeHtml(group.minFareRupees ?? '') + '" data-group-kind="goto" data-group-id="' + escapeHtml(group.id) + '" data-group-field="minFareRupees"></div>',
+      '    <div class="field"><label for="area-max-pickup-' + escapeHtml(group.id) + '">Max Pickup (km)</label><input id="area-max-pickup-' + escapeHtml(group.id) + '" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 0.8" value="' + escapeHtml(group.maxPickupDistanceKm ?? '') + '" data-group-kind="goto" data-group-id="' + escapeHtml(group.id) + '" data-group-field="maxPickupDistanceKm"></div>',
+      '    <div class="field"><label for="area-max-drop-' + escapeHtml(group.id) + '">Max Drop (km)</label><input id="area-max-drop-' + escapeHtml(group.id) + '" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 5" value="' + escapeHtml(group.maxDropDistanceKm ?? '') + '" data-group-kind="goto" data-group-id="' + escapeHtml(group.id) + '" data-group-field="maxDropDistanceKm"></div>',
+      '  </div>',
+      '  <p class="area-filter-mode-note">This group uses its own Min Fare, Max Pickup and Max Drop values.</p>',
+    ].join('') : [
+      '  <div class="area-filter-mode-note">This group uses the enabled shared Main, Multiple and Extra Amount filters. Any matching enabled filter can qualify the destination.</div>',
+      renderSharedAreaFilterSummary(),
+    ].join(''),
+    '</section>',
+  ].join('');
+}
+
 function renderGroup(group, kind, visibleIndex, total) {
-  const enabledKey = 'isEnabled';
   const goTo = kind === 'goto';
   const areas = parseAreaList(group.areas);
   const hasGeneratedName = isAutoGeneratedAreaGroupName(group.name, kind);
@@ -353,9 +439,8 @@ function renderGroup(group, kind, visibleIndex, total) {
   const namePlaceholder = hasGeneratedName
     ? 'Optional group name'
     : (goTo ? 'Name this GO TO group' : 'Name this NO GO group');
-  const areaChips = areas.length
-    ? areas.map((area) => '<span class="area-chip">' + escapeHtml(area) + '</span>').join('')
-    : '<span class="area-empty">No areas added yet. Add area names below.</span>';
+  const enabled = Boolean(group.isEnabled);
+  const expanded = state.expandedAreaGroups.has(areaGroupUiKey(kind, group.id));
   const selectedAction = normalizeNoGoPreferredAction(group.preferredAction);
   const actionOptions = ['REJECT', 'SKIP'].map((action) =>
     '<option value="' + action + '" ' + (selectedAction === action ? 'selected' : '') + '>' + action + '</option>'
@@ -371,46 +456,73 @@ function renderGroup(group, kind, visibleIndex, total) {
     '  </div>',
     '</div>',
   ].join('');
-  const enabled = Boolean(group.isEnabled);
+
+  const areaRows = areas.map((area, index) => [
+    '<div class="area-item-row" data-area-row data-area-search-text="' + escapeHtml(area.toLocaleLowerCase()) + '">',
+    '  <span class="area-item-name">' + escapeHtml(area) + '</span>',
+    '  <div class="area-item-actions">',
+    '    <button class="button secondary small icon-button" type="button" data-action="group-area-edit" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-area-index="' + index + '" aria-label="Edit ' + escapeHtml(area) + '" title="Edit area">✎</button>',
+    '    <button class="button danger small icon-button" type="button" data-action="group-area-delete" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-area-index="' + index + '" aria-label="Delete ' + escapeHtml(area) + '" title="Delete area">×</button>',
+    '  </div>',
+    '</div>',
+  ].join('')).join('');
 
   return [
-    '<article class="group-card group-card-' + kind + '">',
-    '  <div class="group-card-heading">',
+    '<article class="group-card group-card-' + kind + (expanded ? ' is-expanded' : '') + '" data-area-group-kind="' + kind + '" data-area-group-id="' + escapeHtml(group.id) + '">',
+    '  <div class="group-card-heading group-card-compact-heading">',
     '    <div class="group-identity">',
     '      <span class="group-symbol" aria-hidden="true">' + (goTo ? '↗' : '⊘') + '</span>',
     '      <div class="group-identity-copy">',
     '        <span class="group-overline">' + (goTo ? 'GO TO' : 'NO GO') + ' GROUP ' + String(visibleIndex + 1).padStart(2, '0') + '</span>',
-    '        <input id="group-name-' + escapeHtml(group.id) + '" class="group-name-input" type="text" maxlength="100"',
-    '          value="' + escapeHtml(editableName) + '" placeholder="' + namePlaceholder + '"',
-    '          aria-label="Group name" data-group-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-group-field="name">',
+    '        <strong class="group-name-display">' + escapeHtml(groupName) + '</strong>',
     '      </div>',
     '    </div>',
-    '    <div class="area-count"><strong>' + areas.length + '</strong><span>' + (areas.length === 1 ? 'Area' : 'Areas') + '</span></div>',
-    '  </div>',
-    '  <div class="group-area-section">',
-    '    <div class="group-section-heading"><strong>AREAS IN THIS GROUP</strong><span>Saved area list</span></div>',
-    '    <div class="area-chip-list" aria-label="Areas in ' + escapeHtml(groupName) + '">' + areaChips + '</div>',
-    '    <div class="field group-area-field">',
-    '      <label for="group-areas-' + escapeHtml(group.id) + '">Edit area list <span>One area per line</span></label>',
-    '      <textarea id="group-areas-' + escapeHtml(group.id) + '" class="group-area-textarea" data-group-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-group-field="areas">' + escapeHtml(formatAreaList(areas)) + '</textarea>',
-    '    </div>',
-    '  </div>',
-    actionSelect,
-    '  <div class="group-card-footer">',
-    '    <div class="group-enabled-control">',
-    '      <span class="group-enabled-label">Enabled</span>',
-    '      <label class="switch" aria-label="Enable ' + escapeHtml(groupName) + '">',
-    '        <input type="checkbox" data-group-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-group-field="' + enabledKey + '" ' + (enabled ? 'checked' : '') + '>',
+    '    <div class="group-compact-right">',
+    '      <div class="area-count"><strong>' + areas.length + '</strong><span>' + (areas.length === 1 ? 'Area' : 'Areas') + '</span></div>',
+    '      <label class="switch group-compact-switch" aria-label="Enable ' + escapeHtml(groupName) + '">',
+    '        <input type="checkbox" data-group-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-group-field="isEnabled" ' + (enabled ? 'checked' : '') + '>',
     '        <span class="switch-track"></span>',
     '      </label>',
-    '      <span class="group-enabled-state">' + (enabled ? 'ON' : 'OFF') + '</span>',
-    '    </div>',
-    '    <div class="group-actions">',
-    '      <button class="button secondary small" type="button" data-action="group-move" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-direction="-1" ' + (visibleIndex === 0 ? 'disabled' : '') + '>↑ Move up</button>',
-    '      <button class="button secondary small" type="button" data-action="group-move" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-direction="1" ' + (visibleIndex === total - 1 ? 'disabled' : '') + '>↓ Move down</button>',
-    '      <button class="button danger small" type="button" data-action="group-delete" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '">Delete</button>',
+    '      <span class="group-enabled-status ' + (enabled ? 'is-on' : 'is-off') + '">' + (enabled ? 'ON' : 'OFF') + '</span>',
+    '      <button class="button secondary small group-copy-names" type="button" data-action="group-copy-names" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '">Copy Names</button>',
+    '      <button class="button secondary small group-expand-button" type="button" data-action="group-toggle" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" aria-expanded="' + (expanded ? 'true' : 'false') + '">' + (expanded ? 'Hide ▲' : 'Edit / View ▾') + '</button>',
     '    </div>',
     '  </div>',
+    '  <section class="group-editor" data-group-editor ' + (expanded ? '' : 'hidden') + '>',
+    '    <div class="group-edit-basics">',
+    '      <div class="field">',
+    '        <label for="group-name-' + escapeHtml(group.id) + '">Group name</label>',
+    '        <input id="group-name-' + escapeHtml(group.id) + '" class="group-name-input" type="text" maxlength="100"',
+    '          value="' + escapeHtml(editableName) + '" placeholder="' + namePlaceholder + '"',
+    '          data-group-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-group-field="name">',
+    '      </div>',
+    '    </div>',
+    goTo ? renderGoToAreaFilterSettings(group) : '',
+    actionSelect,
+    '    <div class="group-area-editor">',
+    '      <div class="group-editor-section-heading"><div><h3>' + (goTo ? 'Destination Areas' : 'Blocked Areas') + '</h3><p>Search, add, rename or remove area names in this group.</p></div><span class="group-editor-area-count">' + areas.length + ' saved</span></div>',
+    '      <div class="field area-search-field">',
+    '        <label for="area-search-' + escapeHtml(group.id) + '">Search area names</label>',
+    '        <input id="area-search-' + escapeHtml(group.id) + '" type="search" placeholder="Search area names" autocomplete="off" data-area-search data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '">',
+    '      </div>',
+    '      <div class="area-add-row">',
+    '        <div class="field"><label for="area-add-' + escapeHtml(group.id) + '">Add area names</label><input id="area-add-' + escapeHtml(group.id) + '" type="text" placeholder="Add names (comma separated)" data-area-add-input data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '"></div>',
+    '        <button class="button secondary area-add-button" type="button" data-action="group-area-add" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '">Add</button>',
+    '      </div>',
+    '      <div class="area-items-list custom-scroll" data-area-items-list>',
+    areaRows || '<div class="area-empty">No areas saved yet. Add area names above.</div>',
+    '        <div class="area-search-empty" data-area-search-empty hidden>No matching area names.</div>',
+    '      </div>',
+    '    </div>',
+    '    <div class="group-card-footer group-editor-footer">',
+    '      <div class="group-editor-footer-note">' + areas.length + ' saved ' + (areas.length === 1 ? 'area' : 'areas') + '</div>',
+    '      <div class="group-actions">',
+    '        <button class="button secondary small" type="button" data-action="group-move" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-direction="-1" ' + (visibleIndex === 0 ? 'disabled' : '') + '>↑ Move up</button>',
+    '        <button class="button secondary small" type="button" data-action="group-move" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-direction="1" ' + (visibleIndex === total - 1 ? 'disabled' : '') + '>↓ Move down</button>',
+    '        <button class="button danger small" type="button" data-action="group-delete" data-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '">Delete group</button>',
+    '      </div>',
+    '    </div>',
+    '  </section>',
     '</article>',
   ].join('');
 }
@@ -595,6 +707,18 @@ function indexOfGroup(groups, id) {
   return Array.isArray(groups) ? groups.findIndex((group) => group.id === id) : -1;
 }
 
+function updateGroupFields(kind, id, fields) {
+  const goTo = kind === 'goto';
+  const groupKey = goTo ? 'goToGroups' : 'noGoGroups';
+  const groups = Array.isArray(state.snapshot.payload[groupKey])
+    ? cloneJson(state.snapshot.payload[groupKey])
+    : [];
+  const index = indexOfGroup(groups, id);
+  if (index < 0) return;
+  groups[index] = { ...groups[index], ...fields };
+  markChanged(updatePayloadCollection(state.snapshot, groupKey, groups));
+}
+
 function updateGroup(kind, id, key, value) {
   const goTo = kind === 'goto';
   const groupKey = goTo ? 'goToGroups' : 'noGoGroups';
@@ -622,6 +746,7 @@ function addGroup(kind) {
     : [];
   const id = crypto.randomUUID();
   const createdAt = Date.now();
+  state.expandedAreaGroups.add(areaGroupUiKey(kind, id));
   const group = goTo
     ? {
         id, name: defaultAreaGroupName(kind, 0), isEnabled: true, areas: [],
@@ -655,6 +780,7 @@ function reorderGroup(kind, id, direction) {
 
 function removeGroup(kind, id) {
   if (!window.confirm('Delete this area group from the website snapshot?')) return;
+  state.expandedAreaGroups.delete(areaGroupUiKey(kind, id));
   const goTo = kind === 'goto';
   const groupKey = goTo ? 'goToGroups' : 'noGoGroups';
   const orderKey = goTo ? 'goToOrder' : 'noGoOrder';
@@ -665,6 +791,108 @@ function removeGroup(kind, id) {
   let snapshot = updatePayloadCollection(state.snapshot, groupKey, renumbered);
   snapshot = updatePayloadCollection(snapshot, orderKey, renumbered.map((group) => group.id));
   markChanged(snapshot);
+}
+
+function findAreaGroup(kind, id) {
+  const key = kind === 'goto' ? 'goToGroups' : 'noGoGroups';
+  return (state.snapshot?.payload?.[key] || []).find((group) => group.id === id) || null;
+}
+
+function updateAreaNames(kind, id, nextAreas) {
+  updateGroup(kind, id, 'areas', nextAreas);
+}
+
+async function copyAreaGroupNames(kind, id) {
+  const group = findAreaGroup(kind, id);
+  const names = parseAreaList(group?.areas);
+  if (!names.length) {
+    toast('No area names to copy.', true);
+    return;
+  }
+
+  const text = names.join('\n');
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const fallback = document.createElement('textarea');
+      fallback.value = text;
+      fallback.setAttribute('readonly', '');
+      fallback.style.position = 'fixed';
+      fallback.style.opacity = '0';
+      document.body.append(fallback);
+      fallback.select();
+      const copied = document.execCommand('copy');
+      fallback.remove();
+      if (!copied) throw new Error('Clipboard access is unavailable.');
+    }
+    toast('Copied ' + names.length + ' ' + (names.length === 1 ? 'Area' : 'Areas'));
+  } catch {
+    toast('Could not copy area names. Check browser clipboard permission.', true);
+  }
+}
+
+function addGroupAreas(kind, id) {
+  const selector = '[data-area-add-input][data-kind="' + kind + '"][data-group-id="' + CSS.escape(id) + '"]';
+  const input = root.querySelector(selector);
+  const incoming = parseAreaList(input?.value || '');
+  if (!incoming.length) {
+    toast('Enter one or more area names first.', true);
+    return;
+  }
+
+  const group = findAreaGroup(kind, id);
+  if (!group) return;
+  const current = parseAreaList(group.areas);
+  const seen = new Set(current.map((name) => name.trim().toLocaleLowerCase()));
+  const additions = [];
+  for (const name of incoming) {
+    const key = name.trim().toLocaleLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    additions.push(name);
+  }
+  if (!additions.length) {
+    toast('Those area names are already in this group.', true);
+    return;
+  }
+
+  updateAreaNames(kind, id, [...current, ...additions]);
+  toast('Added ' + additions.length + ' ' + (additions.length === 1 ? 'Area' : 'Areas'));
+}
+
+function editGroupArea(kind, id, areaIndex) {
+  const group = findAreaGroup(kind, id);
+  if (!group) return;
+  const areas = parseAreaList(group.areas);
+  if (areaIndex < 0 || areaIndex >= areas.length) return;
+  const currentName = areas[areaIndex];
+  const updatedName = window.prompt('Edit area name', currentName);
+  if (updatedName === null) return;
+  const nextName = updatedName.trim();
+  if (!nextName) {
+    toast('Area name cannot be empty.', true);
+    return;
+  }
+  const duplicate = areas.some((name, index) =>
+    index !== areaIndex && name.trim().toLocaleLowerCase() === nextName.toLocaleLowerCase()
+  );
+  if (duplicate) {
+    toast('That area name already exists in this group.', true);
+    return;
+  }
+  areas[areaIndex] = nextName;
+  updateAreaNames(kind, id, areas);
+}
+
+function deleteGroupArea(kind, id, areaIndex) {
+  const group = findAreaGroup(kind, id);
+  if (!group) return;
+  const areas = parseAreaList(group.areas);
+  if (areaIndex < 0 || areaIndex >= areas.length) return;
+  if (!window.confirm('Remove "' + areas[areaIndex] + '" from this group?')) return;
+  areas.splice(areaIndex, 1);
+  updateAreaNames(kind, id, areas);
 }
 
 function validateSnapshot() {
@@ -920,9 +1148,28 @@ function updateGroupFromInput(input) {
   let value = input.type === 'checkbox' ? input.checked : input.value;
   if (field === 'areas') {
     value = parseAreaList(input.value);
+  } else if (['minFareRupees', 'maxPickupDistanceKm', 'maxDropDistanceKm'].includes(field)) {
+    value = numericValue(input);
   }
   updateGroup(input.dataset.groupKind, input.dataset.groupId, field, value);
 }
+
+root.addEventListener('input', (event) => {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || !input.matches('[data-area-search]')) return;
+  const editor = input.closest('[data-group-editor]');
+  if (!editor) return;
+  const query = input.value.trim().toLocaleLowerCase();
+  const rows = editor.querySelectorAll('[data-area-row]');
+  let visibleCount = 0;
+  rows.forEach((row) => {
+    const matches = !query || (row.dataset.areaSearchText || '').includes(query);
+    row.hidden = !matches;
+    if (matches) visibleCount += 1;
+  });
+  const empty = editor.querySelector('[data-area-search-empty]');
+  if (empty) empty.hidden = visibleCount > 0 || rows.length === 0;
+});
 
 root.addEventListener('change', (event) => {
   const input = event.target;
@@ -1010,6 +1257,26 @@ root.addEventListener('click', async (event) => {
       target.dataset.ruleId,
       Number(target.dataset.direction)
     ));
+  } else if (action === 'group-toggle') {
+    const key = areaGroupUiKey(target.dataset.kind, target.dataset.groupId);
+    if (state.expandedAreaGroups.has(key)) state.expandedAreaGroups.delete(key);
+    else state.expandedAreaGroups.add(key);
+    render();
+  } else if (action === 'group-filter-mode') {
+    const useShared = target.dataset.mode === 'shared';
+    updateGroupFields('goto', target.dataset.groupId, {
+      overrideMinFare: !useShared,
+      overrideMaxPickupDistance: !useShared,
+      overrideMaxDropDistance: !useShared,
+    });
+  } else if (action === 'group-copy-names') {
+    await copyAreaGroupNames(target.dataset.kind, target.dataset.groupId);
+  } else if (action === 'group-area-add') {
+    addGroupAreas(target.dataset.kind, target.dataset.groupId);
+  } else if (action === 'group-area-edit') {
+    editGroupArea(target.dataset.kind, target.dataset.groupId, Number(target.dataset.areaIndex));
+  } else if (action === 'group-area-delete') {
+    deleteGroupArea(target.dataset.kind, target.dataset.groupId, Number(target.dataset.areaIndex));
   } else if (action === 'group-add') {
     addGroup(target.dataset.kind);
   } else if (action === 'group-delete') {
