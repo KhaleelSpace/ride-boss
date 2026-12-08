@@ -935,7 +935,7 @@ private fun copyAreaNamesToClipboard(
     groupName: String,
     areas: List<String>
 ) {
-    val names = areas.map(String::trim).filter(String::isNotEmpty)
+    val names = areas.map { it.trim() }.filter { it.isNotEmpty() }
     if (names.isEmpty()) {
         Toast.makeText(context, "No area names to copy", Toast.LENGTH_SHORT).show()
         return
