@@ -1455,24 +1455,20 @@ button:focus-visible, a:focus-visible {
 .dashboard-quick-grid .quick-link-card-nogo { background: linear-gradient(145deg, #fff1ee, #fffdfc); }
 .dashboard-quick-grid .quick-link-card-admin { background: linear-gradient(145deg, #f8f3e5, #fffdf8); }
 
-.portal-topbar {
-  backdrop-filter: blur(18px);
-}
-.app-sidebar {
-  border-radius: 0 26px 26px 0;
-}
-.portal-page-content .panel,
-.portal-page-content .filter-card,
-.portal-page-content .group-card {
+/* Shared component refinements are deliberately limited to the dashboard.
+   Settings editors retain their existing control sizes and spacing. */
+.dashboard-page .panel,
+.dashboard-page .filter-card,
+.dashboard-page .group-card {
   border-radius: 22px;
 }
-.portal-page-content .panel { padding: 24px; }
-.portal-page-content .filter-card { padding: 20px; }
-.portal-page-content .group-card { box-shadow: 0 7px 22px rgba(27, 55, 45, .045); }
-.portal-page-content .button { border-radius: 13px; }
-.portal-page-content input,
-.portal-page-content select,
-.portal-page-content textarea { border-radius: 12px; }
+.dashboard-page .panel { padding: 24px; }
+.dashboard-page .filter-card { padding: 20px; }
+.dashboard-page .group-card { box-shadow: 0 7px 22px rgba(27, 55, 45, .045); }
+.dashboard-page .button { border-radius: 13px; }
+.dashboard-page input,
+.dashboard-page select,
+.dashboard-page textarea { border-radius: 12px; }
 
 @media (max-width: 900px) {
   .dashboard-bento-grid .stat-card-revision,
@@ -1490,5 +1486,5 @@ button:focus-visible, a:focus-visible {
   .dashboard-bento-grid .stat-card-areas { grid-column: span 12; min-height: 102px; }
   .dashboard-quick-panel { padding: 18px; }
   .dashboard-quick-grid .quick-link-card { grid-column: span 12; min-height: 132px; }
-  .portal-page-content .panel { padding: 18px; }
+  .dashboard-page .panel { padding: 18px; }
 }
