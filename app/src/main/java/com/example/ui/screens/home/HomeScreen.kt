@@ -923,7 +923,7 @@ private fun ActiveHomeDashboard(
             modifier = Modifier.fillMaxWidth().testTag("home_todays_performance"),
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(
-                containerColor = rideBossSoftSurface(Color(0xFFF2F8F3), Color(0xFF243B30)
+                containerColor = rideBossSoftSurface(Color(0xFFF2F8F3), Color(0xFF243B30))
             ),
             border = androidx.compose.foundation.BorderStroke(
                 1.dp,
