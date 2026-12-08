@@ -643,20 +643,6 @@ fun AreasScreen(
                 if (side == AreaGroupSearchSide.GO_TO) onToggleGoToGroup(id, enabled)
                 else onToggleNoGoGroup(id, enabled)
             },
-            onViewGroup = { owner ->
-                showRepeatedSubAreas = false
-                if (owner.side == AreaGroupSearchSide.GO_TO) {
-                    goToGroups.firstOrNull { it.id == owner.groupId }?.let {
-                        selectedTabIndex = 0
-                        editingGroup = it
-                    }
-                } else {
-                    noGoAreas.firstOrNull { it.id == owner.groupId }?.let {
-                        selectedTabIndex = 1
-                        editingNoGo = it
-                    }
-                }
-            },
             onRequestRemove = { owner, name ->
                 showRepeatedSubAreas = false
                 removalRequest = owner to name

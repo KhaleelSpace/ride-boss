@@ -976,7 +976,7 @@ class AreaPreferencesAndFiltersTest {
     }
 
     @Test
-    fun testAreaSearch_combinedReviewBelowTabsAboveReorderHelperAndKeepsExactGroupActions() {
+    fun testAreaSearch_combinedReviewBelowTabsAboveReorderHelperAndUsesConfirmedRemoval() {
         val areasFile = java.io.File("src/main/java/com/example/ui/screens/areas/AreasScreen.kt")
         val content = if (areasFile.exists()) areasFile.readText() else {
             java.io.File("app/src/main/java/com/example/ui/screens/areas/AreasScreen.kt").readText()
@@ -994,8 +994,6 @@ class AreaPreferencesAndFiltersTest {
         assertTrue(reorderIndex > searchIndex)
         assertFalse(content.contains("input_area_search"))
         assertTrue(content.contains("RepeatedSubAreasDialog("))
-        assertTrue(content.contains("editingGroup = it"))
-        assertTrue(content.contains("editingNoGo = it"))
         assertTrue(review.contains("var repeatedOnly by remember { mutableStateOf(true) }"))
         assertTrue(review.contains("filterSubAreasForReview(allAreas, searchQuery, repeatedOnly)"))
         assertTrue(review.contains("onToggleGroup(owner.side, owner.groupId, !owner.isEnabled)"))
@@ -1290,6 +1288,11 @@ class AreaPreferencesAndFiltersTest {
         assertTrue(ui.contains("AreaSubAreaRemovalDialog("))
         assertTrue(repeated.contains("onToggleGroup(owner.side, owner.groupId, !owner.isEnabled)"))
         assertTrue(repeated.contains("if (owner.isEnabled) \"ON\" else \"OFF\""))
+        assertTrue(repeated.contains("IconButton("))
+        assertTrue(repeated.contains("Icons.Default.Close"))
+        assertTrue(repeated.contains("onRequestRemove(owner, item.name)"))
+        assertFalse(repeated.contains("onViewGroup"))
+        assertFalse(repeated.contains("TextButton(onClick = { onViewGroup(owner) })"))
         assertFalse(repeated.contains("Switch("))
         assertTrue(main.contains("onToggleGoToGroup ="))
         assertTrue(main.contains("onToggleNoGoGroup ="))
