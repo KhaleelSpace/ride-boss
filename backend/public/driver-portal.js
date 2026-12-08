@@ -617,12 +617,13 @@ function renderDashboard() {
     quickAccessPages.push(['admin', 'Admin Settings', 'Pickup rejection settings']);
   }
   return `
+    <div class="dashboard-page">
     <section class="hero page-hero page-hero-dashboard">
       <div><div class="hero-kicker">Driver Preferences</div><h2>Good to see you, ${escapeHtml(state.user?.name || 'Ride Boss driver')}.</h2>
         <p>Manage your saved Ride Boss settings and keep them synchronized with your Android device using revision-aware saves.</p></div>
       <div class="hero-art" aria-hidden="true"><span>RB</span></div>
     </section>
-    <section class="stat-grid">
+    <section class="stat-grid dashboard-bento-grid">
       <article class="stat-card stat-card-revision"><span>Server revision</span><strong>${state.revision}</strong></article>
       <article class="stat-card stat-card-normal"><span>Android normal rules</span><strong>${normal.length}</strong></article>
       <article class="stat-card stat-card-extra"><span>Extra amount rules</span><strong>${extra.length}</strong></article>
@@ -630,11 +631,12 @@ function renderDashboard() {
     </section>
     <section class="panel settings-panel dashboard-quick-panel">
       <div class="panel-heading"><div><h2>Quick access</h2><p>Choose a settings area to review or update.</p></div></div>
-      <div class="filter-grid">
+      <div class="filter-grid dashboard-quick-grid">
         ${quickAccessPages.map(([page, title, detail]) =>
           `<article class="filter-card quick-link-card quick-link-card-${page}"><div class="filter-card-head"><h3>${title}</h3><span class="filter-tag">Settings</span></div><p class="subtle" style="margin:12px 0">${detail}</p><button class="button secondary small" type="button" data-page="${page}">Open section →</button></article>`).join('')}
       </div>
-    </section>`;
+    </section>
+    </div>`;
 }
 
 function currentPageContent() {

@@ -836,7 +836,7 @@ private fun ActiveHomeDashboard(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("home_automation_card"),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(
                 containerColor = rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
             ),
@@ -985,7 +985,7 @@ private fun ActiveHomeDashboard(
         val todayPerformance = dashboardStats.todayStats
         Card(
             modifier = Modifier.fillMaxWidth().testTag("home_todays_performance"),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(
                 containerColor = rideBossSoftSurface(Color(0xFFF2F8F3), Color(0xFF243B30))
             ),
@@ -1066,15 +1066,53 @@ private fun ActiveHomeDashboard(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    PerformanceMiniStat("Accepted", todayPerformance.accepted.toString(), PrimaryForest, Modifier.weight(1f))
-                    PerformanceMiniStat("Filtered", todayPerformance.filtered.toString(), CrimsonRed, Modifier.weight(1f))
-                    PerformanceMiniStat("Not Confirmed", todayPerformance.notConfirmed.toString(), RideAccentAmber, Modifier.weight(1f))
-                    PerformanceMiniStat("Skipped", todayPerformance.skipped.toString(), RideAccentBlue, Modifier.weight(1f))
+                // Bento metrics: two balanced rows keep all four outcome categories readable.
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PerformanceMiniStat("Accepted", todayPerformance.accepted.toString(), PrimaryForest, Modifier.weight(1f))
+                        PerformanceMiniStat("Filtered", todayPerformance.filtered.toString(), CrimsonRed, Modifier.weight(1f))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PerformanceMiniStat("Not Confirmed", todayPerformance.notConfirmed.toString(), RideAccentAmber, Modifier.weight(1f))
+                        PerformanceMiniStat("Skipped", todayPerformance.skipped.toString(), RideAccentBlue, Modifier.weight(1f))
+                    }
                 }
+            }
+        }
+
+        // Bento quick-access tiles reuse the existing navigation callbacks only.
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text(
+                text = "QUICK ACCESS",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp,
+                color = rideBossFilterAccent()
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HomeBentoQuickAction(
+                    title = "Ride Filters",
+                    description = "Manage your six filter slots",
+                    icon = Icons.Default.Tune,
+                    onClick = onNavigateToFilters,
+                    modifier = Modifier.weight(1f).testTag("home_quick_action_filters")
+                )
+                HomeBentoQuickAction(
+                    title = "Area Preferences",
+                    description = "GO TO and NO GO groups",
+                    icon = Icons.Default.LocationOn,
+                    onClick = onNavigateToAreas,
+                    modifier = Modifier.weight(1f).testTag("home_quick_action_areas")
+                )
             }
         }
 
@@ -1096,6 +1134,77 @@ private fun ActiveHomeDashboard(
 }
 
 @Composable
+private fun HomeBentoQuickAction(
+    title: String,
+    description: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = rideBossIsDarkTheme()
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(124.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = if (isDark) Color(0xFF263E32) else Color(0xFFEAF4EC),
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (isDark) Color(0xFF4B7058) else Color(0xFFC7DCCB)
+        ),
+        shadowElevation = 2.dp
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(14.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isDark) Color(0xFF345B42) else Color(0xFFD3E9D8)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (isDark) Color(0xFFB9F1C8) else Color(0xFF1B6740),
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.ChevronRight,
+                    contentDescription = "Open $title",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = description,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    lineHeight = 14.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PerformanceMiniStat(
     label: String,
     value: String,
@@ -1113,7 +1222,7 @@ private fun PerformanceMiniStat(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(15.dp))
             .background(
                 if (isDark) accent.copy(alpha = 0.16f)
                 else accent.copy(alpha = 0.10f)

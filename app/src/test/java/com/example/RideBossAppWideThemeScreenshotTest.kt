@@ -271,8 +271,19 @@ class RideBossAppWideThemeScreenshotTest {
         )
     }
 
-    @Test fun homeLight() = capture("home_light", false, "home_automation_card", homeContent())
-    @Test fun homeDark() = capture("home_dark", true, "home_automation_card", homeContent())
+    @Test fun homeLight() {
+        capture("home_light", false, "home_automation_card", homeContent())
+        composeTestRule.onNodeWithTag("home_quick_action_filters").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_quick_action_areas").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_todays_performance").fetchSemanticsNode()
+    }
+
+    @Test fun homeDark() {
+        capture("home_dark", true, "home_automation_card", homeContent())
+        composeTestRule.onNodeWithTag("home_quick_action_filters").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_quick_action_areas").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_todays_performance").fetchSemanticsNode()
+    }
 
     private fun assertGlobalFilterModeControls() {
         composeTestRule.onNodeWithTag("global_filter_mode_fare").fetchSemanticsNode()
