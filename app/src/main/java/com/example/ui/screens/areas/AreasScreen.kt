@@ -969,7 +969,7 @@ private fun CopyAreaNamesButton(
                 modifier = Modifier.size(14.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "Copy", fontSize = 11.sp)
+            Text(text = "Copy Names", fontSize = 11.sp)
         }
     }
 }
