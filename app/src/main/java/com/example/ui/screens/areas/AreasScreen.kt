@@ -945,7 +945,7 @@ private fun copyAreaNamesToClipboard(
     clipboard.setPrimaryClip(
         ClipData.newPlainText("$groupName area names", names.joinToString("\n"))
     )
-    Toast.makeText(context, "Copied ${names.size} names", Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, "Copied ${names.size} Areas", Toast.LENGTH_SHORT).show()
 }
 
 @Composable
@@ -969,7 +969,7 @@ private fun CopyAreaNamesButton(
                 modifier = Modifier.size(14.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "Copy names", fontSize = 11.sp)
+            Text(text = "Copy", fontSize = 11.sp)
         }
     }
 }
