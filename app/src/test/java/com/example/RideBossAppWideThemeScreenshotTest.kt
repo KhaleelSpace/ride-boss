@@ -273,15 +273,21 @@ class RideBossAppWideThemeScreenshotTest {
 
     @Test fun homeLight() {
         capture("home_light", false, "home_automation_card", homeContent())
-        composeTestRule.onNodeWithTag("home_quick_action_filters").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_quick_action_areas").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_filters").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_areas").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_history").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_settings").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_performance_outcomes").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_todays_performance").fetchSemanticsNode()
     }
 
     @Test fun homeDark() {
         capture("home_dark", true, "home_automation_card", homeContent())
-        composeTestRule.onNodeWithTag("home_quick_action_filters").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_quick_action_areas").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_filters").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_areas").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_history").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_settings").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_performance_outcomes").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_todays_performance").fetchSemanticsNode()
     }
 
@@ -327,8 +333,14 @@ class RideBossAppWideThemeScreenshotTest {
     @Test fun moreLight() = capture("more_light", false, "more_screen", moreContent())
     @Test fun moreDark() = capture("more_dark", true, "more_screen", moreContent())
 
-    @Test fun settingsLight() = capture("settings_light", false, "settings_screen", settingsContent())
-    @Test fun settingsDark() = capture("settings_dark", true, "settings_screen", settingsContent())
+    @Test fun settingsLight() {
+        capture("settings_light", false, "settings_screen", settingsContent())
+        composeTestRule.onNodeWithTag("settings_appearance_selector").fetchSemanticsNode()
+    }
+    @Test fun settingsDark() {
+        capture("settings_dark", true, "settings_screen", settingsContent())
+        composeTestRule.onNodeWithTag("settings_appearance_selector").fetchSemanticsNode()
+    }
 
     @Test fun badRideRejectAlertLightScreenshot() =
         captureBadRideAlert("bad_ride_reject_light", false, "REJECT RECOMMENDED", "Fare ₹90 is below the ₹200 minimum.")

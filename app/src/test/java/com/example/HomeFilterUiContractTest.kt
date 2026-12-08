@@ -22,6 +22,12 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("toggle_ride_boss_btn"))
         assertTrue(home.indexOf("home_safety_reminder") < home.indexOf("home_automation_card"))
         assertTrue(home.contains("home_todays_performance"))
+        assertTrue(home.contains("home_performance_outcomes"))
+        assertFalse(home.contains("home_theme_selector"))
+        assertFalse(home.contains("HomeBentoQuickAction"))
+        for (tag in listOf("home_shortcut_filters", "home_shortcut_areas", "home_shortcut_history", "home_shortcut_settings")) {
+            assertTrue("Missing Preview B Home shortcut: $tag", home.contains(tag))
+        }
         assertTrue(home.indexOf("home_automation_card") < home.indexOf("home_todays_performance"))
         assertTrue(home.indexOf("home_todays_performance") < home.indexOf("CompactHomeFilters("))
         assertTrue(home.contains("ACCEPTED FARE"))
@@ -169,7 +175,7 @@ class HomeFilterUiContractTest {
         assertTrue(common.contains("fun RideFilterSettingsCard("))
         assertTrue(common.contains("val palette = rideBossMainFilterCardColors()"))
         assertTrue(common.contains("containerColor = palette.background"))
-        assertTrue(dynamic.contains("rideBossCardColors(if (extra) index + 10 else index)"))
+        assertTrue(dynamic.contains("rideBossDynamicFilterColors(index, extra)"))
         assertTrue(dynamic.contains("containerColor = palette.background"))
         assertTrue(common.contains("SolidColor(palette.border)"))
         assertTrue(dynamic.contains("color = palette.border"))

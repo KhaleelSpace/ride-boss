@@ -1,5 +1,6 @@
 package com.example.ui.screens.settings
 
+import com.example.ui.components.RideBossBrandedHeader
 import android.os.Build
 import java.io.File
 import android.widget.Toast
@@ -85,6 +86,8 @@ fun SettingsScreen(
     onSwitchGoogleAccount: () -> Unit = {},
     onSoundAlertsChanged: (Boolean, (Boolean) -> Unit) -> Unit = { _, _ -> },
     onCreateLocalBackupJson: suspend () -> String = { throw IllegalStateException("Backup export is unavailable.") },
+    themeMode: String = "SYSTEM",
+    onThemeModeChanged: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -149,14 +152,64 @@ fun SettingsScreen(
                     tint = MaterialTheme.colorScheme.onSurface
                 )
             }
-            SectionHeader(
+            RideBossBrandedHeader(
                 title = "Settings",
                 helperText = "Personalise alerts, privacy and your Ride Boss experience.",
                 eyebrow = "PREFERENCES",
-                icon = Icons.Default.Settings,
-                style = SectionHeaderStyle.ICON_TILE,
                 modifier = Modifier.weight(1f)
             )
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag("settings_appearance_selector"),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = rideBossSoftSurface(Color(0xFFEAF4EC), Color(0xFF243D30))
+            ),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                rideBossSoftSurface(Color(0xFFAACDB5), Color(0xFF527C60))
+            )
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Appearance",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Choose how Ride Boss looks on this device.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    androidx.compose.material3.FilterChip(
+                        selected = themeMode == "SYSTEM",
+                        onClick = { onThemeModeChanged("SYSTEM") },
+                        label = { Text("System") }
+                    )
+                    androidx.compose.material3.FilterChip(
+                        selected = themeMode == "LIGHT",
+                        onClick = { onThemeModeChanged("LIGHT") },
+                        label = { Text("Light") }
+                    )
+                    androidx.compose.material3.FilterChip(
+                        selected = themeMode == "DARK",
+                        onClick = { onThemeModeChanged("DARK") },
+                        label = { Text("Dark") }
+                    )
+                }
+            }
         }
 
         // Notification & Audio Alert Settings

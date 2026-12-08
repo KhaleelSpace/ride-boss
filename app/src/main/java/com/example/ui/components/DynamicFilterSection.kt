@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.rideBossPreviewBAccent
+import com.example.ui.theme.rideBossDynamicFilterColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -132,7 +134,7 @@ fun DynamicFilterSection(
     onMasterEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = rideBossFilterAccent()
+    val accent = rideBossPreviewBAccent()
     val secondaryText = rideBossFilterSecondaryText()
     var drafts by remember { mutableStateOf(rules.map(Draft::from)) }
     var syncedRules by remember { mutableStateOf(rules) }
@@ -283,7 +285,7 @@ fun DynamicFilterSection(
             drafts.forEachIndexed { index, draft ->
                 key(draft.id) {
                     val visibleNumber = index + if (extra) 1 else 2
-                    val palette = rideBossCardColors(if (extra) index + 10 else index)
+                    val palette = rideBossDynamicFilterColors(index, extra)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -603,7 +605,7 @@ private fun DynamicFilterNumberField(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        colors = rideBossOutlinedTextFieldColors(rideBossFilterAccent()),
+        colors = rideBossOutlinedTextFieldColors(rideBossPreviewBAccent()),
         modifier = Modifier.fillMaxWidth().onFocusChanged { state ->
             if (hadFocus && !state.isFocused) currentOnCommit()
             hadFocus = state.isFocused

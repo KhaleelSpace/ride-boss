@@ -342,6 +342,8 @@ fun RideBossNavGraph(
                     navController.navigate(Screen.Tutorial.route)
                 },
                 onBack = { navController.popBackStack() },
+                themeMode = themeMode,
+                onThemeModeChanged = onThemeModeChanged,
                 isAdmin = user?.isAdminAccount() == true,
                 isAdminTestDevice = user?.isAdminTestDevice == true,
                 onOpenMockOrderSimulator = {

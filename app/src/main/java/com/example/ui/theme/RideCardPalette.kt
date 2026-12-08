@@ -16,6 +16,42 @@ data class RideCardColors(
     val secondary: Color = Color(0xFF425363)
 )
 
+/** Preview B identity: deep teal structure, emerald actions and restrained semantic red. */
+object RideBossPreviewBPalette {
+    val DeepTeal = Color(0xFF123F38)
+    val Emerald = Color(0xFF207A4B)
+    val EmeraldDark = Color(0xFF9BE2B0)
+    val EmeraldSurface = Color(0xFFEAF4EC)
+    val EmeraldBorder = Color(0xFFAACDB5)
+    val NoGoRed = Color(0xFFB94B57)
+}
+
+@Composable
+fun rideBossPreviewBAccent(): Color =
+    if (rideBossIsDarkTheme()) RideBossPreviewBPalette.EmeraldDark
+    else RideBossPreviewBPalette.Emerald
+
+/** Normal and Extra Amount filter cards use related emerald surfaces with stable slots. */
+@Composable
+fun rideBossDynamicFilterColors(index: Int, extra: Boolean): RideCardColors {
+    val variant = ((index % 3) + 3) % 3
+    val lightBackgrounds = if (extra) listOf(Color(0xFFE8F2F0), Color(0xFFE6F0EC), Color(0xFFEDF5F0))
+        else listOf(Color(0xFFEAF4EC), Color(0xFFE5F1E8), Color(0xFFEEF6EF))
+    val darkBackgrounds = if (extra) listOf(Color(0xFF263E3C), Color(0xFF29443C), Color(0xFF263D35))
+        else listOf(Color(0xFF243D30), Color(0xFF284432), Color(0xFF263F35))
+    val lightBorders = listOf(Color(0xFFA7CDB1), Color(0xFF9FC4AE), Color(0xFFB4D2BC))
+    val darkBorders = listOf(Color(0xFF527C60), Color(0xFF4F7968), Color(0xFF547A62))
+    val lightChips = listOf(Color(0xFFD2E8D8), Color(0xFFCFE4D7), Color(0xFFDCEDE0))
+    val darkChips = listOf(Color(0xFF355A40), Color(0xFF345A4B), Color(0xFF365842))
+    return RideCardColors(
+        background = rideBossSoftSurface(lightBackgrounds[variant], darkBackgrounds[variant]),
+        border = rideBossSoftSurface(lightBorders[variant], darkBorders[variant]),
+        chip = rideBossSoftSurface(lightChips[variant], darkChips[variant]),
+        content = rideBossSoftSurface(Color(0xFF1F3C2D), Color(0xFFF0F7F1)),
+        secondary = rideBossSoftSurface(Color(0xFF496452), Color(0xFFC7DCCB))
+    )
+}
+
 private data class RideCardTone(
     val lightBackground: Color,
     val darkBackground: Color,
@@ -73,13 +109,13 @@ private val rideCardTones = listOf(
  * twenty named filter/group colors in the default system light theme.
  * The pre-existing dark-theme main surface is left unchanged.
  */
-private val MainFilterLightBackground = Color(0xFFE0E5FF) // Distinct soft indigo
+private val MainFilterLightBackground = Color(0xFFE5F2E8) // Preview B emerald surface
 
 @Composable
 fun rideBossMainFilterCardColors(): RideCardColors = RideCardColors(
     background = rideBossSoftSurface(MainFilterLightBackground, RideSoftBlueDark),
-    border = rideBossSoftSurface(Color(0xFF8895D5), Color(0xFF76BCE9)),
-    chip = rideBossSoftSurface(Color(0xFFC4C9F2), Color(0xFF304C65)),
+    border = rideBossSoftSurface(Color(0xFF9FC8AA), Color(0xFF527C60)),
+    chip = rideBossSoftSurface(Color(0xFFD3E8D8), Color(0xFF355A40)),
     content = rideBossSoftSurface(Color(0xFF1E2D38), Color.White),
     secondary = rideBossSoftSurface(Color(0xFF425363), Color(0xFFE8EDF2))
 )

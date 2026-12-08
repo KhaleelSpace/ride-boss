@@ -81,6 +81,62 @@ enum class SectionHeaderStyle {
     MINIMAL
 }
 
+/** Shared Ride Boss branded header used by the Preview B Android screens. */
+@Composable
+fun RideBossBrandedHeader(
+    title: String,
+    helperText: String? = null,
+    eyebrow: String = "RIDE BOSS",
+    modifier: Modifier = Modifier,
+    accentColor: androidx.compose.ui.graphics.Color? = null,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    val accent = accentColor ?: rideBossPreviewBAccent()
+    Row(
+        modifier = modifier.fillMaxWidth().testTag("ride_boss_brand_header"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(androidx.compose.ui.graphics.Color.White)
+                .border(
+                    1.dp,
+                    rideBossSoftSurface(
+                        androidx.compose.ui.graphics.Color(0xFFC6DCCB),
+                        androidx.compose.ui.graphics.Color(0xFF4B7259)
+                    ),
+                    RoundedCornerShape(13.dp)
+                )
+                .testTag("ride_boss_brand_mark"),
+            contentAlignment = Alignment.Center
+        ) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(id = com.example.R.drawable.ride_boss_selected_icon),
+                contentDescription = "Ride Boss",
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                modifier = Modifier.size(38.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = eyebrow, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp, color = accent)
+            Text(text = title, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface)
+            helperText?.takeIf { it.isNotBlank() }?.let {
+                Text(text = it, fontSize = 11.sp, lineHeight = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        trailing?.let {
+            Spacer(modifier = Modifier.width(8.dp))
+            it()
+        }
+    }
+}
+
 @Composable
 fun SectionHeader(
     title: String,

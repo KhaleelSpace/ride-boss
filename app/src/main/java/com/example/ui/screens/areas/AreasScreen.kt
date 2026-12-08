@@ -1,5 +1,6 @@
 package com.example.ui.screens.areas
 
+import com.example.ui.components.RideBossBrandedHeader
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -247,42 +248,12 @@ fun AreasScreen(
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("areas_section_heading")
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(4.dp)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (selectedTabIndex == 0) PrimaryForest else CrimsonRed)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Area Preferences",
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "AREA RULES",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (selectedTabIndex == 0) PrimaryForest else CrimsonRed
-                            )
-                        }
-                        Text(
-                            text = "GO TO: Preferred drops • NO GO: Blocked drops.",
-                            fontSize = 12.sp,
-                            lineHeight = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                RideBossBrandedHeader(
+                    title = "Area Preferences",
+                    helperText = "GO TO: Preferred drops • NO GO: Blocked drops.",
+                    eyebrow = "AREA RULES",
+                    accentColor = if (selectedTabIndex == 0) PrimaryForest else CrimsonRed
+                )
                 Spacer(modifier = Modifier.height(6.dp))
 
                 // Keep full-size 48dp tap targets while removing surrounding whitespace.

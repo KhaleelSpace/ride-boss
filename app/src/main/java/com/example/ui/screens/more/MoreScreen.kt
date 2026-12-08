@@ -1,5 +1,6 @@
 package com.example.ui.screens.more
 
+import com.example.ui.components.RideBossBrandedHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,13 +82,10 @@ fun MoreScreen(
             .testTag("more_screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Screen Header
-        SectionHeader(
+        RideBossBrandedHeader(
             title = "More Options",
             helperText = "Profile, membership, support and settings.",
-            eyebrow = "ACCOUNT & SUPPORT",
-            icon = Icons.Default.Settings,
-            style = SectionHeaderStyle.ICON_TILE
+            eyebrow = "ACCOUNT & SUPPORT"
         )
 
         // Priority support: always first for customers

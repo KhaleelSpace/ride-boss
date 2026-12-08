@@ -57,6 +57,8 @@ class HistoryVisualScreenshotTest {
             }
         }
 
+        composeTestRule.onNodeWithTag("ride_boss_brand_mark").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Ride History").assertIsDisplayed()
         composeTestRule.onNodeWithText("RAPIDO").fetchSemanticsNode()
         composeTestRule.onNodeWithText("MOCK").fetchSemanticsNode()
         composeTestRule.onNodeWithText("ACCEPTED").fetchSemanticsNode()

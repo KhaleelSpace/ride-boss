@@ -345,6 +345,13 @@ fun MainScreen(
                                 Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
                             }
                         },
+                        onNavigateToHistory = {
+                            if (isPremiumAllowed) {
+                                navigateToTab(BottomTab.HISTORY)
+                            } else {
+                                Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
                         onNavigateToContact = onNavigateToContact,
                         onNavigateToSettings = onNavigateToSettings,
                         onNavigateToNativeInfo = onNavigateToNativeInfo,

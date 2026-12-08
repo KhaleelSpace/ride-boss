@@ -1,5 +1,6 @@
 package com.example.ui.screens.settings
 
+import com.example.ui.components.RideBossBrandedHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -56,12 +57,10 @@ fun AdminSettingsScreen(
                     tint = MaterialTheme.colorScheme.onSurface
                 )
             }
-            SectionHeader(
+            RideBossBrandedHeader(
                 title = "Admin Settings",
                 helperText = "Owner-only tools and live diagnostics.",
                 eyebrow = "ADMIN CONTROL CENTRE",
-                icon = Icons.Default.Settings,
-                style = SectionHeaderStyle.ICON_TILE,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -273,8 +272,8 @@ private fun AdminPickupGuardCard(
         // Saved DataStore emission will clear the edited marker.
     }
 
-    val accent = rideBossFilterAccent()
-    val palette = rideBossCardColors(8).copy(background = rideBossSoftSurface(Color(0xFFF3E3F5), Color(0xFF4E3655))) // Unique light orchid
+    val accent = rideBossPreviewBAccent()
+    val palette = rideBossDynamicFilterColors(0, extra = false)
     val secondaryText = palette.secondary
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("pickup_reject_guard_card"),
