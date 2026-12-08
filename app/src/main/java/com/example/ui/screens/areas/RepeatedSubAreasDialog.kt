@@ -26,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -228,7 +229,7 @@ fun RepeatedSubAreasDialog(
                                                     text = "${if (isGoTo) "GO TO" else "NO GO"} · ${owner.groupName}",
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = if (isGoTo) PrimaryForest else MaterialThemeErrorRed
+                                                    color = if (isGoTo) PrimaryForest else MaterialTheme.colorScheme.error
                                                 )
                                             }
 
