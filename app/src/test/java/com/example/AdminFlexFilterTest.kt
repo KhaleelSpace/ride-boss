@@ -239,7 +239,8 @@ class AdminFlexFilterTest {
         assertTrue(more.contains("Admin Settings"))
         assertTrue(more.contains("Color(0xFFDFEDF5)")) // Icy blue-grey
         assertTrue(admin.contains("Color(0xFFE2F3DA)")) // Lime-sage
-        assertTrue(admin.contains("Color(0xFFF3E3F5)")) // Light orchid
+        assertTrue(admin.contains("rideBossDynamicFilterColors(0, extra = false)")) // Preview B Emerald Pickup Guard
+        assertFalse(admin.contains("Color(0xFFF3E3F5)"))
         assertTrue(admin.contains("admin_flex_filter_toggle"))
         assertTrue(admin.contains("admin_flex_min_fare"))
         assertTrue(admin.contains("admin_flex_max_pickup"))

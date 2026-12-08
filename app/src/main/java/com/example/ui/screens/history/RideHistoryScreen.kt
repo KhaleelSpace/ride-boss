@@ -1,5 +1,6 @@
 package com.example.ui.screens.history
 
+import com.example.ui.components.RideBossBrandedHeader
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -252,41 +253,29 @@ fun RideHistoryScreen(
             .testTag("ride_history_screen"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Compact branded header keeps more of the first ride card in view.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.History, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text("Ride History", fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface)
-                    Text("Processed rides • last 7 days", fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            if (displayHistory.isNotEmpty()) {
-                TextButton(
-                    onClick = { exportRows = displayHistory; exportLauncher.launch("ride-boss-history.csv") },
-                    modifier = Modifier.testTag("export_history_csv_button")
-                ) { Text("Export CSV", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                IconButton(onClick = { showClearConfirmation = true },
-                    modifier = Modifier.size(40.dp).testTag("clear_history_button")) {
-                    Icon(Icons.Default.DeleteSweep, contentDescription = "Clear History",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Preview B branded header; existing Export CSV and Clear History actions remain.
+        RideBossBrandedHeader(
+            title = "Ride History",
+            helperText = "Processed rides • last 7 days",
+            eyebrow = "RIDE BOSS • HISTORY",
+            trailing = {
+                if (displayHistory.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = { exportRows = displayHistory; exportLauncher.launch("ride-boss-history.csv") },
+                            modifier = Modifier.testTag("export_history_csv_button")
+                        ) { Text("Export CSV", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                        IconButton(
+                            onClick = { showClearConfirmation = true },
+                            modifier = Modifier.size(40.dp).testTag("clear_history_button")
+                        ) {
+                            Icon(Icons.Default.DeleteSweep, contentDescription = "Clear History",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
-        }
+        )
 
         // Keep seven calendar days of order snapshots and allow direct day/week switching.
         Row(

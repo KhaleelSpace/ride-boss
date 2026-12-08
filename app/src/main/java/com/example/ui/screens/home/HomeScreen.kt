@@ -1,5 +1,8 @@
 package com.example.ui.screens.home
 
+import com.example.ui.theme.rideBossPreviewBAccent
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.History
 import android.view.Gravity
 import android.content.Intent
 import android.net.Uri
@@ -142,6 +145,7 @@ fun HomeScreen(
     onNavigateToPlans: () -> Unit,
     onNavigateToFilters: () -> Unit,
     onNavigateToAreas: () -> Unit,
+    onNavigateToHistory: () -> Unit = {},
     onNavigateToContact: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToNativeInfo: () -> Unit,
@@ -217,78 +221,6 @@ fun HomeScreen(
                     isLifetimeFree = user.isLifetimeFree,
                     adminRole = user.adminRole
                 )
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth().testTag("home_theme_selector"),
-            shape = RoundedCornerShape(14.dp),
-            // Appearance controls share the Ride Boss forest/sage identity.
-            colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(Color(0xFFEAF4EC), Color(0xFF23392B))),
-            border = androidx.compose.foundation.BorderStroke(1.dp, rideBossSoftSurface(Color(0xFFC3D9C8), Color(0xFF45664D)))
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Appearance",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Choose your app theme",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilterChip(
-                        selected = themeMode == "SYSTEM",
-                        onClick = { onThemeModeChanged("SYSTEM") },
-                        label = { Text("System") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-                    FilterChip(
-                        selected = themeMode == "LIGHT",
-                        onClick = { onThemeModeChanged("LIGHT") },
-                        label = { Text("Light") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-                    FilterChip(
-                        selected = themeMode == "DARK",
-                        onClick = { onThemeModeChanged("DARK") },
-                        label = { Text("Dark") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-                }
             }
         }
 
@@ -374,6 +306,8 @@ fun HomeScreen(
                 },
                 onNavigateToFilters = onNavigateToFilters,
                 onNavigateToAreas = onNavigateToAreas,
+                onNavigateToHistory = onNavigateToHistory,
+                onNavigateToSettings = onNavigateToSettings,
                 onNavigateToNativeInfo = onNavigateToNativeInfo
             )
         } else {
@@ -755,6 +689,8 @@ private fun ActiveHomeDashboard(
     onToggleRideBoss: () -> Unit,
     onNavigateToFilters: () -> Unit,
     onNavigateToAreas: () -> Unit,
+    onNavigateToHistory: () -> Unit = {},
+    onNavigateToSettings: () -> Unit = {},
     onNavigateToNativeInfo: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -836,7 +772,7 @@ private fun ActiveHomeDashboard(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("home_automation_card"),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(
                 containerColor = rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
             ),
@@ -985,7 +921,7 @@ private fun ActiveHomeDashboard(
         val todayPerformance = dashboardStats.todayStats
         Card(
             modifier = Modifier.fillMaxWidth().testTag("home_todays_performance"),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(
                 containerColor = rideBossSoftSurface(Color(0xFFF2F8F3), Color(0xFF243B30))
             ),
@@ -1066,52 +1002,45 @@ private fun ActiveHomeDashboard(
                     }
                 }
 
-                // Bento metrics: two balanced rows keep all four outcome categories readable.
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        PerformanceMiniStat("Accepted", todayPerformance.accepted.toString(), PrimaryForest, Modifier.weight(1f))
-                        PerformanceMiniStat("Filtered", todayPerformance.filtered.toString(), CrimsonRed, Modifier.weight(1f))
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        PerformanceMiniStat("Not Confirmed", todayPerformance.notConfirmed.toString(), RideAccentAmber, Modifier.weight(1f))
-                        PerformanceMiniStat("Skipped", todayPerformance.skipped.toString(), RideAccentBlue, Modifier.weight(1f))
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth().testTag("home_performance_outcomes"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PerformanceMiniStat("Accepted", todayPerformance.accepted.toString(), PrimaryForest, Modifier.weight(1f))
+                    PerformanceMiniStat("Filtered", todayPerformance.filtered.toString(), CrimsonRed, Modifier.weight(1f))
+                    PerformanceMiniStat("Not Confirmed", todayPerformance.notConfirmed.toString(), RideAccentAmber, Modifier.weight(1f))
+                    PerformanceMiniStat("Skipped", todayPerformance.skipped.toString(), RideAccentBlue, Modifier.weight(1f))
                 }
             }
         }
 
-        // Bento quick-access tiles reuse the existing navigation callbacks only.
+        // Standard Preview B ShortcutCard presentation; original navigation destinations are reused.
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text(
-                text = "QUICK ACCESS",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                color = rideBossFilterAccent()
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HomeBentoQuickAction(
-                    title = "Ride Filters",
-                    description = "Manage your six filter slots",
-                    icon = Icons.Default.Tune,
+            Text(text = "QUICK ACCESS", fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp, color = rideBossPreviewBAccent())
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ShortcutCard(
+                    title = "Filters", subtitle = "Fare and distance rules", icon = Icons.Default.Tune,
                     onClick = onNavigateToFilters,
-                    modifier = Modifier.weight(1f).testTag("home_quick_action_filters")
+                    modifier = Modifier.weight(1f).testTag("home_shortcut_filters")
                 )
-                HomeBentoQuickAction(
-                    title = "Area Preferences",
-                    description = "GO TO and NO GO groups",
-                    icon = Icons.Default.LocationOn,
+                ShortcutCard(
+                    title = "Areas", subtitle = "GO TO and NO GO groups", icon = Icons.Default.LocationOn,
                     onClick = onNavigateToAreas,
-                    modifier = Modifier.weight(1f).testTag("home_quick_action_areas")
+                    modifier = Modifier.weight(1f).testTag("home_shortcut_areas")
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ShortcutCard(
+                    title = "History", subtitle = "Review processed rides", icon = Icons.Default.History,
+                    onClick = onNavigateToHistory,
+                    modifier = Modifier.weight(1f).testTag("home_shortcut_history")
+                )
+                ShortcutCard(
+                    title = "Settings", subtitle = "Appearance, alerts and privacy", icon = Icons.Default.Settings,
+                    onClick = onNavigateToSettings,
+                    modifier = Modifier.weight(1f).testTag("home_shortcut_settings")
                 )
             }
         }
@@ -1134,77 +1063,6 @@ private fun ActiveHomeDashboard(
 }
 
 @Composable
-private fun HomeBentoQuickAction(
-    title: String,
-    description: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isDark = rideBossIsDarkTheme()
-    Surface(
-        onClick = onClick,
-        modifier = modifier.height(124.dp),
-        shape = RoundedCornerShape(22.dp),
-        color = if (isDark) Color(0xFF263E32) else Color(0xFFEAF4EC),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (isDark) Color(0xFF4B7058) else Color(0xFFC7DCCB)
-        ),
-        shadowElevation = 2.dp
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isDark) Color(0xFF345B42) else Color(0xFFD3E9D8)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (isDark) Color(0xFFB9F1C8) else Color(0xFF1B6740),
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = "Open $title",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = title,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = description,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    lineHeight = 14.sp
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun PerformanceMiniStat(
     label: String,
     value: String,
@@ -1222,7 +1080,7 @@ private fun PerformanceMiniStat(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(15.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(
                 if (isDark) accent.copy(alpha = 0.16f)
                 else accent.copy(alpha = 0.10f)
@@ -1325,7 +1183,7 @@ private fun CompactHomeFilters(
             text = "RIDE FILTERS",
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            color = rideBossFilterAccent(),
+            color = rideBossPreviewBAccent(),
             letterSpacing = 0.6.sp
         )
         Text(

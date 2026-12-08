@@ -1,5 +1,7 @@
 package com.example.ui.screens.filters
 
+import com.example.ui.theme.rideBossPreviewBAccent
+import com.example.ui.components.RideBossBrandedHeader
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -124,7 +126,7 @@ fun RideFiltersScreen(
     onSaveGlobalFilterMode: (FilterMode) -> Unit
 ) {
     val context = LocalContext.current
-    val accent = rideBossFilterAccent()
+    val accent = rideBossPreviewBAccent()
     val secondaryText = rideBossFilterSecondaryText()
     val quickRandomColors = rideBossCardColors(11).copy(
         background = rideBossSoftSurface(Color(0xFFEAF4EC), Color(0xFF23392B)),
@@ -169,13 +171,10 @@ fun RideFiltersScreen(
             .testTag("ride_filters_screen"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Shared premium page heading.
-        SectionHeader(
+        RideBossBrandedHeader(
             title = "Ride Filters",
             helperText = "Choose which saved fare and distance rules Ride Boss evaluates.",
-            eyebrow = "RIDE PREFERENCES",
-            icon = Icons.Default.Tune,
-            style = SectionHeaderStyle.ICON_TILE
+            eyebrow = "RIDE PREFERENCES"
         )
 
         GlobalFilterModeCard(
