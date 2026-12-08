@@ -1267,3 +1267,105 @@ button:focus-visible, a:focus-visible {
   .area-add-button { width: 100%; }
   .group-compact-right .area-count { min-width: 54px; }
 }
+
+
+/* GO TO group-level filter mode: reuse the saved Android filter fields. */
+.group-filter-settings {
+  margin: 14px 0 16px;
+  border: 1px solid #dfe9e1;
+  border-radius: 13px;
+  padding: 13px 14px;
+  background: #f8fbf8;
+}
+.group-card-nogo .group-filter-settings { display: none; }
+.group-filter-settings .group-editor-section-heading { margin-bottom: 10px; }
+.area-filter-mode-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.area-filter-mode-buttons .button {
+  min-height: 37px;
+  border-color: #d7e5d9;
+  background: #e5f3e7;
+  color: #245b3d;
+}
+.area-filter-mode-buttons .button.secondary {
+  background: #fff;
+  color: var(--ink);
+}
+.area-filter-mode-note {
+  margin: 4px 0 0;
+  border-radius: 9px;
+  padding: 9px 11px;
+  background: #e8f5ea;
+  color: #3c6550;
+  font-size: .76rem;
+  line-height: 1.5;
+}
+.area-custom-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 11px;
+}
+.area-custom-filter-fields .field { min-width: 0; }
+.area-custom-filter-fields input { width: 100%; }
+.area-shared-filter-details {
+  margin-top: 9px;
+  border: 1px solid #e0e9e1;
+  border-radius: 10px;
+  padding: 9px 11px;
+  background: #fff;
+}
+.area-shared-filter-details summary {
+  cursor: pointer;
+  color: #315f43;
+  font-size: .77rem;
+  font-weight: 800;
+}
+.area-filter-summary-table {
+  display: grid;
+  gap: 4px;
+  margin-top: 9px;
+  overflow-x: auto;
+}
+.area-filter-summary-head,
+.area-filter-summary-row {
+  display: grid;
+  min-width: 520px;
+  grid-template-columns: minmax(115px, 1.2fr) 52px repeat(3, minmax(75px, 1fr));
+  align-items: center;
+  gap: 6px;
+  border-radius: 7px;
+  padding: 7px;
+  background: #f6faf6;
+  color: #456052;
+  font-size: .69rem;
+}
+.area-filter-summary-head {
+  background: #eaf3eb;
+  color: #47624f;
+  font-weight: 850;
+}
+.area-filter-summary-row strong { color: #254d38; }
+.area-filter-summary-row .is-enabled {
+  color: #1e8053;
+  font-weight: 850;
+}
+.area-filter-summary-row .is-disabled {
+  color: #87928a;
+  font-weight: 700;
+}
+.area-shared-filter-details > p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: .7rem;
+}
+@media (max-width: 720px) {
+  .group-filter-settings { padding: 11px; }
+  .area-filter-mode-buttons .button { flex: 1 1 145px; }
+  .area-custom-filter-fields { grid-template-columns: 1fr; }
+  .area-filter-summary-table { margin-inline: -3px; }
+}
