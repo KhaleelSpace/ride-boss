@@ -1,5 +1,8 @@
 package com.example.ui.screens.areas
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -927,6 +930,50 @@ private fun <T> DraggableAreaGroupList(
     }
 }
 
+private fun copyAreaNamesToClipboard(
+    context: Context,
+    groupName: String,
+    areas: List<String>
+) {
+    val names = areas.map { it.trim() }.filter { it.isNotEmpty() }
+    if (names.isEmpty()) {
+        Toast.makeText(context, "No area names to copy", Toast.LENGTH_SHORT).show()
+        return
+    }
+
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(
+        ClipData.newPlainText("$groupName area names", names.joinToString("\n"))
+    )
+    Toast.makeText(context, "Copied ${names.size} Areas", Toast.LENGTH_SHORT).show()
+}
+
+@Composable
+private fun CopyAreaNamesButton(
+    groupName: String,
+    areas: List<String>
+) {
+    val context = LocalContext.current
+    if (areas.isNotEmpty()) {
+        OutlinedButton(
+            onClick = { copyAreaNamesToClipboard(context, groupName, areas) },
+            modifier = Modifier
+                .heightIn(min = 36.dp)
+                .testTag("copy_area_names_to_clipboard"),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.ContentCopy,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text = "Copy", fontSize = 11.sp)
+        }
+    }
+}
+
 @Composable
 private fun GoToGroupCard(
     group: GoToGroup,
@@ -1075,6 +1122,8 @@ private fun GoToGroupCard(
                     }
                 }
             }
+
+            CopyAreaNamesButton(groupName = group.name, areas = group.areas)
 
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = palette.border.copy(alpha = 0.55f), thickness = 1.dp)
@@ -1265,6 +1314,9 @@ private fun NoGoGroupCard(
                     }
                 }
             }
+
+            CopyAreaNamesButton(groupName = group.name, areas = group.areas)
+
         }
     }
 }
