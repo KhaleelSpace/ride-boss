@@ -346,6 +346,88 @@ function areaGroupUiKey(kind, id) {
   return String(kind) + ':' + String(id);
 }
 
+function displayAreaFilterValue(value, unit = '') {
+  if (value === null || value === undefined || value === '') return '—';
+  const formatted = Number.isInteger(Number(value)) ? String(Number(value)) : String(value);
+  return formatted + unit;
+}
+
+function renderSharedAreaFilterSummary() {
+  const standardRows = STANDARD_FILTERS.map((filter) => {
+    const enabled = Boolean(standardValue(filter, 'enabled'));
+    return [
+      '<div class="area-filter-summary-row">',
+      '  <strong>Ride Filter ' + filter.number + '</strong>',
+      '  <span class="' + (enabled ? 'is-enabled' : 'is-disabled') + '">' + (enabled ? 'ON' : 'OFF') + '</span>',
+      '  <span>₹' + displayAreaFilterValue(standardValue(filter, 'minimum')) + '</span>',
+      '  <span>' + displayAreaFilterValue(standardValue(filter, 'pickup'), ' km') + '</span>',
+      '  <span>' + displayAreaFilterValue(standardValue(filter, 'drop'), ' km') + '</span>',
+      '</div>',
+    ].join('');
+  }).join('');
+
+  const multipleRows = additionalRules(settings(), 'normal').map((rule, index) => [
+    '<div class="area-filter-summary-row">',
+    '  <strong>Multiple Filter ' + (index + 1) + '</strong>',
+    '  <span class="' + (rule.enabled ? 'is-enabled' : 'is-disabled') + '">' + (rule.enabled ? 'ON' : 'OFF') + '</span>',
+    '  <span>₹' + displayAreaFilterValue(rule.minimumRupees) + '</span>',
+    '  <span>' + displayAreaFilterValue(rule.maxPickupKm, ' km') + '</span>',
+    '  <span>' + displayAreaFilterValue(rule.maxDropKm, ' km') + '</span>',
+    '</div>',
+  ].join('')).join('');
+
+  const extraRows = allRules(settings(), 'extra').map((rule, index) => [
+    '<div class="area-filter-summary-row">',
+    '  <strong>Extra Filter ' + (index + 1) + '</strong>',
+    '  <span class="' + (rule.enabled ? 'is-enabled' : 'is-disabled') + '">' + (rule.enabled ? 'ON' : 'OFF') + '</span>',
+    '  <span>+₹' + displayAreaFilterValue(rule.minimumRupees) + '</span>',
+    '  <span>' + displayAreaFilterValue(rule.maxPickupKm, ' km') + '</span>',
+    '  <span>' + displayAreaFilterValue(rule.maxDropKm, ' km') + '</span>',
+    '</div>',
+  ].join('')).join('');
+
+  return [
+    '<details class="area-shared-filter-details">',
+    '  <summary>View saved Home and Filters settings</summary>',
+    '  <div class="area-filter-summary-table">',
+    '    <div class="area-filter-summary-head"><span>Filter</span><span>Status</span><span>Min Fare</span><span>Max Pickup</span><span>Max Drop</span></div>',
+    standardRows,
+    multipleRows,
+    extraRows,
+    '  </div>',
+    '  <p>These are read-only shared settings. Edit their values from Home or Filters.</p>',
+    '</details>',
+  ].join('');
+}
+
+function renderGoToAreaFilterSettings(group) {
+  const isCustom = Boolean(
+    group.overrideMinFare ||
+    group.overrideMaxPickupDistance ||
+    group.overrideMaxDropDistance
+  );
+  return [
+    '<section class="group-filter-settings">',
+    '  <div class="group-editor-section-heading"><div><h3>GO TO Filters</h3><p>Use your saved filters or set different rules for this group.</p></div></div>',
+    '  <div class="area-filter-mode-buttons">',
+    '    <button class="button ' + (!isCustom ? '' : 'secondary') + ' small" type="button" data-action="group-filter-mode" data-mode="shared" data-kind="goto" data-group-id="' + escapeHtml(group.id) + '">Use Filter Settings</button>',
+    '    <button class="button ' + (isCustom ? '' : 'secondary') + ' small" type="button" data-action="group-filter-mode" data-mode="custom" data-kind="goto" data-group-id="' + escapeHtml(group.id) + '">Custom Area Settings</button>',
+    '  </div>',
+    isCustom ? [
+      '  <div class="area-custom-filter-fields">',
+      '    <div class="field"><label for="area-min-fare-' + escapeHtml(group.id) + '">Min Fare (₹)</label><input id="area-min-fare-' + escapeHtml(group.id) + '" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 70" value="' + escapeHtml(group.minFareRupees ?? '') + '" data-group-kind="goto" data-group-id="' + escapeHtml(group.id) + '" data-group-field="minFareRupees"></div>',
+      '    <div class="field"><label for="area-max-pickup-' + escapeHtml(group.id) + '">Max Pickup (km)</label><input id="area-max-pickup-' + escapeHtml(group.id) + '" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 0.8" value="' + escapeHtml(group.maxPickupDistanceKm ?? '') + '" data-group-kind="goto" data-group-id="' + escapeHtml(group.id) + '" data-group-field="maxPickupDistanceKm"></div>',
+      '    <div class="field"><label for="area-max-drop-' + escapeHtml(group.id) + '">Max Drop (km)</label><input id="area-max-drop-' + escapeHtml(group.id) + '" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 5" value="' + escapeHtml(group.maxDropDistanceKm ?? '') + '" data-group-kind="goto" data-group-id="' + escapeHtml(group.id) + '" data-group-field="maxDropDistanceKm"></div>',
+      '  </div>',
+      '  <p class="area-filter-mode-note">This group uses its own Min Fare, Max Pickup and Max Drop values.</p>',
+    ].join('') : [
+      '  <div class="area-filter-mode-note">This group uses the enabled shared Main, Multiple and Extra Amount filters. Any matching enabled filter can qualify the destination.</div>',
+      renderSharedAreaFilterSummary(),
+    ].join(''),
+    '</section>',
+  ].join('');
+}
+
 function renderGroup(group, kind, visibleIndex, total) {
   const goTo = kind === 'goto';
   const areas = parseAreaList(group.areas);
@@ -415,6 +497,7 @@ function renderGroup(group, kind, visibleIndex, total) {
     '          data-group-kind="' + kind + '" data-group-id="' + escapeHtml(group.id) + '" data-group-field="name">',
     '      </div>',
     '    </div>',
+    goTo ? renderGoToAreaFilterSettings(group) : '',
     actionSelect,
     '    <div class="group-area-editor">',
     '      <div class="group-editor-section-heading"><div><h3>' + (goTo ? 'Destination Areas' : 'Blocked Areas') + '</h3><p>Search, add, rename or remove area names in this group.</p></div><span class="group-editor-area-count">' + areas.length + ' saved</span></div>',
@@ -622,6 +705,18 @@ function numericValue(input) {
 
 function indexOfGroup(groups, id) {
   return Array.isArray(groups) ? groups.findIndex((group) => group.id === id) : -1;
+}
+
+function updateGroupFields(kind, id, fields) {
+  const goTo = kind === 'goto';
+  const groupKey = goTo ? 'goToGroups' : 'noGoGroups';
+  const groups = Array.isArray(state.snapshot.payload[groupKey])
+    ? cloneJson(state.snapshot.payload[groupKey])
+    : [];
+  const index = indexOfGroup(groups, id);
+  if (index < 0) return;
+  groups[index] = { ...groups[index], ...fields };
+  markChanged(updatePayloadCollection(state.snapshot, groupKey, groups));
 }
 
 function updateGroup(kind, id, key, value) {
@@ -1053,6 +1148,8 @@ function updateGroupFromInput(input) {
   let value = input.type === 'checkbox' ? input.checked : input.value;
   if (field === 'areas') {
     value = parseAreaList(input.value);
+  } else if (['minFareRupees', 'maxPickupDistanceKm', 'maxDropDistanceKm'].includes(field)) {
+    value = numericValue(input);
   }
   updateGroup(input.dataset.groupKind, input.dataset.groupId, field, value);
 }
@@ -1165,6 +1262,13 @@ root.addEventListener('click', async (event) => {
     if (state.expandedAreaGroups.has(key)) state.expandedAreaGroups.delete(key);
     else state.expandedAreaGroups.add(key);
     render();
+  } else if (action === 'group-filter-mode') {
+    const useShared = target.dataset.mode === 'shared';
+    updateGroupFields('goto', target.dataset.groupId, {
+      overrideMinFare: !useShared,
+      overrideMaxPickupDistance: !useShared,
+      overrideMaxDropDistance: !useShared,
+    });
   } else if (action === 'group-copy-names') {
     await copyAreaGroupNames(target.dataset.kind, target.dataset.groupId);
   } else if (action === 'group-area-add') {
