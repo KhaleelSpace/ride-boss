@@ -202,9 +202,9 @@ fun MainScreen(
         },
         bottomBar = {
             NavigationBar(
-                modifier = Modifier.clip(
-                    RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-                ),
+                modifier = Modifier
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clip(RoundedCornerShape(26.dp)),
                 containerColor = rideBossSoftSurface(
                     Color(0xFFF9FCFA),
                     Color(0xFF17232B)
