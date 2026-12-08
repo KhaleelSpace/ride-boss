@@ -836,7 +836,7 @@ private fun ActiveHomeDashboard(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("home_automation_card"),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(
                 containerColor = rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
             ),
@@ -985,7 +985,7 @@ private fun ActiveHomeDashboard(
         val todayPerformance = dashboardStats.todayStats
         Card(
             modifier = Modifier.fillMaxWidth().testTag("home_todays_performance"),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(
                 containerColor = rideBossSoftSurface(Color(0xFFF2F8F3), Color(0xFF243B30))
             ),
@@ -1222,7 +1222,7 @@ private fun PerformanceMiniStat(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(15.dp))
             .background(
                 if (isDark) accent.copy(alpha = 0.16f)
                 else accent.copy(alpha = 0.10f)
