@@ -35,34 +35,20 @@ class AreasViewModel(
 ) : ViewModel() {
     private val areaSwitchMutex = Mutex()
 
-    // The stored rule-engine gate means ANY active group, not "every group".
-    // The visible master switch uses ALL instead, so mixed states remain active.
-    private suspend fun syncGoToGate() {
-        preferencesRepository.setGoToGroupsMasterEnabled(
-            areaRepository.goToGroups.first().any { it.isEnabled })
-    }
-
-    private suspend fun syncNoGoGate() {
-        preferencesRepository.setNoGoGroupsMasterEnabled(
-            areaRepository.noGoAreas.first().any { it.isEnabled })
-    }
+    // Master flags are independent pause gates; group switches never rewrite them.
 
     private fun toggleAll(side: AreaGroupSearchSide, enabled: Boolean) {
         viewModelScope.launch {
             val outcome = areaSwitchMutex.withLock {
                 try {
                     if (side == AreaGroupSearchSide.GO_TO) {
-                        val groups = areaRepository.goToGroups.first()
-                        areaRepository.setAllGoToGroupsEnabled(enabled)
-                        preferencesRepository.setGoToGroupsMasterEnabled(enabled && groups.isNotEmpty())
+                        preferencesRepository.setGoToGroupsMasterEnabled(enabled)
                     } else {
-                        val groups = areaRepository.noGoAreas.first()
-                        areaRepository.setAllNoGoGroupsEnabled(enabled)
-                        preferencesRepository.setNoGoGroupsMasterEnabled(enabled && groups.isNotEmpty())
+                        preferencesRepository.setNoGoGroupsMasterEnabled(enabled)
                     }
-                    Pair(true, "All ${if (side == AreaGroupSearchSide.GO_TO) "GO TO" else "NO GO"} groups ${if (enabled) "ON" else "OFF"}")
+                    Pair(true, "${if (side == AreaGroupSearchSide.GO_TO) "GO TO" else "NO GO"} groups master ${if (enabled) "ON" else "OFF"}")
                 } catch (_: Exception) {
-                    Pair(false, "Could not save all group switches. Please retry.")
+                    Pair(false, "Could not update area master control. Please retry.")
                 }
             }
             if (outcome.first) viewModelScope.launch {
@@ -132,7 +118,6 @@ class AreasViewModel(
         )
         viewModelScope.launch {
             areaRepository.addGoToGroup(group)
-            syncGoToGate()
             userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("GO TO Group '${group.name}' created")
         }
@@ -164,7 +149,6 @@ class AreasViewModel(
     fun updateGoToGroup(group: GoToGroup) {
         viewModelScope.launch {
             areaRepository.updateGoToGroup(group)
-            syncGoToGate()
             userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("Group '${group.name}' updated")
         }
@@ -173,7 +157,6 @@ class AreasViewModel(
     fun deleteGoToGroup(groupId: String) {
         viewModelScope.launch {
             areaRepository.deleteGoToGroup(groupId)
-            syncGoToGate()
             userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("Group deleted")
         }
@@ -187,7 +170,6 @@ class AreasViewModel(
                     // Individual switches are independent. Cross-side overlaps are
                     // resolved by the live rule engine, where NO GO has priority.
                     areaRepository.toggleGoToGroup(groupId, isEnabled)
-                    syncGoToGate()
                     Pair(true, DirectSaveText.areaGroup(true, name, isEnabled))
                 } catch (_: Exception) { Pair(false, "Could not save group switch. Please retry.") }
             }
@@ -212,7 +194,6 @@ class AreasViewModel(
         )
         viewModelScope.launch {
             areaRepository.addNoGoGroup(group)
-            syncNoGoGate()
             userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("NO GO Group '${group.name}' added")
         }
@@ -225,7 +206,6 @@ class AreasViewModel(
     fun updateNoGoGroup(group: NoGoGroup) {
         viewModelScope.launch {
             areaRepository.updateNoGoGroup(group)
-            syncNoGoGate()
             userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("NO GO Group updated")
         }
@@ -238,7 +218,6 @@ class AreasViewModel(
     fun deleteNoGoGroup(groupId: String) {
         viewModelScope.launch {
             areaRepository.deleteNoGoGroup(groupId)
-            syncNoGoGate()
             userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("NO GO Area deleted")
         }
@@ -256,7 +235,6 @@ class AreasViewModel(
                     // Individual switches are independent. Cross-side overlaps are
                     // resolved by the live rule engine, where NO GO has priority.
                     areaRepository.toggleNoGoGroup(groupId, isEnabled)
-                    syncNoGoGate()
                     Pair(true, DirectSaveText.areaGroup(false, name, isEnabled))
                 } catch (_: Exception) { Pair(false, "Could not save group switch. Please retry.") }
             }

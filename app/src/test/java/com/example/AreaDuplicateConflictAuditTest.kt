@@ -283,8 +283,11 @@ class AreaDuplicateConflictAuditTest {
         val areaViewModel = source("viewmodel/AreasViewModel.kt")
         assertFalse(areaViewModel.contains("findAllGroupsEnableConflict(side, go, no, config)"))
         assertFalse(areaViewModel.contains("findMasterResumeConflict("))
-        assertTrue(areaViewModel.contains("areaRepository.setAllGoToGroupsEnabled(enabled)"))
-        assertTrue(areaViewModel.contains("areaRepository.setAllNoGoGroupsEnabled(enabled)"))
+        assertTrue(areaViewModel.contains("preferencesRepository.setGoToGroupsMasterEnabled(enabled)"))
+        assertTrue(areaViewModel.contains("preferencesRepository.setNoGoGroupsMasterEnabled(enabled)"))
+        assertFalse(areaViewModel.contains("areaRepository.setAllGoToGroupsEnabled(enabled)"))
+        assertFalse(areaViewModel.contains("areaRepository.setAllNoGoGroupsEnabled(enabled)"))
+        assertFalse(areaViewModel.contains("syncGoToGate()") || areaViewModel.contains("syncNoGoGate()"))
         assertTrue(main.contains("onValidationError = filtersViewModel::reportValidationError"))
         assertTrue(areaScreen.split("oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled").size - 1 >= 3)
     }

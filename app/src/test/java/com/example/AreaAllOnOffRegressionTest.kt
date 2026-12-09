@@ -93,13 +93,20 @@ class AreaAllOnOffRegressionTest {
         }
     }
 
-    @Test fun individualMixedStatesMeanMasterOffWhileActiveCountIsCorrect() {
-        assertFalse(go.all { it.isEnabled })
-        assertFalse(no.all { it.isEnabled })
+    @Test fun individualEnabledStatesDoNotDetermineMasterPauseState() {
+        val paused = com.example.model.RideFilterConfig(
+            goToGroupsMasterEnabled = false,
+            noGoGroupsMasterEnabled = false
+        )
+        assertFalse(paused.goToGroupsMasterEnabled)
+        assertFalse(paused.noGoGroupsMasterEnabled)
         assertEquals(1, go.count { it.isEnabled })
         assertEquals(1, no.count { it.isEnabled })
-        assertTrue(go.map { it.copy(isEnabled = true) }.all { it.isEnabled })
-        assertTrue(no.map { it.copy(isEnabled = true) }.all { it.isEnabled })
+        val resumed = paused.copy(goToGroupsMasterEnabled = true, noGoGroupsMasterEnabled = true)
+        assertTrue(resumed.goToGroupsMasterEnabled)
+        assertTrue(resumed.noGoGroupsMasterEnabled)
+        assertEquals(1, go.count { it.isEnabled })
+        assertEquals(1, no.count { it.isEnabled })
     }
 
     @Test fun goToAllOnIsNotBlockedByCrossSideOverlapAndSurvivesReload() = runBlocking {
@@ -147,7 +154,7 @@ class AreaAllOnOffRegressionTest {
         }
     }
 
-    @Test fun uiWiringKeepsAllOnMasterAndOneBulkUpdatePerSide() {
+    @Test fun uiWiringUsesIndependentMasterPauseAndPreservesGroupSwitches() {
         fun source(relative: String): String {
             val path = "src/main/java/com/example/" + relative
             return listOf(File(path), File("app/" + path)).first { it.isFile }.readText()
@@ -155,20 +162,17 @@ class AreaAllOnOffRegressionTest {
         val screen = source("ui/screens/areas/AreasScreen.kt")
         val vm = source("viewmodel/AreasViewModel.kt")
         val main = source("ui/screens/main/MainScreen.kt")
-        val dao = source("database/RideBossDatabase.kt")
-        assertTrue(screen.contains("Turn all GO TO groups ON or OFF."))
-        assertTrue(screen.contains("Turn all NO GO groups ON or OFF."))
-        assertTrue(screen.contains("states.isNotEmpty() && states.all { it }"))
-        assertTrue(screen.contains("text = \"\$activeCount/\$totalCount Active\""))
-        assertTrue(screen.contains("val totalCount = if (selectedGoTo) goToGroups.size else noGoAreas.size"))
+        assertTrue(screen.contains("Enable or pause your preferred pickup-area groups together."))
+        assertTrue(screen.contains("Enable or pause your excluded pickup-area groups together."))
+        assertTrue(screen.contains("filterConfig.goToGroupsMasterEnabled"))
+        assertTrue(screen.contains("filterConfig.noGoGroupsMasterEnabled"))
+        assertTrue(screen.contains("text = \"\$activeCount/\$totalCount Enabled\""))
         assertTrue(main.contains("onToggleGoToMaster = areasViewModel::toggleAllGoToGroups"))
         assertTrue(main.contains("onToggleNoGoMaster = areasViewModel::toggleAllNoGoGroups"))
-        assertFalse(vm.contains("findAllGroupsEnableConflict(side, go, no, config)"))
-        assertFalse(vm.contains("findMasterResumeConflict("))
-        assertTrue(vm.contains("areaRepository.setAllGoToGroupsEnabled(enabled)"))
-        assertTrue(vm.contains("areaRepository.setAllNoGoGroupsEnabled(enabled)"))
-        assertTrue(vm.contains("syncGoToGate()") && vm.contains("syncNoGoGate()"))
-        assertTrue(dao.contains("UPDATE goto_groups SET isEnabled = :isEnabled"))
-        assertTrue(dao.contains("UPDATE nogo_groups SET isEnabled = :isEnabled"))
+        assertTrue(vm.contains("preferencesRepository.setGoToGroupsMasterEnabled(enabled)"))
+        assertTrue(vm.contains("preferencesRepository.setNoGoGroupsMasterEnabled(enabled)"))
+        assertFalse(vm.contains("areaRepository.setAllGoToGroupsEnabled(enabled)"))
+        assertFalse(vm.contains("areaRepository.setAllNoGoGroupsEnabled(enabled)"))
+        assertFalse(vm.contains("syncGoToGate()") || vm.contains("syncNoGoGate()"))
     }
 }
