@@ -170,7 +170,7 @@ class AreasViewModel(
                     // Individual switches are independent. Cross-side overlaps are
                     // resolved by the live rule engine, where NO GO has priority.
                     areaRepository.toggleGoToGroup(groupId, isEnabled)
-                            Pair(true, DirectSaveText.areaGroup(true, name, isEnabled))
+                    Pair(true, DirectSaveText.areaGroup(true, name, isEnabled))
                 } catch (_: Exception) { Pair(false, "Could not save group switch. Please retry.") }
             }
             if (result.first) viewModelScope.launch {
@@ -235,7 +235,7 @@ class AreasViewModel(
                     // Individual switches are independent. Cross-side overlaps are
                     // resolved by the live rule engine, where NO GO has priority.
                     areaRepository.toggleNoGoGroup(groupId, isEnabled)
-                            Pair(true, DirectSaveText.areaGroup(false, name, isEnabled))
+                    Pair(true, DirectSaveText.areaGroup(false, name, isEnabled))
                 } catch (_: Exception) { Pair(false, "Could not save group switch. Please retry.") }
             }
             if (result.first) viewModelScope.launch {
