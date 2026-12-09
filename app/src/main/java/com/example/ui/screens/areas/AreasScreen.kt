@@ -249,9 +249,13 @@ fun AreasScreen(
                     .testTag("areas_section_heading")
             ) {
                 RideBossBrandedHeader(
-                    title = "Area Preferences",
-                    helperText = "GO TO: Preferred drops • NO GO: Blocked drops.",
-                    eyebrow = "AREA RULES",
+                    title = "Area Collections",
+                    helperText = if (selectedTabIndex == 0) {
+                        "Manage your saved destination groups."
+                    } else {
+                        "Manage your saved excluded area groups."
+                    },
+                    eyebrow = "AREA COLLECTIONS",
                     accentColor = if (selectedTabIndex == 0) PrimaryForest else CrimsonRed
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -311,11 +315,13 @@ fun AreasScreen(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // Master means all individual switches ON, not a temporary pause.
+                // Master is an independent pause gate; each group's Enabled state is retained.
                 val selectedGoTo = selectedTabIndex == 0
-                val states = if (selectedGoTo) goToGroups.map { it.isEnabled }
-                    else noGoAreas.map { it.isEnabled }
-                val masterOn = states.isNotEmpty() && states.all { it }
+                val masterOn = if (selectedGoTo) {
+                    filterConfig.goToGroupsMasterEnabled
+                } else {
+                    filterConfig.noGoGroupsMasterEnabled
+                }
                 val activeCount = if (selectedGoTo) goToGroups.count { it.isEnabled }
                     else noGoAreas.count { it.isEnabled }
                 val totalCount = if (selectedGoTo) goToGroups.size else noGoAreas.size
@@ -337,7 +343,7 @@ fun AreasScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "$activeCount/$totalCount Active",
+                                text = "$activeCount/$totalCount Enabled",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 11.sp,
                                 modifier = Modifier.testTag(
@@ -347,9 +353,9 @@ fun AreasScreen(
                         }
                         Text(
                             text = if (selectedGoTo) {
-                                "Turn all GO TO groups ON or OFF."
+                                "Enable or pause your preferred pickup-area groups together."
                             } else {
-                                "Turn all NO GO groups ON or OFF."
+                                "Enable or pause your excluded pickup-area groups together."
                             },
                             fontSize = 11.sp,
                             lineHeight = 14.sp,
