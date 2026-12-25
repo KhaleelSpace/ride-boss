@@ -351,6 +351,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         if (isRapidoBundleOrder(node)) {
             Log.i(DIAG_TAG, "[ACCEPT] Bundle Order reached approved action executor.")
         }
+
         var targetNode = findAcceptNode(node) ?: return RapidoAcceptResult.Failed("Accept button not found")
         var clickableNode = findClickableTarget(targetNode) ?: targetNode
 
