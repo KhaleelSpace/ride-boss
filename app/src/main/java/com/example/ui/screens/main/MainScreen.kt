@@ -58,6 +58,7 @@ import com.example.ui.screens.areas.AreasScreen
 import com.example.ui.screens.filters.RideFiltersScreen
 import com.example.ui.screens.history.RideHistoryScreen
 import com.example.ui.screens.diagnostics.DriverDiagnosticsScreen
+import com.example.ui.screens.collector.AreaCollectorScreen
 import com.example.ui.screens.insights.DriverInsightsScreen
 import com.example.ui.screens.home.HomeScreen
 import com.example.ui.screens.more.MoreScreen
@@ -94,6 +95,7 @@ fun MainScreen(
     var tabHistory by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var showDriverInsights by rememberSaveable { mutableStateOf(false) }
     var showDriverDiagnostics by rememberSaveable { mutableStateOf(false) }
+    var showAreaCollector by rememberSaveable { mutableStateOf(false) }
 
     val selectedTab = BottomTab.entries.firstOrNull { it.name == selectedTabName } ?: BottomTab.HOME
 
@@ -103,8 +105,10 @@ fun MainScreen(
         selectedTabName = tab.name
     }
 
-    BackHandler(enabled = selectedTab != BottomTab.HOME || tabHistory.isNotEmpty() || showDriverInsights || showDriverDiagnostics) {
-        if (selectedTab == BottomTab.MORE && showDriverInsights) {
+    BackHandler(enabled = selectedTab != BottomTab.HOME || tabHistory.isNotEmpty() || showDriverInsights || showDriverDiagnostics || showAreaCollector) {
+        if (selectedTab == BottomTab.MORE && showAreaCollector) {
+            showAreaCollector = false
+        } else if (selectedTab == BottomTab.MORE && showDriverInsights) {
             showDriverInsights = false
         } else if (selectedTab == BottomTab.MORE && showDriverDiagnostics) {
             showDriverDiagnostics = false
@@ -121,6 +125,7 @@ fun MainScreen(
         if (selectedTab != BottomTab.MORE) {
             showDriverInsights = false
             showDriverDiagnostics = false
+            showAreaCollector = false
         }
     }
 
@@ -171,8 +176,13 @@ fun MainScreen(
     LaunchedEffect(notice) {
         val shown = notice
         if (shown != null) {
-            delay(if (isAreasValidationNotice(shown.second))
-                AREAS_VALIDATION_NOTICE_MS else 1_800L)
+            delay(
+            when {
+                isAreasValidationNotice(shown.second) -> AREAS_VALIDATION_NOTICE_MS
+                shown.second.startsWith("Time-Based Filters", ignoreCase = true) -> 3_000L
+                else -> 1_800L
+            }
+        )
             if (notice == shown) notice = null
         }
     }
@@ -189,6 +199,9 @@ fun MainScreen(
         modifier = modifier
             .fillMaxSize()
             .testTag("main_screen"),
+        // Main page backgrounds are drawn by each screen so the scenic backdrop
+        // remains visible between cards instead of being covered by Scaffold.
+        containerColor = Color.Transparent,
         snackbarHost = {
             Column {
                 SnackbarHost(hostState = actionSnackbarHost)
@@ -309,6 +322,8 @@ fun MainScreen(
                             filtersViewModel.setDirectToggle(DirectFilterToggle.ADMIN_PICKUP_REJECT, enabled)
                         },
                         onSaveAdminPickupBlockedLocations = filtersViewModel::saveAdminPickupBlockedLocations,
+                        onSaveTimeBasedFilters = filtersViewModel::saveTimeBasedFilters,
+                        onSetTimeBasedFiltersMasterEnabled = filtersViewModel::setTimeBasedFiltersMasterEnabled,
                         plans = plans,
                         isRideBossRunning = runtimeHealth == com.example.service.RuntimeHealth.HEALTHY,
                         filterConfig = filterConfig,
@@ -341,6 +356,13 @@ fun MainScreen(
                         onNavigateToAreas = {
                             if (isPremiumAllowed) {
                                 navigateToTab(BottomTab.AREAS)
+                            } else {
+                                Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onNavigateToHistory = {
+                            if (isPremiumAllowed) {
+                                navigateToTab(BottomTab.HISTORY)
                             } else {
                                 Toast.makeText(context, "Active membership required.", Toast.LENGTH_SHORT).show()
                             }
@@ -417,7 +439,9 @@ fun MainScreen(
                 }
 
                 BottomTab.MORE -> {
-                    if (showDriverInsights) {
+                    if (showAreaCollector) {
+                        AreaCollectorScreen(onBack = { showAreaCollector = false })
+                    } else if (showDriverInsights) {
                         DriverInsightsScreen(
                             historyList = allHistory,
                             onBack = { showDriverInsights = false }
@@ -447,7 +471,13 @@ fun MainScreen(
                             },
                             onNavigateToDiagnostics = {
                                 showDriverInsights = false
+                                showAreaCollector = false
                                 showDriverDiagnostics = true
+                            },
+                            onNavigateToAreaCollector = {
+                                showDriverInsights = false
+                                showDriverDiagnostics = false
+                                showAreaCollector = true
                             },
                             onNavigateToNativeInfo = onNavigateToNativeInfo
                         )

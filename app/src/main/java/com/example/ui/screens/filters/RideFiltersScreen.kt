@@ -34,6 +34,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -78,14 +79,10 @@ import com.example.model.DirectSaveText
 import com.example.model.DynamicFilterRule
 import com.example.model.RidePlatform
 import com.example.ui.components.DynamicFilterSection
-import com.example.ui.components.SectionHeader
-import com.example.ui.components.SectionHeaderStyle
+import com.example.ui.components.RideBossBrandHeader
 import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.RideSoftBlue
 import com.example.ui.theme.RideSoftBlueDark
-import com.example.ui.theme.RideSoftLavender
-import com.example.ui.theme.RideSoftLavenderDark
-import com.example.ui.theme.RideAccentLavender
 import com.example.ui.theme.rideBossSoftSurface
 import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.rideBossCardColors
@@ -95,11 +92,12 @@ import com.example.ui.theme.NaturalSageContainer
 import com.example.ui.theme.NaturalTextPrimary
 import com.example.ui.theme.PrimaryForest
 import com.example.ui.theme.PrimaryForestDark
-import com.example.ui.theme.rideBossFilterAccent
 import com.example.ui.theme.rideBossFilterCardBackground
 import com.example.ui.theme.rideBossIsDarkTheme
+import com.example.ui.theme.rideBossColorfulPageBackground
 import com.example.ui.theme.rideBossFilterBorder
 import com.example.ui.theme.rideBossFilterSecondaryText
+import com.example.ui.theme.rideBossConceptCardBorder
 import com.example.ui.theme.rideBossSwitchColors
 import com.example.ui.theme.Slate100
 import com.example.ui.theme.Slate200
@@ -124,7 +122,6 @@ fun RideFiltersScreen(
     onSaveGlobalFilterMode: (FilterMode) -> Unit
 ) {
     val context = LocalContext.current
-    val accent = rideBossFilterAccent()
     val secondaryText = rideBossFilterSecondaryText()
     val quickRandomColors = rideBossCardColors(11).copy(
         background = rideBossSoftSurface(Color(0xFFEAF4EC), Color(0xFF23392B)),
@@ -163,21 +160,23 @@ fun RideFiltersScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .rideBossColorfulPageBackground()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .testTag("ride_filters_screen"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Shared premium page heading.
-        SectionHeader(
-            title = "Ride Filters",
-            helperText = "Choose which saved fare and distance rules Ride Boss evaluates.",
-            eyebrow = "RIDE PREFERENCES",
-            icon = Icons.Default.Tune,
-            style = SectionHeaderStyle.ICON_TILE
+        RideBossBrandHeader()
+        Text(
+            text = "Filters",
+            fontSize = 21.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.testTag("filters_page_title")
         )
+        HorizontalDivider(color = rideBossConceptCardBorder())
 
+        // Current-main Global Filter Mode is intentionally retained.
         GlobalFilterModeCard(
             selectedMode = config.filterMode,
             onSave = onSaveGlobalFilterMode,
@@ -219,7 +218,7 @@ fun RideFiltersScreen(
                                 color = quickRandomColors.content
                             )
                             Text(
-                                text = "Quick Random Mode",
+                                text = "Random Mode",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = quickRandomColors.content
@@ -307,7 +306,7 @@ fun RideFiltersScreen(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                        colors = rideBossOutlinedTextFieldColors(accent),
+                        colors = rideBossOutlinedTextFieldColors(MaterialTheme.colorScheme.primary),
                         modifier = Modifier
                             .fillMaxWidth()
                             .onFocusChanged { state ->
@@ -394,7 +393,7 @@ fun RideFiltersScreen(
                                 color = rideControlsColors.content
                             )
                             Text(
-                                text = "Brief transparent popup for REJECT/IGNORE recommendations.",
+                                text = "Quick status and reason for every order.",
                                 fontSize = 11.sp,
                                 color = rideControlsColors.secondary,
                                 lineHeight = 13.sp
@@ -548,6 +547,7 @@ fun RideFiltersScreen(
                             .testTag("toggle_multi_stop_orders")
                     )
                 }
+
             }
         }
 

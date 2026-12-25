@@ -78,18 +78,14 @@ data class NoGoGroupEntity(
     val createdAt: Long
 ) {
     fun toDomain(): NoGoGroup {
-        val action = try {
-            AreaAction.valueOf(actionName)
-        } catch (_: Exception) {
-            AreaAction.REJECT
-        }
+
         val areaList = if (areasCsv.isBlank()) emptyList() else areasCsv.split(";;;").filter { it.isNotBlank() }
         return NoGoGroup(
             id = id,
             name = name,
             isEnabled = isEnabled,
             areas = areaList,
-            preferredAction = action,
+            preferredAction = AreaAction.REJECT,
             createdAt = createdAt
         )
     }
@@ -101,7 +97,7 @@ data class NoGoGroupEntity(
                 name = group.name,
                 isEnabled = group.isEnabled,
                 areasCsv = group.areas.joinToString(";;;"),
-                actionName = group.preferredAction.name,
+                actionName = AreaAction.REJECT.name,
                 createdAt = group.createdAt
             )
         }

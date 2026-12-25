@@ -269,7 +269,9 @@ class AreaDuplicateConflictAuditTest {
         val file = listOf(File("src/main/java/com/example/ui/screens/main/MainScreen.kt"),
             File("app/src/main/java/com/example/ui/screens/main/MainScreen.kt")).first { it.isFile }
         val main = file.readText()
-        assertTrue(main.contains("AREAS_VALIDATION_NOTICE_MS else 1_800L"))
+        assertTrue(main.contains("isAreasValidationNotice(shown.second) -> AREAS_VALIDATION_NOTICE_MS"))
+        assertTrue(main.contains("shown.second.startsWith(\"Time-Based Filters\", ignoreCase = true) -> 3_000L"))
+        assertTrue(main.contains("else -> 1_800L"))
     }
 
     @Test fun wiringContractChecksBothSaveButtonsAndMasterToggleGuard() {
@@ -286,6 +288,9 @@ class AreaDuplicateConflictAuditTest {
         assertTrue(areaViewModel.contains("areaRepository.setAllGoToGroupsEnabled(enabled)"))
         assertTrue(areaViewModel.contains("areaRepository.setAllNoGoGroupsEnabled(enabled)"))
         assertTrue(main.contains("onValidationError = filtersViewModel::reportValidationError"))
-        assertTrue(areaScreen.split("oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled").size - 1 >= 3)
+        // Individual locality editing was intentionally removed. Keep the
+        // opposite-master conflict guard on Add Sub-Area and Save Group.
+        assertEquals(2, areaScreen.split("oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled").size - 1)
+        assertEquals(2, areaScreen.split("oppositeMasterEnabled = filterConfig.goToGroupsMasterEnabled").size - 1)
     }
 }

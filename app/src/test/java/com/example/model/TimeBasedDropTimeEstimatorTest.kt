@@ -1,0 +1,97 @@
+package com.example.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TimeBasedDropTimeEstimatorTest {
+    @Test
+    fun estimatesDropMinutesUsingZeroCostDistanceFormula() {
+        assertEquals(22, TimeBasedDropTimeEstimator.estimateMinutes(5.4f))
+        assertEquals(27, TimeBasedDropTimeEstimator.estimateMinutes(7.2f))
+    }
+
+    @Test
+    fun rejectsMissingOrInvalidDistance() {
+        assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(null))
+        assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(-1f))
+        assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(Float.NaN))
+        assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(Float.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun criteriaWithinOneRowUseAndLogic() {
+        val row = TimeBasedOrderFilter(
+            id = "and",
+            enabled = true,
+            minFareRupees = 100f,
+            maxPickupKm = 2f,
+            maxDropTimeMinutes = 25f
+        )
+        assertTrue(row.matches(100f, 2f, 25f))
+        assertFalse(row.matches(99f, 2f, 25f))
+        assertFalse(row.matches(100f, 2.1f, 25f))
+        assertFalse(row.matches(100f, 2f, 26f))
+    }
+
+    @Test
+    fun enabledRowsCanBeOrAlternatives() {
+        val first = TimeBasedOrderFilter("first", true, 100f, 1f, 20f)
+        val second = TimeBasedOrderFilter("second", true, 150f, 3f, 30f)
+        val fare = 160f
+        val pickup = 2.5f
+        val drop = 28f
+        assertTrue(listOf(first, second).any { it.matches(fare, pickup, drop) })
+    }
+
+    @Test
+    fun estimatesScreenshotDropDistances() {
+        assertEquals(31, TimeBasedDropTimeEstimator.estimateMinutes(8.6f))
+        assertEquals(13, TimeBasedDropTimeEstimator.estimateMinutes(2.4f))
+    }
+
+    @Test
+    fun buildsMatchedRowHistoryComparison() {
+        val row = TimeBasedOrderFilter("f1", true, 80f, 0.6f, 20f)
+        val detail = TimeBasedFilterHistoryDiagnosticBuilder.evaluate(
+            listOf(row), 88f, 0.3f, 13f
+        )
+        assertTrue(detail?.matched == true)
+        assertEquals(
+            "TIME-BASED FILTER 1 MATCHED | Fare 88/80 PASS | Pickup 0.3/0.6 km PASS | Drop 13/20 min PASS",
+            detail?.message
+        )
+    }
+
+    @Test
+    fun buildsClosestUnmatchedFifthRowHistoryComparison() {
+        val rows = List(4) {
+            TimeBasedOrderFilter("inactive$it", false, 240f, 1.2f, 55f)
+        } + TimeBasedOrderFilter("f5", true, 240f, 1.2f, 55f)
+
+        val detail = TimeBasedFilterHistoryDiagnosticBuilder.evaluate(
+            rows, 181f, 1.1f, 27f
+        )
+        assertFalse(detail?.matched == true)
+        assertEquals(
+            "TIME-BASED FILTER 5 NOT MATCHED | Fare 181/240 FAIL | Pickup 1.1/1.2 km PASS | Drop 27/55 min PASS",
+            detail?.message
+        )
+    }
+
+    @Test
+    fun supportsTenTimeBasedRowsAndReportsRowTen() {
+        val rows = (1..9).map {
+            TimeBasedOrderFilter("f$it", true, 1000f, 0.6f, 20f)
+        } + TimeBasedOrderFilter("f10", true, 80f, 0.6f, 20f)
+
+        assertEquals(TimeBasedOrderFilterLimits.MAX_FILTERS, rows.size)
+        val detail = TimeBasedFilterHistoryDiagnosticBuilder.evaluate(
+            rows, 88f, 0.3f, 13f
+        )
+        assertTrue(detail?.matched == true)
+        assertEquals(10, detail?.rowNumber)
+        assertTrue(detail?.message?.startsWith("TIME-BASED FILTER 10 MATCHED") == true)
+    }
+}

@@ -39,7 +39,7 @@ fun AdminSettingsScreen(
     if (!isAdmin) return
     Column(
         modifier = Modifier.fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .rideBossColorfulPageBackground()
             .verticalScroll(rememberScrollState())
             .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)
             .testTag("admin_settings_screen"),
@@ -95,35 +95,44 @@ fun HomeRideControlFeatures(
     onValidationError: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var extraRideControlsExpanded by remember { mutableStateOf(true) }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        SectionHeader(
-            title = "Extra Ride Controls",
-            helperText = "Additional ride rules for your account.",
-            eyebrow = "RIDE CONTROLS",
-            icon = Icons.Default.Settings,
-            style = SectionHeaderStyle.ICON_TILE
-        )
-        AdminFlexFilterCard(
-            config = config,
-            onSetEnabled = onSetAdminFlexEnabled,
-            onSaveCriteria = onSaveAdminFlex,
-            onValidationError = onValidationError
-        )
-        AdminPickupGuardCard(
-            config = config,
-            onSetEnabled = onSetPickupGuardEnabled,
-            onSaveMaxPickup = onSavePickupGuardMax,
-            onValidationError = onValidationError
-        )
-        AdminPickupRejectCard(
-            config = config,
-            onSetEnabled = onSetAdminPickupRejectEnabled,
-            onSaveLocations = onSaveAdminPickupBlockedLocations,
-            onValidationError = onValidationError
-        )
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHeader(
+                title = "Extra Ride Controls",
+                helperText = "Additional ride rules for your account.",
+                eyebrow = "RIDE CONTROLS",
+                icon = Icons.Default.Settings,
+                style = SectionHeaderStyle.ICON_TILE,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = { extraRideControlsExpanded = !extraRideControlsExpanded }, modifier = Modifier.testTag("extra_ride_controls_toggle")) {
+                Text(if (extraRideControlsExpanded) "Hide" else "Show")
+            }
+        }
+        if (extraRideControlsExpanded) {
+            AdminFlexFilterCard(
+                config = config,
+                onSetEnabled = onSetAdminFlexEnabled,
+                onSaveCriteria = onSaveAdminFlex,
+                onValidationError = onValidationError
+            )
+            AdminPickupGuardCard(
+                config = config,
+                onSetEnabled = onSetPickupGuardEnabled,
+                onSaveMaxPickup = onSavePickupGuardMax,
+                onValidationError = onValidationError
+            )
+            AdminPickupRejectCard(
+                config = config,
+                onSetEnabled = onSetAdminPickupRejectEnabled,
+                onSaveLocations = onSaveAdminPickupBlockedLocations,
+                onValidationError = onValidationError
+            )
+        }
     }
 }
 
@@ -163,9 +172,7 @@ private fun AdminFlexFilterCard(
         }
         onSaveCriteria(minFare, maxPickup, maxDrop)
     }
-    val palette = rideBossCardColors(2).copy(
-        background = rideBossSoftSurface(Color(0xFFE2F3DA), Color(0xFF38523A))
-    ) // Unique light lime-sage; not part of Main/Multiple filter palette.
+    val palette = rideBossFlexFilterColors()
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("admin_flex_filter_card"),
         shape = RoundedCornerShape(12.dp),
@@ -218,7 +225,7 @@ private fun AdminFlexFilterCard(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             textStyle = TextStyle(fontSize = 14.sp),
-                            colors = rideBossOutlinedTextFieldColors(PrimaryForest),
+                            colors = rideBossOutlinedTextFieldColors(palette.content),
                             modifier = Modifier.fillMaxWidth().testTag(tag)
                         )
                     }
@@ -273,8 +280,7 @@ private fun AdminPickupGuardCard(
         // Saved DataStore emission will clear the edited marker.
     }
 
-    val accent = rideBossFilterAccent()
-    val palette = rideBossCardColors(8).copy(background = rideBossSoftSurface(Color(0xFFF3E3F5), Color(0xFF4E3655))) // Unique light orchid
+    val palette = rideBossPickupGuardColors()
     val secondaryText = palette.secondary
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("pickup_reject_guard_card"),
@@ -322,14 +328,16 @@ private fun AdminPickupGuardCard(
                         text = "Max Pickup (km)",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = palette.content
                     )
                     OutlinedTextField(
                     value = guardPickupDraft,
                     onValueChange = { guardPickupDraft = it; guardPickupEdited = true },
                     modifier = Modifier.fillMaxWidth().testTag("pickup_reject_guard_max_km"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = rideBossOutlinedTextFieldColors(accent),
+                    colors = rideBossOutlinedTextFieldColors(
+                        palette.content
+                    ),
                     singleLine = true
                     )
                 }
@@ -361,7 +369,7 @@ private fun AdminPickupGuardCard(
                     Text("Flex Filter has priority while ON.", fontSize = 10.sp, color = secondaryText)
                 }
                 if (config.isFastestModeEnabled && !config.adminFlexFilterEnabled) {
-                    Text("Manual Choice takes priority over Quick Random Mode.",
+                    Text("Manual Choice takes priority over Random Mode.",
                         fontSize = 10.sp, color = secondaryText)
                 }
             }
@@ -392,8 +400,12 @@ private fun AdminPickupRejectCard(
         }
     }
     val colors = rideBossCardColors(3).copy(
-        background = rideBossSoftSurface(Color(0xFFFFF0DE), Color(0xFF604735))
-    ) // Unique light apricot: not used by Main, Multiple, Flex or Guard.
+        background = rideBossSoftSurface(Color(0xFFF5E5EA), Color(0xFF432D36)),
+        border = rideBossSoftSurface(Color(0xFFE2BCC8), Color(0xFF805363)),
+        chip = rideBossSoftSurface(Color(0xFFEBD1DA), Color(0xFF5B3B49)),
+        content = rideBossSoftSurface(Color(0xFF754354), Color(0xFFF8EAF0)),
+        secondary = rideBossSoftSurface(Color(0xFF875B69), Color(0xFFDCC0CB))
+    ) // Dusty Rose separates Pickup Auto Reject from the Flex Filter.
     Surface(
         color = colors.background,
         shape = RoundedCornerShape(12.dp),

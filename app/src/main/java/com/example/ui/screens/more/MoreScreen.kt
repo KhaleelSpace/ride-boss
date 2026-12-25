@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContactSupport
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QueryStats
@@ -50,8 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
-import com.example.ui.components.SectionHeader
-import com.example.ui.components.SectionHeaderStyle
+import com.example.ui.components.RideBossBrandHeader
 import com.example.ui.theme.*
 
 @Composable
@@ -68,6 +68,7 @@ fun MoreScreen(
     onNavigateToTutorial: () -> Unit,
     onNavigateToInsights: () -> Unit = {},
     onNavigateToDiagnostics: () -> Unit = {},
+    onNavigateToAreaCollector: () -> Unit = {},
     onNavigateToNativeInfo: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -75,28 +76,29 @@ fun MoreScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .rideBossColorfulPageBackground()
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
             .testTag("more_screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Screen Header
-        SectionHeader(
-            title = "More Options",
-            helperText = "Profile, membership, support and settings.",
-            eyebrow = "ACCOUNT & SUPPORT",
-            icon = Icons.Default.Settings,
-            style = SectionHeaderStyle.ICON_TILE
+        RideBossBrandHeader()
+        Text(
+            text = "More",
+            fontSize = 21.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.testTag("more_page_title")
         )
+        androidx.compose.material3.HorizontalDivider(color = rideBossConceptCardBorder())
 
         // Priority support: always first for customers
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            colors = CardDefaults.cardColors(containerColor = rideBossConceptSoftSurface()),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
                 width = 1.dp
             )
         ) {
@@ -114,9 +116,9 @@ fun MoreScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
                 width = 1.dp
             )
         ) {
@@ -150,9 +152,9 @@ fun MoreScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
                 width = 1.dp
             )
         ) {
@@ -184,6 +186,18 @@ fun MoreScreen(
                     iconColor = Color(0xFF168A91),
                     onClick = onNavigateToDiagnostics
                 )
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    thickness = 1.dp,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                MoreMenuItem(
+                    title = "Lifetime Area Collector",
+                    subtitle = "Your lifetime Pickup & Drop locality collection",
+                    icon = Icons.Default.LocationOn,
+                    iconColor = PrimaryForest,
+                    onClick = onNavigateToAreaCollector
+                )
             }
         }
 
@@ -191,7 +205,7 @@ fun MoreScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
             border = CardDefaults.outlinedCardBorder().copy(
                 brush = androidx.compose.ui.graphics.SolidColor(NaturalSageBorder),
                 width = 1.dp

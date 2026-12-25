@@ -167,7 +167,8 @@ class DynamicFilterMasterToggleTest {
         val source = file.readText()
         assertTrue(source.contains("Turn all Multiple Ride Filters ON or OFF."))
         assertTrue(source.contains("Turn all Extra Amount Filters ON or OFF."))
-        assertTrue(source.contains("\${drafts.count { it.enabled }} active"))
+        assertTrue(source.contains("val enabledCount = rules.count { it.enabled }"))
+        assertTrue(source.contains("\$enabledCount active"))
         assertFalse(source.contains("Pause/resume all additional filters"))
         assertFalse(source.contains("Pause/resume all Extra filters"))
     }

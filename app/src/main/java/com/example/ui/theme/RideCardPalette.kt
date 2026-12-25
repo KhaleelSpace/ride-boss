@@ -68,21 +68,62 @@ private val rideCardTones = listOf(
     RideCardTone(Color(0xFFFFE7DC), Color(0xFF41322D), Color(0xFFE9BAA8), Color(0xFFAF8574), Color(0xFFF4DED5), Color(0xFF62473C))
 )
 
-/**
- * Dedicated 21st card color. Main Filter must not duplicate any of the
- * twenty named filter/group colors in the default system light theme.
- * The pre-existing dark-theme main surface is left unchanged.
- */
-private val MainFilterLightBackground = Color(0xFFE0E5FF) // Distinct soft indigo
-
+/** Main Filter keeps its approved purple identity in both app themes. */
 @Composable
 fun rideBossMainFilterCardColors(): RideCardColors = RideCardColors(
-    background = rideBossSoftSurface(MainFilterLightBackground, RideSoftBlueDark),
-    border = rideBossSoftSurface(Color(0xFF8895D5), Color(0xFF76BCE9)),
-    chip = rideBossSoftSurface(Color(0xFFC4C9F2), Color(0xFF304C65)),
-    content = rideBossSoftSurface(Color(0xFF1E2D38), Color.White),
-    secondary = rideBossSoftSurface(Color(0xFF425363), Color(0xFFE8EDF2))
+    background = rideBossSoftSurface(Color(0xFFECE4FF), Color(0xFF302542)),
+    border = rideBossSoftSurface(Color(0xFFB89DE3), Color(0xFF8C70C4)),
+    chip = rideBossSoftSurface(Color(0xFFDCD0F1), Color(0xFF483866)),
+    content = rideBossSoftSurface(Color(0xFF30234D), Color(0xFFF5EEFF)),
+    secondary = rideBossSoftSurface(Color(0xFF5B4B78), Color(0xFFD7CBE9))
 )
+
+/** Cool ocean blue gives Flex Filter a distinct, calm identity in both app themes. */
+@Composable
+fun rideBossFlexFilterColors(): RideCardColors = RideCardColors(
+    background = rideBossSoftSurface(Color(0xFFE5EDF7), Color(0xFF26394B)),
+    border = rideBossSoftSurface(Color(0xFFB9CDE3), Color(0xFF526D86)),
+    chip = rideBossSoftSurface(Color(0xFFD4E2F0), Color(0xFF344E68)),
+    content = rideBossSoftSurface(Color(0xFF294866), Color(0xFFEAF3FB)),
+    secondary = rideBossSoftSurface(Color(0xFF45627E), Color(0xFFC2D2E1))
+)
+
+/** Cyan-blue identity for ETA Filter, with readable light and dark theme surfaces. */
+@Composable
+fun rideBossEtaFilterColors(): RideCardColors = RideCardColors(
+    background = rideBossSoftSurface(Color(0xFFE2F7FF), Color(0xFF14374A)),
+    border = rideBossSoftSurface(Color(0xFF69C5E8), Color(0xFF3F91B5)),
+    chip = rideBossSoftSurface(Color(0xFFC2ECFA), Color(0xFF20566D)),
+    content = rideBossSoftSurface(Color(0xFF073B55), Color(0xFFE6F8FF)),
+    secondary = rideBossSoftSurface(Color(0xFF285F78), Color(0xFFB9DCEB))
+)
+
+/** Cool teal gives Pickup Guard a separate identity without looking like Flex or Main Filter. */
+@Composable
+fun rideBossPickupGuardColors(): RideCardColors = RideCardColors(
+    background = rideBossSoftSurface(Color(0xFFDDF3F3), Color(0xFF1F3D43)),
+    border = rideBossSoftSurface(Color(0xFF83C7C9), Color(0xFF4F8D94)),
+    chip = rideBossSoftSurface(Color(0xFFC6E7E8), Color(0xFF2E5960)),
+    content = rideBossSoftSurface(Color(0xFF1E4145), Color(0xFFE4F5F5)),
+    secondary = rideBossSoftSurface(Color(0xFF496B6F), Color(0xFFBDDADD))
+)
+
+/** Soft ice-blue automation surface, with a coordinated dark indigo/slate variant. */
+@Composable
+fun rideBossAutomationSurface(): Color =
+    rideBossSoftSurface(Color(0xFFE8F0FF), Color(0xFF202B44))
+
+@Composable
+fun rideBossAutomationBorder(): Color =
+    rideBossSoftSurface(Color(0xFFAFC3EA), Color(0xFF53688E))
+
+@Composable
+fun rideBossAutomationContent(): Color =
+    rideBossSoftSurface(Color(0xFF2D426C), Color(0xFFF0F3FF))
+
+@Composable
+fun rideBossAutomationMuted(): Color =
+    rideBossSoftSurface(Color(0xFF52688F), Color(0xFFC3CEE8))
 
 /** Pure index selection keeps the same color order across recompositions and app restarts. */
 internal fun rideCardToneCount(): Int = rideCardTones.size
@@ -126,3 +167,31 @@ fun rideBossAreaGroupColors(noGo: Boolean, paletteIndex: Int = 0): RideCardColor
         )
     }
 }
+
+
+/** Preview B shared chrome: emerald and deep teal are primary outside Smart Filter Mode. */
+@Composable
+fun rideBossConceptCardSurface(): Color =
+    rideBossSoftSurface(Color(0xFFFFFFFF), Color(0xFF12383B))
+
+@Composable
+fun rideBossConceptCardBorder(): Color =
+    rideBossSoftSurface(Color(0xFFD4E5DC), Color(0xFF315B58))
+
+@Composable
+fun rideBossConceptSoftSurface(): Color =
+    rideBossSoftSurface(Color(0xFFE8F3ED), Color(0xFF173F40))
+
+@Composable
+fun rideBossConceptAccent(): Color =
+    rideBossSoftSurface(Color(0xFF078B65), Color(0xFF13BF89))
+
+@Composable
+fun rideBossConceptDeepSurface(): Color =
+    rideBossSoftSurface(Color(0xFF064E43), Color(0xFF0D3034))
+
+@Composable
+fun rideBossConceptOnDeepSurface(): Color = Color(0xFFF0FBF5)
+
+@Composable
+fun rideBossConceptOnDeepSurfaceMuted(): Color = Color(0xFFC4DED2)

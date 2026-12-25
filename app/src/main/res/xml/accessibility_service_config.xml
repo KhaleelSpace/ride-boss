@@ -4,6 +4,7 @@
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews|flagReportViewIds"
     android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
     android:description="@string/accessibility_service_description"
     android:notificationTimeout="1"
-    android:packageNames="com.rapido.rider,com.sec.android.app.launcher,com.android.systemui" />
+    android:packageNames="com.rapido.rider,com.ubercab.driver,com.sec.android.app.launcher,com.android.systemui" />

@@ -1,4 +1,4 @@
-package com.example
+﻿package com.example
 
 import com.example.service.shouldPlayRideDecisionChime
 import com.example.database.RideHistoryEntity
@@ -31,7 +31,7 @@ class HomeFilterUiContractTest {
         assertTrue(history.contains("\"TODAY\" to \"Today\""))
         assertTrue(history.contains("\"YESTERDAY\" to \"Yesterday\""))
         assertTrue(history.contains("\"WEEK\" to \"Week\""))
-        assertTrue(history.contains("Accepted Fare"))
+        assertFalse(history.contains("item(key = \"history_compact_stats\")"))
         assertTrue(history.contains("historyTimestampRange"))
 
         val telemetry = source("service/RapidoStageOneTelemetry.kt")
@@ -45,6 +45,8 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("title = \"Multiple Ride Filters\""))
         assertTrue(home.contains("config.effectiveNormalFilters()"))
         assertTrue(home.contains("DirectFilterToggle.MULTIPLE_MASTER"))
+        assertFalse(home.contains("EtaFilterCard("))
+        assertFalse(home.contains("home_eta_filter_card"))
         assertTrue(dynamic.contains("MAX_RULES"))
         assertTrue(home.contains("home_profile_logo"))
         assertFalse(home.contains("SAVE FILTERS 1–3"))
@@ -52,29 +54,85 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun homePreviewBQuickAccessUsesStandardCardsWithoutAndroidBento() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val main = source("ui/screens/main/MainScreen.kt")
+        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
+
+        assertTrue(home.contains("home_shortcut_filters"))
+        assertTrue(home.contains("home_shortcut_areas"))
+        assertTrue(home.contains("home_shortcut_history"))
+        assertTrue(home.contains("home_shortcut_settings"))
+        assertTrue(home.contains("home_quick_access_heading"))
+        assertTrue(home.contains("ShortcutListRow("))
+        assertTrue(home.contains("RideBossBrandHeader("))
+        assertTrue(home.contains("home_page_title"))
+        assertTrue(home.contains("logoTestTag = \"home_profile_logo\""))
+        assertFalse(home.contains("HomeBentoQuickAction"))
+        assertFalse(home.contains("home_quick_action_"))
+        assertFalse(home.contains("Bento metrics"))
+        // Current Home design intentionally keeps only Accepted Fare and Accepted count.
+        assertFalse(home.contains("home_performance_outcomes"))
+        assertFalse(home.contains("PerformanceMiniStat(\"Accepted\""))
+        assertFalse(home.contains("PerformanceMiniStat(\"Filtered\""))
+        assertFalse(home.contains("PerformanceMiniStat(\"Not Confirmed\""))
+        assertFalse(home.contains("PerformanceMiniStat(\"Skipped\""))
+        assertTrue(home.contains("home_today_accepted_fare"))
+        assertTrue(home.contains("home_today_accepted_count"))
+        assertTrue(home.indexOf("home_automation_card") < home.indexOf("home_todays_performance"))
+        assertTrue(home.indexOf("home_todays_performance") < home.indexOf("CompactHomeFilters("))
+        assertTrue(main.contains("onNavigateToHistory = {"))
+        assertTrue(main.contains("navigateToTab(BottomTab.HISTORY)"))
+        assertTrue(main.contains("if (isPremiumAllowed)"))
+        assertTrue(filters.contains("GlobalFilterModeCard("))
+        assertTrue(filters.contains("global_filter_mode_card"))
+        assertTrue(filters.contains("onSaveGlobalFilterMode"))
+    }
+
+    @Test
     fun homeAutomation_usesDriverProfileGreenWithReadableOnOffStates() {
-        val source = source("ui/screens/home/HomeScreen.kt")
-        val automation = source.substringAfter("// Single top Automation card:")
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val main = source("ui/screens/main/MainScreen.kt")
+        val palette = source("ui/theme/RideCardPalette.kt")
+        val automation = home.substringAfter("// Single top Automation card:")
             .substringBefore("CompactHomeFilters(")
-        val summary = source.substringAfter("private fun DriverProfileSummaryDialog(")
+        val summary = home.substringAfter("private fun DriverProfileSummaryDialog(")
             .substringBefore("private fun DriverProfileSummaryValue(")
 
         assertTrue(summary.contains("containerColor = MaterialTheme.colorScheme.primary"))
-        // Soft Emerald card with readable semantic OFF/ON colors in light and dark themes.
-        assertTrue(automation.contains("containerColor = rideBossSoftSurface(RideSoftMint, RideSoftMintDark)"))
-        assertTrue(automation.contains("rideBossSoftSurface(Color(0xFF9AC9A9), Color(0xFF4E8666))"))
-        assertTrue(automation.contains("rideBossSoftSurface(Color(0xFF1F4D32), Color(0xFFE8F4E9)"))
-        assertTrue(automation.contains("rideBossSoftSurface(Color(0xFF42634B), Color(0xFFD1E3D6)"))
-        assertTrue(automation.contains("!requestedRunning -> Color(0xFFC62828)"))
-        assertTrue(automation.contains("runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> Color(0xFF18834B)"))
-        assertTrue(automation.contains("else -> Color(0xFF8A5A00)"))
+        // Preview B uses the shared deep Emerald surface in both themes.
+        assertTrue(automation.contains("containerColor = rideBossAutomationSurface()"))
+        assertTrue(automation.contains("rideBossAutomationBorder()"))
+        assertTrue(palette.contains("rideBossSoftSurface(Color(0xFF064E43), Color(0xFF0D3034))"))
+        assertTrue(palette.contains("Color(0xFFF0FBF5)"))
+        assertTrue(palette.contains("Color(0xFFC4DED2)"))
+
+        // Runtime status remains readable and derived from the real requested/service state.
+        assertTrue(automation.contains("!requestedRunning -> \"OFF\""))
+        assertTrue(automation.contains("runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> \"ON\""))
+        assertTrue(automation.contains("else -> runtimeHealth.label"))
+        assertTrue(automation.contains("modifier = Modifier.testTag(\"home_automation_status\")"))
+        assertTrue(automation.contains("rideBossSoftSurface(Color(0xFFC62828), Color(0xFFFF858D))"))
+        assertTrue(automation.contains("rideBossSoftSurface(Color(0xFF167A49), Color(0xFF91E5B2))"))
+        assertTrue(automation.contains("else -> rideBossSoftSurface(Color(0xFF8A5A00), Color(0xFFFFD17A))"))
         assertTrue(automation.contains("color = automationStatusColor"))
-        assertTrue(automation.contains("containerColor = if (requestedRunning) CrimsonRed else Color.Transparent"))
+        assertTrue(automation.contains("text = if (requestedRunning) \"PAUSE RIDE BOSS\" else \"START RIDE BOSS\""))
+        assertTrue(automation.contains("Icons.Default.Pause else Icons.Default.PlayArrow"))
+        assertTrue(automation.contains("onClick = onToggleRideBoss"))
         assertTrue(automation.contains("if (requestedRunning) Modifier"))
-        assertTrue(source.contains("home_traffic_safety_badge"))
-        assertTrue(source.contains("imageVector = Icons.Default.Warning"))
-        assertTrue(source.contains("Color(0xFFFFA627)"))
-        assertTrue(source.contains("Color(0xFFFFD452)"))
+        assertTrue(home.contains("onToggleRideBoss = {"))
+        assertTrue(home.contains("onToggleRideBoss { missing ->"))
+        assertTrue(home.contains("missingPermissionDialog = missing"))
+        assertTrue(main.contains("onToggleRideBoss = { onMissingPermission ->"))
+        assertTrue(main.contains("appViewModel.toggleRideBoss(context, onMissingPermission)"))
+        assertTrue(automation.contains("onClick = onReconnectAccessibility"))
+        assertTrue(home.contains("onOpenPermissionSettings(MissingPermissionType.ACCESSIBILITY)"))
+
+        // Keep the existing traffic-safety reminder and START-button visual finish.
+        assertTrue(home.contains("home_traffic_safety_badge"))
+        assertTrue(home.contains("imageVector = Icons.Default.Warning"))
+        assertTrue(home.contains("Color(0xFFFFA627)"))
+        assertTrue(home.contains("Color(0xFFFFD452)"))
         assertTrue(automation.contains("Brush.horizontalGradient("))
         assertTrue(automation.contains("Color(0xFFBFFFCB)"))
         assertTrue(automation.contains("Color(0xFFB0FBC0)"))
@@ -82,13 +140,11 @@ class HomeFilterUiContractTest {
         assertTrue(automation.contains("Color(0xFFD6FFE0).copy(alpha = 0.82f)"))
         assertTrue(automation.contains(".height(52.dp)"))
         assertTrue(automation.contains("shape = RoundedCornerShape(12.dp)"))
-        assertTrue(automation.contains("Icons.Default.Pause else Icons.Default.PlayArrow"))
+        assertTrue(automation.contains("containerColor = if (requestedRunning) CrimsonRed else Color.Transparent"))
         assertTrue(automation.contains("contentColor = if (requestedRunning) Color.White else Color(0xFF093921)"))
         assertTrue(automation.contains("fontWeight = FontWeight.Bold"))
-        assertTrue(automation.contains("onClick = onToggleRideBoss"))
-        assertTrue(automation.contains("onClick = onReconnectAccessibility"))
-        assertTrue(source.contains("home_safety_reminder"))
-        assertTrue(source.contains("Set your Ride Boss preferences before starting your trip. Do not change settings while driving."))
+        assertTrue(home.contains("home_safety_reminder"))
+        assertTrue(home.contains("Set your Ride Boss preferences before starting your trip. Do not change settings while driving."))
     }
 
     @Test
@@ -133,10 +189,17 @@ class HomeFilterUiContractTest {
     fun homeLogo_opensReadOnlyDriverSummary_notEditableMyProfile() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val main = source("ui/screens/main/MainScreen.kt")
+        val common = source("ui/components/CommonComponents.kt")
         val editableProfile = source("ui/screens/account/ReadOnlyProfileScreen.kt")
+        val summary = home.substringAfter("private fun DriverProfileSummaryDialog(")
+            .substringBefore("private fun DriverProfileSummaryValue(")
 
         assertTrue(home.contains("home_profile_logo"))
-        assertTrue(home.contains(".clickable { showDriverProfileSummary = true }"))
+        // The shared Preview B header owns click handling; Home supplies the summary callback.
+        assertTrue(common.contains("fun RideBossBrandHeader("))
+        assertTrue(common.contains(".then(if (onLogoClick != null) Modifier.clickable(onClick = onLogoClick) else Modifier)"))
+        assertTrue(common.contains("painterResource(id = R.drawable.ride_boss_selected_icon)"))
+        assertTrue(home.contains("onLogoClick = { showDriverProfileSummary = true }"))
         assertTrue(home.contains("DriverProfileSummaryDialog("))
         assertTrue(home.contains("home_driver_profile_summary"))
         // Keep the original safety message, and show the summary as a TOP-positioned dialog.
@@ -150,6 +213,8 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("user.remainingDays"))
         assertTrue(home.contains("user.vehicleType.displayName"))
         assertTrue(home.contains("isAdmin = user.isAdminAccount()"))
+        assertFalse(summary.contains("Save Profile Changes"))
+        assertFalse(summary.contains("OutlinedTextField("))
         assertFalse(home.contains("onNavigateToProfile"))
         assertFalse(main.contains("onNavigateToProfile = onNavigateToAccount"))
         assertTrue(main.contains("onNavigateToAccount = onNavigateToAccount"))
@@ -169,10 +234,21 @@ class HomeFilterUiContractTest {
         assertTrue(common.contains("fun RideFilterSettingsCard("))
         assertTrue(common.contains("val palette = rideBossMainFilterCardColors()"))
         assertTrue(common.contains("containerColor = palette.background"))
-        assertTrue(dynamic.contains("rideBossCardColors(if (extra) index + 10 else index)"))
+        assertTrue(dynamic.contains("val accent = rideBossSoftSurface(Color(0xFF286A43), Color(0xFFA7DEC0))"))
+        assertTrue(dynamic.contains("val palette = if (extra) {"))
+        // Extra Amount Filters use their own Emerald shade; normal Multiple Filters use a separate sage shade.
+        assertTrue(dynamic.contains("background = rideBossSoftSurface(Color(0xFFE8F6F0), Color(0xFF1E3A34))"))
+        assertTrue(dynamic.contains("border = rideBossSoftSurface(Color(0xFFB8DCCB), Color(0xFF4D8873))"))
+        assertTrue(dynamic.contains("background = rideBossSoftSurface(Color(0xFFEAF5EE), Color(0xFF203B2C))"))
+        assertTrue(dynamic.contains("border = rideBossSoftSurface(Color(0xFFBBD7C2), Color(0xFF4D795C))"))
         assertTrue(dynamic.contains("containerColor = palette.background"))
-        assertTrue(common.contains("SolidColor(palette.border)"))
         assertTrue(dynamic.contains("color = palette.border"))
+        assertTrue(dynamic.contains("onMasterEnabledChange: (Boolean) -> Unit"))
+        assertTrue(dynamic.contains("onCheckedChange = onMasterEnabledChange"))
+        assertTrue(dynamic.contains("onPersistRules(updated, message, rules)"))
+        assertTrue(dynamic.contains("validateAndPersist(updated, com.example.model.DirectSaveText.individualFilter("))
+        assertTrue(dynamic.contains("onValueChange = { raw ->"))
+        assertTrue(common.contains("SolidColor(palette.border)"))
         assertTrue(common.contains("rideBossSwitchColors()"))
         assertTrue(dynamic.contains("rideBossSwitchColors()"))
         assertTrue(theme.contains("MaterialTheme.colorScheme.background == Slate900 && enabled -> DarkFilterCard"))
@@ -184,16 +260,14 @@ class HomeFilterUiContractTest {
     fun supportedPlatforms_liveAtBottomOfHome_andRemainIndependentOfFilterSaveButtons() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
-        val main = source("ui/screens/main/MainScreen.kt")
-        val preferences = source("repository/RidePreferencesRepository.kt")
         assertTrue(home.contains("home_supported_platforms"))
         assertTrue(home.contains("Supported Platforms"))
         assertTrue(home.contains("name = \"Rapido\""))
-        assertTrue(home.contains("onSetToggle(DirectFilterToggle.RAPIDO, enabled)"))
-        assertTrue(home.indexOf("SupportedPlatformsCard(\n            config = filterConfig") >
+        assertTrue(home.contains("statusBadge = \"ALWAYS ON\""))
+        assertTrue(home.contains("isLocked = true"))
+        assertTrue(home.contains("onToggle = {}"))
+        assertTrue(home.indexOf("SupportedPlatformsCard(") >
             home.indexOf("LimitedHomeDashboard("))
-        assertTrue(main.contains("onSetToggle = filtersViewModel::setDirectToggle"))
-        assertTrue(preferences.contains("DirectFilterToggle.RAPIDO"))
         assertFalse(filters.contains("Supported Platforms"))
         assertFalse(filters.contains("CompactPlatformItem("))
         assertTrue(home.contains("DynamicFilterSection("))
@@ -267,7 +341,8 @@ class HomeFilterUiContractTest {
     fun filtersPage_showsQuickRandomModeWithPickupOnlyCriteria() {
         val source = source("ui/screens/filters/RideFiltersScreen.kt")
 
-        assertTrue(source.contains("Quick Random Mode"))
+        assertTrue(source.contains("DirectFilterToggle.QUICK_RANDOM"))
+        assertTrue(source.contains("toggle_fastest_mode"))
         assertTrue(source.contains("Pickup Only Mode Criteria (km)"))
         assertFalse(source.contains("text = \"Fastest Mode Criteria (km)\""))
         assertTrue(source.contains("Maximum Pickup Distance (km)"))
@@ -320,6 +395,8 @@ class HomeFilterUiContractTest {
         assertTrue(settings.contains("fun HomeRideControlFeatures("))
         val homeControls = settings.substringAfter("fun HomeRideControlFeatures(")
             .substringBefore("private fun adminFlexNumber(")
+        assertTrue(homeControls.contains("extra_ride_controls_toggle"))
+        assertTrue(homeControls.contains("if (extraRideControlsExpanded)"))
         assertFalse(homeControls.contains("isAdmin"))
         assertFalse(homeControls.contains("if (!isAdmin) return"))
         assertTrue(settings.contains("if (!isAdmin) return"))
@@ -355,6 +432,7 @@ class HomeFilterUiContractTest {
         val more = source("ui/screens/more/MoreScreen.kt")
         val home = source("ui/screens/home/HomeScreen.kt")
         val areas = source("ui/screens/areas/AreasScreen.kt")
+        val areaPalette = source("ui/theme/RideCardPalette.kt")
 
         assertTrue(activity.contains("Build.VERSION_CODES.TIRAMISU"))
         assertTrue(activity.contains("setRecentsScreenshotEnabled(!hideRecentsPreview)"))
@@ -374,9 +452,24 @@ class HomeFilterUiContractTest {
         assertTrue(more.contains("DRIVER TOOLS"))
         assertTrue(more.contains("title = \"Driver Insights\""))
         assertTrue(more.contains("title = \"Service Diagnostics\""))
-        assertTrue(home.contains("rideBossSoftSurface(RideSoftMint, RideSoftMintDark)"))
-        assertTrue(areas.contains("if (selectedTabIndex == 0) RideSoftMint else RideSoftRose"))
-        assertTrue(areas.contains("if (selectedTabIndex == 0) PrimaryForest else CrimsonRed"))
+        assertTrue(home.contains("rideBossAutomationSurface()"))
+        // GO TO cards use semantic green; NO GO cards use semantic red/rose in both themes.
+        assertTrue(areas.contains("rideBossAreaGroupColors(noGo = false, paletteIndex = paletteIndex)"))
+        assertTrue(areas.contains("rideBossAreaGroupColors(noGo = true, paletteIndex = paletteIndex)"))
+        assertTrue(areaPalette.contains("Color(0xFFEEF7F0)"))
+        assertTrue(areaPalette.contains("Color(0xFF20382B)"))
+        assertTrue(areaPalette.contains("Color(0xFFFFF2F3)"))
+        assertTrue(areaPalette.contains("Color(0xFF39272C)"))
+        assertTrue(areas.contains("val masterColor = if (selectedGoTo) PrimaryForest else CrimsonRed"))
+        assertTrue(areas.contains("val states = if (selectedGoTo) goToGroups.map { it.isEnabled }"))
+        assertTrue(areas.contains("else noGoAreas.map { it.isEnabled }"))
+        assertTrue(areas.contains("val masterOn = states.isNotEmpty() && states.all { it }"))
+        assertTrue(areas.contains("checked = masterOn"))
+        assertTrue(areas.contains("checkedTrackColor = masterColor"))
+        assertTrue(areas.contains("checked = group.isEnabled"))
+        assertTrue(areas.contains("onCheckedChange = onToggle"))
+        assertTrue(areas.contains("if (selectedGoTo) onToggleGoToMaster(checked)"))
+        assertTrue(areas.contains("else onToggleNoGoMaster(checked)"))
         assertTrue(areas.contains("go_to_master_switch"))
         assertTrue(areas.contains("no_go_master_switch"))
     }
@@ -425,7 +518,9 @@ class HomeFilterUiContractTest {
         val totals = calculateHistorySnapshotTotals(records)
         assertEquals(5, totals.totalOrders)
         assertEquals(1, totals.accepted)
-        assertEquals(2, totals.filtered)
+        // Rejected and Filtered are separate outcomes; only AREA_FILTERED is filtered.
+        assertEquals(1, totals.filtered)
+        assertEquals(1, totals.rejected)
         assertEquals(1, totals.notConfirmed)
         assertEquals(1, totals.skipped)
         assertEquals(141f, totals.acceptedFareRupees, 0f)
@@ -516,12 +611,29 @@ class HomeFilterUiContractTest {
 
 
     @Test
-    fun multiStopBadRideAlertRespectsTheSameDisplayPreference() {
+    fun multiStopBadRideAlertUsesSharedCoordinatorDisplayPath() {
         val service = source("service/RideAccessibilityService.kt")
-        val alertBranch = service.substringAfter("// Multi-Stop OFF has its own non-clicking skip rule")
-            .substringBefore("// 2. Offload non-critical screenshot capture")
-        assertTrue(alertBranch.contains("filterConfig.isAutoRejectBadOrdersEnabled"))
-        assertTrue(alertBranch.contains("RAPIDO_MULTI_STOP_IGNORED"))
-        assertTrue(alertBranch.contains("showBadRideAlert("))
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        assertTrue(!service.contains("showBadRideAlert("))
+        assertTrue(coordinator.contains("RAPIDO_MULTI_STOP_IGNORED"))
+        assertTrue(coordinator.contains("filterConfig.isAutoRejectBadOrdersEnabled"))
     }
+    @Test
+    fun timeBasedRuleSwitches_showCenteredStateAndSaveFeedback() {
+        val card = source("ui/components/TimeBasedOrderFiltersCard.kt")
+        val home = source("ui/screens/home/HomeScreen.kt")
+
+        assertTrue(card.contains("actionSnackbarHost: SnackbarHostState"))
+        assertTrue(card.contains("text = if (draft.enabled) \"ON\" else \"OFF\""))
+        assertTrue(card.contains("textAlign = TextAlign.Center"))
+        assertTrue(card.contains("actionSnackbarHost.showSnackbar("))
+        assertTrue(card.contains("Tap Save to apply."))
+        assertTrue(home.contains("actionSnackbarHost = actionSnackbarHost"))
+        assertFalse(card.contains("Modifier.size(40.dp).testTag(\"time_based_row_switch_\$index\")"))
+        assertTrue(card.contains("placeholder = { Text(\"₹100\""))
+        assertTrue(card.contains("placeholder = { Text(\"0.8\""))
+        assertTrue(card.contains("placeholder = { Text(\"35\""))
+        assertEquals(3, Regex("copy\\(alpha = 0\\.42f\\)").findAll(card).count())
+    }
+
 }

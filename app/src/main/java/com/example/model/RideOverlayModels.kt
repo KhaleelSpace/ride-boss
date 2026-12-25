@@ -6,7 +6,7 @@ package com.example.model
  * - Displays Fare, Pickup Distance, Drop Distance, Pickup & Drop Area
  * - ROI (Fare/Km) metric
  * - Rule decision & reason
- * - Auto-dismiss countdown (up to 60 seconds)
+ * - Auto-dismiss countdown (default 5 minutes)
  * - Safe close 'X' / action dismissal
  */
 data class RidePopupData(
@@ -26,10 +26,18 @@ data class RidePopupData(
     val baseFareInRupees: Float? = null,
     val tipFareInRupees: Float? = null,
     val isMockSimulation: Boolean = false,
-    val requiresDriverConfirmation: Boolean = false
+    val requiresDriverConfirmation: Boolean = false,
+    val automationReminder: String? = null
 ) {
     val totalDistanceKm: Float
         get() = (pickupDistanceKm + dropDistanceKm).coerceAtLeast(0.1f)
+
+    val dropTimeMinutes: Int?
+        get() = if (
+            platform == RidePlatform.RAPIDO &&
+            dropDistanceKm.isFinite() &&
+            dropDistanceKm > 0f
+        ) TimeBasedDropTimeEstimator.estimateMinutes(dropDistanceKm) else null
 
     val farePerKm: Float
         get() = if (totalDistanceKm > 0f) fareInRupees / totalDistanceKm else 0f

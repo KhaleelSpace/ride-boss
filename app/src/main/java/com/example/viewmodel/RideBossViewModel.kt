@@ -17,6 +17,9 @@ import com.example.model.RideDashboardStats
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
 import com.example.model.RideRuleResult
+import com.example.model.UberEtaEvaluator
+import com.example.model.UberEtaEvaluation
+import com.example.model.UberEtaLimits
 import com.example.model.UserProfile
 import com.example.model.VehicleType
 import com.example.network.NetworkClient
@@ -59,7 +62,9 @@ import kotlinx.coroutines.launch
 
 data class MockOrderSimulationResult(
     val input: RideRuleInput,
-    val result: RideRuleResult
+    val result: RideRuleResult,
+    val uberEtaEvaluation: UberEtaEvaluation? = null,
+    val uberEtaLimits: UberEtaLimits? = null
 )
 
 data class FreeTrialUiState(
@@ -440,7 +445,12 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
         dropDistanceKm: Float?,
         pickupArea: String,
         dropArea: String,
-        isBundleOrder: Boolean = false
+        isBundleOrder: Boolean = false,
+        pickupEtaMinutes: Int? = null,
+        dropEtaMinutes: Int? = null,
+        maxPickupEtaMinutes: Int? = null,
+        maxDropEtaMinutes: Int? = null,
+        maxTotalRideEtaMinutes: Int? = null
     ) {
         val user = getCurrentUser()
         if (user?.adminRole.isNullOrBlank()) {
@@ -481,32 +491,55 @@ class RideBossViewModel(application: Application) : AndroidViewModel(application
                 goToGroups = areaRepository.goToGroups.first()
             )
 
+            val uberEtaLimits = if (platform == RidePlatform.UBER) {
+                UberEtaLimits(
+                    maxPickupEtaMinutes = maxPickupEtaMinutes,
+                    maxDropEtaMinutes = maxDropEtaMinutes,
+                    maxTotalRideEtaMinutes = maxTotalRideEtaMinutes
+                )
+            } else {
+                null
+            }
+            val uberEtaEvaluation = uberEtaLimits?.let { limits ->
+                UberEtaEvaluator.evaluate(
+                    pickupEtaMinutes = pickupEtaMinutes,
+                    dropEtaMinutes = dropEtaMinutes,
+                    limits = limits
+                )
+            }
             historyRepository.recordMockSimulation(input, result)
 
             val overlayManager = RideOverlayManager.getInstance().also {
                 it.attachContext(getApplication<Application>().applicationContext)
             }
 
-            if (result.decision == com.example.model.RuleDecision.ACCEPT) {
+            if (platform != RidePlatform.UBER && result.decision == com.example.model.RuleDecision.ACCEPT) {
                 overlayManager.showOfferPopup(
                     ride = input,
                     result = result,
                     autoDismissSeconds = 300,
                     isMockSimulation = true
                 )
-            } else if (filterConfig.isAutoRejectBadOrdersEnabled) {
+            } else if (platform != RidePlatform.UBER && filterConfig.isAutoRejectBadOrdersEnabled) {
                 overlayManager.showBadRideAlert(
                     orderId = input.bookingId,
                     title = if (result.decision == com.example.model.RuleDecision.REJECT) {
-                        "MOCK • REJECT RECOMMENDED"
+                        "MOCK • REJECT SUGGESTED"
                     } else {
                         "MOCK • IGNORE RECOMMENDED"
                     },
-                    reason = result.reason
+                    reason = result.reason,
+                    dropDistanceKm = input.dropDistanceKm,
+                    platform = platform
                 )
             }
 
-            _mockOrderSimulation.value = MockOrderSimulationResult(input, result)
+            _mockOrderSimulation.value = MockOrderSimulationResult(
+                input = input,
+                result = result,
+                uberEtaEvaluation = uberEtaEvaluation,
+                uberEtaLimits = uberEtaLimits
+            )
         }
     }
 

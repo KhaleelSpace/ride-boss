@@ -30,7 +30,7 @@ class DirectSaveControlsTest {
             DirectFilterToggle.GO_TO_MASTER to ("GO TO groups active" to "GO TO groups paused"),
             DirectFilterToggle.NO_GO_MASTER to ("NO GO groups active" to "NO GO groups paused"),
             DirectFilterToggle.QUICK_RANDOM to
-                ("Quick Random Mode ON • Pickup only" to "Quick Random Mode OFF"),
+                ("Random Mode ON • Pickup only" to "Random Mode OFF"),
             DirectFilterToggle.PICKUP_REJECT_GUARD to ("Manual Choice Mode ON" to "Manual Choice Mode OFF"),
             DirectFilterToggle.ADMIN_PICKUP_REJECT to
                 ("Auto Reject Pickup Orders ON" to "Auto Reject Pickup Orders OFF"),
@@ -41,7 +41,9 @@ class DirectSaveControlsTest {
                 ("Bundle Orders ON • Filters & areas apply" to "Bundle Orders OFF"),
             DirectFilterToggle.MULTI_STOP to
                 ("Multi-Stop Orders ON • Filters & areas apply" to "Multi-Stop Orders OFF"),
+            DirectFilterToggle.SMART_ORDER_ACCEPT to ("Smart Order Accept ON" to "Smart Order Accept OFF"),
             DirectFilterToggle.RAPIDO to ("Rapido ON" to "Rapido OFF"),
+            DirectFilterToggle.UBER to ("Uber Live History is parked (Coming Soon)" to "Uber Live History is parked (Coming Soon)"),
             DirectFilterToggle.SOUND_ALERTS to ("Sound Alerts ON" to "Sound Alerts OFF")
         )
         assertEquals(DirectFilterToggle.entries.size, expected.size)
@@ -76,7 +78,7 @@ class DirectSaveControlsTest {
             DirectFilterToggle.EXTRA_MASTER, DirectFilterToggle.GO_TO_MASTER,
             DirectFilterToggle.NO_GO_MASTER, DirectFilterToggle.QUICK_RANDOM,
             DirectFilterToggle.BAD_RIDE_ALERT, DirectFilterToggle.AUTO_REJECT,
-            DirectFilterToggle.BUNDLE, DirectFilterToggle.MULTI_STOP, DirectFilterToggle.RAPIDO
+            DirectFilterToggle.BUNDLE, DirectFilterToggle.MULTI_STOP, DirectFilterToggle.SMART_ORDER_ACCEPT, DirectFilterToggle.RAPIDO, DirectFilterToggle.UBER
         )) {
             repo.setDirectToggle(flag, false)
         }
@@ -91,7 +93,9 @@ class DirectSaveControlsTest {
         assertFalse(now.isAutoDeclineBadRidesEnabled)
         assertFalse(now.isBundleOrdersEnabled)
         assertFalse(now.isMultiStopOrdersEnabled)
-        assertFalse(now.rapidoEnabled)
+        assertFalse(now.isSmartOrderAcceptEnabled)
+        assertTrue(now.rapidoEnabled)
+        assertFalse(now.uberEnabled)
         assertEquals(baseline.fareFilterConfig, now.fareFilterConfig)
         assertEquals(baseline.distanceFilterConfig, now.distanceFilterConfig)
         for (flag in listOf(
@@ -99,7 +103,7 @@ class DirectSaveControlsTest {
             DirectFilterToggle.EXTRA_MASTER, DirectFilterToggle.GO_TO_MASTER,
             DirectFilterToggle.NO_GO_MASTER, DirectFilterToggle.QUICK_RANDOM,
             DirectFilterToggle.BAD_RIDE_ALERT, DirectFilterToggle.AUTO_REJECT,
-            DirectFilterToggle.BUNDLE, DirectFilterToggle.MULTI_STOP, DirectFilterToggle.RAPIDO
+            DirectFilterToggle.BUNDLE, DirectFilterToggle.MULTI_STOP, DirectFilterToggle.SMART_ORDER_ACCEPT, DirectFilterToggle.RAPIDO, DirectFilterToggle.UBER
         )) repo.setDirectToggle(flag, true)
         now = RidePreferencesRepository(context).filterConfig.first()
         assertTrue(now.isMainFilterEnabled)
@@ -112,7 +116,9 @@ class DirectSaveControlsTest {
         assertTrue(now.isAutoDeclineBadRidesEnabled)
         assertTrue(now.isBundleOrdersEnabled)
         assertTrue(now.isMultiStopOrdersEnabled)
+        assertTrue(now.isSmartOrderAcceptEnabled)
         assertTrue(now.rapidoEnabled)
+        assertFalse(now.uberEnabled) // Uber Live History remains parked (Coming Soon).
         repo.setDirectToggle(DirectFilterToggle.SOUND_ALERTS, false)
         assertFalse(repo.soundAlertsEnabled.first())
         repo.setDirectToggle(DirectFilterToggle.SOUND_ALERTS, true)

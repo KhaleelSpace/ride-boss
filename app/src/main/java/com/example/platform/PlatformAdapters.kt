@@ -1687,6 +1687,20 @@ class RapidoAdapter(
         )
     }
 
+    /**
+     * Read-only gate for the device-local Area Collector. This returns the same bounded
+     * order-card container used by the live parser, but does not parse an offer or dispatch
+     * any Accept/Reject/Skip action.
+     */
+    fun findVerifiedOrderCardContainerForReadOnlyCollection(
+        rootNode: AccessibilityNodeInfo
+    ): AccessibilityNodeInfo? {
+        val executor = actionExecutor as? DefaultRapidoActionExecutor ?: return null
+        if (executor.countDistinctAcceptCards(rootNode) != 1) return null
+        val acceptNode = executor.findAcceptNode(rootNode) ?: return null
+        return findOrderCardContainer(acceptNode, rootNode)
+    }
+
     override fun parseNodeHierarchy(rootNode: Any?): RideRuleInput? {
         val node = rootNode as? AccessibilityNodeInfo ?: return null
 
@@ -2106,12 +2120,12 @@ class RapidoAdapter(
             if (isUnrelatedFareContext(prev) || isUnrelatedFareContext(next)) continue
 
             val f = extractSingleFare(node)
-            if (f != null) return RapidoFareDetails(totalFare = f, baseFare = f, tipFare = null)
+            if (f != null) return RapidoFareDetails(totalFare = f, baseFare = null, tipFare = null)
         }
 
         // 5. Fallback to single fare from combined string
         val single = extractSingleFare(combined)
-        return if (single != null) RapidoFareDetails(totalFare = single, baseFare = single, tipFare = null) else null
+        return if (single != null) RapidoFareDetails(totalFare = single, baseFare = null, tipFare = null) else null
     }
 
     private fun extractSingleFare(text: String): Float? {

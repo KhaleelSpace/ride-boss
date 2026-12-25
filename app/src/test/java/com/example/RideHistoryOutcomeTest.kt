@@ -40,6 +40,26 @@ class RideHistoryOutcomeTest {
     }
 
     @Test
+    fun filteredSkippedRejectedAndNotConfirmedAreDistinctOutcomes() {
+        assertEquals(
+            RideHistoryOutcome.FILTERED,
+            classifyRideHistoryOutcome("IGNORED", "Fare below minimum")
+        )
+        assertEquals(
+            RideHistoryOutcome.SKIPPED,
+            classifyRideHistoryOutcome("IGNORED", "Bundle Orders OFF")
+        )
+        assertEquals(
+            RideHistoryOutcome.NOT_CONFIRMED,
+            classifyRideHistoryOutcome("REJECT PENDING", "Reject dispatched; waiting for Rapido")
+        )
+        assertEquals(
+            RideHistoryOutcome.REJECTED,
+            classifyRideHistoryOutcome("SUCCESS-REJECTED", "Reject confirmed")
+        )
+    }
+
+    @Test
     fun enabledBundleThatFailsNoGo_isFiltered() {
         assertEquals(
             RideHistoryOutcome.FILTERED,

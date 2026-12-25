@@ -10,6 +10,7 @@ import com.example.model.DirectNumericField
 import com.example.model.DirectSaveText
 import com.example.model.DynamicFilterRule
 import com.example.model.DynamicFilterRules
+import com.example.model.TimeBasedOrderFilter
 import com.example.repository.RidePreferencesRepository
 import com.example.repository.UserDataSyncRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -45,6 +46,18 @@ class FiltersViewModel(
     val uiToastEvent: SharedFlow<String> = _uiToastEvent.asSharedFlow()
 
     private val commitMutex = Mutex()
+
+    init {
+        viewModelScope.launch {
+            try {
+                preferencesRepository.migrateTimeBasedFiltersMasterBulkToggleOnce()
+            } catch (_: Exception) {
+                _uiToastEvent.emit(
+                    "Time-Based Filters could not be synchronized. Review the saved rule values and try again."
+                )
+            }
+        }
+    }
 
     /** Only a verified local commit emits success; never confirm a stale/no-op merge. */
     private fun commit(message: String, block: suspend () -> Boolean) {
@@ -183,6 +196,111 @@ class FiltersViewModel(
                 saved.adminFlexMaxPickupKm == values[1] &&
                 saved.adminFlexMaxDropKm == values[2]) {
                 "Flex Filter settings could not be verified."
+            }
+            true
+        }
+    }
+
+    /** Save the independent Rapido ETA limits and enabled state as one verified commit. */
+    fun saveEtaFilterSettings(
+        enabled: Boolean,
+        pickupRaw: String,
+        dropRaw: String,
+        totalRaw: String
+    ) {
+        fun parseLimit(raw: String, label: String): Int? {
+            val value = raw.trim()
+            if (value.isEmpty()) return null
+            return value.toIntOrNull()?.takeIf { it > 0 }
+                ?: throw IllegalArgumentException("$label must be a whole number greater than zero.")
+        }
+
+        val parsed = try {
+            listOf(
+                parseLimit(pickupRaw, "Max Pickup ETA"),
+                parseLimit(dropRaw, "Max Drop ETA"),
+                parseLimit(totalRaw, "Total Ride ETA")
+            )
+        } catch (error: IllegalArgumentException) {
+            reportValidationError(error.message ?: "Enter valid ETA limits.")
+            return
+        }
+
+        if (enabled && parsed.all { it == null }) {
+            reportValidationError("Set at least one ETA limit before enabling ETA Filter.")
+            return
+        }
+
+        commit("ETA Filter settings saved") {
+            val current = preferencesRepository.filterConfig.first()
+            if (current.isEtaFilterEnabled == enabled &&
+                current.maxPickupEtaMinutes == parsed[0] &&
+                current.maxDropEtaMinutes == parsed[1] &&
+                current.maxTotalRideEtaMinutes == parsed[2]) return@commit false
+
+            preferencesRepository.setEtaFilterSettings(
+                enabled = enabled,
+                pickupMinutes = parsed[0],
+                dropMinutes = parsed[1],
+                totalMinutes = parsed[2]
+            )
+            val saved = preferencesRepository.filterConfig.first()
+            check(saved.isEtaFilterEnabled == enabled &&
+                saved.maxPickupEtaMinutes == parsed[0] &&
+                saved.maxDropEtaMinutes == parsed[1] &&
+                saved.maxTotalRideEtaMinutes == parsed[2]) {
+                "ETA Filter settings could not be verified."
+            }
+            true
+        }
+    }
+
+    /** Save up to ten Time-Based rules and verify the persisted rows. */
+    fun saveTimeBasedFilters(filters: List<TimeBasedOrderFilter>) {
+        val maxFilters = com.example.model.TimeBasedOrderFilterLimits.MAX_FILTERS
+        if (filters.size > maxFilters || filters.map { it.id }.distinct().size != filters.size ||
+            filters.any { !it.isValidForStorage() }) {
+            reportValidationError("Time Filters must contain at most $maxFilters valid, uniquely identified rows.")
+            return
+        }
+        commit("Time-Based Order Filters saved") {
+            preferencesRepository.setTimeBasedFilters(filters)
+            val saved = preferencesRepository.filterConfig.first()
+            check(saved.timeBasedFilters == filters) {
+                "Time Filter settings could not be verified."
+            }
+            true
+        }
+    }
+
+    /**
+     * Master ON/OFF bulk-updates every saved row. Per-row controls remain available
+     * while the master is ON, so drivers can still fine-tune their OR alternatives.
+     */
+    fun setTimeBasedFiltersMasterEnabled(enabled: Boolean) {
+        val message = if (enabled) {
+            "Time-Based Filters turned ON — all saved rules enabled."
+        } else {
+            "Time-Based Filters turned OFF — all saved rules disabled."
+        }
+        commit(message) {
+            val current = preferencesRepository.filterConfig.first()
+            val updatedRules = current.timeBasedFilters.map { it.copy(enabled = enabled) }
+            if (enabled && current.timeBasedFilters.any { !it.isComplete() }) {
+                throw IllegalArgumentException(
+                    "Complete Min Fare, Max Pickup and Drop min in every rule before turning the master ON."
+                )
+            }
+            if (current.timeBasedFiltersMasterEnabled == enabled &&
+                current.timeBasedFilters == updatedRules
+            ) return@commit false
+
+            preferencesRepository.setTimeBasedFiltersMasterEnabled(enabled)
+            val saved = preferencesRepository.filterConfig.first()
+            check(saved.timeBasedFiltersMasterEnabled == enabled &&
+                saved.timeBasedFilters == updatedRules
+            ) {
+                "Time-Based master and all rule switches could not be verified."
             }
             true
         }

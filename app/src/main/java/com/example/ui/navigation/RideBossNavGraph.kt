@@ -359,7 +359,9 @@ fun RideBossNavGraph(
                 },
                 onCreateLocalBackupJson = {
                     appViewModel.createLocalBackupJson()
-                }
+                },
+                themeMode = themeMode,
+                onThemeModeChanged = onThemeModeChanged
             )
         }
 
@@ -382,7 +384,9 @@ fun RideBossNavGraph(
                 simulationResult = mockOrderSimulation,
                 isRideBossRunning = isRideBossRunning,
                 runtimeHealth = runtimeHealth,
-                onSimulate = { platform, fare, pickupDistance, dropDistance, pickupArea, dropArea, isBundle ->
+                onSimulate = {
+                    platform, fare, pickupDistance, dropDistance, pickupArea, dropArea, isBundle,
+                    pickupEtaMinutes, dropEtaMinutes, maxPickupEtaMinutes, maxDropEtaMinutes, maxTotalEtaMinutes ->
                     appViewModel.simulateMockOrder(
                         platform = platform,
                         fareInRupees = fare,
@@ -390,7 +394,12 @@ fun RideBossNavGraph(
                         dropDistanceKm = dropDistance,
                         pickupArea = pickupArea,
                         dropArea = dropArea,
-                        isBundleOrder = isBundle
+                        isBundleOrder = isBundle,
+                        pickupEtaMinutes = pickupEtaMinutes,
+                        dropEtaMinutes = dropEtaMinutes,
+                        maxPickupEtaMinutes = maxPickupEtaMinutes,
+                        maxDropEtaMinutes = maxDropEtaMinutes,
+                        maxTotalRideEtaMinutes = maxTotalEtaMinutes
                     )
                 },
                 onClear = { appViewModel.clearMockOrderSimulation() },

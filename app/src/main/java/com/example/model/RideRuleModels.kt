@@ -39,7 +39,8 @@ data class RideRuleResult(
     val reason: String,
     val appliedRule: String,
     val processingTimeMs: Long = 0L,
-    val matchedArea: String? = null
+    val matchedArea: String? = null,
+    val matchedWord: String? = null
 )
 
 data class RidePeriodStats(

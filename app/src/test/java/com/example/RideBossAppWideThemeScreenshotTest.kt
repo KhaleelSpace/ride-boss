@@ -3,15 +3,27 @@ package com.example
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.database.RideHistoryEntity
@@ -40,6 +52,7 @@ import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import org.junit.Rule
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -130,13 +143,68 @@ class RideBossAppWideThemeScreenshotTest {
     }
 
     private fun capture(name: String, dark: Boolean, requiredTag: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+        val selectedIndex = when (requiredTag) {
+            "home_automation_card" -> 0
+            "global_filter_mode_card" -> 1
+            "areas_screen" -> 2
+            "ride_history_screen" -> 3
+            else -> 4 // More and Settings both retain More as the selected tab.
+        }
         composeTestRule.setContent {
             RideBossTheme(darkTheme = dark) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    content()
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    bottomBar = {
+                        NavigationBar(
+                            modifier = Modifier.clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)),
+                            containerColor = if (dark) Color(0xFF17232B) else Color(0xFFF9FCFA),
+                            tonalElevation = 8.dp
+                        ) {
+                            val tabs = listOf(
+                                R.drawable.nav_premium_home to "Home",
+                                R.drawable.nav_premium_filters to "Filters",
+                                R.drawable.nav_premium_areas to "Areas",
+                                R.drawable.nav_premium_history to "History",
+                                R.drawable.nav_premium_more to "More"
+                            )
+                            tabs.forEachIndexed { index, (iconRes, label) ->
+                                val selected = index == selectedIndex
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = {},
+                                    icon = {
+                                        Icon(
+                                            painter = painterResource(iconRes),
+                                            contentDescription = label,
+                                            tint = Color.Unspecified,
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                    },
+                                    label = {
+                                        androidx.compose.material3.Text(
+                                            text = label,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = if (dark) Color(0xFF254834) else Color(0xFFD7EBDD),
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                )
+                            }
+                        }
+                    }
+                ) { innerPadding ->
+                    Surface(
+                        modifier = Modifier.fillMaxSize().padding(innerPadding),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        content()
+                    }
                 }
             }
         }
@@ -262,27 +330,43 @@ class RideBossAppWideThemeScreenshotTest {
         )
     }
 
-    private fun settingsContent(): @androidx.compose.runtime.Composable () -> Unit = {
+    private fun settingsContent(themeMode: String): @androidx.compose.runtime.Composable () -> Unit = {
         SettingsScreen(
             onRelaunchTutorial = {},
             onBack = {},
             isAdmin = false,
-            isAdminTestDevice = false
+            isAdminTestDevice = false,
+            themeMode = themeMode,
+            onThemeModeChanged = {}
         )
     }
 
     @Test fun homeLight() {
         capture("home_light", false, "home_automation_card", homeContent())
-        composeTestRule.onNodeWithTag("home_quick_action_filters").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_quick_action_areas").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_filters").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_areas").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_history").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_settings").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_todays_performance").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_profile_logo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_page_title").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_quick_access_heading").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_today_accepted_fare").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_today_accepted_count").fetchSemanticsNode()
     }
 
     @Test fun homeDark() {
         capture("home_dark", true, "home_automation_card", homeContent())
-        composeTestRule.onNodeWithTag("home_quick_action_filters").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_quick_action_areas").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_filters").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_areas").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_history").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_shortcut_settings").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_todays_performance").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_profile_logo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_page_title").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_quick_access_heading").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_today_accepted_fare").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_today_accepted_count").fetchSemanticsNode()
     }
 
     private fun assertGlobalFilterModeControls() {
@@ -295,40 +379,87 @@ class RideBossAppWideThemeScreenshotTest {
     @Test fun filtersLight() {
         capture("filters_light", false, "global_filter_mode_card", filtersContent())
         assertGlobalFilterModeControls()
+        composeTestRule.onNodeWithTag("ride_boss_brand_logo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("filters_page_title").fetchSemanticsNode()
     }
 
     @Test fun filtersDark() {
         capture("filters_dark", true, "global_filter_mode_card", filtersContent())
         assertGlobalFilterModeControls()
+        composeTestRule.onNodeWithTag("ride_boss_brand_logo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("filters_page_title").fetchSemanticsNode()
     }
 
     @Test fun areasLight() {
         capture("areas_light", false, "areas_screen", areasContent())
         composeTestRule.onNodeWithTag("tab_goto").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("tab_nogo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("ride_boss_brand_logo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("areas_page_title").fetchSemanticsNode()
     }
 
     @Test fun areasDark() {
         capture("areas_dark", true, "areas_screen", areasContent())
         composeTestRule.onNodeWithTag("tab_goto").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("tab_nogo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("ride_boss_brand_logo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("areas_page_title").fetchSemanticsNode()
     }
 
     @Test fun historyLight() {
         capture("history_light", false, "ride_history_screen", historyContent())
         composeTestRule.onNodeWithTag("history_order_card").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("ride_boss_brand_logo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("history_period_selector").fetchSemanticsNode()
     }
 
     @Test fun historyDark() {
         capture("history_dark", true, "ride_history_screen", historyContent())
         composeTestRule.onNodeWithTag("history_order_card").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("ride_boss_brand_logo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("history_period_selector").fetchSemanticsNode()
     }
 
-    @Test fun moreLight() = capture("more_light", false, "more_screen", moreContent())
-    @Test fun moreDark() = capture("more_dark", true, "more_screen", moreContent())
+    @Test fun moreLight() {
+        capture("more_light", false, "more_screen", moreContent())
+        composeTestRule.onNodeWithTag("ride_boss_brand_logo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("more_page_title").fetchSemanticsNode()
+    }
+    @Test fun moreDark() {
+        capture("more_dark", true, "more_screen", moreContent())
+        composeTestRule.onNodeWithTag("ride_boss_brand_logo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("more_page_title").fetchSemanticsNode()
+    }
 
-    @Test fun settingsLight() = capture("settings_light", false, "settings_screen", settingsContent())
-    @Test fun settingsDark() = capture("settings_dark", true, "settings_screen", settingsContent())
+    @Test fun settingsLight() {
+        capture("settings_light", false, "settings_screen", settingsContent("LIGHT"))
+        composeTestRule.onNodeWithTag("ride_boss_brand_logo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("settings_appearance_card").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("settings_theme_light").fetchSemanticsNode()
+    }
+    @Test fun settingsDark() {
+        capture("settings_dark", true, "settings_screen", settingsContent("DARK"))
+        composeTestRule.onNodeWithTag("ride_boss_brand_logo").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("settings_appearance_card").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("settings_theme_dark").fetchSemanticsNode()
+    }
+
+    @Test fun settingsBackArrow_invokesTheProvidedBackAction() {
+        var didGoBack = false
+        composeTestRule.setContent {
+            RideBossTheme {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    SettingsScreen(
+                        onRelaunchTutorial = {},
+                        onBack = { didGoBack = true },
+                        themeMode = "SYSTEM"
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        assertTrue(didGoBack)
+    }
 
     @Test fun badRideRejectAlertLightScreenshot() =
         captureBadRideAlert("bad_ride_reject_light", false, "REJECT RECOMMENDED", "Fare ₹90 is below the ₹200 minimum.")

@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -78,12 +81,10 @@ import com.example.ui.theme.PrimaryForest
 import com.example.ui.theme.Slate100
 import com.example.ui.theme.Slate300
 import com.example.ui.theme.Slate600
-import com.example.ui.theme.rideBossFilterAccent
-import com.example.ui.theme.rideBossFilterCardBackground
-import com.example.ui.theme.rideBossFilterBorder
+import com.example.ui.theme.RideCardColors
 import com.example.ui.theme.rideBossFilterSecondaryText
 import com.example.ui.theme.rideBossSwitchColors
-import com.example.ui.theme.rideBossCardColors
+import com.example.ui.theme.rideBossSoftSurface
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -132,7 +133,9 @@ fun DynamicFilterSection(
     onMasterEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accent = rideBossFilterAccent()
+    // Ordinary Multiple / Extra filters use the Ride Boss Emerald identity.
+    // Lavender remains reserved for Smart Filter Mode only.
+    val accent = rideBossSoftSurface(Color(0xFF286A43), Color(0xFFA7DEC0))
     val secondaryText = rideBossFilterSecondaryText()
     var drafts by remember { mutableStateOf(rules.map(Draft::from)) }
     var syncedRules by remember { mutableStateOf(rules) }
@@ -206,14 +209,152 @@ fun DynamicFilterSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (title.isNotBlank()) {
-            Text(
-                text = title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = accent
-            )
+        val sectionDisplayTitle = title.substringBefore(" (Max").ifBlank {
+            if (extra) "Extra Amount Filters" else "Multiple Ride Filters"
         }
+        val addedCount = rules.size
+        val enabledCount = rules.count { it.enabled }
+        val canAddRule = drafts.size < DynamicFilterRules.MAX_RULES
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(if (extra) "extra_filter_section_card" else "normal_filter_section_card"),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = rideBossSoftSurface(Color(0xFFF1F8F2), Color(0xFF203B2C))
+            ),
+            border = BorderStroke(
+                1.5.dp,
+                rideBossSoftSurface(Color(0xFFBBD7C2), Color(0xFF4D795C))
+            )
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        modifier = Modifier.size(48.dp),
+                        shape = RoundedCornerShape(13.dp),
+                        color = rideBossSoftSurface(Color(0xFFD9EBDD), Color(0xFF304F3A))
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (extra) Icons.Filled.Payments else Icons.Filled.Tune,
+                                contentDescription = if (extra) "Extra Amount Filters" else "Multiple Ride Filters",
+                                tint = rideBossSoftSurface(Color(0xFF286A43), Color(0xFFA7DEC0)),
+                                modifier = Modifier.size(27.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "$sectionDisplayTitle (Max ${DynamicFilterRules.MAX_RULES})",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.testTag(if (extra) "extra_filter_section_title" else "normal_filter_section_title")
+                        )
+                        Text(
+                            text = "$addedCount/${DynamicFilterRules.MAX_RULES} added | $enabledCount ON",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accent,
+                            modifier = Modifier.testTag(if (extra) "extra_filter_added_counter" else "normal_filter_added_counter")
+                        )
+                    }
+                }
+
+                Text(
+                    text = if (extra) "Turn all Extra Amount Filters ON or OFF." else "Turn all Multiple Ride Filters ON or OFF.",
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = secondaryText,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(if (extra) "extra_master_helper" else "multiple_master_helper")
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        enabled = canAddRule,
+                        onClick = {
+                            if (drafts.size < DynamicFilterRules.MAX_RULES) {
+                                drafts = drafts + Draft.from(DynamicFilterRules.fresh())
+                                expanded = true
+                            }
+                        },
+                        modifier = Modifier.testTag(if (extra) "extra_filter_add_button" else "normal_filter_add_button")
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(if (canAddRule) "Add" else "${DynamicFilterRules.MAX_RULES} Max")
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = { expanded = !expanded },
+                        modifier = Modifier.testTag(if (extra) "extra_filter_show_button" else "normal_filter_show_button")
+                    ) {
+                        Icon(
+                            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (expanded) "Hide" else "Show")
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(13.dp),
+                    color = rideBossSoftSurface(Color(0xFFE6F4EA), Color(0xFF254638))
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (masterEnabled) accent else rideBossSoftSurface(Color(0xFFE5EAF0), Color(0xFF394653))
+                        ) {
+                            Text(
+                                text = if (masterEnabled) "ON" else "OFF",
+                                color = if (masterEnabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        val masterStatus = when {
+                            masterEnabled -> "$enabledCount active â€¢ Saved rows highlighted"
+                            enabledCount > 0 -> "$enabledCount active â€¢ Master OFF"
+                            else -> "All OFF â€¢ Tap Show to edit"
+                        }
+                        Text(
+                            text = masterStatus,
+                            modifier = Modifier.weight(1f),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = secondaryText
+                        )
+                        Switch(
+                            checked = masterEnabled,
+                            onCheckedChange = onMasterEnabledChange,
+                            colors = rideBossSwitchColors(),
+                            modifier = Modifier.testTag(if (extra) "master_extra_filters" else "master_multiple_filters")
+                        )
+                    }
+                }
+            }
+        }
+
         if (helper.isNotBlank()) {
             Text(
                 text = helper,
@@ -222,59 +363,14 @@ fun DynamicFilterSection(
                 lineHeight = 15.sp
             )
         }
-        // Master is a persisted bulk action; every individual switch is updated.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (extra) "All Extra Filters" else "All Multiple Filters",
-                modifier = Modifier.weight(1f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = accent
-            )
-            Switch(
-                checked = masterEnabled,
-                onCheckedChange = onMasterEnabledChange,
-                colors = rideBossSwitchColors(),
-                modifier = Modifier.testTag(if (extra) "master_extra_filters" else "master_multiple_filters")
-            )
-            IconButton(onClick = { expanded = !expanded }) {
-                Icon(
-                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (expanded) "Collapse" else "Expand"
-                )
-            }
-        }
-        Text(
-            text = if (extra) {
-                "Turn all Extra Amount Filters ON or OFF."
-            } else {
-                "Turn all Multiple Ride Filters ON or OFF."
-            },
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-            color = secondaryText,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(if (extra) "extra_master_helper" else "multiple_master_helper")
-        )
-        Text(
-            text = "${drafts.count { it.enabled }} active",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = secondaryText,
-            modifier = Modifier.testTag(if (extra) "extra_master_status" else "multiple_master_status")
-        )
 
-        if (drafts.size >= DynamicFilterRules.MAX_RULES) {
+        if (rules.size > DynamicFilterRules.MAX_RULES) {
             Text(
-                text = DynamicFilterRules.maximumMessage(extra),
+                text = "${rules.size} saved filters are preserved. Remove ${rules.size - DynamicFilterRules.MAX_RULES} to reach the new maximum of ${DynamicFilterRules.MAX_RULES}.",
                 color = MaterialTheme.colorScheme.error,
                 fontSize = 11.sp,
                 modifier = Modifier.testTag(
-                    if (extra) "extra_filter_max_message" else "normal_filter_max_message"
+                    if (extra) "extra_filter_legacy_limit_message" else "normal_filter_legacy_limit_message"
                 )
             )
         }
@@ -283,7 +379,26 @@ fun DynamicFilterSection(
             drafts.forEachIndexed { index, draft ->
                 key(draft.id) {
                     val visibleNumber = index + if (extra) 1 else 2
-                    val palette = rideBossCardColors(if (extra) index + 10 else index)
+                    // Keep the ordinary dynamic filter cards consistently Emerald
+                    // in both themes; do not inherit the shared rainbow palette's
+                    // purple/lilac slots outside Smart Filter Mode.
+                    val palette = if (extra) {
+                        RideCardColors(
+                            background = rideBossSoftSurface(Color(0xFFE8F6F0), Color(0xFF1E3A34)),
+                            border = rideBossSoftSurface(Color(0xFFB8DCCB), Color(0xFF4D8873)),
+                            chip = rideBossSoftSurface(Color(0xFFD7EEE3), Color(0xFF2C5549)),
+                            content = rideBossSoftSurface(Color(0xFF1E3A32), Color.White),
+                            secondary = rideBossSoftSurface(Color(0xFF4A665B), Color(0xFFD0E4DA))
+                        )
+                    } else {
+                        RideCardColors(
+                            background = rideBossSoftSurface(Color(0xFFEAF5EE), Color(0xFF203B2C)),
+                            border = rideBossSoftSurface(Color(0xFFBBD7C2), Color(0xFF4D795C)),
+                            chip = rideBossSoftSurface(Color(0xFFD9EBDD), Color(0xFF304F3A)),
+                            content = rideBossSoftSurface(Color(0xFF1E3A29), Color.White),
+                            secondary = rideBossSoftSurface(Color(0xFF4A6652), Color(0xFFD6E4DA))
+                        )
+                    }
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -492,16 +607,7 @@ fun DynamicFilterSection(
                 color = Slate600
             )
 
-            AddDynamicFilterButton(
-                extra = extra,
-                enabled = drafts.size < DynamicFilterRules.MAX_RULES,
-                onClick = {
-                    if (drafts.size < DynamicFilterRules.MAX_RULES) {
-                        drafts = drafts + Draft.from(DynamicFilterRules.fresh())
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
+
         }
 
     }
@@ -603,7 +709,9 @@ private fun DynamicFilterNumberField(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        colors = rideBossOutlinedTextFieldColors(rideBossFilterAccent()),
+        colors = rideBossOutlinedTextFieldColors(
+            rideBossSoftSurface(Color(0xFF286A43), Color(0xFFA7DEC0))
+        ),
         modifier = Modifier.fillMaxWidth().onFocusChanged { state ->
             if (hadFocus && !state.isFocused) currentOnCommit()
             hadFocus = state.isFocused

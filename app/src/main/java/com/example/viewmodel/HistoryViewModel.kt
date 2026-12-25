@@ -19,9 +19,10 @@ enum class HistoryFilterChip(val label: String) {
     ALL("All"),
     ACCEPTED("Accepted"),
     FILTERED("Filtered"),
-    NOT_CONFIRMED("Not Confirmed"),
     SKIPPED("Skipped"),
-    RAPIDO("Rapido")
+    REJECTED("Rejected"),
+    NOT_CONFIRMED("Not Confirmed"),
+    OBSERVED("Observed")
 }
 
 class HistoryViewModel(
@@ -48,16 +49,20 @@ class HistoryViewModel(
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.ACCEPTED
             }
             HistoryFilterChip.FILTERED -> list.filter {
-                val outcome = classifyRideHistoryOutcome(it.decision, it.decisionReason)
-                outcome == RideHistoryOutcome.FILTERED || outcome == RideHistoryOutcome.REJECTED
-            }
-            HistoryFilterChip.NOT_CONFIRMED -> list.filter {
-                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.NOT_CONFIRMED
+                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.FILTERED
             }
             HistoryFilterChip.SKIPPED -> list.filter {
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.SKIPPED
             }
-            HistoryFilterChip.RAPIDO -> list.filter { it.platform.equals("RAPIDO", ignoreCase = true) }
+            HistoryFilterChip.REJECTED -> list.filter {
+                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.REJECTED
+            }
+            HistoryFilterChip.NOT_CONFIRMED -> list.filter {
+                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.NOT_CONFIRMED
+            }
+            HistoryFilterChip.OBSERVED -> list.filter {
+                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.OBSERVED
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

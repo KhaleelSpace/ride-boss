@@ -28,7 +28,8 @@ data class DynamicFilterRule(
 }
 
 object DynamicFilterRules {
-    const val MAX_RULES = 20
+    const val MAX_RULES = 5
+    const val MAX_STORED_RULES = 20
 
     fun fresh(): DynamicFilterRule = DynamicFilterRule(id = UUID.randomUUID().toString())
 
@@ -51,15 +52,17 @@ object DynamicFilterRules {
 
     const val EMPTY_RULE_MESSAGE = "Enter at least one filter value."
     const val DUPLICATE_DIALOG_TITLE = "Duplicate Filter Rule"
-    const val NORMAL_LIMIT_MESSAGE = "Maximum 20 additional filters reached."
-    const val EXTRA_LIMIT_MESSAGE = "Maximum 20 Extra Amount Filters reached."
+    const val NORMAL_LIMIT_MESSAGE = "Maximum 5 additional filters reached."
+    const val EXTRA_LIMIT_MESSAGE = "Maximum 5 Extra Amount Filters reached."
 
     fun maximumMessage(extra: Boolean): String =
         if (extra) EXTRA_LIMIT_MESSAGE else NORMAL_LIMIT_MESSAGE
 
-    // An all-blank draft (including OFF) is fine while editing, but never on Save.
+    // Existing installations may contain up to the previous 20-rule limit.
+    // Keep those saved rows valid while the UI prevents creating rules beyond five,
+    // allowing users to remove legacy excess rows without losing them on load/save.
     fun allValid(rules: List<DynamicFilterRule>): Boolean =
-        rules.size <= MAX_RULES && rules.map { it.id }.distinct().size == rules.size &&
+        rules.size <= MAX_STORED_RULES && rules.map { it.id }.distinct().size == rules.size &&
             rules.all { it.isValid() }
 
     /** Defense in depth: never serialize a blank draft, even if an older backup contains it. */

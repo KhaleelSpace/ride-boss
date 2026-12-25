@@ -145,6 +145,38 @@ object RealOrderScreenshotManager {
         return targetPath
     }
 
+    /**
+     * Persist an already captured, verified offer screenshot in the same app-private directory
+     * used by Rapido History. The existing retention and Clear History code therefore owns cleanup.
+     */
+    fun savePrivateHistoryScreenshot(
+        context: Context,
+        bookingId: String,
+        platformName: String,
+        bitmap: Bitmap
+    ): String? {
+        if (bitmap.isRecycled) return null
+        val cleanBooking = bookingId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        val cleanPlatform = platformName.lowercase(Locale.US).replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        val targetFile = File(
+            historyScreenshotDir(context),
+            "snap_${cleanPlatform}_${cleanBooking}.jpg"
+        )
+        return try {
+            FileOutputStream(targetFile).use { output ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) {
+                    throw IllegalStateException("Bitmap JPEG compression failed")
+                }
+            }
+            // Normal builds never mirror screenshots; this remains gated by the existing build flag.
+            runCatching { queuePcSyncCopy(context, targetFile) }
+            targetFile.absolutePath
+        } catch (error: Exception) {
+            runCatching { targetFile.delete() }
+            Log.w(TAG, "Could not save private History screenshot: ${error.javaClass.simpleName}")
+            null
+        }
+    }
     fun purgeFiles(context: Context, filePathsOrNames: List<String>) {
         try {
             val dir = historyScreenshotDir(context)
@@ -251,6 +283,9 @@ class RideHistoryHook(
             detailsList.add("Bundle Order")
         }
         detailsList.add(result.reason)
+        result.matchedWord?.takeIf { it.isNotBlank() }?.let { matchedWord ->
+            detailsList.add("Matched Locality '$matchedWord'")
+        }
         if (fareDetail != null) {
             detailsList.add(fareDetail)
         }

@@ -10,6 +10,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AdminPickupLocations
 import com.example.model.DynamicFilterRule
 import com.example.model.KmEarningsSet
+import com.example.model.TimeBasedOrderFilter
+import com.example.model.TimeBasedOrderFilterLimits
 import com.example.model.ExclusiveSmartFilterMode
 import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
@@ -37,11 +39,11 @@ class RidePreferencesRepository(private val context: Context) {
 
     private fun decodeRules(json: String?): List<DynamicFilterRule> =
         if (json == null) emptyList() else try {
-            dynamicRuleAdapter.fromJson(json).orEmpty().take(DynamicFilterRules.MAX_RULES)
+            dynamicRuleAdapter.fromJson(json).orEmpty().take(DynamicFilterRules.MAX_STORED_RULES)
         } catch (_: Exception) { emptyList() }
 
     private fun encodeRules(rules: List<DynamicFilterRule>): String =
-        dynamicRuleAdapter.toJson(DynamicFilterRules.persistable(rules).take(DynamicFilterRules.MAX_RULES))
+        dynamicRuleAdapter.toJson(DynamicFilterRules.persistable(rules).take(DynamicFilterRules.MAX_STORED_RULES))
 
     private val kmEarningsAdapter = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
         .adapter<List<KmEarningsSet>>(Types.newParameterizedType(List::class.java, KmEarningsSet::class.java))
@@ -58,6 +60,30 @@ class RidePreferencesRepository(private val context: Context) {
             set.maxPickupKm, set.minDropKm, set.minRupeesPerDropKm
         ).all { it.isFinite() && it >= 0f } }) { "KM Earnings values must be finite and non-negative." }
         return kmEarningsAdapter.toJson(sets)
+    }
+
+    private val timeBasedFilterAdapter = Moshi.Builder()
+        .add(KotlinJsonAdapterFactory()).build()
+        .adapter<List<TimeBasedOrderFilter>>(
+            Types.newParameterizedType(List::class.java, TimeBasedOrderFilter::class.java)
+        )
+
+    private fun decodeTimeBasedFilters(json: String?): List<TimeBasedOrderFilter> =
+        if (json == null) emptyList() else try {
+            timeBasedFilterAdapter.fromJson(json).orEmpty().take(TimeBasedOrderFilterLimits.MAX_FILTERS)
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+    private fun encodeTimeBasedFilters(filters: List<TimeBasedOrderFilter>): String {
+        require(filters.size <= TimeBasedOrderFilterLimits.MAX_FILTERS) { "At most ten Time Filters are supported." }
+        require(filters.map { it.id }.distinct().size == filters.size) {
+            "Time Filter IDs must be unique."
+        }
+        require(filters.all { it.isValidForStorage() }) {
+            "Time Filter values must be finite and non-negative."
+        }
+        return timeBasedFilterAdapter.toJson(filters)
     }
 
     private object Keys {
@@ -116,6 +142,7 @@ class RidePreferencesRepository(private val context: Context) {
         val AUTO_DECLINE_BAD_RIDES = booleanPreferencesKey("auto_decline_bad_rides_enabled")
         val BUNDLE_ORDERS_ENABLED = booleanPreferencesKey("bundle_orders_enabled")
         val MULTI_STOP_ORDERS_ENABLED = booleanPreferencesKey("multi_stop_orders_enabled")
+        val SMART_ORDER_ACCEPT_ENABLED = booleanPreferencesKey("smart_order_accept_enabled_v1")
 
         val RAPIDO_ENABLED = booleanPreferencesKey("rapido_enabled")
         val UBER_ENABLED = booleanPreferencesKey("uber_enabled")
@@ -133,6 +160,13 @@ class RidePreferencesRepository(private val context: Context) {
         val FARE_MATCH_MAX = stringPreferencesKey("fare_match_max_v1")
         val DISTANCE_MATCH_MAX_PICKUP = stringPreferencesKey("distance_match_max_pickup_v1")
         val DISTANCE_MATCH_MAX_DROP = stringPreferencesKey("distance_match_max_drop_v1")
+        val ETA_FILTER_ENABLED = booleanPreferencesKey("eta_filter_enabled_v1")
+        val ETA_MAX_PICKUP_MINUTES = stringPreferencesKey("eta_max_pickup_minutes_v1")
+        val ETA_MAX_DROP_MINUTES = stringPreferencesKey("eta_max_drop_minutes_v1")
+        val ETA_MAX_TOTAL_MINUTES = stringPreferencesKey("eta_max_total_minutes_v1")
+        val TIME_BASED_FILTERS_MASTER = booleanPreferencesKey("time_based_filters_master_v1")
+        val TIME_BASED_FILTERS = stringPreferencesKey("time_based_filters_v1")
+        val TIME_BASED_FILTERS_MASTER_BULK_MIGRATED = booleanPreferencesKey("time_based_filters_master_bulk_migrated_v1")
         val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 
@@ -325,7 +359,8 @@ class RidePreferencesRepository(private val context: Context) {
         val isAutoDecline = prefs[Keys.AUTO_DECLINE_BAD_RIDES] ?: false
         val isBundleOrdersEnabled = prefs[Keys.BUNDLE_ORDERS_ENABLED] ?: false
         val isMultiStopOrdersEnabled = prefs[Keys.MULTI_STOP_ORDERS_ENABLED] ?: false
-        val rapido = prefs[Keys.RAPIDO_ENABLED] ?: true
+        val isSmartOrderAcceptEnabled = prefs[Keys.SMART_ORDER_ACCEPT_ENABLED] ?: false
+        val rapido = true
         val uber = prefs[Keys.UBER_ENABLED] ?: true // Live automation gated by UberAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
         val ola = prefs[Keys.OLA_ENABLED] ?: true // Live automation gated by OlaAdapter.IS_EXPERIMENTAL_LIVE_ENABLED
         val autoAccept = prefs[Keys.AUTO_ACCEPT_ENABLED] ?: true
@@ -417,6 +452,7 @@ class RidePreferencesRepository(private val context: Context) {
             isAutoDeclineBadRidesEnabled = isAutoDecline,
             isBundleOrdersEnabled = isBundleOrdersEnabled,
             isMultiStopOrdersEnabled = isMultiStopOrdersEnabled,
+            isSmartOrderAcceptEnabled = isSmartOrderAcceptEnabled,
             rapidoEnabled = rapido,
             uberEnabled = uber,
             olaEnabled = ola,
@@ -452,7 +488,13 @@ class RidePreferencesRepository(private val context: Context) {
             },
             extraAmountFilters = decodeRules(prefs[Keys.DYNAMIC_EXTRA]),
             goToGroupsMasterEnabled = prefs[Keys.GO_TO_GROUPS_MASTER] ?: true,
-            noGoGroupsMasterEnabled = prefs[Keys.NO_GO_GROUPS_MASTER] ?: true
+            noGoGroupsMasterEnabled = prefs[Keys.NO_GO_GROUPS_MASTER] ?: true,
+            isEtaFilterEnabled = prefs[Keys.ETA_FILTER_ENABLED] ?: false,
+            maxPickupEtaMinutes = prefs[Keys.ETA_MAX_PICKUP_MINUTES]?.toIntOrNull()?.takeIf { it > 0 },
+            maxDropEtaMinutes = prefs[Keys.ETA_MAX_DROP_MINUTES]?.toIntOrNull()?.takeIf { it > 0 },
+            maxTotalRideEtaMinutes = prefs[Keys.ETA_MAX_TOTAL_MINUTES]?.toIntOrNull()?.takeIf { it > 0 },
+            timeBasedFiltersMasterEnabled = prefs[Keys.TIME_BASED_FILTERS_MASTER] ?: false,
+            timeBasedFilters = decodeTimeBasedFilters(prefs[Keys.TIME_BASED_FILTERS])
         )
         // Recompute from the actual saved individual rules, including migrated
         // legacy Filters 2–6. Mixed switches are never a blanket pause.
@@ -481,6 +523,14 @@ class RidePreferencesRepository(private val context: Context) {
 
     /** One switch = one DataStore key. Never rewrite other toggles or incomplete drafts. */
     suspend fun setDirectToggle(setting: DirectFilterToggle, enabled: Boolean) = withContext(Dispatchers.IO) {
+        if (setting == DirectFilterToggle.UBER) {
+            context.dataStore.edit { it[Keys.UBER_ENABLED] = false }
+            return@withContext
+        }
+        if (setting == DirectFilterToggle.RAPIDO) {
+            context.dataStore.edit { it[Keys.RAPIDO_ENABLED] = true }
+            return@withContext
+        }
         val key = when (setting) {
             DirectFilterToggle.MAIN -> Keys.MAIN_FILTER_ENABLED
             DirectFilterToggle.MULTIPLE_MASTER -> Keys.MULTIPLE_FILTERS_MASTER
@@ -495,7 +545,9 @@ class RidePreferencesRepository(private val context: Context) {
             DirectFilterToggle.AUTO_REJECT -> Keys.AUTO_DECLINE_BAD_RIDES
             DirectFilterToggle.BUNDLE -> Keys.BUNDLE_ORDERS_ENABLED
             DirectFilterToggle.MULTI_STOP -> Keys.MULTI_STOP_ORDERS_ENABLED
+            DirectFilterToggle.SMART_ORDER_ACCEPT -> Keys.SMART_ORDER_ACCEPT_ENABLED
             DirectFilterToggle.RAPIDO -> Keys.RAPIDO_ENABLED
+            DirectFilterToggle.UBER -> Keys.UBER_ENABLED
             DirectFilterToggle.SOUND_ALERTS -> Keys.SOUND_ALERTS_ENABLED
         }
         if (setting == DirectFilterToggle.MULTIPLE_MASTER ||
@@ -576,6 +628,78 @@ class RidePreferencesRepository(private val context: Context) {
             // still evaluate the remaining enabled rules independently.
             prefs[if (extra) Keys.EXTRA_FILTERS_MASTER else Keys.MULTIPLE_FILTERS_MASTER] =
                 rules.isNotEmpty() && rules.all { it.enabled }
+        }
+    }
+
+    /** Persist only ETA settings in one transaction; unrelated filter keys are untouched. */
+    suspend fun setEtaFilterSettings(
+        enabled: Boolean,
+        pickupMinutes: Int?,
+        dropMinutes: Int?,
+        totalMinutes: Int?
+    ) = withContext(Dispatchers.IO) {
+        val limits = listOf(pickupMinutes, dropMinutes, totalMinutes)
+        require(limits.all { it == null || it > 0 }) {
+            "ETA limits must be whole numbers greater than zero."
+        }
+        require(!enabled || limits.any { it != null }) {
+            "Set at least one ETA limit before enabling ETA Filter."
+        }
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ETA_FILTER_ENABLED] = enabled
+            prefs[Keys.ETA_MAX_PICKUP_MINUTES] = pickupMinutes?.toString() ?: "DISABLED"
+            prefs[Keys.ETA_MAX_DROP_MINUTES] = dropMinutes?.toString() ?: "DISABLED"
+            prefs[Keys.ETA_MAX_TOTAL_MINUTES] = totalMinutes?.toString() ?: "DISABLED"
+        }
+    }
+
+    suspend fun setTimeBasedFilters(filters: List<TimeBasedOrderFilter>) = withContext(Dispatchers.IO) {
+        require(filters.size <= TimeBasedOrderFilterLimits.MAX_FILTERS) { "At most ten Time Filters are supported." }
+        require(filters.map { it.id }.distinct().size == filters.size) { "Time Filter IDs must be unique." }
+        require(filters.all { it.isValidForStorage() && (!it.enabled || it.isComplete()) }) {
+            "Enabled Time Filters must have valid Min Fare, Max Pickup and Max Drop Time values."
+        }
+        context.dataStore.edit { prefs -> prefs[Keys.TIME_BASED_FILTERS] = encodeTimeBasedFilters(filters) }
+    }
+
+    /**
+     * One-time compatibility migration: the old master was only a pause gate and could be ON
+     * while every individual row was OFF. The new master action controls all saved row switches.
+     * Existing saved rows are normalized to the previously stored master state exactly once.
+     */
+    suspend fun migrateTimeBasedFiltersMasterBulkToggleOnce() = withContext(Dispatchers.IO) {
+        context.dataStore.edit { prefs ->
+            if (prefs[Keys.TIME_BASED_FILTERS_MASTER_BULK_MIGRATED] == true) return@edit
+
+            val existing = decodeTimeBasedFilters(prefs[Keys.TIME_BASED_FILTERS])
+            val masterCanEnableAll =
+                (prefs[Keys.TIME_BASED_FILTERS_MASTER] ?: false) && existing.all { it.isComplete() }
+            val synchronizedRules = existing.map { it.copy(enabled = masterCanEnableAll) }
+
+            prefs[Keys.TIME_BASED_FILTERS] = encodeTimeBasedFilters(synchronizedRules)
+            prefs[Keys.TIME_BASED_FILTERS_MASTER] = masterCanEnableAll
+            prefs[Keys.TIME_BASED_FILTERS_MASTER_BULK_MIGRATED] = true
+        }
+    }
+
+    /**
+     * The master is a bulk action, not a separate pause-only flag:
+     * it updates every existing row and the master state in one DataStore transaction.
+     */
+    suspend fun setTimeBasedFiltersMasterEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        val fallbackRules = filterConfig.first().timeBasedFilters
+        context.dataStore.edit { prefs ->
+            val existing = prefs[Keys.TIME_BASED_FILTERS]?.let(::decodeTimeBasedFilters)
+                ?: fallbackRules
+            if (enabled) {
+                require(existing.all { it.isComplete() }) {
+                    "Complete Min Fare, Max Pickup and Drop min in every rule before turning the master ON."
+                }
+            }
+            val updated = existing.map { it.copy(enabled = enabled) }
+            prefs[Keys.TIME_BASED_FILTERS] = encodeTimeBasedFilters(updated)
+            prefs[Keys.TIME_BASED_FILTERS_MASTER] = enabled
+            prefs[Keys.TIME_BASED_FILTERS_MASTER_BULK_MIGRATED] = true
         }
     }
 
@@ -720,7 +844,8 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.AUTO_DECLINE_BAD_RIDES] = config.isAutoDeclineBadRidesEnabled
             prefs[Keys.BUNDLE_ORDERS_ENABLED] = config.isBundleOrdersEnabled
             prefs[Keys.MULTI_STOP_ORDERS_ENABLED] = config.isMultiStopOrdersEnabled
-            prefs[Keys.RAPIDO_ENABLED] = config.rapidoEnabled
+            prefs[Keys.SMART_ORDER_ACCEPT_ENABLED] = config.isSmartOrderAcceptEnabled
+            prefs[Keys.RAPIDO_ENABLED] = true
             prefs[Keys.UBER_ENABLED] = config.uberEnabled
             prefs[Keys.OLA_ENABLED] = config.olaEnabled
             prefs[Keys.AUTO_ACCEPT_ENABLED] = config.autoAcceptEnabled
@@ -788,6 +913,7 @@ class RidePreferencesRepository(private val context: Context) {
             autoDeclineBadRidesEnabled = config.isAutoDeclineBadRidesEnabled,
             bundleOrdersEnabled = config.isBundleOrdersEnabled,
             multiStopOrdersEnabled = config.isMultiStopOrdersEnabled,
+            smartOrderAcceptEnabled = config.isSmartOrderAcceptEnabled,
             rapidoEnabled = config.rapidoEnabled,
             uberEnabled = config.uberEnabled,
             olaEnabled = config.olaEnabled,
@@ -806,7 +932,13 @@ class RidePreferencesRepository(private val context: Context) {
             fareMatchMinFareRupees = config.fareMatchMinFareRupees,
             fareMatchMaxFareRupees = config.fareMatchMaxFareRupees,
             distanceMatchMaxPickupKm = config.distanceMatchMaxPickupKm,
-            distanceMatchMaxDropKm = config.distanceMatchMaxDropKm
+            distanceMatchMaxDropKm = config.distanceMatchMaxDropKm,
+            etaFilterEnabled = config.isEtaFilterEnabled,
+            maxPickupEtaMinutes = config.maxPickupEtaMinutes,
+            maxDropEtaMinutes = config.maxDropEtaMinutes,
+            maxTotalRideEtaMinutes = config.maxTotalRideEtaMinutes,
+            timeBasedFiltersMasterEnabled = config.timeBasedFiltersMasterEnabled,
+            timeBasedFilters = config.timeBasedFilters.take(TimeBasedOrderFilterLimits.MAX_FILTERS)
         )
     }
 
@@ -893,11 +1025,25 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.AUTO_DECLINE_BAD_RIDES] = snapshot.autoDeclineBadRidesEnabled
             prefs[Keys.BUNDLE_ORDERS_ENABLED] = snapshot.bundleOrdersEnabled
             prefs[Keys.MULTI_STOP_ORDERS_ENABLED] = snapshot.multiStopOrdersEnabled
-            prefs[Keys.RAPIDO_ENABLED] = snapshot.rapidoEnabled
+            prefs[Keys.SMART_ORDER_ACCEPT_ENABLED] = snapshot.smartOrderAcceptEnabled
+            prefs[Keys.RAPIDO_ENABLED] = true
             prefs[Keys.UBER_ENABLED] = snapshot.uberEnabled
             prefs[Keys.OLA_ENABLED] = snapshot.olaEnabled
             prefs[Keys.AUTO_ACCEPT_ENABLED] = snapshot.autoAcceptEnabled
             prefs[Keys.SOUND_ALERTS_ENABLED] = snapshot.soundAlertsEnabled
+            prefs[Keys.ETA_FILTER_ENABLED] = snapshot.etaFilterEnabled
+            prefs[Keys.ETA_MAX_PICKUP_MINUTES] = snapshot.maxPickupEtaMinutes?.toString() ?: "DISABLED"
+            prefs[Keys.ETA_MAX_DROP_MINUTES] = snapshot.maxDropEtaMinutes?.toString() ?: "DISABLED"
+            prefs[Keys.ETA_MAX_TOTAL_MINUTES] = snapshot.maxTotalRideEtaMinutes?.toString() ?: "DISABLED"
+            val restoredTimeBasedFilters =
+                snapshot.timeBasedFilters.take(TimeBasedOrderFilterLimits.MAX_FILTERS)
+            val restoredTimeBasedMasterEnabled =
+                snapshot.timeBasedFiltersMasterEnabled && restoredTimeBasedFilters.all { it.isComplete() }
+            prefs[Keys.TIME_BASED_FILTERS_MASTER] = restoredTimeBasedMasterEnabled
+            prefs[Keys.TIME_BASED_FILTERS] = encodeTimeBasedFilters(
+                restoredTimeBasedFilters.map { it.copy(enabled = restoredTimeBasedMasterEnabled) }
+            )
+            prefs[Keys.TIME_BASED_FILTERS_MASTER_BULK_MIGRATED] = true
 
             // A reinstall or restore must never auto-start the automation runtime.
             // Android permissions/accessibility can change across reinstalls.

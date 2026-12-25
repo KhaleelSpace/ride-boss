@@ -5,7 +5,8 @@ enum class RideHistoryOutcome(val label: String) {
     REJECTED("Rejected"),
     FILTERED("Filtered"),
     NOT_CONFIRMED("Not Confirmed"),
-    SKIPPED("Skipped")
+    SKIPPED("Skipped"),
+    OBSERVED("Observed")
 }
 
 /**
@@ -22,6 +23,8 @@ fun classifyRideHistoryOutcome(
 ): RideHistoryOutcome {
     val d = decision.trim().uppercase()
     val r = reason.trim().uppercase()
+
+    if (d == "UBER_OBSERVED") return RideHistoryOutcome.OBSERVED
 
     if (
         d == "ACCEPTED" ||
@@ -100,4 +103,27 @@ fun classifyRideHistoryOutcome(
 
     // Remaining legacy Ignore outcomes have no separate action category; show as Skipped.
     return RideHistoryOutcome.SKIPPED
+}
+
+/** Legacy narrow detector for the older missed-accept diagnostic metric; not a History category. */
+fun isMissedRideHistoryDecision(decision: String): Boolean {
+    val value = decision.trim()
+    return value.equals("ACCEPT DECISION", ignoreCase = true) ||
+        value.equals("ACCEPT_FAILED", ignoreCase = true) ||
+        value.equals("TAKEN_BY_ANOTHER", ignoreCase = true) ||
+        value.contains("TAKEN BY ANOTHER", ignoreCase = true)
+}
+
+/**
+ * The History "Ignored" bucket contains filtered and skipped outcomes only.
+ * Not Confirmed has its own category, so the two filters never overlap.
+ */
+fun isIgnoredRideHistoryRecord(
+    decision: String,
+    reason: String = "",
+    isBundleOrder: Boolean = false
+): Boolean {
+    val outcome = classifyRideHistoryOutcome(decision, reason, isBundleOrder)
+    return outcome == RideHistoryOutcome.FILTERED ||
+        outcome == RideHistoryOutcome.SKIPPED
 }

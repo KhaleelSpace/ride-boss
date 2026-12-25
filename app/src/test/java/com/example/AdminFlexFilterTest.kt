@@ -238,8 +238,13 @@ class AdminFlexFilterTest {
         assertTrue(more.contains("if (isAdmin) {"))
         assertTrue(more.contains("Admin Settings"))
         assertTrue(more.contains("Color(0xFFDFEDF5)")) // Icy blue-grey
-        assertTrue(admin.contains("Color(0xFFE2F3DA)")) // Lime-sage
-        assertTrue(admin.contains("Color(0xFFF3E3F5)")) // Light orchid
+        assertTrue(admin.contains("rideBossFlexFilterColors()")) // Warm gold Flex Filter palette
+        assertTrue(admin.contains("rideBossPickupGuardColors()")) // Cool teal Pickup Guard palette
+        val palettes = source("ui/theme/RideCardPalette.kt")
+        assertTrue(palettes.contains("Color(0xFFE5EDF7)"))
+        assertTrue(palettes.contains("Color(0xFFDDF3F3)"))
+        assertTrue(palettes.contains("Color(0xFF26394B)"))
+        assertTrue(palettes.contains("Color(0xFF1F3D43)"))
         assertTrue(admin.contains("admin_flex_filter_toggle"))
         assertTrue(admin.contains("admin_flex_min_fare"))
         assertTrue(admin.contains("admin_flex_max_pickup"))

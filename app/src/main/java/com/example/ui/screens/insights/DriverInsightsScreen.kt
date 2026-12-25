@@ -1,5 +1,7 @@
 package com.example.ui.screens.insights
 
+import com.example.model.pickupLocalityForInsights
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -81,16 +83,24 @@ fun DriverInsightsScreen(
         displayHour.toString() + if (hour < 12) " AM" else " PM"
     } ?: "—"
     val commonPickupArea = remember(realRecords) {
-        realRecords.asSequence().map { it.pickupArea.trim() }
-            .filter { it.isNotBlank() }
-            .groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        val localities = realRecords.mapNotNull {
+            pickupLocalityForInsights(it.pickupArea)
+        }
+        val commonKey = localities
+            .groupingBy { it.lowercase(Locale.ROOT) }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key
+        commonKey?.let { key ->
+            localities.firstOrNull { it.equals(key, ignoreCase = true) }
+        }
     }
     val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale("en", "IN")) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .rideBossColorfulPageBackground()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -235,12 +245,45 @@ private fun InsightMetricCard(
 
 @Composable
 private fun InsightDetailRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-        Text(value, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    if (value.length > 18) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                label,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
+            Text(
+                value,
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End
+            )
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                label,
+                modifier = Modifier.weight(1.1f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp
+            )
+            Text(
+                value,
+                modifier = Modifier.weight(0.9f),
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End
+            )
+        }
     }
 }

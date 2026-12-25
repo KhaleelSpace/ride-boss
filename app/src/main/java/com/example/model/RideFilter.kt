@@ -101,7 +101,17 @@ data class RideFilterConfig(
     val fareMatchMinFareRupees: Float? = null,
     val fareMatchMaxFareRupees: Float? = null,
     val distanceMatchMaxPickupKm: Float? = null,
-    val distanceMatchMaxDropKm: Float? = null
+    val distanceMatchMaxDropKm: Float? = null,
+    // Rapido-only ETA thresholds. Null means that criterion is not configured.
+    val isEtaFilterEnabled: Boolean = false,
+    val maxPickupEtaMinutes: Int? = null,
+    val maxDropEtaMinutes: Int? = null,
+    val maxTotalRideEtaMinutes: Int? = null,
+    // Independent Rapido offer-quality gate. Defaults OFF.
+    val isSmartOrderAcceptEnabled: Boolean = false,
+    // Up to ten Time-Based rules; the master switch bulk-enables or bulk-disables every saved row.
+    val timeBasedFiltersMasterEnabled: Boolean = false,
+    val timeBasedFilters: List<TimeBasedOrderFilter> = emptyList()
 ) {
     fun effectiveNormalFilters(): List<DynamicFilterRule> =
         additionalNormalFilters ?: DynamicFilterRules.fromLegacy(this)

@@ -147,20 +147,10 @@ class RideRuleEngine {
             findMatchedNoGoArea(segments, noGoAreas)
         } else null
         if (noGo != null) {
-            // Manual Choice obeys the same NO GO preference as the normal rule path.
-            // Legacy Ignore is a no-tap Skip, never a third action.
-            val selectedAction = if (noGo.preferredAction == AreaAction.IGNORE) {
-                AreaAction.SKIP
-            } else {
-                noGo.preferredAction
-            }
-            val decision = when (selectedAction) {
-                AreaAction.REJECT -> RuleDecision.REJECT
-                AreaAction.SKIP, AreaAction.IGNORE -> RuleDecision.SKIP
-            }
+            // NO GO is always a rejection rule, including legacy saved Skip/Ignore groups.
             return RideRuleResult(
-                decision,
-                "Manual Choice — NO GO Drop Area: '${noGo.name}' • ${selectedAction.displayName}",
+                RuleDecision.REJECT,
+                "Manual Choice — NO GO Drop Area: '${noGo.name}' • Reject",
                 "PICKUP_GUARD_NO_GO_RULE",
                 matchedArea = noGo.name
             )
@@ -369,22 +359,11 @@ class RideRuleEngine {
             findMatchedNoGoArea(dropSegments, noGoAreas)
         } else null
         if (matchedNoGo != null) {
-            // A matching NO GO group is always evaluated before GO TO. Its saved
-            // action determines the result. REJECT uses the coordinator's verified card-local
-            // Rapido Reject path; SKIP and IGNORE never trigger an Accept or Reject tap.
-            // Legacy saved IGNORE groups now use the same safe no-tap behavior as SKIP.
-            val selectedAction = if (matchedNoGo.preferredAction == AreaAction.IGNORE) {
-                AreaAction.SKIP
-            } else {
-                matchedNoGo.preferredAction
-            }
-            val decision = when (selectedAction) {
-                AreaAction.REJECT -> RuleDecision.REJECT
-                AreaAction.SKIP, AreaAction.IGNORE -> RuleDecision.SKIP
-            }
+            // NO GO is always evaluated before GO TO and always uses the verified Reject path.
+            // Legacy saved Skip/Ignore values are normalized to the same fixed Reject behavior.
             return RideRuleResult(
-                decision = decision,
-                reason = "Matched Danger / NO GO Drop Area: '${matchedNoGo.name}' • ${selectedAction.displayName}",
+                decision = RuleDecision.REJECT,
+                reason = "Matched Danger / NO GO Drop Area: '${matchedNoGo.name}' • Reject",
                 appliedRule = "NO_GO_AREA_RULE",
                 processingTimeMs = System.currentTimeMillis() - startTime,
                 matchedArea = matchedNoGo.name
@@ -474,7 +453,8 @@ class RideRuleEngine {
                 reason = "Matched GO TO '${passingCustomGoToGroup.name}' + Custom Area Settings",
                 appliedRule = "GO_TO_CUSTOM_ACCEPT_RULE",
                 processingTimeMs = System.currentTimeMillis() - startTime,
-                matchedArea = passingCustomGoToGroup.name
+                matchedArea = passingCustomGoToGroup.name,
+                matchedWord = passingCustomGoToGroup.areas.firstOrNull { CompleteLocationMatcher.matches(dropSegments, it) }
             )
         }
 
@@ -513,7 +493,7 @@ class RideRuleEngine {
             if (hasEnabledGoTo) {
                 return RideRuleResult(
                     decision = RuleDecision.IGNORE,
-                    reason = "Quick Random Mode is unavailable while GO TO groups are active.",
+                    reason = "Random Mode is unavailable while GO TO groups are active.",
                     appliedRule = "FASTEST_MODE_GO_TO_CONFLICT",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )
@@ -524,7 +504,7 @@ class RideRuleEngine {
                 val decision = badRideDecision
                 return RideRuleResult(
                     decision = decision,
-                    reason = "Quick Random Mode: Pickup distance unknown/missing; auto-accept prevented",
+                    reason = "Random Mode: Pickup distance unknown/missing; auto-accept prevented",
                     appliedRule = "FASTEST_MODE_UNKNOWN_PICKUP_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )
@@ -534,7 +514,7 @@ class RideRuleEngine {
                 val decision = badRideDecision
                 return RideRuleResult(
                     decision = decision,
-                    reason = "Quick Random Mode: Pickup ${input.pickupDistanceKm} km > Max $fastestMaxPickup km",
+                    reason = "Random Mode: Pickup ${input.pickupDistanceKm} km > Max $fastestMaxPickup km",
                     appliedRule = "FASTEST_MODE_MAX_PICKUP_RULE",
                     processingTimeMs = System.currentTimeMillis() - startTime
                 )
@@ -542,7 +522,7 @@ class RideRuleEngine {
 
             return RideRuleResult(
                 decision = RuleDecision.ACCEPT,
-                reason = "Quick Random Mode: Pickup ${input.pickupDistanceKm} km <= Max ${fastestMaxPickup ?: "unlimited"} km",
+                reason = "Random Mode: Pickup ${input.pickupDistanceKm} km <= Max ${fastestMaxPickup ?: "unlimited"} km",
                 appliedRule = "FASTEST_MODE_RULE",
                 processingTimeMs = System.currentTimeMillis() - startTime
             )
@@ -710,7 +690,8 @@ class RideRuleEngine {
                 reason = "Matched GO TO '${matchedFilterSettingsGoToGroup.name}' + Filter Settings / ${matchedCandidate.label} ($winningDetails)",
                 appliedRule = matchedCandidate.goToAcceptRule,
                 processingTimeMs = System.currentTimeMillis() - startTime,
-                matchedArea = matchedFilterSettingsGoToGroup.name
+                matchedArea = matchedFilterSettingsGoToGroup.name,
+                matchedWord = matchedFilterSettingsGoToGroup.areas.firstOrNull { CompleteLocationMatcher.matches(dropSegments, it) }
             )
         }
 

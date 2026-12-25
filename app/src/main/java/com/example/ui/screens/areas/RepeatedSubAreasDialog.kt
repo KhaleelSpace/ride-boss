@@ -47,6 +47,7 @@ import com.example.model.AreaGroupSearchSide
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.SavedAreaOwner
+import com.example.model.LocalitySuffixGrouping
 import com.example.model.findAllSubAreasForReview
 import com.example.model.filterSubAreasForReview
 import com.example.model.normalizeAreaNameCrossCategory
@@ -78,9 +79,10 @@ fun RepeatedSubAreasDialog(
         findAllSubAreasForReview(goToGroups, noGoGroups)
     }
     val searchKey = normalizeAreaNameCrossCategory(searchQuery)
-    val visible = remember(allAreas, repeatedOnly, searchKey) {
+    val filteredAreas: List<com.example.model.RepeatedSubArea> =
         filterSubAreasForReview(allAreas, searchQuery, repeatedOnly)
-    }
+    val visible: List<com.example.model.RepeatedSubArea> =
+        LocalitySuffixGrouping.sortedBySuffix(filteredAreas) { it.name }
 
     val dialogMaxHeight = (LocalConfiguration.current.screenHeightDp * 0.86f)
         .dp.coerceAtLeast(320.dp)
