@@ -624,7 +624,7 @@ class HomeFilterUiContractTest {
         assertTrue(card.contains("actionSnackbarHost.showSnackbar("))
         assertTrue(card.contains("Tap Save to apply."))
         assertTrue(home.contains("actionSnackbarHost = actionSnackbarHost"))
-        assertFalse(card.contains("Modifier.size(40.dp).testTag(\"time_based_row_switch_\\$index\")"))
+        assertFalse(card.contains("Modifier.size(40.dp).testTag(\"time_based_row_switch_\$index\")"))
         assertTrue(card.contains("placeholder = { Text(\"₹100\""))
         assertTrue(card.contains("placeholder = { Text(\"0.8\""))
         assertTrue(card.contains("placeholder = { Text(\"35\""))
