@@ -51,8 +51,8 @@ internal data class DropNavigationTarget(
 internal fun buildDropNavigationTarget(rawAddress: String?): DropNavigationTarget? {
     val address = rawAddress
         ?.trim()
-        ?.replace(Regex("""\\s+"""), " ")
-        ?.replace(Regex("""(?i)^(?:drop|destination)\\s*:\\s*"""), "")
+        ?.replace(Regex("\\s+"), " ")
+        ?.replace(Regex("(?i)^(?:drop|destination)\\s*:\\s*"), "")
         ?.trim()
         ?.takeIf { it.isNotBlank() && !it.equals("Not available", ignoreCase = true) }
         ?: return null
@@ -60,7 +60,7 @@ internal fun buildDropNavigationTarget(rawAddress: String?): DropNavigationTarge
     // Rapido cards commonly place the broad locality before a more exact venue.
     // Accept normal dash variants and the legacy mojibake separators without
     // discarding either side of the captured address.
-    val localitySeparator = Regex("""\\s+(?:â€”|â€“|—|–|-)\\s+""")
+    val localitySeparator = Regex("\\s+(?:â€”|â€“|—|–|-)\\s+")
     val separator = localitySeparator.find(address)
     val query = if (separator != null) {
         val locality = address.substring(0, separator.range.first).trim()
