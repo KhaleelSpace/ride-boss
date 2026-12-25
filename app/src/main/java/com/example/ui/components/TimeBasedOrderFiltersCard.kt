@@ -23,6 +23,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,16 +91,39 @@ fun TimeBasedOrderFiltersCard(
     val cardSurface = rideBossSoftSurface(Color(0xFFEAF7F5), Color(0xFF173B38))
     val rowSurface = rideBossSoftSurface(Color(0xFFF7FCFB), Color(0xFF204944))
     val border = rideBossSoftSurface(Color(0xFFA7D5CE), Color(0xFF397A72))
-    var drafts by remember(rules) {
-        mutableStateOf(rules.map {
-            TimeBasedFilterDraft(
-                id = it.id,
-                enabled = it.enabled,
-                minFare = it.minFareRupees?.let(::formatNumber).orEmpty(),
-                maxPickup = it.maxPickupKm?.let(::formatNumber).orEmpty(),
-                maxDropMinutes = it.maxDropTimeMinutes?.let(::formatNumber).orEmpty()
-            )
-        })
+    fun draftsFromRules(source: List<TimeBasedOrderFilter>) = source.map {
+        TimeBasedFilterDraft(
+            id = it.id,
+            enabled = it.enabled,
+            minFare = it.minFareRupees?.let(::formatNumber).orEmpty(),
+            maxPickup = it.maxPickupKm?.let(::formatNumber).orEmpty(),
+            maxDropMinutes = it.maxDropTimeMinutes?.let(::formatNumber).orEmpty()
+        )
+    }
+    var drafts by remember { mutableStateOf(draftsFromRules(rules)) }
+    var lastPersistedRules by remember { mutableStateOf(rules) }
+
+    // A master bulk-toggle changes only persisted enabled flags. Preserve any unsaved
+    // input text and newly added draft rows while refreshing those flags from DataStore.
+    // A normal Save (criteria/order/IDs changed) still refreshes the drafts from persisted data.
+    LaunchedEffect(rules) {
+        if (rules != lastPersistedRules) {
+            val onlyEnabledFlagsChanged =
+                rules.size == lastPersistedRules.size &&
+                    rules.zip(lastPersistedRules).all { (current, previous) ->
+                        current.copy(enabled = previous.enabled) == previous
+                    }
+
+            if (onlyEnabledFlagsChanged) {
+                val enabledById = rules.associate { it.id to it.enabled }
+                drafts = drafts.map { draft ->
+                    enabledById[draft.id]?.let { enabled -> draft.copy(enabled = enabled) } ?: draft
+                }
+            } else {
+                drafts = draftsFromRules(rules)
+            }
+            lastPersistedRules = rules
+        }
     }
     var expanded by remember { mutableStateOf(true) }
     var validationMessage by remember { mutableStateOf<String?>(null) }
