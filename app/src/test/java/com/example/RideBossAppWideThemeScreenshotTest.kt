@@ -351,7 +351,8 @@ class RideBossAppWideThemeScreenshotTest {
         composeTestRule.onNodeWithTag("home_profile_logo").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_page_title").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_quick_access_heading").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_performance_outcomes").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_today_accepted_fare").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_today_accepted_count").fetchSemanticsNode()
     }
 
     @Test fun homeDark() {
@@ -364,7 +365,8 @@ class RideBossAppWideThemeScreenshotTest {
         composeTestRule.onNodeWithTag("home_profile_logo").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_page_title").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_quick_access_heading").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_performance_outcomes").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_today_accepted_fare").fetchSemanticsNode()
+        composeTestRule.onNodeWithTag("home_today_accepted_count").fetchSemanticsNode()
     }
 
     private fun assertGlobalFilterModeControls() {
