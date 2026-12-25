@@ -23,15 +23,15 @@ class HistorySnapshotTotalsTest {
 
         assertEquals(6, totals.totalOrders)
         assertEquals(1, totals.accepted)
-        assertEquals(2, totals.filtered)
+        assertEquals(1, totals.filtered)
         assertEquals(2, totals.notConfirmed)
         assertEquals(1, totals.skipped)
-        assertEquals(2, totals.ignored)
         assertEquals(1, totals.rejected)
-        // The visible History outcome categories are disjoint and account for every real order.
+        // Visible History outcome categories are disjoint and account for every real order.
         assertEquals(
             totals.totalOrders,
-            totals.accepted + totals.ignored + totals.rejected + totals.notConfirmed
+            totals.accepted + totals.filtered + totals.skipped +
+                totals.rejected + totals.notConfirmed
         )
         assertEquals(141f, totals.acceptedFareRupees, 0f)
     }

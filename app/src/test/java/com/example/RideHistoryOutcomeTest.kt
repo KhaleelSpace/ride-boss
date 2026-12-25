@@ -2,7 +2,6 @@ package com.example
 
 import com.example.model.RideHistoryOutcome
 import com.example.model.classifyRideHistoryOutcome
-import com.example.model.isIgnoredRideHistoryRecord
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -41,27 +40,23 @@ class RideHistoryOutcomeTest {
     }
 
     @Test
-    fun notConfirmedOutcomesAreExcludedFromIgnoredHistoryCategory() {
-        val notConfirmedRecords = listOf(
-            "ACCEPT DECISION" to "Accept result waiting for confirmation",
-            "REJECT PENDING" to "Reject dispatched; waiting for Rapido",
-            "REJECT FAILED" to "No positive rejection result observed",
-            "IGNORED" to "Ride meets active fare and distance criteria"
+    fun filteredSkippedRejectedAndNotConfirmedAreDistinctOutcomes() {
+        assertEquals(
+            RideHistoryOutcome.FILTERED,
+            classifyRideHistoryOutcome("IGNORED", "Fare below minimum")
         )
-
-        notConfirmedRecords.forEach { (decision, reason) ->
-            assertEquals(
-                RideHistoryOutcome.NOT_CONFIRMED,
-                classifyRideHistoryOutcome(decision, reason)
-            )
-            org.junit.Assert.assertFalse(
-                "Not Confirmed must not also appear under Ignored: $decision",
-                isIgnoredRideHistoryRecord(decision, reason)
-            )
-        }
-
-        assertEquals(true, isIgnoredRideHistoryRecord("IGNORED", "Fare below minimum"))
-        assertEquals(true, isIgnoredRideHistoryRecord("SKIPPED", "Bundle Orders OFF"))
+        assertEquals(
+            RideHistoryOutcome.SKIPPED,
+            classifyRideHistoryOutcome("IGNORED", "Bundle Orders OFF")
+        )
+        assertEquals(
+            RideHistoryOutcome.NOT_CONFIRMED,
+            classifyRideHistoryOutcome("REJECT PENDING", "Reject dispatched; waiting for Rapido")
+        )
+        assertEquals(
+            RideHistoryOutcome.REJECTED,
+            classifyRideHistoryOutcome("SUCCESS-REJECTED", "Reject confirmed")
+        )
     }
 
     @Test

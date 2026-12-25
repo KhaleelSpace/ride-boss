@@ -132,16 +132,14 @@ class RideHistoryRepository(
 
         val accepted = outcomes.count { it == RideHistoryOutcome.ACCEPTED }
         val rejected = outcomes.count { it == RideHistoryOutcome.REJECTED }
-        // A successful Reject is still a filtered offer; its individual card keeps REJECTED.
-        val filtered = outcomes.count {
-            it == RideHistoryOutcome.FILTERED || it == RideHistoryOutcome.REJECTED
-        }
+        // Keep Filtered, Rejected and Skipped as distinct outcomes.
+        val filtered = outcomes.count { it == RideHistoryOutcome.FILTERED }
         val notConfirmed = outcomes.count { it == RideHistoryOutcome.NOT_CONFIRMED }
         val skipped = outcomes.count { it == RideHistoryOutcome.SKIPPED }
         // Retain the legacy diagnostic count without exposing a separate customer category.
         val ignored = metricRecords.count { it.decision.startsWith("IGNORE", ignoreCase = true) }
 
-        // Accepted + Filtered + Not Confirmed + Skipped accounts for every detected order.
+        // Accepted + Filtered + Rejected + Not Confirmed + Skipped are distinct outcomes.
 
         fun isMissedDecision(decision: String): Boolean {
             val d = decision.trim()

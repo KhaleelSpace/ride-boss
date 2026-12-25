@@ -36,6 +36,8 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material3.AlertDialog
@@ -77,7 +79,6 @@ import com.example.database.RideHistoryEntity
 import com.example.model.WeeklySummaryData
 import com.example.model.RideHistoryOutcome
 import com.example.model.classifyRideHistoryOutcome
-import com.example.model.isIgnoredRideHistoryRecord
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.RideBossBrandHeader
 import com.example.ui.theme.*
@@ -96,7 +97,6 @@ internal data class HistorySnapshotTotals(
     val filtered: Int = 0,
     val notConfirmed: Int = 0,
     val skipped: Int = 0,
-    val ignored: Int = 0,
     val rejected: Int = 0,
     val acceptedFareRupees: Float = 0f,
     val observed: Int = 0
@@ -118,9 +118,7 @@ internal fun calculateHistorySnapshotTotals(records: List<RideHistoryEntity>): H
         )
     }
     val accepted = outcomes.count { it == RideHistoryOutcome.ACCEPTED }
-    val filtered = outcomes.count {
-        it == RideHistoryOutcome.FILTERED || it == RideHistoryOutcome.REJECTED
-    }
+    val filtered = outcomes.count { it == RideHistoryOutcome.FILTERED }
     val acceptedFare = realRecords.indices
         .filter { outcomes[it] == RideHistoryOutcome.ACCEPTED }
         .sumOf { realRecords[it].fare.toDouble() }
@@ -132,16 +130,6 @@ internal fun calculateHistorySnapshotTotals(records: List<RideHistoryEntity>): H
         filtered = filtered,
         notConfirmed = outcomes.count { it == RideHistoryOutcome.NOT_CONFIRMED },
         skipped = outcomes.count { it == RideHistoryOutcome.SKIPPED },
-        ignored = realRecords.indices.count { index ->
-            val record = realRecords[index]
-            isIgnoredRideHistoryRecord(
-                decision = record.decision,
-                reason = record.decisionReason,
-                isBundleOrder = record.decisionReason.contains("Bundle Order", ignoreCase = true) ||
-                    record.pickupArea.contains("Bundle Order", ignoreCase = true) ||
-                    record.dropArea.contains("Bundle Order", ignoreCase = true)
-            )
-        },
         rejected = outcomes.count { it == RideHistoryOutcome.REJECTED },
         acceptedFareRupees = acceptedFare
     )
@@ -181,7 +169,8 @@ private fun HistoryStatusTile(
     val accent = when (chip) {
         HistoryFilterChip.ALL -> Color(0xFF397FB8)
         HistoryFilterChip.ACCEPTED -> PrimaryForest
-        HistoryFilterChip.IGNORED -> RideAccentAmber
+        HistoryFilterChip.FILTERED -> CrimsonRed
+        HistoryFilterChip.SKIPPED -> RideAccentBlue
         HistoryFilterChip.REJECTED -> CrimsonRed
         HistoryFilterChip.NOT_CONFIRMED -> RideAccentAmber
         HistoryFilterChip.OBSERVED -> Color(0xFF7767B8)
@@ -189,7 +178,8 @@ private fun HistoryStatusTile(
     val icon = when (chip) {
         HistoryFilterChip.ALL -> Icons.Default.History
         HistoryFilterChip.ACCEPTED -> Icons.Default.CheckCircle
-        HistoryFilterChip.IGNORED -> Icons.Default.AccessTime
+        HistoryFilterChip.FILTERED -> Icons.Default.FilterList
+        HistoryFilterChip.SKIPPED -> Icons.Default.SkipNext
         HistoryFilterChip.REJECTED -> Icons.Default.Close
         HistoryFilterChip.NOT_CONFIRMED -> Icons.Default.Schedule
         HistoryFilterChip.OBSERVED -> Icons.Default.Visibility
@@ -470,7 +460,8 @@ fun RideHistoryScreen(
                     val count = when (chip) {
                         HistoryFilterChip.ALL -> snapshotTotals.totalOrders
                         HistoryFilterChip.ACCEPTED -> snapshotTotals.accepted
-                        HistoryFilterChip.IGNORED -> snapshotTotals.ignored
+                        HistoryFilterChip.FILTERED -> snapshotTotals.filtered
+                        HistoryFilterChip.SKIPPED -> snapshotTotals.skipped
                         HistoryFilterChip.REJECTED -> snapshotTotals.rejected
                         HistoryFilterChip.NOT_CONFIRMED -> snapshotTotals.notConfirmed
                         HistoryFilterChip.OBSERVED -> snapshotTotals.observed

@@ -528,7 +528,7 @@ class RapidoLiveActionTest {
         val noGoHistory = historyRepository.historyList.first()
         assertEquals("REJECTED", noGoHistory.first().decision)
         assertEquals(1, historyRepository.computeStats(noGoHistory).areaFiltered)
-        assertEquals(1, historyRepository.computeStats(noGoHistory).filtered)
+        assertEquals(0, historyRepository.computeStats(noGoHistory).filtered)
         assertEquals(1, historyRepository.computeStats(noGoHistory).rejected)
 
         // Add GO TO Area
@@ -566,7 +566,8 @@ class RapidoLiveActionTest {
         assertEquals(2, mockExecutor.rejectCallCount)
         val filteredHistory = historyRepository.historyList.first()
         assertEquals(2, historyRepository.computeStats(filteredHistory).areaFiltered)
-        assertEquals(2, historyRepository.computeStats(filteredHistory).filtered)
+        assertEquals(0, historyRepository.computeStats(filteredHistory).filtered)
+        assertEquals(2, historyRepository.computeStats(filteredHistory).rejected)
         assertEquals(0, historyRepository.computeStats(filteredHistory).ignored)
 
         val goToOffer = RideRuleInput(
@@ -1397,7 +1398,8 @@ class RapidoLiveActionTest {
         assertEquals(1, mockExecutor.rejectCallCount)
         val history = historyRepository.historyList.first()
         assertEquals("REJECTED", history.first().decision)
-        assertEquals("Auto Reject ON remains in the Filtered total", 1, historyRepository.computeStats(history).filtered)
+        assertEquals("Confirmed Auto Reject is counted only as Rejected", 0, historyRepository.computeStats(history).filtered)
+        assertEquals(1, historyRepository.computeStats(history).rejected)
     }
 
     @Test
@@ -1529,7 +1531,8 @@ class RapidoLiveActionTest {
         assertEquals(1, mockExecutor.rejectCallCount)
         val history = historyRepository.historyList.first { it.isNotEmpty() }
         assertEquals("REJECTED", history.single().decision)
-        assertEquals(1, historyRepository.computeStats(history).filtered)
+        assertEquals(0, historyRepository.computeStats(history).filtered)
+        assertEquals(1, historyRepository.computeStats(history).rejected)
     }
 
     @Test
