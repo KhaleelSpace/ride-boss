@@ -950,43 +950,25 @@ private fun ActiveHomeDashboard(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "ACCEPTED FARE",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.7.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "₹${String.format(java.util.Locale.US, "%.0f", todayPerformance.totalAcceptedFareRupees)}",
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.Black,
-                            color = if (rideBossIsDarkTheme()) Color(0xFFA3F0BE) else PrimaryForestDark,
-                            modifier = Modifier.testTag("home_today_accepted_fare")
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            "${todayPerformance.accepted} accepted",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            "${todayPerformance.acceptanceRatePercent.toInt()}% acceptance",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "ACCEPTED FARE",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.7.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "₹${String.format(java.util.Locale.US, "%.0f", todayPerformance.totalAcceptedFareRupees)}",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Black,
+                        color = if (rideBossIsDarkTheme()) Color(0xFFA3F0BE) else PrimaryForestDark,
+                        modifier = Modifier.testTag("home_today_accepted_fare")
+                    )
                 }
 
-                // Preview B keeps the three requested ride outcomes in one balanced metric row.
+                // Four mutually exclusive dashboard outcomes cover every detected ride.
+                // Filtered includes confirmed rejects; Not Confirmed includes missed orders.
                 Row(
                     modifier = Modifier.fillMaxWidth().testTag("home_performance_outcomes"),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -994,7 +976,14 @@ private fun ActiveHomeDashboard(
                 ) {
                     PerformanceMiniStat("Accepted", todayPerformance.accepted.toString(), PrimaryForest, Modifier.weight(1f))
                     PerformanceMiniStat("Filtered", todayPerformance.filtered.toString(), CrimsonRed, Modifier.weight(1f))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().testTag("home_performance_outcomes_secondary"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     PerformanceMiniStat("Skipped", todayPerformance.skipped.toString(), RideAccentBlue, Modifier.weight(1f))
+                    PerformanceMiniStat("Not Confirmed", todayPerformance.notConfirmed.toString(), RideAccentAmber, Modifier.weight(1f))
                 }
             }
         }

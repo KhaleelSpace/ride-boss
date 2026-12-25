@@ -22,5 +22,9 @@ class HomePerformanceUiContractTest {
         assertTrue(source.contains("ACCEPTED FARE"))
         assertTrue(source.contains("todayPerformance.totalAcceptedFareRupees"))
         assertTrue(source.contains("home_today_accepted_fare"))
+        assertTrue(source.contains("todayPerformance.totalAcceptedFareRupees"))
+        assertTrue(source.contains('testTag("home_performance_outcomes_secondary")'))
+        assertTrue(source.contains('PerformanceMiniStat("Not Confirmed", todayPerformance.notConfirmed.toString()'))
+        org.junit.Assert.assertFalse(source.contains("todayPerformance.acceptanceRatePercent"))
     }
 }
