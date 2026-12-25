@@ -950,33 +950,44 @@ private fun ActiveHomeDashboard(
                     }
                 }
 
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        "ACCEPTED FARE",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.7.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "₹${String.format(java.util.Locale.US, "%.0f", todayPerformance.totalAcceptedFareRupees)}",
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Black,
-                        color = if (rideBossIsDarkTheme()) Color(0xFFA3F0BE) else PrimaryForestDark,
-                        modifier = Modifier.testTag("home_today_accepted_fare")
-                    )
-                }
-
-                // Home stays a quick three-outcome summary. Missed / not-confirmed
-                // investigations remain in History instead of repeating here.
                 Row(
-                    modifier = Modifier.fillMaxWidth().testTag("home_performance_outcomes"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PerformanceMiniStat("Accepted", todayPerformance.accepted.toString(), PrimaryForest, Modifier.weight(1f))
-                    PerformanceMiniStat("Filtered", todayPerformance.filtered.toString(), CrimsonRed, Modifier.weight(1f))
-                    PerformanceMiniStat("Skipped", todayPerformance.skipped.toString(), RideAccentBlue, Modifier.weight(1f))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "ACCEPTED FARE",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.7.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "₹${String.format(java.util.Locale.US, "%.0f", todayPerformance.totalAcceptedFareRupees)}",
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (rideBossIsDarkTheme()) Color(0xFFA3F0BE) else PrimaryForestDark,
+                            modifier = Modifier.testTag("home_today_accepted_fare")
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            "ACCEPTED",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = todayPerformance.accepted.toString(),
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (rideBossIsDarkTheme()) Color(0xFFA3F0BE) else PrimaryForestDark,
+                            modifier = Modifier.testTag("home_today_accepted_count")
+                        )
+                    }
+                }
                 }
             }
         }
