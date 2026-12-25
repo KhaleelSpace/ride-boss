@@ -173,11 +173,13 @@ jobs:
                 ["git", "show", f"{base_sha}:{path}"], text=True
             )
             current = pathlib.Path(path).read_text(encoding="utf-8")
-            anchor = '  implementation(platform(libs.firebase.bom))\\n'
-            addition = '  implementation("com.google.mlkit:text-recognition:16.0.1")\\n'
-            if base.count(anchor) != 1:
+            lines = base.splitlines()
+            anchor = "  implementation(platform(libs.firebase.bom))"
+            addition = '  implementation("com.google.mlkit:text-recognition:16.0.1")'
+            if lines.count(anchor) != 1:
                 raise SystemExit("Could not uniquely locate the approved dependency insertion point.")
-            expected = base.replace(anchor, anchor + addition, 1)
+            lines.insert(lines.index(anchor) + 1, addition)
+            expected = "\\n".join(lines) + ("\\n" if base.endswith("\\n") else "")
             if current != expected:
                 raise SystemExit(
                     "app/build.gradle.kts must contain only the approved ML Kit OCR dependency addition."
