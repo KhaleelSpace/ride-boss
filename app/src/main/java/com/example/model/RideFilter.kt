@@ -109,7 +109,7 @@ data class RideFilterConfig(
     val maxTotalRideEtaMinutes: Int? = null,
     // Independent Rapido offer-quality gate. Defaults OFF.
     val isSmartOrderAcceptEnabled: Boolean = false,
-    // Five independent Time-Based filters; master OFF pauses matching without changing row switches.
+    // Up to ten Time-Based rules; the master switch bulk-enables or bulk-disables every saved row.
     val timeBasedFiltersMasterEnabled: Boolean = false,
     val timeBasedFilters: List<TimeBasedOrderFilter> = emptyList()
 ) {

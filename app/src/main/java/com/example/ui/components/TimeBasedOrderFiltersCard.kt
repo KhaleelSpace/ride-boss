@@ -159,7 +159,18 @@ fun TimeBasedOrderFiltersCard(
                 }
                 Switch(
                     checked = masterEnabled,
-                    onCheckedChange = onMasterEnabledChange,
+                    onCheckedChange = { enabled ->
+                        if (enabled && drafts.any { !it.complete() }) {
+                            val message =
+                                "Complete Min Fare, Pickup km and Drop min in every rule before turning the master ON."
+                            validationMessage = message
+                            feedbackScope.launch { actionSnackbarHost.showSnackbar(message) }
+                        } else {
+                            drafts = drafts.map { it.copy(enabled = enabled) }
+                            validationMessage = null
+                            onMasterEnabledChange(enabled)
+                        }
+                    },
                     colors = SwitchDefaults.colors(checkedTrackColor = accent),
                     modifier = Modifier.testTag("time_based_master_switch")
                 )
@@ -199,6 +210,7 @@ fun TimeBasedOrderFiltersCard(
                                 )
                                 Switch(
                                     checked = draft.enabled,
+                                    enabled = masterEnabled,
                                     onCheckedChange = { checked ->
                                         if (!checked || draft.complete()) {
                                             drafts = drafts.mapIndexed { i, row ->

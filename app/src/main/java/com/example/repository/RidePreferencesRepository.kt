@@ -166,6 +166,7 @@ class RidePreferencesRepository(private val context: Context) {
         val ETA_MAX_TOTAL_MINUTES = stringPreferencesKey("eta_max_total_minutes_v1")
         val TIME_BASED_FILTERS_MASTER = booleanPreferencesKey("time_based_filters_master_v1")
         val TIME_BASED_FILTERS = stringPreferencesKey("time_based_filters_v1")
+        val TIME_BASED_FILTERS_MASTER_BULK_MIGRATED = booleanPreferencesKey("time_based_filters_master_bulk_migrated_v1")
         val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 
@@ -661,8 +662,45 @@ class RidePreferencesRepository(private val context: Context) {
         context.dataStore.edit { prefs -> prefs[Keys.TIME_BASED_FILTERS] = encodeTimeBasedFilters(filters) }
     }
 
+    /**
+     * One-time compatibility migration: the old master was only a pause gate and could be ON
+     * while every individual row was OFF. The new master action controls all saved row switches.
+     * Existing saved rows are normalized to the previously stored master state exactly once.
+     */
+    suspend fun migrateTimeBasedFiltersMasterBulkToggleOnce() = withContext(Dispatchers.IO) {
+        context.dataStore.edit { prefs ->
+            if (prefs[Keys.TIME_BASED_FILTERS_MASTER_BULK_MIGRATED] == true) return@edit
+
+            val existing = decodeTimeBasedFilters(prefs[Keys.TIME_BASED_FILTERS])
+            val masterCanEnableAll =
+                (prefs[Keys.TIME_BASED_FILTERS_MASTER] ?: false) && existing.all { it.isComplete() }
+            val synchronizedRules = existing.map { it.copy(enabled = masterCanEnableAll) }
+
+            prefs[Keys.TIME_BASED_FILTERS] = encodeTimeBasedFilters(synchronizedRules)
+            prefs[Keys.TIME_BASED_FILTERS_MASTER] = masterCanEnableAll
+            prefs[Keys.TIME_BASED_FILTERS_MASTER_BULK_MIGRATED] = true
+        }
+    }
+
+    /**
+     * The master is a bulk action, not a separate pause-only flag:
+     * it updates every existing row and the master state in one DataStore transaction.
+     */
     suspend fun setTimeBasedFiltersMasterEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
-        context.dataStore.edit { prefs -> prefs[Keys.TIME_BASED_FILTERS_MASTER] = enabled }
+        val fallbackRules = filterConfig.first().timeBasedFilters
+        context.dataStore.edit { prefs ->
+            val existing = prefs[Keys.TIME_BASED_FILTERS]?.let(::decodeTimeBasedFilters)
+                ?: fallbackRules
+            if (enabled) {
+                require(existing.all { it.isComplete() }) {
+                    "Complete Min Fare, Max Pickup and Drop min in every rule before turning the master ON."
+                }
+            }
+            val updated = existing.map { it.copy(enabled = enabled) }
+            prefs[Keys.TIME_BASED_FILTERS] = encodeTimeBasedFilters(updated)
+            prefs[Keys.TIME_BASED_FILTERS_MASTER] = enabled
+            prefs[Keys.TIME_BASED_FILTERS_MASTER_BULK_MIGRATED] = true
+        }
     }
 
     // Independent atomic gate writes: never rewrite group data, rule arrays or other settings.
@@ -997,10 +1035,15 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.ETA_MAX_PICKUP_MINUTES] = snapshot.maxPickupEtaMinutes?.toString() ?: "DISABLED"
             prefs[Keys.ETA_MAX_DROP_MINUTES] = snapshot.maxDropEtaMinutes?.toString() ?: "DISABLED"
             prefs[Keys.ETA_MAX_TOTAL_MINUTES] = snapshot.maxTotalRideEtaMinutes?.toString() ?: "DISABLED"
-            prefs[Keys.TIME_BASED_FILTERS_MASTER] = snapshot.timeBasedFiltersMasterEnabled
-            prefs[Keys.TIME_BASED_FILTERS] = encodeTimeBasedFilters(
+            val restoredTimeBasedFilters =
                 snapshot.timeBasedFilters.take(TimeBasedOrderFilterLimits.MAX_FILTERS)
+            val restoredTimeBasedMasterEnabled =
+                snapshot.timeBasedFiltersMasterEnabled && restoredTimeBasedFilters.all { it.isComplete() }
+            prefs[Keys.TIME_BASED_FILTERS_MASTER] = restoredTimeBasedMasterEnabled
+            prefs[Keys.TIME_BASED_FILTERS] = encodeTimeBasedFilters(
+                restoredTimeBasedFilters.map { it.copy(enabled = restoredTimeBasedMasterEnabled) }
             )
+            prefs[Keys.TIME_BASED_FILTERS_MASTER_BULK_MIGRATED] = true
 
             // A reinstall or restore must never auto-start the automation runtime.
             // Android permissions/accessibility can change across reinstalls.

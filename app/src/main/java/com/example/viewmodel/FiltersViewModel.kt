@@ -47,6 +47,18 @@ class FiltersViewModel(
 
     private val commitMutex = Mutex()
 
+    init {
+        viewModelScope.launch {
+            try {
+                preferencesRepository.migrateTimeBasedFiltersMasterBulkToggleOnce()
+            } catch (_: Exception) {
+                _uiToastEvent.emit(
+                    "Time-Based Filters could not be synchronized. Review the saved rule values and try again."
+                )
+            }
+        }
+    }
+
     /** Only a verified local commit emits success; never confirm a stale/no-op merge. */
     private fun commit(message: String, block: suspend () -> Boolean) {
         viewModelScope.launch {
@@ -243,7 +255,7 @@ class FiltersViewModel(
         }
     }
 
-    /** Save up to five Time-Based rules and verify the persisted rows. */
+    /** Save up to ten Time-Based rules and verify the persisted rows. */
     fun saveTimeBasedFilters(filters: List<TimeBasedOrderFilter>) {
         val maxFilters = com.example.model.TimeBasedOrderFilterLimits.MAX_FILTERS
         if (filters.size > maxFilters || filters.map { it.id }.distinct().size != filters.size ||
@@ -261,15 +273,34 @@ class FiltersViewModel(
         }
     }
 
-    /** Master OFF pauses only Time-Based matching; each row keeps its saved switch. */
+    /**
+     * Master ON/OFF bulk-updates every saved row. Per-row controls remain available
+     * while the master is ON, so drivers can still fine-tune their OR alternatives.
+     */
     fun setTimeBasedFiltersMasterEnabled(enabled: Boolean) {
-        commit(if (enabled) "Time-Based Filters turned ON" else "Time-Based Filters paused") {
+        val message = if (enabled) {
+            "Time-Based Filters turned ON — all saved rules enabled."
+        } else {
+            "Time-Based Filters turned OFF — all saved rules disabled."
+        }
+        commit(message) {
             val current = preferencesRepository.filterConfig.first()
-            if (current.timeBasedFiltersMasterEnabled == enabled) return@commit false
+            val updatedRules = current.timeBasedFilters.map { it.copy(enabled = enabled) }
+            if (enabled && current.timeBasedFilters.any { !it.isComplete() }) {
+                throw IllegalArgumentException(
+                    "Complete Min Fare, Max Pickup and Drop min in every rule before turning the master ON."
+                )
+            }
+            if (current.timeBasedFiltersMasterEnabled == enabled &&
+                current.timeBasedFilters == updatedRules
+            ) return@commit false
+
             preferencesRepository.setTimeBasedFiltersMasterEnabled(enabled)
             val saved = preferencesRepository.filterConfig.first()
-            check(saved.timeBasedFiltersMasterEnabled == enabled) {
-                "Time Filters master setting could not be verified."
+            check(saved.timeBasedFiltersMasterEnabled == enabled &&
+                saved.timeBasedFilters == updatedRules
+            ) {
+                "Time-Based master and all rule switches could not be verified."
             }
             true
         }
