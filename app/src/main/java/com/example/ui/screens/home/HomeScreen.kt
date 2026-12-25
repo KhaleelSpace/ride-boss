@@ -988,7 +988,6 @@ private fun ActiveHomeDashboard(
                         )
                     }
                 }
-                }
             }
         }
 
