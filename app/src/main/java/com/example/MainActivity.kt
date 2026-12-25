@@ -7,13 +7,23 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.ui.navigation.RideBossNavGraph
@@ -71,6 +81,9 @@ class MainActivity : ComponentActivity() {
             // Fail closed during DataStore's first read so an opted-in user never briefly exposes a recent-app preview.
             val hideRecentsPreview by appViewModel.preferencesRepository.hideRecentsPreviewEnabled.collectAsState(initial = true)
             SideEffect {
+                // The status bar sits on a dedicated forest-green surface in every tab.
+                // Force light system icons so time, signal, battery and notifications stay legible.
+                WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     setRecentsScreenshotEnabled(!hideRecentsPreview)
                 }
@@ -83,7 +96,8 @@ class MainActivity : ComponentActivity() {
             }
             RideBossTheme(darkTheme = darkTheme) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    RideBossNavGraph(
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        RideBossNavGraph(
                         appViewModel = appViewModel,
                         filtersViewModel = filtersViewModel,
                         areasViewModel = areasViewModel,
@@ -92,7 +106,16 @@ class MainActivity : ComponentActivity() {
                         onThemeModeChanged = { mode ->
                             themeScope.launch { appViewModel.preferencesRepository.setThemeMode(mode) }
                         }
-                    )
+                        )
+                        // Draw only behind the Android status bar; page backgrounds remain unchanged.
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding())
+                                .background(Color(0xFF173D30))
+                        )
+                    }
                 }
             }
         }
