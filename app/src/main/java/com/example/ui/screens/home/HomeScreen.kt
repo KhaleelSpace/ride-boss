@@ -967,8 +967,8 @@ private fun ActiveHomeDashboard(
                     )
                 }
 
-                // Four mutually exclusive dashboard outcomes cover every detected ride.
-                // Filtered includes confirmed rejects; Not Confirmed includes missed orders.
+                // Home stays a quick three-outcome summary. Missed / not-confirmed
+                // investigations remain in History instead of repeating here.
                 Row(
                     modifier = Modifier.fillMaxWidth().testTag("home_performance_outcomes"),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -976,14 +976,7 @@ private fun ActiveHomeDashboard(
                 ) {
                     PerformanceMiniStat("Accepted", todayPerformance.accepted.toString(), PrimaryForest, Modifier.weight(1f))
                     PerformanceMiniStat("Filtered", todayPerformance.filtered.toString(), CrimsonRed, Modifier.weight(1f))
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().testTag("home_performance_outcomes_secondary"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
                     PerformanceMiniStat("Skipped", todayPerformance.skipped.toString(), RideAccentBlue, Modifier.weight(1f))
-                    PerformanceMiniStat("Not Confirmed", todayPerformance.notConfirmed.toString(), RideAccentAmber, Modifier.weight(1f))
                 }
             }
         }
