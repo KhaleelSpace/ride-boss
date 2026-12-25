@@ -95,7 +95,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug --console=plain --stacktrace
+          gradle --no-daemon --continue :app:testDebugUnitTest :app:assembleDebug --console=plain --stacktrace
 
       - name: Summarize unit test XML reports
         if: always()
@@ -130,10 +130,10 @@ jobs:
           retention-days: 14
 
       - name: Upload debug APK
-        if: success()
+        if: success() || failure()
         uses: actions/upload-artifact@v4
         with:
           name: RideBoss-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
