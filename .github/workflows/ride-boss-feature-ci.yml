@@ -65,21 +65,31 @@ jobs:
           gradle --version
           test "$(gradle --version | awk '/Gradle [0-9]/{print $2; exit}')" = "9.3.1"
 
-      - name: Create disposable debug signing key
+      - name: Restore the established Ride Boss debug signing key
         shell: bash
+        env:
+          RIDE_BOSS_KEYSTORE_BASE64: ${{ secrets.RIDE_BOSS_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          keytool -genkeypair -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -keypass android \
-            -alias androiddebugkey \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US" \
-            -noprompt
-          chmod 600 debug.keystore
+          if [[ -n "${RIDE_BOSS_KEYSTORE_BASE64:-}" ]]; then
+            printf '%s' "$RIDE_BOSS_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+            test -s debug.keystore
+            chmod 600 debug.keystore
+            echo "Restored the established Ride Boss debug signing key."
+          else
+            echo "Shared debug key unavailable (for example, forked PR); using a temporary CI-only key."
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -noprompt
+            chmod 600 debug.keystore
+          fi
 
       - name: Run complete unit test suite and assemble debug APK
         shell: bash
