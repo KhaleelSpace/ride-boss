@@ -628,7 +628,7 @@ class HomeFilterUiContractTest {
         assertTrue(card.contains("placeholder = { Text(\"₹100\""))
         assertTrue(card.contains("placeholder = { Text(\"0.8\""))
         assertTrue(card.contains("placeholder = { Text(\"35\""))
-        assertEquals(3, Regex("copy\\\\(alpha = 0\\\\.42f\\\\)").findAll(card).count())
+        assertEquals(3, Regex("copy\\(alpha = 0\\.42f\\)").findAll(card).count())
     }
 
 }
