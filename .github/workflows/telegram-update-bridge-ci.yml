@@ -154,6 +154,38 @@ jobs:
           elif [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" ]]; then
             git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts
             bash scripts/validate-release-version.sh
+          elif [[ "$GITHUB_HEAD_REF" == "feature/monthly-area-collector-live-ocr" ]]; then
+            # This feature requires exactly one OCR runtime dependency and a valid
+            # higher customer version. Keep the protected customer signer/verifier
+            # and release-versioning implementation unchanged.
+            git diff --exit-code "$BASE_SHA" HEAD -- \
+              scripts/validate-release-version.sh \
+              scripts/verify-customer-release-apk.sh \
+              .github/workflows/customer-release-apk.yml
+            python3 - <<'PY'
+            import os
+            import pathlib
+            import subprocess
+
+            base_sha = os.environ["BASE_SHA"]
+            path = "app/build.gradle.kts"
+            base = subprocess.check_output(
+                ["git", "show", f"{base_sha}:{path}"], text=True
+            )
+            current = pathlib.Path(path).read_text(encoding="utf-8")
+            anchor = '  implementation(platform(libs.firebase.bom))\\n'
+            addition = '  implementation("com.google.mlkit:text-recognition:16.0.1")\\n'
+            if base.count(anchor) != 1:
+                raise SystemExit("Could not uniquely locate the approved dependency insertion point.")
+            expected = base.replace(anchor, anchor + addition, 1)
+            if current != expected:
+                raise SystemExit(
+                    "app/build.gradle.kts must contain only the approved ML Kit OCR dependency addition."
+                )
+            print("Approved build-file change: only ML Kit Text Recognition 16.0.1 was added.")
+            PY
+            bash scripts/validate-release-version.sh --self-test
+            bash scripts/validate-release-version.sh release-version.properties
           else
             git diff --exit-code "$BASE_SHA" HEAD -- app/build.gradle.kts release-version.properties scripts/validate-release-version.sh
           fi
