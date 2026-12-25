@@ -1224,7 +1224,8 @@ private fun CompactHomeFilters(
             rules = config.timeBasedFilters,
             masterEnabled = config.timeBasedFiltersMasterEnabled,
             onSave = onSaveTimeBasedFilters,
-            onMasterEnabledChange = onSetTimeBasedFiltersMasterEnabled
+            onMasterEnabledChange = onSetTimeBasedFiltersMasterEnabled,
+            actionSnackbarHost = actionSnackbarHost
         )
 
         SmartOrderAcceptHomeCard(

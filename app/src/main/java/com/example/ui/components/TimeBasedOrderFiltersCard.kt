@@ -19,18 +19,21 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +41,7 @@ import com.example.model.TimeBasedOrderFilter
 import com.example.model.TimeBasedOrderFilterLimits
 import com.example.ui.theme.rideBossSoftSurface
 import java.util.UUID
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.height
 
 private data class TimeBasedFilterDraft(
@@ -79,6 +83,7 @@ fun TimeBasedOrderFiltersCard(
     masterEnabled: Boolean,
     onSave: (List<TimeBasedOrderFilter>) -> Unit,
     onMasterEnabledChange: (Boolean) -> Unit,
+    actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier
 ) {
     val accent = rideBossSoftSurface(Color(0xFF00796B), Color(0xFF72E2D1))
@@ -99,6 +104,7 @@ fun TimeBasedOrderFiltersCard(
     var expanded by remember { mutableStateOf(true) }
     var validationMessage by remember { mutableStateOf<String?>(null) }
     val enabledCount = drafts.count { it.enabled }
+    val feedbackScope = rememberCoroutineScope()
 
     Card(
         modifier = modifier.fillMaxWidth().testTag("time_based_filters_card"),
@@ -183,7 +189,14 @@ fun TimeBasedOrderFiltersCard(
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 12.sp
                                 )
-                                Text("ON", color = accent, fontSize = 10.sp)
+                                Text(
+                                    text = if (draft.enabled) "ON" else "OFF",
+                                    modifier = Modifier.width(40.dp),
+                                    color = if (draft.enabled) accent else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
+                                )
                                 Switch(
                                     checked = draft.enabled,
                                     onCheckedChange = { checked ->
@@ -192,12 +205,21 @@ fun TimeBasedOrderFiltersCard(
                                                 if (i == index) row.copy(enabled = checked) else row
                                             }
                                             validationMessage = null
+                                            feedbackScope.launch {
+                                                actionSnackbarHost.showSnackbar(
+                                                    "Time-Based Rule ${index + 1} turned ${if (checked) "ON" else "OFF"}. Tap Save to apply."
+                                                )
+                                            }
                                         } else {
-                                            validationMessage = "Complete all three values before enabling Rule ${index + 1}."
+                                            val message = "Complete all three values before enabling Rule ${index + 1}."
+                                            validationMessage = message
+                                            feedbackScope.launch {
+                                                actionSnackbarHost.showSnackbar(message)
+                                            }
                                         }
                                     },
                                     colors = SwitchDefaults.colors(checkedTrackColor = accent),
-                                    modifier = Modifier.size(40.dp).testTag("time_based_row_switch_$index")
+                                    modifier = Modifier.testTag("time_based_row_switch_$index")
                                 )
                                 TextButton(onClick = {
                                     drafts = drafts.filterIndexed { i, _ -> i != index }

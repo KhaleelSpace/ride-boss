@@ -613,4 +613,18 @@ class HomeFilterUiContractTest {
         assertTrue(coordinator.contains("RAPIDO_MULTI_STOP_IGNORED"))
         assertTrue(coordinator.contains("filterConfig.isAutoRejectBadOrdersEnabled"))
     }
+    @Test
+    fun timeBasedRuleSwitches_showCenteredStateAndSaveFeedback() {
+        val card = source("ui/components/TimeBasedOrderFiltersCard.kt")
+        val home = source("ui/screens/home/HomeScreen.kt")
+
+        assertTrue(card.contains("actionSnackbarHost: SnackbarHostState"))
+        assertTrue(card.contains("text = if (draft.enabled) \"ON\" else \"OFF\""))
+        assertTrue(card.contains("textAlign = TextAlign.Center"))
+        assertTrue(card.contains("actionSnackbarHost.showSnackbar("))
+        assertTrue(card.contains("Tap Save to apply."))
+        assertTrue(home.contains("actionSnackbarHost = actionSnackbarHost"))
+        assertFalse(card.contains("Modifier.size(40.dp).testTag(\"time_based_row_switch_$index\")"))
+    }
+
 }
