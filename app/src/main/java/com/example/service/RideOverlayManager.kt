@@ -296,8 +296,8 @@ class RideOverlayManager(
                         (14 * dm.density).toInt()
                     )
                     background = GradientDrawable().apply {
-                        setColor(0xE6FBF9F5.toInt()) // Translucent Natural Cream; preserves the expanded Ride Boss layout
-                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xCC8A9A86.toInt()) // Soft translucent Natural Sage border
+                        setColor(0xFFFBF9F5.toInt()) // Fully opaque Natural Cream popup background
+                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xFF8A9A86.toInt()) // Opaque Natural Sage border
                         cornerRadius = 24 * dm.density
                     }
                     elevation = 16f
@@ -396,7 +396,7 @@ class RideOverlayManager(
                 expandedLayout.addView(fareInfo)
                 popupData.automationReminder?.takeIf { it.isNotBlank() }?.let { reminder ->
                     val reminderText = TextView(ctx).apply {
-                        text = "â„¹ $reminder"
+                        text = reminder
                         setTextColor(0xFF245B36.toInt())
                         textSize = 12f
                         typeface = Typeface.DEFAULT_BOLD
@@ -535,8 +535,8 @@ class RideOverlayManager(
                         (8 * dm.density).toInt()
                     )
                     background = GradientDrawable().apply {
-                        setColor(0xE6FBF9F5.toInt()) // Translucent Natural Cream pill
-                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xCC2D5A27.toInt()) // Soft translucent Forest border
+                        setColor(0xFFFBF9F5.toInt()) // Fully opaque Natural Cream compact popup background
+                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xFF2D5A27.toInt()) // Opaque Forest border
                         cornerRadius = 28 * dm.density // Pill shape
                     }
                     elevation = 16f
