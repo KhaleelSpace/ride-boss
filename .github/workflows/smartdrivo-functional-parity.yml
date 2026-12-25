@@ -97,6 +97,7 @@ jobs:
       - name: Global Filter Mode policy, persistence and UI contract tests
         run: |
           ./gradlew :app:testDebugUnitTest \
+            --no-configuration-cache \
             --tests com.example.SmartDrivoEarningsPolicyTest \
             --tests com.example.GlobalFilterModeTest \
             --tests com.example.SmartDrivoFilterPersistenceTest \
