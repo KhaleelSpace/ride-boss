@@ -235,6 +235,7 @@ fun TimeBasedOrderFiltersCard(
                                     Text("Min Fare", fontSize = 10.sp, maxLines = 1)
                                     OutlinedTextField(
                                         value = draft.minFare,
+                                        placeholder = { Text("₹100", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f), fontSize = 12.sp) },
                                         onValueChange = { value -> drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(minFare = value) else row } },
                                         modifier = Modifier.fillMaxWidth().height(56.dp).testTag("time_based_min_fare_$index"),
                                         textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall,
@@ -246,6 +247,7 @@ fun TimeBasedOrderFiltersCard(
                                     Text("Pickup km", fontSize = 10.sp, maxLines = 1)
                                     OutlinedTextField(
                                         value = draft.maxPickup,
+                                        placeholder = { Text("0.8", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f), fontSize = 12.sp) },
                                         onValueChange = { value -> drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(maxPickup = value) else row } },
                                         modifier = Modifier.fillMaxWidth().height(56.dp).testTag("time_based_max_pickup_$index"),
                                         textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall,
@@ -257,6 +259,7 @@ fun TimeBasedOrderFiltersCard(
                                     Text("Drop min", fontSize = 10.sp, maxLines = 1)
                                     OutlinedTextField(
                                         value = draft.maxDropMinutes,
+                                        placeholder = { Text("35", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f), fontSize = 12.sp) },
                                         onValueChange = { value -> drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(maxDropMinutes = value) else row } },
                                         modifier = Modifier.fillMaxWidth().height(56.dp).testTag("time_based_max_drop_$index"),
                                         textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall,
