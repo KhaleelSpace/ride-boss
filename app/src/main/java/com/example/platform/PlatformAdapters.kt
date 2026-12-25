@@ -346,8 +346,11 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return RapidoAcceptResult.Failed("Rapido Captain is not foreground")
         }
 
-        // Bundle classification is already resolved before action execution; avoid rescanning the window.
-
+        // Bundle eligibility is decided by RideRuleEngine from the saved Bundle Orders toggle.
+        // The executor only performs an already-approved action.
+        if (isRapidoBundleOrder(node)) {
+            Log.i(DIAG_TAG, "[ACCEPT] Bundle Order reached approved action executor.")
+        }
         var targetNode = findAcceptNode(node) ?: return RapidoAcceptResult.Failed("Accept button not found")
         var clickableNode = findClickableTarget(targetNode) ?: targetNode
 
