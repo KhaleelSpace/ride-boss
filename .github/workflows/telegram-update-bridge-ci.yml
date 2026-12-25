@@ -179,7 +179,7 @@ jobs:
             if lines.count(anchor) != 1:
                 raise SystemExit("Could not uniquely locate the approved dependency insertion point.")
             lines.insert(lines.index(anchor) + 1, addition)
-            expected = "\\n".join(lines) + ("\\n" if base.endswith("\\n") else "")
+            expected = chr(10).join(lines) + (chr(10) if base.endswith(chr(10)) else "")
             if current != expected:
                 raise SystemExit(
                     "app/build.gradle.kts must contain only the approved ML Kit OCR dependency addition."
