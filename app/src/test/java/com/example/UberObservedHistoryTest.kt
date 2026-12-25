@@ -34,13 +34,15 @@ class UberObservedHistoryTest {
     }
 
     @Test
-    fun historySnapshotCountsObservedSeparatelyFromAcceptedAndIgnored() {
+    fun historySnapshotCountsObservedSeparatelyFromCustomerOutcomes() {
         val totals = calculateHistorySnapshotTotals(listOf(observedOffer()))
         assertEquals(1, totals.totalOrders)
         assertEquals(1, totals.observed)
         assertEquals(0, totals.accepted)
         assertEquals(0, totals.filtered)
-        assertEquals(0, totals.ignored)
+        assertEquals(0, totals.skipped)
+        assertEquals(0, totals.rejected)
+        assertEquals(0, totals.notConfirmed)
         assertEquals(0f, totals.acceptedFareRupees)
     }
 }
