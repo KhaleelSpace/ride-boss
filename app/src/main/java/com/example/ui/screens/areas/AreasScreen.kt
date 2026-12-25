@@ -108,8 +108,10 @@ import com.example.model.RideFilterConfig
 import com.example.model.NoGoGroup
 import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
+import com.example.model.LocalitySuffixGrouping
 import com.example.model.parseBulkSubAreaNames
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.RideBossBrandHeader
 import com.example.ui.theme.*
 
 /** Read-only GO TO summary of saved Normal filters; no Area-owned preferences. */
@@ -215,15 +217,33 @@ fun AreasScreen(
     var copyRequest by remember { mutableStateOf<Pair<AreaGroupSearchSide, String>?>(null) }
     var removalRequest by remember { mutableStateOf<Pair<SavedAreaOwner, String>?>(null) }
     val matchingCopies = remember(goToGroups, noGoAreas) { findMatchingAreaCopyIds(goToGroups, noGoAreas) }
+    val pageScrollState = rememberScrollState()
+    var pageViewportBounds by remember { mutableStateOf<Rect?>(null) }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .rideBossColorfulPageBackground()
+            .onGloballyPositioned { coordinates -> pageViewportBounds = coordinates.boundsInWindow() }
             .testTag("areas_screen")
     ) {
+        // This is the only vertical scroll container on Areas. Header, preferences,
+        // reorder hint and both area-group lists move together; the bottom nav stays outside.
         Column(
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxWidth().verticalScroll(pageScrollState)
         ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                RideBossBrandHeader()
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Areas",
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.testTag("areas_page_title")
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = rideBossConceptCardBorder())
+            }
             // Compact shared GO TO / NO GO controls: keep the group list prominent.
             Column(
                 modifier = Modifier
@@ -232,8 +252,8 @@ fun AreasScreen(
                     .clip(RoundedCornerShape(16.dp))
                     .background(
                         rideBossSoftSurface(
-                            if (selectedTabIndex == 0) RideSoftMint else RideSoftRose,
-                            if (selectedTabIndex == 0) RideSoftMintDark else RideSoftRoseDark
+                            if (selectedTabIndex == 0) Color(0xFFEAF4EE) else Color(0xFFFFF0F2),
+                            if (selectedTabIndex == 0) Color(0xFF173D39) else Color(0xFF3E2930)
                         )
                     )
                     .border(
@@ -453,14 +473,16 @@ fun AreasScreen(
                         icon = Icons.Default.Place,
                         buttonText = "Add Area Group",
                         onButtonClick = { showAddGroupDialog = true },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp)
                     )
                 } else {
                     DraggableAreaGroupList(
                         items = goToGroups,
                         keyOf = { it.id },
                         onOrderCommitted = onReorderGoToGroups,
-                        testTagPrefix = "goto_group"
+                        testTagPrefix = "goto_group",
+                        scrollState = pageScrollState,
+                        viewportBounds = pageViewportBounds
                     ) { group, cardModifier, dragHandleModifier ->
                         GoToGroupCard(
                             group = group,
@@ -486,14 +508,16 @@ fun AreasScreen(
                         icon = Icons.Default.Warning,
                         buttonText = "Add Area Group",
                         onButtonClick = { showAddNoGoDialog = true },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp)
                     )
                 } else {
                     DraggableAreaGroupList(
                         items = noGoAreas,
                         keyOf = { it.id },
                         onOrderCommitted = onReorderNoGoGroups,
-                        testTagPrefix = "nogo_group"
+                        testTagPrefix = "nogo_group",
+                        scrollState = pageScrollState,
+                        viewportBounds = pageViewportBounds
                     ) { area, cardModifier, dragHandleModifier ->
                         NoGoGroupCard(
                             group = area,
@@ -582,17 +606,17 @@ fun AreasScreen(
             },
             allGoToGroups = goToGroups,
             allNoGoGroups = noGoAreas,
-            onSave = { name, areas, action ->
+            onSave = { name, areas ->
                 if (editingNoGo != null) {
                     onUpdateNoGoGroup(
                         editingNoGo!!.copy(
                             name = name,
                             areas = areas,
-                            preferredAction = action
+                            preferredAction = AreaAction.REJECT
                         )
                     )
                 } else {
-                    onCreateNoGoGroup(name, areas, action)
+                    onCreateNoGoGroup(name, areas, AreaAction.REJECT)
                 }
                 showAddNoGoDialog = false
                 editingNoGo = null
@@ -703,6 +727,8 @@ private fun <T> DraggableAreaGroupList(
     keyOf: (T) -> String,
     onOrderCommitted: (List<String>) -> Unit,
     testTagPrefix: String,
+    scrollState: ScrollState,
+    viewportBounds: Rect?,
     itemContent: @Composable (T, Modifier, Modifier) -> Unit
 ) {
     var displayItems by remember { mutableStateOf(items) }
@@ -712,8 +738,7 @@ private fun <T> DraggableAreaGroupList(
     var pendingOrderIds by remember { mutableStateOf<List<String>?>(null) }
     val itemHeightsPx = remember { mutableStateMapOf<String, Float>() }
     val density = LocalDensity.current
-    val scrollState = rememberScrollState()
-    var containerBounds by remember { mutableStateOf<Rect?>(null) }
+    val currentViewportBounds by rememberUpdatedState(viewportBounds)
     val coroutineScope = rememberCoroutineScope()
     var autoScrollJob by remember { mutableStateOf<Job?>(null) }
     var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
@@ -822,14 +847,12 @@ private fun <T> DraggableAreaGroupList(
         }
     }
 
+    // The parent Areas page owns vertical scrolling; this list only lays out and
+    // reorders its cards. Drag-edge auto-scroll targets the shared parent state.
     Column(
         modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp)
-            .onGloballyPositioned { coordinates ->
-                containerBounds = coordinates.boundsInWindow()
-            }
-            .verticalScroll(scrollState),
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         displayItems.forEach { item ->
@@ -869,7 +892,7 @@ private fun <T> DraggableAreaGroupList(
                                 dragOffsetY += dragAmount.y
                                 moveDraggedItemIfNeeded()
 
-                                val bounds = containerBounds
+                                val bounds = currentViewportBounds
                                 if (bounds != null && bounds.height > 0f) {
                                     val pointerWindowY = itemTopInWindow + dragOffsetY + change.position.y
                                     val edgeMargin = with(density) { 80.dp.toPx() }
@@ -929,7 +952,7 @@ private fun copyAreaNamesToClipboard(
 
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(
-        ClipData.newPlainText("$groupName area names", names.joinToString("\n"))
+        ClipData.newPlainText("$groupName area names", LocalitySuffixGrouping.formatSorted(names))
     )
     Toast.makeText(context, "Copied ${names.size} Areas", Toast.LENGTH_SHORT).show()
 }
@@ -1084,30 +1107,6 @@ private fun GoToGroupCard(
                 }
             }
 
-            if (group.areas.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    group.areas.forEach { area ->
-                        Surface(
-                            color = palette.chip,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = area,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.content,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-            }
 
             CopyAreaNamesButton(groupName = group.name, areas = group.areas)
 
@@ -1281,25 +1280,6 @@ private fun NoGoGroupCard(
                 }
             }
 
-            if (group.areas.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    group.areas.forEach { areaName ->
-                        Box(
-                            modifier = Modifier
-                                .background(palette.chip, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                        ) {
-                            Text(text = areaName, fontSize = 11.sp, color = palette.content)
-                        }
-                    }
-                }
-            }
 
             CopyAreaNamesButton(groupName = group.name, areas = group.areas)
 
@@ -1308,233 +1288,48 @@ private fun NoGoGroupCard(
 }
 
 @Composable
-private fun DraggableSubAreaList(
+private fun SortedSubAreaList(
     areasList: List<String>,
-    onAreasReordered: (List<String>) -> Unit,
-    onEditSubArea: (Int, String) -> Unit,
     onDeleteSubArea: (String) -> Unit,
     isNoGo: Boolean,
-    scrollState: ScrollState? = null,
     testTagPrefix: String
 ) {
-    var draggedIndex by remember { mutableStateOf<Int?>(null) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    val density = LocalDensity.current
-    var itemHeightPx by remember { mutableFloatStateOf(0f) }
-    var containerBounds by remember { mutableStateOf<Rect?>(null) }
-    val coroutineScope = rememberCoroutineScope()
-    var autoScrollJob by remember { mutableStateOf<Job?>(null) }
-    var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
-
-    val currentAreasList by rememberUpdatedState(areasList)
-    val onReorderedState by rememberUpdatedState(onAreasReordered)
-
-    fun startOrUpdateAutoScroll(speed: Float) {
-        autoScrollSpeed = speed
-        if (speed == 0f) {
-            autoScrollJob?.cancel()
-            autoScrollJob = null
-            return
-        }
-        if (autoScrollJob == null || autoScrollJob?.isActive == false) {
-            autoScrollJob = coroutineScope.launch {
-                while (isActive && draggedIndex != null && scrollState != null) {
-                    val currentSpeed = autoScrollSpeed
-                    if (currentSpeed == 0f) break
-                    if (currentSpeed < 0f && !scrollState.canScrollBackward) break
-                    if (currentSpeed > 0f && !scrollState.canScrollForward) break
-
-                    val scrolled = scrollState.scrollBy(currentSpeed)
-
-                    // As viewport scrolls under the dragged item, adjust dragOffsetY to trigger reordering
-                    val effectiveItemHeight = if (itemHeightPx > 0f) itemHeightPx else with(density) { 44.dp.toPx() }
-                    val threshold = effectiveItemHeight * 0.5f
-                    var currentIdx = draggedIndex ?: break
-                    var list = currentAreasList
-
-                    if (scrolled != 0f) {
-                        dragOffsetY += scrolled
-                    }
-
-                    while (effectiveItemHeight > 0f && dragOffsetY > threshold && currentIdx < list.size - 1) {
-                        val nextIdx = currentIdx + 1
-                        list = reorderSubArea(list, currentIdx, nextIdx)
-                        onReorderedState(list)
-                        draggedIndex = nextIdx
-                        currentIdx = nextIdx
-                        dragOffsetY -= effectiveItemHeight
-                    }
-                    while (effectiveItemHeight > 0f && dragOffsetY < -threshold && currentIdx > 0) {
-                        val prevIdx = currentIdx - 1
-                        list = reorderSubArea(list, currentIdx, prevIdx)
-                        onReorderedState(list)
-                        draggedIndex = prevIdx
-                        currentIdx = prevIdx
-                        dragOffsetY += effectiveItemHeight
-                    }
-
-                    delay(16)
-                }
-                autoScrollJob = null
-            }
-        }
+    val sortedAreas = remember(areasList) {
+        LocalitySuffixGrouping.sortedBySuffix(areasList) { it }
     }
-
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .onGloballyPositioned { coordinates ->
-                containerBounds = coordinates.boundsInWindow()
-            },
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        areasList.forEachIndexed { index, area ->
-            val isDragging = draggedIndex == index
-            val rowZIndex = if (isDragging) 10f else 1f
-            val rowOffset = if (isDragging) dragOffsetY else 0f
-
-            val normalBg = if (isNoGo) CrimsonRed.copy(alpha = 0.08f) else NaturalSageMuted
-            val draggingBg = if (isNoGo) CrimsonRed.copy(alpha = 0.16f) else NaturalSageMuted.copy(alpha = 0.95f)
-            val borderColor = if (isDragging) {
-                if (isNoGo) CrimsonRed.copy(alpha = 0.5f) else PrimaryForest.copy(alpha = 0.5f)
-            } else Color.Transparent
-
-            var rowTopInWindow by remember { mutableFloatStateOf(0f) }
-            val currentIndex by rememberUpdatedState(index)
-
+        sortedAreas.forEachIndexed { index, area ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .zIndex(rowZIndex)
-                    .graphicsLayer {
-                        translationY = rowOffset
-                        shadowElevation = if (isDragging) with(density) { 6.dp.toPx() } else 0f
-                        shape = RoundedCornerShape(8.dp)
-                        clip = false
-                    }
-                    .background(if (isDragging) draggingBg else normalBg, RoundedCornerShape(8.dp))
-                    .border(if (isDragging) 1.5.dp else 0.dp, borderColor, RoundedCornerShape(8.dp))
-                    .onGloballyPositioned { coordinates ->
-                        val h = coordinates.size.height.toFloat()
-                        if (h > 0f) {
-                            val spacingPx = with(density) { 4.dp.toPx() }
-                            itemHeightPx = h + spacingPx
-                        }
-                        rowTopInWindow = coordinates.positionInWindow().y
-                    }
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .background(
+                        if (isNoGo) CrimsonRed.copy(alpha = 0.08f) else NaturalSageMuted,
+                        RoundedCornerShape(8.dp)
+                    )
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Draggable label area (excluding Edit/Delete buttons)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(vertical = 4.dp, horizontal = 4.dp)
-                        .testTag("${testTagPrefix}_drag_target_$index")
-                        .pointerInput(Unit) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = {
-                                    draggedIndex = currentIndex
-                                    dragOffsetY = 0f
-                                    autoScrollSpeed = 0f
-                                },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    dragOffsetY += dragAmount.y
-                                    val effectiveItemHeight = if (itemHeightPx > 0f) itemHeightPx else with(density) { 44.dp.toPx() }
-                                    val threshold = effectiveItemHeight * 0.5f
-                                    var currentIdx = draggedIndex ?: return@detectDragGesturesAfterLongPress
-                                    var list = currentAreasList
-
-                                    while (effectiveItemHeight > 0f && dragOffsetY > threshold && currentIdx < list.size - 1) {
-                                        val nextIdx = currentIdx + 1
-                                        list = reorderSubArea(list, currentIdx, nextIdx)
-                                        onReorderedState(list)
-                                        draggedIndex = nextIdx
-                                        currentIdx = nextIdx
-                                        dragOffsetY -= effectiveItemHeight
-                                    }
-                                    while (effectiveItemHeight > 0f && dragOffsetY < -threshold && currentIdx > 0) {
-                                        val prevIdx = currentIdx - 1
-                                        list = reorderSubArea(list, currentIdx, prevIdx)
-                                        onReorderedState(list)
-                                        draggedIndex = prevIdx
-                                        currentIdx = prevIdx
-                                        dragOffsetY += effectiveItemHeight
-                                    }
-
-                                    // Continuous edge auto-scrolling when dragging in long scrollable lists
-                                    if (scrollState != null && containerBounds != null) {
-                                        val bounds = containerBounds!!
-                                        if (bounds.height > 0) {
-                                            val pointerWindowY = rowTopInWindow + dragOffsetY + change.position.y
-                                            val edgeMargin = with(density) { 70.dp.toPx() }
-                                            val topZone = bounds.top + edgeMargin
-                                            val bottomZone = bounds.bottom - edgeMargin
-
-                                            if (pointerWindowY < topZone && scrollState.canScrollBackward) {
-                                                val fraction = ((topZone - pointerWindowY) / edgeMargin).coerceIn(0.1f, 1.0f)
-                                                val targetSpeed = -((10f + fraction * 22f))
-                                                startOrUpdateAutoScroll(targetSpeed)
-                                            } else if (pointerWindowY > bottomZone && scrollState.canScrollForward) {
-                                                val fraction = ((pointerWindowY - bottomZone) / edgeMargin).coerceIn(0.1f, 1.0f)
-                                                val targetSpeed = 10f + fraction * 22f
-                                                startOrUpdateAutoScroll(targetSpeed)
-                                            } else {
-                                                startOrUpdateAutoScroll(0f)
-                                            }
-                                        }
-                                    }
-                                },
-                                onDragEnd = {
-                                    startOrUpdateAutoScroll(0f)
-                                    draggedIndex = null
-                                    dragOffsetY = 0f
-                                },
-                                onDragCancel = {
-                                    startOrUpdateAutoScroll(0f)
-                                    draggedIndex = null
-                                    dragOffsetY = 0f
-                                }
-                            )
-                        }
+                Text(
+                    text = area,
+                    modifier = Modifier.weight(1f).padding(vertical = 7.dp, horizontal = 4.dp),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = NaturalTextPrimary
+                )
+                IconButton(
+                    onClick = { onDeleteSubArea(area) },
+                    modifier = Modifier.size(28.dp).testTag("btn_delete_${testTagPrefix}_$index")
                 ) {
-                    Text(
-                        text = area,
-                        fontSize = 13.sp,
-                        fontWeight = if (isDragging) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (isDragging) (if (isNoGo) CrimsonRed else PrimaryForest) else NaturalTextPrimary
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Delete Sub-Area",
+                        tint = CrimsonRed,
+                        modifier = Modifier.size(16.dp)
                     )
-                }
-
-                // Edit and Delete controls
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Edit Sub-Area
-                    IconButton(
-                        onClick = { onEditSubArea(index, area) },
-                        modifier = Modifier.size(28.dp).testTag("btn_edit_${testTagPrefix}_$index")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = "Edit Sub-Area",
-                            tint = PrimaryForest,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    // Delete Sub-Area
-                    IconButton(
-                        onClick = { onDeleteSubArea(area) },
-                        modifier = Modifier.size(28.dp).testTag("btn_delete_${testTagPrefix}_$index")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Delete Sub-Area",
-                            tint = CrimsonRed,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
                 }
             }
         }
@@ -1566,12 +1361,8 @@ private fun GoToGroupDialog(
     var groupName by remember { mutableStateOf(initialGroup?.name ?: "") }
     var areaInput by remember { mutableStateOf("") }
     var areaError by remember { mutableStateOf<String?>(null) }
-    var areasList by remember { mutableStateOf(initialGroup?.areas ?: emptyList()) }
+    var areasList by remember { mutableStateOf(LocalitySuffixGrouping.sortedBySuffix(initialGroup?.areas ?: emptyList()) { it }) }
 
-    // Sub-area editing state
-    var editingSubAreaIndex by remember { mutableStateOf<Int?>(null) }
-    var editingSubAreaText by remember { mutableStateOf("") }
-    var editingSubAreaError by remember { mutableStateOf<String?>(null) }
 
     // Sub-area delete confirmation state
     var subAreaToDelete by remember { mutableStateOf<String?>(null) }
@@ -1645,7 +1436,7 @@ private fun GoToGroupDialog(
             return
         }
 
-        areasList = updatedAreas
+        areasList = LocalitySuffixGrouping.sortedBySuffix(updatedAreas) { it }
         areaInput = ""
         areaError = if (skippedCount > 0) {
             "Added $addedCount Sub-Area${if (addedCount == 1) "" else "s"}; skipped $skippedCount duplicate/conflicting ${if (skippedCount == 1) "entry" else "entries"}"
@@ -1900,13 +1691,6 @@ private fun GoToGroupDialog(
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    if (areasList.size >= 2) {
-                        Text(
-                            text = "Press & hold, then drag to reorder",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
 
                 // 8. Add Sub-Area Input Row
@@ -1956,19 +1740,10 @@ private fun GoToGroupDialog(
 
                 // 9. Existing Sub-Area list with Drag-and-Drop Reorder, Edit, and Delete
                 if (areasList.isNotEmpty()) {
-                    DraggableSubAreaList(
+                    SortedSubAreaList(
                         areasList = areasList,
-                        onAreasReordered = { areasList = it },
-                        onEditSubArea = { index, area ->
-                            editingSubAreaIndex = index
-                            editingSubAreaText = area
-                            editingSubAreaError = null
-                        },
-                        onDeleteSubArea = { area ->
-                            subAreaToDelete = area
-                        },
+                        onDeleteSubArea = { area -> subAreaToDelete = area },
                         isNoGo = false,
-                        scrollState = scrollState,
                         testTagPrefix = "subarea"
                     )
                 }
@@ -2020,78 +1795,6 @@ private fun GoToGroupDialog(
         }
     )
 
-    // Sub-Area Editing Dialog
-    if (editingSubAreaIndex != null) {
-        AlertDialog(
-            onDismissRequest = { editingSubAreaIndex = null },
-            title = { Text("Edit Sub-Area", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = editingSubAreaText,
-                        onValueChange = {
-                            editingSubAreaText = it
-                            editingSubAreaError = null
-                        },
-                        label = { Text("Sub-Area Name") },
-                        isError = editingSubAreaError != null,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("input_edit_subarea")
-                    )
-                    if (editingSubAreaError != null) {
-                        Text(
-                            text = editingSubAreaError!!,
-                            color = MaterialTheme.colorScheme.error,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val trimmed = editingSubAreaText.trim()
-                        val originalName = areasList.getOrNull(editingSubAreaIndex!!) ?: ""
-                        if (trimmed.isBlank()) {
-                            editingSubAreaError = "Please enter an area name"
-                            Toast.makeText(context, "Please enter an area name", Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-                        val conflict = findDuplicateSubAreaConflict(
-                            candidate = trimmed,
-                            currentList = areasList,
-                            allGoToGroups = allGoToGroups.filter { it.id != initialGroup?.id },
-                            allNoGoGroups = allNoGoGroups,
-                            excludeOriginalName = originalName,
-                            isCandidateGoTo = true,
-                            oppositeMasterEnabled = filterConfig.noGoGroupsMasterEnabled
-                        )
-                        if (conflict?.isBlocking == true) {
-                            val msg = conflict.userMessage
-                            editingSubAreaError = msg
-                            onValidationError(msg)
-                            return@Button
-                        }
-                        if (conflict != null) onValidationError(conflict.userMessage)
-                        val updated = areasList.toMutableList()
-                        updated[editingSubAreaIndex!!] = trimmed
-                        areasList = updated
-                        editingSubAreaIndex = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = PrimaryForest),
-                    modifier = Modifier.testTag("btn_save_edit_subarea")
-                ) {
-                    Text("Save", color = Color.White)
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { editingSubAreaIndex = null }) {
-                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        )
-    }
-
     // Sub-Area Deletion Confirmation Dialog
     if (subAreaToDelete != null) {
         AlertDialog(
@@ -2130,25 +1833,15 @@ private fun NoGoGroupDialog(
     onDismiss: () -> Unit,
     allGoToGroups: List<GoToGroup> = emptyList(),
     allNoGoGroups: List<NoGoGroup> = emptyList(),
-    onSave: (name: String, areas: List<String>, action: AreaAction) -> Unit
+    onSave: (name: String, areas: List<String>) -> Unit
 ) {
     val context = LocalContext.current
     var groupName by remember { mutableStateOf(initialGroup?.name ?: "") }
     var areaInput by remember { mutableStateOf("") }
     var areaError by remember { mutableStateOf<String?>(null) }
-    var areasList by remember { mutableStateOf(initialGroup?.areas ?: emptyList()) }
-    var selectedAction by remember {
-        mutableStateOf(
-            initialGroup?.preferredAction?.let {
-                if (it == AreaAction.IGNORE) AreaAction.SKIP else it
-            } ?: AreaAction.REJECT
-        )
-    }
+    var areasList by remember { mutableStateOf(LocalitySuffixGrouping.sortedBySuffix(initialGroup?.areas ?: emptyList()) { it }) }
 
-    // Sub-area editing state
-    var editingSubAreaIndex by remember { mutableStateOf<Int?>(null) }
-    var editingSubAreaText by remember { mutableStateOf("") }
-    var editingSubAreaError by remember { mutableStateOf<String?>(null) }
+
 
     // Sub-area delete confirmation state
     var subAreaToDelete by remember { mutableStateOf<String?>(null) }
@@ -2193,7 +1886,7 @@ private fun NoGoGroupDialog(
             return
         }
 
-        areasList = updatedAreas
+        areasList = LocalitySuffixGrouping.sortedBySuffix(updatedAreas) { it }
         areaInput = ""
         areaError = if (skippedCount > 0) {
             "Added $addedCount Sub-Area${if (addedCount == 1) "" else "s"}; skipped $skippedCount duplicate/conflicting ${if (skippedCount == 1) "entry" else "entries"}"
@@ -2238,45 +1931,6 @@ private fun NoGoGroupDialog(
                     modifier = Modifier.fillMaxWidth().testTag("input_nogo_group_name")
                 )
 
-                Text(
-                    text = "Action when a destination matches",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    listOf(
-                        AreaAction.REJECT to "Tap Rapido's verified Reject control.",
-                        AreaAction.SKIP to "No tap is sent; leave the offer untouched and record it as Skipped.",
-                    ).forEach { (action, description) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { selectedAction = action }
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = selectedAction == action,
-                                onClick = { selectedAction = action },
-                                modifier = Modifier.testTag("nogo_action_${action.name.lowercase()}")
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = action.displayName,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = description,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
 
                 // Sub-Area Input Row
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -2335,27 +1989,12 @@ private fun NoGoGroupDialog(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        if (areasList.size >= 2) {
-                            Text(
-                                text = "Press & hold, then drag to reorder",
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+
                     }
-                    DraggableSubAreaList(
+                    SortedSubAreaList(
                         areasList = areasList,
-                        onAreasReordered = { areasList = it },
-                        onEditSubArea = { index, area ->
-                            editingSubAreaIndex = index
-                            editingSubAreaText = area
-                            editingSubAreaError = null
-                        },
-                        onDeleteSubArea = { area ->
-                            subAreaToDelete = area
-                        },
+                        onDeleteSubArea = { area -> subAreaToDelete = area },
                         isNoGo = true,
-                        scrollState = scrollState,
                         testTagPrefix = "nogo_subarea"
                     )
                 }
@@ -2377,7 +2016,7 @@ private fun NoGoGroupDialog(
                             onValidationError(conflict.userMessage)
                             return@Button
                         }
-                        onSave(groupName, areasList, selectedAction)
+                        onSave(groupName, areasList)
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
@@ -2392,78 +2031,6 @@ private fun NoGoGroupDialog(
             }
         }
     )
-
-    // Sub-Area Editing Dialog
-    if (editingSubAreaIndex != null) {
-        AlertDialog(
-            onDismissRequest = { editingSubAreaIndex = null },
-            title = { Text("Edit Sub-Area", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = editingSubAreaText,
-                        onValueChange = {
-                            editingSubAreaText = it
-                            editingSubAreaError = null
-                        },
-                        label = { Text("Sub-Area Name") },
-                        isError = editingSubAreaError != null,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("input_edit_nogo_subarea")
-                    )
-                    if (editingSubAreaError != null) {
-                        Text(
-                            text = editingSubAreaError!!,
-                            color = MaterialTheme.colorScheme.error,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val trimmed = editingSubAreaText.trim()
-                        val originalName = areasList.getOrNull(editingSubAreaIndex!!) ?: ""
-                        if (trimmed.isBlank()) {
-                            editingSubAreaError = "Please enter an area name"
-                            Toast.makeText(context, "Please enter an area name", Toast.LENGTH_SHORT).show()
-                            return@Button
-                        }
-                        val conflict = findDuplicateSubAreaConflict(
-                            candidate = trimmed,
-                            currentList = areasList,
-                            allGoToGroups = allGoToGroups,
-                            allNoGoGroups = allNoGoGroups.filter { it.id != initialGroup?.id },
-                            excludeOriginalName = originalName,
-                            isCandidateGoTo = false,
-                            oppositeMasterEnabled = filterConfig.goToGroupsMasterEnabled
-                        )
-                        if (conflict?.isBlocking == true) {
-                            val msg = conflict.userMessage
-                            editingSubAreaError = msg
-                            onValidationError(msg)
-                            return@Button
-                        }
-                        if (conflict != null) onValidationError(conflict.userMessage)
-                        val updated = areasList.toMutableList()
-                        updated[editingSubAreaIndex!!] = trimmed
-                        areasList = updated
-                        editingSubAreaIndex = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
-                    modifier = Modifier.testTag("btn_save_edit_nogo_subarea")
-                ) {
-                    Text("Save", color = Color.White)
-                }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { editingSubAreaIndex = null }) {
-                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        )
-    }
 
     // Sub-Area Deletion Confirmation Dialog
     if (subAreaToDelete != null) {

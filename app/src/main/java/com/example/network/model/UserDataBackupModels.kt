@@ -3,6 +3,7 @@ package com.example.network.model
 import com.squareup.moshi.Json
 import com.example.model.DynamicFilterRule
 import com.example.model.KmEarningsSet
+import com.example.model.TimeBasedOrderFilter
 import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
@@ -99,7 +100,16 @@ data class UserSettingsBackupDto(
     @Json(name = "fareMatchMinFareRupees") val fareMatchMinFareRupees: Float? = null,
     @Json(name = "fareMatchMaxFareRupees") val fareMatchMaxFareRupees: Float? = null,
     @Json(name = "distanceMatchMaxPickupKm") val distanceMatchMaxPickupKm: Float? = null,
-    @Json(name = "distanceMatchMaxDropKm") val distanceMatchMaxDropKm: Float? = null
+    @Json(name = "distanceMatchMaxDropKm") val distanceMatchMaxDropKm: Float? = null,
+    // Additive ETA fields; backups created before this feature default to OFF.
+    @Json(name = "etaFilterEnabled") val etaFilterEnabled: Boolean = false,
+    @Json(name = "maxPickupEtaMinutes") val maxPickupEtaMinutes: Int? = null,
+    @Json(name = "maxDropEtaMinutes") val maxDropEtaMinutes: Int? = null,
+    @Json(name = "maxTotalRideEtaMinutes") val maxTotalRideEtaMinutes: Int? = null,
+    @Json(name = "smartOrderAcceptEnabled") val smartOrderAcceptEnabled: Boolean = false,
+    // Older backups safely decode with Time-Based filters empty and master OFF.
+    @Json(name = "timeBasedFiltersMasterEnabled") val timeBasedFiltersMasterEnabled: Boolean = false,
+    @Json(name = "timeBasedFilters") val timeBasedFilters: List<TimeBasedOrderFilter> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)

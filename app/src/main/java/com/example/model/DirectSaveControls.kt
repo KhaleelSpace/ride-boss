@@ -3,7 +3,7 @@ package com.example.model
 /** User-facing switches backed by isolated atomic DataStore writes. */
 enum class DirectFilterToggle {
     MAIN, MULTIPLE_MASTER, EXTRA_MASTER, GO_TO_MASTER, NO_GO_MASTER,
-    QUICK_RANDOM, PICKUP_REJECT_GUARD, ADMIN_PICKUP_REJECT, ADMIN_FLEX, BAD_RIDE_ALERT, AUTO_REJECT, BUNDLE, MULTI_STOP, RAPIDO, SOUND_ALERTS
+    QUICK_RANDOM, PICKUP_REJECT_GUARD, ADMIN_PICKUP_REJECT, ADMIN_FLEX, BAD_RIDE_ALERT, AUTO_REJECT, BUNDLE, MULTI_STOP, SMART_ORDER_ACCEPT, RAPIDO, UBER, SOUND_ALERTS
 }
 
 enum class DirectNumericField { MAIN_FARE, MAIN_PICKUP, MAIN_DROP, QUICK_PICKUP, PICKUP_GUARD_MAX }
@@ -16,7 +16,7 @@ object DirectSaveText {
         DirectFilterToggle.GO_TO_MASTER -> if (on) "GO TO groups active" else "GO TO groups paused"
         DirectFilterToggle.NO_GO_MASTER -> if (on) "NO GO groups active" else "NO GO groups paused"
         DirectFilterToggle.QUICK_RANDOM ->
-            if (on) "Quick Random Mode ON • Pickup only" else "Quick Random Mode OFF"
+            if (on) "Random Mode ON • Pickup only" else "Random Mode OFF"
         DirectFilterToggle.PICKUP_REJECT_GUARD ->
             if (on) "Manual Choice Mode ON" else "Manual Choice Mode OFF"
         DirectFilterToggle.ADMIN_FLEX -> "Flex Filter ${onOff(on)}"
@@ -27,7 +27,9 @@ object DirectSaveText {
             if (on) "Bundle Orders ON • Filters & areas apply" else "Bundle Orders OFF"
         DirectFilterToggle.MULTI_STOP ->
             if (on) "Multi-Stop Orders ON • Filters & areas apply" else "Multi-Stop Orders OFF"
+        DirectFilterToggle.SMART_ORDER_ACCEPT -> "Smart Order Accept ${onOff(on)}"
         DirectFilterToggle.RAPIDO -> "Rapido ${onOff(on)}"
+        DirectFilterToggle.UBER -> "Uber Live History is parked (Coming Soon)"
         DirectFilterToggle.SOUND_ALERTS -> "Sound Alerts ${onOff(on)}"
     }
     fun individualFilter(extra: Boolean, visibleNumber: Int, on: Boolean) =

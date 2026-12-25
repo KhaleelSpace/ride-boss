@@ -1,6 +1,7 @@
 package com.example.ui.screens.history
 
 import android.widget.Toast
+import androidx.compose.material.icons.filled.Visibility
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.BitmapFactory
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,9 +26,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
@@ -39,6 +45,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +77,10 @@ import com.example.database.RideHistoryEntity
 import com.example.model.WeeklySummaryData
 import com.example.model.RideHistoryOutcome
 import com.example.model.classifyRideHistoryOutcome
+import com.example.model.isIgnoredRideHistoryRecord
+import com.example.model.isMissedRideHistoryDecision
 import com.example.ui.components.EmptyStateView
+import com.example.ui.components.RideBossBrandHeader
 import com.example.ui.theme.*
 import com.example.viewmodel.HistoryFilterChip
 import java.io.File
@@ -79,13 +89,19 @@ import java.util.Date
 import java.util.Locale
 import java.util.Calendar
 
+private const val HISTORY_FIRST_RECORD_INDEX = 6
+
 internal data class HistorySnapshotTotals(
     val totalOrders: Int = 0,
     val accepted: Int = 0,
     val filtered: Int = 0,
     val notConfirmed: Int = 0,
     val skipped: Int = 0,
-    val acceptedFareRupees: Float = 0f
+    val ignored: Int = 0,
+    val rejected: Int = 0,
+    val missed: Int = 0,
+    val acceptedFareRupees: Float = 0f,
+    val observed: Int = 0
 )
 
 internal fun calculateHistorySnapshotTotals(records: List<RideHistoryEntity>): HistorySnapshotTotals {
@@ -113,10 +129,23 @@ internal fun calculateHistorySnapshotTotals(records: List<RideHistoryEntity>): H
         .toFloat()
     return HistorySnapshotTotals(
         totalOrders = realRecords.size,
+        observed = outcomes.count { it == RideHistoryOutcome.OBSERVED },
         accepted = accepted,
         filtered = filtered,
         notConfirmed = outcomes.count { it == RideHistoryOutcome.NOT_CONFIRMED },
         skipped = outcomes.count { it == RideHistoryOutcome.SKIPPED },
+        ignored = realRecords.indices.count { index ->
+            val record = realRecords[index]
+            isIgnoredRideHistoryRecord(
+                decision = record.decision,
+                reason = record.decisionReason,
+                isBundleOrder = record.decisionReason.contains("Bundle Order", ignoreCase = true) ||
+                    record.pickupArea.contains("Bundle Order", ignoreCase = true) ||
+                    record.dropArea.contains("Bundle Order", ignoreCase = true)
+            )
+        },
+        rejected = outcomes.count { it == RideHistoryOutcome.REJECTED },
+        missed = realRecords.count { isMissedRideHistoryDecision(it.decision) },
         acceptedFareRupees = acceptedFare
     )
 }
@@ -142,6 +171,120 @@ internal fun historyTimestampRange(
         if (!period.equals("YESTERDAY", ignoreCase = true)) add(Calendar.DAY_OF_YEAR, 1)
     }
     return start.timeInMillis until end.timeInMillis
+}
+
+@Composable
+private fun HistoryStatusTile(
+    chip: HistoryFilterChip,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val accent = when (chip) {
+        HistoryFilterChip.ALL -> Color(0xFF397FB8)
+        HistoryFilterChip.ACCEPTED -> PrimaryForest
+        HistoryFilterChip.IGNORED -> RideAccentAmber
+        HistoryFilterChip.REJECTED -> CrimsonRed
+        HistoryFilterChip.MISSED -> RideAccentBlue
+        HistoryFilterChip.OBSERVED -> Color(0xFF7767B8)
+    }
+    val icon = when (chip) {
+        HistoryFilterChip.ALL -> Icons.Default.History
+        HistoryFilterChip.ACCEPTED -> Icons.Default.CheckCircle
+        HistoryFilterChip.IGNORED -> Icons.Default.AccessTime
+        HistoryFilterChip.REJECTED -> Icons.Default.Close
+        HistoryFilterChip.MISSED -> Icons.Default.Schedule
+        HistoryFilterChip.OBSERVED -> Icons.Default.Visibility
+    }
+    val tileShape = RoundedCornerShape(15.dp)
+
+    Column(
+        modifier = modifier
+            .height(84.dp)
+            .clip(tileShape)
+            .background(
+                if (selected) accent.copy(alpha = 0.09f)
+                else MaterialTheme.colorScheme.surface
+            )
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) accent else rideBossConceptCardBorder(),
+                shape = tileShape
+            )
+            .clickable(onClick = onClick)
+            .testTag("history_status_${chip.name.lowercase(Locale.ROOT)}")
+            .padding(horizontal = 2.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .background(accent.copy(alpha = 0.12f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(14.dp)
+            )
+        }
+        Text(
+            text = chip.label,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = count.toString(),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = accent
+        )
+    }
+}
+
+@Composable
+private fun HistoryCompactStat(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.heightIn(min = 66.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
+        border = CardDefaults.outlinedCardBorder().copy(
+            brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
+            width = 1.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = label,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Black,
+                color = accent,
+                maxLines = 1
+            )
+        }
+    }
 }
 
 @Composable
@@ -232,7 +375,7 @@ fun RideHistoryScreen(
                 listState.scrollToItem(0)
             } else if (newestRideId != lastSeenNewestId) {
                 lastSeenNewestId = newestRideId
-                listState.animateScrollToItem(0)
+                listState.animateScrollToItem(HISTORY_FIRST_RECORD_INDEX)
             }
         }
     }
@@ -244,170 +387,125 @@ fun RideHistoryScreen(
         }
     }
 
-    Column(
+    // One parent LazyColumn owns the entire page. The header, selectors, summary,
+    // Accepted Fare, empty state and ride records all move together from the top.
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .testTag("ride_history_screen"),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .rideBossColorfulPageBackground()
+            .testTag("ride_history_screen")
     ) {
-        // Compact branded header keeps more of the first ride card in view.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.History, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text("Ride History", fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface)
-                    Text("Processed rides • last 7 days", fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            if (displayHistory.isNotEmpty()) {
-                TextButton(
-                    onClick = { exportRows = displayHistory; exportLauncher.launch("ride-boss-history.csv") },
-                    modifier = Modifier.testTag("export_history_csv_button")
-                ) { Text("Export CSV", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
-                IconButton(onClick = { showClearConfirmation = true },
-                    modifier = Modifier.size(40.dp).testTag("clear_history_button")) {
-                    Icon(Icons.Default.DeleteSweep, contentDescription = "Clear History",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("history_records_list"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 8.dp)
+    ) {
+        item(key = "history_brand_header") {
+            RideBossBrandHeader()
         }
-
-        // Keep seven calendar days of order snapshots and allow direct day/week switching.
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .testTag("history_period_selector"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf("TODAY" to "Today", "YESTERDAY" to "Yesterday", "WEEK" to "Week").forEach { (key, label) ->
-                FilterChip(
-                    selected = selectedDateRange == key,
-                    onClick = { selectedDateRange = key },
-                    label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                    modifier = Modifier.testTag("history_period_$key"),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PrimaryForest,
-                        selectedLabelColor = Color.White
-                    )
-                )
-            }
-        }
-
-        // Filter Chips Horizontal Row
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .testTag("history_outcome_filters"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            HistoryFilterChip.entries.forEach { chip ->
-                FilterChip(
-                    selected = selectedChip == chip,
-                    onClick = { onSelectChip(chip) },
-                    label = { Text(chip.label, fontSize = 12.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PrimaryForest,
-                        selectedLabelColor = Color.White
-                    )
-                )
-            }
-        }
-
-        // Compact period snapshot; date and outcome filters stay above it to reveal more ride cards.
-        Card(
-            modifier = Modifier.fillMaxWidth().testTag("history_today_summary_card"),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant), width = 1.dp
-            )
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CalendarMonth, contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
-                        Spacer(modifier = Modifier.width(7.dp))
-                        Text(
-                            text = when (selectedDateRange) {
-                                "YESTERDAY" -> "YESTERDAY"
-                                "WEEK" -> "THIS WEEK"
-                                else -> "TODAY"
-                            },
-                            fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    val orderCount = snapshotTotals.totalOrders
-                    val ordersLabel = if (orderCount == 1) "1 Order" else "${orderCount} Orders"
-                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(50)) {
-                        Text(ordersLabel, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    StatItem("Accepted", "${snapshotTotals.accepted}", PrimaryForest, Modifier.weight(1f))
-                    StatItem("Filtered", "${snapshotTotals.filtered}", CrimsonRed, Modifier.weight(1f))
-                    StatItem("Not Confirmed", "${snapshotTotals.notConfirmed}", RideAccentAmber, Modifier.weight(1f))
-                    StatItem("Skipped", "${snapshotTotals.skipped}", RideAccentBlue, Modifier.weight(1f))
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Accepted Fare", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("₹${String.format(Locale.US, "%.0f", snapshotTotals.acceptedFareRupees)}",
-                        fontSize = 16.sp, fontWeight = FontWeight.Black,
-                        color = if (rideBossIsDarkTheme()) Color(0xFFA3F0BE) else PrimaryForestDark)
-                }
-            }
-        }
-
-        // Records List or Empty State
-        if (displayHistory.isEmpty()) {
-            EmptyStateView(
-                title = "No ride orders yet",
-                subtitle = "Ride orders and screenshots will show here when Ride Boss is running.",
-                icon = Icons.Default.History,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            )
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .testTag("history_records_list"),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 8.dp)
+        item(key = "history_title_and_actions") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                items(displayHistory, key = { it.id }) { item ->
-                    RideHistoryItemCard(
-                        item = item,
-                        onViewScreenshot = { file -> viewingScreenshotFile = file }
+                Column(
+                    modifier = Modifier.weight(1f)
+                        .clip(RoundedCornerShape(9.dp))
+                        .clickable { onSelectChip(HistoryFilterChip.ALL) }
+                        .testTag("history_title_select_all")
+                        .padding(vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "Ride History (${snapshotTotals.totalOrders})",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                if (displayHistory.isNotEmpty()) {
+                    TextButton(
+                        onClick = { exportRows = displayHistory; exportLauncher.launch("ride-boss-history.csv") },
+                        modifier = Modifier.testTag("export_history_csv_button")
+                    ) { Text("Export CSV", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                    IconButton(onClick = { showClearConfirmation = true },
+                        modifier = Modifier.size(40.dp).testTag("clear_history_button")) {
+                        Icon(Icons.Default.DeleteSweep, contentDescription = "Clear History",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        item(key = "history_header_divider") {
+            HorizontalDivider(color = rideBossConceptCardBorder())
+        }
+        item(key = "history_period_selector_item") {
+            // Keep date switching horizontal while the complete page scrolls vertically.
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .testTag("history_period_selector"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("TODAY" to "Today", "YESTERDAY" to "Yesterday", "WEEK" to "Week").forEach { (key, label) ->
+                    FilterChip(
+                        selected = selectedDateRange == key,
+                        onClick = { selectedDateRange = key },
+                        label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                        modifier = Modifier.testTag("history_period_$key"),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = PrimaryForest,
+                            selectedLabelColor = Color.White
+                        )
                     )
                 }
             }
         }
+        item(key = "history_status_tiles_item") {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("history_outcome_filters"),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                HistoryFilterChip.entries.filter { it != HistoryFilterChip.OBSERVED }.forEach { chip ->
+                    val count = when (chip) {
+                        HistoryFilterChip.ALL -> snapshotTotals.totalOrders
+                        HistoryFilterChip.ACCEPTED -> snapshotTotals.accepted
+                        HistoryFilterChip.IGNORED -> snapshotTotals.ignored
+                        HistoryFilterChip.REJECTED -> snapshotTotals.rejected
+                        HistoryFilterChip.MISSED -> snapshotTotals.missed
+                        HistoryFilterChip.OBSERVED -> snapshotTotals.observed
+                    }
+                    HistoryStatusTile(
+                        chip = chip,
+                        count = count,
+                        selected = selectedChip == chip,
+                        onClick = { onSelectChip(chip) },
+                        modifier = Modifier.width(92.dp)
+                    )
+                }
+            }
+        }
+        if (displayHistory.isEmpty()) {
+            item(key = "history_empty_state") {
+                EmptyStateView(
+                    title = "No ride orders yet",
+                    subtitle = "Ride orders and screenshots will show here when Ride Boss is running.",
+                    icon = Icons.Default.History,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp)
+                )
+            }
+        } else {
+            items(displayHistory, key = { it.id }) { item ->
+                RideHistoryItemCard(
+                    item = item,
+                    onViewScreenshot = { file -> viewingScreenshotFile = file }
+                )
+            }
+        }
+    }
     }
 
     // Fullscreen Screenshot Preview Dialog
@@ -446,6 +544,22 @@ fun RideHistoryScreen(
 
 internal fun sanitizeDisplayReason(reason: String): String {
     // Display-only: keep RideHistoryEntity.decisionReason intact for debugging.
+    val timeBasedReason = Regex(
+        """(?i)(?:TB F\d+|TIME-BASED FILTER \d+)\s+(?:MATCHED|NOT MATCHED).*"""
+    ).find(reason)?.value
+    if (!timeBasedReason.isNullOrBlank()) {
+        val readableTimeBasedReason = timeBasedReason
+            .replace(Regex("""(?i)\bTB F(\d+)\b"""), "TIME-BASED FILTER $1")
+            .replace(" \u00C2\u00B7 ", " | ")
+            .replace(" \u00B7 ", " | ")
+            .replace("\u2713", "PASS")
+            .replace("\u2717", "FAIL")
+            .replace("\u00D7", "FAIL")
+            .replace(Regex("""\s*\|\s*"""), " | ")
+            .replace(Regex("""\s{2,}"""), " ")
+            .trim()
+        return readableTimeBasedReason.take(200)
+    }
     // Walk the engine's original evaluation order and show only its first real reason.
     val filterPrefix = Regex(
         """^(?:(?:Main Filter|Filter \d+|Extra Filter \d+|GO TO Custom)\s*:\s*)+""",
@@ -555,6 +669,7 @@ private fun RideHistoryItemCard(
         RideHistoryOutcome.FILTERED -> rideBossSoftSurface(Color(0xFFF2C6D0), Color(0xFF85515F))
         RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(Color(0xFFEBD7AC), Color(0xFF82704B))
         RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(Color(0xFFB4D7F4), Color(0xFF5B83A1))
+        RideHistoryOutcome.OBSERVED -> rideBossSoftSurface(Color(0xFFE5D9F7), Color(0xFF7754A2))
     }
     val isDark = rideBossIsDarkTheme()
     val reasonColor = when (outcome) {
@@ -563,6 +678,7 @@ private fun RideHistoryItemCard(
         RideHistoryOutcome.FILTERED -> if (isDark) Color(0xFFFFA4AC) else CrimsonRed
         RideHistoryOutcome.NOT_CONFIRMED -> if (isDark) Color(0xFFFFCE7A) else RideAccentAmber
         RideHistoryOutcome.SKIPPED -> if (isDark) Color(0xFF98D4FF) else RideAccentBlue
+        RideHistoryOutcome.OBSERVED -> if (isDark) Color(0xFFD5B8FF) else Color(0xFF69439A)
     }
 
     Card(
@@ -745,9 +861,25 @@ private fun RideHistoryItemCard(
                         fontWeight = FontWeight.Bold,
                         color = reasonColor,
                         lineHeight = 15.sp,
-                        maxLines = 2,
+                        maxLines = if (cleanReason.contains("TIME-BASED FILTER", ignoreCase = true)) 4 else 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Regex("Matched (?:Word|Locality) '([^']+)'", RegexOption.IGNORE_CASE)
+                        .find(item.decisionReason)
+                        ?.groupValues
+                        ?.getOrNull(1)
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { matchedLocality ->
+                            Text(
+                                text = "Matched Locality: $matchedLocality",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = reasonColor,
+                                lineHeight = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                 }
             }
         }
@@ -779,6 +911,10 @@ private fun StatusBadge(
         RideHistoryOutcome.NOT_CONFIRMED -> Triple(
             "NOT CONFIRMED", rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark),
             if (isDark) Color(0xFFFFCE7A) else RideAccentAmber
+        )
+        RideHistoryOutcome.OBSERVED -> Triple(
+            "OBSERVED", rideBossSoftSurface(Color(0xFFEAE5FF), Color(0xFF3E3568)),
+            if (isDark) Color(0xFFD0C2FF) else Color(0xFF574493)
         )
         RideHistoryOutcome.SKIPPED -> Triple(
             "SKIPPED", rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark),
@@ -887,7 +1023,7 @@ private fun StatItem(
     } else color
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.clip(RoundedCornerShape(9.dp)).background(tileBackground)
+        modifier = modifier.height(50.dp).clip(RoundedCornerShape(9.dp)).background(tileBackground)
             .padding(horizontal = 2.dp, vertical = 5.dp)
     ) {
         Text(value, fontSize = 15.sp, fontWeight = FontWeight.Black, color = metricColor)

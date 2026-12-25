@@ -112,10 +112,17 @@ class RideHistoryRepository(
     }
 
     fun computeStats(records: List<RideHistoryEntity>): RidePeriodStats {
-        if (records.isEmpty()) return RidePeriodStats()
+        val metricRecords = records.filterNot {
+            classifyRideHistoryOutcome(
+                it.decision,
+                it.decisionReason,
+                isBundleOrder = it.isBundleOrderHistory()
+            ) == RideHistoryOutcome.OBSERVED
+        }
+        if (metricRecords.isEmpty()) return RidePeriodStats()
 
-        val total = records.size
-        val outcomes = records.map {
+        val total = metricRecords.size
+        val outcomes = metricRecords.map {
             classifyRideHistoryOutcome(
                 decision = it.decision,
                 reason = it.decisionReason,
@@ -132,7 +139,7 @@ class RideHistoryRepository(
         val notConfirmed = outcomes.count { it == RideHistoryOutcome.NOT_CONFIRMED }
         val skipped = outcomes.count { it == RideHistoryOutcome.SKIPPED }
         // Retain the legacy diagnostic count without exposing a separate customer category.
-        val ignored = records.count { it.decision.startsWith("IGNORE", ignoreCase = true) }
+        val ignored = metricRecords.count { it.decision.startsWith("IGNORE", ignoreCase = true) }
 
         // Accepted + Filtered + Not Confirmed + Skipped accounts for every detected order.
 
@@ -144,10 +151,10 @@ class RideHistoryRepository(
                 d.contains("TAKEN BY ANOTHER", ignoreCase = true)
         }
 
-        val missed = records.count { isMissedDecision(it.decision) }
-        val areaFiltered = records.count { it.isAreaFiltered() }
+        val missed = metricRecords.count { isMissedDecision(it.decision) }
+        val areaFiltered = metricRecords.count { it.isAreaFiltered() }
 
-        val acceptedList = records.filter {
+        val acceptedList = metricRecords.filter {
             classifyRideHistoryOutcome(
                 it.decision,
                 it.decisionReason,

@@ -654,20 +654,29 @@ class AreaPreferencesAndFiltersTest {
         assertEquals(listOf("SubArea 1", "SubArea 3 Renamed"), areas)
     }
 
-    // Test J: Confirm no arrow buttons are present on the Sub-Area rows
+    // Test J: Sub-Areas are sorted; group-level editing and reordering remain.
     @Test
-    fun testReorderJ_confirmNoArrowButtonsOnSubAreaRows() {
-        // Verify source code of AreasScreen.kt does not contain ArrowUpward or ArrowDownward icons
+    fun testReorderJ_confirmSortedSubAreasAndPreservedGroupControls() {
         val screenFile = java.io.File("src/main/java/com/example/ui/screens/areas/AreasScreen.kt")
         val content = if (screenFile.exists()) screenFile.readText() else {
             java.io.File("app/src/main/java/com/example/ui/screens/areas/AreasScreen.kt").readText()
         }
-        assertFalse("AreasScreen should not contain ArrowUpward icon", content.contains("ArrowUpward"))
-        assertFalse("AreasScreen should not contain ArrowDownward icon", content.contains("ArrowDownward"))
-        assertFalse("AreasScreen should not contain Move Up content description", content.contains("Move Up"))
-        assertFalse("AreasScreen should not contain Move Down content description", content.contains("Move Down"))
-        assertTrue("AreasScreen must contain DraggableSubAreaList", content.contains("DraggableSubAreaList"))
-        assertTrue("AreasScreen must support long press drag gestures", content.contains("detectDragGesturesAfterLongPress"))
+
+        assertFalse("Sub-Area rows must not use arrow-up icons", content.contains("ArrowUpward"))
+        assertFalse("Sub-Area rows must not use arrow-down icons", content.contains("ArrowDownward"))
+        assertFalse("Sub-Area rows must not use Move Up controls", content.contains("Move Up"))
+        assertFalse("Sub-Area rows must not use Move Down controls", content.contains("Move Down"))
+
+        assertTrue("Sub-Area rows must use the sorted list", content.contains("SortedSubAreaList"))
+        assertFalse("Old draggable Sub-Area list must remain removed", content.contains("DraggableSubAreaList"))
+        assertFalse("Individual Sub-Area Edit callback must remain removed", content.contains("onEditSubArea"))
+        assertFalse("Individual Sub-Area Edit state must remain removed", content.contains("editingSubAreaIndex"))
+        assertFalse("Individual Sub-Area drag helper must remain removed", content.contains("Press & hold, then drag to reorder"))
+
+        assertTrue("Whole-group long-press reordering must remain", content.contains("detectDragGesturesAfterLongPress"))
+        assertTrue("Whole-group reorder helper must remain", content.contains("Press & hold, then Drag & reorder"))
+        assertTrue("GO TO group-name Edit callback must remain", content.contains("onEdit = { editingGroup = group }"))
+        assertTrue("NO GO group-name Edit callback must remain", content.contains("onEdit = { editingNoGo = area }"))
     }
 
     // Test K: Contextual duplicate error messages identify GO TO vs NO GO

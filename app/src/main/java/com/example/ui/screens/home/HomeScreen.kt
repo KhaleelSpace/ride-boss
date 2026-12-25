@@ -4,6 +4,7 @@ import android.view.Gravity
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -37,6 +38,8 @@ import androidx.compose.material.icons.filled.CurrencyRupee
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Pause
@@ -99,6 +102,7 @@ import com.example.model.MembershipPlan
 import com.example.model.MembershipStatus
 import com.example.model.RideDashboardStats
 import com.example.model.RideFilterConfig
+import com.example.model.TimeBasedOrderFilter
 import com.example.model.FareFilterConfig
 import com.example.model.DistanceFilterConfig
 import com.example.model.DirectFilterToggle
@@ -107,12 +111,15 @@ import com.example.model.DirectSaveText
 import com.example.model.DynamicFilterRule
 import com.example.model.DynamicFilterRules
 import com.example.ui.components.DynamicFilterSection
+import com.example.ui.components.TimeBasedOrderFiltersCard
+import com.example.ui.components.SmartOrderAcceptHomeCard
 import com.example.model.FilterMode
 import com.example.model.RidePeriodStats
 import com.example.model.UserProfile
 import com.example.rules.AccessManager
 import com.example.service.MissingPermissionType
 import com.example.ui.components.PlanCard
+import com.example.ui.components.RideBossBrandHeader
 import com.example.ui.components.RideFilterSettingsCard
 import com.example.ui.components.isCompletedMainFilterNumberDraft
 import com.example.ui.components.SectionHeader
@@ -120,6 +127,7 @@ import com.example.ui.components.SectionHeaderStyle
 import com.example.ui.components.StatusBadge
 import com.example.ui.screens.settings.HomeRideControlFeatures
 import com.example.ui.theme.*
+import kotlinx.coroutines.delay
 
 const val OFFICIAL_UPDATE_TELEGRAM_URL = "https://t.me/RideBossOfficial"
 
@@ -151,12 +159,16 @@ fun HomeScreen(
     requestedRunning: Boolean = isRideBossRunning,
     themeMode: String = "SYSTEM",
     onThemeModeChanged: (String) -> Unit = {},
+    onNavigateToHistory: () -> Unit = {},
     onSetAdminFlexEnabled: (Boolean) -> Unit = {},
     onSaveAdminFlex: (String, String, String) -> Unit = { _, _, _ -> },
     onSetPickupGuardEnabled: (Boolean) -> Unit = {},
     onSavePickupGuardMax: (String) -> Unit = {},
     onSetAdminPickupRejectEnabled: (Boolean) -> Unit = {},
-    onSaveAdminPickupBlockedLocations: (String) -> Unit = {}
+    onSaveAdminPickupBlockedLocations: (String) -> Unit = {},
+    onSaveEtaFilter: (Boolean, String, String, String) -> Unit = { _, _, _, _ -> },
+    onSaveTimeBasedFilters: (List<TimeBasedOrderFilter>) -> Unit = {},
+    onSetTimeBasedFiltersMasterEnabled: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
@@ -166,131 +178,34 @@ fun HomeScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .rideBossColorfulPageBackground()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // App Header Bar
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White)
-                        .clickable { showDriverProfileSummary = true }
-                        .testTag("home_profile_logo"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ride_boss_selected_icon),
-                        contentDescription = "Open Driver Profile",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(38.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = "Ride Boss",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = "Smart Ride Preferences",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+        RideBossBrandHeader(
+            logoTestTag = "home_profile_logo",
+            onLogoClick = { showDriverProfileSummary = true },
+            trailing = {
+                if (user != null) {
+                    StatusBadge(
+                        accountStatus = user.accountStatus,
+                        membershipStatus = user.membershipStatus,
+                        isLifetimeFree = user.isLifetimeFree,
+                        adminRole = user.adminRole,
+                        compact = true
                     )
                 }
             }
-
-            if (user != null) {
-                StatusBadge(
-                    accountStatus = user.accountStatus,
-                    membershipStatus = user.membershipStatus,
-                    isLifetimeFree = user.isLifetimeFree,
-                    adminRole = user.adminRole
-                )
-            }
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth().testTag("home_theme_selector"),
-            shape = RoundedCornerShape(14.dp),
-            // Appearance controls share the Ride Boss forest/sage identity.
-            colors = CardDefaults.cardColors(containerColor = rideBossSoftSurface(Color(0xFFEAF4EC), Color(0xFF23392B))),
-            border = androidx.compose.foundation.BorderStroke(1.dp, rideBossSoftSurface(Color(0xFFC3D9C8), Color(0xFF45664D)))
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Appearance",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Choose your app theme",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilterChip(
-                        selected = themeMode == "SYSTEM",
-                        onClick = { onThemeModeChanged("SYSTEM") },
-                        label = { Text("System") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-                    FilterChip(
-                        selected = themeMode == "LIGHT",
-                        onClick = { onThemeModeChanged("LIGHT") },
-                        label = { Text("Light") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-                    FilterChip(
-                        selected = themeMode == "DARK",
-                        onClick = { onThemeModeChanged("DARK") },
-                        label = { Text("Dark") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-                }
-            }
-        }
+        )
+        Text(
+            text = "Home",
+            fontSize = 21.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.testTag("home_page_title")
+        )
+        HorizontalDivider(color = rideBossConceptCardBorder())
 
         // Optional Telegram update notice. Existing app-config is fetched on launch/foreground;
         // no additional request, service stop, or Rapido event-path work is involved.
@@ -365,6 +280,9 @@ fun HomeScreen(
                 onSavePickupGuardMax = onSavePickupGuardMax,
                 onSetAdminPickupRejectEnabled = onSetAdminPickupRejectEnabled,
                 onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations,
+                onSaveEtaFilter = onSaveEtaFilter,
+                onSaveTimeBasedFilters = onSaveTimeBasedFilters,
+                onSetTimeBasedFiltersMasterEnabled = onSetTimeBasedFiltersMasterEnabled,
                 isEngineEnabled = isEngineEnabled,
                 dashboardStats = dashboardStats,
                 onToggleRideBoss = {
@@ -374,6 +292,8 @@ fun HomeScreen(
                 },
                 onNavigateToFilters = onNavigateToFilters,
                 onNavigateToAreas = onNavigateToAreas,
+                onNavigateToHistory = onNavigateToHistory,
+                onNavigateToSettings = onNavigateToSettings,
                 onNavigateToNativeInfo = onNavigateToNativeInfo
             )
         } else {
@@ -388,12 +308,7 @@ fun HomeScreen(
         }
 
         // Bottom of Home (for all account types), independent of both filter save buttons.
-        SupportedPlatformsCard(
-            config = filterConfig,
-            onRapidoToggle = { enabled ->
-                onSetToggle(DirectFilterToggle.RAPIDO, enabled)
-            }
-        )
+        SupportedPlatformsCard()
     }
 
     if (showDriverProfileSummary && user != null) {
@@ -611,17 +526,14 @@ private fun DriverProfileSummaryValue(
 }
 
 @Composable
-private fun SupportedPlatformsCard(
-    config: RideFilterConfig,
-    onRapidoToggle: (Boolean) -> Unit
-) {
+private fun SupportedPlatformsCard() {
     val context = LocalContext.current
     Card(
         modifier = Modifier.fillMaxWidth().testTag("home_supported_platforms"),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
         border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(Slate300),
+            brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
             width = 1.dp
         )
     ) {
@@ -641,8 +553,10 @@ private fun SupportedPlatformsCard(
             ) {
                 CompactPlatformItem(
                     name = "Rapido",
-                    isEnabled = config.rapidoEnabled,
-                    onToggle = onRapidoToggle,
+                    isEnabled = true,
+                    statusBadge = "ALWAYS ON",
+                    isLocked = true,
+                    onToggle = {},
                     modifier = Modifier.weight(1f)
                 )
                 CompactPlatformItem(
@@ -651,7 +565,7 @@ private fun SupportedPlatformsCard(
                     isEnabled = false,
                     isLocked = true,
                     onToggle = {
-                        Toast.makeText(context, "Uber live automation is experimental and paused for MVP (Coming Soon)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Uber Live History is parked and disabled.", Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -750,11 +664,16 @@ private fun ActiveHomeDashboard(
     onSavePickupGuardMax: (String) -> Unit,
     onSetAdminPickupRejectEnabled: (Boolean) -> Unit,
     onSaveAdminPickupBlockedLocations: (String) -> Unit,
+    onSaveEtaFilter: (Boolean, String, String, String) -> Unit,
+    onSaveTimeBasedFilters: (List<TimeBasedOrderFilter>) -> Unit,
+    onSetTimeBasedFiltersMasterEnabled: (Boolean) -> Unit,
     isEngineEnabled: Boolean = true,
     dashboardStats: RideDashboardStats,
     onToggleRideBoss: () -> Unit,
     onNavigateToFilters: () -> Unit,
     onNavigateToAreas: () -> Unit,
+    onNavigateToHistory: () -> Unit,
+    onNavigateToSettings: () -> Unit,
     onNavigateToNativeInfo: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -825,24 +744,25 @@ private fun ActiveHomeDashboard(
             runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> "ON"
             else -> runtimeHealth.label
         }
-        // Soft Emerald presentation refresh; runtime status semantics stay unchanged.
+        // Distinct status colors remain readable over the ice-blue card in both themes.
         val automationStatusColor = when {
-            !requestedRunning -> Color(0xFFC62828)
-            runtimeHealth == com.example.service.RuntimeHealth.HEALTHY -> Color(0xFF18834B)
-            else -> Color(0xFF8A5A00)
+            !requestedRunning -> rideBossSoftSurface(Color(0xFFC62828), Color(0xFFFF858D))
+            runtimeHealth == com.example.service.RuntimeHealth.HEALTHY ->
+                rideBossSoftSurface(Color(0xFF167A49), Color(0xFF91E5B2))
+            else -> rideBossSoftSurface(Color(0xFF8A5A00), Color(0xFFFFD17A))
         }
 
         Card(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("home_automation_card"),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(
-                containerColor = rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+                containerColor = rideBossAutomationSurface()
             ),
             border = androidx.compose.foundation.BorderStroke(
                 1.dp,
-                rideBossSoftSurface(Color(0xFF9AC9A9), Color(0xFF4E8666))
+                rideBossAutomationBorder()
             )
         ) {
             Column(
@@ -856,7 +776,7 @@ private fun ActiveHomeDashboard(
                     text = "Ride Boss Automation",
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = rideBossSoftSurface(Color(0xFF1F4D32), Color(0xFFE8F4E9)),
+                    color = rideBossAutomationContent(),
                     textAlign = TextAlign.Center
                 )
 
@@ -892,7 +812,7 @@ private fun ActiveHomeDashboard(
                     },
                     fontSize = 12.sp,
                     lineHeight = 20.sp,
-                    color = rideBossSoftSurface(Color(0xFF42634B), Color(0xFFD1E3D6)),
+                    color = rideBossAutomationMuted(),
                     textAlign = TextAlign.Center
                 )
 
@@ -901,7 +821,7 @@ private fun ActiveHomeDashboard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        // Only START gets the light mint finish. PAUSE stays unchanged.
+                        // START remains a high-contrast mint control; PAUSE remains red.
                         .then(
                             if (requestedRunning) Modifier
                             else Modifier
@@ -985,13 +905,13 @@ private fun ActiveHomeDashboard(
         val todayPerformance = dashboardStats.todayStats
         Card(
             modifier = Modifier.fillMaxWidth().testTag("home_todays_performance"),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(
-                containerColor = rideBossSoftSurface(Color(0xFFF2F8F3), Color(0xFF243B30))
+                containerColor = rideBossConceptCardSurface()
             ),
             border = androidx.compose.foundation.BorderStroke(
                 1.dp,
-                rideBossSoftSurface(Color(0xFFC8DDCC), Color(0xFF456451))
+                rideBossConceptCardBorder()
             )
         ) {
             Column(
@@ -1017,7 +937,7 @@ private fun ActiveHomeDashboard(
                         )
                     }
                     Surface(
-                        color = rideBossSoftSurface(RideSoftLavender, RideSoftLavenderDark),
+                        color = rideBossConceptSoftSurface(),
                         shape = RoundedCornerShape(50)
                     ) {
                         Text(
@@ -1066,53 +986,16 @@ private fun ActiveHomeDashboard(
                     }
                 }
 
-                // Bento metrics: two balanced rows keep all four outcome categories readable.
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        PerformanceMiniStat("Accepted", todayPerformance.accepted.toString(), PrimaryForest, Modifier.weight(1f))
-                        PerformanceMiniStat("Filtered", todayPerformance.filtered.toString(), CrimsonRed, Modifier.weight(1f))
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        PerformanceMiniStat("Not Confirmed", todayPerformance.notConfirmed.toString(), RideAccentAmber, Modifier.weight(1f))
-                        PerformanceMiniStat("Skipped", todayPerformance.skipped.toString(), RideAccentBlue, Modifier.weight(1f))
-                    }
+                // Preview B keeps the three requested ride outcomes in one balanced metric row.
+                Row(
+                    modifier = Modifier.fillMaxWidth().testTag("home_performance_outcomes"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PerformanceMiniStat("Accepted", todayPerformance.accepted.toString(), PrimaryForest, Modifier.weight(1f))
+                    PerformanceMiniStat("Filtered", todayPerformance.filtered.toString(), CrimsonRed, Modifier.weight(1f))
+                    PerformanceMiniStat("Skipped", todayPerformance.skipped.toString(), RideAccentBlue, Modifier.weight(1f))
                 }
-            }
-        }
-
-        // Bento quick-access tiles reuse the existing navigation callbacks only.
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text(
-                text = "QUICK ACCESS",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                color = rideBossFilterAccent()
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HomeBentoQuickAction(
-                    title = "Ride Filters",
-                    description = "Manage your six filter slots",
-                    icon = Icons.Default.Tune,
-                    onClick = onNavigateToFilters,
-                    modifier = Modifier.weight(1f).testTag("home_quick_action_filters")
-                )
-                HomeBentoQuickAction(
-                    title = "Area Preferences",
-                    description = "GO TO and NO GO groups",
-                    icon = Icons.Default.LocationOn,
-                    onClick = onNavigateToAreas,
-                    modifier = Modifier.weight(1f).testTag("home_quick_action_areas")
-                )
             }
         }
 
@@ -1128,77 +1011,42 @@ private fun ActiveHomeDashboard(
             onSetPickupGuardEnabled = onSetPickupGuardEnabled,
             onSavePickupGuardMax = onSavePickupGuardMax,
             onSetAdminPickupRejectEnabled = onSetAdminPickupRejectEnabled,
-            onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations
+            onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations,
+            onSaveEtaFilter = onSaveEtaFilter,
+            onSaveTimeBasedFilters = onSaveTimeBasedFilters,
+            onSetTimeBasedFiltersMasterEnabled = onSetTimeBasedFiltersMasterEnabled
         )
-    }
-}
 
-@Composable
-private fun HomeBentoQuickAction(
-    title: String,
-    description: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isDark = rideBossIsDarkTheme()
-    Surface(
-        onClick = onClick,
-        modifier = modifier.height(124.dp),
-        shape = RoundedCornerShape(22.dp),
-        color = if (isDark) Color(0xFF263E32) else Color(0xFFEAF4EC),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (isDark) Color(0xFF4B7058) else Color(0xFFC7DCCB)
-        ),
-        shadowElevation = 2.dp
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+        // Preview B standard quick-access cards; Driver Portal Bento stays web-only.
+        Text(
+            text = "QUICK ACCESS",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.7.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("home_quick_access_heading")
+        )
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag("home_quick_access_card"),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
+                width = 1.dp
+            )
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isDark) Color(0xFF345B42) else Color(0xFFD3E9D8)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (isDark) Color(0xFFB9F1C8) else Color(0xFF1B6740),
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = "Open $title",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = title,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = description,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    lineHeight = 14.sp
-                )
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                ShortcutListRow("Filters", "6 filters", Icons.Default.Tune, onNavigateToFilters,
+                    Modifier.testTag("home_shortcut_filters"))
+                HorizontalDivider(color = rideBossConceptCardBorder())
+                ShortcutListRow("Areas", "GO TO / NO GO", Icons.Default.LocationOn, onNavigateToAreas,
+                    Modifier.testTag("home_shortcut_areas"))
+                HorizontalDivider(color = rideBossConceptCardBorder())
+                ShortcutListRow("History", "Ride records", Icons.Default.History, onNavigateToHistory,
+                    Modifier.testTag("home_shortcut_history"))
+                HorizontalDivider(color = rideBossConceptCardBorder())
+                ShortcutListRow("Settings", "Preferences", Icons.Default.Settings, onNavigateToSettings,
+                    Modifier.testTag("home_shortcut_settings"))
             }
         }
     }
@@ -1222,6 +1070,7 @@ private fun PerformanceMiniStat(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .height(68.dp)
             .clip(RoundedCornerShape(15.dp))
             .background(
                 if (isDark) accent.copy(alpha = 0.16f)
@@ -1261,6 +1110,9 @@ private fun CompactHomeFilters(
     onSavePickupGuardMax: (String) -> Unit,
     onSetAdminPickupRejectEnabled: (Boolean) -> Unit,
     onSaveAdminPickupBlockedLocations: (String) -> Unit,
+    onSaveEtaFilter: (Boolean, String, String, String) -> Unit,
+    onSaveTimeBasedFilters: (List<TimeBasedOrderFilter>) -> Unit,
+    onSetTimeBasedFiltersMasterEnabled: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
@@ -1325,7 +1177,7 @@ private fun CompactHomeFilters(
             text = "RIDE FILTERS",
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            color = rideBossFilterAccent(),
+            color = rideBossConceptAccent(),
             letterSpacing = 0.6.sp
         )
         Text(
@@ -1340,7 +1192,7 @@ private fun CompactHomeFilters(
                 shape = RoundedCornerShape(9.dp)
             ) {
                 Text(
-                    text = "Quick Random Mode ON • pickup-only mode is active",
+                    text = "Random Mode ON • pickup-only mode is active",
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -1365,6 +1217,19 @@ private fun CompactHomeFilters(
             onMaxDropChange = { mainMaxDrop = it; mainDropEdited = true },
             onMaxDropCommit = { commitMain(DirectNumericField.MAIN_DROP, mainMaxDrop) },
             tagPrefix = "home_main"
+        )
+
+
+        TimeBasedOrderFiltersCard(
+            rules = config.timeBasedFilters,
+            masterEnabled = config.timeBasedFiltersMasterEnabled,
+            onSave = onSaveTimeBasedFilters,
+            onMasterEnabledChange = onSetTimeBasedFiltersMasterEnabled
+        )
+
+        SmartOrderAcceptHomeCard(
+            enabled = config.isSmartOrderAcceptEnabled,
+            onEnabledChange = { onSetToggle(DirectFilterToggle.SMART_ORDER_ACCEPT, it) }
         )
 
         DynamicFilterSection(
@@ -1735,43 +1600,39 @@ private fun LimitedHomeDashboard(
 }
 
 @Composable
-private fun ShortcutCard(
+private fun ShortcutListRow(
     title: String,
     subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(Slate300),
-            width = 1.dp
-        ),
-        onClick = onClick
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 54.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = rideBossConceptAccent(),
+            modifier = Modifier.size(21.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = "Open $title",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 

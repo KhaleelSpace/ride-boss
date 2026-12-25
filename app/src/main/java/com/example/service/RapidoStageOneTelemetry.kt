@@ -25,6 +25,7 @@ import kotlin.math.ceil
  */
 object RapidoStageOneTelemetry {
     private const val CAPACITY = 128
+    private const val HOT_PATH_PUBLISH_INTERVAL_MS = 250L
 
     data class ReadSample(
         val id: Long,
@@ -80,6 +81,7 @@ object RapidoStageOneTelemetry {
     private var archiveContext: Context? = null
     private var sessionId = UUID.randomUUID().toString()
     private var pendingArchiveWrite: ScheduledFuture<*>? = null
+    private var pendingHotPathPublish: ScheduledFuture<*>? = null
     private val archiveExecutor = Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "rideboss-rapido-archive").apply { isDaemon = true }
     }
@@ -159,13 +161,13 @@ object RapidoStageOneTelemetry {
     fun recordEventCallback() = synchronized(lock) {
         if (!enabled) return
         eventCallbacksTotal++
-        publish()
+        scheduleHotPathPublishLocked()
     }
 
     fun recordCoalescedRead() = synchronized(lock) {
         if (!enabled) return
         coalesced++
-        publish()
+        scheduleHotPathPublishLocked()
     }
 
     fun beginRead(
@@ -261,6 +263,8 @@ object RapidoStageOneTelemetry {
         // Queue the completed session immediately so a fresh session cannot cancel its archive.
         pendingArchiveWrite?.cancel(false)
         pendingArchiveWrite = null
+        pendingHotPathPublish?.cancel(false)
+        pendingHotPathPublish = null
         archiveSnapshotLocked(snapshotLocked())
         reads.clear()
         clicks.clear()
@@ -331,6 +335,18 @@ object RapidoStageOneTelemetry {
         scheduleArchiveLocked(snapshot)
     }
 
+    // Accessibility callbacks can arrive in large bursts. Keep counters exact under the lock,
+    // but publish UI/archive snapshots at most four times per second off the callback path.
+    private fun scheduleHotPathPublishLocked() {
+        if (pendingHotPathPublish?.isDone == false) return
+        pendingHotPathPublish = archiveExecutor.schedule({
+            synchronized(lock) {
+                pendingHotPathPublish = null
+                publish()
+            }
+        }, HOT_PATH_PUBLISH_INTERVAL_MS, TimeUnit.MILLISECONDS)
+    }
+
     private fun archiveSnapshotLocked(snapshot: Snapshot) {
         val context = archiveContext ?: return
         val hasData = snapshot.eventCallbacksTotal > 0L ||
@@ -357,9 +373,10 @@ object RapidoStageOneTelemetry {
         if (!hasData) return
         val date = dateKey(0)
         val id = sessionId
-        val reportText = report(snapshot)
         pendingArchiveWrite?.cancel(false)
         pendingArchiveWrite = archiveExecutor.schedule({
+            // Report formatting and percentile sorting stay off the Accessibility callback thread.
+            val reportText = report(snapshot)
             synchronized(lock) {
                 val updated = mutableArchivedReports.value.toMutableList()
                 val entry = ArchivedReport(date, id, System.currentTimeMillis(), reportText)

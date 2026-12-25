@@ -1,7 +1,9 @@
 package com.example
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -63,8 +65,19 @@ class HistoryVisualScreenshotTest {
         composeTestRule.onNodeWithText("₹199").fetchSemanticsNode()
         composeTestRule.onNodeWithText("Base ₹180 + Tip ₹19").fetchSemanticsNode()
         composeTestRule.onNodeWithText("Osmania General Hospital", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ride_boss_brand_logo").assertIsDisplayed()
         composeTestRule.onNodeWithTag("history_period_selector").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("history_today_summary_card").assertIsDisplayed()
+        composeTestRule.onAllNodesWithTag("history_compact_stats").assertCountEquals(0)
+        composeTestRule.onAllNodesWithTag("history_stat_accepted").assertCountEquals(0)
+        composeTestRule.onAllNodesWithTag("history_stat_accepted_fare").assertCountEquals(0)
+        composeTestRule.onAllNodesWithTag("history_stat_total_logged").assertCountEquals(0)
+        composeTestRule.onNodeWithTag("history_status_all").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("history_status_accepted").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("history_status_ignored").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("history_status_rejected").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("history_status_missed").assertExists()
+        composeTestRule.onAllNodesWithTag("history_status_observed").assertCountEquals(0)
+        composeTestRule.onNodeWithTag("history_title_select_all").assertIsDisplayed()
         composeTestRule.onNodeWithTag("history_outcome_filters").assertIsDisplayed()
         composeTestRule.onNodeWithTag("history_records_list").assertIsDisplayed()
         composeTestRule.onNodeWithTag("history_pickup_address").assertIsDisplayed()

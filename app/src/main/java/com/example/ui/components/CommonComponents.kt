@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,6 +74,61 @@ import com.example.model.MembershipPlan
 import com.example.model.MembershipStatus
 import com.example.ui.theme.rideBossOutlinedTextFieldColors
 import com.example.ui.theme.*
+
+
+/**
+ * Compact branded header used by the six primary Preview B screens. It always
+ * renders the original Ride Boss artwork; the optional trailing slot is reserved
+ * for real screen actions such as account status, export, or Back.
+ */
+@Composable
+fun RideBossBrandHeader(
+    modifier: Modifier = Modifier,
+    logoTestTag: String = "ride_boss_brand_logo",
+    onLogoClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(Color.White)
+                .border(1.dp, NaturalSageBorder, RoundedCornerShape(11.dp))
+                .then(if (onLogoClick != null) Modifier.clickable(onClick = onLogoClick) else Modifier)
+                .testTag(logoTestTag),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ride_boss_selected_icon),
+                contentDescription = "Ride Boss logo",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(38.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Ride Boss",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1
+            )
+            Text(
+                text = "DRIVER APP",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.7.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        trailing?.invoke()
+    }
+}
 
 enum class SectionHeaderStyle {
     PILL,
@@ -748,14 +804,14 @@ fun RideFilterSettingsCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Surface(
-                        color = Slate100,
+                        color = palette.chip,
                         shape = RoundedCornerShape(7.dp)
                     ) {
                         Text(
                             text = badge,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = PrimaryForest,
+                            color = palette.content,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -884,7 +940,7 @@ private fun RideFilterNumberField(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        colors = rideBossOutlinedTextFieldColors(rideBossFilterAccent()),
+        colors = rideBossOutlinedTextFieldColors(MaterialTheme.colorScheme.primary),
         modifier = Modifier.fillMaxWidth().onFocusChanged { state ->
             if (hadFocus && !state.isFocused) commitCompletedDraft()
             hadFocus = state.isFocused

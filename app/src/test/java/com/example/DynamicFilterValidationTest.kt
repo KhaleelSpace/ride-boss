@@ -94,15 +94,27 @@ class DynamicFilterValidationTest {
         assertEquals(listOf(populated), DynamicFilterRules.persistable(rules))
     }
 
-    @Test fun maximumTwentyRulesStopsAddingAndShowsExactMessageInBothSections() {
-        val twenty = (1..DynamicFilterRules.MAX_RULES).map {
+    @Test fun maximumFiveRulesStopsAddingAndShowsExactMessageInBothSections() {
+        val five = (1..DynamicFilterRules.MAX_RULES).map {
             DynamicFilterRule(id = "rule-$it", minimumRupees = it.toFloat())
         }
-        assertEquals(20, twenty.size)
-        assertEquals(20, DynamicFilterRules.addOne(twenty).size)
-        assertEquals("Maximum 20 additional filters reached.", DynamicFilterRules.maximumMessage(false))
-        assertEquals("Maximum 20 Extra Amount Filters reached.", DynamicFilterRules.maximumMessage(true))
-        assertFalse(DynamicFilterRules.allValid(twenty + DynamicFilterRule("overflow", minimumRupees = 21f)))
+        assertEquals(5, five.size)
+        assertEquals(5, DynamicFilterRules.addOne(five).size)
+        assertEquals("Maximum 5 additional filters reached.", DynamicFilterRules.maximumMessage(false))
+        assertEquals("Maximum 5 Extra Amount Filters reached.", DynamicFilterRules.maximumMessage(true))
+    }
+
+    @Test fun existingTwentyRulesRemainValidAndPersistableForSafeReductionToFive() {
+        val existingTwenty = (1..DynamicFilterRules.MAX_STORED_RULES).map {
+            DynamicFilterRule(id = "legacy-rule-$it", minimumRupees = it.toFloat())
+        }
+        assertTrue(DynamicFilterRules.allValid(existingTwenty))
+        assertEquals(20, DynamicFilterRules.persistable(existingTwenty).size)
+
+        val userReducedToFive = existingTwenty.take(DynamicFilterRules.MAX_RULES)
+        assertTrue(DynamicFilterRules.allValid(userReducedToFive))
+        assertEquals(5, userReducedToFive.size)
+        assertFalse(DynamicFilterRules.allValid(existingTwenty + DynamicFilterRule("overflow", minimumRupees = 21f)))
     }
 
     @Test fun duplicateDialogUsesExactApprovedTitle() {

@@ -4,10 +4,18 @@
         <!-- User settings are restored from the Ride Boss account backup after sign-in. -->
         <exclude domain="sharedpref" path="ride_boss_session_prefs.xml" />
         <exclude domain="sharedpref" path="ride_boss_user_data_sync.xml" />
+        <exclude domain="file" path="datastore/monthly_area_collector_prefs.preferences_pb" />
+        <exclude domain="database" path="monthly_area_collector.db" />
+        <exclude domain="database" path="monthly_area_collector.db-wal" />
+        <exclude domain="database" path="monthly_area_collector.db-shm" />
     </cloud-backup>
     <device-transfer>
         <!-- Do not transfer login/session credentials or sync ownership metadata. -->
         <exclude domain="sharedpref" path="ride_boss_session_prefs.xml" />
         <exclude domain="sharedpref" path="ride_boss_user_data_sync.xml" />
+        <exclude domain="file" path="datastore/monthly_area_collector_prefs.preferences_pb" />
+        <exclude domain="database" path="monthly_area_collector.db" />
+        <exclude domain="database" path="monthly_area_collector.db-wal" />
+        <exclude domain="database" path="monthly_area_collector.db-shm" />
     </device-transfer>
 </data-extraction-rules>

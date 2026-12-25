@@ -10,6 +10,7 @@ import com.example.model.DirectNumericField
 import com.example.model.DirectSaveText
 import com.example.model.DynamicFilterRule
 import com.example.model.DynamicFilterRules
+import com.example.model.TimeBasedOrderFilter
 import com.example.repository.RidePreferencesRepository
 import com.example.repository.UserDataSyncRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -183,6 +184,92 @@ class FiltersViewModel(
                 saved.adminFlexMaxPickupKm == values[1] &&
                 saved.adminFlexMaxDropKm == values[2]) {
                 "Flex Filter settings could not be verified."
+            }
+            true
+        }
+    }
+
+    /** Save the independent Rapido ETA limits and enabled state as one verified commit. */
+    fun saveEtaFilterSettings(
+        enabled: Boolean,
+        pickupRaw: String,
+        dropRaw: String,
+        totalRaw: String
+    ) {
+        fun parseLimit(raw: String, label: String): Int? {
+            val value = raw.trim()
+            if (value.isEmpty()) return null
+            return value.toIntOrNull()?.takeIf { it > 0 }
+                ?: throw IllegalArgumentException("$label must be a whole number greater than zero.")
+        }
+
+        val parsed = try {
+            listOf(
+                parseLimit(pickupRaw, "Max Pickup ETA"),
+                parseLimit(dropRaw, "Max Drop ETA"),
+                parseLimit(totalRaw, "Total Ride ETA")
+            )
+        } catch (error: IllegalArgumentException) {
+            reportValidationError(error.message ?: "Enter valid ETA limits.")
+            return
+        }
+
+        if (enabled && parsed.all { it == null }) {
+            reportValidationError("Set at least one ETA limit before enabling ETA Filter.")
+            return
+        }
+
+        commit("ETA Filter settings saved") {
+            val current = preferencesRepository.filterConfig.first()
+            if (current.isEtaFilterEnabled == enabled &&
+                current.maxPickupEtaMinutes == parsed[0] &&
+                current.maxDropEtaMinutes == parsed[1] &&
+                current.maxTotalRideEtaMinutes == parsed[2]) return@commit false
+
+            preferencesRepository.setEtaFilterSettings(
+                enabled = enabled,
+                pickupMinutes = parsed[0],
+                dropMinutes = parsed[1],
+                totalMinutes = parsed[2]
+            )
+            val saved = preferencesRepository.filterConfig.first()
+            check(saved.isEtaFilterEnabled == enabled &&
+                saved.maxPickupEtaMinutes == parsed[0] &&
+                saved.maxDropEtaMinutes == parsed[1] &&
+                saved.maxTotalRideEtaMinutes == parsed[2]) {
+                "ETA Filter settings could not be verified."
+            }
+            true
+        }
+    }
+
+    /** Save up to five Time-Based rules and verify the persisted rows. */
+    fun saveTimeBasedFilters(filters: List<TimeBasedOrderFilter>) {
+        val maxFilters = com.example.model.TimeBasedOrderFilterLimits.MAX_FILTERS
+        if (filters.size > maxFilters || filters.map { it.id }.distinct().size != filters.size ||
+            filters.any { !it.isValidForStorage() }) {
+            reportValidationError("Time Filters must contain at most $maxFilters valid, uniquely identified rows.")
+            return
+        }
+        commit("Time-Based Order Filters saved") {
+            preferencesRepository.setTimeBasedFilters(filters)
+            val saved = preferencesRepository.filterConfig.first()
+            check(saved.timeBasedFilters == filters) {
+                "Time Filter settings could not be verified."
+            }
+            true
+        }
+    }
+
+    /** Master OFF pauses only Time-Based matching; each row keeps its saved switch. */
+    fun setTimeBasedFiltersMasterEnabled(enabled: Boolean) {
+        commit(if (enabled) "Time-Based Filters turned ON" else "Time-Based Filters paused") {
+            val current = preferencesRepository.filterConfig.first()
+            if (current.timeBasedFiltersMasterEnabled == enabled) return@commit false
+            preferencesRepository.setTimeBasedFiltersMasterEnabled(enabled)
+            val saved = preferencesRepository.filterConfig.first()
+            check(saved.timeBasedFiltersMasterEnabled == enabled) {
+                "Time Filters master setting could not be verified."
             }
             true
         }

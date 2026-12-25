@@ -157,7 +157,7 @@ class LiveRidePipelineTest {
         assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
         assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
         assertTrue(result.ruleResult.reason.contains("below minimum ₹200"))
-        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
+        assertEquals("Ignored", overlayManager.lastBadRideAlert?.first)
 
         // Check history
         val history = historyRepository.historyList.first()
@@ -192,7 +192,7 @@ class LiveRidePipelineTest {
             bookingId = "OLA_FAR_PICKUP"
         )
 
-        val result = coordinator.processOffer(farPickupOffer, overrideUser = authorizedUser)
+        val result = coordinator.processOffer(farPickupOffer, overrideUser = authorizedUser, overrideBossRunning = true)
         // Since AutoReject is OFF, decision must be IGNORE
         assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
         assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
@@ -266,8 +266,7 @@ class LiveRidePipelineTest {
         assertEquals("NO_GO_AREA_RULE", result.ruleResult.appliedRule)
         assertFalse(result.actionExecuted)
         assertTrue(result.ruleResult.reason.contains("Silk Board"))
-        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
-
+        assertEquals("Reject Suggested", overlayManager.lastBadRideAlert?.first)
         // Add a GO TO group
         areaRepository.addGoToGroup(
             com.example.model.GoToGroup(
@@ -392,7 +391,7 @@ class LiveRidePipelineTest {
             bookingId = "RP_TIMEOUT_TEST"
         )
 
-        val result = testCoordinator.processOffer(offer, overrideUser = authorizedUser)
+        val result = testCoordinator.processOffer(offer, overrideUser = authorizedUser, overrideBossRunning = true)
         assertTrue(result.isAccessAllowed)
         assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
         assertTrue(testOverlayManager.isOverlayShowing)

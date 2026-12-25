@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
@@ -68,8 +70,7 @@ import com.example.model.RideFilterConfig
 import com.example.model.DirectNumericField
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.collect
-import com.example.ui.components.SectionHeader
-import com.example.ui.components.SectionHeaderStyle
+import com.example.ui.components.RideBossBrandHeader
 import com.example.ui.theme.rideBossSwitchColors
 import com.example.ui.theme.*
 import kotlinx.coroutines.launch
@@ -85,6 +86,8 @@ fun SettingsScreen(
     onSwitchGoogleAccount: () -> Unit = {},
     onSoundAlertsChanged: (Boolean, (Boolean) -> Unit) -> Unit = { _, _ -> },
     onCreateLocalBackupJson: suspend () -> String = { throw IllegalStateException("Backup export is unavailable.") },
+    themeMode: String = "SYSTEM",
+    onThemeModeChanged: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -131,41 +134,39 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .rideBossColorfulPageBackground()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp)
+            .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp)
             .testTag("settings_screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Shared premium heading with a clear back affordance.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.Default.ArrowBack,
-                    contentDescription = "Back",
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
+        RideBossBrandHeader(
+            trailing = {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_button")) {
+                    Icon(
+                        imageVector = Icons.Default.ArrowBack,
+                        contentDescription = "Back to More",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
-            SectionHeader(
-                title = "Settings",
-                helperText = "Personalise alerts, privacy and your Ride Boss experience.",
-                eyebrow = "PREFERENCES",
-                icon = Icons.Default.Settings,
-                style = SectionHeaderStyle.ICON_TILE,
-                modifier = Modifier.weight(1f)
-            )
-        }
+        )
+        Text(
+            text = "Settings",
+            fontSize = 21.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.testTag("settings_page_title")
+        )
+        HorizontalDivider(color = rideBossConceptCardBorder())
 
         // Notification & Audio Alert Settings
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
                 width = 1.dp
             )
         ) {
@@ -219,11 +220,55 @@ fun SettingsScreen(
         }
 
         Card(
+            modifier = Modifier.fillMaxWidth().testTag("settings_appearance_card"),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Appearance",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Choose your app theme",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("SYSTEM" to "System", "LIGHT" to "Light", "DARK" to "Dark").forEach { (mode, label) ->
+                        FilterChip(
+                            selected = themeMode.equals(mode, ignoreCase = true),
+                            onClick = { onThemeModeChanged(mode) },
+                            label = { Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                            modifier = Modifier.weight(1f).testTag("settings_theme_${mode.lowercase()}"),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = rideBossConceptAccent(),
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
                 width = 1.dp
             )
         ) {
@@ -270,9 +315,9 @@ fun SettingsScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
                 width = 1.dp
             )
         ) {
@@ -330,9 +375,9 @@ fun SettingsScreen(
                 .fillMaxWidth()
                 .testTag("about_ride_boss_card"),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
                 width = 1.dp
             )
         ) {
@@ -375,9 +420,9 @@ fun SettingsScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
                 border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                    brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
                     width = 1.dp
                 )
             ) {
@@ -415,9 +460,9 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .testTag("admin_test_device_account_switch_card"),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
                 border = CardDefaults.outlinedCardBorder().copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                    brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
                     width = 1.dp
                 )
             ) {
@@ -458,9 +503,9 @@ fun SettingsScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
             border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
                 width = 1.dp
             )
         ) {

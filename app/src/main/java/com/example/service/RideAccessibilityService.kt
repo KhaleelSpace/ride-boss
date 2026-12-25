@@ -7,7 +7,10 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.example.database.RideBossDatabase
+import com.example.database.RideHistoryEntity
 import com.example.model.RidePlatform
+import com.example.model.UberAccessibilityTextNode
+import com.example.model.UberLiveOfferParser
 import com.example.model.RideRuleInput
 import com.example.network.NetworkClient
 import com.example.network.SessionManager
@@ -17,6 +20,7 @@ import com.example.platform.RapidoAdapter
 import com.example.repository.AreaRepository
 import com.example.repository.AuthRepository
 import com.example.repository.RideHistoryRepository
+import com.example.repository.MonthlyAreaCollectorRepository
 import com.example.repository.RidePreferencesRepository
 import com.example.rules.RideRuleEngine
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +38,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.lang.ref.WeakReference
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Native Android Accessibility Service for safe, real-time ride offer detection.
@@ -61,6 +69,26 @@ class RideAccessibilityService : AccessibilityService() {
     // Rate-limit diagnostics on failed scans without logging order content or addresses.
     private val diagnosticTimes = mutableMapOf<String, Long>()
     private val diagnosticLock = Any()
+
+    // Collector work has a separate single-flight guard; it never enters the ride worker queue.
+    private val areaCollectorScanActive = AtomicBoolean(false)
+
+    // Passive History has a separate single-flight/dedupe path and survives Automation OFF.
+    private val offModeHistoryScanActive = AtomicBoolean(false)
+    private val offModeHistoryCacheLock = Any()
+    private val recentOffModeHistorySignatures = LinkedHashMap<String, Long>()
+
+    // Uber History has its own read-only single-flight and dedupe state; it never enters Rapido workers.
+    private val uberHistoryObservationActive = AtomicBoolean(false)
+    private val uberHistoryCacheLock = Any()
+    private val recentUberHistorySignatures = LinkedHashMap<String, Long>()
+    private val lastAreaCollectorScanUptime = AtomicLong(0L)
+    private val liveScreenshotAreaCollectorDelegate =
+        lazy(LazyThreadSafetyMode.SYNCHRONIZED) { RapidoLiveScreenshotAreaCollector() }
+    private val liveScreenshotAreaCollector by liveScreenshotAreaCollectorDelegate
+    private val uberLiveScreenshotObserverDelegate =
+        lazy(LazyThreadSafetyMode.SYNCHRONIZED) { UberLiveScreenshotObserver() }
+    private val uberLiveScreenshotObserver by uberLiveScreenshotObserverDelegate
 
     private fun reportDetectionState(reason: String) {
         val now = android.os.SystemClock.elapsedRealtime()
@@ -100,8 +128,10 @@ class RideAccessibilityService : AccessibilityService() {
 
         const val DUPLICATE_COOLDOWN_MS = 8000L
         const val RAPIDO_CAPTAIN_PACKAGE = "com.rapido.rider"
+        const val UBER_DRIVER_PACKAGE = "com.ubercab.driver"
+        private const val AREA_COLLECTOR_MIN_INTERVAL_MS = 1_200L
 
-        // Production accessibility is intentionally restricted to the Rapido Captain app only.
+        // Ride actions remain Rapido-only; Uber is subscribed separately for read-only History.
         val SUPPORTED_PACKAGES = setOf(RAPIDO_CAPTAIN_PACKAGE)
         // Listen for Samsung Home/System UI window transitions only to recover visible Rapido
         // floating offers. These packages are never treated as ride platforms.
@@ -257,6 +287,219 @@ class RideAccessibilityService : AccessibilityService() {
      * Resolves the current root node for the given platform package using the active windows
      * hierarchy without holding onto a stale event.
      */
+    /** Resolve only the current visible Uber Driver application root. Never use the Rapido-only resolver. */
+    private fun findUberRootNode(): AccessibilityNodeInfo? {
+        try {
+            val visibleWindows = windows.sortedByDescending { it.layer }
+            val topApplicationLayer = visibleWindows.firstOrNull {
+                it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+            }?.layer
+            for (window in visibleWindows) {
+                if (topApplicationLayer != null && window.layer < topApplicationLayer) break
+                val candidate = window.root ?: continue
+                if (candidate.packageName?.toString().equals(UBER_DRIVER_PACKAGE, ignoreCase = true)) {
+                    return candidate
+                }
+                runCatching { candidate.recycle() }
+            }
+        } catch (_: Exception) {
+        }
+
+        return try {
+            val active = rootInActiveWindow ?: return null
+            if (active.packageName?.toString().equals(UBER_DRIVER_PACKAGE, ignoreCase = true)) {
+                active
+            } else {
+                runCatching { active.recycle() }
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun collectUberAccessibilityText(
+        node: AccessibilityNodeInfo,
+        output: MutableList<UberAccessibilityTextNode>,
+        depth: Int = 0
+    ) {
+        if (depth > 22 || output.size >= 320) return
+        val packageName = node.packageName?.toString().orEmpty()
+        if (packageName.isNotBlank() && !packageName.equals(UBER_DRIVER_PACKAGE, ignoreCase = true)) return
+
+        val bounds = android.graphics.Rect()
+        runCatching { node.getBoundsInScreen(bounds) }
+        val className = node.className?.toString().orEmpty()
+        val text = node.text?.toString()?.trim().orEmpty()
+        val description = node.contentDescription?.toString()?.trim().orEmpty()
+        if (text.isNotEmpty()) {
+            output += UberAccessibilityTextNode(text, className, bounds.top, bounds.bottom, node.isClickable)
+        }
+        if (description.isNotEmpty() && description != text) {
+            output += UberAccessibilityTextNode(description, className, bounds.top, bounds.bottom, node.isClickable)
+        }
+
+        for (index in 0 until node.childCount) {
+            val child = try { node.getChild(index) } catch (_: Exception) { null } ?: continue
+            try {
+                collectUberAccessibilityText(child, output, depth + 1)
+            } finally {
+                runCatching { child.recycle() }
+            }
+        }
+    }
+
+    private fun shouldRecordUberOffer(signature: String, nowElapsed: Long): Boolean =
+        synchronized(uberHistoryCacheLock) {
+            val expiry = nowElapsed - 90_000L
+            val expired = recentUberHistorySignatures.filterValues { it < expiry }.keys.toList()
+            expired.forEach(recentUberHistorySignatures::remove)
+            val previous = recentUberHistorySignatures[signature]
+            if (previous != null && nowElapsed - previous < 60_000L) {
+                false
+            } else {
+                recentUberHistorySignatures[signature] = nowElapsed
+                while (recentUberHistorySignatures.size > 32) {
+                    val oldest = recentUberHistorySignatures.entries.firstOrNull()?.key ?: break
+                    recentUberHistorySignatures.remove(oldest)
+                }
+                true
+            }
+        }
+
+    /**
+     * Read-only Uber offer history capture. It stores observed details only; it never evaluates
+     * Rapido rules, invokes RideProcessingCoordinator, or taps Match/Accept/Reject.
+     */
+    private fun isUberLiveHistoryParked(): Boolean = true
+
+    /**
+     * Read-only Uber screenshot/OCR History capture. It never evaluates Rapido rules,
+     * invokes RideProcessingCoordinator, or taps Match/Accept/Reject.
+     */
+    private fun queueUberHistoryObservation(uberWindowIdHint: Int) {
+        if (isUberLiveHistoryParked()) {
+            Log.i("RideBossUberHistory", "Observer blocked: Uber LIVE HISTORY is parked (Coming Soon).")
+            return
+        }
+        if (!uberHistoryObservationActive.compareAndSet(false, true)) {
+            Log.i("RideBossUberHistory", "Observer scan skipped: another scan is active")
+            return
+        }
+        Log.i("RideBossUberHistory", "Observer scan started")
+        serviceScope.launch {
+            var root: AccessibilityNodeInfo? = null
+            var capturedScreenshot: UberLiveScreenshotObserver.Captured? = null
+            try {
+                delay(45L)
+                val config = RidePreferencesRepository(applicationContext).filterConfig.first()
+                if (!config.uberEnabled) {
+                    Log.i("RideBossUberHistory", "Stopped: Uber platform setting is OFF")
+                    return@launch
+                }
+
+                root = findUberRootNode()
+                if (root != null && !root!!.packageName?.toString().equals(UBER_DRIVER_PACKAGE, ignoreCase = true)) {
+                    Log.i("RideBossUberHistory", "Resolved root package mismatch; using exact Uber event window")
+                    runCatching { root!!.recycle() }
+                    root = null
+                }
+                // The event itself came from the exact Uber package. On Android 14+, its window ID
+                // lets us capture that Uber window even when getWindows().root is temporarily null.
+                val uberWindowId = root?.windowId ?: uberWindowIdHint
+                if (uberWindowId < 0) {
+                    Log.i("RideBossUberHistory", "Stopped: invalid Uber event window id=$uberWindowIdHint")
+                    return@launch
+                }
+                if (root == null) {
+                    Log.i("RideBossUberHistory", "Uber root node unavailable; trying event window id=$uberWindowId")
+                }
+
+                val nodes = mutableListOf<UberAccessibilityTextNode>()
+                root?.let { collectUberAccessibilityText(it, nodes) }
+                val accessibilityOffer = UberLiveOfferParser.parse(nodes)
+                if (accessibilityOffer != null) {
+                    val elapsed = android.os.SystemClock.elapsedRealtime()
+                    if (!shouldRecordUberOffer(accessibilityOffer.dedupeKey, elapsed)) {
+                        Log.i("RideBossUberHistory", "Offer skipped by duplicate cooldown")
+                        return@launch
+                    }
+                }
+
+                // Capture only the exact Uber window on Android 14+, then run the Uber-specific OCR parser.
+                capturedScreenshot = uberLiveScreenshotObserver.capture(this@RideAccessibilityService, uberWindowId)
+                val offer = accessibilityOffer ?: capturedScreenshot?.offer
+                if (offer == null) {
+                    Log.i("RideBossUberHistory", "No verified Uber offer in accessibility or screenshot OCR")
+                    return@launch
+                }
+                if (accessibilityOffer == null) {
+                    val elapsed = android.os.SystemClock.elapsedRealtime()
+                    if (!shouldRecordUberOffer(offer.dedupeKey, elapsed)) {
+                        Log.i("RideBossUberHistory", "OCR offer skipped by duplicate cooldown")
+                        return@launch
+                    }
+                }
+
+                val now = System.currentTimeMillis()
+                val date = Date(now)
+                val dateString = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(date)
+                val timeString = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(date)
+                val reason = buildString {
+                    append("Pickup ETA: ${offer.pickupEtaMinutes} min")
+                    append(" â€¢ Drop ETA: ${offer.dropEtaMinutes} min")
+                    offer.paymentMethod?.let { append(" â€¢ $it") }
+                    offer.estimatedRupeesPerKm?.let {
+                        append(" â€¢ â‚¹${String.format(Locale.US, "%.2f", it)}/km est.")
+                    }
+                    offer.vehicleCategory?.let { append(" â€¢ $it") }
+                    append(" â€¢ Observed only; no Uber action taken.")
+                }
+                val suffix = Integer.toUnsignedString(offer.dedupeKey.hashCode(), 16)
+                val historyId = "UBER_LIVE_${now}_$suffix"
+                val screenshotRef = capturedScreenshot?.bitmap?.let { bitmap ->
+                    RealOrderScreenshotManager.savePrivateHistoryScreenshot(
+                        context = applicationContext,
+                        bookingId = historyId,
+                        platformName = "uber",
+                        bitmap = bitmap
+                    )
+                }
+                if (screenshotRef == null) {
+                    Log.i("RideBossUberHistory", "Offer verified; screenshot unavailable, saving details only")
+                }
+
+                val entity = RideHistoryEntity(
+                    id = historyId,
+                    platform = "Uber",
+                    dateString = dateString,
+                    timeString = timeString,
+                    fare = offer.fareRupees,
+                    pickupDistance = offer.pickupDistanceKm,
+                    pickupArea = offer.pickupAddress,
+                    dropDistance = offer.dropDistanceKm,
+                    dropArea = offer.dropAddress,
+                    decision = "UBER_OBSERVED",
+                    decisionReason = reason,
+                    processingTimeMs = 0L,
+                    screenshotRef = screenshotRef,
+                    timestamp = now
+                )
+                RideBossDatabase.getInstance(applicationContext).rideHistoryDao().insertRide(entity)
+                Log.i("RideBossUberHistory", "Uber offer observed and saved to History; no action taken")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("RideBossUberHistory", "Read-only Uber History observation failed: ${error.javaClass.simpleName}")
+            } finally {
+                capturedScreenshot?.bitmap?.let { bitmap ->
+                    if (!bitmap.isRecycled) runCatching { bitmap.recycle() }
+                }
+                root?.let { runCatching { it.recycle() } }
+                uberHistoryObservationActive.set(false)
+            }
+        }
+    }
     fun findPlatformRootNodeForPackage(targetPackage: String): AccessibilityNodeInfo? {
         // 1. Try window tree from getWindows()
         try {
@@ -418,6 +661,8 @@ class RideAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         RapidoStageOneTelemetry.initialize(applicationContext)
+        // Initialize the device-local Lifetime Collector repository before Rapido events are observed.
+        MonthlyAreaCollectorRepository.getInstance(applicationContext)
         isServiceConnected = true
         serviceInstanceRef = WeakReference(this)
         RideOverlayManager.getInstance().attachContext(applicationContext)
@@ -451,7 +696,7 @@ class RideAccessibilityService : AccessibilityService() {
                         RideRuntime.health.probe(getCoordinator().isRuntimeReady())
                     } else {
                         workerJob?.cancel()
-                        currentCoordinatorCleanup()
+                        currentCoordinatorCleanup(source = "automation_off")
                     }
                 }
         }
@@ -502,8 +747,8 @@ class RideAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun currentCoordinatorCleanup() {
-        coordinator?.clearPopupPause()
+    private fun currentCoordinatorCleanup(source: String = "service_cleanup") {
+        coordinator?.clearPopupPause(source = source)
         clearDuplicateCache()
     }
 
@@ -550,6 +795,12 @@ class RideAccessibilityService : AccessibilityService() {
         val callbackUptimeMs = android.os.SystemClock.uptimeMillis()
         val eventUptimeMs = event.eventTime.takeIf { it > 0L }
         val pkg = event.packageName?.toString()
+        // Uber is observed independently, even while Ride Boss automation is OFF.
+        // This branch returns before any Rapido coordinator, rule-engine, collector or action code.
+        if (pkg.equals(UBER_DRIVER_PACKAGE, ignoreCase = true)) {
+            Log.i("RideBossUberHistory", "Uber LIVE HISTORY is parked â€” Coming Soon. Event ignored.")
+            return
+        }
         val isRapidoEvent = pkg.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
         val isWindowTransition = event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED ||
             event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -557,12 +808,19 @@ class RideAccessibilityService : AccessibilityService() {
         // only trigger a rescan of a currently visible, exact-package Rapido offer window.
         if (!isRapidoEvent && (!isWindowTransition || pkg !in FLOATING_WINDOW_EVENT_PACKAGES)) return
 
+        // Queue read-only locality capture for Rapido events in either automation state.
+        // Screenshot/OCR runs asynchronously, outside the ride action executor.
+        if (isRapidoEvent) {
+            queueLocalAreaCollectionScan()
+        }
+
         // 0. Strict OFF gate: saved intent AND the foreground runtime must both be active.
         // Never parse, queue, record runtime activity, write History, or click while Ride Boss is OFF.
         val requestedRunning = RideRuntime.health.requested && RidePreferencesRepository.isRideBossRunningFast
         val foregroundRunning = RideBossForegroundService.isRunning
         if (!requestedRunning || !foregroundRunning) {
-            getCoordinator().clearPopupPause()
+            if (isRapidoEvent) queueAutomationOffHistoryScan()
+            getCoordinator().clearPopupPause(source = "automation_off_event")
             clearDuplicateCache()
             return
         }
@@ -778,11 +1036,13 @@ class RideAccessibilityService : AccessibilityService() {
                 detectedOffer.copy(isMultiStopOrder = true)
             } else detectedOffer
             val classifiedOffer = liveOfferIdentity.observe(parsedWithStop, verifiedRoot.windowId)
-            if (!isDuplicateOffer(classifiedOffer)) {
+            val isDuplicate = isDuplicateOffer(classifiedOffer)
+            if (!isDuplicate) {
                 reportDetectionState("RAPIDO_VERIFIED_OFFER_FORWARDED")
                 val bookingId = classifiedOffer.bookingId ?: "RP_${System.currentTimeMillis()}"
 
-                // 1. Process offer on the critical path immediately without waiting for screenshot IO
+                // Collector OCR is queued independently and never awaited by the live action path.
+                // It uses a separate read-only worker for Pickup/Drop locality capture.
                 RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "OFFER_FORWARDED")
                 val processed = coordinator.processOffer(
                     offer = classifiedOffer,
@@ -790,17 +1050,7 @@ class RideAccessibilityService : AccessibilityService() {
                     liveRuntime = true,
                     stageOneAttemptId = stageOneAttemptId
                 )
-                // Multi-Stop OFF has its own non-clicking skip rule; it follows the same
-                // Bad Ride Alert display preference as other REJECT/IGNORE recommendations.
-                if (filterConfig.isAutoRejectBadOrdersEnabled &&
-                    processed.isAccessAllowed &&
-                    processed.ruleResult.appliedRule == "RAPIDO_MULTI_STOP_IGNORED") {
-                    coordinator.getOverlayManager().showBadRideAlert(
-                        orderId = bookingId,
-                        title = "Order Skipped",
-                        reason = "Multi-Stop Orders OFF"
-                    )
-                }
+
 
                 // 2. Offload non-critical screenshot capture asynchronously off the accept critical path
                 serviceScope.launch(Dispatchers.IO) {
@@ -820,6 +1070,150 @@ class RideAccessibilityService : AccessibilityService() {
         }
     }
 
+    /**
+     * Device-local live OCR scan. It runs independently of Ride Boss automation state.
+     * The Rapido window is verified first; screenshot/OCR work is performed on this separate
+     * worker and never touches the live offer queue, coordinator or action executor.
+     */
+    /**
+     * Device-local live OCR scan. It runs independently of Ride Boss automation state.
+     * Screenshot/OCR work is performed on a separate worker and never touches the live
+     * offer queue, coordinator or action executor.
+     */
+    private fun shouldRecordOffModeHistory(signature: String, nowElapsedMs: Long): Boolean =
+        synchronized(offModeHistoryCacheLock) {
+            val expiredBefore = nowElapsedMs - 900_000L
+            val expired = recentOffModeHistorySignatures.filterValues { it < expiredBefore }.keys.toList()
+            expired.forEach(recentOffModeHistorySignatures::remove)
+            val previous = recentOffModeHistorySignatures[signature]
+            if (previous != null && nowElapsedMs - previous < 600_000L) {
+                false
+            } else {
+                recentOffModeHistorySignatures[signature] = nowElapsedMs
+                while (recentOffModeHistorySignatures.size > 64) {
+                    val oldest = recentOffModeHistorySignatures.entries.firstOrNull()?.key ?: break
+                    recentOffModeHistorySignatures.remove(oldest)
+                }
+                true
+            }
+        }
+
+    /**
+     * History remains ON while Ride Boss Automation is OFF. This worker parses only a
+     * verified Rapido offer card and writes an IGNORED History row; it never evaluates rules,
+     * opens a popup, calls an action executor, or taps Accept/Reject.
+     */
+    private fun queueAutomationOffHistoryScan() {
+        if (!offModeHistoryScanActive.compareAndSet(false, true)) return
+        serviceScope.launch(Dispatchers.IO) {
+            var root: AccessibilityNodeInfo? = null
+            try {
+                kotlinx.coroutines.delay(45L)
+                root = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+                if (root == null ||
+                    !root?.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
+                ) return@launch
+
+                val adapter = offerDetector.getAdapterForPackage(RAPIDO_CAPTAIN_PACKAGE) as? RapidoAdapter
+                    ?: return@launch
+                if (adapter.platform != RidePlatform.RAPIDO) return@launch
+                val parsedOffer = try { adapter.parseNodeHierarchy(root) } catch (_: Exception) { null }
+                    ?: return@launch
+                if (parsedOffer.platform != RidePlatform.RAPIDO) return@launch
+
+                val signature = parsedOffer.bookingId?.takeIf { it.isNotBlank() } ?: listOf(
+                    parsedOffer.fareInRupees.toString(),
+                    parsedOffer.pickupArea.trim().lowercase(Locale.ROOT),
+                    parsedOffer.dropArea.trim().lowercase(Locale.ROOT),
+                    parsedOffer.pickupDistanceKm?.toString().orEmpty(),
+                    parsedOffer.dropDistanceKm?.toString().orEmpty()
+                ).joinToString("|")
+                val nowElapsed = android.os.SystemClock.elapsedRealtime()
+                if (!shouldRecordOffModeHistory(signature, nowElapsed)) return@launch
+
+                val nowWall = System.currentTimeMillis()
+                // Use a passive-only ID so an OFF observation can never replace an existing
+                // automated History row that shares the Rapido booking ID.
+                val historyOffer = parsedOffer.copy(
+                    bookingId = "OFF_PASSIVE_${nowWall}_${Integer.toUnsignedString(signature.hashCode(), 16)}"
+                )
+                val historyHook = RideHistoryHook(
+                    RideHistoryRepository(RideBossDatabase.getInstance(applicationContext).rideHistoryDao())
+                )
+                historyHook.recordEvaluatedRide(
+                    input = historyOffer,
+                    result = com.example.model.RideRuleResult(
+                        decision = com.example.model.RuleDecision.IGNORE,
+                        reason = "Ride Boss Automation is OFF. Order saved to History. No automatic action taken.",
+                        appliedRule = "AUTOMATION_OFF_HISTORY",
+                        processingTimeMs = 0L
+                    ),
+                    actionExecuted = false,
+                    truthfulDecision = "IGNORED",
+                    latencyMs = 0L,
+                    clicksCount = 0
+                )
+                Log.i("RideBossHistory", "Rapido offer passively saved while Ride Boss Automation is OFF")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("RideBossHistory", "Automation-OFF History observation failed: ${error.javaClass.simpleName}")
+            } finally {
+                root?.let { runCatching { it.recycle() } }
+                offModeHistoryScanActive.set(false)
+            }
+        }
+    }
+
+    private fun queueLocalAreaCollectionScan() {
+        val repository = MonthlyAreaCollectorRepository.getInstance(applicationContext)
+        val now = android.os.SystemClock.elapsedRealtime()
+        val previous = lastAreaCollectorScanUptime.get()
+        if (now - previous < AREA_COLLECTOR_MIN_INTERVAL_MS ||
+            !lastAreaCollectorScanUptime.compareAndSet(previous, now) ||
+            !areaCollectorScanActive.compareAndSet(false, true)
+        ) return
+
+        serviceScope.launch(Dispatchers.Default) {
+            var rootToRecycle: AccessibilityNodeInfo? = null
+            try {
+                val root = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+                rootToRecycle = root
+                if (root == null ||
+                    !root.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
+                ) {
+                    return@launch
+                }
+
+                val outcome = liveScreenshotAreaCollector.captureTopCard(
+                    service = this@RideAccessibilityService,
+                    rapidoWindowId = root.windowId
+                )
+                reportDetectionState("RAPIDO_AREA_COLLECTOR_${outcome.status}")
+
+                // Re-check that the same Rapido window is still visible after OCR.
+                // Only parser-approved Pickup/Drop title fields can reach the database.
+                val freshRoot = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+                val sameRapidoWindowVisible = freshRoot?.let { visibleRoot ->
+                    visibleRoot.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true) &&
+                        visibleRoot.windowId == root.windowId
+                } == true
+                freshRoot?.let { runCatching { it.recycle() } }
+
+                if (outcome.isSuccess && sameRapidoWindowVisible) {
+                    repository.recordTitles(outcome.pickupTitle, outcome.dropTitle)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                // Never log OCR text, locality names, customer details or addresses.
+                Log.w("RideBossAreaCollector", "Read-only locality scan failed: ${error.javaClass.simpleName}")
+            } finally {
+                rootToRecycle?.let { runCatching { it.recycle() } }
+                areaCollectorScanActive.set(false)
+            }
+        }
+    }
     private fun extractNodeTexts(node: AccessibilityNodeInfo?, targetPackage: String, output: MutableList<String>) {
         if (node == null) return
         if (!targetPackage.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return
@@ -856,6 +1250,12 @@ class RideAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         coordinator?.getOverlayManager()?.setDriverReviewActionHandler(null, null)
+        if (uberLiveScreenshotObserverDelegate.isInitialized()) {
+            uberLiveScreenshotObserver.close()
+        }
+        if (liveScreenshotAreaCollectorDelegate.isInitialized()) {
+            liveScreenshotAreaCollector.close()
+        }
         serviceScope.cancel()
         super.onDestroy()
         isServiceConnected = false

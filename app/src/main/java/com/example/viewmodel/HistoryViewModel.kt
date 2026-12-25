@@ -6,6 +6,8 @@ import com.example.database.RideHistoryEntity
 import com.example.model.WeeklySummaryData
 import com.example.model.RideHistoryOutcome
 import com.example.model.classifyRideHistoryOutcome
+import com.example.model.isIgnoredRideHistoryRecord
+import com.example.model.isMissedRideHistoryDecision
 import com.example.repository.RideHistoryRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,10 +20,10 @@ import kotlinx.coroutines.launch
 enum class HistoryFilterChip(val label: String) {
     ALL("All"),
     ACCEPTED("Accepted"),
-    FILTERED("Filtered"),
-    NOT_CONFIRMED("Not Confirmed"),
-    SKIPPED("Skipped"),
-    RAPIDO("Rapido")
+    IGNORED("Ignored"),
+    REJECTED("Rejected"),
+    MISSED("Missed"),
+    OBSERVED("Observed")
 }
 
 class HistoryViewModel(
@@ -47,17 +49,24 @@ class HistoryViewModel(
             HistoryFilterChip.ACCEPTED -> list.filter {
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.ACCEPTED
             }
-            HistoryFilterChip.FILTERED -> list.filter {
-                val outcome = classifyRideHistoryOutcome(it.decision, it.decisionReason)
-                outcome == RideHistoryOutcome.FILTERED || outcome == RideHistoryOutcome.REJECTED
+            HistoryFilterChip.IGNORED -> list.filter {
+                isIgnoredRideHistoryRecord(
+                    decision = it.decision,
+                    reason = it.decisionReason,
+                    isBundleOrder = it.decisionReason.contains("Bundle Order", ignoreCase = true) ||
+                        it.pickupArea.contains("Bundle Order", ignoreCase = true) ||
+                        it.dropArea.contains("Bundle Order", ignoreCase = true)
+                )
             }
-            HistoryFilterChip.NOT_CONFIRMED -> list.filter {
-                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.NOT_CONFIRMED
+            HistoryFilterChip.REJECTED -> list.filter {
+                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.REJECTED
             }
-            HistoryFilterChip.SKIPPED -> list.filter {
-                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.SKIPPED
+            HistoryFilterChip.MISSED -> list.filter {
+                isMissedRideHistoryDecision(it.decision)
             }
-            HistoryFilterChip.RAPIDO -> list.filter { it.platform.equals("RAPIDO", ignoreCase = true) }
+            HistoryFilterChip.OBSERVED -> list.filter {
+                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.OBSERVED
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

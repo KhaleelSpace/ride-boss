@@ -208,7 +208,7 @@ class AreasViewModel(
             name = name.trim(),
             isEnabled = true,
             areas = areas.filter { it.isNotBlank() },
-            preferredAction = action
+            preferredAction = AreaAction.REJECT
         )
         viewModelScope.launch {
             areaRepository.addNoGoGroup(group)
@@ -219,12 +219,12 @@ class AreasViewModel(
     }
 
     fun createNoGoArea(name: String, action: AreaAction) {
-        createNoGoGroup(name, if (name.isNotBlank()) listOf(name.trim()) else emptyList(), action)
+        createNoGoGroup(name, if (name.isNotBlank()) listOf(name.trim()) else emptyList(), AreaAction.REJECT)
     }
 
     fun updateNoGoGroup(group: NoGoGroup) {
         viewModelScope.launch {
-            areaRepository.updateNoGoGroup(group)
+            areaRepository.updateNoGoGroup(group.copy(preferredAction = AreaAction.REJECT))
             syncNoGoGate()
             userDataSyncRepository?.markDirtyAndBackup()
             _uiToastEvent.emit("NO GO Group updated")

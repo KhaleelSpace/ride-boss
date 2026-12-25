@@ -299,7 +299,7 @@ class AreaGroupMasterToggleTest {
         assertEquals(listOf("Arafath Nagar"), duplicateNoGo.areas)
     }
 
-    @Test fun noGoRejectOrSkipWinsOverMatchingGoTo_andLegacyIgnoreBecomesSkip() {
+    @Test fun noGoAlwaysRejectWinsOverMatchingGoToAndLegacyActions() {
         val go = GoToGroup(
             id = "go-priority", name = "Preferred drops", isEnabled = true,
             areas = listOf("Airport Terminal")
@@ -317,16 +317,16 @@ class AreaGroupMasterToggleTest {
             decide(sharedRide, autoDecline, listOf(go), listOf(reject)).appliedRule)
         assertEquals(RuleDecision.REJECT,
             decide(sharedRide, autoDecline, listOf(go), listOf(reject)).decision)
-        assertEquals(RuleDecision.SKIP,
+        assertEquals(RuleDecision.REJECT,
             decide(sharedRide, autoDecline, listOf(go), listOf(skip)).decision)
         assertEquals("Blocked drop",
             decide(sharedRide, autoDecline, listOf(go), listOf(skip)).matchedArea)
-        // Legacy saved Ignore is safely treated as Skip, never a third action.
-        assertEquals(RuleDecision.SKIP,
+        // Legacy saved Skip/Ignore values are forced to Reject.
+        assertEquals(RuleDecision.REJECT,
             decide(sharedRide, autoDecline, listOf(go), listOf(legacyIgnore)).decision)
     }
 
-    @Test fun manualChoiceHonorsNoGoRejectAndSkip_andMapsLegacyIgnoreToSkip() {
+    @Test fun manualChoiceAlwaysRejectsNoGoIncludingLegacyActions() {
         val blockedReject = NoGoGroup(
             id = "manual-no-reject", name = "Manual Reject", isEnabled = true,
             areas = listOf("Airport Terminal"), preferredAction = AreaAction.REJECT
@@ -346,13 +346,13 @@ class AreaGroupMasterToggleTest {
             ).decision
         )
         assertEquals(
-            RuleDecision.SKIP,
+            RuleDecision.REJECT,
             engine.evaluatePickupRejectGuard(
                 ride("Airport Terminal"), manualConfig, listOf(blockedSkip)
             ).decision
         )
         assertEquals(
-            RuleDecision.SKIP,
+            RuleDecision.REJECT,
             engine.evaluatePickupRejectGuard(
                 ride("Airport Terminal"), manualConfig, listOf(legacyIgnore)
             ).decision

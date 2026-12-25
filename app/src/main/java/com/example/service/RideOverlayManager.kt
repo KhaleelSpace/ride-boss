@@ -1,6 +1,8 @@
 package com.example.service
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -63,7 +65,7 @@ class RideOverlayManager(
             instance = null
         }
 
-        const val BAD_RIDE_ALERT_DISPLAY_MS: Long = 3_500L
+        const val BAD_RIDE_ALERT_DISPLAY_MS: Long = 5_000L
     }
 
     private val _activePopup = MutableStateFlow<RidePopupData?>(null)
@@ -160,7 +162,8 @@ class RideOverlayManager(
         result: RideRuleResult,
         autoDismissSeconds: Int = 300,
         isMockSimulation: Boolean = false,
-        requiresDriverConfirmation: Boolean = false
+        requiresDriverConfirmation: Boolean = false,
+        automationReminder: String? = null
     ) {
         val bId = ride.bookingId ?: "BK_${System.currentTimeMillis() % 100000}"
         Log.i("RideBossAcceptedPopup", "[POPUP_REQUESTED] bookingId=$bId timerSec=$autoDismissSeconds")
@@ -218,7 +221,8 @@ class RideOverlayManager(
             tipFareInRupees = ride.tipFareInRupees,
             isMockSimulation = isMockSimulation,
             requiresDriverConfirmation = requiresDriverConfirmation && !isMockSimulation &&
-                (result.decision == RuleDecision.ACCEPT || result.decision == RuleDecision.REJECT)
+                (result.decision == RuleDecision.ACCEPT || result.decision == RuleDecision.REJECT),
+            automationReminder = automationReminder
         )
 
         val ctx = appContext
@@ -390,6 +394,16 @@ class RideOverlayManager(
                     setPadding(0, (6 * dm.density).toInt(), 0, (2 * dm.density).toInt())
                 }
                 expandedLayout.addView(fareInfo)
+                popupData.automationReminder?.takeIf { it.isNotBlank() }?.let { reminder ->
+                    val reminderText = TextView(ctx).apply {
+                        text = "â„¹ $reminder"
+                        setTextColor(0xFF245B36.toInt())
+                        textSize = 12f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setPadding(0, (4 * dm.density).toInt(), 0, (6 * dm.density).toInt())
+                    }
+                    expandedLayout.addView(reminderText)
+                }
 
                 // Location line: Drop / destination summary
                 val locInfo = TextView(ctx).apply {
@@ -400,6 +414,66 @@ class RideOverlayManager(
                     ellipsize = TextUtils.TruncateAt.END
                 }
                 expandedLayout.addView(locInfo)
+                popupData.dropTimeMinutes?.let { minutes ->
+                    val dropTimeInfo = TextView(ctx).apply {
+                        text = "Drop Mins: $minutes min (estimated)"
+                        setTextColor(0xFF246B43.toInt())
+                        textSize = 12f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setPadding(0, (3 * dm.density).toInt(), 0, (3 * dm.density).toInt())
+                    }
+                    expandedLayout.addView(dropTimeInfo)
+                }
+
+                if (popupData.platform == com.example.model.RidePlatform.RAPIDO &&
+                    popupData.decision == RuleDecision.ACCEPT &&
+                    !popupData.requiresDriverConfirmation &&
+                    popupData.dropArea.isNotBlank() &&
+                    !popupData.dropArea.equals("Not available", ignoreCase = true)
+                ) {
+                    val navigationButton = TextView(ctx).apply {
+                        text = "Drop Location Navigation"
+                        setTextColor(Color.WHITE)
+                        textSize = 13f
+                        typeface = Typeface.DEFAULT_BOLD
+                        gravity = Gravity.CENTER
+                        minHeight = (46 * dm.density).toInt()
+                        setPadding((12 * dm.density).toInt(), (8 * dm.density).toInt(),
+                            (12 * dm.density).toInt(), (8 * dm.density).toInt())
+                        background = GradientDrawable().apply {
+                            setColor(0xFF236B3A.toInt())
+                            cornerRadius = 12 * dm.density
+                        }
+                        isClickable = true
+                        isFocusable = true
+                        setOnClickListener {
+                            val destination = popupData.dropArea.trim()
+                            val primaryIntent = Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("google.navigation:q=${Uri.encode(destination)}")
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            try {
+                                ctx.startActivity(primaryIntent)
+                            } catch (primaryError: Exception) {
+                                val fallbackIntent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("geo:0,0?q=${Uri.encode(destination)}")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                try {
+                                    ctx.startActivity(fallbackIntent)
+                                } catch (fallbackError: Exception) {
+                                    Log.w("RideBossAcceptedPopup", "Drop navigation unavailable: ${fallbackError.message}")
+                                    android.widget.Toast.makeText(
+                                        ctx,
+                                        "No map app found for drop navigation.",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                    }
+                    expandedLayout.addView(navigationButton)
+                }
 
                 if (popupData.requiresDriverConfirmation) {
                     val reviewNotice = TextView(ctx).apply {
@@ -645,7 +719,7 @@ class RideOverlayManager(
                     pauseDeadlineElapsed = android.os.SystemClock.elapsedRealtime() + autoDismissSeconds * 1000L
                     _activePopup.value = popupData
                     isShowingOrPending = false
-                    Log.i("RideBossAcceptedPopup", "[POPUP_ADDVIEW_SUCCESS] bookingId=$bId timer=05:00")
+                    Log.i("RideBossAcceptedPopup", "[POPUP_ADDVIEW_SUCCESS] bookingId=$bId timer=${autoDismissSeconds}s")
                 } catch (e: Exception) {
                     Log.e("RideBossAcceptedPopup", "[POPUP_ADDVIEW_FAILED] reason=${e.message}", e)
                     cleanState("addview_exception")
@@ -667,7 +741,7 @@ class RideOverlayManager(
                         remainingSeconds--
 
                         // After ~4 seconds of initial display, auto-collapse into compact floating bar at 04:56
-                        if (remainingSeconds == 296 && isExpanded && !popupData.requiresDriverConfirmation) {
+                        if (remainingSeconds == 296 && isExpanded && !popupData.requiresDriverConfirmation && popupData.automationReminder.isNullOrBlank()) {
                             compactTimerText.text = "⏳ 04:56"
                             collapseToCompact()
                         }
@@ -703,6 +777,17 @@ class RideOverlayManager(
     }
 
     fun dismissPopup(source: String = "user", remainingSec: Int = 0) {
+        val active = _activePopup.value
+        val preserveConfirmedRapidoAccept = source.startsWith("automation_off") &&
+            active != null &&
+            active.platform == com.example.model.RidePlatform.RAPIDO &&
+            active.decision == RuleDecision.ACCEPT &&
+            !active.requiresDriverConfirmation &&
+            !active.automationReminder.isNullOrBlank()
+        if (preserveConfirmedRapidoAccept) {
+            Log.i("RideBossAcceptedPopup", "[POPUP_PRESERVED] source=$source remainingSec=$remainingSec")
+            return
+        }
         Log.i("RideBossAcceptedPopup", "[POPUP_DISMISSED] source=$source remainingSec=$remainingSec")
         cleanState("dismiss_$source")
         Log.i("RideOverlayManager", "Popup dismissed. Ride Boss processing resumed.")
@@ -711,7 +796,7 @@ class RideOverlayManager(
     private var badRideBannerView: View? = null
     private val badRideAlertCache = LinkedHashMap<String, Long>()
     private val badRideLock = Any()
-    private val badRideDebounceMs = 8_000L
+    private val badRideDebounceMs = 5_000L
 
     var lastBadRideAlert: Pair<String, String>? = null
         private set
@@ -726,9 +811,14 @@ class RideOverlayManager(
         }
     }
 
-    fun showBadRideAlert(orderId: String? = null, title: String, reason: String) {
+    fun showBadRideAlert(orderId: String? = null, title: String, reason: String, dropDistanceKm: Float? = null, platform: com.example.model.RidePlatform? = null) {
         // Translate the legacy Bundle-only alert text without touching its action path.
         val displayReason = if (reason == "Bundle Order") "Bundle Orders OFF" else reason
+        val dropTimeMinutes = if (platform == com.example.model.RidePlatform.RAPIDO) {
+            dropDistanceKm?.takeIf { it.isFinite() && it > 0f }?.let {
+                com.example.model.TimeBasedDropTimeEstimator.estimateMinutes(it)
+            }
+        } else null
         val stableKey = orderId?.takeIf { it.isNotBlank() } ?: "$title|$reason"
         val now = System.currentTimeMillis()
 
@@ -756,8 +846,8 @@ class RideOverlayManager(
         // Bad ride alert is completely silent: NO toast, NO chime, NO sound, NO vibration.
         // DO NOT show duplicate lower grey alert/toast. Only ONE top alert banner.
         scope.launch(Dispatchers.Main) {
-            if (floatingView == null && PermissionUtils.isOverlayPermissionGranted(ctx)) {
-                showBadRideBanner(ctx, title, displayReason)
+            if (PermissionUtils.isOverlayPermissionGranted(ctx)) {
+                showBadRideBanner(ctx, title, displayReason, dropTimeMinutes)
             }
         }
     }
@@ -766,7 +856,7 @@ class RideOverlayManager(
      * Builds the exact compact translucent Bad Ride Alert banner without attaching it to WindowManager.
      * Production uses this same view; Robolectric screenshot tests capture it directly.
      */
-    internal fun buildBadRideBannerView(ctx: Context, title: String, reason: String): LinearLayout {
+    internal fun buildBadRideBannerView(ctx: Context, title: String, reason: String, dropTimeMinutes: Int? = null): LinearLayout {
         val dm = ctx.resources.displayMetrics
         val banner = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -835,13 +925,25 @@ class RideOverlayManager(
             ellipsize = TextUtils.TruncateAt.END
         }
         textCol.addView(reasonText)
+        dropTimeMinutes?.let { minutes ->
+            val dropTimeText = TextView(ctx).apply {
+                text = "Drop Time: $minutes min (estimated)"
+                textSize = 11.5f
+                setTextColor(0xFF9FE3B1.toInt())
+                setPadding(0, (3 * dm.density).toInt(), 0, 0)
+                maxLines = 1
+                maxWidth = maxTextWidth
+                ellipsize = TextUtils.TruncateAt.END
+            }
+            textCol.addView(dropTimeText)
+        }
 
         banner.addView(textCol)
 
         return banner
     }
 
-    private fun showBadRideBanner(ctx: Context, title: String, reason: String) {
+    private fun showBadRideBanner(ctx: Context, title: String, reason: String, dropTimeMinutes: Int? = null) {
         try {
             val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
 
@@ -850,7 +952,7 @@ class RideOverlayManager(
             }
 
             val dm = ctx.resources.displayMetrics
-            val banner = buildBadRideBannerView(ctx, title, reason)
+            val banner = buildBadRideBannerView(ctx, title, reason, dropTimeMinutes)
 
             val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY

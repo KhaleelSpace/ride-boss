@@ -57,7 +57,12 @@ fun MockOrderSimulatorScreen(
         dropDistanceKm: Float?,
         pickupArea: String,
         dropArea: String,
-        isBundleOrder: Boolean
+        isBundleOrder: Boolean,
+        pickupEtaMinutes: Int?,
+        dropEtaMinutes: Int?,
+        maxPickupEtaMinutes: Int?,
+        maxDropEtaMinutes: Int?,
+        maxTotalRideEtaMinutes: Int?
     ) -> Unit,
     onClear: () -> Unit,
     onBack: () -> Unit,
@@ -70,8 +75,23 @@ fun MockOrderSimulatorScreen(
     var pickupArea by remember { mutableStateOf("Test Pickup") }
     var dropArea by remember { mutableStateOf("Test Drop") }
     var bundleOrder by remember { mutableStateOf(false) }
+    var pickupEta by remember { mutableStateOf("6") }
+    var dropEta by remember { mutableStateOf("8") }
+    var maxPickupEta by remember { mutableStateOf("15") }
+    var maxDropEta by remember { mutableStateOf("25") }
+    var maxTotalEta by remember { mutableStateOf("40") }
 
     val canRunMockOrder = isRideBossRunning && runtimeHealth == RuntimeHealth.HEALTHY
+    val pickupEtaValue = pickupEta.trim().toIntOrNull()
+    val dropEtaValue = dropEta.trim().toIntOrNull()
+    val totalEtaPreview = if (
+        pickupEtaValue != null && pickupEtaValue >= 0 &&
+        dropEtaValue != null && dropEtaValue >= 0
+    ) {
+        pickupEtaValue.toLong() + dropEtaValue.toLong()
+    } else {
+        null
+    }
 
     Column(
         modifier = modifier
@@ -189,12 +209,77 @@ fun MockOrderSimulatorScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(
-                checked = bundleOrder,
-                onCheckedChange = { bundleOrder = it }
-            )
-            Text("Rapido bundle order")
+        if (platform == RidePlatform.UBER) {
+            Card(
+                modifier = Modifier.fillMaxWidth().testTag("uber_eta_simulation_card"),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = CardDefaults.outlinedCardBorder().copy(
+                    brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
+                    width = 1.dp
+                )
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Uber ETA Check — Offline Simulation", fontWeight = FontWeight.Bold)
+                    Text(
+                        "Enter the minutes shown on the offer. These demo limits are separate from Rapido settings. Leave a limit blank to disable it.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = pickupEta,
+                        onValueChange = { pickupEta = it },
+                        label = { Text("Pickup ETA (min)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("uber_pickup_eta_input")
+                    )
+                    OutlinedTextField(
+                        value = dropEta,
+                        onValueChange = { dropEta = it },
+                        label = { Text("Trip / Drop ETA (min)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("uber_drop_eta_input")
+                    )
+                    Text(
+                        text = "Calculated total ETA: ${totalEtaPreview?.let { "$it min" } ?: "Unavailable"}",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text("Demo limits", fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(
+                        value = maxPickupEta,
+                        onValueChange = { maxPickupEta = it },
+                        label = { Text("Maximum pickup ETA (min)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("uber_max_pickup_eta_input")
+                    )
+                    OutlinedTextField(
+                        value = maxDropEta,
+                        onValueChange = { maxDropEta = it },
+                        label = { Text("Maximum trip / drop ETA (min)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("uber_max_drop_eta_input")
+                    )
+                    OutlinedTextField(
+                        value = maxTotalEta,
+                        onValueChange = { maxTotalEta = it },
+                        label = { Text("Maximum total ETA (min)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("uber_max_total_eta_input")
+                    )
+                }
+            }
+        }
+        if (platform == RidePlatform.RAPIDO) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = bundleOrder,
+                    onCheckedChange = { bundleOrder = it }
+                )
+                Text("Rapido bundle order")
+            }
         }
 
         Button(
@@ -208,7 +293,12 @@ fun MockOrderSimulatorScreen(
                     dropDistance.trim().takeIf { it.isNotEmpty() }?.toFloatOrNull(),
                     pickupArea,
                     dropArea,
-                    bundleOrder
+                    bundleOrder,
+                    pickupEtaValue,
+                    dropEtaValue,
+                    maxPickupEta.trim().toIntOrNull(),
+                    maxDropEta.trim().toIntOrNull(),
+                    maxTotalEta.trim().toIntOrNull()
                 )
             },
             modifier = Modifier
@@ -237,11 +327,38 @@ fun MockOrderSimulatorScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = if (wouldAccept) "WOULD ACCEPT" else "WOULD IGNORE",
+                        text = if (simulation.input.platform == RidePlatform.UBER) {
+                            if (wouldAccept) "RIDE RULES: WOULD ACCEPT" else "RIDE RULES: WOULD IGNORE"
+                        } else if (wouldAccept) {
+                            "WOULD ACCEPT"
+                        } else {
+                            "WOULD IGNORE"
+                        },
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Black,
                         color = if (wouldAccept) PrimaryForest else CrimsonRed
                     )
+                    simulation.uberEtaEvaluation?.let { eta ->
+                        Text("UBER ETA CHECK — SIMULATION ONLY", fontWeight = FontWeight.Bold)
+                        Text("ETA status: ${eta.status.name}", fontWeight = FontWeight.SemiBold)
+                        Text("Pickup ETA: ${eta.pickupEtaMinutes?.let { "$it min" } ?: "Unavailable"}")
+                        Text("Drop ETA: ${eta.dropEtaMinutes?.let { "$it min" } ?: "Unavailable"}")
+                        Text("Total ETA: ${eta.totalEtaMinutes?.let { "$it min" } ?: "Unavailable"}")
+                        simulation.uberEtaLimits?.let { limits ->
+                            Text(
+                                "Limits | Pickup: ${limits.maxPickupEtaMinutes?.let { "$it min" } ?: "OFF"}" +
+                                    " | Drop: ${limits.maxDropEtaMinutes?.let { "$it min" } ?: "OFF"}" +
+                                    " | Total: ${limits.maxTotalRideEtaMinutes?.let { "$it min" } ?: "OFF"}",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            eta.reason,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Text("Decision: ${simulation.result.decision.displayName}", fontWeight = FontWeight.SemiBold)
                     Text("Rule: ${simulation.result.appliedRule}", fontSize = 13.sp)
                     Text("Reason: ${simulation.result.reason}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -845,7 +845,7 @@ class UserDataSyncRepository(
                     name = group.name,
                     isEnabled = group.isEnabled,
                     areas = group.areas,
-                    preferredAction = group.preferredAction.name,
+                    preferredAction = AreaAction.REJECT.name,
                     createdAt = group.createdAt
                 )
             },
@@ -914,17 +914,13 @@ class UserDataSyncRepository(
         }
 
         val noGoGroups = payload.noGoGroups.map { item ->
-            val action = try {
-                AreaAction.valueOf(item.preferredAction)
-            } catch (_: Exception) {
-                AreaAction.REJECT
-            }
+
             NoGoGroup(
                 id = item.id,
                 name = item.name,
                 isEnabled = item.isEnabled,
                 areas = item.areas,
-                preferredAction = action,
+                preferredAction = AreaAction.REJECT,
                 createdAt = item.createdAt
             )
         }

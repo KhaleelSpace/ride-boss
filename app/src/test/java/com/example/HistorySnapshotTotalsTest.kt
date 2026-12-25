@@ -25,6 +25,13 @@ class HistorySnapshotTotalsTest {
         assertEquals(2, totals.filtered)
         assertEquals(1, totals.notConfirmed)
         assertEquals(1, totals.skipped)
+        assertEquals(2, totals.ignored)
+        assertEquals(1, totals.rejected)
+        assertEquals(1, totals.missed)
+        assertEquals(
+            totals.totalOrders,
+            totals.accepted + totals.ignored + totals.rejected + totals.missed
+        )
         assertEquals(141f, totals.acceptedFareRupees, 0f)
     }
 

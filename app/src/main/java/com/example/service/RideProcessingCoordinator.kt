@@ -16,7 +16,11 @@ import com.example.model.RideFilterConfig
 import com.example.model.RidePlatform
 import com.example.model.RidePopupData
 import com.example.model.RideRuleInput
+import com.example.model.TimeBasedDropTimeEstimator
 import com.example.model.RideRuleResult
+import com.example.model.SmartOrderScorer
+import com.example.model.SmartOrderDecision
+import com.example.model.SmartOrderSkipTracker
 import com.example.model.RuleDecision
 import com.example.model.UserProfile
 import com.example.platform.RideOfferDetector
@@ -44,6 +48,8 @@ import com.example.platform.DefaultRapidoActionExecutor
 import com.example.platform.RapidoObservationStatus
 import com.example.platform.RapidoRejectObservationStatus
 import com.example.platform.RapidoAdapter
+
+private val smartOrderLiveSkipTracker = SmartOrderSkipTracker()
 
 internal fun shouldPlayRideDecisionChime(soundAlertsEnabled: Boolean, quietModeEnabled: Boolean): Boolean =
     soundAlertsEnabled && !quietModeEnabled
@@ -106,6 +112,9 @@ data class RideProcessingResult(
  * Central modular coordinator connecting Offer Detection, Access Control,
  * Rule Engine Evaluation, History/Screenshot Audit, and Floating Overlay Popup.
  */
+private const val RAPIDO_ACCEPTED_AUTO_OFF_REMINDER =
+    "Ride Boss is OFF. Turn it ON after completing or cancelling this ride."
+
 class RideProcessingCoordinator(
     private val context: Context? = null,
     private val ruleEngine: RideRuleEngine = RideRuleEngine(),
@@ -225,21 +234,21 @@ class RideProcessingCoordinator(
             if (Regex("""^go\s+on-?duty.*""", RegexOption.IGNORE_CASE).matches(lower)) return "Not available"
             if (Regex("""^searching\s+for.*""", RegexOption.IGNORE_CASE).matches(lower)) return "Not available"
 
-            val parts = trimmed.split(Regex("""\s*[—–-]\s*""")).map { it.trim() }.filter { it.isNotEmpty() }
+            val parts = trimmed.split(Regex("""\s*[â€”â€“-]\s*""")).map { it.trim() }.filter { it.isNotEmpty() }
             if (parts.isNotEmpty() && parts.all { part ->
                 invalidExactWords.contains(part.lowercase()) || Regex("""^[0-9]+\s*orders?$""", RegexOption.IGNORE_CASE).matches(part)
             }) {
                 return "Not available"
             }
 
-            val cleanParts = trimmed.split(Regex("""\s*[—–]\s*"""))
+            val cleanParts = trimmed.split(Regex("""\s*[â€”â€“]\s*"""))
                 .map { it.trim() }
                 .filter { part ->
                     val pLower = part.lowercase()
                     !invalidExactWords.contains(pLower) && !Regex("""^[0-9]+\s*orders?$""", RegexOption.IGNORE_CASE).matches(pLower)
                 }
 
-            return if (cleanParts.isNotEmpty()) cleanParts.joinToString(" — ") else "Not available"
+            return if (cleanParts.isNotEmpty()) cleanParts.joinToString(" â€” ") else "Not available"
         }
 
         fun generateOfferFingerprint(offer: RideRuleInput): String {
@@ -366,11 +375,11 @@ class RideProcessingCoordinator(
     suspend fun dismissPendingDriverReview(bookingId: String, reason: String = "Driver dismissed review"): Boolean {
         val pending = synchronized(driverReviewLock) { pendingDriverReviews.remove(bookingId) }
             ?: return false
-        val details = "$reason • Decision at " + formatDriverReviewTime(pending.decisionTimestamp)
+        val details = "$reason â€¢ Decision at " + formatDriverReviewTime(pending.decisionTimestamp)
         try {
             historyHook.recordEvaluatedRide(
                 input = pending.offer,
-                result = pending.ruleResult.copy(reason = "${pending.ruleResult.reason} • $details"),
+                result = pending.ruleResult.copy(reason = "${pending.ruleResult.reason} â€¢ $details"),
                 actionExecuted = false,
                 truthfulDecision = "IGNORED",
                 latencyMs = (System.currentTimeMillis() - pending.offer.detectedTimestamp).coerceAtLeast(0L),
@@ -552,13 +561,13 @@ class RideProcessingCoordinator(
         // 2. Exactly once: Room Database History recorded as SUCCESS-ACCEPTED
         try {
             val outcome = if (pending.action == RuleDecision.ACCEPT) "SUCCESS-ACCEPTED" else "SUCCESS-REJECTED"
-            val timing = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} • " +
-                "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} • " +
-                "Dispatched ${formatDriverReviewTime(pending.clickTimestamp)} • " +
+            val timing = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} â€¢ " +
+                "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} â€¢ " +
+                "Dispatched ${formatDriverReviewTime(pending.clickTimestamp)} â€¢ " +
                 "Confirmed ${formatDriverReviewTime(now)}"
             historyHook.recordEvaluatedRide(
                 input = pending.offer,
-                result = pending.ruleResult.copy(reason = "${pending.ruleResult.reason} • $timing"),
+                result = pending.ruleResult.copy(reason = "${pending.ruleResult.reason} â€¢ $timing"),
                 customScreenshotRef = pending.customScreenshotRef,
                 actionExecuted = true,
                 truthfulDecision = outcome,
@@ -590,12 +599,34 @@ class RideProcessingCoordinator(
             pickupArea = sanitizeLocation(pending.offer.pickupArea),
             dropArea = sanitizeLocation(pending.offer.dropArea)
         )
-        overlayManager.showOfferPopup(preActionSnapshot, pending.ruleResult, autoDismissSeconds = 300)
+        overlayManager.showOfferPopup(
+            preActionSnapshot,
+            pending.ruleResult,
+            autoDismissSeconds = 300,
+            automationReminder = if (pending.action == RuleDecision.ACCEPT) {
+                RAPIDO_ACCEPTED_AUTO_OFF_REMINDER
+            } else null
+        )
+        if (pending.action == RuleDecision.ACCEPT) scheduleAutomationOffAfterConfirmedAccept()
 
         // Cancel background poller job safely after all confirmation side effects are dispatched
         try {
             pending.job?.cancel()
         } catch (_: Exception) {}
+    }
+
+    private fun scheduleAutomationOffAfterConfirmedAccept() {
+        coordinatorScope.launch(Dispatchers.IO) {
+            try {
+                // Let the confirmed-action callback / offer worker finish its popup side effects
+                // before the OFF preference collector cancels the regular automation worker.
+                kotlinx.coroutines.delay(300L)
+                preferencesRepository.setRideBossRunning(false)
+                Log.i("RideBossAutomation", "Automation switched OFF after confirmed Rapido acceptance")
+            } catch (error: Exception) {
+                Log.e("RideBossAutomation", "Could not persist Automation OFF after confirmed acceptance", error)
+            }
+        }
     }
 
     suspend fun onRapidoFailed(pending: PendingRapidoOffer, isTakenByAnother: Boolean, marker: String) = withContext(NonCancellable) {
@@ -618,14 +649,14 @@ class RideProcessingCoordinator(
         // Room Database History recorded as ACCEPT DECISION (displays as IGNORED)
         try {
             val actionName = if (pending.action == RuleDecision.ACCEPT) "Accept" else "Reject"
-            val timing = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} • " +
-                "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} • " +
-                "Dispatched ${formatDriverReviewTime(pending.clickTimestamp)} • " +
+            val timing = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} â€¢ " +
+                "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} â€¢ " +
+                "Dispatched ${formatDriverReviewTime(pending.clickTimestamp)} â€¢ " +
                 "Unconfirmed ${formatDriverReviewTime(now)}"
             val reason = if (isTakenByAnother) marker else "$actionName not positively confirmed within ${pending.maxWaitMs}ms"
             historyHook.recordEvaluatedRide(
                 input = pending.offer,
-                result = pending.ruleResult.copy(reason = "$reason • $timing"),
+                result = pending.ruleResult.copy(reason = "$reason â€¢ $timing"),
                 customScreenshotRef = pending.customScreenshotRef,
                 actionExecuted = false,
                 truthfulDecision = if (pending.action == RuleDecision.ACCEPT) "ACCEPT DECISION" else "REJECT FAILED",
@@ -747,8 +778,8 @@ class RideProcessingCoordinator(
 
     fun isPopupPauseActive(): Boolean = overlayManager.isProcessingPaused
 
-    fun clearPopupPause() {
-        overlayManager.dismissPopup()
+    fun clearPopupPause(source: String = "service_cleanup") {
+        overlayManager.dismissPopup(source = source)
     }
 
     fun getOverlayManager(): RideOverlayManager = overlayManager
@@ -937,7 +968,41 @@ class RideProcessingCoordinator(
         }
         markOfferProcessed(offerFingerprint)
 
-        val ruleResult = evaluateConfiguredRide()
+        var ruleResult = evaluateConfiguredRide()
+        // Secondary Rapido gate: earlier Reject/Ignore decisions are never overridden.
+        // Drop minutes are estimated from distance; they are not live traffic ETA.
+        if (
+            offer.platform == RidePlatform.RAPIDO &&
+            ruleResult.decision == RuleDecision.ACCEPT &&
+            filterConfig.timeBasedFiltersMasterEnabled
+        ) {
+            val dropDistance = offer.dropDistanceKm?.takeIf { it.isFinite() && it > 0f }
+            val dropMinutes = dropDistance?.let {
+                TimeBasedDropTimeEstimator.estimateMinutes(it)?.toFloat()
+            }
+            val detail = com.example.model.TimeBasedFilterHistoryDiagnosticBuilder.evaluate(
+                filters = filterConfig.timeBasedFilters,
+                fareRupees = offer.fareInRupees.takeIf { it.isFinite() && it > 0f },
+                pickupKm = offer.pickupDistanceKm?.takeIf { it.isFinite() && it >= 0f },
+                dropMinutes = dropMinutes
+            )
+            if (detail != null) {
+                val detailReason = "${detail.message} | Drop time is estimated from distance, not live traffic."
+                if (detail.matched) {
+                    ruleResult = ruleResult.copy(
+                        reason = listOf(ruleResult.reason, detailReason)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" | ")
+                    )
+                } else {
+                    ruleResult = ruleResult.copy(
+                        decision = if (filterConfig.isAutoDeclineBadRidesEnabled) RuleDecision.REJECT else RuleDecision.IGNORE,
+                        reason = detailReason,
+                        appliedRule = "TIME_BASED_FILTER_MISMATCH"
+                    )
+                }
+            }
+        }
         RapidoStageOneTelemetry.recordRulesEvaluated(stageOneAttemptId)
         val tRule = System.currentTimeMillis()
 
@@ -950,8 +1015,46 @@ class RideProcessingCoordinator(
         } else {
             "Ride Boss running($isBossRunning); hidden legacy autoAccept preference ignored"
         }
+        // Smart Order LIVE decision stage.
+        // Only offers already approved by every existing rule are eligible.
+        // Auto Reject, Bundle OFF and Multi-Stop OFF offers are excluded.
+        // Smart SKIP means no click. This block never invokes Reject.
+        if (
+            liveRuntime &&
+            offer.platform == RidePlatform.RAPIDO &&
+            (!filterConfig.isSmartOrderAcceptEnabled || !isAutoAcceptEnabled)
+        ) {
+            smartOrderLiveSkipTracker.reset()
+        }
 
+        val smartEvaluation = smartOrderLiveSkipTracker.evaluateIfEligible(
+            offer = offer,
+            ruleResult = ruleResult,
+            filterConfig = filterConfig,
+            liveRuntime = liveRuntime,
+            autoAcceptEnabled = isAutoAcceptEnabled
+        )
 
+        if (smartEvaluation != null) {
+            val smartAccept =
+                smartEvaluation.decision == SmartOrderDecision.ACCEPT_TARGET
+
+            val scoreLabel = smartEvaluation.score?.score?.toString() ?: "UNAVAILABLE"
+            val action = if (smartAccept) "ACCEPT" else "SKIP_NO_CLICK"
+
+            Log.i(
+                "RideBossSmartOrder",
+                "[LIVE_DECISION] bookingId=${offer.bookingId} score=$scoreLabel decision=${smartEvaluation.decision} action=$action reason=${smartEvaluation.reason}"
+            )
+
+            if (!smartAccept) {
+                ruleResult = ruleResult.copy(
+                    decision = RuleDecision.SKIP,
+                    reason = "Smart Order Accept: ${smartEvaluation.reason}",
+                    appliedRule = "SMART_ORDER_ACCEPT"
+                )
+            }
+        }
         // 6. Trigger Overlay Popup & Safe Verified Live Action Execution
         var actionSuccess = false
         var clicksDispatched = 0
@@ -1041,18 +1144,15 @@ class RideProcessingCoordinator(
             ) {
                 acceptState = AcceptState.IGNORED
                 val isBlockedBundle = offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled
-                // A NO GO group's explicit REJECT action is authoritative for that matched
-                // destination. Other filter-based rejections still require global Auto Decline.
+                // Every automatic Reject, including NO GO destinations, requires Auto Reject ON.
+                // OFF leaves the recommendation visible but never dispatches a Reject action.
                 // All live taps use the verified, order-card-local Accessibility target.
-                val isExplicitNoGoReject = ruleResult.appliedRule == "NO_GO_AREA_RULE" ||
-                        ruleResult.appliedRule == "PICKUP_GUARD_NO_GO_RULE"
                 val shouldAutoDecline = offer.platform == RidePlatform.RAPIDO &&
                         ruleResult.decision == RuleDecision.REJECT &&
-                        (isExplicitNoGoReject || filterConfig.isAutoDeclineBadRidesEnabled) &&
+                        filterConfig.isAutoDeclineBadRidesEnabled &&
                         !isBlockedBundle
                 autoDeclineWasEligible = shouldAutoDecline
-                // Bad Ride Alert controls only the visible banner. History is recorded independently.
-                val shouldShowBadRideAlert = filterConfig.isAutoRejectBadOrdersEnabled
+
 
                 if (shouldAutoDecline) {
                     currentCoroutineContext().ensureActive()
@@ -1072,19 +1172,7 @@ class RideProcessingCoordinator(
                 }
                 actionEndTime = System.currentTimeMillis()
 
-                if (shouldShowBadRideAlert) {
-                    val stableOrderId = offer.bookingId?.takeIf { it.isNotBlank() } ?: offerFingerprint
-                    overlayManager.showBadRideAlert(
-                        orderId = stableOrderId,
-                        title = when {
-                            shouldAutoDecline && actionSuccess -> "Bad Ride Detected - Auto Rejected"
-                            liveRuntime && ruleResult.decision == RuleDecision.REJECT -> "REJECT RECOMMENDED"
-                            liveRuntime -> "IGNORE RECOMMENDED"
-                            else -> "Bad Ride Detected - Ignored"
-                        },
-                        reason = if (isBlockedBundle) "Bundle Order" else ruleResult.reason
-                    )
-                }
+
 
                 if (offer.bookingId != null) {
                     if (shouldAutoDecline) {
@@ -1198,7 +1286,53 @@ class RideProcessingCoordinator(
                 pickupArea = sanitizeLocation(offer.pickupArea),
                 dropArea = sanitizeLocation(offer.dropArea)
             )
-            overlayManager.showOfferPopup(preActionSnapshot, ruleResult, autoDismissSeconds = 300)
+            val confirmedRapidoAccept = offer.platform == RidePlatform.RAPIDO &&
+                ruleResult.decision == RuleDecision.ACCEPT && acceptState == AcceptState.ACCEPT_CONFIRMED
+            overlayManager.showOfferPopup(
+                preActionSnapshot,
+                ruleResult,
+                autoDismissSeconds = 300,
+                automationReminder = if (confirmedRapidoAccept) RAPIDO_ACCEPTED_AUTO_OFF_REMINDER else null
+            )
+            if (confirmedRapidoAccept) scheduleAutomationOffAfterConfirmedAccept()
+        }
+
+        // Bad Ride Alert is display-only and reports every newly evaluated order.
+        // This runs after the accepted-order popup is queued, so the short banner can appear above it.
+        if (!alreadyExecuted && !alreadyProcessed && filterConfig.isAutoRejectBadOrdersEnabled) {
+            val alertTitle = when {
+                offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled -> "⏭️ Order skipped"
+                ruleResult.appliedRule == "RAPIDO_MULTI_STOP_IGNORED" -> "⏭️ Multi-Stop skipped"
+                ruleResult.decision == RuleDecision.ACCEPT -> when (acceptState) {
+                    AcceptState.ACCEPT_CONFIRMED -> "✅ Ride accepted"
+                    AcceptState.PENDING_CONFIRMATION -> "⏳ Accept pending"
+                    AcceptState.ACCEPT_FAILED -> "⚠️ Accept failed"
+                    AcceptState.TAKEN_BY_ANOTHER -> "ℹ️ Taken by another"
+                    else -> "Ride matched"
+                }
+                ruleResult.decision == RuleDecision.REJECT -> when {
+                    actionSuccess -> "Rejected"
+                    autoDeclineWasEligible -> "⚠️ Reject not confirmed"
+                    else -> "Reject Suggested"
+                }
+                ruleResult.decision == RuleDecision.SKIP -> "⏭️ Order skipped"
+                else -> "Ignored"
+            }
+
+            val stableOrderId = offer.bookingId?.takeIf { it.isNotBlank() } ?: offerFingerprint
+            val alertReason = if (offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled) {
+                "Bundle Orders OFF"
+            } else {
+                ruleResult.reason
+            }
+
+            overlayManager.showBadRideAlert(
+                orderId = stableOrderId,
+                title = alertTitle,
+                reason = alertReason,
+                dropDistanceKm = offer.dropDistanceKm,
+                platform = offer.platform
+            )
         }
 
         return RideProcessingResult(
@@ -1225,13 +1359,13 @@ class RideProcessingCoordinator(
         } else {
             "REJECT DECISION"
         }
-        val timeDetails = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} • " +
-            "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} • " +
+        val timeDetails = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} â€¢ " +
+            "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} â€¢ " +
             "Driver confirmation ${formatDriverReviewTime(now)}"
         try {
             historyHook.recordEvaluatedRide(
                 input = pending.offer,
-                result = pending.ruleResult.copy(reason = "$reason • $timeDetails"),
+                result = pending.ruleResult.copy(reason = "$reason â€¢ $timeDetails"),
                 actionExecuted = false,
                 truthfulDecision = label,
                 latencyMs = (now - pending.offer.detectedTimestamp).coerceAtLeast(0L),
@@ -1374,7 +1508,7 @@ class RideProcessingCoordinator(
         try {
             historyHook.recordEvaluatedRide(
                 input = pending.offer,
-                result = pending.ruleResult.copy(reason = "$resultReason • Confirmed at ${formatDriverReviewTime(now)}"),
+                result = pending.ruleResult.copy(reason = "$resultReason â€¢ Confirmed at ${formatDriverReviewTime(now)}"),
                 actionExecuted = isConfirmed,
                 truthfulDecision = if (isConfirmed) "REJECT_CONFIRMED" else "REJECT PENDING",
                 latencyMs = (now - pending.offer.detectedTimestamp).coerceAtLeast(0L),

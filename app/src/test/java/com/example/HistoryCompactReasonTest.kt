@@ -72,7 +72,7 @@ class HistoryCompactReasonTest {
     }
 
     @Test fun rapidModeDistanceFailureDoesNotShowComparisonSymbols() {
-        val shown = sanitizeDisplayReason("Quick Random Mode: Pickup 1.5 km > Max 0.8 km")
+        val shown = sanitizeDisplayReason("Random Mode: Pickup 1.5 km > Max 0.8 km")
         assertEquals("Pickup too far: 1.5 km • Max 0.8 km", shown)
         assertFalse(shown.contains(">"))
         assertFalse(shown.contains("<"))
@@ -91,6 +91,16 @@ class HistoryCompactReasonTest {
                     " • Main Filter: Fare ₹70 is below minimum ₹78" +
                     " • Extra Filter 1: No verified +₹ extra in Rapido offer header"
             )
+        )
+    }
+
+    @Test fun timeBasedHistoryReasonExpandsLegacyAbbreviationAndUsesPassFailWords() {
+        val shown = sanitizeDisplayReason(
+            "TB F1 NOT MATCHED \u00B7 Fare 132/80 \u2713 \u00B7 Pickup 0.4/0.6 km \u2713 \u00B7 Drop 30/20 min \u2717 \u00C2\u00B7 Drop time is estimated from distance, not live traffic."
+        )
+        assertEquals(
+            "TIME-BASED FILTER 1 NOT MATCHED | Fare 132/80 PASS | Pickup 0.4/0.6 km PASS | Drop 30/20 min FAIL | Drop time is estimated from distance, not live traffic.",
+            shown
         )
     }
 }

@@ -4,4 +4,9 @@
     <exclude domain="sharedpref" path="ride_boss_session_prefs.xml" />
     <!-- Sync ownership/dirty metadata is installation-local bookkeeping. -->
     <exclude domain="sharedpref" path="ride_boss_user_data_sync.xml" />
+    <!-- Monthly Area Collector is private to this installation and must never back up. -->
+    <exclude domain="file" path="datastore/monthly_area_collector_prefs.preferences_pb" />
+    <exclude domain="database" path="monthly_area_collector.db" />
+    <exclude domain="database" path="monthly_area_collector.db-wal" />
+    <exclude domain="database" path="monthly_area_collector.db-shm" />
 </full-backup-content>

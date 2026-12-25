@@ -315,7 +315,7 @@ class RapidoLiveActionTest {
         assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
-        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
+        assertEquals("Ignored", overlayManager.lastBadRideAlert?.first)
         assertEquals(1, overlayManager.badRideAlertCount)
 
         val history = historyRepository.historyList.first()
@@ -491,6 +491,7 @@ class RapidoLiveActionTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 isAutoRejectBadOrdersEnabled = true,
+                isAutoDeclineBadRidesEnabled = true,
                 distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 1.5f, maxDropDistanceKm = 6.0f)
             )
         )
@@ -520,9 +521,9 @@ class RapidoLiveActionTest {
 
         assertEquals(RuleDecision.REJECT, noGoResult.ruleResult.decision)
         assertEquals("NO_GO_AREA_RULE", noGoResult.ruleResult.appliedRule)
-        assertTrue("The group's default Reject action should dispatch even when global Auto Reject is OFF", noGoResult.actionExecuted)
+        assertTrue("The group's default Reject action should dispatch when global Auto Reject is ON", noGoResult.actionExecuted)
         assertEquals(1, mockExecutor.rejectCallCount)
-        assertEquals("Bad Ride Detected - Auto Rejected", overlayManager.lastBadRideAlert?.first)
+        assertEquals("Rejected", overlayManager.lastBadRideAlert?.first)
 
         val noGoHistory = historyRepository.historyList.first()
         assertEquals("REJECTED", noGoHistory.first().decision)
@@ -557,12 +558,16 @@ class RapidoLiveActionTest {
             overrideBossRunning = true
         )
 
-        assertEquals(RuleDecision.IGNORE, goToMismatchResult.ruleResult.decision)
+        assertEquals(RuleDecision.REJECT, goToMismatchResult.ruleResult.decision)
         assertEquals("GO_TO_AREA_MISMATCH_RULE", goToMismatchResult.ruleResult.appliedRule)
+        assertTrue(goToMismatchResult.actionExecuted)
+        assertEquals(2, mockExecutor.rejectCallCount)
+        assertTrue(goToMismatchResult.actionExecuted)
+        assertEquals(2, mockExecutor.rejectCallCount)
         val filteredHistory = historyRepository.historyList.first()
         assertEquals(2, historyRepository.computeStats(filteredHistory).areaFiltered)
         assertEquals(2, historyRepository.computeStats(filteredHistory).filtered)
-        assertEquals(1, historyRepository.computeStats(filteredHistory).ignored)
+        assertEquals(0, historyRepository.computeStats(filteredHistory).ignored)
 
         val goToOffer = RideRuleInput(
             platform = RidePlatform.RAPIDO,
@@ -630,6 +635,43 @@ class RapidoLiveActionTest {
         assertEquals(0, historyRepository.computeStats(history).ignored)
     }
 
+    @Test
+    fun testNoGoDoesNotAutoRejectWhenGlobalAutoRejectIsOff() = runTest {
+        mockExecutor.rejectShouldSucceed = true
+
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                isAutoRejectBadOrdersEnabled = false,
+                isAutoDeclineBadRidesEnabled = false
+            )
+        )
+
+        areaRepository.addNoGoArea(
+            NoGoArea(id = "nogo_off_guard", name = "Old City", isEnabled = true)
+        )
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 300f,
+            pickupDistanceKm = 1.0f,
+            pickupArea = "Abids",
+            dropDistanceKm = 4.0f,
+            dropArea = "Old City",
+            bookingId = "RP_NOGO_AUTO_REJECT_OFF"
+        )
+
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertEquals("NO_GO_AREA_RULE", result.ruleResult.appliedRule)
+        assertFalse("Auto Reject OFF must not dispatch a Reject action", result.actionExecuted)
+        assertEquals("No Reject tap should occur while Auto Reject is OFF", 0, mockExecutor.rejectCallCount)
+    }
     @Test
     fun testAutoRejectAppliesToGoToMismatchButNotMatchingDestination() = runTest {
         mockExecutor.rejectShouldSucceed = true
@@ -894,7 +936,7 @@ class RapidoLiveActionTest {
         assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.ruleResult.appliedRule)
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
-        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
+        assertEquals("Ignored", overlayManager.lastBadRideAlert?.first)
 
         val history = historyRepository.historyList.first()
         assertEquals(1, history.size)
@@ -916,9 +958,17 @@ class RapidoLiveActionTest {
 
         val parsedOffer = rapidoAdapter.parseNodeTexts(rawTexts)
         assertNotNull(parsedOffer)
-        assertEquals(145f, parsedOffer!!.fareInRupees, 0.01f)
-        assertEquals(1.1f, parsedOffer.pickupDistanceKm ?: 0f, 0.01f)
-        assertEquals(9.5f, parsedOffer.dropDistanceKm ?: 0f, 0.01f)
+        val singleFareOffer = parsedOffer!!
+        assertEquals(145f, singleFareOffer.fareInRupees, 0.01f)
+        assertEquals(1.1f, singleFareOffer.pickupDistanceKm ?: 0f, 0.01f)
+        assertEquals(9.5f, singleFareOffer.dropDistanceKm ?: 0f, 0.01f)
+
+        org.junit.Assert.assertNull(singleFareOffer.baseFareInRupees)
+        org.junit.Assert.assertNull(singleFareOffer.tipFareInRupees)
+        org.junit.Assert.assertNull(singleFareOffer.extraAmountInRupees)
+        org.junit.Assert.assertNull(
+            com.example.model.SmartOrderScorer.score(singleFareOffer)
+        )
     }
 
     @Test
@@ -1247,10 +1297,10 @@ class RapidoLiveActionTest {
         assertEquals(com.example.model.AcceptState.IGNORED, result.acceptState)
         assertEquals(0, mockExecutor.acceptCallCount)
 
-        // "Bad Ride Detected - Ignored" overlay triggered with reason containing "Bundle Order"
+        // "⏭️ Order skipped" overlay triggered with reason containing "Bundle Order"
         val alert = overlayManager.lastBadRideAlert
         assertNotNull("Bad ride alert overlay MUST be triggered for Bundle Order", alert)
-        assertEquals("Bad Ride Detected - Ignored", alert?.first)
+        assertEquals("⏭️ Order skipped", alert?.first)
         assertTrue("Reason must contain 'Bundle Order'", alert?.second?.contains("Bundle Order") == true)
 
         // History records blocked Bundle Order as SKIPPED.
@@ -1393,10 +1443,10 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testExplicitNoGoRejectDispatchesWhenGlobalAutoDeclineIsOff() = runTest {
+    fun testExplicitNoGoRejectDispatchesWhenGlobalAutoDeclineIsOn() = runTest {
         mockExecutor.rejectShouldSucceed = true
         preferencesRepository.updateFilterConfig(
-            RideFilterConfig(isAutoDeclineBadRidesEnabled = false)
+            RideFilterConfig(isAutoDeclineBadRidesEnabled = true)
         )
         areaRepository.addNoGoArea(
             NoGoArea(
@@ -1434,7 +1484,7 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testManualChoiceNoGoRejectDispatchesWhenGlobalAutoDeclineIsOff() = runTest {
+    fun testManualChoiceNoGoRejectDispatchesWhenGlobalAutoDeclineIsOn() = runTest {
         mockExecutor.rejectShouldSucceed = true
         val adminUser = premiumUser.copy(adminRole = "ADMIN")
         authRepository.setUserForTesting(adminUser)
@@ -1442,7 +1492,7 @@ class RapidoLiveActionTest {
             RideFilterConfig(
                 pickupRejectGuardEnabled = true,
                 pickupRejectGuardMaxPickupKm = 1.5f,
-                isAutoDeclineBadRidesEnabled = false
+                isAutoDeclineBadRidesEnabled = true
             )
         )
         areaRepository.addNoGoArea(
@@ -1454,7 +1504,7 @@ class RapidoLiveActionTest {
                 preferredAction = AreaAction.REJECT
             )
         )
-        awaitRuntimeFilterConfig { it.pickupRejectGuardEnabled && !it.isAutoDeclineBadRidesEnabled }
+        awaitRuntimeFilterConfig { it.pickupRejectGuardEnabled && it.isAutoDeclineBadRidesEnabled }
 
         val offer = RideRuleInput(
             platform = RidePlatform.RAPIDO,
@@ -1483,7 +1533,8 @@ class RapidoLiveActionTest {
     }
 
     @Test
-    fun testNoGoSkipDoesNotTapAcceptOrRejectAndIsRecordedAsSkipped() = runTest {
+    fun testLegacyNoGoSkipUsesFixedRejectAndIsRecordedAsRejected() = runTest {
+        mockExecutor.rejectShouldSucceed = true
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 isAutoDeclineBadRidesEnabled = true,
@@ -1516,23 +1567,24 @@ class RapidoLiveActionTest {
             overrideBossRunning = true
         )
 
-        assertEquals(RuleDecision.SKIP, result.ruleResult.decision)
-        assertFalse("NO GO SKIP must not dispatch an Accept or Reject tap", result.actionExecuted)
+        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertTrue("Legacy NO GO Skip must dispatch the fixed Reject action", result.actionExecuted)
         assertEquals(0, mockExecutor.acceptCallCount)
-        assertEquals(0, mockExecutor.rejectCallCount)
-        assertNull("NO GO SKIP must not show a recommendation banner", overlayManager.lastBadRideAlert)
+        assertEquals(1, mockExecutor.rejectCallCount)
+        assertEquals("Rejected", overlayManager.lastBadRideAlert?.first)
         assertNull("NO GO SKIP must not show the accepted-order popup", overlayManager.activePopup.value)
 
         val history = historyRepository.historyList.first { it.isNotEmpty() }
-        assertEquals("SKIPPED", history.single().decision)
+        assertEquals("REJECTED", history.single().decision)
         assertEquals(
-            RideHistoryOutcome.SKIPPED,
+            RideHistoryOutcome.REJECTED,
             classifyRideHistoryOutcome(history.single().decision, history.single().decisionReason)
         )
     }
 
     @Test
-    fun testLegacyNoGoIgnoreIsSafelyHandledAsSkip() = runTest {
+    fun testLegacyNoGoIgnoreUsesFixedRejectAndIsRecordedAsRejected() = runTest {
+        mockExecutor.rejectShouldSucceed = true
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 isAutoDeclineBadRidesEnabled = true,
@@ -1565,17 +1617,17 @@ class RapidoLiveActionTest {
             overrideBossRunning = true
         )
 
-        assertEquals(RuleDecision.SKIP, result.ruleResult.decision)
-        assertFalse("Legacy NO GO Ignore must not dispatch an Accept or Reject tap", result.actionExecuted)
+        assertEquals(RuleDecision.REJECT, result.ruleResult.decision)
+        assertTrue("Legacy NO GO Ignore must dispatch the fixed Reject action", result.actionExecuted)
         assertEquals(0, mockExecutor.acceptCallCount)
-        assertEquals(0, mockExecutor.rejectCallCount)
-        assertNull("NO GO IGNORE must stay silent", overlayManager.lastBadRideAlert)
+        assertEquals(1, mockExecutor.rejectCallCount)
+        assertEquals("Rejected", overlayManager.lastBadRideAlert?.first)
         assertNull("NO GO IGNORE must not show the accepted-order popup", overlayManager.activePopup.value)
 
         val history = historyRepository.historyList.first { it.isNotEmpty() }
-        assertEquals("SKIPPED", history.single().decision)
+        assertEquals("REJECTED", history.single().decision)
         assertEquals(
-            RideHistoryOutcome.SKIPPED,
+            RideHistoryOutcome.REJECTED,
             classifyRideHistoryOutcome(history.single().decision, history.single().decisionReason)
         )
     }
@@ -1616,7 +1668,7 @@ class RapidoLiveActionTest {
         assertTrue(result.ruleResult.reason.contains("Pickup"))
         assertFalse(result.actionExecuted)
         assertEquals(0, mockExecutor.rejectCallCount)
-        assertEquals("Bad Ride Detected - Ignored", overlayManager.lastBadRideAlert?.first)
+        assertEquals("Ignored", overlayManager.lastBadRideAlert?.first)
         assertEquals(1, overlayManager.badRideAlertCount)
 
         val history = historyRepository.historyList.first()
@@ -2185,7 +2237,7 @@ class RapidoLiveActionTest {
         assertEquals("No Accept action is dispatched for a rejected offer", 0, mockExecutor.acceptCallCount)
         assertEquals("Exactly one Reject action is dispatched during detection", 1, mockExecutor.rejectCallCount)
         assertNull("No confirmation popup should be shown", overlayManager.activePopup.value)
-        assertEquals("Bad Ride Detected - Auto Rejected", overlayManager.lastBadRideAlert?.first)
+        assertEquals("Rejected", overlayManager.lastBadRideAlert?.first)
 
         val history = historyRepository.historyList.first { it.isNotEmpty() }
         assertEquals(1, history.size)
@@ -2288,6 +2340,6 @@ class RapidoLiveActionTest {
             reason = "Fare below minimum"
         )
         assertEquals(1, overlayManager.badRideAlertCount)
-        assertEquals(3_500L, RideOverlayManager.BAD_RIDE_ALERT_DISPLAY_MS)
+        assertEquals(5_000L, RideOverlayManager.BAD_RIDE_ALERT_DISPLAY_MS)
     }
 }
