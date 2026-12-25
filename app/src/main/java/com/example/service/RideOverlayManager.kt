@@ -37,6 +37,53 @@ import java.util.Locale
 import kotlin.math.hypot
 
 /**
+ * A route should target the specific venue/address, not let a leading locality
+ * (for example, "Shamshabad - Aliya Garden Function Hall") dominate Maps search.
+ * Keep every captured address segment; move only the locality prefix after the
+ * more specific venue/address text.
+ */
+internal data class DropNavigationTarget(
+    val query: String,
+    val turnByTurnUri: String,
+    val directionsUri: String
+)
+
+internal fun buildDropNavigationTarget(rawAddress: String?): DropNavigationTarget? {
+    val address = rawAddress
+        ?.trim()
+        ?.replace(Regex("""\\s+"""), " ")
+        ?.replace(Regex("""(?i)^(?:drop|destination)\\s*:\\s*"""), "")
+        ?.trim()
+        ?.takeIf { it.isNotBlank() && !it.equals("Not available", ignoreCase = true) }
+        ?: return null
+
+    // Rapido cards commonly place the broad locality before a more exact venue.
+    // Accept normal dash variants and the legacy mojibake separators without
+    // discarding either side of the captured address.
+    val localitySeparator = Regex("""\\s+(?:â€”|â€“|—|–|-)\\s+""")
+    val separator = localitySeparator.find(address)
+    val query = if (separator != null) {
+        val locality = address.substring(0, separator.range.first).trim()
+        val exactAddress = address.substring(separator.range.last + 1).trim()
+        if (locality.isNotBlank() && exactAddress.isNotBlank()) {
+            "$exactAddress, $locality"
+        } else {
+            address
+        }
+    } else {
+        address
+    }
+
+    val encoded = java.net.URLEncoder.encode(query, Charsets.UTF_8.name())
+        .replace("+", "%20")
+    return DropNavigationTarget(
+        query = query,
+        turnByTurnUri = "google.navigation:q=$encoded&mode=d",
+        directionsUri = "https://www.google.com/maps/dir/?api=1&destination=$encoded&travelmode=driving"
+    )
+}
+
+/**
  * Manages the accepted/evaluated ride information popup structure.
  * Features:
  * - Observable StateFlow for Compose and Native WindowManager overlay
@@ -447,17 +494,30 @@ class RideOverlayManager(
                         isClickable = true
                         isFocusable = true
                         setOnClickListener {
-                            val destination = popupData.dropArea.trim()
+                            val target = buildDropNavigationTarget(popupData.dropArea)
+                            if (target == null) {
+                                android.widget.Toast.makeText(
+                                    ctx,
+                                    "Exact drop address is not available for navigation.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                                return@setOnClickListener
+                            }
+
+                            // The exact venue/address is placed first in the Maps query;
+                            // locality is retained at the end as geographic context.
                             val primaryIntent = Intent(
                                 Intent.ACTION_VIEW,
-                                Uri.parse("google.navigation:q=${Uri.encode(destination)}")
+                                Uri.parse(target.turnByTurnUri)
                             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             try {
                                 ctx.startActivity(primaryIntent)
                             } catch (primaryError: Exception) {
+                                // Fallback opens a driving-directions destination, not a
+                                // generic geo search that can stop at the locality.
                                 val fallbackIntent = Intent(
                                     Intent.ACTION_VIEW,
-                                    Uri.parse("geo:0,0?q=${Uri.encode(destination)}")
+                                    Uri.parse(target.directionsUri)
                                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 try {
                                     ctx.startActivity(fallbackIntent)
