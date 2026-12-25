@@ -78,7 +78,6 @@ import com.example.model.WeeklySummaryData
 import com.example.model.RideHistoryOutcome
 import com.example.model.classifyRideHistoryOutcome
 import com.example.model.isIgnoredRideHistoryRecord
-import com.example.model.isMissedRideHistoryDecision
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.RideBossBrandHeader
 import com.example.ui.theme.*
@@ -99,7 +98,6 @@ internal data class HistorySnapshotTotals(
     val skipped: Int = 0,
     val ignored: Int = 0,
     val rejected: Int = 0,
-    val missed: Int = 0,
     val acceptedFareRupees: Float = 0f,
     val observed: Int = 0
 )
@@ -145,7 +143,6 @@ internal fun calculateHistorySnapshotTotals(records: List<RideHistoryEntity>): H
             )
         },
         rejected = outcomes.count { it == RideHistoryOutcome.REJECTED },
-        missed = realRecords.count { isMissedRideHistoryDecision(it.decision) },
         acceptedFareRupees = acceptedFare
     )
 }
@@ -186,7 +183,7 @@ private fun HistoryStatusTile(
         HistoryFilterChip.ACCEPTED -> PrimaryForest
         HistoryFilterChip.IGNORED -> RideAccentAmber
         HistoryFilterChip.REJECTED -> CrimsonRed
-        HistoryFilterChip.MISSED -> RideAccentBlue
+        HistoryFilterChip.NOT_CONFIRMED -> RideAccentAmber
         HistoryFilterChip.OBSERVED -> Color(0xFF7767B8)
     }
     val icon = when (chip) {
@@ -194,7 +191,7 @@ private fun HistoryStatusTile(
         HistoryFilterChip.ACCEPTED -> Icons.Default.CheckCircle
         HistoryFilterChip.IGNORED -> Icons.Default.AccessTime
         HistoryFilterChip.REJECTED -> Icons.Default.Close
-        HistoryFilterChip.MISSED -> Icons.Default.Schedule
+        HistoryFilterChip.NOT_CONFIRMED -> Icons.Default.Schedule
         HistoryFilterChip.OBSERVED -> Icons.Default.Visibility
     }
     val tileShape = RoundedCornerShape(15.dp)
@@ -475,7 +472,7 @@ fun RideHistoryScreen(
                         HistoryFilterChip.ACCEPTED -> snapshotTotals.accepted
                         HistoryFilterChip.IGNORED -> snapshotTotals.ignored
                         HistoryFilterChip.REJECTED -> snapshotTotals.rejected
-                        HistoryFilterChip.MISSED -> snapshotTotals.missed
+                        HistoryFilterChip.NOT_CONFIRMED -> snapshotTotals.notConfirmed
                         HistoryFilterChip.OBSERVED -> snapshotTotals.observed
                     }
                     HistoryStatusTile(

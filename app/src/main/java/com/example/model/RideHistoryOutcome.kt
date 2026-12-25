@@ -105,7 +105,7 @@ fun classifyRideHistoryOutcome(
     return RideHistoryOutcome.SKIPPED
 }
 
-/** Orders whose result was missed or could not be confirmed as an accepted action. */
+/** Legacy narrow detector for the older missed-accept diagnostic metric; not a History category. */
 fun isMissedRideHistoryDecision(decision: String): Boolean {
     val value = decision.trim()
     return value.equals("ACCEPT DECISION", ignoreCase = true) ||
@@ -115,8 +115,8 @@ fun isMissedRideHistoryDecision(decision: String): Boolean {
 }
 
 /**
- * Ignored is the remaining non-completed category:
- * filtered, skipped, and not-confirmed records which are not classified as Missed.
+ * The History "Ignored" bucket contains filtered and skipped outcomes only.
+ * Not Confirmed has its own category, so the two filters never overlap.
  */
 fun isIgnoredRideHistoryRecord(
     decision: String,
@@ -124,8 +124,6 @@ fun isIgnoredRideHistoryRecord(
     isBundleOrder: Boolean = false
 ): Boolean {
     val outcome = classifyRideHistoryOutcome(decision, reason, isBundleOrder)
-    return outcome != RideHistoryOutcome.ACCEPTED &&
-        outcome != RideHistoryOutcome.REJECTED &&
-        outcome != RideHistoryOutcome.OBSERVED &&
-        !isMissedRideHistoryDecision(decision)
+    return outcome == RideHistoryOutcome.FILTERED ||
+        outcome == RideHistoryOutcome.SKIPPED
 }

@@ -2,6 +2,7 @@ package com.example
 
 import com.example.model.RideHistoryOutcome
 import com.example.model.classifyRideHistoryOutcome
+import com.example.model.isIgnoredRideHistoryRecord
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -37,6 +38,30 @@ class RideHistoryOutcomeTest {
             RideHistoryOutcome.NOT_CONFIRMED,
             classifyRideHistoryOutcome("IGNORED", "Ride meets active Both Fare & Distance filter criteria")
         )
+    }
+
+    @Test
+    fun notConfirmedOutcomesAreExcludedFromIgnoredHistoryCategory() {
+        val notConfirmedRecords = listOf(
+            "ACCEPT DECISION" to "Accept result waiting for confirmation",
+            "REJECT PENDING" to "Reject dispatched; waiting for Rapido",
+            "REJECT FAILED" to "No positive rejection result observed",
+            "IGNORED" to "Ride meets active fare and distance criteria"
+        )
+
+        notConfirmedRecords.forEach { (decision, reason) ->
+            assertEquals(
+                RideHistoryOutcome.NOT_CONFIRMED,
+                classifyRideHistoryOutcome(decision, reason)
+            )
+            org.junit.Assert.assertFalse(
+                "Not Confirmed must not also appear under Ignored: $decision",
+                isIgnoredRideHistoryRecord(decision, reason)
+            )
+        }
+
+        assertEquals(true, isIgnoredRideHistoryRecord("IGNORED", "Fare below minimum"))
+        assertEquals(true, isIgnoredRideHistoryRecord("SKIPPED", "Bundle Orders OFF"))
     }
 
     @Test

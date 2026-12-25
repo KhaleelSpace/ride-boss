@@ -7,7 +7,6 @@ import com.example.model.WeeklySummaryData
 import com.example.model.RideHistoryOutcome
 import com.example.model.classifyRideHistoryOutcome
 import com.example.model.isIgnoredRideHistoryRecord
-import com.example.model.isMissedRideHistoryDecision
 import com.example.repository.RideHistoryRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,7 +21,7 @@ enum class HistoryFilterChip(val label: String) {
     ACCEPTED("Accepted"),
     IGNORED("Ignored"),
     REJECTED("Rejected"),
-    MISSED("Missed"),
+    NOT_CONFIRMED("Not Confirmed"),
     OBSERVED("Observed")
 }
 
@@ -61,8 +60,8 @@ class HistoryViewModel(
             HistoryFilterChip.REJECTED -> list.filter {
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.REJECTED
             }
-            HistoryFilterChip.MISSED -> list.filter {
-                isMissedRideHistoryDecision(it.decision)
+            HistoryFilterChip.NOT_CONFIRMED -> list.filter {
+                classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.NOT_CONFIRMED
             }
             HistoryFilterChip.OBSERVED -> list.filter {
                 classifyRideHistoryOutcome(it.decision, it.decisionReason) == RideHistoryOutcome.OBSERVED
