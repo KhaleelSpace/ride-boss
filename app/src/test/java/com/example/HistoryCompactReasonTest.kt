@@ -184,8 +184,8 @@ class HistoryCompactReasonTest {
     }
 
     @Test fun legacyRapidoConfirmationReasonHidesCorruptedTimingMetadata() {
-        val legacyBullet = "\\u00E2\\u20AC\\u00A2"
-        val legacyArrow = "\\u00E2\\u2020\\u2019"
+        val legacyBullet = "\u00E2\u20AC\u00A2"
+        val legacyArrow = "\u00E2\u2020\u2019"
         val stored = "Accept not positively confirmed within 15000ms" +
             " $legacyBullet Detected 14:46:16.390" +
             " $legacyBullet Decision 14:46:16.390" +
