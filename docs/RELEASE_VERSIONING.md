@@ -101,25 +101,67 @@ GitHub Actions uses three distinct protected environment secrets:
 
 The keystore is decoded into temporary runner storage with restrictive permissions and removed after the job. The existing Debug secret is not reused. No signing password, private key, or keystore content belongs in the repository or logs.
 
-## GitHub customer Release workflow
+## GitHub customer Release build workflow
 
-`.github/workflows/customer-release-apk.yml` is manually triggered only. It:
-
-1. Requires the workflow run to originate from the current `main` head.
+`.github/workflows/customer-release-apk.yml` has two triggers: a manual `workflow_dispatch`, and `workflow_run` after the main `Build Ride Boss APK` workflow completes successfully on `main`. The customer Release job:
+1. Uses the exact SHA from the successful main CI run (or current main for a manual run) and rejects a SHA that is no longer `main` HEAD.
 2. Uses the protected `customer-release` environment.
 3. Runs validator self-tests and validates the assigned candidate.
-4. Restores the protected Release keystore temporarily.
+4. Restores the protected original Release keystore temporarily.
 5. Builds with `:app:assembleRelease`.
 6. Verifies the APK signature, original certificate fingerprint, application ID, version fields, SDK levels, and non-debuggable manifest.
-7. Uploads a named customer Release artifact and verification report only.
+7. Uploads a named customer Release artifact, verification report, and SHA-256 sidecar only.
 
-It does not publish a GitHub Release, upload to Google Drive, or install an APK.
+It does not publish to Google Drive or install an APK. A successful customer Release build is a candidate, not a customer publication.
 
-The repository administrator must configure the `customer-release` environment in GitHub repository Settings before the first workflow run. Add required reviewers and create the three secrets as environment secrets. The YAML references the environment but does not itself create its reviewer protection rules or secrets.
+The repository administrator must configure the `customer-release` environment in GitHub repository Settings before the first Release run. Add required reviewers if release signing itself must wait for review, and create the three signing secrets as environment secrets. The YAML references the environment but does not itself create its reviewer protection rules or secrets.
 
 The workflow uses a shared concurrency group with `queue: max` and `cancel-in-progress: false`, so customer Release builds run one at a time and pending runs are queued. The workflow does not allocate version numbers: every run reads the committed candidate. Repeated builds of the same unpublished candidate are allowed. The main-head check rejects queued runs pinned to a commit that is no longer the current `main` revision.
 
-Concurrency does not itself publish or consume a version code. Publication is a separate manual operation. After publication, update the high-water mark before dispatching another Release. Keep pending queues clear before publication/high-water advancement so no stale candidate run can be mistaken for the next Release.
+## Approval-gated SmartDrivo-style customer publication
+
+`.github/workflows/publish-customer-release.yml` adapts the SmartDrivo build → signed APK → checksum → publication → public-download verification sequence to Ride Boss's existing Google Drive distribution. Unlike SmartDrivo's no-approval flow, Ride Boss retains owner approval and a protected GitHub Environment. It is manually dispatched from `main` only and is restricted to the repository owner account (`KhaleelSpace`). The dispatch must include:
+- The successful `Build Ride Boss Customer Release APK` workflow run ID for the exact current main commit.
+- The exact 64-character SHA-256 from that candidate's `customer-release-apk.sha256` report.
+- The explicit confirmation phrase `PUBLISH-RIDE-BOSS-APK`.
+
+The job uses the `customer-publication` environment. Repository Settings must configure this environment with required reviewers. Do not rely on the environment name alone: GitHub Actions YAML references an Environment, but does not create its approval protections. If reviewer protection is absent, the explicit dispatch and repository-owner check still apply, but there is no independent Environment review gate. The publishing workflow must not be run until the required reviewers and settings below have been checked.
+
+### One-time GitHub and Google Drive configuration
+
+In GitHub repository Settings → Environments → `customer-publication`:
+- Configure required reviewers and the deployment protection rule you intend to use.
+- Add environment secret `RIDE_BOSS_DRIVE_SERVICE_ACCOUNT_JSON` containing the Google service-account JSON. Do not put it in the repository, a checked-in file, or a normal workflow variable.
+- Add environment variable `RIDE_BOSS_CUSTOMER_DRIVE_FILE_ID` with the ID of the *existing* customer APK file already used by the production `APK_DOWNLOAD_URL`.
+- Add environment variable `RIDE_BOSS_CUSTOMER_DRIVE_BACKUP_FOLDER_ID` with the ID of a dedicated private Google Drive folder for pre-publication APK backups.
+- Add environment variable `RIDE_BOSS_CUSTOMER_DOWNLOAD_URL` with the existing HTTPS customer `/download` endpoint, for example the currently deployed Ride Boss backend base URL followed by `/download`. Do not replace it with a new endpoint or a new Drive file.
+
+Enable the Google Drive API for the service account's Google Cloud project. Share the existing customer APK file with the service-account email as an Editor, and share the dedicated backup folder with that account as an Editor. Keep the backup folder private: it must not have `anyone` or `domain` permissions, and should not inherit public access from a parent folder. Do not place the backup folder inside a publicly shared folder.
+
+These GitHub Environment variables, secret, reviewer rules, Drive sharing, and actual IDs are external configuration. They have not been provisioned or verified by this PR. Until configured correctly, the workflow fails before it can modify the customer Drive file.
+
+### Publication sequence and rollback
+
+The publication workflow:
+1. Requires the dispatch to come from `main`, initiated by `KhaleelSpace`, with the explicit confirmation phrase.
+2. Confirms current `main` still matches the selected SHA and that the source workflow run is completed, successful, on `main`, and for the exact same SHA.
+3. Downloads the exact named candidate artifact and requires the APK, checksum sidecar, verification report, and owner-supplied SHA to match.
+4. Runs the existing customer APK verifier again, including the permanent certificate, package ID, exact version, SDK levels, and non-debuggable Release manifest.
+5. Confirms that the currently live `/download` redirects to the configured Drive file ID and currently serves bytes matching that Drive file. It refuses to update a different or mismatched file.
+6. Creates a private, versioned backup of the current APK and downloads the backup again to verify its original SHA-256.
+7. Updates the content of the existing Drive file ID in place. This preserves the existing Drive link and therefore the stable Ride Boss `/download` URL.
+8. Downloads the Drive file again and then fetches the actual customer `/download` endpoint, verifying both against the exact approved APK SHA-256.
+9. If replacement or public verification fails, restores the original bytes to the same Drive file ID and checks that the old public download is restored.
+
+The private backups are versioned within the dedicated Drive folder. Their file identifiers are passed between the workflow steps only; they are not written into the public repository's metadata or workflow summary. The backup description retains the previous APK hash and candidate version to help an administrator identify the right recovery copy.
+
+Older customers continue to use the same permanent download link; there is no new app package, signing key, or customer-facing URL. The workflow does not uninstall the app, clear application data, or publish to Google Play.
+
+A no-write preflight validates the complete metadata transition before the Drive file is touched. After the public download passes verification, `scripts/record-customer-release.py` writes the confirmed candidate version, SHA-256, source commit, source workflow run and publication timestamp to `published-release.properties`. It updates `LAST_DISTRIBUTED_*` and reserves the next candidate in `release-version.properties`, using the `Asia/Kolkata` date and existing monotonic version sequence. That keeps future `/release-info` and `/release` responses tied to an actually distributed APK rather than the next unpublished candidate.
+
+The workflow first attempts to commit these verified metadata changes to `main` with `[skip ci]` so it does not start a duplicate customer APK build. If repository rules block that direct write, it opens a metadata-only PR instead. In that fallback case the APK is already published and download-verified; review and merge the metadata PR, but **do not rerun the publisher** merely to record metadata. Do not dispatch another customer Release until the published metadata has been committed.
+
+The workflow's `customer-publication` Environment is separate from `customer-release`, so Drive credentials do not enter the build/test jobs. Its Google token is scoped to the Drive API. The script does not log access tokens or signing secrets. Private backup file identifiers are not exposed in the public repository or workflow summary.
 
 ## Candidate verification
 
@@ -142,18 +184,16 @@ The verifier checks:
 
 The workflow's exact Gradle task and output path establish that the artifact is the Release variant. The verification report and SHA-256 checksum accompany the artifact.
 
-## Manual publication procedure
+## Pre-publication device checks
 
-Publication is not part of GitHub Actions.
-
-Before publication:
-
-1. Review the candidate verification report and checksum.
-2. Test a clean install and an in-place update from the frozen November 15 baseline on an approved test device.
+Before using the publication workflow for a real customer release:
+1. Review the exact candidate verification report and SHA-256.
+2. Test a clean install and an in-place update from the frozen November 15 baseline on an approved test device, without uninstalling the baseline app or clearing its data for the in-place update test.
 3. Preserve the November 15 baseline APK as a separate backup.
-4. Obtain explicit owner approval for the specific candidate and its SHA-256.
+4. Obtain explicit owner approval for the exact candidate version, source run and SHA-256 before dispatching `publish-customer-release.yml`.
 
-Only after that approval may the existing Google Drive customer file be replaced. Then download it again, verify its hash, signature and metadata, and confirm the public `/download` endpoint delivers the intended APK. Finally update the distributed high-water properties as described above.
+The publication workflow is not run by normal pushes or successful builds. It requires a separate, explicit manual dispatch after the device checks and protected Environment approval.
+
 
 ## Customer installation troubleshooting
 
