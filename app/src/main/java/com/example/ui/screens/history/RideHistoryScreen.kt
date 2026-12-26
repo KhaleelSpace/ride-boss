@@ -282,7 +282,8 @@ fun RideHistoryScreen(
     onSelectChip: (HistoryFilterChip) -> Unit,
     modifier: Modifier = Modifier,
     onClearHistory: () -> Unit = {},
-    allHistory: List<RideHistoryEntity> = historyList
+    allHistory: List<RideHistoryEntity> = historyList,
+    onDeleteAcceptedRecord: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var selectedDateRange by remember { mutableStateOf("TODAY") }
@@ -337,6 +338,7 @@ fun RideHistoryScreen(
     }
     var viewingScreenshotFile by remember { mutableStateOf<File?>(null) }
     var showClearConfirmation by remember { mutableStateOf(false) }
+    var recordIdPendingDeletion by remember { mutableStateOf<String?>(null) }
 
     // LazyListState to ensure latest order at top is visible on open & on new order insertion
     val listState = rememberLazyListState()
@@ -489,7 +491,8 @@ fun RideHistoryScreen(
             items(displayHistory, key = { it.id }) { item ->
                 RideHistoryItemCard(
                     item = item,
-                    onViewScreenshot = { file -> viewingScreenshotFile = file }
+                    onViewScreenshot = { file -> viewingScreenshotFile = file },
+                    onDeleteAcceptedRecord = { recordId -> recordIdPendingDeletion = recordId }
                 )
             }
         }
@@ -501,6 +504,27 @@ fun RideHistoryScreen(
         ScreenshotPreviewDialog(
             file = file,
             onDismiss = { viewingScreenshotFile = null }
+        )
+    }
+
+    recordIdPendingDeletion?.let { recordId ->
+        AlertDialog(
+            onDismissRequest = { recordIdPendingDeletion = null },
+            title = { Text("Delete accepted record?") },
+            text = { Text("This removes this order and its saved screenshot from Ride Boss History only. It does not cancel the ride in Rapido.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        recordIdPendingDeletion = null
+                        onDeleteAcceptedRecord(recordId)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CrimsonRed),
+                    modifier = Modifier.testTag("confirm_delete_accepted_history")
+                ) { Text("Delete record") }
+            },
+            dismissButton = {
+                TextButton(onClick = { recordIdPendingDeletion = null }) { Text("Keep record") }
+            }
         )
     }
 
@@ -643,7 +667,8 @@ internal fun sanitizeDisplayReason(reason: String): String {
 @Composable
 private fun RideHistoryItemCard(
     item: RideHistoryEntity,
-    onViewScreenshot: (File) -> Unit
+    onViewScreenshot: (File) -> Unit,
+    onDeleteAcceptedRecord: (String) -> Unit
 ) {
     val screenshotFile = remember(item.screenshotRef) {
         item.screenshotRef?.let { File(it) }?.takeIf { it.exists() && it.length() > 0 }
@@ -874,6 +899,25 @@ private fun RideHistoryItemCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                }
+            }
+
+            if (outcome == RideHistoryOutcome.ACCEPTED) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = { onDeleteAcceptedRecord(item.id) },
+                        modifier = Modifier.testTag("delete_accepted_history_" + item.id)
+                    ) {
+                        Text(
+                            text = "Cancel record",
+                            color = CrimsonRed,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
