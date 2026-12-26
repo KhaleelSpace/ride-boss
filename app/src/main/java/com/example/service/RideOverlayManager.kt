@@ -88,8 +88,8 @@ internal fun buildDropNavigationTarget(rawAddress: String?): DropNavigationTarge
  * Features:
  * - Observable StateFlow for Compose and Native WindowManager overlay
  * - Immutable single pre-action order snapshot
- * - 5-minute countdown (05:00 -> 00:00) with compact floating bar auto-collapse
- * - Draggable overlay in both expanded and compact states with position preservation
+ * - 5-minute countdown (05:00 -> 00:00) with amount-only circular floating ball auto-collapse
+ * - Draggable overlay in both expanded and amount-ball states with position preservation
  * - Safe close 'X' / immediate dismissal and processing resume
  * - Pauses Ride Boss processing while visible popup is active
  * - Dedupes to prevent restarting timer or duplicate popups
