@@ -7,10 +7,17 @@ on:
     paths:
       - 'app/build.gradle.kts'
       - 'release-version.properties'
+      - 'published-release.properties'
       - 'scripts/validate-release-version.sh'
       - 'scripts/verify-customer-release-apk.sh'
+      - 'scripts/record-customer-release.py'
+      - 'scripts/publish-customer-release-to-drive.py'
+      - 'backend/src/modules/release/**'
+      - 'backend/src/routes.ts'
+      - 'backend/src/tests/suite.test.ts'
       - '.github/workflows/customer-release-apk.yml'
       - '.github/workflows/customer-release-validation.yml'
+      - '.github/workflows/publish-customer-release.yml'
       - 'docs/RELEASE_VERSIONING.md'
 
 permissions:
@@ -51,6 +58,8 @@ jobs:
           set -euo pipefail
           bash scripts/validate-release-version.sh --self-test
           bash scripts/validate-release-version.sh release-version.properties
+          python3 -m py_compile scripts/record-customer-release.py scripts/publish-customer-release-to-drive.py
+          python3 scripts/record-customer-release.py --self-test
 
       - name: Create disposable Release-signing key for build validation only
         shell: bash
