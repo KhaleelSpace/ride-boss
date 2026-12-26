@@ -135,11 +135,17 @@ jobs:
             OLD_NAME="RideBoss-2026.12.04.001-release.apk"
             cp "$OLD_APK" "downloads-site/downloads/$OLD_NAME"
             printf '%s  %s\n' "$OLD_SHA" "$OLD_NAME" > "downloads-site/downloads/$OLD_NAME.sha256"
-            python3 - "$OLD_NAME" "$OLD_SHA" <<'PY'
+            cp "$OLD_APK" downloads-site/downloads/latest.apk
+            printf '%s  latest.apk\n' "$OLD_SHA" > downloads-site/downloads/latest.apk.sha256
+            OLD_SIZE="$(stat -c '%s' "$OLD_APK")"
+            python3 - "$OLD_NAME" "$OLD_SHA" "$OLD_SIZE" <<'PY'
           import json, sys
-          filename, sha = sys.argv[1:]
+          filename, sha, size = sys.argv[1:]
+          item = {"versionCode":261204001,"versionName":"2026.12.04.001","fileName":filename,"sha256":sha,"apkSizeBytes":int(size),"releaseDate":"2026-12-04","downloadPath":f"/downloads/{filename}"}
           with open("downloads-site/downloads/manifest.json", "w", encoding="utf-8") as f:
-              json.dump({"releases":[{"versionCode":261204001,"versionName":"2026.12.04.001","fileName":filename,"sha256":sha,"releaseDate":"2026-12-04"}]}, f, indent=2)
+              json.dump({"releases":[item]}, f, indent=2)
+          with open("downloads-site/downloads/latest.json", "w", encoding="utf-8") as f:
+              json.dump(item, f, indent=2)
           PY
           fi
 
@@ -147,6 +153,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          for required in latest.apk latest.apk.sha256 latest.json manifest.json; do
+            test -s "downloads-site/downloads/$required" || {
+              echo "Previous verified latest release file $required is missing; refusing to replace the customer download alias." >&2
+              exit 1
+            }
+          done
+          cp downloads-site/downloads/latest.apk "$RUNNER_TEMP/previous-latest.apk"
+          cp downloads-site/downloads/latest.apk.sha256 "$RUNNER_TEMP/previous-latest.apk.sha256"
+          cp downloads-site/downloads/latest.json "$RUNNER_TEMP/previous-latest.json"
+          cp downloads-site/downloads/manifest.json "$RUNNER_TEMP/previous-manifest.json"
+          PREVIOUS_LATEST_SHA="$(sha256sum "$RUNNER_TEMP/previous-latest.apk" | awk '{print $1}')"
+          echo "PREVIOUS_LATEST_SHA=$PREVIOUS_LATEST_SHA" >> "$GITHUB_ENV"
           DEST="downloads-site/downloads/$APK_FILE_NAME"
           if [[ -f "$DEST" ]]; then
             CURRENT_SHA="$(sha256sum "$DEST" | awk '{print $1}')"
@@ -183,12 +201,20 @@ jobs:
           git -C downloads-site add index.html downloads/
           git -C downloads-site diff --cached --quiet && { echo "No changes to publish." >&2; exit 1; }
           git -C downloads-site commit -m "Publish Ride Boss $VERSION_NAME APK"
+          CURRENT_MAIN_SHA="$(git -C ride-boss ls-remote origin refs/heads/main | awk 'NR==1 {print $1}')"
+          [[ "$CURRENT_MAIN_SHA" == "$RELEASE_SOURCE_SHA" ]] || {
+            echo "main advanced during publication preparation; refusing to push a stale candidate." >&2
+            exit 1
+          }
           git -C downloads-site push origin HEAD:main
 
       - name: Verify actual public Render files
+        id: verify-public
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
+          echo "verified=false" >> "$GITHUB_OUTPUT"
           SITE="${DOWNLOADS_SITE_URL%/}"
           VERIFIED=false
           for attempt in $(seq 1 25); do
@@ -205,7 +231,42 @@ jobs:
             fi
             echo "Render not yet serving exact APK (attempt $attempt/25)."; sleep 10
           done
-          [[ "$VERIFIED" == true ]] || { echo "Public Render bytes did not match signed candidate." >&2; exit 1; }
+          if [[ "$VERIFIED" != true ]]; then
+            echo "Public Render bytes did not match signed candidate; restoring the previous latest APK." >&2
+            exit 1
+          fi
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+
+      - name: Roll back latest download alias if public verification failed
+        if: steps.verify-public.outcome == 'failure'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/previous-latest.apk" downloads-site/downloads/latest.apk
+          cp "$RUNNER_TEMP/previous-latest.apk.sha256" downloads-site/downloads/latest.apk.sha256
+          cp "$RUNNER_TEMP/previous-latest.json" downloads-site/downloads/latest.json
+          cp "$RUNNER_TEMP/previous-manifest.json" downloads-site/downloads/manifest.json
+          git -C downloads-site add downloads/latest.apk downloads/latest.apk.sha256 downloads/latest.json downloads/manifest.json
+          git -C downloads-site commit -m "Rollback unverified Ride Boss latest APK $VERSION_NAME"
+          git -C downloads-site push origin HEAD:main
+          SITE="${DOWNLOADS_SITE_URL%/}"
+          RESTORED=false
+          for attempt in $(seq 1 25); do
+            if curl --fail --location --silent --show-error "$SITE/downloads/latest.apk" -o "$RUNNER_TEMP/restored-latest.apk"; then
+              RESTORED_SHA="$(sha256sum "$RUNNER_TEMP/restored-latest.apk" | awk '{print $1}')"
+              if [[ "$RESTORED_SHA" == "$PREVIOUS_LATEST_SHA" ]]; then RESTORED=true; break; fi
+            fi
+            echo "Waiting for Render to restore the previous latest APK (attempt $attempt/25)."
+            sleep 10
+          done
+          [[ "$RESTORED" == true ]] || { echo "Rollback commit was pushed but Render has not yet confirmed the prior customer APK bytes." >&2; exit 1; }
+
+      - name: Stop publication after failed public verification
+        if: steps.verify-public.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "Publication stopped. The prior latest APK has been restored; no published-version metadata was advanced." >&2
+          exit 1
 
       - name: Verify stable Ride Boss /download link after migration
         if: env.STABLE_DOWNLOAD_URL != ''
