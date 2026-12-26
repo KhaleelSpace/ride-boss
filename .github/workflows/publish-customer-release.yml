@@ -11,6 +11,10 @@ on:
         description: Exact 64-character SHA-256 from that candidate's customer-release-apk.sha256 file
         required: true
         type: string
+      owner_approval:
+        description: Type PUBLISH-RIDE-BOSS-APK to confirm the exact source run and SHA above
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -25,7 +29,7 @@ concurrency:
 jobs:
   publish:
     name: Approve, publish, and verify existing customer APK
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.actor == 'KhaleelSpace'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment:
@@ -34,6 +38,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       SOURCE_RUN_ID: ${{ inputs.source_run_id }}
       EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+      OWNER_APPROVAL: ${{ inputs.owner_approval }}
       DRIVE_FILE_ID: ${{ vars.RIDE_BOSS_CUSTOMER_DRIVE_FILE_ID }}
       BACKUP_FOLDER_ID: ${{ vars.RIDE_BOSS_CUSTOMER_DRIVE_BACKUP_FOLDER_ID }}
       CUSTOMER_DOWNLOAD_URL: ${{ vars.RIDE_BOSS_CUSTOMER_DOWNLOAD_URL }}
@@ -52,8 +57,12 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
-            echo "Publication may only be dispatched from main." >&2
+          if [[ "$GITHUB_REF" != "refs/heads/main" || "$GITHUB_ACTOR" != "KhaleelSpace" ]]; then
+            echo "Publication may only be dispatched by the repository owner from main." >&2
+            exit 1
+          fi
+          if [[ "$OWNER_APPROVAL" != "PUBLISH-RIDE-BOSS-APK" ]]; then
+            echo "Explicit owner approval phrase is missing or incorrect." >&2
             exit 1
           fi
           if [[ ! "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]; then
@@ -81,11 +90,14 @@ jobs:
           fi
 
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > "$RUNNER_TEMP/source-run.json"
-          jq -e             --arg sha "$GITHUB_SHA"             '.name == "Build Ride Boss Customer Release APK" and
+          jq -e \
+            --arg sha "$GITHUB_SHA" \
+            '.name == "Build Ride Boss Customer Release APK" and
              .head_branch == "main" and
              .head_sha == $sha and
              .status == "completed" and
-             .conclusion == "success"'             "$RUNNER_TEMP/source-run.json" >/dev/null || {
+             .conclusion == "success"' \
+            "$RUNNER_TEMP/source-run.json" >/dev/null || {
               echo "Source run must be a successful Customer Release run for this exact current main SHA." >&2
               exit 1
             }
@@ -113,7 +125,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/customer-release-candidate"
-          gh run download "$SOURCE_RUN_ID"             --repo "$GITHUB_REPOSITORY"             --name "$ARTIFACT_NAME"             --dir "$RUNNER_TEMP/customer-release-candidate"
+          gh run download "$SOURCE_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "$ARTIFACT_NAME" \
+            --dir "$RUNNER_TEMP/customer-release-candidate"
 
           mapfile -t APK_MATCHES < <(find "$RUNNER_TEMP/customer-release-candidate" -type f -name 'app-release.apk')
           if [[ "${#APK_MATCHES[@]}" -ne 1 ]]; then
@@ -176,7 +191,13 @@ jobs:
           GOOGLE_ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
         run: |
           set -euo pipefail
-          python3 scripts/publish-customer-release-to-drive.py             --apk "$APK_PATH"             --drive-file-id "$DRIVE_FILE_ID"             --backup-folder-id "$BACKUP_FOLDER_ID"             --download-url "$CUSTOMER_DOWNLOAD_URL"             --expected-sha256 "${{ steps.source.outputs.expected_sha256 }}"             --version-code "${{ steps.source.outputs.version_code }}"
+          python3 scripts/publish-customer-release-to-drive.py \
+            --apk "$APK_PATH" \
+            --drive-file-id "$DRIVE_FILE_ID" \
+            --backup-folder-id "$BACKUP_FOLDER_ID" \
+            --download-url "$CUSTOMER_DOWNLOAD_URL" \
+            --expected-sha256 "${{ steps.source.outputs.expected_sha256 }}" \
+            --version-code "${{ steps.source.outputs.version_code }}"
 
       - name: Record the verified distributed version and reserve the next candidate
         id: record-release
@@ -186,7 +207,13 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$BACKUP_FILE_ID"
-          python3 scripts/record-customer-release.py             --release-version release-version.properties             --published-release published-release.properties             --sha256 "${{ steps.source.outputs.expected_sha256 }}"             --source-sha "$GITHUB_SHA"             --source-run-id "$SOURCE_RUN_ID"             --drive-backup-file-id "$BACKUP_FILE_ID"
+          python3 scripts/record-customer-release.py \
+            --release-version release-version.properties \
+            --published-release published-release.properties \
+            --sha256 "${{ steps.source.outputs.expected_sha256 }}" \
+            --source-sha "$GITHUB_SHA" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --drive-backup-file-id "$BACKUP_FILE_ID"
           bash scripts/validate-release-version.sh release-version.properties
           git diff --check
           git diff -- release-version.properties published-release.properties
@@ -216,7 +243,12 @@ jobs:
           echo "Direct metadata commit to main was blocked. Preparing a metadata-only PR; the APK itself is already published and verified." >&2
           METADATA_BRANCH="release/record-published-${PUBLISHED_VERSION_CODE}-${GITHUB_RUN_ID}"
           git push origin "HEAD:refs/heads/$METADATA_BRANCH"
-          gh pr create             --repo "$GITHUB_REPOSITORY"             --base main             --head "$METADATA_BRANCH"             --title "Record published Ride Boss release $PUBLISHED_VERSION_CODE"             --body "The approved customer APK was already published to the existing Google Drive file and its stable /download URL was verified against the approved SHA-256. This PR records the distributed version/checksum and reserves the next candidate. It does not publish or replace any APK. Verify the workflow run before merging."
+          gh pr create \
+            --repo "$GITHUB_REPOSITORY" \
+            --base main \
+            --head "$METADATA_BRANCH" \
+            --title "Record published Ride Boss release $PUBLISHED_VERSION_CODE" \
+            --body "The approved customer APK was already published to the existing Google Drive file and its stable /download URL was verified against the approved SHA-256. This PR records the distributed version/checksum and reserves the next candidate. It does not publish or replace any APK. Verify the workflow run before merging."
 
       - name: Write customer publication summary
         if: always()
