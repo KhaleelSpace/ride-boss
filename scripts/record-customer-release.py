@@ -240,6 +240,7 @@ def main() -> int:
     parser.add_argument("--source-run-id")
     parser.add_argument("--drive-backup-file-id")
     parser.add_argument("--today", help="Test override in YYYY-MM-DD format; normally India local date is used.")
+    parser.add_argument("--dry-run", action="store_true", help="Validate and print the transition without changing either properties file.")
     args = parser.parse_args()
 
     if args.self_test:
@@ -289,8 +290,11 @@ def main() -> int:
         "VERSION_CODE", "VERSION_NAME", "RELEASE_DATE", "APK_SHA256",
         "SOURCE_SHA", "SOURCE_RUN_ID", "PUBLISHED_AT_UTC", "FILE_NAME",
     )
-    write_properties(release_path, new_release, release_order)
-    write_properties(published_path, new_published, published_order)
+    if args.dry_run:
+        print("PASS: publication metadata transition validated; no files were changed.")
+    else:
+        write_properties(release_path, new_release, release_order)
+        write_properties(published_path, new_published, published_order)
     print(json.dumps(summary, indent=2, sort_keys=True))
     return 0
 
