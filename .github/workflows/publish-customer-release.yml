@@ -166,6 +166,19 @@ jobs:
           set -euo pipefail
           bash scripts/verify-customer-release-apk.sh "$APK_PATH"
 
+      - name: Preflight the publication metadata transition
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/record-customer-release.py \
+            --release-version release-version.properties \
+            --published-release published-release.properties \
+            --sha256 "${{ steps.source.outputs.expected_sha256 }}" \
+            --source-sha "$GITHUB_SHA" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --drive-backup-file-id preflight-only-not-persisted \
+            --dry-run
+
       - name: Re-check main before authorizing external publication
         shell: bash
         run: |
