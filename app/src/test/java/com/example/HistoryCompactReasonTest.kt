@@ -135,7 +135,7 @@ class HistoryCompactReasonTest {
     }
     @Test fun rejectedPureFilterHistoryShowsClosestEnabledRowAndRedCrossToken() {
         assertEquals(
-            "Closest Pure Filter: Filter 3 NOT MATCHED · Fare ₹92/₹95 ✗ · Pickup 0.6/0.7 km ✓ · Drop 4.1/5 km ✓",
+            "Closest Pure Filter: Filter 3 NOT MATCHED · Fare ₹92/₹95 ✗ · Pickup 0.6/0.7 km ✓ · Drop 4.1/5 km ✓ · Drop time ~18 min (estimate)",
             acceptedHistoryMatchSummary(
                 "No enabled filter matched • PURE FILTER CLOSEST: Filter 3 NOT MATCHED | " +
                     "Fare 92/95 FAIL | Pickup 0.6/0.7 km PASS | Drop 4.1/5 km PASS"
@@ -145,12 +145,22 @@ class HistoryCompactReasonTest {
 
     @Test fun acceptedPureFilterHistoryShowsTheActualMatchedFilter() {
         assertEquals(
-            "Main Filter MATCHED · Fare ₹213/₹190 ✓ · Pickup 0.2/1 km ✓ · Drop 13/15 km ✓",
+            "Main Filter MATCHED · Fare ₹213/₹190 ✓ · Pickup 0.2/1 km ✓ · Drop 13/15 km ✓ · Drop time ~44 min (estimate)",
             acceptedHistoryMatchSummary(
                 "Ride meets Main Filter • PURE FILTER MATCHED: Main Filter MATCHED | " +
                     "Fare 213/190 PASS | Pickup 0.2/1 km PASS | Drop 13/15 km PASS"
             )
         )
+    }
+
+    @Test fun pureFilterHistoryShowsEstimatedDropJourneyTimeWithoutInventingATimeLimit() {
+        val shown = acceptedHistoryMatchSummary(
+            "No enabled filter matched • PURE FILTER CLOSEST: Filter 2 NOT MATCHED | " +
+                "Fare 121/130 FAIL | Pickup 0.6/1 km PASS | Drop 4.1/5 km PASS"
+        )
+        assertTrue(shown.contains("Drop 4.1/5 km ✓"))
+        assertTrue(shown.contains("Drop time ~18 min (estimate)"))
+        assertFalse(shown.contains("18/"))
     }
 
     @Test fun ignoredTimeBasedFilterHistoryKeepsTheClosestRowAndFailureCross() {
