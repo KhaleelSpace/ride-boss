@@ -1,15 +1,18 @@
 name: Publish versioned Ride Boss customer APK
 
 on:
-  workflow_run:
-    workflows:
-      - Build Ride Boss Customer Release APK
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       source_run_id:
-        description: Successful Customer Release workflow run ID
+        description: Successful Customer Release workflow run ID to publish
+        required: true
+        type: string
+      expected_sha256:
+        description: Exact APK SHA-256 from the successful Customer Release run
+        required: true
+        type: string
+      owner_approval:
+        description: Type PUBLISH-RIDE-BOSS-APK to authorize this exact publication
         required: true
         type: string
 
@@ -27,14 +30,15 @@ jobs:
   publish:
     name: Publish and verify versioned customer APK
     if: >-
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event_name == 'workflow_run' &&
-        github.event.workflow_run.name == 'Build Ride Boss Customer Release APK' &&
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.head_branch == 'main')) &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'KhaleelSpace' &&
       vars.RIDE_BOSS_DOWNLOADS_REPO != '' &&
       vars.RIDE_BOSS_DOWNLOADS_SITE_URL != ''
     runs-on: ubuntu-latest
+    environment:
+      name: customer-publication
+      url: ${{ vars.RIDE_BOSS_DOWNLOADS_SITE_URL }}
     timeout-minutes: 50
     env:
       GH_TOKEN: ${{ github.token }}
@@ -43,8 +47,10 @@ jobs:
       STABLE_DOWNLOAD_URL: ${{ vars.RIDE_BOSS_STABLE_DOWNLOAD_URL }}
       DOWNLOADS_REPO_TOKEN: ${{ secrets.RIDE_BOSS_DOWNLOADS_REPO_TOKEN }}
       RENDER_BACKEND_DEPLOY_HOOK_URL: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK_URL }}
-      SOURCE_RUN_ID: ${{ inputs.source_run_id || github.event.workflow_run.id }}
-      RELEASE_SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+      EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+      OWNER_APPROVAL: ${{ inputs.owner_approval }}
+      RELEASE_SOURCE_SHA: ${{ github.sha }}
 
     steps:
       - name: Check out exact Ride Boss source
