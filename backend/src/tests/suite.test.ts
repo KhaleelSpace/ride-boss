@@ -51,6 +51,27 @@ describe('Published customer release metadata', () => {
     assert.equal(release.versionName, '2026.12.04.001');
   });
 
+  it('exposes SmartDrivo-style green verification details only for a fully verified published APK', () => {
+    const release = parsePublishedReleaseInfo([
+      'VERSION_CODE=261226004',
+      'VERSION_NAME=2026.12.26.004',
+      'RELEASE_DATE=2026-12-26',
+      'APK_SHA256=' + 'c'.repeat(64),
+      'SOURCE_RUN_NUMBER=1022',
+      'APK_SIZE_BYTES=22937600',
+      'BUILD_STATUS=success',
+      'SIGNING_STATUS=verified',
+      'PUBLIC_DOWNLOAD_STATUS=verified',
+    ].join('\\n'), '');
+
+    assert.equal(release.sourceRunNumber, 1022);
+    assert.equal(release.apkSizeBytes, 22937600);
+    assert.equal(release.buildStatus, 'success');
+    assert.equal(release.signingStatus, 'verified');
+    assert.equal(release.publicDownloadStatus, 'verified');
+    assert.equal(release.sha256, 'c'.repeat(64));
+  });
+
   it('fails closed to the frozen production baseline when no published version can be resolved', () => {
     const release = parsePublishedReleaseInfo('', 'VERSION_CODE=261226004\nVERSION_NAME=2026.12.26.004');
     assert.equal(release.versionCode, 261110001);
