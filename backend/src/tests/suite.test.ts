@@ -1,3 +1,4 @@
+
 import '../config/env.js';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,9 +8,77 @@ import { CryptoUtils } from '../utils/crypto.js';
 import { PaymentService } from '../modules/payment/payment.service.js';
 import { AuthService } from '../modules/auth/auth.service.js';
 import { config } from '../config/env.js';
+import { parsePublishedReleaseInfo } from '../modules/release/release-info.js';
 import { AdminService } from '../modules/admin/admin.service.js';
 import { phonePeProvider } from '../modules/payment/phonepe.provider.js';
 import { AccountStatus, DeviceStatus, GrantSource, PaymentStatus } from '../types/index.js';
+
+describe('Published customer release metadata', () => {
+  it('advertises the published APK rather than the newer unapproved candidate', () => {
+    const release = parsePublishedReleaseInfo(
+      [
+        'VERSION_CODE=261204001',
+        'VERSION_NAME=2026.12.04.001',
+        'RELEASE_DATE=2026-12-04',
+        'APK_SHA256=' + 'a'.repeat(64),
+      ].join('\n'),
+      [
+        'VERSION_CODE=261226004',
+        'VERSION_NAME=2026.12.26.004',
+        'RELEASE_DATE=2026-12-26',
+        'LAST_DISTRIBUTED_VERSION_CODE=261204001',
+        'LAST_DISTRIBUTED_RELEASE_DATE=2026-12-04',
+      ].join('\n'),
+    );
+
+    assert.equal(release.versionCode, 261204001);
+    assert.equal(release.versionName, '2026.12.04.001');
+    assert.equal(release.releaseDate, '2026-12-04');
+    assert.equal(release.sha256, 'a'.repeat(64));
+    assert.equal(release.fileName, 'RideBoss.apk');
+  });
+
+  it('falls back to LAST_DISTRIBUTED_* and never to the current candidate fields', () => {
+    const release = parsePublishedReleaseInfo('', [
+      'VERSION_CODE=261226004',
+      'VERSION_NAME=2026.12.26.004',
+      'RELEASE_DATE=2026-12-26',
+      'LAST_DISTRIBUTED_VERSION_CODE=261204001',
+      'LAST_DISTRIBUTED_RELEASE_DATE=2026-12-04',
+    ].join('\n'));
+
+    assert.equal(release.versionCode, 261204001);
+    assert.equal(release.versionName, '2026.12.04.001');
+  });
+
+  it('exposes SmartDrivo-style green verification details only for a fully verified published APK', () => {
+    const release = parsePublishedReleaseInfo([
+      'VERSION_CODE=261226004',
+      'VERSION_NAME=2026.12.26.004',
+      'RELEASE_DATE=2026-12-26',
+      'APK_SHA256=' + 'c'.repeat(64),
+      'SOURCE_RUN_NUMBER=1022',
+      'APK_SIZE_BYTES=22937600',
+      'BUILD_STATUS=success',
+      'SIGNING_STATUS=verified',
+      'PUBLIC_DOWNLOAD_STATUS=verified',
+    ].join('\n'), '');
+
+    assert.equal(release.sourceRunNumber, 1022);
+    assert.equal(release.apkSizeBytes, 22937600);
+    assert.equal(release.buildStatus, 'success');
+    assert.equal(release.signingStatus, 'verified');
+    assert.equal(release.publicDownloadStatus, 'verified');
+    assert.equal(release.sha256, 'c'.repeat(64));
+  });
+
+  it('fails closed to the frozen production baseline when no published version can be resolved', () => {
+    const release = parsePublishedReleaseInfo('', 'VERSION_CODE=261226004\nVERSION_NAME=2026.12.26.004');
+    assert.equal(release.versionCode, 261110001);
+    assert.equal(release.versionName, '2026.11.15');
+    assert.equal(release.releaseDate, '2026-11-15');
+  });
+});
 
 describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
   let app: any;
@@ -63,6 +132,27 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(res.statusCode, 200);
       const json = JSON.parse(res.payload);
       assert.deepEqual(json, { status: 'ok' });
+    });
+
+    it('GET /release-info advertises the distributed customer APK, not the active candidate', async () => {
+      const res = await app.inject({ method: 'GET', url: '/release-info' });
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.headers['cache-control'], 'no-store');
+      const json = JSON.parse(res.payload);
+      assert.equal(json.versionCode, 261204001);
+      assert.equal(json.versionName, '2026.12.04.001');
+      assert.equal(json.releaseDate, '2026-12-04');
+    });
+
+    it('GET /release page shows the distributed APK version', async () => {
+      const res = await app.inject({ method: 'GET', url: '/release' });
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.headers['cache-control'], 'no-store');
+      assert.match(res.payload, /Version 2026\.12\.04\.001/);
+      assert.match(res.payload, /Version Code:<\/strong> 261204001/);
+      assert.match(res.payload, /Download Ride Boss APK/);
+      assert.match(res.payload, /Signing:<\/strong> Not yet verified/);
+      assert.match(res.payload, /Public Download:<\/strong> Not yet verified/);
     });
 
     it('GET /admin should serve Web Admin Panel HTML (200 OK)', async () => {

@@ -1,5 +1,3 @@
-import fs from 'fs';
-import path from 'path';
 import { FastifyInstance } from 'fastify';
 import { AuthController } from './modules/auth/auth.controller.js';
 import { DeviceController } from './modules/device/device.controller.js';
@@ -19,47 +17,14 @@ import { WebUserDataController } from './modules/web-user-data/web-user-data.con
 import { verifyWebOrigin, verifyWebReadOrigin, verifyWebSession } from './middleware/web-auth.middleware.js';
 
 
-function getRideBossReleaseInfo() {
-  const candidates = [
-    path.resolve(process.cwd(), 'release-version.properties'),
-    path.resolve(process.cwd(), '../release-version.properties'),
-    path.resolve(process.cwd(), '../../release-version.properties'),
-  ];
 
-  let raw = '';
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
-      raw = fs.readFileSync(candidate, 'utf8');
-      break;
-    }
-  }
-
-  const values = new Map<string, string>();
-  for (const line of raw.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#') || !trimmed.includes('=')) continue;
-    const [key, ...rest] = trimmed.split('=');
-    values.set(key.trim(), rest.join('=').trim());
-  }
-
-  const versionCode = Number(values.get('VERSION_CODE') || '1');
-  const versionName = values.get('VERSION_NAME') || '1.0';
-  const releaseDate = values.get('RELEASE_DATE') || '';
-
-  return {
-    appName: 'Ride Boss',
-    versionCode,
-    versionName,
-    releaseDate,
-    fileName: 'RideBoss.apk',
-  };
-}
-
+import { getRideBossReleaseInfo } from './modules/release/release-info.js';
 export async function registerRoutes(app: FastifyInstance) {
   // Health & Info Check
   app.get('/health', async () => ({ status: 'ok' }));
 
   app.get('/download', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
     const apkUrl = config.APK_DOWNLOAD_URL.trim();
     if (!apkUrl) {
       return reply.status(503).send({ success: false, message: 'Ride Boss APK download is not configured yet.' });
@@ -74,7 +39,8 @@ export async function registerRoutes(app: FastifyInstance) {
   });
 
 
-  app.get('/release-info', async () => {
+  app.get('/release-info', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
     const release = getRideBossReleaseInfo();
     return {
       ...release,
@@ -84,6 +50,7 @@ export async function registerRoutes(app: FastifyInstance) {
   });
 
   app.get('/release', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
     const release = getRideBossReleaseInfo();
     const formattedDate = release.releaseDate
       ? new Date(`${release.releaseDate}T00:00:00Z`).toLocaleDateString('en-IN', {
@@ -92,7 +59,26 @@ export async function registerRoutes(app: FastifyInstance) {
           year: 'numeric',
           timeZone: 'UTC',
         })
-      : 'Latest release';
+      : 'Release date unavailable';
+    const formatBytes = (bytes?: number) => {
+      if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return 'Size not recorded';
+      const mb = bytes / (1024 * 1024);
+      return mb >= 10 ? `${mb.toFixed(1)} MB` : `${mb.toFixed(2)} MB`;
+    };
+    const apkVerified = Boolean(
+      release.sha256 &&
+      release.buildStatus === 'success' &&
+      release.signingStatus === 'verified' &&
+      release.publicDownloadStatus === 'verified',
+    );
+    const statusLabel = apkVerified ? 'GREEN — APK Verified' : 'Verification record pending';
+    const statusClass = apkVerified ? 'status verified' : 'status pending';
+    const buildStatus = release.buildStatus === 'success' ? 'Successful' : 'Not yet recorded';
+    const signingStatus = release.signingStatus === 'verified' ? 'Verified' : 'Not yet verified';
+    const downloadStatus = release.publicDownloadStatus === 'verified' ? 'Verified' : 'Not yet verified';
+    const buildNumber = release.sourceRunNumber ? `#${release.sourceRunNumber}` : 'Not recorded';
+    // release.versionName is validated against a strict numeric version format by the metadata reader.
+    const versionName = release.versionName;
 
     return reply
       .type('text/html; charset=utf-8')
@@ -101,30 +87,58 @@ export async function registerRoutes(app: FastifyInstance) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ride Boss — Latest App</title>
-  <meta name="theme-color" content="#1E3A24">
+  <meta name="theme-color" content="#080b09">
+  <meta name="description" content="Official Ride Boss Android APK download and release verification status.">
+  <title>Ride Boss — Official APK Download</title>
   <style>
-    *{box-sizing:border-box}body{margin:0;background:#FDFCF5;color:#191C19;font-family:Arial,sans-serif}
-    .wrap{max-width:560px;margin:0 auto;padding:28px 18px 48px}
-    .card{background:#fff;border:1px solid #E1E3D3;border-radius:18px;padding:22px;box-shadow:0 6px 22px rgba(0,0,0,.05)}
-    .brand{font-size:28px;font-weight:800;color:#1E3A24;margin:0 0 4px}
-    .sub{color:#52564C;margin:0 0 22px}
-    .version{display:inline-block;background:#E8EADA;color:#1E3A24;border-radius:999px;padding:8px 12px;font-weight:700}
-    .meta{margin:12px 0 22px;color:#52564C;font-size:14px}
-    .btn{display:block;text-align:center;text-decoration:none;background:#386B40;color:white;padding:14px 18px;border-radius:12px;font-weight:800}
-    .note{font-size:13px;color:#52564C;margin-top:16px;line-height:1.5}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:#080b09;color:#f3f5f3;font-family:Arial,Helvetica,sans-serif}
+    .wrap{width:min(100%,850px);margin:0 auto;padding:48px 24px 56px}
+    .eyebrow{display:inline-flex;align-items:center;gap:8px;padding:7px 11px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.02em}
+    .status{margin:0 0 18px}
+    .verified{background:#103d25;color:#39d477}
+    .pending{background:#382d13;color:#f2c45e}
+    .card{background:#101412;border:1px solid #28332d;border-radius:16px;padding:18px 16px 16px;box-shadow:0 18px 55px rgba(0,0,0,.24)}
+    .brand{font-size:18px;font-weight:800;margin:0 0 16px;color:#f5f7f5}
+    .version{font-size:clamp(23px,4vw,28px);font-weight:800;color:#36c878;margin:0 0 16px;line-height:1.2}
+    .details{display:grid;gap:12px;margin:0 0 18px}
+    .detail{font-size:15px;line-height:1.4;color:#e3e8e4}
+    .detail strong{font-weight:800;color:#f4f6f4}
+    .download{display:flex;justify-content:center;align-items:center;gap:10px;width:100%;min-height:48px;padding:13px 18px;border-radius:999px;background:#f2f2f2;color:#101210;text-decoration:none;font-weight:800;text-align:center}
+    .download:hover{background:#fff}
+    .download:focus-visible{outline:3px solid #36c878;outline-offset:3px}
+    .file{font-size:12px;color:#b9c1bb;margin:12px 0 0;overflow-wrap:anywhere}
+    .note{font-size:13px;line-height:1.55;color:#aab4ad;margin:18px 2px 0}
+    .verified-note{color:#55d98b}
+    @media(max-width:520px){.wrap{padding:32px 16px}.card{padding:17px 14px}.detail{font-size:14px}}
   </style>
 </head>
 <body>
   <main class="wrap">
-    <section class="card">
-      <h1 class="brand">Ride Boss</h1>
-      <p class="sub">Latest official Android release</p>
-      <div class="version">Ride Boss v${release.versionName}</div>
-      <div class="meta">Updated: ${formattedDate}<br>File: ${release.fileName}</div>
-      <a class="btn" href="/download">DOWNLOAD LATEST APP</a>
-      <p class="note">This page always shows the current customer release. The download button keeps the same permanent link while the app version changes with each approved release.</p>
+    <div class="${statusClass} eyebrow" role="status">${statusLabel}</div>
+    <section class="card" aria-labelledby="release-title">
+      <h1 id="release-title" class="brand">Ride Boss</h1>
+      <p class="version">Version ${versionName}</p>
+      <div class="details">
+        <div class="detail"><strong>Version Code:</strong> ${release.versionCode}</div>
+        <div class="detail"><strong>Latest Build:</strong> ${buildNumber}</div>
+        <div class="detail"><strong>Build Status:</strong> ${buildStatus}</div>
+        <div class="detail"><strong>Signing:</strong> ${signingStatus}</div>
+        <div class="detail"><strong>Public Download:</strong> ${downloadStatus}</div>
+        <div class="detail"><strong>Release Date:</strong> ${formattedDate}</div>
+      </div>
+      <a class="download" href="/download" rel="nofollow">
+        <span aria-hidden="true">⇩</span>
+        Download Ride Boss APK
+      </a>
+      <p class="file">File: ${release.fileName} · ${formatBytes(release.apkSizeBytes)}</p>
     </section>
+    <p class="note ${apkVerified ? 'verified-note' : ''}">
+      ${apkVerified
+        ? 'This is the verified official Ride Boss customer APK. The signature and the file served by the permanent download link were checked against the published release checksum.'
+        : 'This page shows the last recorded customer release. The green verification status appears only after the signed APK and the actual public download have both passed verification.'}
+      The download button keeps the same permanent customer link when a new approved release is published.
+    </p>
   </main>
 </body>
 </html>`);

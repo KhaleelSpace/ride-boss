@@ -1,0 +1,292 @@
+name: Publish approved Ride Boss Customer Release APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful "Build Ride Boss Customer Release APK" workflow run ID for the exact main commit
+        required: true
+        type: string
+      expected_sha256:
+        description: Exact 64-character SHA-256 from that candidate's customer-release-apk.sha256 file
+        required: true
+        type: string
+      owner_approval:
+        description: Type PUBLISH-RIDE-BOSS-APK to confirm the exact source run and SHA above
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ride-boss-customer-publication
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Approve, publish, and verify existing customer APK
+    if: github.ref == 'refs/heads/main' && github.actor == 'KhaleelSpace'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment:
+      name: customer-publication
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+      EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+      OWNER_APPROVAL: ${{ inputs.owner_approval }}
+      DRIVE_FILE_ID: ${{ vars.RIDE_BOSS_CUSTOMER_DRIVE_FILE_ID }}
+      BACKUP_FOLDER_ID: ${{ vars.RIDE_BOSS_CUSTOMER_DRIVE_BACKUP_FOLDER_ID }}
+      CUSTOMER_DOWNLOAD_URL: ${{ vars.RIDE_BOSS_CUSTOMER_DOWNLOAD_URL }}
+
+    steps:
+      - name: Check out the exact main revision selected for publication
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Validate dispatch, protected settings, and source run
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_REF" != "refs/heads/main" || "$GITHUB_ACTOR" != "KhaleelSpace" ]]; then
+            echo "Publication may only be dispatched by the repository owner from main." >&2
+            exit 1
+          fi
+          if [[ "$OWNER_APPROVAL" != "PUBLISH-RIDE-BOSS-APK" ]]; then
+            echo "Explicit owner approval phrase is missing or incorrect." >&2
+            exit 1
+          fi
+          if [[ ! "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "source_run_id must be a numeric Customer Release workflow run ID." >&2
+            exit 1
+          fi
+          EXPECTED_SHA256="$(printf '%s' "$EXPECTED_SHA256" | tr '[:upper:]' '[:lower:]')"
+          if [[ ! "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "expected_sha256 must be exactly 64 hexadecimal characters." >&2
+            exit 1
+          fi
+          if [[ -z "$DRIVE_FILE_ID" || -z "$BACKUP_FOLDER_ID" || -z "$CUSTOMER_DOWNLOAD_URL" ]]; then
+            echo "Configure RIDE_BOSS_CUSTOMER_DRIVE_FILE_ID, RIDE_BOSS_CUSTOMER_DRIVE_BACKUP_FOLDER_ID, and RIDE_BOSS_CUSTOMER_DOWNLOAD_URL in the customer-publication environment." >&2
+            exit 1
+          fi
+          if [[ "$CUSTOMER_DOWNLOAD_URL" != https://* ]]; then
+            echo "The existing customer download URL must use HTTPS." >&2
+            exit 1
+          fi
+
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
+          if [[ -z "$CURRENT_MAIN_SHA" || "$CURRENT_MAIN_SHA" != "$GITHUB_SHA" ]]; then
+            echo "The selected main revision is no longer main HEAD. Do not publish a stale candidate." >&2
+            exit 1
+          fi
+
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > "$RUNNER_TEMP/source-run.json"
+          jq -e \
+            --arg sha "$GITHUB_SHA" \
+            '.name == "Build Ride Boss Customer Release APK" and
+             .head_branch == "main" and
+             .head_sha == $sha and
+             .status == "completed" and
+             .conclusion == "success"' \
+            "$RUNNER_TEMP/source-run.json" >/dev/null || {
+              echo "Source run must be a successful Customer Release run for this exact current main SHA." >&2
+              exit 1
+            }
+
+          VERSION_CODE="$(sed -n 's/^VERSION_CODE=//p' release-version.properties | head -n 1)"
+          VERSION_NAME="$(sed -n 's/^VERSION_NAME=//p' release-version.properties | head -n 1)"
+          SOURCE_RUN_NUMBER="$(jq -r '.run_number' "$RUNNER_TEMP/source-run.json")"
+          test -n "$VERSION_CODE"
+          [[ "$SOURCE_RUN_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          echo "source_run_number=$SOURCE_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          test -n "$VERSION_NAME"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "expected_sha256=$EXPECTED_SHA256" >> "$GITHUB_OUTPUT"
+
+      - name: Run release metadata and versioning self-tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/record-customer-release.py --self-test
+          bash scripts/validate-release-version.sh --self-test
+          bash scripts/validate-release-version.sh release-version.properties
+
+      - name: Download the exact verified Customer Release artifact
+        shell: bash
+        env:
+          ARTIFACT_NAME: RideBoss-customer-release-${{ steps.source.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/customer-release-candidate"
+          gh run download "$SOURCE_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "$ARTIFACT_NAME" \
+            --dir "$RUNNER_TEMP/customer-release-candidate"
+
+          mapfile -t APK_MATCHES < <(find "$RUNNER_TEMP/customer-release-candidate" -type f -name 'app-release.apk')
+          if [[ "${#APK_MATCHES[@]}" -ne 1 ]]; then
+            echo "Expected exactly one app-release.apk in the source artifact; found ${#APK_MATCHES[@]}." >&2
+            exit 1
+          fi
+          APK_PATH="${APK_MATCHES[0]}"
+
+          mapfile -t HASH_MATCHES < <(find "$RUNNER_TEMP/customer-release-candidate" -type f -name 'customer-release-apk.sha256')
+          if [[ "${#HASH_MATCHES[@]}" -ne 1 ]]; then
+            echo "Expected exactly one customer-release-apk.sha256 sidecar; found ${#HASH_MATCHES[@]}." >&2
+            exit 1
+          fi
+          SIDECAR_SHA="$(awk 'NR == 1 { print tolower($1) }' "${HASH_MATCHES[0]}")"
+          ACTUAL_SHA="$(sha256sum "$APK_PATH" | awk '{ print tolower($1) }')"
+          if [[ "$SIDECAR_SHA" != "$ACTUAL_SHA" || "$ACTUAL_SHA" != "${{ steps.source.outputs.expected_sha256 }}" ]]; then
+            echo "Candidate APK, artifact sidecar, and owner-approved hash do not all match." >&2
+            exit 1
+          fi
+
+          REPORT_COUNT="$(find "$RUNNER_TEMP/customer-release-candidate" -type f -name 'customer-release-verification.txt' | wc -l | tr -d ' ')"
+          if [[ "$REPORT_COUNT" != "1" ]]; then
+            echo "Candidate artifact must contain exactly one verification report." >&2
+            exit 1
+          fi
+
+          mkdir -p app/build/outputs/apk/release
+          cp "$APK_PATH" app/build/outputs/apk/release/app-release.apk
+          echo "APK_PATH=$GITHUB_WORKSPACE/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
+          echo "Candidate SHA-256: $ACTUAL_SHA"
+
+      - name: Re-verify original certificate, package, version, SDKs, and Release manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/verify-customer-release-apk.sh "$APK_PATH"
+
+      - name: Preflight the publication metadata transition
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/record-customer-release.py \
+            --release-version release-version.properties \
+            --published-release published-release.properties \
+            --sha256 "${{ steps.source.outputs.expected_sha256 }}" \
+            --source-sha "$GITHUB_SHA" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --source-run-number "${{ steps.source.outputs.source_run_number }}" \
+            --apk-size-bytes 1 \
+            --drive-backup-file-id preflight-only-not-persisted \
+            --dry-run
+
+      - name: Re-check main before authorizing external publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
+          if [[ "$CURRENT_MAIN_SHA" != "$GITHUB_SHA" ]]; then
+            echo "main advanced after candidate selection. No Drive file has been changed." >&2
+            exit 1
+          fi
+
+      - name: Authenticate to the configured Google Drive service account
+        id: google-auth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.RIDE_BOSS_DRIVE_SERVICE_ACCOUNT_JSON }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/drive
+
+      - name: Back up, replace the existing Drive file, and verify the real customer URL
+        id: publish-drive
+        shell: bash
+        env:
+          GOOGLE_ACCESS_TOKEN: ${{ steps.google-auth.outputs.access_token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/publish-customer-release-to-drive.py \
+            --apk "$APK_PATH" \
+            --drive-file-id "$DRIVE_FILE_ID" \
+            --backup-folder-id "$BACKUP_FOLDER_ID" \
+            --download-url "$CUSTOMER_DOWNLOAD_URL" \
+            --expected-sha256 "${{ steps.source.outputs.expected_sha256 }}" \
+            --version-code "${{ steps.source.outputs.version_code }}"
+
+      - name: Record the verified distributed version and reserve the next candidate
+        id: record-release
+        shell: bash
+        env:
+          BACKUP_FILE_ID: ${{ steps.publish-drive.outputs.backup_file_id }}
+        run: |
+          set -euo pipefail
+          test -n "$BACKUP_FILE_ID"
+          python3 scripts/record-customer-release.py \
+            --release-version release-version.properties \
+            --published-release published-release.properties \
+            --sha256 "${{ steps.source.outputs.expected_sha256 }}" \
+            --source-sha "$GITHUB_SHA" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --source-run-number "${{ steps.source.outputs.source_run_number }}" \
+            --apk-size-bytes "${{ steps.publish-drive.outputs.published_apk_size_bytes }}" \
+            --drive-backup-file-id "$BACKUP_FILE_ID"
+          bash scripts/validate-release-version.sh release-version.properties
+          git diff --check
+          git diff -- release-version.properties published-release.properties
+
+      - name: Commit the publication record without triggering another release build
+        shell: bash
+        env:
+          PUBLISHED_VERSION_CODE: ${{ steps.source.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add release-version.properties published-release.properties
+          git commit -m "chore(release): record published Ride Boss $PUBLISHED_VERSION_CODE [skip ci]"
+
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
+          if [[ "$CURRENT_MAIN_SHA" != "$GITHUB_SHA" ]]; then
+            echo "The APK was published and verified, but main advanced before the metadata commit. Do not retry publication; reconcile the release metadata against the verified run." >&2
+            exit 1
+          fi
+
+          if git push origin HEAD:refs/heads/main; then
+            echo "Publication metadata committed to main. The GITHUB_TOKEN push does not start a duplicate release build."
+            exit 0
+          fi
+
+          echo "Direct metadata commit to main was blocked. Preparing a metadata-only PR; the APK itself is already published and verified." >&2
+          METADATA_BRANCH="release/record-published-${PUBLISHED_VERSION_CODE}-${GITHUB_RUN_ID}"
+          git push origin "HEAD:refs/heads/$METADATA_BRANCH"
+          gh pr create \
+            --repo "$GITHUB_REPOSITORY" \
+            --base main \
+            --head "$METADATA_BRANCH" \
+            --title "Record published Ride Boss release $PUBLISHED_VERSION_CODE" \
+            --body "The approved customer APK was already published to the existing Google Drive file and its stable /download URL was verified against the approved SHA-256. This PR records the distributed version/checksum and reserves the next candidate. It does not publish or replace any APK. Verify the workflow run before merging."
+
+      - name: Write customer publication summary
+        if: always()
+        shell: bash
+        env:
+          VERSION_CODE: ${{ steps.source.outputs.version_code }}
+          VERSION_NAME: ${{ steps.source.outputs.version_name }}
+          EXPECTED_SHA256: ${{ steps.source.outputs.expected_sha256 }}
+          BACKUP_FILE_ID: ${{ steps.publish-drive.outputs.backup_file_id }}
+        run: |
+          {
+            echo "## Ride Boss customer publication"
+            echo
+            echo "- Candidate: $VERSION_NAME ($VERSION_CODE)"
+            echo "- Approved SHA-256: `$EXPECTED_SHA256`"
+            echo "- Existing Google Drive file ID: `$DRIVE_FILE_ID`"
+            echo "- Customer URL: $CUSTOMER_DOWNLOAD_URL"
+            echo "- Publication uses the existing Drive file ID; the stable /download URL is unchanged."
+            echo
+            echo "The workflow replaces no Android package identity or signing key. A private backup is retained before replacement."
+          } >> "$GITHUB_STEP_SUMMARY"
