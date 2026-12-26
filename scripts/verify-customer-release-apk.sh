@@ -90,8 +90,7 @@ ACTUAL_CERTIFICATE="$(
     sed -nE \
       -e 's/^Signer #[0-9]+ certificate SHA-256 digest: //p' \
       -e 's/^V[0-9]+ Signer: certificate SHA-256 digest: //p' |
-    tr -d '[:space:]:' |
-    tr '[:lower:]' '[:upper:]' |
+    awk '{ gsub(/:/, "", $0); gsub(/[[:space:]]/, "", $0); print toupper($0) }' |
     sort -u
 )"
 EXPECTED_CERTIFICATE="60753A250C7E500819D5A04A2D1B62D5A432CD79151AE47567DE940C40EEDBB0"
