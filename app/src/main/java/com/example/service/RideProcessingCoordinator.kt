@@ -435,11 +435,20 @@ class RideProcessingCoordinator(
                 val activeRoot = activeNodeSupplier?.invoke()
                 if (activeRoot != null) {
                     if (pending.action == RuleDecision.ACCEPT) {
-                        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(activeRoot)
+                        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(
+                            activeRoot,
+                            expectedDropArea = pending.offer.dropArea
+                        )
                         when (observation.status) {
                             RapidoObservationStatus.CONFIRMED -> {
-                                isDone = true
-                                onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+                                if (observation.matchedMarker != "go to drop" ||
+                                    isUniquePendingDropConfirmation(pending, activeRoot)
+                                ) {
+                                    isDone = true
+                                    onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+                                } else {
+                                    Log.w("RideBossRapidoSpeed", "[ACCEPT PENDING] Drop screen matched more than one pending offer; leaving confirmation unresolved.")
+                                }
                             }
                             RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
                                 isDone = true
@@ -486,6 +495,21 @@ class RideProcessingCoordinator(
         return pending
     }
 
+    private fun isUniquePendingDropConfirmation(pending: PendingRapidoOffer, rootNode: Any?): Boolean {
+        val pendingAccepts = synchronized(pendingConfirmationsLock) {
+            pendingConfirmations.values.filter { it.action == RuleDecision.ACCEPT }
+        }
+        val matching = pendingAccepts.filter { candidate ->
+            val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(
+                rootNode,
+                expectedDropArea = candidate.offer.dropArea
+            )
+            observation.status == RapidoObservationStatus.CONFIRMED &&
+                observation.matchedMarker == "go to drop"
+        }
+        return matching.size == 1 && matching.single().offerFingerprint == pending.offerFingerprint
+    }
+
     suspend fun checkPendingConfirmations(rootNode: Any?): Boolean {
         val pendingList = synchronized(pendingConfirmationsLock) {
             pendingConfirmations.values.toList()
@@ -496,11 +520,20 @@ class RideProcessingCoordinator(
         pendingList.forEach { pending ->
             when (pending.action) {
                 RuleDecision.ACCEPT -> {
-                    val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(rootNode)
+                    val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(
+                        rootNode,
+                        expectedDropArea = pending.offer.dropArea
+                    )
                     when (observation.status) {
                         RapidoObservationStatus.CONFIRMED -> {
-                            onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
-                            handled = true
+                            if (observation.matchedMarker != "go to drop" ||
+                                isUniquePendingDropConfirmation(pending, rootNode)
+                            ) {
+                                onRapidoConfirmed(pending, observation.matchedMarker ?: "active ride")
+                                handled = true
+                            } else {
+                                Log.w("RideBossRapidoSpeed", "[ACCEPT PENDING] Drop screen matched more than one pending offer; leaving confirmation unresolved.")
+                            }
                         }
                         RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
                             onRapidoFailed(pending, isTakenByAnother = true,
