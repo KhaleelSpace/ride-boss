@@ -1287,6 +1287,9 @@ private fun NoGoGroupCard(
     }
 }
 
+internal fun subAreaNameColor(isNoGo: Boolean, themeOnSurface: Color): Color =
+    if (isNoGo) themeOnSurface else NaturalTextPrimary
+
 @Composable
 private fun SortedSubAreaList(
     areasList: List<String>,
@@ -1318,7 +1321,10 @@ private fun SortedSubAreaList(
                     modifier = Modifier.weight(1f).padding(vertical = 7.dp, horizontal = 4.dp),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    color = NaturalTextPrimary
+                    color = subAreaNameColor(
+                        isNoGo = isNoGo,
+                        themeOnSurface = MaterialTheme.colorScheme.onSurface
+                    )
                 )
                 IconButton(
                     onClick = { onDeleteSubArea(area) },

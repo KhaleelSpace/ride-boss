@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.compose.ui.graphics.Color
 import com.example.database.GoToGroupEntity
 import com.example.database.NoGoGroupEntity
 import com.example.model.AreaAction
@@ -18,6 +19,8 @@ import com.example.model.isDuplicateSubArea
 import com.example.model.normalizeAreaName
 import com.example.model.parseBulkSubAreaNames
 import com.example.model.reorderSubArea
+import com.example.ui.screens.areas.subAreaNameColor
+import com.example.ui.theme.NaturalTextPrimary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -46,6 +49,25 @@ import org.junit.Test
  * - Test R: Dialog title updates ("Edit GO TO Areas", "Edit NO GO Area / Restricted Area")
  */
 class AreaPreferencesAndFiltersTest {
+
+    @Test
+    fun noGoSubAreaLabelsUseThemeForegroundWhileGoToKeepsItsLightSurfaceText() {
+        val lightThemeForeground = Color(0xFF202820)
+        val darkThemeForeground = Color(0xFFF1F5F9)
+
+        assertEquals(
+            lightThemeForeground,
+            subAreaNameColor(isNoGo = true, themeOnSurface = lightThemeForeground)
+        )
+        assertEquals(
+            darkThemeForeground,
+            subAreaNameColor(isNoGo = true, themeOnSurface = darkThemeForeground)
+        )
+        assertEquals(
+            NaturalTextPrimary,
+            subAreaNameColor(isNoGo = false, themeOnSurface = darkThemeForeground)
+        )
+    }
 
     // Test A: Rename Filter Mode to Global Filter Mode
     @Test
