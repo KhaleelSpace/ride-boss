@@ -62,15 +62,19 @@ private fun isSameRapidoVisibleCardIdentity(expected: RideRuleInput, actual: Rid
             else -> abs(left - right) <= tolerance
         }
 
+    val expectedSourceId = expected.bookingId?.trim()?.takeIf { it.isNotEmpty() }
+    val actualSourceId = actual.bookingId?.trim()?.takeIf { it.isNotEmpty() }
+    val sourceIdentityCompatible = expectedSourceId == null || actualSourceId == null ||
+        expectedSourceId.equals(actualSourceId, ignoreCase = true)
+
     return expected.platform == RidePlatform.RAPIDO &&
         actual.platform == RidePlatform.RAPIDO &&
+        sourceIdentityCompatible &&
         sameNumber(expected.fareInRupees, actual.fareInRupees) &&
         sameNumber(expected.pickupDistanceKm, actual.pickupDistanceKm) &&
         sameNumber(expected.dropDistanceKm, actual.dropDistanceKm) &&
         sameArea(expected.pickupArea, actual.pickupArea) &&
-        sameArea(expected.dropArea, actual.dropArea) &&
-        expected.isBundleOrder == actual.isBundleOrder &&
-        expected.isMultiStopOrder == actual.isMultiStopOrder
+        sameArea(expected.dropArea, actual.dropArea)
 }
 
 /**
