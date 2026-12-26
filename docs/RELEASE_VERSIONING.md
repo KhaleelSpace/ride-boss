@@ -27,16 +27,16 @@ The date is assigned using `Asia/Kolkata`. `NNN` starts at `001` for the first p
 Current next customer update candidate as of December 26, 2026:
 
 ```properties
-VERSION_CODE=261226002
-VERSION_NAME=2026.12.26.002
+VERSION_CODE=261226004
+VERSION_NAME=2026.12.26.004
 RELEASE_DATE=2026-12-26
 LAST_DISTRIBUTED_VERSION_CODE=261204001
 LAST_DISTRIBUTED_RELEASE_DATE=2026-12-04
-LAST_RESERVED_VERSION_CODE=261226001
+LAST_RESERVED_VERSION_CODE=261226003
 LAST_RESERVED_RELEASE_DATE=2026-12-26
 ```
 
-Candidate `261226001` was built and verified with the earlier dark-mode fix, but was not publicly distributed. It remains reserved so the next corrected candidate uses `261226002`, which is higher than the version already installed on the OPPO test phone.
+Candidate `261226003` is already reported as installed on the OPPO test phone, so it is reserved and must not be reused for a customer update. It was not marked as publicly distributed; the distributed high-water mark remains `261204001`. The next candidate is `261226004`, which is higher than the installed version.
 
 All version fields in `release-version.properties` are the single source of truth for Gradle. Gradle must not derive the version name from the current build date.
 
@@ -51,8 +51,8 @@ Rebuilding the current unpublished candidate retains its version code and versio
 For example, after candidate `261226001` has been built but not distributed, the next candidate is:
 
 - `LAST_DISTRIBUTED_VERSION_CODE=261204001` (unchanged; still the public APK)
-- `LAST_RESERVED_VERSION_CODE=261226001` (prevents reuse of the internal candidate)
-- `VERSION_CODE=261226002` (next candidate)
+- `LAST_RESERVED_VERSION_CODE=261226003` (prevents reuse of the installed internal candidate)
+- `VERSION_CODE=261226004` (next candidate)
 
 After a candidate has been publicly distributed:
 
