@@ -248,7 +248,7 @@ class RideProcessingCoordinator(
                     !invalidExactWords.contains(pLower) && !Regex("""^[0-9]+\s*orders?$""", RegexOption.IGNORE_CASE).matches(pLower)
                 }
 
-            return if (cleanParts.isNotEmpty()) cleanParts.joinToString(" â€” ") else "Not available"
+            return if (cleanParts.isNotEmpty()) cleanParts.joinToString(" — ") else "Not available"
         }
 
         fun generateOfferFingerprint(offer: RideRuleInput): String {
@@ -375,11 +375,11 @@ class RideProcessingCoordinator(
     suspend fun dismissPendingDriverReview(bookingId: String, reason: String = "Driver dismissed review"): Boolean {
         val pending = synchronized(driverReviewLock) { pendingDriverReviews.remove(bookingId) }
             ?: return false
-        val details = "$reason â€¢ Decision at " + formatDriverReviewTime(pending.decisionTimestamp)
+        val details = "$reason • Decision at " + formatDriverReviewTime(pending.decisionTimestamp)
         try {
             historyHook.recordEvaluatedRide(
                 input = pending.offer,
-                result = pending.ruleResult.copy(reason = "${pending.ruleResult.reason} â€¢ $details"),
+                result = pending.ruleResult.copy(reason = "${pending.ruleResult.reason} • $details"),
                 actionExecuted = false,
                 truthfulDecision = "IGNORED",
                 latencyMs = (System.currentTimeMillis() - pending.offer.detectedTimestamp).coerceAtLeast(0L),
@@ -561,13 +561,13 @@ class RideProcessingCoordinator(
         // 2. Exactly once: Room Database History recorded as SUCCESS-ACCEPTED
         try {
             val outcome = if (pending.action == RuleDecision.ACCEPT) "SUCCESS-ACCEPTED" else "SUCCESS-REJECTED"
-            val timing = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} â€¢ " +
-                "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} â€¢ " +
-                "Dispatched ${formatDriverReviewTime(pending.clickTimestamp)} â€¢ " +
+            val timing = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} • " +
+                "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} • " +
+                "Dispatched ${formatDriverReviewTime(pending.clickTimestamp)} • " +
                 "Confirmed ${formatDriverReviewTime(now)}"
             historyHook.recordEvaluatedRide(
                 input = pending.offer,
-                result = pending.ruleResult.copy(reason = "${pending.ruleResult.reason} â€¢ $timing"),
+                result = pending.ruleResult.copy(reason = "${pending.ruleResult.reason} • $timing"),
                 customScreenshotRef = pending.customScreenshotRef,
                 actionExecuted = true,
                 truthfulDecision = outcome,
@@ -649,14 +649,14 @@ class RideProcessingCoordinator(
         // Room Database History recorded as ACCEPT DECISION (displays as IGNORED)
         try {
             val actionName = if (pending.action == RuleDecision.ACCEPT) "Accept" else "Reject"
-            val timing = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} â€¢ " +
-                "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} â€¢ " +
-                "Dispatched ${formatDriverReviewTime(pending.clickTimestamp)} â€¢ " +
+            val timing = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} • " +
+                "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} • " +
+                "Dispatched ${formatDriverReviewTime(pending.clickTimestamp)} • " +
                 "Unconfirmed ${formatDriverReviewTime(now)}"
             val reason = if (isTakenByAnother) marker else "$actionName not positively confirmed within ${pending.maxWaitMs}ms"
             historyHook.recordEvaluatedRide(
                 input = pending.offer,
-                result = pending.ruleResult.copy(reason = "$reason â€¢ $timing"),
+                result = pending.ruleResult.copy(reason = "$reason • $timing"),
                 customScreenshotRef = pending.customScreenshotRef,
                 actionExecuted = false,
                 truthfulDecision = if (pending.action == RuleDecision.ACCEPT) "ACCEPT DECISION" else "REJECT FAILED",
@@ -1359,13 +1359,13 @@ class RideProcessingCoordinator(
         } else {
             "REJECT DECISION"
         }
-        val timeDetails = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} â€¢ " +
-            "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} â€¢ " +
+        val timeDetails = "Detected ${formatDriverReviewTime(pending.offer.detectedTimestamp)} • " +
+            "Decision ${formatDriverReviewTime(pending.decisionTimestamp)} • " +
             "Driver confirmation ${formatDriverReviewTime(now)}"
         try {
             historyHook.recordEvaluatedRide(
                 input = pending.offer,
-                result = pending.ruleResult.copy(reason = "$reason â€¢ $timeDetails"),
+                result = pending.ruleResult.copy(reason = "$reason • $timeDetails"),
                 actionExecuted = false,
                 truthfulDecision = label,
                 latencyMs = (now - pending.offer.detectedTimestamp).coerceAtLeast(0L),
@@ -1508,7 +1508,7 @@ class RideProcessingCoordinator(
         try {
             historyHook.recordEvaluatedRide(
                 input = pending.offer,
-                result = pending.ruleResult.copy(reason = "$resultReason â€¢ Confirmed at ${formatDriverReviewTime(now)}"),
+                result = pending.ruleResult.copy(reason = "$resultReason • Confirmed at ${formatDriverReviewTime(now)}"),
                 actionExecuted = isConfirmed,
                 truthfulDecision = if (isConfirmed) "REJECT_CONFIRMED" else "REJECT PENDING",
                 latencyMs = (now - pending.offer.detectedTimestamp).coerceAtLeast(0L),
