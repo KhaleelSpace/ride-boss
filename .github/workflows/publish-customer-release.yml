@@ -265,7 +265,6 @@ jobs:
             echo "- Candidate: $VERSION_NAME ($VERSION_CODE)"
             echo "- Approved SHA-256: `$EXPECTED_SHA256`"
             echo "- Existing Google Drive file ID: `$DRIVE_FILE_ID`"
-            echo "- Private backup file ID: `$BACKUP_FILE_ID`"
             echo "- Customer URL: $CUSTOMER_DOWNLOAD_URL"
             echo "- Publication uses the existing Drive file ID; the stable /download URL is unchanged."
             echo
