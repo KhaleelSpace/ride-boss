@@ -65,8 +65,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" || "$GITHUB_REF" == "refs/heads/main" ]]
+          [[ "$GITHUB_REF" == "refs/heads/main" ]]
+          [[ "$GITHUB_ACTOR" == "KhaleelSpace" ]]
+          [[ "$OWNER_APPROVAL" == "PUBLISH-RIDE-BOSS-APK" ]]
           [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ && "$DOWNLOADS_SITE_URL" == https://* ]]
+          [[ "$EXPECTED_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]
           test -n "$DOWNLOADS_REPO_TOKEN"
           test -n "$RENDER_BACKEND_DEPLOY_HOOK_URL"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > "$RUNNER_TEMP/source-run.json"
@@ -95,6 +98,10 @@ jobs:
           SHA_SIDE="$(awk 'NR==1 {print tolower($1)}' "${HASH[0]}")"
           APK_SHA="$(sha256sum "$APK_PATH" | awk '{print tolower($1)}')"
           [[ "$APK_SHA" == "$SHA_SIDE" ]]
+          [[ "$APK_SHA" == "$(printf '%s' "$EXPECTED_SHA256" | tr '[:upper:]' '[:lower:]')" ]] || {
+            echo "Candidate APK SHA-256 does not match the exact owner-approved value." >&2
+            exit 1
+          }
           test "$(find "$RUNNER_TEMP/candidate" -name customer-release-verification.txt | wc -l | tr -d ' ')" = "1"
           bash scripts/verify-customer-release-apk.sh "$APK_PATH"
           echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
