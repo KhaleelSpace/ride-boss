@@ -541,7 +541,7 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
         """(?i)(?:TB F(\d+)|TIME-BASED FILTER (\d+))\s+(MATCHED|NOT MATCHED)\s*\|\s*Fare\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)\s*(PASS|FAIL)\s*\|\s*Pickup\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*km\s*(PASS|FAIL)\s*\|\s*Drop\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*min\s*(PASS|FAIL)"""
     ).find(reason)
     val pureFilter = Regex(
-        """(?i)PURE FILTER (MATCHED|CLOSEST): (Main Filter|Filter \d+) (MATCHED|NOT MATCHED)(?: \| Fare ([0-9]+(?:\.[0-9]+)?|N/A)/([0-9]+(?:\.[0-9]+)?|N/A) (PASS|FAIL))?(?: \| Pickup ([0-9]+(?:\.[0-9]+)?|N/A)/([0-9]+(?:\.[0-9]+)?|N/A) km (PASS|FAIL))?(?: \| Drop ([0-9]+(?:\.[0-9]+)?|N/A)/([0-9]+(?:\.[0-9]+)?|N/A) km (PASS|FAIL))?"""
+        """(?i)PURE FILTER (MATCHED|CLOSEST): (Main Filter|Filter \d+|Extra Filter \d+) (MATCHED|NOT MATCHED)(?: \| (Fare|Extra \+₹)\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)/₹?([0-9]+(?:\.[0-9]+)?|N/A) (PASS|FAIL))?(?: \| Pickup ([0-9]+(?:\.[0-9]+)?|N/A)/([0-9]+(?:\.[0-9]+)?|N/A) km (PASS|FAIL))?(?: \| Drop ([0-9]+(?:\.[0-9]+)?|N/A)/([0-9]+(?:\.[0-9]+)?|N/A) km (PASS|FAIL))?"""
     ).find(reason)
 
     fun mark(value: String) = if (value.equals("PASS", true)) "✓" else "✗"
@@ -561,11 +561,17 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
             } else "${g[2]} MATCHED"
             buildList {
                 add(heading)
-                if (g[4].isNotBlank()) add("Fare ₹${g[4]}/₹${g[5]} ${mark(g[6])}")
-                if (g[7].isNotBlank()) add("Pickup ${g[7]}/${g[8]} km ${mark(g[9])}")
-                if (g[10].isNotBlank()) {
-                    add("Drop ${g[10]}/${g[11]} km ${mark(g[12])}")
-                    TimeBasedDropTimeEstimator.estimateMinutes(g[10].toFloatOrNull())?.let { minutes ->
+                if (g[4].isNotBlank()) {
+                    val extra = g[4].equals("Extra +₹", true)
+                    val amountLabel = if (extra) "Extra +₹" else "Fare ₹"
+                    val actualPrefix = if (extra) "+" else ""
+                    val limitPrefix = if (extra) "+" else ""
+                    add("$amountLabel$actualPrefix${g[5]}/$limitPrefix₹${g[6]} ${mark(g[7])}")
+                }
+                if (g[8].isNotBlank()) add("Pickup ${g[8]}/${g[9]} km ${mark(g[10])}")
+                if (g[11].isNotBlank()) {
+                    add("Drop ${g[11]}/${g[12]} km ${mark(g[13])}")
+                    TimeBasedDropTimeEstimator.estimateMinutes(g[11].toFloatOrNull())?.let { minutes ->
                         add("Drop time ~${minutes} min (estimate)")
                     }
                 }
