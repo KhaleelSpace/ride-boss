@@ -182,6 +182,31 @@ class RideHistoryRepository(
         rideHistoryDao.insertRide(ride)
     }
 
+    /**
+     * Remove one accepted History record only. This is a local History cleanup action;
+     * it never sends a cancellation request to the ride platform.
+     */
+    suspend fun deleteAcceptedHistoryRecord(
+        recordId: String,
+        context: android.content.Context? = null
+    ): Boolean {
+        val record = rideHistoryDao.getHistoryRecordById(recordId) ?: return false
+        val outcome = classifyRideHistoryOutcome(
+            decision = record.decision,
+            reason = record.decisionReason,
+            isBundleOrder = record.isBundleOrderHistory()
+        )
+        if (outcome != RideHistoryOutcome.ACCEPTED) return false
+
+        val deleted = rideHistoryDao.deleteHistoryRecordById(recordId) > 0
+        if (deleted && context != null) {
+            record.screenshotRef?.let { screenshotRef ->
+                com.example.service.RealOrderScreenshotManager.purgeFiles(context, listOf(screenshotRef))
+            }
+        }
+        return deleted
+    }
+
     suspend fun recordMockSimulation(
         input: RideRuleInput,
         result: RideRuleResult
