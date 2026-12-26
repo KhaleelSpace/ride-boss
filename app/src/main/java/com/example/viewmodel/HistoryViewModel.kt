@@ -70,6 +70,12 @@ class HistoryViewModel(
         _selectedChip.value = chip
     }
 
+    fun deleteAcceptedHistoryRecord(recordId: String, context: android.content.Context? = null) {
+        viewModelScope.launch {
+            historyRepository.deleteAcceptedHistoryRecord(recordId, context)
+        }
+    }
+
     fun clearHistory(context: android.content.Context? = null) {
         viewModelScope.launch {
             historyRepository.clearHistory(context)
