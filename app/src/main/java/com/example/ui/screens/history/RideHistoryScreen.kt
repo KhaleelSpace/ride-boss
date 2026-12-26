@@ -530,6 +530,34 @@ fun RideHistoryScreen(
     }
 }
 
+internal fun acceptedHistoryMatchSummary(reason: String): String {
+    val timeBased = Regex(
+        """(?i)(?:TB F(\\d+)|TIME-BASED FILTER (\\d+))\\s+(MATCHED|NOT MATCHED)\\s*\\|\\s*Fare\\s*₹?([0-9]+(?:\\.[0-9]+)?|N/A)\\s*/\\s*₹?([0-9]+(?:\\.[0-9]+)?|N/A)\\s*(PASS|FAIL)\\s*\\|\\s*Pickup\\s*([0-9]+(?:\\.[0-9]+)?|N/A)\\s*/\\s*([0-9]+(?:\\.[0-9]+)?|N/A)\\s*km\\s*(PASS|FAIL)\\s*\\|\\s*Drop\\s*([0-9]+(?:\\.[0-9]+)?|N/A)\\s*/\\s*([0-9]+(?:\\.[0-9]+)?|N/A)\\s*min\\s*(PASS|FAIL)"""
+    ).find(reason)
+
+    val base = if (timeBased != null) {
+        val g = timeBased.groupValues
+        fun mark(value: String) = if (value.equals("PASS", true)) "✓" else "✗"
+        val row = g[1].ifBlank { g[2] }
+        "TB F$row ${g[3].uppercase(Locale.ROOT)}" +
+            " · Fare ₹${g[4]}/₹${g[5]} ${mark(g[6])}" +
+            " · Pickup ${g[7]}/${g[8]} km ${mark(g[9])}" +
+            " · Drop ${g[10]}/${g[11]} min ${mark(g[12])}"
+    } else {
+        sanitizeDisplayReason(reason)
+    }
+
+    val matchedWord = Regex(
+        """Matched (?:Word|Locality) '([^']+)'""",
+        RegexOption.IGNORE_CASE
+    ).find(reason)?.groupValues?.getOrNull(1)?.trim()
+
+    return listOfNotNull(
+        base.takeIf { it.isNotBlank() },
+        matchedWord?.takeIf { it.isNotBlank() }?.let { "GO TO matched area: '$it'" }
+    ).joinToString(" · ")
+}
+
 internal fun sanitizeDisplayReason(reason: String): String {
     // Display-only: keep RideHistoryEntity.decisionReason intact for debugging.
     val timeBasedReason = Regex(
@@ -838,36 +866,62 @@ private fun RideHistoryItemCard(
                 }
             }
 
-            // Reason summary (latency and clicks removed)
+            // Accepted orders use the same compact green match panel as the reference History UI.
             if (item.decisionReason.isNotBlank()) {
-                val cleanReason = sanitizeDisplayReason(item.decisionReason)
-                if (cleanReason.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(5.dp))
-                    Text(
-                        text = cleanReason,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = reasonColor,
-                        lineHeight = 15.sp,
-                        maxLines = if (cleanReason.contains("TIME-BASED FILTER", ignoreCase = true)) 4 else 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Regex("Matched (?:Word|Locality) '([^']+)'", RegexOption.IGNORE_CASE)
-                        .find(item.decisionReason)
-                        ?.groupValues
-                        ?.getOrNull(1)
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { matchedLocality ->
+                val acceptedSummary = if (outcome == RideHistoryOutcome.ACCEPTED) {
+                    acceptedHistoryMatchSummary(item.decisionReason)
+                } else ""
+                if (outcome == RideHistoryOutcome.ACCEPTED && acceptedSummary.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(7.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(rideBossSoftSurface(RideSoftMint, RideSoftMintDark))
+                            .border(1.dp, cardBorderColor, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 9.dp, vertical = 7.dp)
+                            .testTag("history_accepted_match_panel")
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = reasonColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Matched Locality: $matchedLocality",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = reasonColor,
-                                lineHeight = 15.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = "Order Accepted",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = reasonColor
                             )
                         }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = acceptedSummary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isDark) Color(0xFFD8F5E1) else Color(0xFF173F2C),
+                            lineHeight = 14.sp,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else if (outcome != RideHistoryOutcome.ACCEPTED) {
+                    val cleanReason = sanitizeDisplayReason(item.decisionReason)
+                    if (cleanReason.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(5.dp))
+                        Text(
+                            text = cleanReason,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = reasonColor,
+                            lineHeight = 15.sp,
+                            maxLines = if (cleanReason.contains("TIME-BASED FILTER", ignoreCase = true)) 4 else 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
