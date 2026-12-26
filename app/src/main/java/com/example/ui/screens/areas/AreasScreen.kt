@@ -174,6 +174,13 @@ internal fun goToMultipleFiltersMasterStatus(config: RideFilterConfig): String =
         "All Multiple Filters · ON"
     else "All Multiple Filters · OFF"
 
+/** Selects theme-aware foreground colors for read-only GO TO filter summary rows. */
+internal fun goToSummaryRowColor(
+    enabled: Boolean,
+    enabledColor: Color,
+    disabledColor: Color
+): Color = if (enabled) enabledColor else disabledColor
+
 @Composable
 fun AreasScreen(
     goToGroups: List<GoToGroup>,
@@ -1594,12 +1601,20 @@ private fun GoToGroupDialog(
                                     text = "${filter.name} · ${if (filter.enabled) "ON" else "OFF"}",
                                     modifier = Modifier.weight(1f),
                                     fontSize = 11.sp,
-                                    color = if (filter.enabled) PrimaryForest else Slate500
+                                    color = goToSummaryRowColor(
+                                        enabled = filter.enabled,
+                                        enabledColor = MaterialTheme.colorScheme.primary,
+                                        disabledColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 )
                                 Text(
                                     text = "${displayFare(filter.minFare)} · ${displayKm(filter.maxPickupKm)} · ${displayKm(filter.maxDropKm)}",
                                     fontSize = 11.sp,
-                                    color = if (filter.enabled) NaturalTextPrimary else Slate500
+                                    color = goToSummaryRowColor(
+                                        enabled = filter.enabled,
+                                        enabledColor = MaterialTheme.colorScheme.onSurface,
+                                        disabledColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 )
                             }
                         }
@@ -1627,12 +1642,20 @@ private fun GoToGroupDialog(
                                     text = "${filter.name} · ${if (filter.enabled) "ON" else "OFF"}",
                                     modifier = Modifier.weight(1f),
                                     fontSize = 11.sp,
-                                    color = if (filter.enabled) PrimaryForest else Slate500
+                                    color = goToSummaryRowColor(
+                                        enabled = filter.enabled,
+                                        enabledColor = MaterialTheme.colorScheme.primary,
+                                        disabledColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 )
                                 Text(
                                     text = "${displayFare(filter.minExtra)} · ${displayKm(filter.maxPickupKm)} · ${displayKm(filter.maxDropKm)}",
                                     fontSize = 11.sp,
-                                    color = if (filter.enabled) NaturalTextPrimary else Slate500
+                                    color = goToSummaryRowColor(
+                                        enabled = filter.enabled,
+                                        enabledColor = MaterialTheme.colorScheme.onSurface,
+                                        disabledColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 )
                             }
                         }
