@@ -38,7 +38,9 @@ LAST_RESERVED_RELEASE_DATE=2026-12-26
 
 Candidate `261226003` is already installed on the OPPO internal test phone and was not publicly distributed. It remains reserved so the next customer candidate uses `261226004`, which is higher than the installed version.
 
-All version fields in `release-version.properties` are the single source of truth for Gradle. Gradle must not derive the version name from the current build date.
+All candidate version fields in `release-version.properties` are the single source of truth for Gradle. Gradle must not derive the version name from the current build date.
+
+The separately committed `published-release.properties` is the source of truth for the customer-facing `/release-info` and `/release` pages. It records only a release that has actually been published and verified. The initial record reflects the last-distributed code/date (261204001 / 2026-12-04); its version name `2026.12.04.001` follows the documented `YYYY.MM.DD.NNN` format. The old public APK's SHA-256 is not asserted here because it is not part of the verified release record available to this change. The next approved publication writes the candidate's verified SHA-256 and source provenance into this file.
 
 ## High-water mark and candidate reservation
 
