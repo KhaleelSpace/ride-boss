@@ -133,4 +133,34 @@ class HistoryCompactReasonTest {
             shown
         )
     }
+    @Test fun rejectedPureFilterHistoryShowsClosestEnabledRowAndRedCrossToken() {
+        assertEquals(
+            "Closest Pure Filter: Filter 3 NOT MATCHED · Fare ₹92/₹95 ✗ · Pickup 0.6/0.7 km ✓ · Drop 4.1/5 km ✓",
+            acceptedHistoryMatchSummary(
+                "No enabled filter matched • PURE FILTER CLOSEST: Filter 3 NOT MATCHED | " +
+                    "Fare 92/95 FAIL | Pickup 0.6/0.7 km PASS | Drop 4.1/5 km PASS"
+            )
+        )
+    }
+
+    @Test fun acceptedPureFilterHistoryShowsTheActualMatchedFilter() {
+        assertEquals(
+            "Main Filter MATCHED · Fare ₹213/₹190 ✓ · Pickup 0.2/1 km ✓ · Drop 13/15 km ✓",
+            acceptedHistoryMatchSummary(
+                "Ride meets Main Filter • PURE FILTER MATCHED: Main Filter MATCHED | " +
+                    "Fare 213/190 PASS | Pickup 0.2/1 km PASS | Drop 13/15 km PASS"
+            )
+        )
+    }
+
+    @Test fun ignoredTimeBasedFilterHistoryKeepsTheClosestRowAndFailureCross() {
+        assertEquals(
+            "TB F10 NOT MATCHED · Fare ₹164/₹350 ✗ · Pickup 1.3/1.3 km ✓ · Drop 29/59 min ✓",
+            acceptedHistoryMatchSummary(
+                "TIME-BASED FILTER 10 NOT MATCHED | Fare 164/350 FAIL | " +
+                    "Pickup 1.3/1.3 km PASS | Drop 29/59 min PASS"
+            )
+        )
+    }
+
 }
