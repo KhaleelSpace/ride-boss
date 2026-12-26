@@ -1,5 +1,7 @@
 package com.example.ui.screens.main
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -61,6 +63,8 @@ import com.example.ui.screens.diagnostics.DriverDiagnosticsScreen
 import com.example.ui.screens.collector.AreaCollectorScreen
 import com.example.ui.screens.insights.DriverInsightsScreen
 import com.example.ui.screens.home.HomeScreen
+import com.example.ui.screens.home.OFFICIAL_UPDATE_TELEGRAM_URL
+import com.example.ui.screens.home.UpdateRequiredScreen
 import com.example.ui.screens.more.MoreScreen
 import com.example.ui.theme.*
 import com.example.viewmodel.AreasViewModel
@@ -151,6 +155,10 @@ fun MainScreen(
 
     val currentUser = user
     val isPremiumAllowed = currentUser?.let { AccessManager.isPremiumAccessAllowed(it) } == true
+    val isAdminAccount = currentUser?.adminRole == "ADMIN" || currentUser?.adminRole == "SUPER_ADMIN"
+    val forceUpdateRequired = currentUser != null &&
+        !isAdminAccount &&
+        !appConfig.versionPolicy.allowsInstalledVersion(BuildConfig.VERSION_CODE)
     val keepManualSyncConflict = UserDataSyncRepository.requiresManualConflictResolution(
         currentUser?.email,
         currentUser?.adminRole
@@ -195,6 +203,24 @@ fun MainScreen(
         }
     }
 
+    if (forceUpdateRequired) {
+        val configuredUrl = appConfig.versionPolicy.updateUrl?.trim()?.takeIf {
+            it.startsWith("https://", ignoreCase = true)
+        } ?: OFFICIAL_UPDATE_TELEGRAM_URL
+        UpdateRequiredScreen(
+            installedVersionCode = BuildConfig.VERSION_CODE,
+            requiredVersionCode = appConfig.versionPolicy.minSupportedVersion,
+            message = appConfig.versionPolicy.updateMessage,
+            onUpdate = {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(configuredUrl)))
+                }.onFailure {
+                    Toast.makeText(context, "Could not open the Ride Boss update link.", Toast.LENGTH_LONG).show()
+                }
+            },
+            modifier = modifier
+        )
+    } else {
     Scaffold(
         modifier = modifier
             .fillMaxSize()
@@ -338,6 +364,7 @@ fun MainScreen(
                         onThemeModeChanged = onThemeModeChanged,
                         isEngineEnabled = appConfig.engineEnabled,
                         updateAvailable = appConfig.versionPolicy.isUpdateAvailable(BuildConfig.VERSION_CODE),
+                        updateUrl = appConfig.versionPolicy.updateUrl,
                         dashboardStats = dashboardStats,
                         onToggleRideBoss = { onMissingPermission ->
                             appViewModel.toggleRideBoss(context, onMissingPermission)
@@ -562,5 +589,6 @@ fun MainScreen(
                 }
             )
         }
+    }
     }
 }

@@ -144,6 +144,7 @@ fun HomeScreen(
     actionSnackbarHost: SnackbarHostState,
     isEngineEnabled: Boolean = true,
     updateAvailable: Boolean = false,
+    updateUrl: String? = null,
     dashboardStats: RideDashboardStats = RideDashboardStats(),
     onToggleRideBoss: (onMissingPermission: (MissingPermissionType) -> Unit) -> Unit,
     onOpenPermissionSettings: (MissingPermissionType) -> Unit = {},
@@ -230,9 +231,13 @@ fun HomeScreen(
                     )
                     Button(
                         onClick = {
-                            val telegram = Intent(Intent.ACTION_VIEW, Uri.parse(OFFICIAL_UPDATE_TELEGRAM_URL))
-                            runCatching { context.startActivity(telegram) }
-                                .onFailure { Toast.makeText(context, "Could not open Telegram channel.", Toast.LENGTH_SHORT).show() }
+                            val configuredUrl = updateUrl?.trim()?.takeIf {
+                                it.startsWith("https://", ignoreCase = true)
+                            }
+                            val targetUrl = configuredUrl ?: OFFICIAL_UPDATE_TELEGRAM_URL
+                            val updateIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
+                            runCatching { context.startActivity(updateIntent) }
+                                .onFailure { Toast.makeText(context, "Could not open the Ride Boss update link.", Toast.LENGTH_SHORT).show() }
                         },
                         modifier = Modifier.fillMaxWidth().testTag("home_update_app_btn")
                     ) {
