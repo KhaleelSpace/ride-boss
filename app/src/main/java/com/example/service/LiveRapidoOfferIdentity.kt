@@ -12,7 +12,7 @@ import kotlin.math.abs
  */
 internal fun isSameLiveRapidoOfferCard(expected: RideRuleInput, actual: RideRuleInput): Boolean {
     fun normalizeArea(value: String): String =
-        value.trim().lowercase().replace(Regex("""\\s+"""), " ")
+        value.trim().lowercase().replace(Regex("""\s+"""), " ")
 
     fun sameNumber(left: Float?, right: Float?, tolerance: Float = 0.02f): Boolean =
         when {
@@ -40,7 +40,7 @@ private fun isSameRapidoVisibleCardIdentity(expected: RideRuleInput, actual: Rid
         value.lowercase()
             .replace(Regex("""[^a-z0-9]+"""), " ")
             .trim()
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""\s+"""), " ")
 
     fun sameArea(left: String, right: String): Boolean {
         val a = normalizeArea(left)
