@@ -77,9 +77,8 @@ export async function registerRoutes(app: FastifyInstance) {
     const signingStatus = release.signingStatus === 'verified' ? 'Verified' : 'Not yet verified';
     const downloadStatus = release.publicDownloadStatus === 'verified' ? 'Verified' : 'Not yet verified';
     const buildNumber = release.sourceRunNumber ? `#${release.sourceRunNumber}` : 'Not recorded';
-    const versionName = release.versionName.replace(/[&<>"']/g, (char) => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-    })[char] || char);
+    // release.versionName is validated against a strict numeric version format by the metadata reader.
+    const versionName = release.versionName;
 
     return reply
       .type('text/html; charset=utf-8')
