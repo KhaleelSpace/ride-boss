@@ -1,5 +1,3 @@
-import fs from 'fs';
-import path from 'path';
 import { FastifyInstance } from 'fastify';
 import { AuthController } from './modules/auth/auth.controller.js';
 import { DeviceController } from './modules/device/device.controller.js';
@@ -74,7 +72,8 @@ export async function registerRoutes(app: FastifyInstance) {
   });
 
 
-  app.get('/release-info', async () => {
+  app.get('/release-info', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
     const release = getRideBossReleaseInfo();
     return {
       ...release,
@@ -84,6 +83,7 @@ export async function registerRoutes(app: FastifyInstance) {
   });
 
   app.get('/release', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
     const release = getRideBossReleaseInfo();
     const formattedDate = release.releaseDate
       ? new Date(`${release.releaseDate}T00:00:00Z`).toLocaleDateString('en-IN', {
