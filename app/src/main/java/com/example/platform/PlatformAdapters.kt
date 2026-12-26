@@ -142,7 +142,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         )
         val ACCEPTED_STATE_KEYWORDS = STRONG_ACCEPTED_KEYWORDS
 
-        fun checkConfirmationObservation(rootNode: Any?): RapidoConfirmationObservation {
+        fun checkConfirmationObservation(
+            rootNode: Any?,
+            expectedDropArea: String? = null
+        ): RapidoConfirmationObservation {
             val texts = mutableListOf<String>()
             when (rootNode) {
                 is AccessibilityNodeInfo -> extractNodeTextsBounded(rootNode, texts, maxDepth = 12)
@@ -158,7 +161,22 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 return RapidoConfirmationObservation(RapidoObservationStatus.TAKEN_BY_ANOTHER, hardNegative)
             }
 
-            // 2. Strong positive confirmation evidence: Active ride / Captain navigation.
+            // 2. Rapido can also move directly to the active drop-navigation screen.
+            // "Go to drop" is positive only when the active screen's visible destination
+            // matches the exact offer being confirmed; this prevents a different pending
+            // offer from being marked accepted by an unrelated active ride screen.
+            val hasPostAcceptDropScreen =
+                (combined.contains("go to drop") &&
+                    (combined.contains("drop location") || combined.contains("complete ride"))) ||
+                    (combined.contains("complete ride") && combined.contains("drop location"))
+            if (hasPostAcceptDropScreen) {
+                return if (matchesExpectedDropArea(combined, expectedDropArea)) {
+                    RapidoConfirmationObservation(RapidoObservationStatus.CONFIRMED, "go to drop")
+                } else {
+                    RapidoConfirmationObservation(RapidoObservationStatus.NONE)
+                }
+            }
+
             // Rapido may move directly to its post-accept "Auto Order Details" screen
             // without exposing one of the older navigation markers. Treat this as
             // confirmed only when it is paired with order-detail structure so a
@@ -185,6 +203,34 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
 
             return RapidoConfirmationObservation(RapidoObservationStatus.NONE)
+        }
+
+        private val DROP_AREA_MATCH_STOP_WORDS = setOf(
+            "area", "drop", "location", "colony", "hyderabad", "telangana", "india",
+            "road", "near", "opposite", "behind", "the", "and"
+        )
+
+        private fun normalizeConfirmationText(value: String): String =
+            value.lowercase(java.util.Locale.ROOT)
+                .replace(Regex("[^a-z0-9]+"), " ")
+                .trim()
+                .replace(Regex("\\s+"), " ")
+
+        private fun matchesExpectedDropArea(combinedText: String, expectedDropArea: String?): Boolean {
+            val expected = expectedDropArea?.takeIf { it.isNotBlank() }
+                ?.let(::normalizeConfirmationText)
+                ?: return false
+            val actual = normalizeConfirmationText(combinedText)
+            if (expected.length < 4) return false
+            if (actual.contains(expected)) return true
+
+            val distinctiveTokens = expected.split(' ')
+                .filter { it.length >= 4 && it !in DROP_AREA_MATCH_STOP_WORDS }
+                .distinct()
+            if (distinctiveTokens.size < 2) return false
+            val matched = distinctiveTokens.count { token -> actual.contains(token) }
+            val required = maxOf(2, kotlin.math.ceil(distinctiveTokens.size * 0.6).toInt())
+            return matched >= required
         }
 
         private val STRONG_REJECTED_KEYWORDS = listOf(
