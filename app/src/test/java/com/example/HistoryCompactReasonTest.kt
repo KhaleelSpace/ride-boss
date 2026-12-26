@@ -103,4 +103,25 @@ class HistoryCompactReasonTest {
             shown
         )
     }
+    @Test fun legacyRapidoConfirmationReasonHidesCorruptedTimingMetadata() {
+        val legacyBullet = "\\u00E2\\u20AC\\u00A2"
+        val legacyArrow = "\\u00E2\\u2020\\u2019"
+        val stored = "Accept not positively confirmed within 15000ms" +
+            " $legacyBullet Detected 14:46:16.390" +
+            " $legacyBullet Decision 14:46:16.390" +
+            " $legacyArrow Matched Locality 'Falaknuma'"
+
+        assertEquals(
+            "Accept not positively confirmed within 15000ms",
+            sanitizeDisplayReason(stored)
+        )
+        assertEquals(
+            "Falaknuma",
+            Regex("Matched Locality '([^']+)'").find(stored)?.groupValues?.get(1)
+        )
+        // Display normalization must not rewrite the stored audit reason.
+        assertTrue(stored.contains(legacyBullet))
+        assertTrue(stored.contains(legacyArrow))
+    }
+
 }
