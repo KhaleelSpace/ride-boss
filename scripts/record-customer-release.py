@@ -152,6 +152,11 @@ def build_updates(
     new_release = dict(release_values)
     new_release["LAST_DISTRIBUTED_VERSION_CODE"] = str(version_code)
     new_release["LAST_DISTRIBUTED_RELEASE_DATE"] = release_date.isoformat()
+    # The just-published candidate becomes the new consumed/reserved high-water mark.
+    # The next candidate must be the following sequence on the same India date,
+    # or sequence 001 on a later India date.
+    new_release["LAST_RESERVED_VERSION_CODE"] = str(version_code)
+    new_release["LAST_RESERVED_RELEASE_DATE"] = release_date.isoformat()
     new_release["VERSION_CODE"] = str(next_code)
     new_release["VERSION_NAME"] = next_name
     new_release["RELEASE_DATE"] = today.isoformat()
@@ -220,7 +225,8 @@ def self_test() -> None:
     assert same_day_release["LAST_DISTRIBUTED_VERSION_CODE"] == "261226004"
     assert same_day_release["VERSION_CODE"] == "261226005"
     assert same_day_release["VERSION_NAME"] == "2026.12.26.005"
-    assert same_day_release["LAST_RESERVED_VERSION_CODE"] == "261226003"
+    assert same_day_release["LAST_RESERVED_VERSION_CODE"] == "261226004"
+    assert same_day_release["LAST_RESERVED_RELEASE_DATE"] == "2026-12-26"
     assert same_day_published["APK_SHA256"] == "a" * 64
     assert same_day_summary["published_version_code"] == "261226004"
 
