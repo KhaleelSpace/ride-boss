@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.screens.history.acceptedHistoryMatchSummary
 import com.example.ui.screens.history.sanitizeDisplayReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -94,6 +95,35 @@ class HistoryCompactReasonTest {
         )
     }
 
+    @Test fun acceptedTimeBasedHistoryUsesSmartDrivoStyleMatchedSummary() {
+        assertEquals(
+            "TB F4 MATCHED · Fare ₹213/₹190 ✓ · Pickup 0.2/1 km ✓ · Drop 44/45 min ✓ · GO TO matched area: 'Sattar Bagh'",
+            acceptedHistoryMatchSummary(
+                "TIME-BASED FILTER 4 MATCHED | Fare 213/190 PASS | Pickup 0.2/1 km PASS | Drop 44/45 min PASS | " +
+                    "Drop time is estimated from distance, not live traffic. • Matched Locality 'Sattar Bagh' • " +
+                    "Detected 15:19:53.720 • Decision 15:19:53.7"
+            )
+        )
+    }
+
+    @Test fun acceptedTimeBasedHistoryShowsFailureMarkForAnyNonPassingComparison() {
+        assertEquals(
+            "TB F2 NOT MATCHED · Fare ₹90/₹100 ✗ · Pickup 0.4/0.8 km ✓ · Drop 22/20 min ✗",
+            acceptedHistoryMatchSummary(
+                "TB F2 NOT MATCHED | Fare 90/100 FAIL | Pickup 0.4/0.8 km PASS | Drop 22/20 min FAIL"
+            )
+        )
+    }
+
+    @Test fun acceptedGoToHistoryAddsMatchedAreaWordToTheReason() {
+        assertEquals(
+            "Matched GO TO 'Office' + Custom Area Settings · GO TO matched area: 'Sattar Bagh'",
+            acceptedHistoryMatchSummary(
+                "Matched GO TO 'Office' + Custom Area Settings • Matched Locality 'Sattar Bagh'"
+            )
+        )
+    }
+
     @Test fun timeBasedHistoryReasonExpandsLegacyAbbreviationAndUsesPassFailWords() {
         val shown = sanitizeDisplayReason(
             "TB F1 NOT MATCHED \u00B7 Fare 132/80 \u2713 \u00B7 Pickup 0.4/0.6 km \u2713 \u00B7 Drop 30/20 min \u2717 \u00C2\u00B7 Drop time is estimated from distance, not live traffic."
@@ -103,6 +133,56 @@ class HistoryCompactReasonTest {
             shown
         )
     }
+    @Test fun rejectedPureFilterHistoryShowsClosestEnabledRowAndRedCrossToken() {
+        assertEquals(
+            "Closest Pure Filter: Filter 3 NOT MATCHED · Fare ₹92/₹95 ✗ · Pickup 0.6/0.7 km ✓ · Drop 4.1/5 km ✓ · Drop time ~18 min (estimate)",
+            acceptedHistoryMatchSummary(
+                "No enabled filter matched • PURE FILTER CLOSEST: Filter 3 NOT MATCHED | " +
+                    "Fare 92/95 FAIL | Pickup 0.6/0.7 km PASS | Drop 4.1/5 km PASS"
+            )
+        )
+    }
+
+    @Test fun acceptedPureFilterHistoryShowsTheActualMatchedFilter() {
+        assertEquals(
+            "Main Filter MATCHED · Fare ₹213/₹190 ✓ · Pickup 0.2/1 km ✓ · Drop 13/15 km ✓ · Drop time ~44 min (estimate)",
+            acceptedHistoryMatchSummary(
+                "Ride meets Main Filter • PURE FILTER MATCHED: Main Filter MATCHED | " +
+                    "Fare 213/190 PASS | Pickup 0.2/1 km PASS | Drop 13/15 km PASS"
+            )
+        )
+    }
+
+    @Test fun closestPureFilterCanBeAnExtraAmountFilter() {
+        assertEquals(
+            "Closest Pure Filter: Extra Filter 2 NOT MATCHED · Extra +₹18/+₹20 ✗ · Pickup 0.4/0.8 km ✓ · Drop 4.1/5 km ✓ · Drop time ~18 min (estimate)",
+            acceptedHistoryMatchSummary(
+                "No enabled filter matched • PURE FILTER CLOSEST: Extra Filter 2 NOT MATCHED | " +
+                    "Extra +₹18/₹20 FAIL | Pickup 0.4/0.8 km PASS | Drop 4.1/5 km PASS"
+            )
+        )
+    }
+
+    @Test fun pureFilterHistoryShowsEstimatedDropJourneyTimeWithoutInventingATimeLimit() {
+        val shown = acceptedHistoryMatchSummary(
+            "No enabled filter matched • PURE FILTER CLOSEST: Filter 2 NOT MATCHED | " +
+                "Fare 121/130 FAIL | Pickup 0.6/1 km PASS | Drop 4.1/5 km PASS"
+        )
+        assertTrue(shown.contains("Drop 4.1/5 km ✓"))
+        assertTrue(shown.contains("Drop time ~18 min (estimate)"))
+        assertFalse(shown.contains("18/"))
+    }
+
+    @Test fun ignoredTimeBasedFilterHistoryKeepsTheClosestRowAndFailureCross() {
+        assertEquals(
+            "TB F10 NOT MATCHED · Fare ₹164/₹350 ✗ · Pickup 1.3/1.3 km ✓ · Drop 29/59 min ✓",
+            acceptedHistoryMatchSummary(
+                "TIME-BASED FILTER 10 NOT MATCHED | Fare 164/350 FAIL | " +
+                    "Pickup 1.3/1.3 km PASS | Drop 29/59 min PASS"
+            )
+        )
+    }
+
     @Test fun legacyRapidoConfirmationReasonHidesCorruptedTimingMetadata() {
         val legacyBullet = "\u00E2\u20AC\u00A2"
         val legacyArrow = "\u00E2\u2020\u2019"
@@ -119,9 +199,9 @@ class HistoryCompactReasonTest {
             "Falaknuma",
             Regex("Matched Locality '([^']+)'").find(stored)?.groupValues?.get(1)
         )
-        // Display normalization must not rewrite the stored audit reason.
         assertTrue(stored.contains(legacyBullet))
         assertTrue(stored.contains(legacyArrow))
     }
+
 
 }
