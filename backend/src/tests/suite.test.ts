@@ -127,7 +127,11 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const res = await app.inject({ method: 'GET', url: '/release' });
       assert.equal(res.statusCode, 200);
       assert.equal(res.headers['cache-control'], 'no-store');
-      assert.match(res.payload, /Ride Boss v2026\.12\.04\.001/);
+      assert.match(res.payload, /Version 2026\.12\.04\.001/);
+      assert.match(res.payload, /Version Code:<\/strong> 261204001/);
+      assert.match(res.payload, /Download Ride Boss APK/);
+      assert.match(res.payload, /Signing:<\/strong> Not yet verified/);
+      assert.match(res.payload, /Public Download:<\/strong> Not yet verified/);
     });
 
     it('GET /admin should serve Web Admin Panel HTML (200 OK)', async () => {
