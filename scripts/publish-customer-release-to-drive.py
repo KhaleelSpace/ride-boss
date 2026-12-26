@@ -360,6 +360,7 @@ def publish(args: argparse.Namespace) -> dict[str, str]:
         "backup_file_id": backup_id,
         "previous_sha256": old_sha,
         "published_sha256": expected_sha,
+        "published_apk_size_bytes": str(len(new_bytes)),
         "customer_route_sha256": route_sha,
         "customer_drive_file_id": args.drive_file_id,
         "customer_drive_file_name": original_name,
