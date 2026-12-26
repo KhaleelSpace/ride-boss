@@ -532,19 +532,35 @@ fun RideHistoryScreen(
 
 internal fun acceptedHistoryMatchSummary(reason: String): String {
     val timeBased = Regex(
-        """(?i)(?:TB F(\d+)|TIME-BASED FILTER (\d+))\s+(MATCHED|NOT MATCHED)\s*\|\s*Fare\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)\s*(PASS|FAIL)\s*\|\s*Pickup\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*km\s*(PASS|FAIL)\s*\|\s*Drop\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*min\s*(PASS|FAIL)"""
+        """(?i)(?:TB F(\\d+)|TIME-BASED FILTER (\\d+))\\s+(MATCHED|NOT MATCHED)\\s*\\|\\s*Fare\\s*₹?([0-9]+(?:\\.[0-9]+)?|N/A)\\s*/\\s*₹?([0-9]+(?:\\.[0-9]+)?|N/A)\\s*(PASS|FAIL)\\s*\\|\\s*Pickup\\s*([0-9]+(?:\\.[0-9]+)?|N/A)\\s*/\\s*([0-9]+(?:\\.[0-9]+)?|N/A)\\s*km\\s*(PASS|FAIL)\\s*\\|\\s*Drop\\s*([0-9]+(?:\\.[0-9]+)?|N/A)\\s*/\\s*([0-9]+(?:\\.[0-9]+)?|N/A)\\s*min\\s*(PASS|FAIL)"""
+    ).find(reason)
+    val pureFilter = Regex(
+        """(?i)PURE FILTER (MATCHED|CLOSEST): (Main Filter|Filter \\d+) (MATCHED|NOT MATCHED)(?: \\| Fare ([0-9]+(?:\\.[0-9]+)?|N/A)/([0-9]+(?:\\.[0-9]+)?|N/A) (PASS|FAIL))?(?: \\| Pickup ([0-9]+(?:\\.[0-9]+)?|N/A)/([0-9]+(?:\\.[0-9]+)?|N/A) km (PASS|FAIL))?(?: \\| Drop ([0-9]+(?:\\.[0-9]+)?|N/A)/([0-9]+(?:\\.[0-9]+)?|N/A) km (PASS|FAIL))?"""
     ).find(reason)
 
-    val base = if (timeBased != null) {
-        val g = timeBased.groupValues
-        fun mark(value: String) = if (value.equals("PASS", true)) "✓" else "✗"
-        val row = g[1].ifBlank { g[2] }
-        "TB F$row ${g[3].uppercase(Locale.ROOT)}" +
-            " · Fare ₹${g[4]}/₹${g[5]} ${mark(g[6])}" +
-            " · Pickup ${g[7]}/${g[8]} km ${mark(g[9])}" +
-            " · Drop ${g[10]}/${g[11]} min ${mark(g[12])}"
-    } else {
-        sanitizeDisplayReason(reason)
+    fun mark(value: String) = if (value.equals("PASS", true)) "✓" else "✗"
+    val base = when {
+        timeBased != null -> {
+            val g = timeBased.groupValues
+            val row = g[1].ifBlank { g[2] }
+            "TB F$row ${g[3].uppercase(Locale.ROOT)}" +
+                " · Fare ₹${g[4]}/₹${g[5]} ${mark(g[6])}" +
+                " · Pickup ${g[7]}/${g[8]} km ${mark(g[9])}" +
+                " · Drop ${g[10]}/${g[11]} min ${mark(g[12])}"
+        }
+        pureFilter != null -> {
+            val g = pureFilter.groupValues
+            val heading = if (g[1].equals("CLOSEST", true)) {
+                "Closest Pure Filter: ${g[2]} NOT MATCHED"
+            } else "${g[2]} MATCHED"
+            buildList {
+                add(heading)
+                if (g[4].isNotBlank()) add("Fare ₹${g[4]}/₹${g[5]} ${mark(g[6])}")
+                if (g[7].isNotBlank()) add("Pickup ${g[7]}/${g[8]} km ${mark(g[9])}")
+                if (g[10].isNotBlank()) add("Drop ${g[10]}/${g[11]} km ${mark(g[12])}")
+            }.joinToString(" · ")
+        }
+        else -> sanitizeDisplayReason(reason)
     }
 
     val matchedWord = Regex(
