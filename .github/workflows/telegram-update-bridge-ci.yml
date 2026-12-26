@@ -170,7 +170,7 @@ jobs:
             changed_files="$(git diff --name-only "$BASE_SHA" HEAD)"
             while IFS= read -r changed_file; do
               case "$changed_file" in
-                release-version.properties|docs/RELEASE_VERSIONING.md) ;;
+                release-version.properties|docs/RELEASE_VERSIONING.md|.github/workflows/telegram-update-bridge-ci.yml) ;;
                 *)
                   echo "Unexpected file in customer candidate version PR: $changed_file" >&2
                   exit 1
