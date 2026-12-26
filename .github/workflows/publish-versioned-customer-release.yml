@@ -40,6 +40,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       DOWNLOADS_REPO: ${{ vars.RIDE_BOSS_DOWNLOADS_REPO }}
       DOWNLOADS_SITE_URL: ${{ vars.RIDE_BOSS_DOWNLOADS_SITE_URL }}
+      STABLE_DOWNLOAD_URL: ${{ vars.RIDE_BOSS_STABLE_DOWNLOAD_URL }}
       DOWNLOADS_REPO_TOKEN: ${{ secrets.RIDE_BOSS_DOWNLOADS_REPO_TOKEN }}
       RENDER_BACKEND_DEPLOY_HOOK_URL: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK_URL }}
       SOURCE_RUN_ID: ${{ inputs.source_run_id || github.event.workflow_run.id }}
@@ -193,6 +194,19 @@ jobs:
           done
           [[ "$VERIFIED" == true ]] || { echo "Public Render bytes did not match signed candidate." >&2; exit 1; }
 
+      - name: Verify stable Ride Boss /download link after migration
+        if: env.STABLE_DOWNLOAD_URL != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error "$STABLE_DOWNLOAD_URL" -o "$RUNNER_TEMP/stable-download.apk"
+          STABLE_SHA="$(sha256sum "$RUNNER_TEMP/stable-download.apk" | awk '{print $1}')"
+          [[ "$STABLE_SHA" == "$APK_SHA256" ]] || {
+            echo "Stable customer /download route did not return the same SHA-256 as the versioned Render APK." >&2
+            exit 1
+          }
+          echo "PASS: stable customer /download route returns the verified latest APK."
+
       - name: Publish secondary GitHub Release (best effort)
         continue-on-error: true
         env:
@@ -216,7 +230,8 @@ jobs:
           bash scripts/validate-release-version.sh release-version.properties
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add release-version.properties published-release.properties
+          cp published-release.properties backend/published-release.properties
+          git add release-version.properties published-release.properties backend/published-release.properties
           git commit -m "chore(release): record published Ride Boss $VERSION_CODE [skip ci]"
           CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR==1 {print $1}')"
           [[ "$CURRENT_MAIN_SHA" == "$RELEASE_SOURCE_SHA" ]] || { echo "main advanced; reconcile metadata, do not republish." >&2; exit 1; }
