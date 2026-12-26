@@ -13,12 +13,13 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import uuid
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlencode, urlsplit, urlunsplit, parse_qsl
+from urllib.parse import quote, urlencode, urlsplit, urlunsplit, parse_qsl, parse_qs
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 
@@ -151,6 +152,21 @@ class DriveClient:
         )
 
 
+def drive_file_id_from_redirect(url: str) -> str:
+    parts = urlsplit(url)
+    host = (parts.hostname or "").lower()
+    if host != "drive.google.com" and not host.endswith(".googleusercontent.com"):
+        raise PublishError(
+            "The configured customer /download URL did not redirect to Google Drive. "
+            "Refusing to update a Drive file when the live route points elsewhere."
+        )
+    query_id = parse_qs(parts.query).get("id", [""])[0]
+    if query_id:
+        return query_id
+    match = re.search(r"/file/d/([^/]+)", parts.path)
+    return match.group(1) if match else ""
+
+
 def download_customer_route(url: str) -> tuple[bytes, str]:
     parts = urlsplit(url)
     query = list(parse_qsl(parts.query, keep_blank_values=True))
@@ -259,6 +275,22 @@ def publish(args: argparse.Namespace) -> dict[str, str]:
     old_sha = sha256_bytes(old_bytes)
     if not old_bytes.startswith(b"PK"):
         raise PublishError("The current customer Drive file is not recognizable as an APK/ZIP file.")
+
+    # Prove that the currently live /download redirect points to the same Drive
+    # object supplied to the publisher before making any change to Drive.
+    old_route_bytes, old_route_final_url = download_customer_route(args.download_url)
+    redirected_file_id = drive_file_id_from_redirect(old_route_final_url)
+    if redirected_file_id != args.drive_file_id:
+        raise PublishError(
+            "The existing customer /download route redirects to a different or unidentifiable "
+            "Google Drive file. The configured file ID was not modified."
+        )
+    old_route_sha = sha256_bytes(old_route_bytes)
+    if old_route_sha != old_sha:
+        raise PublishError(
+            f"The live /download route currently serves SHA-256 {old_route_sha}, but the configured "
+            f"Drive file contains {old_sha}. The configured Drive file was not modified."
+        )
 
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     backup_name = f"RideBoss-backup-{args.version_code}-{timestamp}.apk"
