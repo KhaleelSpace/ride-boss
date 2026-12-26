@@ -101,6 +101,8 @@ def build_updates(
     sha256: str,
     source_sha: str,
     source_run_id: str,
+    source_run_number: str,
+    apk_size_bytes: str,
     backup_file_id: str,
     today: date,
     published_at_utc: str,
@@ -111,6 +113,10 @@ def build_updates(
         raise ValueError("--source-sha must be a 40-character Git commit SHA.")
     if not source_run_id.isdigit():
         raise ValueError("--source-run-id must be a numeric GitHub Actions run ID.")
+    if not source_run_number.isdigit() or int(source_run_number) < 1:
+        raise ValueError("--source-run-number must be a positive GitHub Actions run number.")
+    if not apk_size_bytes.isdigit() or int(apk_size_bytes) <= 0:
+        raise ValueError("--apk-size-bytes must be a positive integer.")
     if not backup_file_id.strip():
         raise ValueError("--drive-backup-file-id is required.")
 
@@ -161,6 +167,11 @@ def build_updates(
         "APK_SHA256": sha256.lower(),
         "SOURCE_SHA": source_sha.lower(),
         "SOURCE_RUN_ID": source_run_id,
+        "SOURCE_RUN_NUMBER": source_run_number,
+        "APK_SIZE_BYTES": apk_size_bytes,
+        "BUILD_STATUS": "success",
+        "SIGNING_STATUS": "verified",
+        "PUBLIC_DOWNLOAD_STATUS": "verified",
         "PUBLISHED_AT_UTC": published_at_utc,
         "FILE_NAME": "RideBoss.apk",
     })
@@ -197,6 +208,8 @@ def self_test() -> None:
         "sha256": "a" * 64,
         "source_sha": "b" * 40,
         "source_run_id": "51986218036",
+        "source_run_number": "1022",
+        "apk_size_bytes": "22937600",
         "backup_file_id": "private-drive-backup-id",
         "published_at_utc": "2026-12-26T15:00:00Z",
     }
@@ -238,6 +251,8 @@ def main() -> int:
     parser.add_argument("--sha256")
     parser.add_argument("--source-sha")
     parser.add_argument("--source-run-id")
+    parser.add_argument("--source-run-number")
+    parser.add_argument("--apk-size-bytes")
     parser.add_argument("--drive-backup-file-id")
     parser.add_argument("--today", help="Test override in YYYY-MM-DD format; normally India local date is used.")
     parser.add_argument("--dry-run", action="store_true", help="Validate and print the transition without changing either properties file.")
@@ -254,6 +269,8 @@ def main() -> int:
         args.sha256,
         args.source_sha,
         args.source_run_id,
+        args.source_run_number,
+        args.apk_size_bytes,
         args.drive_backup_file_id,
     )
     if any(value is None for value in required):
@@ -276,6 +293,8 @@ def main() -> int:
         sha256=args.sha256,
         source_sha=args.source_sha,
         source_run_id=args.source_run_id,
+        source_run_number=args.source_run_number,
+        apk_size_bytes=args.apk_size_bytes,
         backup_file_id=args.drive_backup_file_id,
         today=today,
         published_at_utc=published_at,
