@@ -1,4 +1,5 @@
 import { prisma } from '../../db/prisma.js';
+import { getRideBossReleaseInfo } from '../release/release-info.js';
 
 export class ConfigService {
   /**
@@ -28,13 +29,9 @@ export class ConfigService {
       });
     }
 
-    // Telegram Update Bridge: report the latest explicitly current release only.
-    // No schema change, version tracking, hosting or mandatory enforcement.
-    const currentVersion = await prisma.appVersion.findFirst({
-      where: { isCurrent: true },
-      orderBy: { versionCode: 'desc' },
-      select: { versionCode: true },
-    });
+    // Only a version already published and verified at the public download site
+    // is advertised to customers. Unpublished build candidates are never exposed.
+    const publishedRelease = getRideBossReleaseInfo();
 
     // Fetch feature flags
     const featureFlags = await prisma.featureFlag.findMany();
@@ -59,11 +56,16 @@ export class ConfigService {
         isMaintenanceMode: configRecord.maintenanceMode,
         message: configRecord.maintenanceMessage,
       },
+      minAppVersion: configRecord.minAppVersion,
+      forceUpdate: configRecord.forceUpdate,
+      updateMessage: configRecord.updateMessage,
+      updateUrl: configRecord.updateUrl,
       versionPolicy: {
-        latestVersionCode: currentVersion?.versionCode ?? 0,
+        latestVersionCode: publishedRelease.versionCode,
         minSupportedVersion: configRecord.minAppVersion,
         forceUpdate: configRecord.forceUpdate,
         updateMessage: configRecord.updateMessage,
+        updateUrl: configRecord.updateUrl,
       },
       featureFlags: flagsMap,
     };

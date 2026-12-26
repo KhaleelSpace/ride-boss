@@ -1672,6 +1672,7 @@ export class AdminService {
     minAppVersion?: number;
     forceUpdate?: boolean;
     updateMessage?: string;
+    updateUrl?: string | null;
   }) {
     const { adminId, ...updateFields } = params;
     // If upiId is updated, also update merchantDisplayRef for consistency

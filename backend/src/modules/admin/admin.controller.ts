@@ -468,6 +468,7 @@ export class AdminController {
       minAppVersion: minVersionVal !== undefined ? parseInt(minVersionVal) : undefined,
       forceUpdate: body.forceUpdate,
       updateMessage: body.updateMessage,
+      updateUrl: body.updateUrl,
     });
 
     return reply.send({ success: true, data: updated });
