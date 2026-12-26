@@ -306,7 +306,7 @@ def publish(args: argparse.Namespace) -> dict[str, str]:
     if backup_sha != old_sha:
         raise PublishError("Private Drive backup failed SHA-256 verification; original customer file was not changed.")
 
-    print(f"Private backup created and verified. Backup file ID: {backup_id}")
+    print("Private backup created and independently verified.")
     print(f"Previous customer APK SHA-256: {old_sha}")
 
     changed = False
@@ -365,7 +365,10 @@ def publish(args: argparse.Namespace) -> dict[str, str]:
         "customer_drive_file_name": original_name,
     }
     write_github_outputs(result)
-    print(json.dumps(result, indent=2, sort_keys=True))
+    # Keep the private backup file ID in the step output only. The repository
+    # is public, so do not print that identifier into public Actions logs.
+    public_result = {key: value for key, value in result.items() if key != "backup_file_id"}
+    print(json.dumps(public_result, indent=2, sort_keys=True))
     return result
 
 
