@@ -743,6 +743,7 @@ internal fun sanitizeDisplayReason(reason: String): String {
         .trim()
 }
 
+@Composable
 private fun RideHistoryItemCard(
     item: RideHistoryEntity,
     onViewScreenshot: (File) -> Unit,
