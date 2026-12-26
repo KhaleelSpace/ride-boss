@@ -21,6 +21,25 @@ class TelegramUpdateBridgeTest {
         assertFalse(VersionPolicyDto().isUpdateAvailable(1))
     }
 
+    @Test fun forceUpdateBlocksOnlyVersionsBelowMinimumWhenEnabled() {
+        val policy = VersionPolicyDto(minSupportedVersion = 10, forceUpdate = true)
+        assertTrue(policy.isForceUpdateRequired(9))
+        assertFalse(policy.isForceUpdateRequired(10))
+        assertFalse(policy.isForceUpdateRequired(11))
+        assertFalse(policy.allowsInstalledVersion(9))
+    }
+
+    @Test fun optionalUpdateModeNeverBlocksOlderVersions() {
+        val policy = VersionPolicyDto(minSupportedVersion = 10, forceUpdate = false)
+        assertFalse(policy.isForceUpdateRequired(9))
+        assertTrue(policy.allowsInstalledVersion(9))
+    }
+
+    @Test fun configuredUpdateUrlIsRetainedInPolicy() {
+        val policy = VersionPolicyDto(updateUrl = "https://ride-boss-backend.onrender.com/download")
+        assertEquals("https://ride-boss-backend.onrender.com/download", policy.updateUrl)
+    }
+
     @Test fun officialApkChannelIsNotSupportHandle() {
         assertEquals("https://t.me/RideBossOfficial", OFFICIAL_UPDATE_TELEGRAM_URL)
     }
