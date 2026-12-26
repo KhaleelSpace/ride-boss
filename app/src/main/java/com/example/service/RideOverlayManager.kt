@@ -584,74 +584,43 @@ class RideOverlayManager(
                     expandedLayout.addView(confirmButton)
                 }
 
-                // 2. COMPACT FLOATING BAR (Auto-collapsed / toggled state)
+                // 2. AMOUNT-ONLY FLOATING BALL (collapsed / minimized state)
+                // Match SmartDrivo's compact bubble: a round blue ball with only the fare.
+                val ballSize = (64 * dm.density).toInt()
                 val compactLayout = LinearLayout(ctx).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(
-                        (16 * dm.density).toInt(),
-                        (8 * dm.density).toInt(),
-                        (12 * dm.density).toInt(),
-                        (8 * dm.density).toInt()
-                    )
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    minimumWidth = ballSize
+                    minimumHeight = ballSize
+                    layoutParams = FrameLayout.LayoutParams(ballSize, ballSize)
+                    setPadding((3 * dm.density).toInt(), (3 * dm.density).toInt(),
+                        (3 * dm.density).toInt(), (3 * dm.density).toInt())
                     background = GradientDrawable().apply {
-                        setColor(0xFFFBF9F5.toInt()) // Fully opaque Natural Cream compact popup background
-                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xFF2D5A27.toInt()) // Opaque Forest border
-                        cornerRadius = 28 * dm.density // Pill shape
+                        shape = GradientDrawable.OVAL
+                        setColor(0xFF2187DC.toInt())
+                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), Color.WHITE)
                     }
-                    elevation = 16f
+                    elevation = 18f
+                    contentDescription = "Minimized ride popup. Fare ₹${popupData.fareInRupees.toInt()}. Tap to expand."
                 }
 
-                val compactStatusText = TextView(ctx).apply {
-                    text = when {
-                        popupData.requiresDriverConfirmation -> "⚠ Driver review required"
-                        popupData.isMockSimulation -> "🧪 MOCK • Ride Accepted"
-                        popupData.decision == RuleDecision.REJECT -> "Ride Rejected"
-                        else -> "✅ Ride Accepted"
-                    }
-                    setTextColor(0xFF2D5A27.toInt())
-                    textSize = 13f
-                    typeface = Typeface.DEFAULT_BOLD
-                }
-
-                val compactTimerText = TextView(ctx).apply {
-                    text = "⏳ 05:00"
-                    setTextColor(0xFF1B3B22.toInt())
-                    textSize = 13f
-                    typeface = Typeface.DEFAULT_BOLD
-                    setPadding(
-                        (8 * dm.density).toInt(),
-                        0,
-                        (4 * dm.density).toInt(),
-                        0
-                    )
-                }
-
-                val compactCloseButton = TextView(ctx).apply {
-                    text = "✕"
-                    setTextColor(0xFF1B3B22.toInt())
-                    textSize = 16f
+                val compactAmountText = TextView(ctx).apply {
+                    text = "₹${popupData.fareInRupees.toInt()}"
+                    setTextColor(Color.WHITE)
+                    textSize = 17f
                     typeface = Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER
-                    val minSize = (44 * dm.density).toInt()
-                    minWidth = minSize
-                    minHeight = minSize
-                    isClickable = true
-                    isFocusable = false
-                    setPadding(
-                        (8 * dm.density).toInt(),
-                        (4 * dm.density).toInt(),
-                        (8 * dm.density).toInt(),
-                        (4 * dm.density).toInt()
-                    )
-                    setOnClickListener {
-                        dismissPopup(source = "close_button")
-                    }
+                    maxLines = 1
+                    setSingleLine(true)
+                    includeFontPadding = false
                 }
-
-                compactLayout.addView(compactStatusText)
-                compactLayout.addView(compactTimerText)
-                compactLayout.addView(compactCloseButton)
+                compactLayout.addView(
+                    compactAmountText,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
 
                 // Add both layouts to root container
                 container.addView(expandedLayout)
@@ -795,21 +764,18 @@ class RideOverlayManager(
                         val secs = remainingSeconds % 60
                         val timeStr = String.format(Locale.US, "%02d:%02d", mins, secs)
                         expandedTimerText.text = "⏳ $timeStr"
-                        compactTimerText.text = "⏳ $timeStr"
 
                         delay(1000L)
                         remainingSeconds--
 
                         // After ~4 seconds of initial display, auto-collapse into compact floating bar at 04:56
                         if (remainingSeconds == 296 && isExpanded && !popupData.requiresDriverConfirmation && popupData.automationReminder.isNullOrBlank()) {
-                            compactTimerText.text = "⏳ 04:56"
                             collapseToCompact()
                         }
                     }
 
                     // Reached 00:00: dismiss popup and resume processing immediately
                     expandedTimerText.text = "⏳ 00:00"
-                    compactTimerText.text = "⏳ 00:00"
                     Log.i("RideOverlayManager", "5-minute countdown reached 00:00. Auto-dismissing.")
                     dismissPopup(source = "countdown_expired", remainingSec = 0)
                 }
