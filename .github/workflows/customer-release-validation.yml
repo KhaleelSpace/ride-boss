@@ -14,11 +14,21 @@ on:
       - 'scripts/publish-customer-release-to-drive.py'
       - 'backend/src/modules/release/**'
       - 'backend/src/routes.ts'
+      - 'backend/src/config/**'
+      - 'backend/prisma/**'
+      - 'backend/public/admin.js'
+      - 'app/src/main/java/com/example/network/model/NetworkModels.kt'
+      - 'app/src/main/java/com/example/ui/screens/home/**'
+      - 'app/src/main/java/com/example/ui/screens/main/**'
+      - 'app/src/test/java/com/example/TelegramUpdateBridgeTest.kt'
+      - 'backend/src/tests/telegram-update-bridge.test.ts'
       - 'backend/src/tests/suite.test.ts'
       - '.github/workflows/customer-release-apk.yml'
       - '.github/workflows/customer-release-validation.yml'
       - '.github/workflows/publish-customer-release.yml'
+      - '.github/workflows/publish-versioned-customer-release.yml'
       - 'docs/RELEASE_VERSIONING.md'
+      - 'docs/VERSIONED_RELEASE_DISTRIBUTION.md'
 
 permissions:
   contents: read
