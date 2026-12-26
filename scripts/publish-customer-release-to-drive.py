@@ -349,11 +349,11 @@ def publish(args: argparse.Namespace) -> dict[str, str]:
             except Exception as rollback_error:
                 raise PublishError(
                     f"CRITICAL: publication failed ({publish_error}); automatic rollback also failed "
-                    f"({rollback_error}). Private backup file ID: {backup_id}"
+                    f"({rollback_error}). The versioned private backup remains in the configured backup folder."
                 ) from rollback_error
         raise PublishError(
             f"Publication did not complete; original customer file was preserved/restored. "
-            f"Private backup file ID: {backup_id}. Cause: {publish_error}"
+            f"The versioned private backup remains in the configured backup folder. Cause: {publish_error}"
         ) from publish_error
 
     result = {
