@@ -1,5 +1,7 @@
 # Ride Boss customer Release versioning and signing
 
+> Current distribution process: see [VERSIONED_RELEASE_DISTRIBUTION.md](VERSIONED_RELEASE_DISTRIBUTION.md). The Google Drive replacement workflow described in the historical sections below is disabled; the new versioned Render Static Site workflow is the active design. Do not configure or dispatch the legacy Drive publisher.
+
 ## Frozen production compatibility baseline
 
 The authoritative production APK is `RideBoss-2026.11.15.apk`.
