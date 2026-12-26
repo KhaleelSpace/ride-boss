@@ -31,7 +31,7 @@ After migration, add source repository variable `RIDE_BOSS_STABLE_DOWNLOAD_URL=h
 
 ## Automatic release sequence
 
-Successful main CI triggers the signed Customer Release workflow. Its successful artifact starts the versioned publisher automatically. The publisher:
+Successful main CI triggers the signed Customer Release workflow. Publication is a separate manual, owner-only action after the candidate has been reviewed. Dispatch the publisher from `main` as `KhaleelSpace` with the exact successful Customer Release run ID, the verified APK SHA-256, and the phrase `PUBLISH-RIDE-BOSS-APK`. The protected `customer-publication` environment then requires the owner reviewer approval. The publisher:
 1. Verifies the source run is successful, on main, and still the exact current main SHA.
 2. Downloads the exact artifact and verifies its checksum, permanent signer, package, version, SDKs and non-debuggable manifest.
 3. On the first run, downloads the existing customer `/download` APK and verifies package, version 261204001 / 2026.12.04.001 and the permanent signing certificate before archiving it.
