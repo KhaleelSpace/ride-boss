@@ -1,4 +1,4 @@
-name: Publish approved Ride Boss Customer Release APK
+name: "[DISABLED] Legacy Google Drive customer APK publisher"
 
 on:
   workflow_dispatch:
@@ -29,7 +29,7 @@ concurrency:
 jobs:
   publish:
     name: Approve, publish, and verify existing customer APK
-    if: github.ref == 'refs/heads/main' && github.actor == 'KhaleelSpace'
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment:
