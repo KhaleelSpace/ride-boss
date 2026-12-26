@@ -609,25 +609,33 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
         RegexOption.IGNORE_CASE
     ).find(reason)
     val areaName = matchedArea?.groupValues?.getOrNull(2)?.trim()
+    val goToMismatch = reason.contains("outside enabled GO TO areas", ignoreCase = true) ||
+        reason.contains("does not match any enabled GO TO area", ignoreCase = true)
     val areaType = matchedArea?.groupValues?.getOrNull(1)?.uppercase(Locale.ROOT)
+        ?.takeIf { it.isNotBlank() }
         ?: when {
             reason.contains("NO GO", ignoreCase = true) || reason.contains("Danger", ignoreCase = true) -> "NO GO"
-            reason.contains("GO TO", ignoreCase = true) -> "GO TO"
+            reason.contains("GO TO", ignoreCase = true) || timeBased != null -> "GO TO"
             else -> "Matched"
         }
     val areaSummary = areaName?.takeIf { it.isNotBlank() }?.let {
         if (areaType == "Matched") "Matched area: '$it'" else "$areaType matched area: '$it'"
     } ?: when {
-        reason.contains("outside enabled GO TO areas", ignoreCase = true) ||
-            reason.contains("does not match any enabled GO TO area", ignoreCase = true) ->
-            "GO TO mismatch: drop is outside enabled areas ✗"
+        goToMismatch -> "GO TO mismatch: drop is outside enabled areas ✗"
         reason.contains("NO GO", ignoreCase = true) && reason.contains("Reject", ignoreCase = true) ->
             "NO GO restriction matched ✗"
         else -> null
     }
 
+    // When an explicit area/mismatch summary exists, suppress the raw diagnostic prefix.
+    // Keep structured time-based and Pure-filter comparisons alongside the area result.
+    val hasStructuredFilterSummary = timeBased != null || pureFilter != null
+    val displayBase = if ((matchedArea != null || goToMismatch) && !hasStructuredFilterSummary) {
+        ""
+    } else base
+
     return listOfNotNull(
-        base.takeIf { it.isNotBlank() },
+        displayBase.takeIf { it.isNotBlank() },
         areaSummary
     ).distinct().joinToString(" · ")
 }
