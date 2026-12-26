@@ -564,7 +564,7 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
                 if (g[4].isNotBlank()) {
                     val extra = g[4].equals("Extra +₹", true)
                     val amountLabel = if (extra) "Extra +₹" else "Fare ₹"
-                    val actualPrefix = if (extra) "+" else ""
+                    val actualPrefix = ""
                     val limitPrefix = if (extra) "+" else ""
                     add("$amountLabel$actualPrefix${g[5]}/$limitPrefix₹${g[6]} ${mark(g[7])}")
                 }
