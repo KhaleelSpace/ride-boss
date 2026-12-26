@@ -434,7 +434,10 @@ fun MainScreen(
                         selectedChip = selectedChip,
                         onSelectChip = { historyViewModel.selectFilterChip(it) },
                         onClearHistory = { historyViewModel.clearHistory(context) },
-                        allHistory = allHistory
+                        allHistory = allHistory,
+                        onDeleteAcceptedRecord = { recordId ->
+                            historyViewModel.deleteAcceptedHistoryRecord(recordId, context)
+                        }
                     )
                 }
 
