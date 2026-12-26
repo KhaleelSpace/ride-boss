@@ -58,6 +58,7 @@ export async function registerRoutes(app: FastifyInstance) {
   app.get('/health', async () => ({ status: 'ok' }));
 
   app.get('/download', async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store');
     const apkUrl = config.APK_DOWNLOAD_URL.trim();
     if (!apkUrl) {
       return reply.status(503).send({ success: false, message: 'Ride Boss APK download is not configured yet.' });
