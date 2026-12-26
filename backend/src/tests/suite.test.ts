@@ -7,14 +7,14 @@ describe('Published customer release metadata', () => {
         'VERSION_NAME=2026.12.04.001',
         'RELEASE_DATE=2026-12-04',
         'APK_SHA256=' + 'a'.repeat(64),
-      ].join('\\n'),
+      ].join('\n'),
       [
         'VERSION_CODE=261226004',
         'VERSION_NAME=2026.12.26.004',
         'RELEASE_DATE=2026-12-26',
         'LAST_DISTRIBUTED_VERSION_CODE=261204001',
         'LAST_DISTRIBUTED_RELEASE_DATE=2026-12-04',
-      ].join('\\n'),
+      ].join('\n'),
     );
 
     assert.equal(release.versionCode, 261204001);
@@ -31,14 +31,14 @@ describe('Published customer release metadata', () => {
       'RELEASE_DATE=2026-12-26',
       'LAST_DISTRIBUTED_VERSION_CODE=261204001',
       'LAST_DISTRIBUTED_RELEASE_DATE=2026-12-04',
-    ].join('\\n'));
+    ].join('\n'));
 
     assert.equal(release.versionCode, 261204001);
     assert.equal(release.versionName, '2026.12.04.001');
   });
 
   it('fails closed to the frozen production baseline when no published version can be resolved', () => {
-    const release = parsePublishedReleaseInfo('', 'VERSION_CODE=261226004\\nVERSION_NAME=2026.12.26.004');
+    const release = parsePublishedReleaseInfo('', 'VERSION_CODE=261226004\nVERSION_NAME=2026.12.26.004');
     assert.equal(release.versionCode, 261110001);
     assert.equal(release.versionName, '2026.11.15');
     assert.equal(release.releaseDate, '2026-11-15');
@@ -127,7 +127,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const res = await app.inject({ method: 'GET', url: '/release' });
       assert.equal(res.statusCode, 200);
       assert.equal(res.headers['cache-control'], 'no-store');
-      assert.match(res.payload, /Ride Boss v2026\\.12\\.04\\.001/);
+      assert.match(res.payload, /Ride Boss v2026\.12\.04\.001/);
     });
 
     it('GET /admin should serve Web Admin Panel HTML (200 OK)', async () => {
