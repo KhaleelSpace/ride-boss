@@ -40,6 +40,14 @@ function deriveVersionName(versionCode: number, releaseDate: string): string {
   return `${year}.${month}.${day}.${sequence}`;
 }
 
+function isValidVersionCode(versionCode: number, releaseDate: string): boolean {
+  if (versionCode === 261110001 && releaseDate === '2026-11-15') return true;
+  const code = String(versionCode);
+  const [year, month, day] = releaseDate.split('-');
+  const prefix = `${year.slice(-2)}${month}${day}`;
+  return /^\d{9}$/.test(code) && code.startsWith(prefix);
+}
+
 function firstValidRelease(
   candidates: Array<{ code?: string; name?: string; date?: string; sha?: string; sourceSha?: string; publishedAtUtc?: string }>,
 ): RideBossReleaseInfo {
@@ -48,8 +56,11 @@ function firstValidRelease(
     const releaseDate = candidate.date || '';
     if (!Number.isSafeInteger(versionCode) || versionCode <= 0 || !isValidDate(releaseDate)) continue;
 
-    const versionName = candidate.name || deriveVersionName(versionCode, releaseDate);
+    if (!isValidVersionCode(versionCode, releaseDate)) continue;
+    const expectedVersionName = deriveVersionName(versionCode, releaseDate);
+    const versionName = candidate.name || expectedVersionName;
     if (!/^\d{4}\.\d{2}\.\d{2}(?:\.\d{3})?$/.test(versionName)) continue;
+    if (versionName !== expectedVersionName) continue;
 
     const result: RideBossReleaseInfo = {
       appName: 'Ride Boss',
