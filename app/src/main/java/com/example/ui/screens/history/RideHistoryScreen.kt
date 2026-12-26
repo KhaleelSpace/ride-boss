@@ -581,7 +581,7 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
     }
 
     val matchedArea = Regex(
-        """Matched (NO GO|GO TO|Pickup Block|Generic)?\\s*(?:Area|Locality|Word) '([^']+)'""",
+        """Matched (NO GO|GO TO|Pickup Block|Generic)?\s*(?:Area|Locality|Word) '([^']+)'""",
         RegexOption.IGNORE_CASE
     ).find(reason)
     val areaName = matchedArea?.groupValues?.getOrNull(2)?.trim()
