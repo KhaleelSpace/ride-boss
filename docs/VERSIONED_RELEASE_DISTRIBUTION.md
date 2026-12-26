@@ -37,14 +37,14 @@ Create a Deploy Hook for the backend service and save it as the source repositor
 
 After migration, add source repository variable `RIDE_BOSS_STABLE_DOWNLOAD_URL=https://ride-boss-backend.onrender.com/download` to enable stable-link verification in a later update.
 
-## Automatic release sequence
+## Release sequence
 
 Successful main CI triggers the signed Customer Release workflow. Publication is a separate manual, owner-only action after the candidate has been reviewed. Dispatch the publisher from `main` as `KhaleelSpace` with the exact successful Customer Release run ID, the verified APK SHA-256, and the phrase `PUBLISH-RIDE-BOSS-APK`. The protected `customer-publication` environment then requires the owner reviewer approval. The publisher:
 1. Verifies the source run is successful, on main, and still the exact current main SHA.
 2. Downloads the exact artifact and verifies its checksum, permanent signer, package, version, SDKs and non-debuggable manifest.
 3. On the first run, downloads the existing customer `/download` APK and verifies package, version 261204001 / 2026.12.04.001 and the permanent signing certificate before archiving it.
 4. Publishes an immutable version-specific APK, checksum sidecar, latest alias and JSON release manifest to the separate downloads repository.
-5. Waits for Render, downloads the actual public files, and compares their hashes and version metadata to the signed candidate.
+5. Waits for Render, downloads the actual public files, and compares their hashes and version metadata to the signed candidate. If public verification fails, it restores the previous `latest.apk`, checksum, JSON metadata and manifest, verifies the restored latest APK, and stops without advancing publication metadata.
 6. Publishes a secondary GitHub Release (best effort).
 7. Records only the verified published version and reserves the next India-date candidate.
 8. Triggers a backend redeploy to load the new published metadata.
