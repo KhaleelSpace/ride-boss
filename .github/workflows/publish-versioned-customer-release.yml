@@ -1,0 +1,238 @@
+name: Publish versioned Ride Boss customer APK
+
+on:
+  workflow_run:
+    workflows:
+      - Build Ride Boss Customer Release APK
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful Customer Release workflow run ID
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ride-boss-versioned-publication
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish and verify versioned customer APK
+    if: >-
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.name == 'Build Ride Boss Customer Release APK' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_branch == 'main')) &&
+      vars.RIDE_BOSS_DOWNLOADS_REPO != '' &&
+      vars.RIDE_BOSS_DOWNLOADS_SITE_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DOWNLOADS_REPO: ${{ vars.RIDE_BOSS_DOWNLOADS_REPO }}
+      DOWNLOADS_SITE_URL: ${{ vars.RIDE_BOSS_DOWNLOADS_SITE_URL }}
+      DOWNLOADS_REPO_TOKEN: ${{ secrets.RIDE_BOSS_DOWNLOADS_REPO_TOKEN }}
+      RENDER_BACKEND_DEPLOY_HOOK_URL: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK_URL }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id || github.event.workflow_run.id }}
+      RELEASE_SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+    steps:
+      - name: Check out exact Ride Boss source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SOURCE_SHA }}
+          path: ride-boss
+          persist-credentials: true
+
+      - name: Validate source run and publication configuration
+        working-directory: ride-boss
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" != "workflow_dispatch" || "$GITHUB_REF" == "refs/heads/main" ]]
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ && "$DOWNLOADS_SITE_URL" == https://* ]]
+          test -n "$DOWNLOADS_REPO_TOKEN"
+          test -n "$RENDER_BACKEND_DEPLOY_HOOK_URL"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > "$RUNNER_TEMP/source-run.json"
+          jq -e --arg sha "$RELEASE_SOURCE_SHA" '.name == "Build Ride Boss Customer Release APK" and .head_branch == "main" and .head_sha == $sha and .status == "completed" and .conclusion == "success"' "$RUNNER_TEMP/source-run.json" >/dev/null
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR==1 {print $1}')"
+          [[ "$CURRENT_MAIN_SHA" == "$RELEASE_SOURCE_SHA" ]]
+          VERSION_CODE="$(sed -n 's/^VERSION_CODE=//p' release-version.properties | head -n 1)"
+          VERSION_NAME="$(sed -n 's/^VERSION_NAME=//p' release-version.properties | head -n 1)"
+          SOURCE_RUN_NUMBER="$(jq -r '.run_number' "$RUNNER_TEMP/source-run.json")"
+          test -n "$VERSION_CODE" && test -n "$VERSION_NAME"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "SOURCE_RUN_NUMBER=$SOURCE_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - name: Download exact verified Customer Release artifact
+        working-directory: ride-boss
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/candidate"
+          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "RideBoss-customer-release-$VERSION_CODE" --dir "$RUNNER_TEMP/candidate"
+          mapfile -t APK < <(find "$RUNNER_TEMP/candidate" -type f -name app-release.apk)
+          mapfile -t HASH < <(find "$RUNNER_TEMP/candidate" -type f -name customer-release-apk.sha256)
+          test "${#APK[@]}" -eq 1 && test "${#HASH[@]}" -eq 1
+          APK_PATH="${APK[0]}"
+          SHA_SIDE="$(awk 'NR==1 {print tolower($1)}' "${HASH[0]}")"
+          APK_SHA="$(sha256sum "$APK_PATH" | awk '{print tolower($1)}')"
+          [[ "$APK_SHA" == "$SHA_SIDE" ]]
+          test "$(find "$RUNNER_TEMP/candidate" -name customer-release-verification.txt | wc -l | tr -d ' ')" = "1"
+          bash scripts/verify-customer-release-apk.sh "$APK_PATH"
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+          echo "APK_SHA256=$APK_SHA" >> "$GITHUB_ENV"
+          echo "APK_SIZE_BYTES=$(stat -c '%s' "$APK_PATH")" >> "$GITHUB_ENV"
+          echo "APK_FILE_NAME=RideBoss-$VERSION_NAME-release.apk" >> "$GITHUB_ENV"
+
+      - name: Check out separate private downloads repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.RIDE_BOSS_DOWNLOADS_REPO }}
+          ref: main
+          token: ${{ secrets.RIDE_BOSS_DOWNLOADS_REPO_TOKEN }}
+          path: downloads-site
+          fetch-depth: 0
+
+      - name: Import current customer APK into archive once
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p downloads-site/downloads
+          if [[ ! -f downloads-site/downloads/manifest.json ]]; then
+            OLD_APK="$RUNNER_TEMP/RideBoss-current.apk"
+            curl --fail --location --silent --show-error https://ride-boss-backend.onrender.com/download -o "$OLD_APK"
+            test -s "$OLD_APK"
+            BT="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+            "$BT/aapt" dump badging "$OLD_APK" | grep -F "package: name='com.aistudio.rideboss.rkpvw' versionCode='261204001' versionName='2026.12.04.001'"
+            "$BT/apksigner" verify --verbose --print-certs "$OLD_APK" > "$RUNNER_TEMP/old-signer.txt"
+            grep -Eqi 'certificate SHA-256 digest: 60753a250c7e500819d5a04a2d1b62d5a432cd79151ae47567de940c40eedbb0' "$RUNNER_TEMP/old-signer.txt"
+            OLD_SHA="$(sha256sum "$OLD_APK" | awk '{print $1}')"
+            OLD_NAME="RideBoss-2026.12.04.001-release.apk"
+            cp "$OLD_APK" "downloads-site/downloads/$OLD_NAME"
+            printf '%s  %s\n' "$OLD_SHA" "$OLD_NAME" > "downloads-site/downloads/$OLD_NAME.sha256"
+            python3 - "$OLD_NAME" "$OLD_SHA" <<'PY'
+          import json, sys
+          filename, sha = sys.argv[1:]
+          with open("downloads-site/downloads/manifest.json", "w", encoding="utf-8") as f:
+              json.dump({"releases":[{"versionCode":261204001,"versionName":"2026.12.04.001","fileName":filename,"sha256":sha,"releaseDate":"2026-12-04"}]}, f, indent=2)
+          PY
+          fi
+
+      - name: Publish immutable APK, checksum, latest alias and manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEST="downloads-site/downloads/$APK_FILE_NAME"
+          if [[ -f "$DEST" ]]; then
+            CURRENT_SHA="$(sha256sum "$DEST" | awk '{print $1}')"
+            [[ "$CURRENT_SHA" == "$APK_SHA256" ]] || { echo "Refusing to overwrite immutable versioned APK bytes." >&2; exit 1; }
+          else
+            cp "$APK_PATH" "$DEST"
+          fi
+          printf '%s  %s\n' "$APK_SHA256" "$APK_FILE_NAME" > "$DEST.sha256"
+          cp "$APK_PATH" downloads-site/downloads/latest.apk
+          printf '%s  latest.apk\n' "$APK_SHA256" > downloads-site/downloads/latest.apk.sha256
+          python3 - "$VERSION_CODE" "$VERSION_NAME" "$APK_FILE_NAME" "$APK_SHA256" "$APK_SIZE_BYTES" "$RELEASE_SOURCE_SHA" "$SOURCE_RUN_NUMBER" <<'PY'
+          import json, sys
+          code, name, filename, sha, size, source, run_number = sys.argv[1:]
+          item={"versionCode":int(code),"versionName":name,"fileName":filename,"sha256":sha,"apkSizeBytes":int(size),"sourceSha":source,"sourceRunNumber":int(run_number),"releaseDate":name[:10].replace(".","-"),"downloadPath":f"/downloads/{filename}"}
+          with open("downloads-site/downloads/latest.json","w",encoding="utf-8") as f: json.dump(item,f,indent=2)
+          path="downloads-site/downloads/manifest.json"
+          try:
+              with open(path,encoding="utf-8") as f: data=json.load(f)
+          except (FileNotFoundError,json.JSONDecodeError): data={"releases":[]}
+          releases=[x for x in data.get("releases",[]) if int(x.get("versionCode",0)) != int(code)]
+          releases.append(item); releases.sort(key=lambda x:int(x.get("versionCode",0)),reverse=True)
+          data["releases"]=releases
+          with open(path,"w",encoding="utf-8") as f: json.dump(data,f,indent=2)
+          PY
+          cat > downloads-site/index.html <<'HTML'
+          <!doctype html>
+          <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101915"><title>Ride Boss — APK Downloads</title>
+          <style>*{box-sizing:border-box}body{margin:0;background:#0b120f;color:#f3f7f4;font:16px Arial,sans-serif}main{max-width:760px;margin:auto;padding:42px 18px}.card{background:#121d17;border:1px solid #2b3d32;border-radius:18px;padding:24px}h1{margin:0 0 8px;font-size:28px}.muted{color:#afbeb4}.download{display:inline-block;margin:16px 0;padding:14px 22px;border-radius:999px;background:#e9f5ec;color:#102016;text-decoration:none;font-weight:800}li{padding:12px 0;border-bottom:1px solid #29382f}a{color:#a8e7b8}</style></head>
+          <body><main><section class="card"><h1>Ride Boss APK</h1><p class="muted">Official Android downloads. Every release is versioned and checksum-listed.</p><div id="current" class="muted">Loading latest verified release…</div><a class="download" href="/downloads/latest.apk">Download latest Ride Boss APK</a><h2>Previous versions</h2><ul id="archive"></ul></section></main>
+          <script>fetch('/downloads/manifest.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('Unavailable');return r.json()}).then(data=>{const list=document.getElementById('archive'),items=data.releases||[],latest=items[0];if(latest)document.getElementById('current').textContent='Latest version '+latest.versionName+' · '+latest.apkSizeBytes+' bytes';for(const item of items){const li=document.createElement('li'),a=document.createElement('a'),sha=document.createElement('div');a.href='/downloads/'+encodeURIComponent(item.fileName);a.textContent=item.versionName+' — Download APK';sha.textContent='SHA-256: '+item.sha256;li.append(a,sha);list.appendChild(li)}}).catch(()=>{document.getElementById('current').textContent='Release list is temporarily unavailable.'})</script></body></html>
+          HTML
+          git -C downloads-site config user.name "github-actions[bot]"
+          git -C downloads-site config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C downloads-site add index.html downloads/
+          git -C downloads-site diff --cached --quiet && { echo "No changes to publish." >&2; exit 1; }
+          git -C downloads-site commit -m "Publish Ride Boss $VERSION_NAME APK"
+          git -C downloads-site push origin HEAD:main
+
+      - name: Verify actual public Render files
+        shell: bash
+        run: |
+          set -euo pipefail
+          SITE="${DOWNLOADS_SITE_URL%/}"
+          VERIFIED=false
+          for attempt in $(seq 1 25); do
+            if curl --fail --location --silent --show-error "$SITE/downloads/$APK_FILE_NAME" -o "$RUNNER_TEMP/public.apk" &&
+               curl --fail --location --silent --show-error "$SITE/downloads/$APK_FILE_NAME.sha256" -o "$RUNNER_TEMP/public.sha256" &&
+               curl --fail --location --silent --show-error "$SITE/downloads/latest.apk" -o "$RUNNER_TEMP/public-latest.apk" &&
+               curl --fail --location --silent --show-error "$SITE/downloads/latest.json" -o "$RUNNER_TEMP/public-latest.json"; then
+              A="$(sha256sum "$RUNNER_TEMP/public.apk" | awk '{print $1}')"
+              B="$(sha256sum "$RUNNER_TEMP/public-latest.apk" | awk '{print $1}')"
+              C="$(awk 'NR==1 {print tolower($1)}' "$RUNNER_TEMP/public.sha256")"
+              D="$(jq -r '.sha256' "$RUNNER_TEMP/public-latest.json")"
+              V="$(jq -r '.versionCode' "$RUNNER_TEMP/public-latest.json")"
+              if [[ "$A" == "$APK_SHA256" && "$B" == "$APK_SHA256" && "$C" == "$APK_SHA256" && "$D" == "$APK_SHA256" && "$V" == "$VERSION_CODE" ]]; then VERIFIED=true; break; fi
+            fi
+            echo "Render not yet serving exact APK (attempt $attempt/25)."; sleep 10
+          done
+          [[ "$VERIFIED" == true ]] || { echo "Public Render bytes did not match signed candidate." >&2; exit 1; }
+
+      - name: Publish secondary GitHub Release (best effort)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.RIDE_BOSS_DOWNLOADS_REPO_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "v$VERSION_NAME" --repo "$DOWNLOADS_REPO" >/dev/null 2>&1; then
+            gh release upload "v$VERSION_NAME" "$APK_PATH" --repo "$DOWNLOADS_REPO" --clobber
+          else
+            gh release create "v$VERSION_NAME" "$APK_PATH" --repo "$DOWNLOADS_REPO" --title "Ride Boss $VERSION_NAME" --notes "Verified customer APK. SHA-256: $APK_SHA256"
+          fi
+
+      - name: Record verified publication and reserve next candidate
+        id: metadata
+        working-directory: ride-boss
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/record-customer-release.py --release-version release-version.properties --published-release published-release.properties --sha256 "$APK_SHA256" --source-sha "$RELEASE_SOURCE_SHA" --source-run-id "$SOURCE_RUN_ID" --source-run-number "$SOURCE_RUN_NUMBER" --apk-size-bytes "$APK_SIZE_BYTES" --apk-file-name "$APK_FILE_NAME"
+          bash scripts/validate-release-version.sh release-version.properties
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add release-version.properties published-release.properties
+          git commit -m "chore(release): record published Ride Boss $VERSION_CODE [skip ci]"
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR==1 {print $1}')"
+          [[ "$CURRENT_MAIN_SHA" == "$RELEASE_SOURCE_SHA" ]] || { echo "main advanced; reconcile metadata, do not republish." >&2; exit 1; }
+          if git push origin HEAD:main; then
+            echo "published_metadata_committed=true" >> "$GITHUB_OUTPUT"
+          else
+            BRANCH="release/record-published-$VERSION_CODE-$GITHUB_RUN_ID"
+            git push origin "HEAD:refs/heads/$BRANCH"
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$BRANCH" --title "Record published Ride Boss release $VERSION_CODE" --body "APK already published and verified. This PR records its metadata. Do not rerun publication."
+            echo "published_metadata_committed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Redeploy backend so app-config and release page use published metadata
+        if: steps.metadata.outputs.published_metadata_committed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/render-response.txt" --write-out '%{http_code}' --request POST "$RENDER_BACKEND_DEPLOY_HOOK_URL")"
+          [[ "$CODE" =~ ^2 ]] || { echo "Render deploy hook returned HTTP $CODE." >&2; exit 1; }
