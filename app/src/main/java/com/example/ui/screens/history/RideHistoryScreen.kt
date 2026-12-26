@@ -630,9 +630,12 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
     // When an explicit area/mismatch summary exists, suppress the raw diagnostic prefix.
     // Keep structured time-based and Pure-filter comparisons alongside the area result.
     val hasStructuredFilterSummary = timeBased != null || pureFilter != null
-    val displayBase = if ((matchedArea != null || goToMismatch) && !hasStructuredFilterSummary) {
-        ""
-    } else base
+    val explicitAreaType = matchedArea?.groupValues?.getOrNull(1).orEmpty().isNotBlank()
+    val manualNoGoDiagnostic = reason.startsWith("Manual Choice", ignoreCase = true) &&
+        reason.contains("NO GO", ignoreCase = true)
+    val displayBase = if (
+        (explicitAreaType || goToMismatch || manualNoGoDiagnostic) && !hasStructuredFilterSummary
+    ) "" else base
 
     return listOfNotNull(
         displayBase.takeIf { it.isNotBlank() },
