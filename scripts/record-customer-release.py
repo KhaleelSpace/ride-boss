@@ -151,6 +151,9 @@ def build_updates(
     new_release["RELEASE_DATE"] = today.isoformat()
 
     new_published = dict(published_values)
+    # Backup identifiers are operationally private and must not be written to
+    # this public repository's published-release metadata.
+    new_published.pop("DRIVE_BACKUP_FILE_ID", None)
     new_published.update({
         "VERSION_CODE": str(version_code),
         "VERSION_NAME": version_name,
@@ -158,7 +161,6 @@ def build_updates(
         "APK_SHA256": sha256.lower(),
         "SOURCE_SHA": source_sha.lower(),
         "SOURCE_RUN_ID": source_run_id,
-        "DRIVE_BACKUP_FILE_ID": backup_file_id.strip(),
         "PUBLISHED_AT_UTC": published_at_utc,
         "FILE_NAME": "RideBoss.apk",
     })
@@ -285,8 +287,7 @@ def main() -> int:
     )
     published_order = (
         "VERSION_CODE", "VERSION_NAME", "RELEASE_DATE", "APK_SHA256",
-        "SOURCE_SHA", "SOURCE_RUN_ID", "DRIVE_BACKUP_FILE_ID",
-        "PUBLISHED_AT_UTC", "FILE_NAME",
+        "SOURCE_SHA", "SOURCE_RUN_ID", "PUBLISHED_AT_UTC", "FILE_NAME",
     )
     write_properties(release_path, new_release, release_order)
     write_properties(published_path, new_published, published_order)
