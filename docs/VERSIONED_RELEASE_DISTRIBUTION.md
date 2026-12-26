@@ -12,6 +12,14 @@ Add source repository Actions variables:
 - `RIDE_BOSS_DOWNLOADS_REPO=KhaleelSpace/ride-boss-downloads`
 - `RIDE_BOSS_DOWNLOADS_SITE_URL=https://<created-static-site>.onrender.com`
 
+Configure the protected GitHub Environment:
+- Open repository Settings → Environments → `customer-publication`.
+- Add `KhaleelSpace` as a required reviewer.
+- Restrict deployments to the `main` branch.
+- Add environment secrets `RIDE_BOSS_DOWNLOADS_REPO_TOKEN` and `RENDER_BACKEND_DEPLOY_HOOK_URL`. Keep these credentials in this environment so they are not available to the publisher job until the reviewer approves the deployment.
+
+The publisher job is intentionally owner-only and manual. It requires the exact successful run ID, the candidate SHA-256, and the literal approval phrase `PUBLISH-RIDE-BOSS-APK` before it can enter the protected environment.
+
 ## One-time Render setup
 
 Create a Render Static Site in the existing workspace:
