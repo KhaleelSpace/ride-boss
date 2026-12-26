@@ -155,7 +155,7 @@ class DriveClient:
 def drive_file_id_from_redirect(url: str) -> str:
     parts = urlsplit(url)
     host = (parts.hostname or "").lower()
-    if host != "drive.google.com" and not host.endswith(".googleusercontent.com"):
+    if host not in {"drive.google.com", "drive.usercontent.google.com"} and not host.endswith(".googleusercontent.com"):
         raise PublishError(
             "The configured customer /download URL did not redirect to Google Drive. "
             "Refusing to update a Drive file when the live route points elsewhere."
