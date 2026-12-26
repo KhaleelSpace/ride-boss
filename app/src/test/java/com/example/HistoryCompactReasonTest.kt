@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.screens.history.acceptedHistoryMatchSummary
 import com.example.ui.screens.history.sanitizeDisplayReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,6 +91,35 @@ class HistoryCompactReasonTest {
                 "Bundle Order + Multi-Stop Order • No enabled filter matched" +
                     " • Main Filter: Fare ₹70 is below minimum ₹78" +
                     " • Extra Filter 1: No verified +₹ extra in Rapido offer header"
+            )
+        )
+    }
+
+    @Test fun acceptedTimeBasedHistoryUsesSmartDrivoStyleMatchedSummary() {
+        assertEquals(
+            "TB F4 MATCHED · Fare ₹213/₹190 ✓ · Pickup 0.2/1 km ✓ · Drop 44/45 min ✓ · GO TO matched area: 'Sattar Bagh'",
+            acceptedHistoryMatchSummary(
+                "TIME-BASED FILTER 4 MATCHED | Fare 213/190 PASS | Pickup 0.2/1 km PASS | Drop 44/45 min PASS | " +
+                    "Drop time is estimated from distance, not live traffic. • Matched Locality 'Sattar Bagh' • " +
+                    "Detected 15:19:53.720 • Decision 15:19:53.7"
+            )
+        )
+    }
+
+    @Test fun acceptedTimeBasedHistoryShowsFailureMarkForAnyNonPassingComparison() {
+        assertEquals(
+            "TB F2 NOT MATCHED · Fare ₹90/₹100 ✗ · Pickup 0.4/0.8 km ✓ · Drop 22/20 min ✗",
+            acceptedHistoryMatchSummary(
+                "TB F2 NOT MATCHED | Fare 90/100 FAIL | Pickup 0.4/0.8 km PASS | Drop 22/20 min FAIL"
+            )
+        )
+    }
+
+    @Test fun acceptedGoToHistoryAddsMatchedAreaWordToTheReason() {
+        assertEquals(
+            "Matched GO TO 'Office' + Custom Area Settings · GO TO matched area: 'Sattar Bagh'",
+            acceptedHistoryMatchSummary(
+                "Matched GO TO 'Office' + Custom Area Settings • Matched Locality 'Sattar Bagh'"
             )
         )
     }
