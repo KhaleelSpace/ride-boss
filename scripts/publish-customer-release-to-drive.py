@@ -62,7 +62,10 @@ class DriveClient:
         request = Request(url, data=data, headers=headers, method=method)
         try:
             with urlopen(request, timeout=180) as response:
-                return response.read(MAX_FILE_BYTES + 1)
+                result = response.read(MAX_FILE_BYTES + 1)
+                if len(result) > MAX_FILE_BYTES:
+                    raise PublishError("Google Drive response exceeds the configured file-size safety limit.")
+                return result
         except HTTPError as exc:
             body = exc.read(4096).decode("utf-8", "replace")
             raise PublishError(f"Google Drive API returned HTTP {exc.code}: {body[:1200]}") from exc
@@ -218,6 +221,8 @@ def publish(args: argparse.Namespace) -> dict[str, str]:
 
     if not args.download_url.startswith("https://"):
         raise PublishError("The customer download URL must use HTTPS.")
+    if urlsplit(args.download_url).path.rstrip("/") != "/download":
+        raise PublishError("RIDE_BOSS_CUSTOMER_DOWNLOAD_URL must point to the existing stable /download endpoint.")
     if not args.drive_file_id or not args.backup_folder_id:
         raise PublishError("The existing Drive file ID and private backup folder ID are both required.")
     if args.drive_file_id == args.backup_folder_id:
@@ -274,8 +279,10 @@ def publish(args: argparse.Namespace) -> dict[str, str]:
 
     changed = False
     try:
-        drive.replace_file_bytes(args.drive_file_id, new_bytes)
+        # Set before the request: a network timeout can happen after Drive has
+        # accepted the upload, so every uncertain update is treated as changed.
         changed = True
+        drive.replace_file_bytes(args.drive_file_id, new_bytes)
 
         after_metadata = drive.get_file(args.drive_file_id)
         if after_metadata.get("id") != args.drive_file_id or after_metadata.get("name") != original_name:
