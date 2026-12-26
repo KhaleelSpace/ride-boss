@@ -4,7 +4,7 @@ This is the new Ride Boss release standard. It replaces Google Drive file replac
 
 ## One-time GitHub setup
 
-Create a private repository named `KhaleelSpace/ride-boss-downloads` with a `main` branch and an initial README.
+Create a public repository named `KhaleelSpace/ride-boss-downloads` with a `main` branch and an initial README.
 
 Create a fine-grained GitHub token scoped only to this downloads repository with Contents read/write access. Add it to the Ride Boss source repository Actions secrets as `RIDE_BOSS_DOWNLOADS_REPO_TOKEN`.
 
