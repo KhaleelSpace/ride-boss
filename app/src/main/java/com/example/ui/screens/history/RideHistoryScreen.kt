@@ -573,7 +573,11 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
 
     return listOfNotNull(
         base.takeIf { it.isNotBlank() },
-        matchedWord?.takeIf { it.isNotBlank() }?.let { "GO TO matched area: '$it'" }
+        matchedWord?.takeIf { it.isNotBlank() }?.let {
+            val areaType = if (reason.contains("NO GO", ignoreCase = true) ||
+                reason.contains("Danger", ignoreCase = true)) "NO GO" else "GO TO"
+            "$areaType matched area: '$it'"
+        }
     ).joinToString(" · ")
 }
 
@@ -917,7 +921,13 @@ private fun RideHistoryItemCard(
                         (item.decisionReason.contains("No enabled filter matched", ignoreCase = true) ||
                             Regex("""(?i)(?:TB F\d+|TIME-BASED FILTER \d+) NOT MATCHED""")
                                 .containsMatchIn(item.decisionReason))
-                    val displaySummary = if (autoRejectPrefix) "Auto Reject: $historySummary" else historySummary
+                    val hasFailureDetail = outcome != RideHistoryOutcome.ACCEPTED &&
+                        Regex("""(?i)(too far|too low|not matched|does not match|outside enabled|NO GO|exceeds|below|blocked|reject)""")
+                            .containsMatchIn(item.decisionReason)
+                    val markedSummary = if (hasFailureDetail && !historySummary.contains("✗")) {
+                        "✗ $historySummary"
+                    } else historySummary
+                    val displaySummary = if (autoRejectPrefix) "Auto Reject: $markedSummary" else markedSummary
                     val summaryAnnotated = buildAnnotatedString {
                         var cursor = 0
                         Regex("[✓✗]").findAll(displaySummary).forEach { match ->
