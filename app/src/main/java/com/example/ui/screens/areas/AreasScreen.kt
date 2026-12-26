@@ -1471,11 +1471,6 @@ private fun GoToGroupDialog(
 
     val scrollState = rememberScrollState()
 
-    // Re-show the dialog's context and section heading whenever the filter mode changes.
-    LaunchedEffect(isOverride) {
-        scrollState.scrollTo(0)
-    }
-
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
