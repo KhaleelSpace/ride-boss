@@ -1,5 +1,7 @@
 package com.example.ui.screens.history
 
+import com.example.model.TimeBasedDropTimeEstimator
+
 import android.widget.Toast
 import androidx.compose.material.icons.filled.Visibility
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.LocationOn
@@ -68,6 +71,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -530,6 +536,65 @@ fun RideHistoryScreen(
     }
 }
 
+internal fun acceptedHistoryMatchSummary(reason: String): String {
+    val timeBased = Regex(
+        """(?i)(?:TB F(\d+)|TIME-BASED FILTER (\d+))\s+(MATCHED|NOT MATCHED)\s*\|\s*Fare\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)\s*(PASS|FAIL)\s*\|\s*Pickup\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*km\s*(PASS|FAIL)\s*\|\s*Drop\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*min\s*(PASS|FAIL)"""
+    ).find(reason)
+    val pureFilter = Regex(
+        """(?i)PURE FILTER (MATCHED|CLOSEST): (Main Filter|Filter \d+|Extra Filter \d+) (MATCHED|NOT MATCHED)(?: \| (Fare|Extra \+₹)\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)/₹?([0-9]+(?:\.[0-9]+)?|N/A) (PASS|FAIL))?(?: \| Pickup ([0-9]+(?:\.[0-9]+)?|N/A)/([0-9]+(?:\.[0-9]+)?|N/A) km (PASS|FAIL))?(?: \| Drop ([0-9]+(?:\.[0-9]+)?|N/A)/([0-9]+(?:\.[0-9]+)?|N/A) km (PASS|FAIL))?"""
+    ).find(reason)
+
+    fun mark(value: String) = if (value.equals("PASS", true)) "✓" else "✗"
+    val base = when {
+        timeBased != null -> {
+            val g = timeBased.groupValues
+            val row = g[1].ifBlank { g[2] }
+            "TB F$row ${g[3].uppercase(Locale.ROOT)}" +
+                " · Fare ₹${g[4]}/₹${g[5]} ${mark(g[6])}" +
+                " · Pickup ${g[7]}/${g[8]} km ${mark(g[9])}" +
+                " · Drop ${g[10]}/${g[11]} min ${mark(g[12])}"
+        }
+        pureFilter != null -> {
+            val g = pureFilter.groupValues
+            val heading = if (g[1].equals("CLOSEST", true)) {
+                "Closest Pure Filter: ${g[2]} NOT MATCHED"
+            } else "${g[2]} MATCHED"
+            buildList {
+                add(heading)
+                if (g[4].isNotBlank()) {
+                    val extra = g[4].equals("Extra +₹", true)
+                    val amountLabel = if (extra) "Extra +₹" else "Fare ₹"
+                    val actualPrefix = ""
+                    val limitPrefix = if (extra) "+" else ""
+                    add("$amountLabel$actualPrefix${g[5]}/$limitPrefix₹${g[6]} ${mark(g[7])}")
+                }
+                if (g[8].isNotBlank()) add("Pickup ${g[8]}/${g[9]} km ${mark(g[10])}")
+                if (g[11].isNotBlank()) {
+                    add("Drop ${g[11]}/${g[12]} km ${mark(g[13])}")
+                    TimeBasedDropTimeEstimator.estimateMinutes(g[11].toFloatOrNull())?.let { minutes ->
+                        add("Drop time ~${minutes} min (estimate)")
+                    }
+                }
+            }.joinToString(" · ")
+        }
+        else -> sanitizeDisplayReason(reason)
+    }
+
+    val matchedWord = Regex(
+        """Matched (?:Word|Locality) '([^']+)'""",
+        RegexOption.IGNORE_CASE
+    ).find(reason)?.groupValues?.getOrNull(1)?.trim()
+
+    return listOfNotNull(
+        base.takeIf { it.isNotBlank() },
+        matchedWord?.takeIf { it.isNotBlank() }?.let {
+            val areaType = if (reason.contains("NO GO", ignoreCase = true) ||
+                reason.contains("Danger", ignoreCase = true)) "NO GO" else "GO TO"
+            "$areaType matched area: '$it'"
+        }
+    ).joinToString(" · ")
+}
+
 internal fun sanitizeDisplayReason(reason: String): String {
     // Display-only: keep RideHistoryEntity.decisionReason intact for debugging.
     val timeBasedReason = Regex(
@@ -838,36 +903,94 @@ private fun RideHistoryItemCard(
                 }
             }
 
-            // Reason summary (latency and clicks removed)
+            // All History outcomes use a SmartDrivo-style reason panel. The decision itself
+            // remains untouched; only the explanation and visual status are formatted here.
             if (item.decisionReason.isNotBlank()) {
-                val cleanReason = sanitizeDisplayReason(item.decisionReason)
-                if (cleanReason.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(5.dp))
-                    Text(
-                        text = cleanReason,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = reasonColor,
-                        lineHeight = 15.sp,
-                        maxLines = if (cleanReason.contains("TIME-BASED FILTER", ignoreCase = true)) 4 else 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Regex("Matched (?:Word|Locality) '([^']+)'", RegexOption.IGNORE_CASE)
-                        .find(item.decisionReason)
-                        ?.groupValues
-                        ?.getOrNull(1)
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { matchedLocality ->
+                val historySummary = acceptedHistoryMatchSummary(item.decisionReason)
+                if (historySummary.isNotBlank()) {
+                    val panelBackground = when (outcome) {
+                        RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+                        RideHistoryOutcome.REJECTED -> rideBossSoftSurface(Color(0xFFFFE0D8), Color(0xFF69352D))
+                        RideHistoryOutcome.FILTERED, RideHistoryOutcome.NOT_CONFIRMED,
+                        RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
+                        RideHistoryOutcome.OBSERVED -> rideBossSoftSurface(Color(0xFFEAE5FF), Color(0xFF3E3568))
+                    }
+                    val panelIcon = when (outcome) {
+                        RideHistoryOutcome.ACCEPTED -> Icons.Default.CheckCircle
+                        RideHistoryOutcome.REJECTED -> Icons.Default.Close
+                        RideHistoryOutcome.FILTERED, RideHistoryOutcome.SKIPPED -> Icons.Default.Info
+                        RideHistoryOutcome.NOT_CONFIRMED -> Icons.Default.Schedule
+                        RideHistoryOutcome.OBSERVED -> Icons.Default.Visibility
+                    }
+                    val panelTitle = when (outcome) {
+                        RideHistoryOutcome.ACCEPTED -> "Order Accepted"
+                        RideHistoryOutcome.REJECTED -> "Order Rejected"
+                        RideHistoryOutcome.FILTERED, RideHistoryOutcome.SKIPPED -> "Order Ignored"
+                        RideHistoryOutcome.NOT_CONFIRMED -> "Accept Not Confirmed"
+                        RideHistoryOutcome.OBSERVED -> "Order Observed"
+                    }
+                    val autoRejectPrefix = outcome == RideHistoryOutcome.REJECTED &&
+                        (item.decisionReason.contains("No enabled filter matched", ignoreCase = true) ||
+                            Regex("""(?i)(?:TB F\d+|TIME-BASED FILTER \d+) NOT MATCHED""")
+                                .containsMatchIn(item.decisionReason))
+                    val hasFailureDetail = outcome != RideHistoryOutcome.ACCEPTED &&
+                        Regex("""(?i)(too far|too low|not matched|does not match|outside enabled|NO GO|exceeds|below|blocked|reject)""")
+                            .containsMatchIn(item.decisionReason)
+                    val markedSummary = if (hasFailureDetail && !historySummary.contains("✗")) {
+                        "✗ $historySummary"
+                    } else historySummary
+                    val displaySummary = if (autoRejectPrefix) "Auto Reject: $markedSummary" else markedSummary
+                    val summaryAnnotated = buildAnnotatedString {
+                        var cursor = 0
+                        Regex("[✓✗]").findAll(displaySummary).forEach { match ->
+                            append(displaySummary.substring(cursor, match.range.first))
+                            val markColor = when (match.value) {
+                                "✗" -> if (isDark) Color(0xFFFF8A80) else Color(0xFFC62828)
+                                else -> if (isDark) Color(0xFFA3F0BE) else Color(0xFF16834A)
+                            }
+                            withStyle(SpanStyle(color = markColor, fontWeight = FontWeight.Black)) {
+                                append(match.value)
+                            }
+                            cursor = match.range.last + 1
+                        }
+                        append(displaySummary.substring(cursor))
+                    }
+                    Spacer(modifier = Modifier.height(7.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(panelBackground)
+                            .border(1.dp, cardBorderColor, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 9.dp, vertical = 7.dp)
+                            .testTag("history_reason_panel")
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = panelIcon,
+                                contentDescription = null,
+                                tint = reasonColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Matched Locality: $matchedLocality",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = reasonColor,
-                                lineHeight = 15.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = panelTitle,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = reasonColor
                             )
                         }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = summaryAnnotated,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isDark) Color(0xFFE7EDF3) else Color(0xFF263238),
+                            lineHeight = 14.sp,
+                            maxLines = 5,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
