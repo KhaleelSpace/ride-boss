@@ -217,7 +217,8 @@ class RideRuleEngine {
             RuleDecision.IGNORE, "Platform disabled", "PLATFORM_DISABLED_RULE"
         )
         // Bad Ride Alert is display-only; only Auto Reject changes action classification.
-        val failingDecision = if (config.isAutoDeclineBadRidesEnabled) {            RuleDecision.REJECT
+        val failingDecision = if (config.isAutoDeclineBadRidesEnabled) {
+            RuleDecision.REJECT
         } else {
             RuleDecision.IGNORE
         }
@@ -436,6 +437,7 @@ class RideRuleEngine {
 
             return null
         }
+
         val customGoToEvaluations = matchedGoToGroups
             .filter(::usesCustomGoToSettings)
             .map { group -> group to evaluateCustomGoTo(group) }
@@ -655,15 +657,15 @@ class RideRuleEngine {
                 decision = RuleDecision.IGNORE,
                 reason = "No enabled filter has criteria for the selected Global Filter Mode; offer left untouched.",
                 appliedRule = "NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE",
-                processingTimeMs = System.currentTimeMillis() - startTime,                matchedArea = matchedFilterSettingsGoToGroup?.name
+                processingTimeMs = System.currentTimeMillis() - startTime,
+                matchedArea = matchedFilterSettingsGoToGroup?.name
             )
         }
 
         val matchedCandidate = evaluated.firstOrNull { (_, failure) -> failure == null }?.first
 
         // History-only diagnostic for standard Pure filters (Main + Multiple filters).
-        // Extra Amount filters are deliberately excluded from this closest-match ranking.
-        // This does not affect which candidate is accepted or rejected.
+        // Extra Amount filters are excluded from closest-match ranking; dispatch is unchanged.
         data class PureFilterDiagnostic(
             val candidate: FilterCandidate,
             val score: Int,
@@ -734,7 +736,8 @@ class RideRuleEngine {
         if (matchedFilterSettingsGoToGroup != null) {
             return RideRuleResult(
                 decision = RuleDecision.ACCEPT,
-                reason = "Matched GO TO '${matchedFilterSettingsGoToGroup.name}' + Filter Settings / ${matchedCandidate.label} ($winningDetails)",
+                reason = "Matched GO TO '${matchedFilterSettingsGoToGroup.name}' + Filter Settings / ${matchedCandidate.label} ($winningDetails)" +
+                    (matchedPureDiagnostic?.let { " • ${it.message}" } ?: ""),
                 appliedRule = matchedCandidate.goToAcceptRule,
                 processingTimeMs = System.currentTimeMillis() - startTime,
                 matchedArea = matchedFilterSettingsGoToGroup.name,
@@ -744,7 +747,8 @@ class RideRuleEngine {
 
         return RideRuleResult(
             decision = RuleDecision.ACCEPT,
-            reason = "Ride meets ${matchedCandidate.label} ($winningDetails)",
+            reason = "Ride meets ${matchedCandidate.label} ($winningDetails)" +
+                (matchedPureDiagnostic?.let { " • ${it.message}" } ?: ""),
             appliedRule = matchedCandidate.acceptRule,
             processingTimeMs = System.currentTimeMillis() - startTime
         )
