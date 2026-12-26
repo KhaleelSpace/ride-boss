@@ -1220,6 +1220,66 @@ class RapidoLiveActionTest {
     }
 
     @Test
+    fun goToDropScreenConfirmsOnlyThePendingOfferWithMatchingDestination() = runTest {
+        val matchedOffer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 93f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "Shalibanda Charminar",
+            dropDistanceKm = 4.2f,
+            dropArea = "Falaknuma - Genius Institute, Gazia-E-Millat Colony, Chandrayangutta",
+            bookingId = "RP_GO_TO_DROP_MATCHED"
+        )
+        val unrelatedOffer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 110f,
+            pickupDistanceKm = 0.7f,
+            pickupArea = "Moghalpura",
+            dropDistanceKm = 5.1f,
+            dropArea = "Madhapur - Ayyappa Society",
+            bookingId = "RP_GO_TO_DROP_UNRELATED"
+        )
+        val pendingResult = RideRuleResult(
+            decision = RuleDecision.ACCEPT,
+            reason = "Test accepted offer",
+            appliedRule = "TEST_ACCEPT"
+        )
+
+        coordinator.registerPendingRapidoConfirmation(
+            offer = matchedOffer,
+            ruleResult = pendingResult,
+            offerFingerprint = "fingerprint-go-to-drop-matched",
+            maxWaitMs = 60_000L
+        )
+        coordinator.registerPendingRapidoConfirmation(
+            offer = unrelatedOffer,
+            ruleResult = pendingResult,
+            offerFingerprint = "fingerprint-go-to-drop-unrelated",
+            maxWaitMs = 60_000L
+        )
+
+        val handled = coordinator.checkPendingConfirmations(
+            listOf(
+                "Go to drop",
+                "Drop location",
+                "hajera",
+                "Genius Institute, Gazia-E-Millat Colony, Chandrayangutta, Hyderabad, Telangana, India",
+                "Complete Ride"
+            )
+        )
+
+        assertTrue("The matching pending offer should be confirmed", handled)
+        assertFalse(coordinator.hasPendingConfirmationForBooking("RP_GO_TO_DROP_MATCHED"))
+        assertTrue("An unrelated pending offer must remain unresolved",
+            coordinator.hasPendingConfirmationForBooking("RP_GO_TO_DROP_UNRELATED"))
+
+        val history = historyRepository.historyList.first()
+        assertEquals(1, history.size)
+        assertEquals("SUCCESS-ACCEPTED", history.single().decision)
+        assertEquals(93f, history.single().fare, 0.1f)
+    }
+
+    @Test
     fun testA_GenuinelyConfirmedOrderReachesPickupZone() = runTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(isFastestModeEnabled = true)
