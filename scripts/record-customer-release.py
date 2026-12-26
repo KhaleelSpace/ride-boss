@@ -103,10 +103,10 @@ def build_updates(
     source_run_id: str,
     source_run_number: str,
     apk_size_bytes: str,
-    backup_file_id: str | None = None,
-    apk_file_name: str | None = None,
     today: date,
     published_at_utc: str,
+    backup_file_id: str | None = None,
+    apk_file_name: str | None = None,
 ) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
     if not re.fullmatch(r"[a-fA-F0-9]{64}", sha256):
         raise ValueError("--sha256 must be a 64-character hexadecimal SHA-256.")
