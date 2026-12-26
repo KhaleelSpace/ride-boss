@@ -17,42 +17,8 @@ import { WebUserDataController } from './modules/web-user-data/web-user-data.con
 import { verifyWebOrigin, verifyWebReadOrigin, verifyWebSession } from './middleware/web-auth.middleware.js';
 
 
-function getRideBossReleaseInfo() {
-  const candidates = [
-    path.resolve(process.cwd(), 'release-version.properties'),
-    path.resolve(process.cwd(), '../release-version.properties'),
-    path.resolve(process.cwd(), '../../release-version.properties'),
-  ];
 
-  let raw = '';
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) {
-      raw = fs.readFileSync(candidate, 'utf8');
-      break;
-    }
-  }
-
-  const values = new Map<string, string>();
-  for (const line of raw.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#') || !trimmed.includes('=')) continue;
-    const [key, ...rest] = trimmed.split('=');
-    values.set(key.trim(), rest.join('=').trim());
-  }
-
-  const versionCode = Number(values.get('VERSION_CODE') || '1');
-  const versionName = values.get('VERSION_NAME') || '1.0';
-  const releaseDate = values.get('RELEASE_DATE') || '';
-
-  return {
-    appName: 'Ride Boss',
-    versionCode,
-    versionName,
-    releaseDate,
-    fileName: 'RideBoss.apk',
-  };
-}
-
+import { getRideBossReleaseInfo } from './modules/release/release-info.js';
 export async function registerRoutes(app: FastifyInstance) {
   // Health & Info Check
   app.get('/health', async () => ({ status: 'ok' }));
