@@ -83,6 +83,12 @@ interface RideHistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertRide(ride: RideHistoryEntity)
 
+    @Query("SELECT * FROM ride_history WHERE id = :recordId LIMIT 1")
+    suspend fun getHistoryRecordById(recordId: String): RideHistoryEntity?
+
+    @Query("DELETE FROM ride_history WHERE id = :recordId")
+    suspend fun deleteHistoryRecordById(recordId: String): Int
+
     @Query("DELETE FROM ride_history WHERE timestamp < :cutoffTimestamp")
     suspend fun deleteOlderThan(cutoffTimestamp: Long): Int
 
