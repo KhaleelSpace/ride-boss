@@ -156,7 +156,7 @@ class NormalExtraOrCompositionTest {
         assertEquals(RuleDecision.IGNORE, result.decision)
         assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.appliedRule)
         assertTrue(result.reason.contains(
-            "PURE FILTER CLOSEST: Filter 2 NOT MATCHED | Fare 121/130 FAIL | Pickup 0.6/1 km PASS | Drop 5/7 km PASS"
+            "PURE FILTER CLOSEST: Filter 2 NOT MATCHED | Fare ₹121/₹130 FAIL | Pickup 0.6/1 km PASS | Drop 5/7 km PASS"
         ))
     }
 
