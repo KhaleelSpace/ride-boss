@@ -62,7 +62,7 @@ describe('Published customer release metadata', () => {
       'BUILD_STATUS=success',
       'SIGNING_STATUS=verified',
       'PUBLIC_DOWNLOAD_STATUS=verified',
-    ].join('\\n'), '');
+    ].join('\n'), '');
 
     assert.equal(release.sourceRunNumber, 1022);
     assert.equal(release.apkSizeBytes, 22937600);
