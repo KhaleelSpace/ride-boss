@@ -283,8 +283,27 @@ class RideHistoryHook(
             detailsList.add("Bundle Order")
         }
         detailsList.add(result.reason)
+        result.matchedArea?.takeIf { it.isNotBlank() }?.let { matchedArea ->
+            val areaKind = when {
+                result.reason.contains("NO GO", ignoreCase = true) ||
+                    result.appliedRule.contains("NO_GO", ignoreCase = true) -> "NO GO"
+                result.reason.contains("GO TO", ignoreCase = true) ||
+                    result.appliedRule.contains("GO_TO", ignoreCase = true) -> "GO TO"
+                result.appliedRule.contains("PICKUP", ignoreCase = true) -> "Pickup Block"
+                else -> "Matched"
+            }
+            val areaDetail = if (areaKind == "Matched") "Matched Area '$matchedArea'"
+                else "Matched $areaKind Area '$matchedArea'"
+            if (detailsList.none { it.contains(matchedArea, ignoreCase = true) &&
+                    (it.contains("Area", ignoreCase = true) || it.contains("Locality", ignoreCase = true)) }) {
+                detailsList.add(areaDetail)
+            }
+        }
         result.matchedWord?.takeIf { it.isNotBlank() }?.let { matchedWord ->
-            detailsList.add("Matched Locality '$matchedWord'")
+            if (detailsList.none { it.contains(matchedWord, ignoreCase = true) &&
+                    (it.contains("Area", ignoreCase = true) || it.contains("Locality", ignoreCase = true)) }) {
+                detailsList.add("Matched Locality '$matchedWord'")
+            }
         }
         if (fareDetail != null) {
             detailsList.add(fareDetail)
