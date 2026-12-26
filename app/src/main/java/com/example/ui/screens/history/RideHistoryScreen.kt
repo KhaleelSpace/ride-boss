@@ -580,19 +580,32 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
         else -> sanitizeDisplayReason(reason)
     }
 
-    val matchedWord = Regex(
-        """Matched (?:Word|Locality) '([^']+)'""",
+    val matchedArea = Regex(
+        """Matched (NO GO|GO TO|Pickup Block|Generic)?\\s*(?:Area|Locality|Word) '([^']+)'""",
         RegexOption.IGNORE_CASE
-    ).find(reason)?.groupValues?.getOrNull(1)?.trim()
+    ).find(reason)
+    val areaName = matchedArea?.groupValues?.getOrNull(2)?.trim()
+    val areaType = matchedArea?.groupValues?.getOrNull(1)?.uppercase(Locale.ROOT)
+        ?: when {
+            reason.contains("NO GO", ignoreCase = true) || reason.contains("Danger", ignoreCase = true) -> "NO GO"
+            reason.contains("GO TO", ignoreCase = true) -> "GO TO"
+            else -> "Matched"
+        }
+    val areaSummary = areaName?.takeIf { it.isNotBlank() }?.let {
+        if (areaType == "Matched") "Matched area: '$it'" else "$areaType matched area: '$it'"
+    } ?: when {
+        reason.contains("outside enabled GO TO areas", ignoreCase = true) ||
+            reason.contains("does not match any enabled GO TO area", ignoreCase = true) ->
+            "GO TO mismatch: drop is outside enabled areas ✗"
+        reason.contains("NO GO", ignoreCase = true) && reason.contains("Reject", ignoreCase = true) ->
+            "NO GO restriction matched ✗"
+        else -> null
+    }
 
     return listOfNotNull(
         base.takeIf { it.isNotBlank() },
-        matchedWord?.takeIf { it.isNotBlank() }?.let {
-            val areaType = if (reason.contains("NO GO", ignoreCase = true) ||
-                reason.contains("Danger", ignoreCase = true)) "NO GO" else "GO TO"
-            "$areaType matched area: '$it'"
-        }
-    ).joinToString(" · ")
+        areaSummary
+    ).distinct().joinToString(" · ")
 }
 
 internal fun sanitizeDisplayReason(reason: String): String {

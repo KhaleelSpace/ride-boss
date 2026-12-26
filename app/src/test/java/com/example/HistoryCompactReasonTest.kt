@@ -183,6 +183,27 @@ class HistoryCompactReasonTest {
         )
     }
 
+    @Test fun historyShowsExplicitNoGoAreaMatchAndRejectReason() {
+        assertEquals(
+            "NO GO matched area: 'Blocked Drop'",
+            acceptedHistoryMatchSummary("Manual Choice — NO GO Drop Area: 'Blocked Drop' • Reject • Matched NO GO Area 'Blocked Drop'")
+        )
+    }
+
+    @Test fun historyShowsExplicitGoToAreaMatch() {
+        assertEquals(
+            "GO TO matched area: 'Office'",
+            acceptedHistoryMatchSummary("Matched GO TO Area 'Office'")
+        )
+    }
+
+    @Test fun historyShowsGoToMismatchAsFailureWithoutChangingDecision() {
+        assertEquals(
+            "GO TO mismatch: drop is outside enabled areas ✗",
+            acceptedHistoryMatchSummary("Manual Choice — Drop area 'Other' outside enabled GO TO areas")
+        )
+    }
+
     @Test fun legacyRapidoConfirmationReasonHidesCorruptedTimingMetadata() {
         val legacyBullet = "\u00E2\u20AC\u00A2"
         val legacyArrow = "\u00E2\u2020\u2019"
