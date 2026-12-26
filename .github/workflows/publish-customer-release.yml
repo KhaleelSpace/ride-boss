@@ -104,7 +104,10 @@ jobs:
 
           VERSION_CODE="$(sed -n 's/^VERSION_CODE=//p' release-version.properties | head -n 1)"
           VERSION_NAME="$(sed -n 's/^VERSION_NAME=//p' release-version.properties | head -n 1)"
+          SOURCE_RUN_NUMBER="$(jq -r '.run_number' "$RUNNER_TEMP/source-run.json")"
           test -n "$VERSION_CODE"
+          [[ "$SOURCE_RUN_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          echo "source_run_number=$SOURCE_RUN_NUMBER" >> "$GITHUB_OUTPUT"
           test -n "$VERSION_NAME"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
@@ -176,6 +179,8 @@ jobs:
             --sha256 "${{ steps.source.outputs.expected_sha256 }}" \
             --source-sha "$GITHUB_SHA" \
             --source-run-id "$SOURCE_RUN_ID" \
+            --source-run-number "${{ steps.source.outputs.source_run_number }}" \
+            --apk-size-bytes 1 \
             --drive-backup-file-id preflight-only-not-persisted \
             --dry-run
 
@@ -226,6 +231,8 @@ jobs:
             --sha256 "${{ steps.source.outputs.expected_sha256 }}" \
             --source-sha "$GITHUB_SHA" \
             --source-run-id "$SOURCE_RUN_ID" \
+            --source-run-number "${{ steps.source.outputs.source_run_number }}" \
+            --apk-size-bytes "${{ steps.publish-drive.outputs.published_apk_size_bytes }}" \
             --drive-backup-file-id "$BACKUP_FILE_ID"
           bash scripts/validate-release-version.sh release-version.properties
           git diff --check
