@@ -20,6 +20,7 @@ import com.example.model.normalizeAreaName
 import com.example.model.parseBulkSubAreaNames
 import com.example.model.reorderSubArea
 import com.example.ui.screens.areas.subAreaNameColor
+import com.example.ui.screens.areas.goToSummaryRowColor
 import com.example.ui.theme.NaturalTextPrimary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,6 +50,37 @@ import org.junit.Test
  * - Test R: Dialog title updates ("Edit GO TO Areas", "Edit NO GO Area / Restricted Area")
  */
 class AreaPreferencesAndFiltersTest {
+
+    @Test
+    fun goToSummaryRowsUseThemeAwareAccentAndForegroundColors() {
+        val lightGreenAccent = Color(0xFF386B40)
+        val darkGreenAccent = Color(0xFF86A78B)
+        val lightValueText = Color(0xFF1B2B20)
+        val darkValueText = Color(0xFFF2F5F9)
+        val lightMutedText = Color(0xFF53695A)
+        val darkMutedText = Color(0xFFC5D0DC)
+
+        assertEquals(
+            lightGreenAccent,
+            goToSummaryRowColor(true, lightGreenAccent, lightMutedText)
+        )
+        assertEquals(
+            darkGreenAccent,
+            goToSummaryRowColor(true, darkGreenAccent, darkMutedText)
+        )
+        assertEquals(
+            lightValueText,
+            goToSummaryRowColor(true, lightValueText, lightMutedText)
+        )
+        assertEquals(
+            darkValueText,
+            goToSummaryRowColor(true, darkValueText, darkMutedText)
+        )
+        assertEquals(
+            darkMutedText,
+            goToSummaryRowColor(false, darkValueText, darkMutedText)
+        )
+    }
 
     @Test
     fun noGoSubAreaLabelsUseThemeForegroundWhileGoToKeepsItsLightSurfaceText() {
