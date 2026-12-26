@@ -166,9 +166,9 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             // matches the exact offer being confirmed; this prevents a different pending
             // offer from being marked accepted by an unrelated active ride screen.
             val hasPostAcceptDropScreen =
-                combined.contains("go to drop") &&
-                    (combined.contains("drop location") || combined.contains("complete ride")) ||
-                    combined.contains("complete ride") && combined.contains("drop location")
+                (combined.contains("go to drop") &&
+                    (combined.contains("drop location") || combined.contains("complete ride"))) ||
+                    (combined.contains("complete ride") && combined.contains("drop location"))
             if (hasPostAcceptDropScreen) {
                 return if (matchesExpectedDropArea(combined, expectedDropArea)) {
                     RapidoConfirmationObservation(RapidoObservationStatus.CONFIRMED, "go to drop")
@@ -228,7 +228,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 .filter { it.length >= 4 && it !in DROP_AREA_MATCH_STOP_WORDS }
                 .distinct()
             if (distinctiveTokens.size < 2) return false
-            val matched = distinctiveTokens.count(actual::contains)
+            val matched = distinctiveTokens.count { token -> actual.contains(token) }
             val required = maxOf(2, kotlin.math.ceil(distinctiveTokens.size * 0.6).toInt())
             return matched >= required
         }
