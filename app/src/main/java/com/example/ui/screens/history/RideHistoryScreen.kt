@@ -767,6 +767,25 @@ private fun RideHistoryItemCard(
                 }
             }
 
+            if (outcome == RideHistoryOutcome.ACCEPTED) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = { onDeleteAcceptedRecord(item.id) },
+                        modifier = Modifier.testTag("delete_accepted_history_" + item.id)
+                    ) {
+                        Text(
+                            text = "Cancel Record",
+                            color = CrimsonRed,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
 
             // Fare stays prominent; screenshot remains available as a compact tap-to-enlarge preview.
@@ -902,24 +921,6 @@ private fun RideHistoryItemCard(
                 }
             }
 
-            if (outcome == RideHistoryOutcome.ACCEPTED) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(
-                        onClick = { onDeleteAcceptedRecord(item.id) },
-                        modifier = Modifier.testTag("delete_accepted_history_" + item.id)
-                    ) {
-                        Text(
-                            text = "Cancel record",
-                            color = CrimsonRed,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
         }
     }
 }
