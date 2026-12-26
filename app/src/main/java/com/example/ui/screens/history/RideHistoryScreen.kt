@@ -68,6 +68,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -882,32 +885,74 @@ private fun RideHistoryItemCard(
                 }
             }
 
-            // Accepted orders use the same compact green match panel as the reference History UI.
+            // All History outcomes use a SmartDrivo-style reason panel. The decision itself
+            // remains untouched; only the explanation and visual status are formatted here.
             if (item.decisionReason.isNotBlank()) {
-                val acceptedSummary = if (outcome == RideHistoryOutcome.ACCEPTED) {
-                    acceptedHistoryMatchSummary(item.decisionReason)
-                } else ""
-                if (outcome == RideHistoryOutcome.ACCEPTED && acceptedSummary.isNotBlank()) {
+                val historySummary = acceptedHistoryMatchSummary(item.decisionReason)
+                if (historySummary.isNotBlank()) {
+                    val panelBackground = when (outcome) {
+                        RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
+                        RideHistoryOutcome.REJECTED -> rideBossSoftSurface(Color(0xFFFFE0D8), Color(0xFF69352D))
+                        RideHistoryOutcome.FILTERED -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
+                        RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
+                        RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)
+                        RideHistoryOutcome.OBSERVED -> rideBossSoftSurface(Color(0xFFEAE5FF), Color(0xFF3E3568))
+                    }
+                    val panelIcon = when (outcome) {
+                        RideHistoryOutcome.ACCEPTED -> Icons.Default.CheckCircle
+                        RideHistoryOutcome.REJECTED, RideHistoryOutcome.FILTERED -> Icons.Default.Close
+                        RideHistoryOutcome.NOT_CONFIRMED -> Icons.Default.Schedule
+                        RideHistoryOutcome.SKIPPED -> Icons.Default.SkipNext
+                        RideHistoryOutcome.OBSERVED -> Icons.Default.Visibility
+                    }
+                    val panelTitle = when (outcome) {
+                        RideHistoryOutcome.ACCEPTED -> "Order Accepted"
+                        RideHistoryOutcome.REJECTED -> "Order Rejected"
+                        RideHistoryOutcome.FILTERED -> "Order Filtered"
+                        RideHistoryOutcome.NOT_CONFIRMED -> "Accept Not Confirmed"
+                        RideHistoryOutcome.SKIPPED -> "Order Skipped"
+                        RideHistoryOutcome.OBSERVED -> "Order Observed"
+                    }
+                    val autoRejectPrefix = outcome == RideHistoryOutcome.REJECTED &&
+                        (item.decisionReason.contains("No enabled filter matched", ignoreCase = true) ||
+                            Regex("""(?i)(?:TB F\\d+|TIME-BASED FILTER \\d+) NOT MATCHED""")
+                                .containsMatchIn(item.decisionReason))
+                    val displaySummary = if (autoRejectPrefix) "Auto Reject: $historySummary" else historySummary
+                    val summaryAnnotated = buildAnnotatedString {
+                        var cursor = 0
+                        Regex("[✓✗]").findAll(displaySummary).forEach { match ->
+                            append(displaySummary.substring(cursor, match.range.first))
+                            val markColor = when (match.value) {
+                                "✗" -> if (isDark) Color(0xFFFF8A80) else Color(0xFFC62828)
+                                else -> if (isDark) Color(0xFFA3F0BE) else Color(0xFF16834A)
+                            }
+                            withStyle(SpanStyle(color = markColor, fontWeight = FontWeight.Black)) {
+                                append(match.value)
+                            }
+                            cursor = match.range.last + 1
+                        }
+                        append(displaySummary.substring(cursor))
+                    }
                     Spacer(modifier = Modifier.height(7.dp))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(rideBossSoftSurface(RideSoftMint, RideSoftMintDark))
+                            .background(panelBackground)
                             .border(1.dp, cardBorderColor, RoundedCornerShape(10.dp))
                             .padding(horizontal = 9.dp, vertical = 7.dp)
-                            .testTag("history_accepted_match_panel")
+                            .testTag("history_reason_panel")
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Default.CheckCircle,
+                                imageVector = panelIcon,
                                 contentDescription = null,
                                 tint = reasonColor,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Order Accepted",
+                                text = panelTitle,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = reasonColor
@@ -915,26 +960,12 @@ private fun RideHistoryItemCard(
                         }
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
-                            text = acceptedSummary,
+                            text = summaryAnnotated,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (isDark) Color(0xFFD8F5E1) else Color(0xFF173F2C),
+                            color = if (isDark) Color(0xFFE7EDF3) else Color(0xFF263238),
                             lineHeight = 14.sp,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                } else if (outcome != RideHistoryOutcome.ACCEPTED) {
-                    val cleanReason = sanitizeDisplayReason(item.decisionReason)
-                    if (cleanReason.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(5.dp))
-                        Text(
-                            text = cleanReason,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = reasonColor,
-                            lineHeight = 15.sp,
-                            maxLines = if (cleanReason.contains("TIME-BASED FILTER", ignoreCase = true)) 4 else 2,
+                            maxLines = 5,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
