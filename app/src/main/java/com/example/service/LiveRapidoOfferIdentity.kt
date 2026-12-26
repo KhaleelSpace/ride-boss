@@ -15,7 +15,7 @@ internal fun isSameLiveRapidoOfferCard(expected: RideRuleInput, actual: RideRule
         value.lowercase()
             .replace(Regex("""[^a-z0-9]+"""), " ")
             .trim()
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""\s+"""), " ")
 
     fun sameArea(left: String, right: String): Boolean {
         val a = normalizeArea(left)
