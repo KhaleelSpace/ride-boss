@@ -167,7 +167,7 @@ jobs:
             bash scripts/validate-release-version.sh release-version.properties
           elif [[ "$GITHUB_HEAD_REF" == "fix/customer-version-candidate-261226004-current-main" ]]; then
             # This branch may update only the candidate version and its matching documentation.
-            changed_files="$(git diff --name-only "$BASE_SHA" HEAD)"
+            changed_files="$(git diff --name-only origin/main HEAD)"
             while IFS= read -r changed_file; do
               case "$changed_file" in
                 release-version.properties|docs/RELEASE_VERSIONING.md|.github/workflows/telegram-update-bridge-ci.yml) ;;
