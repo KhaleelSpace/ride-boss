@@ -1287,10 +1287,10 @@ private fun NoGoGroupCard(
     }
 }
 
-@Composable
 internal fun subAreaNameColor(isNoGo: Boolean, themeOnSurface: Color): Color =
     if (isNoGo) themeOnSurface else NaturalTextPrimary
 
+@Composable
 private fun SortedSubAreaList(
     areasList: List<String>,
     onDeleteSubArea: (String) -> Unit,
