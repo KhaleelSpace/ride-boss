@@ -217,8 +217,7 @@ class RideRuleEngine {
             RuleDecision.IGNORE, "Platform disabled", "PLATFORM_DISABLED_RULE"
         )
         // Bad Ride Alert is display-only; only Auto Reject changes action classification.
-        val failingDecision = if (config.isAutoDeclineBadRidesEnabled) {
-            RuleDecision.REJECT
+        val failingDecision = if (config.isAutoDeclineBadRidesEnabled) {            RuleDecision.REJECT
         } else {
             RuleDecision.IGNORE
         }
@@ -437,7 +436,6 @@ class RideRuleEngine {
 
             return null
         }
-
         val customGoToEvaluations = matchedGoToGroups
             .filter(::usesCustomGoToSettings)
             .map { group -> group to evaluateCustomGoTo(group) }
@@ -657,17 +655,66 @@ class RideRuleEngine {
                 decision = RuleDecision.IGNORE,
                 reason = "No enabled filter has criteria for the selected Global Filter Mode; offer left untouched.",
                 appliedRule = "NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE",
-                processingTimeMs = System.currentTimeMillis() - startTime,
-                matchedArea = matchedFilterSettingsGoToGroup?.name
+                processingTimeMs = System.currentTimeMillis() - startTime,                matchedArea = matchedFilterSettingsGoToGroup?.name
             )
         }
 
         val matchedCandidate = evaluated.firstOrNull { (_, failure) -> failure == null }?.first
 
+        // History-only diagnostic for standard Pure filters (Main + Multiple filters).
+        // Extra Amount filters are deliberately excluded from this closest-match ranking.
+        // This does not affect which candidate is accepted or rejected.
+        data class PureFilterDiagnostic(
+            val candidate: FilterCandidate,
+            val score: Int,
+            val message: String,
+            val matched: Boolean
+        )
+        fun displayNumber(value: Float?): String = value?.let {
+            String.format(java.util.Locale.US, "%.2f", it).trimEnd('0').trimEnd('.')
+        } ?: "N/A"
+        val pureDiagnostics = enabledCandidates.filterNot { it.extraOnly }.mapNotNull { candidate ->
+            val minFare = candidate.fareConfig.minFareRupees.takeIf { evaluateFareCriteria }
+            val maxPickup = candidate.distanceConfig.maxPickupDistanceKm.takeIf { evaluateDistanceCriteria }
+            val maxDrop = candidate.distanceConfig.maxDropDistanceKm.takeIf { evaluateDistanceCriteria }
+            val checks = buildList {
+                if (minFare != null) add(
+                    "Fare ${displayNumber(input.fareInRupees)}/${displayNumber(minFare)} " +
+                        if (input.fareInRupees.isFinite() && input.fareInRupees > 0f && input.fareInRupees >= minFare) "PASS" else "FAIL"
+                )
+                if (maxPickup != null) add(
+                    "Pickup ${displayNumber(input.pickupDistanceKm)}/${displayNumber(maxPickup)} km " +
+                        if (input.pickupDistanceKm?.let { it.isFinite() && it >= 0f && it <= maxPickup } == true) "PASS" else "FAIL"
+                )
+                if (maxDrop != null) add(
+                    "Drop ${displayNumber(input.dropDistanceKm)}/${displayNumber(maxDrop)} km " +
+                        if (input.dropDistanceKm?.let { it.isFinite() && it >= 0f && it <= maxDrop } == true) "PASS" else "FAIL"
+                )
+            }
+            if (checks.isEmpty()) null else {
+                val score = checks.count { it.endsWith("PASS") }
+                val matched = score == checks.size
+                PureFilterDiagnostic(
+                    candidate = candidate,
+                    score = score,
+                    message = "PURE FILTER ${if (matched) "MATCHED" else "CLOSEST"}: ${candidate.label} " +
+                        "${if (matched) "MATCHED" else "NOT MATCHED"} | " + checks.joinToString(" | "),
+                    matched = matched
+                )
+            }
+        }
+        val matchedPureDiagnostic = matchedCandidate?.takeUnless { it.extraOnly }?.let { selected ->
+            pureDiagnostics.firstOrNull { it.candidate === selected && it.matched }
+        }
+        val closestPureDiagnostic = pureDiagnostics
+            .sortedWith(compareByDescending<PureFilterDiagnostic> { it.score }
+                .thenBy { enabledCandidates.indexOf(it.candidate) })
+            .firstOrNull()
+
         if (matchedCandidate == null) {
             val reason = evaluated.joinToString(" • ", prefix = "No enabled filter matched • ") { (candidate, failure) ->
                 failure?.first ?: "${candidate.label} failed"
-            }
+            } + (closestPureDiagnostic?.let { " • ${it.message}" } ?: "")
             return RideRuleResult(
                 decision = failDecision,
                 reason = reason,
