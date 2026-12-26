@@ -165,7 +165,21 @@ jobs:
             done <<< "$changed_files"
             bash scripts/validate-release-version.sh --self-test
             bash scripts/validate-release-version.sh release-version.properties
-          elif [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" ]]; then
+          elif [[ "$GITHUB_HEAD_REF" == "fix/customer-version-candidate-261226004-current-main" ]]; then
+  # This branch may update only the candidate version and its matching documentation.
+  changed_files="$(git diff --name-only "$BASE_SHA" HEAD)"
+  while IFS= read -r changed_file; do
+    case "$changed_file" in
+      release-version.properties|docs/RELEASE_VERSIONING.md) ;;
+      *)
+        echo "Unexpected file in customer candidate version PR: $changed_file" >&2
+        exit 1
+        ;;
+    esac
+  done <<< "$changed_files"
+  bash scripts/validate-release-version.sh --self-test
+  bash scripts/validate-release-version.sh release-version.properties
+elif [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" ]]; then
             git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts
             bash scripts/validate-release-version.sh
           elif [[ "$GITHUB_HEAD_REF" == "feature/monthly-area-collector-live-ocr" ]]; then
