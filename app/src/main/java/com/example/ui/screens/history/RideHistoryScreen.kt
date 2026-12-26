@@ -1,5 +1,7 @@
 package com.example.ui.screens.history
 
+import com.example.model.TimeBasedDropTimeEstimator
+
 import android.widget.Toast
 import androidx.compose.material.icons.filled.Visibility
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -561,7 +563,12 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
                 add(heading)
                 if (g[4].isNotBlank()) add("Fare ₹${g[4]}/₹${g[5]} ${mark(g[6])}")
                 if (g[7].isNotBlank()) add("Pickup ${g[7]}/${g[8]} km ${mark(g[9])}")
-                if (g[10].isNotBlank()) add("Drop ${g[10]}/${g[11]} km ${mark(g[12])}")
+                if (g[10].isNotBlank()) {
+                    add("Drop ${g[10]}/${g[11]} km ${mark(g[12])}")
+                    TimeBasedDropTimeEstimator.estimateMinutes(g[10].toFloatOrNull())?.let { minutes ->
+                        add("Drop time ~${minutes} min (estimate)")
+                    }
+                }
             }.joinToString(" · ")
         }
         else -> sanitizeDisplayReason(reason)
