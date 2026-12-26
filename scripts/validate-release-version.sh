@@ -40,9 +40,9 @@ is_valid_india_date() {
 validate_file() {
   local file="$1"
   local today_india="$2"
-  local version_code version_name release_date last_code last_date
-  local release_year last_year today_year expected_prefix actual_prefix sequence
-  local expected_name last_prefix last_sequence next_sequence expected_sequence
+  local version_code version_name release_date last_code last_date reserved_code reserved_date
+  local release_year last_year reserved_year today_year expected_prefix actual_prefix sequence
+  local expected_name last_prefix last_sequence reserved_prefix reserved_sequence next_sequence expected_sequence
 
   if [[ ! -f "$file" ]]; then
     printf 'ERROR: Version properties file not found: %s\n' "$file" >&2
@@ -54,6 +54,8 @@ validate_file() {
   release_date="$(read_property "$file" RELEASE_DATE)" || return 1
   last_code="$(read_property "$file" LAST_DISTRIBUTED_VERSION_CODE)" || return 1
   last_date="$(read_property "$file" LAST_DISTRIBUTED_RELEASE_DATE)" || return 1
+  reserved_code="$(read_property "$file" LAST_RESERVED_VERSION_CODE)" || return 1
+  reserved_date="$(read_property "$file" LAST_RESERVED_RELEASE_DATE)" || return 1
 
   if [[ ! "$version_code" =~ ^[0-9]{9}$ ]]; then
     printf 'ERROR: VERSION_CODE must contain exactly nine digits (YYMMDDNNN).\n' >&2
@@ -63,7 +65,11 @@ validate_file() {
     printf 'ERROR: LAST_DISTRIBUTED_VERSION_CODE must contain exactly nine digits.\n' >&2
     return 1
   fi
-  if (( 10#$version_code > 2100000000 || 10#$last_code > 2100000000 )); then
+  if [[ ! "$reserved_code" =~ ^[0-9]{9}$ ]]; then
+    printf 'ERROR: LAST_RESERVED_VERSION_CODE must contain exactly nine digits.\n' >&2
+    return 1
+  fi
+  if (( 10#$version_code > 2100000000 || 10#$last_code > 2100000000 || 10#$reserved_code > 2100000000 )); then
     printf 'ERROR: A version code exceeds Android maximum 2100000000.\n' >&2
     return 1
   fi
@@ -76,10 +82,15 @@ validate_file() {
     printf 'ERROR: LAST_DISTRIBUTED_RELEASE_DATE is not a valid YYYY-MM-DD calendar date.\n' >&2
     return 1
   fi
+  if ! is_valid_india_date "$reserved_date"; then
+    printf 'ERROR: LAST_RESERVED_RELEASE_DATE is not a valid YYYY-MM-DD calendar date.\n' >&2
+    return 1
+  fi
 
   release_year="$(printf '%s' "$release_date" | cut -c1-4)"
   last_year="$(printf '%s' "$last_date" | cut -c1-4)"
-  if (( 10#$release_year < 2000 || 10#$last_year < 2000 || 10#$release_year >= 2100 || 10#$last_year >= 2100 )); then
+  reserved_year="$(printf '%s' "$reserved_date" | cut -c1-4)"
+  if (( 10#$release_year < 2000 || 10#$last_year < 2000 || 10#$reserved_year < 2000 || 10#$release_year >= 2100 || 10#$last_year >= 2100 || 10#$reserved_year >= 2100 )); then
     printf 'ERROR: The YY date prefix supports only years 2000–2099; a reviewed version-code migration is required before 2100.\n' >&2
     return 1
   fi
@@ -99,6 +110,22 @@ validate_file() {
   fi
   if [[ "$release_date" < "$last_date" ]]; then
     printf 'ERROR: RELEASE_DATE cannot be earlier than LAST_DISTRIBUTED_RELEASE_DATE.\n' >&2
+    return 1
+  fi
+  if (( 10#$reserved_code < 10#$last_code )); then
+    printf 'ERROR: LAST_RESERVED_VERSION_CODE cannot be lower than LAST_DISTRIBUTED_VERSION_CODE.\n' >&2
+    return 1
+  fi
+  if [[ "$reserved_code" == "$last_code" && "$reserved_date" != "$last_date" ]]; then
+    printf 'ERROR: When no unpublished candidate is reserved, reserved and distributed dates must match.\n' >&2
+    return 1
+  fi
+  if [[ "$reserved_code" != "$last_code" && "$reserved_date" < "$last_date" ]]; then
+    printf 'ERROR: LAST_RESERVED_RELEASE_DATE cannot precede LAST_DISTRIBUTED_RELEASE_DATE.\n' >&2
+    return 1
+  fi
+  if [[ "$release_date" < "$reserved_date" ]]; then
+    printf 'ERROR: RELEASE_DATE cannot be earlier than LAST_RESERVED_RELEASE_DATE.\n' >&2
     return 1
   fi
 
@@ -125,28 +152,32 @@ validate_file() {
     printf 'ERROR: VERSION_CODE must be strictly greater than LAST_DISTRIBUTED_VERSION_CODE.\n' >&2
     return 1
   fi
+  if (( 10#$version_code <= 10#$reserved_code )); then
+    printf 'ERROR: VERSION_CODE must be strictly greater than LAST_RESERVED_VERSION_CODE.\n' >&2
+    return 1
+  fi
 
   # The exact 15 November 2026 production APK is a historical exception:
   # its displayed release date is 2026-11-15, while its legacy version-code
   # date prefix is 261110. Treat its suffix as sequence 001 for same-day
   # sequencing, but do not rewrite or revalidate that APK's version name.
-  if [[ "$last_code" == "261110001" && "$last_date" == "2026-11-15" ]]; then
-    last_sequence="001"
+  if [[ "$reserved_code" == "261110001" && "$reserved_date" == "2026-11-15" ]]; then
+    reserved_sequence="001"
   else
-    last_prefix="$(TZ=Asia/Kolkata date --date="$last_date 12:00:00" +%y%m%d)"
-    if [[ "$(printf '%s' "$last_code" | cut -c1-6)" != "$last_prefix" ]]; then
-      printf 'ERROR: Distributed high-water mark date does not match its YYMMDD version-code prefix (outside the documented historical baseline exception).\n' >&2
+    reserved_prefix="$(TZ=Asia/Kolkata date --date="$reserved_date 12:00:00" +%y%m%d)"
+    if [[ "$(printf '%s' "$reserved_code" | cut -c1-6)" != "$reserved_prefix" ]]; then
+      printf 'ERROR: Reserved high-water mark date does not match its YYMMDD version-code prefix.\n' >&2
       return 1
     fi
-    last_sequence="$(printf '%s' "$last_code" | cut -c7-9)"
-    if (( 10#$last_sequence < 1 || 10#$last_sequence > 999 )); then
-      printf 'ERROR: Distributed high-water mark has an invalid release sequence.\n' >&2
+    reserved_sequence="$(printf '%s' "$reserved_code" | cut -c7-9)"
+    if (( 10#$reserved_sequence < 1 || 10#$reserved_sequence > 999 )); then
+      printf 'ERROR: Reserved high-water mark has an invalid release sequence.\n' >&2
       return 1
     fi
   fi
 
-  if [[ "$release_date" == "$last_date" ]]; then
-    next_sequence=$((10#$last_sequence + 1))
+  if [[ "$release_date" == "$reserved_date" ]]; then
+    next_sequence=$((10#$reserved_sequence + 1))
     if (( next_sequence > 999 )); then
       printf 'ERROR: All 999 daily release numbers have been used; choose a later Asia/Kolkata release date.\n' >&2
       return 1
@@ -161,8 +192,8 @@ validate_file() {
     return 1
   fi
 
-  printf 'Ride Boss release metadata is valid: %s (%s), after distributed high-water mark %s (%s), Asia/Kolkata.\n' \
-    "$version_name" "$version_code" "$last_code" "$last_date"
+  printf 'Ride Boss release metadata is valid: %s (%s), after distributed %s (%s) and reserved %s (%s), Asia/Kolkata.\n' \
+    "$version_name" "$version_code" "$last_code" "$last_date" "$reserved_code" "$reserved_date"
 }
 
 write_fixture() {
@@ -179,6 +210,8 @@ VERSION_NAME=$name
 RELEASE_DATE=$date
 LAST_DISTRIBUTED_VERSION_CODE=$last_code
 LAST_DISTRIBUTED_RELEASE_DATE=$last_date
+LAST_RESERVED_VERSION_CODE=$last_code
+LAST_RESERVED_RELEASE_DATE=$last_date
 EOF
 }
 
@@ -216,6 +249,16 @@ run_self_tests() {
 
   write_fixture "$file" 261120002 2026.11.20.002 2026-11-20 261120001 2026-11-20
   expect_result "second release on the same day" pass 2026-11-20
+
+  write_fixture "$file" 261226002 2026.12.26.002 2026-12-26 261204001 2026-12-04
+  sed -i 's/^LAST_RESERVED_VERSION_CODE=.*/LAST_RESERVED_VERSION_CODE=261226001/' "$file"
+  sed -i 's/^LAST_RESERVED_RELEASE_DATE=.*/LAST_RESERVED_RELEASE_DATE=2026-12-26/' "$file"
+  expect_result "new candidate advances after a previously built but unpublished candidate" pass 2026-12-26
+
+  write_fixture "$file" 261226003 2026.12.26.003 2026-12-26 261204001 2026-12-04
+  sed -i 's/^LAST_RESERVED_VERSION_CODE=.*/LAST_RESERVED_VERSION_CODE=261226001/' "$file"
+  sed -i 's/^LAST_RESERVED_RELEASE_DATE=.*/LAST_RESERVED_RELEASE_DATE=2026-12-26/' "$file"
+  expect_result "sequence cannot skip after a reserved candidate" fail 2026-12-26
 
   write_fixture "$file" 261121001 2026.11.21.001 2026-11-21 261120003 2026-11-20
   expect_result "first release on the next day" pass 2026-11-21
