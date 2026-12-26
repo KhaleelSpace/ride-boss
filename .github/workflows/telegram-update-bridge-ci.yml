@@ -176,7 +176,6 @@ jobs:
               scripts/validate-release-version.sh \
               scripts/verify-customer-release-apk.sh \
               .github/workflows/customer-release-apk.yml
-          if [[ "$GITHUB_HEAD_REF" == "feature/monthly-area-collector-live-ocr" ]]; then
             python3 - <<'PY'
           import os
           import pathlib
@@ -201,9 +200,8 @@ jobs:
               )
           print("Approved build-file change: only ML Kit Text Recognition 16.0.1 was added.")
           PY
-              bash scripts/validate-release-version.sh --self-test
-              bash scripts/validate-release-version.sh release-version.properties
-          fi
+            bash scripts/validate-release-version.sh --self-test
+            bash scripts/validate-release-version.sh release-version.properties
           else
             git diff --exit-code "$BASE_SHA" HEAD -- app/build.gradle.kts release-version.properties scripts/validate-release-version.sh
           fi
