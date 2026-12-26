@@ -532,9 +532,15 @@ fun RideHistoryScreen(
 
 internal fun sanitizeDisplayReason(reason: String): String {
     // Display-only: keep RideHistoryEntity.decisionReason intact for debugging.
+    // Normalize legacy mojibake separators already stored by earlier builds before splitting metadata.
+    val normalizedReason = reason
+        .replace("â€¢", "•")
+        .replace("â†’", "•")
+        .replace("â€”", "—")
+        .replace("â€“", "–")
     val timeBasedReason = Regex(
         """(?i)(?:TB F\d+|TIME-BASED FILTER \d+)\s+(?:MATCHED|NOT MATCHED).*"""
-    ).find(reason)?.value
+    ).find(normalizedReason)?.value
     if (!timeBasedReason.isNullOrBlank()) {
         val readableTimeBasedReason = timeBasedReason
             .replace(Regex("""(?i)\bTB F(\d+)\b"""), "TIME-BASED FILTER $1")
@@ -575,7 +581,7 @@ internal fun sanitizeDisplayReason(reason: String): String {
         RegexOption.IGNORE_CASE
     )
 
-    val meaningful = reason.split("•").asSequence()
+    val meaningful = normalizedReason.split("•").asSequence()
         .map { filterPrefix.replace(it.trim(), "").trim() }
         .filter { part ->
             part.isNotEmpty() &&
@@ -586,7 +592,7 @@ internal fun sanitizeDisplayReason(reason: String): String {
                 !part.contains("clicks:", ignoreCase = true) &&
                 !part.matches(Regex("""(?i)Bundle Order(?:\s*\+\s*Multi-Stop Order)?|Multi-Stop Order"""))
         }
-        .firstOrNull() ?: return if (reason.contains("No enabled filter matched", ignoreCase = true)) {
+        .firstOrNull() ?: return if (normalizedReason.contains("No enabled filter matched", ignoreCase = true)) {
             "No matching filter"
         } else {
             ""
