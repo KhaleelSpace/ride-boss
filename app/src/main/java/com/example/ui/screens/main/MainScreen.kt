@@ -155,7 +155,7 @@ fun MainScreen(
 
     val currentUser = user
     val isPremiumAllowed = currentUser?.let { AccessManager.isPremiumAccessAllowed(it) } == true
-    val isAdminAccount = currentUser?.adminRole == "ADMIN" || currentUser?.adminRole == "SUPER_ADMIN"
+    val isAdminAccount = currentUser?.isAdminAccount() == true
     val forceUpdateRequired = currentUser != null &&
         !isAdminAccount &&
         !appConfig.versionPolicy.allowsInstalledVersion(BuildConfig.VERSION_CODE)
