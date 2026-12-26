@@ -145,7 +145,7 @@ class NormalExtraOrCompositionTest {
     }
 
     @Test fun failedPureFiltersRecordTheClosestEnabledRowWithoutChangingDecision() {
-        val configured = config(main = true, extraMaster = false).copy(
+        val configured = config(main = true, extraMaster = false, extraEnabled = false).copy(
             fareFilterConfig = FareFilterConfig(150f),
             distanceFilterConfig = DistanceFilterConfig(0.5f, 7f),
             additionalNormalFilters = listOf(
