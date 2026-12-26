@@ -24,22 +24,19 @@ New customer Releases use:
 
 The date is assigned using `Asia/Kolkata`. `NNN` starts at `001` for the first production Release on a later date and increments by exactly one for each additional distributed Release on the same date.
 
-Current next customer update candidate after the historical baseline:
+Current next customer update candidate as of December 26, 2026:
 
 ```properties
-VERSION_CODE=261204001
-VERSION_NAME=2026.12.04.001
-RELEASE_DATE=2026-12-04
-LAST_DISTRIBUTED_VERSION_CODE=261110001
-LAST_DISTRIBUTED_RELEASE_DATE=2026-11-15
+VERSION_CODE=261226002
+VERSION_NAME=2026.12.26.002
+RELEASE_DATE=2026-12-26
+LAST_DISTRIBUTED_VERSION_CODE=261204001
+LAST_DISTRIBUTED_RELEASE_DATE=2026-12-04
+LAST_RESERVED_VERSION_CODE=261226001
+LAST_RESERVED_RELEASE_DATE=2026-12-26
 ```
 
-For subsequent releases on December 4:
-
-- Second: `261204002` / `2026.12.04.002`
-- Third: `261204003` / `2026.12.04.003`
-
-The next day's first Release is `261205001` / `2026.12.05.001`, if it is greater than the distributed high-water mark.
+Candidate `261226001` was built and verified with the earlier dark-mode fix, but was not publicly distributed. It remains reserved so the next corrected candidate uses `261226002`, which is higher than the version already installed on the OPPO test phone.
 
 All version fields in `release-version.properties` are the single source of truth for Gradle. Gradle must not derive the version name from the current build date.
 
@@ -47,14 +44,23 @@ All version fields in `release-version.properties` are the single source of trut
 
 `LAST_DISTRIBUTED_VERSION_CODE` and `LAST_DISTRIBUTED_RELEASE_DATE` record the most recently published customer Release. They are not advanced by a build or by an unpublished artifact upload.
 
-The candidate version in the same file is a reservation. Rebuilding an unpublished candidate retains its version code and version name.
+`LAST_RESERVED_VERSION_CODE` and `LAST_RESERVED_RELEASE_DATE` record the immediately preceding candidate number that has already been assigned/built, whether or not it reached customers. This prevents a new candidate from reusing the version code of an unpublished APK that may already be installed on an internal test device. The current `VERSION_CODE` / `VERSION_NAME` are the active candidate and must be greater than both high-water marks.
+
+Rebuilding the current unpublished candidate retains its version code and version name; do not advance either high-water mark just because a rebuild succeeds. When allocating a new candidate, move the previous candidate code/date into the `LAST_RESERVED_*` fields. Move the `LAST_DISTRIBUTED_*` fields only after the corresponding candidate has actually been published and the permanent download route is confirmed to serve it.
+
+For example, after candidate `261226001` has been built but not distributed, the next candidate is:
+
+- `LAST_DISTRIBUTED_VERSION_CODE=261204001` (unchanged; still the public APK)
+- `LAST_RESERVED_VERSION_CODE=261226001` (prevents reuse of the internal candidate)
+- `VERSION_CODE=261226002` (next candidate)
 
 After a candidate has been publicly distributed:
 
 1. Verify the public download serves that exact candidate.
-2. Update the last-distributed code/date to the published candidate.
-3. Advance the next candidate: increment `NNN` on the same date, or use `001` on a later date.
-4. Submit that metadata update through the normal reviewed branch/PR process before dispatching another customer Release.
+2. When allocating the following candidate, update the last-distributed code/date to the published candidate.
+3. Move the immediately previous candidate into the reserved code/date fields.
+4. Advance the next candidate: increment `NNN` on the same date, or use `001` on a later date.
+5. Submit that metadata update through the normal reviewed branch/PR process before dispatching another customer Release.
 
 Never reuse a version code that has been publicly distributed. A rollback must use a new, higher version code, not the old code.
 
