@@ -2,6 +2,13 @@ name: Build Ride Boss Customer Release APK
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows:
+      - Build Ride Boss APK
+    types:
+      - completed
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -16,29 +23,49 @@ concurrency:
 jobs:
   customer-release:
     name: Build and verify customer Release APK
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'workflow_run' &&
+           github.event.workflow_run.name == 'Build Ride Boss APK' &&
+           github.event.workflow_run.conclusion == 'success' &&
+           github.event.workflow_run.head_branch == 'main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:
       name: customer-release
+    env:
+      RELEASE_SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
 
     steps:
       - name: Check out approved main revision
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.RELEASE_SOURCE_SHA }}
           persist-credentials: true
 
-      - name: Require the latest main revision
+      - name: Require the latest successful main revision
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
-            echo "Customer Release builds may only be dispatched from main." >&2
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+              echo "Customer Release builds may only be dispatched from main." >&2
+              exit 1
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            if [[ "${{ github.event.workflow_run.name }}" != "Build Ride Boss APK" ||
+                  "${{ github.event.workflow_run.conclusion }}" != "success" ||
+                  "${{ github.event.workflow_run.head_branch }}" != "main" ]]; then
+              echo "Only a successful Build Ride Boss APK run on main may start a customer Release build." >&2
+              exit 1
+            fi
+          else
+            echo "Unsupported customer Release trigger." >&2
             exit 1
           fi
           CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
-          if [[ -z "$CURRENT_MAIN_SHA" || "$CURRENT_MAIN_SHA" != "$GITHUB_SHA" ]]; then
-            echo "This queued workflow revision is stale. Dispatch a new run from the current main branch." >&2
+          if [[ -z "$CURRENT_MAIN_SHA" || "$CURRENT_MAIN_SHA" != "$RELEASE_SOURCE_SHA" ]]; then
+            echo "The triggering revision is no longer the latest main. Do not build a stale customer APK." >&2
             exit 1
           fi
 
@@ -125,8 +152,8 @@ jobs:
         run: |
           set -euo pipefail
           CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
-          if [[ -z "$CURRENT_MAIN_SHA" || "$CURRENT_MAIN_SHA" != "$GITHUB_SHA" ]]; then
-            echo "main advanced during the build. Do not use this candidate; dispatch again from current main." >&2
+          if [[ -z "$CURRENT_MAIN_SHA" || "$CURRENT_MAIN_SHA" != "$RELEASE_SOURCE_SHA" ]]; then
+            echo "main advanced during the build. Do not use this candidate; wait for the latest main CI run." >&2
             exit 1
           fi
 
