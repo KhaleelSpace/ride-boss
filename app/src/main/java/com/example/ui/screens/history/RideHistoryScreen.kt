@@ -535,10 +535,10 @@ fun RideHistoryScreen(
 
 internal fun acceptedHistoryMatchSummary(reason: String): String {
     val timeBased = Regex(
-        """(?i)(?:TB F(\\d+)|TIME-BASED FILTER (\\d+))\\s+(MATCHED|NOT MATCHED)\\s*\\|\\s*Fare\\s*₹?([0-9]+(?:\\.[0-9]+)?|N/A)\\s*/\\s*₹?([0-9]+(?:\\.[0-9]+)?|N/A)\\s*(PASS|FAIL)\\s*\\|\\s*Pickup\\s*([0-9]+(?:\\.[0-9]+)?|N/A)\\s*/\\s*([0-9]+(?:\\.[0-9]+)?|N/A)\\s*km\\s*(PASS|FAIL)\\s*\\|\\s*Drop\\s*([0-9]+(?:\\.[0-9]+)?|N/A)\\s*/\\s*([0-9]+(?:\\.[0-9]+)?|N/A)\\s*min\\s*(PASS|FAIL)"""
+        """(?i)(?:TB F(\d+)|TIME-BASED FILTER (\d+))\s+(MATCHED|NOT MATCHED)\s*\|\s*Fare\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)\s*(PASS|FAIL)\s*\|\s*Pickup\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*km\s*(PASS|FAIL)\s*\|\s*Drop\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*min\s*(PASS|FAIL)"""
     ).find(reason)
     val pureFilter = Regex(
-        """(?i)PURE FILTER (MATCHED|CLOSEST): (Main Filter|Filter \\d+) (MATCHED|NOT MATCHED)(?: \\| Fare ([0-9]+(?:\\.[0-9]+)?|N/A)/([0-9]+(?:\\.[0-9]+)?|N/A) (PASS|FAIL))?(?: \\| Pickup ([0-9]+(?:\\.[0-9]+)?|N/A)/([0-9]+(?:\\.[0-9]+)?|N/A) km (PASS|FAIL))?(?: \\| Drop ([0-9]+(?:\\.[0-9]+)?|N/A)/([0-9]+(?:\\.[0-9]+)?|N/A) km (PASS|FAIL))?"""
+        """(?i)PURE FILTER (MATCHED|CLOSEST): (Main Filter|Filter \d+) (MATCHED|NOT MATCHED)(?: \| Fare ([0-9]+(?:\.[0-9]+)?|N/A)/([0-9]+(?:\.[0-9]+)?|N/A) (PASS|FAIL))?(?: \| Pickup ([0-9]+(?:\.[0-9]+)?|N/A)/([0-9]+(?:\.[0-9]+)?|N/A) km (PASS|FAIL))?(?: \| Drop ([0-9]+(?:\.[0-9]+)?|N/A)/([0-9]+(?:\.[0-9]+)?|N/A) km (PASS|FAIL))?"""
     ).find(reason)
 
     fun mark(value: String) = if (value.equals("PASS", true)) "✓" else "✗"
@@ -915,7 +915,7 @@ private fun RideHistoryItemCard(
                     }
                     val autoRejectPrefix = outcome == RideHistoryOutcome.REJECTED &&
                         (item.decisionReason.contains("No enabled filter matched", ignoreCase = true) ||
-                            Regex("""(?i)(?:TB F\\d+|TIME-BASED FILTER \\d+) NOT MATCHED""")
+                            Regex("""(?i)(?:TB F\d+|TIME-BASED FILTER \d+) NOT MATCHED""")
                                 .containsMatchIn(item.decisionReason))
                     val displaySummary = if (autoRejectPrefix) "Auto Reject: $historySummary" else historySummary
                     val summaryAnnotated = buildAnnotatedString {
