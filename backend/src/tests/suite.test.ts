@@ -1,4 +1,18 @@
 
+import '../config/env.js';
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildApp } from '../app.js';
+import { prisma } from '../db/prisma.js';
+import { CryptoUtils } from '../utils/crypto.js';
+import { PaymentService } from '../modules/payment/payment.service.js';
+import { AuthService } from '../modules/auth/auth.service.js';
+import { config } from '../config/env.js';
+import { parsePublishedReleaseInfo } from '../modules/release/release-info.js';
+import { AdminService } from '../modules/admin/admin.service.js';
+import { phonePeProvider } from '../modules/payment/phonepe.provider.js';
+import { AccountStatus, DeviceStatus, GrantSource, PaymentStatus } from '../types/index.js';
+
 describe('Published customer release metadata', () => {
   it('advertises the published APK rather than the newer unapproved candidate', () => {
     const release = parsePublishedReleaseInfo(
@@ -44,20 +58,6 @@ describe('Published customer release metadata', () => {
     assert.equal(release.releaseDate, '2026-11-15');
   });
 });
-
-import '../config/env.js';
-import { describe, it, before, after } from 'node:test';
-import assert from 'node:assert/strict';
-import { buildApp } from '../app.js';
-import { prisma } from '../db/prisma.js';
-import { CryptoUtils } from '../utils/crypto.js';
-import { PaymentService } from '../modules/payment/payment.service.js';
-import { AuthService } from '../modules/auth/auth.service.js';
-import { config } from '../config/env.js';
-import { parsePublishedReleaseInfo } from '../modules/release/release-info.js';
-import { AdminService } from '../modules/admin/admin.service.js';
-import { phonePeProvider } from '../modules/payment/phonepe.provider.js';
-import { AccountStatus, DeviceStatus, GrantSource, PaymentStatus } from '../types/index.js';
 
 describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
   let app: any;
