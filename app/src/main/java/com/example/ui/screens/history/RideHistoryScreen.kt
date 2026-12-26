@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.LocationOn
@@ -897,24 +898,22 @@ private fun RideHistoryItemCard(
                     val panelBackground = when (outcome) {
                         RideHistoryOutcome.ACCEPTED -> rideBossSoftSurface(RideSoftMint, RideSoftMintDark)
                         RideHistoryOutcome.REJECTED -> rideBossSoftSurface(Color(0xFFFFE0D8), Color(0xFF69352D))
-                        RideHistoryOutcome.FILTERED -> rideBossSoftSurface(RideSoftRose, RideSoftRoseDark)
-                        RideHistoryOutcome.NOT_CONFIRMED -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
-                        RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(RideHistorySkippedBlue, RideHistorySkippedBlueDark)
+                        RideHistoryOutcome.FILTERED, RideHistoryOutcome.NOT_CONFIRMED,
+                        RideHistoryOutcome.SKIPPED -> rideBossSoftSurface(RideSoftAmber, RideSoftAmberDark)
                         RideHistoryOutcome.OBSERVED -> rideBossSoftSurface(Color(0xFFEAE5FF), Color(0xFF3E3568))
                     }
                     val panelIcon = when (outcome) {
                         RideHistoryOutcome.ACCEPTED -> Icons.Default.CheckCircle
-                        RideHistoryOutcome.REJECTED, RideHistoryOutcome.FILTERED -> Icons.Default.Close
+                        RideHistoryOutcome.REJECTED -> Icons.Default.Close
+                        RideHistoryOutcome.FILTERED, RideHistoryOutcome.SKIPPED -> Icons.Default.Info
                         RideHistoryOutcome.NOT_CONFIRMED -> Icons.Default.Schedule
-                        RideHistoryOutcome.SKIPPED -> Icons.Default.SkipNext
                         RideHistoryOutcome.OBSERVED -> Icons.Default.Visibility
                     }
                     val panelTitle = when (outcome) {
                         RideHistoryOutcome.ACCEPTED -> "Order Accepted"
                         RideHistoryOutcome.REJECTED -> "Order Rejected"
-                        RideHistoryOutcome.FILTERED -> "Order Filtered"
+                        RideHistoryOutcome.FILTERED, RideHistoryOutcome.SKIPPED -> "Order Ignored"
                         RideHistoryOutcome.NOT_CONFIRMED -> "Accept Not Confirmed"
-                        RideHistoryOutcome.SKIPPED -> "Order Skipped"
                         RideHistoryOutcome.OBSERVED -> "Order Observed"
                     }
                     val autoRejectPrefix = outcome == RideHistoryOutcome.REJECTED &&
