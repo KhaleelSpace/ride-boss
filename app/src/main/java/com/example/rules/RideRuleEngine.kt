@@ -664,8 +664,9 @@ class RideRuleEngine {
 
         val matchedCandidate = evaluated.firstOrNull { (_, failure) -> failure == null }?.first
 
-        // History-only diagnostic for standard Pure filters (Main + Multiple filters).
-        // Extra Amount filters are excluded from closest-match ranking; dispatch is unchanged.
+        // History-only diagnostic across ALL enabled Pure filters, including Extra Amount rows.
+        // Extra criteria compare the verified +₹ header amount, never the total fare.
+        // This diagnostic does not change the existing filter decision or dispatch path.
         data class PureFilterDiagnostic(
             val candidate: FilterCandidate,
             val score: Int,
@@ -675,15 +676,23 @@ class RideRuleEngine {
         fun displayNumber(value: Float?): String = value?.let {
             String.format(java.util.Locale.US, "%.2f", it).trimEnd('0').trimEnd('.')
         } ?: "N/A"
-        val pureDiagnostics = enabledCandidates.filterNot { it.extraOnly }.mapNotNull { candidate ->
+        val pureDiagnostics = enabledCandidates.mapNotNull { candidate ->
             val minFare = candidate.fareConfig.minFareRupees.takeIf { evaluateFareCriteria }
             val maxPickup = candidate.distanceConfig.maxPickupDistanceKm.takeIf { evaluateDistanceCriteria }
             val maxDrop = candidate.distanceConfig.maxDropDistanceKm.takeIf { evaluateDistanceCriteria }
             val checks = buildList {
-                if (minFare != null) add(
-                    "Fare ${displayNumber(input.fareInRupees)}/${displayNumber(minFare)} " +
-                        if (input.fareInRupees.isFinite() && input.fareInRupees > 0f && input.fareInRupees >= minFare) "PASS" else "FAIL"
-                )
+                if (minFare != null) {
+                    val actualAmount = if (candidate.extraOnly) {
+                        input.extraAmountInRupees
+                    } else {
+                        input.fareInRupees.takeIf { it.isFinite() && it > 0f }
+                    }
+                    val amountLabel = if (candidate.extraOnly) "Extra +₹" else "Fare ₹"
+                    add(
+                        "$amountLabel${displayNumber(actualAmount)}/₹${displayNumber(minFare)} " +
+                            if (actualAmount?.let { it.isFinite() && it >= minFare } == true) "PASS" else "FAIL"
+                    )
+                }
                 if (maxPickup != null) add(
                     "Pickup ${displayNumber(input.pickupDistanceKm)}/${displayNumber(maxPickup)} km " +
                         if (input.pickupDistanceKm?.let { it.isFinite() && it >= 0f && it <= maxPickup } == true) "PASS" else "FAIL"
@@ -705,7 +714,7 @@ class RideRuleEngine {
                 )
             }
         }
-        val matchedPureDiagnostic = matchedCandidate?.takeUnless { it.extraOnly }?.let { selected ->
+        val matchedPureDiagnostic = matchedCandidate?.let { selected ->
             pureDiagnostics.firstOrNull { it.candidate === selected && it.matched }
         }
         val closestPureDiagnostic = pureDiagnostics
