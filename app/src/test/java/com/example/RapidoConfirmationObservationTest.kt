@@ -25,6 +25,56 @@ class RapidoConfirmationObservationTest {
     }
 
     @Test
+    fun goToDropScreenWithMatchingDestination_confirmsAcceptedOrder() {
+        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(
+            listOf(
+                "Go to drop",
+                "Drop location",
+                "hajera",
+                "Genius Institute, Gazia-E-Millat Colony, Chandrayangutta, Hyderabad, Telangana, India",
+                "Complete Ride"
+            ),
+            expectedDropArea = "Falaknuma - Genius Institute, Gazia-E-Millat Colony, Chandrayangutta"
+        )
+
+        assertEquals(RapidoObservationStatus.CONFIRMED, observation.status)
+        assertEquals("go to drop", observation.matchedMarker)
+    }
+
+    @Test
+    fun goToDropScreenWithDifferentDestination_doesNotConfirm() {
+        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(
+            listOf(
+                "Go to drop",
+                "Drop location",
+                "Genius Institute, Gazia-E-Millat Colony, Chandrayangutta",
+                "Complete Ride"
+            ),
+            expectedDropArea = "Madhapur - Ayyappa Society"
+        )
+
+        assertEquals(RapidoObservationStatus.NONE, observation.status)
+    }
+
+    @Test
+    fun goToDropScreenWithoutExpectedOfferDestination_doesNotConfirm() {
+        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(
+            listOf("Go to drop", "Drop location", "Complete Ride")
+        )
+
+        assertEquals(RapidoObservationStatus.NONE, observation.status)
+    }
+
+    @Test
+    fun completeRideLabelAlone_doesNotConfirm() {
+        val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(
+            listOf("Complete Ride")
+        )
+
+        assertEquals(RapidoObservationStatus.NONE, observation.status)
+    }
+
+    @Test
     fun genericAutoOrderDetailsAlone_doesNotConfirm() {
         val observation = DefaultRapidoActionExecutor.checkConfirmationObservation(
             listOf("Auto Order Details")
