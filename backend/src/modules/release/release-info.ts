@@ -6,7 +6,7 @@ export interface RideBossReleaseInfo {
   versionCode: number;
   versionName: string;
   releaseDate: string;
-  fileName: 'RideBoss.apk';
+  fileName: string;
   sha256?: string;
   sourceSha?: string;
   publishedAtUtc?: string;
@@ -54,7 +54,7 @@ function isValidVersionCode(versionCode: number, releaseDate: string): boolean {
 }
 
 function firstValidRelease(
-  candidates: Array<{ code?: string; name?: string; date?: string; sha?: string; sourceSha?: string; publishedAtUtc?: string; sourceRunNumber?: string; apkSizeBytes?: string; buildStatus?: string; signingStatus?: string; publicDownloadStatus?: string }>,
+  candidates: Array<{ code?: string; name?: string; date?: string; sha?: string; sourceSha?: string; publishedAtUtc?: string; sourceRunNumber?: string; apkSizeBytes?: string; buildStatus?: string; signingStatus?: string; publicDownloadStatus?: string; fileName?: string }>,
 ): RideBossReleaseInfo {
   for (const candidate of candidates) {
     const versionCode = Number(candidate.code || '');
@@ -72,7 +72,9 @@ function firstValidRelease(
       versionCode,
       versionName,
       releaseDate,
-      fileName: 'RideBoss.apk',
+      fileName: candidate.fileName && /^[A-Za-z0-9._-]+\.apk$/.test(candidate.fileName)
+        ? candidate.fileName
+        : 'RideBoss.apk',
     };
     if (candidate.sha && /^[a-fA-F0-9]{64}$/.test(candidate.sha)) result.sha256 = candidate.sha.toLowerCase();
     if (candidate.sourceSha && /^[a-fA-F0-9]{40}$/.test(candidate.sourceSha)) result.sourceSha = candidate.sourceSha.toLowerCase();
@@ -114,6 +116,7 @@ export function parsePublishedReleaseInfo(publishedRaw: string, candidateRaw: st
       buildStatus: published.get('BUILD_STATUS'),
       signingStatus: published.get('SIGNING_STATUS'),
       publicDownloadStatus: published.get('PUBLIC_DOWNLOAD_STATUS'),
+      fileName: published.get('FILE_NAME'),
     },
     {
       code: candidate.get('LAST_DISTRIBUTED_VERSION_CODE'),

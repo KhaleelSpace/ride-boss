@@ -50,18 +50,17 @@ data class VersionPolicyDto(
     @Json(name = "minSupportedVersion") val minSupportedVersion: Int = 1,
     @Json(name = "forceUpdate") val forceUpdate: Boolean = false,
     @Json(name = "updateMessage") val updateMessage: String? = null,
-    @Json(name = "latestVersionCode") val latestVersionCode: Int = 0
+    @Json(name = "latestVersionCode") val latestVersionCode: Int = 0,
+    @Json(name = "updateUrl") val updateUrl: String? = null
 ) {
     fun isUpdateAvailable(installedVersionCode: Int): Boolean =
         latestVersionCode > installedVersionCode
 
-    /**
-     * App version metadata is advisory only. Older supported APKs must remain
-     * usable even when a newer build is advertised or legacy server values set
-     * forceUpdate/minSupportedVersion.
-     */
-    @Suppress("UNUSED_PARAMETER")
-    fun allowsInstalledVersion(installedVersionCode: Int): Boolean = true
+    fun isForceUpdateRequired(installedVersionCode: Int): Boolean =
+        forceUpdate && minSupportedVersion > installedVersionCode
+
+    fun allowsInstalledVersion(installedVersionCode: Int): Boolean =
+        !isForceUpdateRequired(installedVersionCode)
 }
 
 // --- Plans ---

@@ -244,6 +244,7 @@ model AppConfig {
   minAppVersion       Int      @default(1)
   forceUpdate         Boolean  @default(false)
   updateMessage       String?  @default("A new version of Ride Boss is required to continue.")
+  updateUrl           String?
   updatedAt           DateTime @updatedAt
 }
 

@@ -46,6 +46,7 @@ export async function registerRoutes(app: FastifyInstance) {
       ...release,
       downloadUrl: '/download',
       releasePageUrl: '/release',
+      archiveUrl: config.APK_RELEASE_SITE_URL.trim() || null,
     };
   });
 
@@ -77,6 +78,12 @@ export async function registerRoutes(app: FastifyInstance) {
     const signingStatus = release.signingStatus === 'verified' ? 'Verified' : 'Not yet verified';
     const downloadStatus = release.publicDownloadStatus === 'verified' ? 'Verified' : 'Not yet verified';
     const buildNumber = release.sourceRunNumber ? `#${release.sourceRunNumber}` : 'Not recorded';
+    const archiveUrl = /^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s"'<>]*)?$/i.test(config.APK_RELEASE_SITE_URL.trim())
+      ? config.APK_RELEASE_SITE_URL.trim()
+      : '';
+    const archiveLink = archiveUrl
+      ? `<p class="note"><a href="${archiveUrl}" rel="nofollow">Browse previous Ride Boss releases</a></p>`
+      : '';
     // release.versionName is validated against a strict numeric version format by the metadata reader.
     const versionName = release.versionName;
 
@@ -139,6 +146,7 @@ export async function registerRoutes(app: FastifyInstance) {
         : 'This page shows the last recorded customer release. The green verification status appears only after the signed APK and the actual public download have both passed verification.'}
       The download button keeps the same permanent customer link when a new approved release is published.
     </p>
+    ${archiveLink}
   </main>
 </body>
 </html>`);

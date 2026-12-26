@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Record a verified customer publication and reserve the next India-date candidate.
+"""Record a verified public customer publication and reserve the next India-date candidate.
 
-This script is intentionally called only after the existing Drive file and the
-stable customer /download URL have both been verified against the candidate SHA.
-It does not contact Google Drive and never allocates a version during a build.
+This script is called only after the versioned APK and latest public alias have
+been fetched from the public download site and checked against the candidate SHA.
+It does not contact the hosting provider and never allocates a version during a build.
 """
 
 from __future__ import annotations
@@ -103,9 +103,10 @@ def build_updates(
     source_run_id: str,
     source_run_number: str,
     apk_size_bytes: str,
-    backup_file_id: str,
     today: date,
     published_at_utc: str,
+    backup_file_id: str | None = None,
+    apk_file_name: str | None = None,
 ) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
     if not re.fullmatch(r"[a-fA-F0-9]{64}", sha256):
         raise ValueError("--sha256 must be a 64-character hexadecimal SHA-256.")
@@ -117,8 +118,8 @@ def build_updates(
         raise ValueError("--source-run-number must be a positive GitHub Actions run number.")
     if not apk_size_bytes.isdigit() or int(apk_size_bytes) <= 0:
         raise ValueError("--apk-size-bytes must be a positive integer.")
-    if not backup_file_id.strip():
-        raise ValueError("--drive-backup-file-id is required.")
+    if backup_file_id is not None and not backup_file_id.strip():
+        raise ValueError("--drive-backup-file-id, when supplied, must not be blank.")
 
     version_code, version_name, release_date = validate_candidate(release_values)
     if published_values.get("VERSION_CODE"):
@@ -178,7 +179,7 @@ def build_updates(
         "SIGNING_STATUS": "verified",
         "PUBLIC_DOWNLOAD_STATUS": "verified",
         "PUBLISHED_AT_UTC": published_at_utc,
-        "FILE_NAME": "RideBoss.apk",
+        "FILE_NAME": apk_file_name or f"RideBoss-{version_name}-release.apk",
     })
 
     summary = {
@@ -215,7 +216,6 @@ def self_test() -> None:
         "source_run_id": "51986218036",
         "source_run_number": "1022",
         "apk_size_bytes": "22937600",
-        "backup_file_id": "private-drive-backup-id",
         "published_at_utc": "2026-12-26T15:00:00Z",
     }
 
@@ -228,6 +228,7 @@ def self_test() -> None:
     assert same_day_release["LAST_RESERVED_VERSION_CODE"] == "261226004"
     assert same_day_release["LAST_RESERVED_RELEASE_DATE"] == "2026-12-26"
     assert same_day_published["APK_SHA256"] == "a" * 64
+    assert same_day_published["FILE_NAME"] == "RideBoss-2026.12.26.004-release.apk"
     assert same_day_summary["published_version_code"] == "261226004"
 
     next_day_release, _, next_day_summary = build_updates(
@@ -259,7 +260,8 @@ def main() -> int:
     parser.add_argument("--source-run-id")
     parser.add_argument("--source-run-number")
     parser.add_argument("--apk-size-bytes")
-    parser.add_argument("--drive-backup-file-id")
+    parser.add_argument("--drive-backup-file-id", help="Optional legacy Drive backup identifier; unused by the versioned Render publisher.")
+    parser.add_argument("--apk-file-name", help="Published version-specific APK filename.")
     parser.add_argument("--today", help="Test override in YYYY-MM-DD format; normally India local date is used.")
     parser.add_argument("--dry-run", action="store_true", help="Validate and print the transition without changing either properties file.")
     args = parser.parse_args()
@@ -277,7 +279,6 @@ def main() -> int:
         args.source_run_id,
         args.source_run_number,
         args.apk_size_bytes,
-        args.drive_backup_file_id,
     )
     if any(value is None for value in required):
         parser.error("All release metadata arguments are required unless --self-test is used.")
@@ -302,6 +303,7 @@ def main() -> int:
         source_run_number=args.source_run_number,
         apk_size_bytes=args.apk_size_bytes,
         backup_file_id=args.drive_backup_file_id,
+        apk_file_name=args.apk_file_name,
         today=today,
         published_at_utc=published_at,
     )
@@ -313,7 +315,8 @@ def main() -> int:
     )
     published_order = (
         "VERSION_CODE", "VERSION_NAME", "RELEASE_DATE", "APK_SHA256",
-        "SOURCE_SHA", "SOURCE_RUN_ID", "PUBLISHED_AT_UTC", "FILE_NAME",
+        "SOURCE_SHA", "SOURCE_RUN_ID", "SOURCE_RUN_NUMBER", "PUBLISHED_AT_UTC",
+        "APK_SIZE_BYTES", "BUILD_STATUS", "SIGNING_STATUS", "PUBLIC_DOWNLOAD_STATUS", "FILE_NAME",
     )
     if args.dry_run:
         print("PASS: publication metadata transition validated; no files were changed.")

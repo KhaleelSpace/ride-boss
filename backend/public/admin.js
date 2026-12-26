@@ -2112,6 +2112,50 @@ function App() {
                   </div>
                 </div>
 
+                <div className="pt-4 border-t border-sageBorder space-y-4">
+                  <h3 className="text-sm font-bold text-darkForest uppercase">Android App Updates</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold uppercase text-mutedText mb-1">Minimum Supported Version Code</label>
+                      <input type="number" min="1" step="1"
+                        value={appConfig.minAppVersion ?? appConfig.versionPolicy?.minSupportedVersion ?? 1}
+                        onChange={(e) => setAppConfig({ ...appConfig, minAppVersion: e.target.value === '' ? '' : Math.max(1, parseInt(e.target.value, 10) || 1) })}
+                        className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold"
+                      />
+                      <p className="text-xs text-mutedText mt-1">Use the APK version code, not the display version name.</p>
+                    </div>
+                    <div className="flex items-center gap-3 rounded-xl border border-sageBorder bg-lightSage p-4">
+                      <input type="checkbox" id="forceUpdateToggle"
+                        checked={Boolean(appConfig.forceUpdate ?? appConfig.versionPolicy?.forceUpdate)}
+                        onChange={(e) => setAppConfig({ ...appConfig, forceUpdate: e.target.checked })}
+                        className="w-5 h-5 accent-forest rounded"
+                      />
+                      <label htmlFor="forceUpdateToggle" className="text-sm font-bold text-primaryText">
+                        Force Update (block older customer versions)
+                      </label>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-mutedText mb-1">Customer Update Download URL</label>
+                    <input type="url"
+                      value={appConfig.updateUrl || appConfig.versionPolicy?.updateUrl || ''}
+                      onChange={(e) => setAppConfig({ ...appConfig, updateUrl: e.target.value })}
+                      placeholder="https://ride-boss-backend.onrender.com/download"
+                      className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-mutedText mb-1">Customer Update Message</label>
+                    <textarea rows="2"
+                      value={appConfig.updateMessage || appConfig.versionPolicy?.updateMessage || ''}
+                      onChange={(e) => setAppConfig({ ...appConfig, updateMessage: e.target.value })}
+                      placeholder="A new version of Ride Boss is available. Please update to continue."
+                      className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
+                    />
+                  </div>
+                  <p className="text-xs text-mutedText">Force Update is OFF by default. When enabled, only non-admin accounts below the minimum version are blocked. Turn it OFF to return to optional update notices.</p>
+                </div>
+
                 <div className="pt-4 border-t border-sageBorder flex justify-end">
                   <button
                     type="submit"
