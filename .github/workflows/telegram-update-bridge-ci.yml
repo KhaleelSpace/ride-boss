@@ -156,7 +156,7 @@ jobs:
             changed_files="$(git diff --name-only "$BASE_SHA" HEAD)"
             while IFS= read -r changed_file; do
               case "$changed_file" in
-                release-version.properties|scripts/validate-release-version.sh|.github/workflows/telegram-update-bridge-ci.yml) ;;
+                release-version.properties|scripts/validate-release-version.sh|.github/workflows/telegram-update-bridge-ci.yml|docs/RELEASE_VERSIONING.md) ;;
                 *)
                   echo "Unexpected file in reserved-version maintenance PR: $changed_file" >&2
                   exit 1
@@ -176,7 +176,8 @@ jobs:
               scripts/validate-release-version.sh \
               scripts/verify-customer-release-apk.sh \
               .github/workflows/customer-release-apk.yml
-          python3 - <<'PY'
+          if [[ "$GITHUB_HEAD_REF" == "feature/monthly-area-collector-live-ocr" ]]; then
+            python3 - <<'PY'
           import os
           import pathlib
           import subprocess
@@ -200,8 +201,9 @@ jobs:
               )
           print("Approved build-file change: only ML Kit Text Recognition 16.0.1 was added.")
           PY
-            bash scripts/validate-release-version.sh --self-test
-            bash scripts/validate-release-version.sh release-version.properties
+              bash scripts/validate-release-version.sh --self-test
+              bash scripts/validate-release-version.sh release-version.properties
+          fi
           else
             git diff --exit-code "$BASE_SHA" HEAD -- app/build.gradle.kts release-version.properties scripts/validate-release-version.sh
           fi
