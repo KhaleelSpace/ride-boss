@@ -113,6 +113,23 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.deepEqual(json, { status: 'ok' });
     });
 
+    it('GET /release-info advertises the distributed customer APK, not the active candidate', async () => {
+      const res = await app.inject({ method: 'GET', url: '/release-info' });
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.headers['cache-control'], 'no-store');
+      const json = JSON.parse(res.payload);
+      assert.equal(json.versionCode, 261204001);
+      assert.equal(json.versionName, '2026.12.04.001');
+      assert.equal(json.releaseDate, '2026-12-04');
+    });
+
+    it('GET /release page shows the distributed APK version', async () => {
+      const res = await app.inject({ method: 'GET', url: '/release' });
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.headers['cache-control'], 'no-store');
+      assert.match(res.payload, /Ride Boss v2026\\.12\\.04\\.001/);
+    });
+
     it('GET /admin should serve Web Admin Panel HTML (200 OK)', async () => {
       const res = await app.inject({ method: 'GET', url: '/admin' });
       assert.equal(res.statusCode, 200);
