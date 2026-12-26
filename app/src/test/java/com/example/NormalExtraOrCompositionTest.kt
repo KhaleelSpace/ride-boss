@@ -135,12 +135,29 @@ class NormalExtraOrCompositionTest {
         assertEquals("STANDARD_ACCEPT_RULE", result.appliedRule)
         // A single ACCEPT decision reaches one coordinator action, not one per filter.
         assertTrue(result.reason.contains("Main Filter"))
+        assertTrue(result.reason.contains("PURE FILTER MATCHED: Main Filter MATCHED"))
     }
 
     @Test fun neitherFamilyMatchesStaysFiltered() {
         val result = engine.evaluateRide(offer.copy(extraAmountInRupees = 20f), config(main = true))
         assertEquals(RuleDecision.IGNORE, result.decision)
         assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.appliedRule)
+    }
+
+    @Test fun failedPureFiltersRecordTheClosestEnabledRowWithoutChangingDecision() {
+        val configured = config(main = true, extraMaster = false).copy(
+            fareFilterConfig = FareFilterConfig(150f),
+            distanceFilterConfig = DistanceFilterConfig(0.5f, 7f),
+            additionalNormalFilters = listOf(
+                normal.copy(minimumRupees = 130f, maxPickupKm = 1f, maxDropKm = 7f)
+            )
+        )
+        val result = engine.evaluateRide(offer, configured)
+        assertEquals(RuleDecision.IGNORE, result.decision)
+        assertEquals("ENABLED_FILTERS_NO_MATCH_RULE", result.appliedRule)
+        assertTrue(result.reason.contains(
+            "PURE FILTER CLOSEST: Filter 2 NOT MATCHED | Fare 121/130 FAIL | Pickup 0.6/1 km PASS | Drop 5/7 km PASS"
+        ))
     }
 
     @Test fun extraMasterOffDoesNotAffectPassingNormalFamily() {
