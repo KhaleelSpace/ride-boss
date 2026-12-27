@@ -3,6 +3,18 @@ import { getRideBossReleaseInfo } from '../release/release-info.js';
 
 const OFFICIAL_UPDATE_TELEGRAM_URL = 'https://t.me/RideBossOfficial';
 
+export function resolveCustomerUpdateUrl(
+  distributionUrl?: string,
+  distributionChannel?: string,
+  distributionStatus?: string,
+): string {
+  const isVerifiedOfficialPost =
+    distributionChannel === 'telegram' &&
+    distributionStatus === 'verified' &&
+    /^https:\/\/t\.me\/RideBossOfficial\/[1-9][0-9]*$/.test(distributionUrl || '');
+  return isVerifiedOfficialPost ? distributionUrl! : OFFICIAL_UPDATE_TELEGRAM_URL;
+}
+
 export class ConfigService {
   /**
    * Retrieves singleton AppConfig and combines with Feature Flags & Version rules
@@ -34,6 +46,11 @@ export class ConfigService {
     // Only a version recorded after its official Telegram APK post is confirmed
     // is advertised to customers. Unpublished build candidates are never exposed.
     const publishedRelease = getRideBossReleaseInfo();
+    const updateUrl = resolveCustomerUpdateUrl(
+      publishedRelease.distributionUrl,
+      publishedRelease.distributionChannel,
+      publishedRelease.distributionStatus,
+    );
 
     // Fetch feature flags
     const featureFlags = await prisma.featureFlag.findMany();
@@ -61,13 +78,13 @@ export class ConfigService {
       minAppVersion: configRecord.minAppVersion,
       forceUpdate: configRecord.forceUpdate,
       updateMessage: configRecord.updateMessage,
-      updateUrl: OFFICIAL_UPDATE_TELEGRAM_URL,
+      updateUrl,
       versionPolicy: {
         latestVersionCode: publishedRelease.versionCode,
         minSupportedVersion: configRecord.minAppVersion,
         forceUpdate: configRecord.forceUpdate,
         updateMessage: configRecord.updateMessage,
-        updateUrl: OFFICIAL_UPDATE_TELEGRAM_URL,
+        updateUrl,
       },
       featureFlags: flagsMap,
     };
