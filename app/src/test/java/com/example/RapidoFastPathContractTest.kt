@@ -53,18 +53,17 @@ class RapidoFastPathContractTest {
 
         assertTrue(adapter.contains("fun performAcceptWithSnapshot("))
         assertTrue(adapter.contains("isSnapshotStillCurrent(dispatchRoot, dispatchSnapshot, expectedOffer, executor)"))
-        assertTrue(adapter.contains("executor.performAcceptAndVerifyWithPrevalidatedNode("))
+        assertTrue(adapter.contains("executor.performAcceptWithPrevalidatedNode("))
         assertTrue(adapter.contains("root.refresh()"))
         assertTrue(adapter.contains("acceptNode.refresh()"))
         assertTrue(adapter.contains("isNodeWithin(snapshot.acceptNode, snapshot.orderCardContainer)"))
         assertTrue(adapter.contains("normalizedLocation(currentOffer.pickupArea) == normalizedLocation(expectedOffer.pickupArea)"))
         assertTrue(adapter.contains("sameNumber(currentOffer.fareInRupees, expectedOffer.fareInRupees)"))
 
-        val fastExecutor = adapter.substringAfter("fun performAcceptAndVerifyWithPrevalidatedNode(")
-            .substringBefore("override fun performAccept(rootNode:")
-        assertTrue(fastExecutor.indexOf("if (deferConfirmationScan)") >= 0)
-        assertTrue(fastExecutor.indexOf("RapidoAcceptResult.PendingConfirmation") <
-            fastExecutor.indexOf("val observation = checkConfirmationObservation(node)"))
+        val fastExecutor = adapter.substringAfter("fun performAcceptWithPrevalidatedNode(")
+            .substringBefore("override fun performAcceptAndVerify(rootNode:")
+        assertTrue(fastExecutor.contains("RapidoAcceptResult.PendingConfirmation"))
+        assertFalse(fastExecutor.contains("checkConfirmationObservation("))
 
         assertTrue(coordinator.contains("rapidoOfferSnapshot: com.example.platform.RapidoOfferSnapshot? = null"))
         assertTrue(coordinator.contains("adapter.performAcceptWithSnapshot("))
