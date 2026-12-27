@@ -130,6 +130,16 @@ import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 
 const val OFFICIAL_UPDATE_TELEGRAM_URL = "https://t.me/RideBossOfficial"
+private val OFFICIAL_RIDE_BOSS_UPDATE_POST_REGEX =
+    Regex("^https://t\\.me/RideBossOfficial/[1-9][0-9]*$")
+
+fun resolveRideBossUpdateUrl(candidate: String?): String {
+    val normalized = candidate?.trim().orEmpty()
+    return if (
+        normalized == OFFICIAL_UPDATE_TELEGRAM_URL ||
+        OFFICIAL_RIDE_BOSS_UPDATE_POST_REGEX.matches(normalized)
+    ) normalized else OFFICIAL_UPDATE_TELEGRAM_URL
+}
 
 @Composable
 fun HomeScreen(
@@ -226,14 +236,14 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Download the latest verified APK from the official Ride Boss Telegram channel.",
+                        text = "Open the verified release post, download the APK, then open it and tap Install. Keep your existing Ride Boss app installed.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
                         onClick = {
                             val updateIntent = Intent(
                                 Intent.ACTION_VIEW,
-                                Uri.parse(OFFICIAL_UPDATE_TELEGRAM_URL)
+                                Uri.parse(resolveRideBossUpdateUrl(updateUrl))
                             )
                             runCatching { context.startActivity(updateIntent) }
                                 .onFailure { Toast.makeText(context, "Could not open the Ride Boss update link.", Toast.LENGTH_SHORT).show() }

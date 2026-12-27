@@ -63,7 +63,7 @@ import com.example.ui.screens.diagnostics.DriverDiagnosticsScreen
 import com.example.ui.screens.collector.AreaCollectorScreen
 import com.example.ui.screens.insights.DriverInsightsScreen
 import com.example.ui.screens.home.HomeScreen
-import com.example.ui.screens.home.OFFICIAL_UPDATE_TELEGRAM_URL
+import com.example.ui.screens.home.resolveRideBossUpdateUrl
 import com.example.ui.screens.home.UpdateRequiredScreen
 import com.example.ui.screens.more.MoreScreen
 import com.example.ui.theme.*
@@ -210,7 +210,7 @@ fun MainScreen(
             message = appConfig.versionPolicy.updateMessage,
             onUpdate = {
                 runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OFFICIAL_UPDATE_TELEGRAM_URL)))
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(resolveRideBossUpdateUrl(appConfig.versionPolicy.updateUrl))))
                 }.onFailure {
                     Toast.makeText(context, "Could not open the Ride Boss update link.", Toast.LENGTH_LONG).show()
                 }

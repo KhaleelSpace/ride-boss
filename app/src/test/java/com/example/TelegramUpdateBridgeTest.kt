@@ -2,6 +2,7 @@ package com.example
 
 import com.example.network.model.VersionPolicyDto
 import com.example.ui.screens.home.OFFICIAL_UPDATE_TELEGRAM_URL
+import com.example.ui.screens.home.resolveRideBossUpdateUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,7 +41,17 @@ class TelegramUpdateBridgeTest {
         assertEquals("https://ride-boss-backend.onrender.com/download", policy.updateUrl)
     }
 
-    @Test fun allCustomerUpdateActionsUseTheOfficialTelegramChannel() {
-        assertEquals("https://t.me/RideBossOfficial", OFFICIAL_UPDATE_TELEGRAM_URL)
+    @Test fun updateActionsOpenTheExactVerifiedOfficialPostWhenAvailable() {
+        assertEquals(
+            "https://t.me/RideBossOfficial/456",
+            resolveRideBossUpdateUrl("https://t.me/RideBossOfficial/456")
+        )
+    }
+
+    @Test fun updateActionsFallBackToTheOfficialChannelForMissingOrUntrustedUrls() {
+        assertEquals(OFFICIAL_UPDATE_TELEGRAM_URL, resolveRideBossUpdateUrl(null))
+        assertEquals(OFFICIAL_UPDATE_TELEGRAM_URL, resolveRideBossUpdateUrl("https://example.com/fake.apk"))
+        assertEquals(OFFICIAL_UPDATE_TELEGRAM_URL, resolveRideBossUpdateUrl("https://t.me/OtherChannel/456"))
+        assertEquals(OFFICIAL_UPDATE_TELEGRAM_URL, resolveRideBossUpdateUrl("https://t.me/RideBossOfficial/not-a-post"))
     }
 }
