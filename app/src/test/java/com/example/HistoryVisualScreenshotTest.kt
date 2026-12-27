@@ -43,7 +43,7 @@ class HistoryVisualScreenshotTest {
             dropDistance = 5.0f,
             dropArea = "Osmania General Hospital, Afzalgunj, Hyderabad, Telangana 500012",
             decision = "SUCCESS-ACCEPTED",
-            decisionReason = "[MOCK SIMULATION] TB F1 MATCHED | Fare 199/180 PASS | Pickup 0.8/1 km PASS | Drop 5/6 min PASS • Matched GO TO Area 'My Favourites' • Base ₹180 + Tip ₹19",
+            decisionReason = "[MOCK SIMULATION] Ride meets Main Filter • PURE FILTER MATCHED: Main Filter MATCHED | Fare ₹199/₹180 PASS | Pickup 0.8/1 km PASS | Drop 5/6 km PASS • TB F1 MATCHED | Fare 199/180 PASS | Pickup 0.8/1 km PASS | Drop 23/25 min PASS • Matched GO TO Area 'My Favourites' • Base ₹180 + Tip ₹19",
             processingTimeMs = 4L,
             screenshotRef = null,
             timestamp = System.currentTimeMillis()
@@ -65,6 +65,7 @@ class HistoryVisualScreenshotTest {
         composeTestRule.onNodeWithText("ACCEPTED").fetchSemanticsNode()
         composeTestRule.onNodeWithText("₹199").fetchSemanticsNode()
         composeTestRule.onNodeWithText("TB F1 MATCHED", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Main Filter MATCHED", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("history_reason_panel").assertIsDisplayed()
         composeTestRule.onNodeWithText("Cancel Record").assertIsDisplayed()
         val reasonPanelTop = composeTestRule.onNodeWithTag("history_reason_panel")
