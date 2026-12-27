@@ -1,13 +1,6 @@
 name: One-time OPPO signing migration (internal only)
 
 on:
-  pull_request:
-    branches:
-      - main
-    paths:
-      - '.github/workflows/oppo-one-time-signing-migration.yml'
-      - 'app/build.gradle.kts'
-      - 'docs/OPPO_SIGNING_MIGRATION.md'
   workflow_dispatch:
     inputs:
       confirmation:
@@ -25,7 +18,7 @@ concurrency:
 jobs:
   validate-migration-path:
     name: Validate APK signing rotation using disposable keys
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirmation == 'MIGRATE_OPPO_CPH2455' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -157,6 +150,7 @@ jobs:
 
   build-oppo-migration:
     name: Build and verify one-time OPPO signing migration APK
+    needs: validate-migration-path
     if: ${{ github.ref == 'refs/heads/main' && inputs.confirmation == 'MIGRATE_OPPO_CPH2455' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
