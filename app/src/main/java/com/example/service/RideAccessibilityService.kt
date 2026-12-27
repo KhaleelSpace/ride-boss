@@ -1044,6 +1044,7 @@ class RideAccessibilityService : AccessibilityService() {
                     !com.example.rules.RideRuleEngine.isLiveOfferIncomplete(sourceOffer, filterConfig)
                 ) {
                     parsedSnapshot = sourceSnapshot
+                    RapidoStageOneTelemetry.recordParseSource(stageOneAttemptId, "EVENT_SOURCE_SUBTREE")
                     reportDetectionState("RAPIDO_EVENT_SOURCE_SNAPSHOT_USED")
                 }
             }
@@ -1055,6 +1056,10 @@ class RideAccessibilityService : AccessibilityService() {
         // Full verified-window parse is the safe fallback for null, partial or stale event sources.
         if (parsedSnapshot == null) {
             parsedSnapshot = matchingAdapter.parseOfferSnapshot(verifiedRoot)
+            RapidoStageOneTelemetry.recordParseSource(
+                stageOneAttemptId,
+                if (eventSource != null) "FULL_WINDOW_SOURCE_FALLBACK" else "FULL_WINDOW_NO_EVENT_SOURCE"
+            )
             if (eventSource != null) reportDetectionState("RAPIDO_EVENT_SOURCE_FALLBACK_TO_WINDOW")
         }
         var detectedOffer = parsedSnapshot?.offer
@@ -1077,6 +1082,7 @@ class RideAccessibilityService : AccessibilityService() {
             if (!freshRoot?.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) continue
             verifiedRoot = freshRoot!!
             parsedSnapshot = matchingAdapter.parseOfferSnapshot(verifiedRoot)
+            RapidoStageOneTelemetry.recordParseSource(stageOneAttemptId, "FULL_WINDOW_RETRY")
             detectedOffer = parsedSnapshot?.offer
         }
         if (detectedOffer == null) {
