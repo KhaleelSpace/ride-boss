@@ -813,6 +813,8 @@ private fun HistoryReasonPanel(
         append(displaySummary.substring(cursor))
     }
 
+    Spacer(modifier = Modifier.height(7.dp))
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
