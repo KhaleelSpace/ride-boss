@@ -990,7 +990,8 @@ class RideAccessibilityService : AccessibilityService() {
 
         if (coordinator.hasPendingConfirmations()) coordinator.checkPendingConfirmations(verifiedRoot)
 
-        var detectedOffer = matchingAdapter.parseNodeHierarchy(verifiedRoot)
+        var parsedSnapshot = matchingAdapter.parseOfferSnapshot(verifiedRoot)
+        var detectedOffer = parsedSnapshot?.offer
         if (detectedOffer == null) reportDetectionState("RAPIDO_ROOT_PRESENT_OFFER_NOT_PARSED")
         else if (com.example.rules.RideRuleEngine.isLiveOfferIncomplete(detectedOffer, filterConfig)) {
             reportDetectionState("RAPIDO_OFFER_INCOMPLETE")
@@ -1009,7 +1010,8 @@ class RideAccessibilityService : AccessibilityService() {
             val freshRoot = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
             if (!freshRoot?.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) continue
             verifiedRoot = freshRoot!!
-            detectedOffer = matchingAdapter.parseNodeHierarchy(verifiedRoot)
+            parsedSnapshot = matchingAdapter.parseOfferSnapshot(verifiedRoot)
+            detectedOffer = parsedSnapshot?.offer
         }
         if (detectedOffer == null) {
             reportDetectionState("RAPIDO_RETRY_EXHAUSTED_PARSER")
@@ -1044,11 +1046,13 @@ class RideAccessibilityService : AccessibilityService() {
                 // Collector OCR is queued independently and never awaited by the live action path.
                 // It uses a separate read-only worker for Pickup/Drop locality capture.
                 RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "OFFER_FORWARDED")
+                val actionSnapshot = parsedSnapshot?.copy(offer = classifiedOffer)
                 val processed = coordinator.processOffer(
                     offer = classifiedOffer,
                     rootNode = verifiedRoot,
                     liveRuntime = true,
-                    stageOneAttemptId = stageOneAttemptId
+                    stageOneAttemptId = stageOneAttemptId,
+                    rapidoOfferSnapshot = actionSnapshot
                 )
 
 
