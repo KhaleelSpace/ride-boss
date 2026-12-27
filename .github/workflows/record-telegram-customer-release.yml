@@ -41,22 +41,22 @@ jobs:
     timeout-minutes: 35
     environment:
       name: customer-publication
-      url: ${ inputs.telegram_post_url }}
+      url: ${{ inputs.telegram_post_url }}
     env:
-      GH_TOKEN: ${ github.token }}
-      SOURCE_RUN_ID: ${ inputs.source_run_id }}
-      EXPECTED_SHA256: ${ inputs.expected_sha256 }}
-      TELEGRAM_POST_URL: ${ inputs.telegram_post_url }}
-      OWNER_APPROVAL: ${ inputs.owner_approval }}
-      RELEASE_SOURCE_SHA: ${ github.sha }}
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+      EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+      TELEGRAM_POST_URL: ${{ inputs.telegram_post_url }}
+      OWNER_APPROVAL: ${{ inputs.owner_approval }}
+      RELEASE_SOURCE_SHA: ${{ github.sha }}
       OFFICIAL_TELEGRAM_CHANNEL: https://t.me/RideBossOfficial
-      RENDER_BACKEND_DEPLOY_HOOK_URL: ${ secrets.RENDER_BACKEND_DEPLOY_HOOK_URL }}
+      RENDER_BACKEND_DEPLOY_HOOK_URL: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK_URL }}
 
     steps:
       - name: Check out the exact current main revision
         uses: actions/checkout@v4
         with:
-          ref: ${ github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: true
 
@@ -159,7 +159,7 @@ jobs:
         id: metadata
         shell: bash
         env:
-          PUBLISHED_VERSION_CODE: ${ env.VERSION_CODE }}
+          PUBLISHED_VERSION_CODE: ${{ env.VERSION_CODE }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
