@@ -51,6 +51,14 @@ Successful main CI triggers the signed Customer Release workflow. Publication is
 
 The old Google Drive publication workflow is disabled. The existing Ride Boss `/download` route is retained; after one-time migration it redirects to `downloads/latest.apk`. Previous versioned files remain available.
 
+## First-publication legacy APK bootstrap
+
+The first publisher run must archive the exact currently distributed APK (version code `261204001`, version name `2026.12.04.001`). It first retries the existing `https://ride-boss-backend.onrender.com/download` route with bounded retry/backoff for transient HTTP 429 responses.
+
+If that route continues returning HTTP 429, place a copy of the exact already-distributed APK at `downloads/RideBoss-2026.12.04.001-release.apk` in the `KhaleelSpace/ride-boss-downloads` repository and commit it to `main`. The publisher recognizes that pre-seeded path and still independently verifies the Android package, exact version code/name, APK signature and permanent signer fingerprint before generating checksums or publishing any latest alias.
+
+Do not seed the new candidate APK, an older historical build, or a file from an untrusted mirror. If the source file cannot be obtained from the existing official customer distribution, stop and recover the original customer APK before retrying publication. The candidate APK remains unpublished until the full workflow verifies both the legacy archive and the new public files.
+
 ## Customer update policy
 
 The app advertises the last verified release from `published-release.properties`, never an unpublished candidate. The Admin panel can set the minimum supported version code, Force Update ON/OFF, customer update URL and message. Force Update defaults OFF. When enabled, only non-admin accounts below the minimum are blocked. When disabled, older versions remain usable and the Home screen shows an optional update notice. The update button opens the configured HTTPS destination, falling back to the official Ride Boss Telegram channel when no URL is configured.
