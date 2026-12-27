@@ -154,7 +154,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(res.headers['cache-control'], 'no-store');
       assert.match(res.payload, /Version 2026\.12\.04\.001/);
       assert.match(res.payload, /Version Code:<\/strong> 261204001/);
-      assert.match(res.payload, /Download Ride Boss APK/);
+      assert.match(res.payload, /Open Official Ride Boss Telegram/);
       assert.match(res.payload, /Signing:<\/strong> Not yet verified/);
       assert.match(res.payload, /Telegram Distribution:<\/strong> Not yet confirmed/);
       assert.match(res.payload, /https:\/\/t\.me\/RideBossOfficial/);
