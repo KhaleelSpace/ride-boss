@@ -611,6 +611,48 @@ class RideProcessingCoordinator(
             Log.e("RideProcessingCoordinator", "Failed to record history on confirm", e)
         }
 
+        // Voice is an observer of the already-positive Rapido confirmation only.
+        // It must never be connected to the Accept tap/dispatch or a pending decision.
+        if (pending.action == RuleDecision.ACCEPT &&
+            pending.offer.platform == RidePlatform.RAPIDO &&
+            context != null
+        ) {
+            // Voice preferences/TTS are deliberately handled asynchronously after confirmation.
+            // They must not delay the existing accepted popup or automation-off callback.
+            val voiceContext = context.applicationContext
+            val voiceOffer = pending.offer
+            val voiceAction = pending.action
+            val voiceFingerprint = pending.offerFingerprint
+            val voiceDetectedAt = pending.offer.detectedTimestamp
+            val voiceClickedAt = pending.clickTimestamp
+            coordinatorScope.launch(Dispatchers.IO) {
+                try {
+                    val voiceEnabled = preferencesRepository.acceptedOrderVoiceEnabled.first()
+                    val voiceLanguage = preferencesRepository.acceptedOrderVoiceLanguage.first()
+                    if (AcceptedOrderVoicePolicy.isEligible(
+                            platform = voiceOffer.platform,
+                            action = voiceAction,
+                            positivelyConfirmed = true,
+                            voiceEnabled = voiceEnabled,
+                            language = voiceLanguage
+                        )
+                    ) {
+                        val stableOrderIdentity = voiceOffer.bookingId?.takeIf { it.isNotBlank() }
+                            ?: voiceFingerprint.hashCode().toString()
+                        val voiceId = "$stableOrderIdentity|$voiceDetectedAt|$voiceClickedAt"
+                        AcceptedOrderVoiceAnnouncer.announceConfirmed(
+                            context = voiceContext,
+                            announcementId = voiceId,
+                            offer = voiceOffer,
+                            language = voiceLanguage
+                        )
+                    }
+                } catch (error: Exception) {
+                    Log.w("RideBossAcceptedVoice", "Accepted-order voice could not be queued.", error)
+                }
+            }
+        }
+
         // Accepted chime is not played for a confirmed rejection.
         if (pending.action == RuleDecision.ACCEPT) {
             val soundOfferKey = pending.offer.bookingId?.takeIf { it.isNotBlank() } ?: pending.offerFingerprint

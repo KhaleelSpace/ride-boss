@@ -152,6 +152,8 @@ class RidePreferencesRepository(private val context: Context) {
         val SOUND_ALERTS_ENABLED = booleanPreferencesKey("sound_alerts_enabled")
         val QUIET_MODE_ENABLED = booleanPreferencesKey("quiet_mode_enabled")
         val HIDE_RECENTS_PREVIEW_ENABLED = booleanPreferencesKey("hide_recents_preview_enabled")
+        val ACCEPTED_ORDER_VOICE_ENABLED = booleanPreferencesKey("accepted_order_voice_enabled_v1")
+        val ACCEPTED_ORDER_VOICE_LANGUAGE = stringPreferencesKey("accepted_order_voice_language_v1")
         val EXCLUSIVE_SMART_FILTER_MODE = stringPreferencesKey("exclusive_smart_filter_mode_v1")
         val KM_EARNINGS_SETS = stringPreferencesKey("km_earnings_sets_v1")
         val MIN_HOURLY_RUPEES_PER_HOUR = stringPreferencesKey("min_hourly_rupees_per_hour_v1")
@@ -191,6 +193,17 @@ class RidePreferencesRepository(private val context: Context) {
     /** Device-local privacy preference; deliberately excluded from account backup sync. */
     val hideRecentsPreviewEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[Keys.HIDE_RECENTS_PREVIEW_ENABLED] ?: false
+    }
+
+    val acceptedOrderVoiceEnabled: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[Keys.ACCEPTED_ORDER_VOICE_ENABLED] ?: false
+    }
+
+    val acceptedOrderVoiceLanguage: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.ACCEPTED_ORDER_VOICE_LANGUAGE]
+            ?.trim()?.lowercase()
+            ?.takeIf { it in setOf("en", "hi", "te") }
+            ?: "en"
     }
 
     val isTutorialCompleted: Flow<Boolean> = context.dataStore.data.map { prefs ->
@@ -868,6 +881,14 @@ class RidePreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.HIDE_RECENTS_PREVIEW_ENABLED] = enabled }
     }
 
+    suspend fun setAcceptedOrderVoiceEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
+        context.dataStore.edit { it[Keys.ACCEPTED_ORDER_VOICE_ENABLED] = enabled }
+    }
+
+    suspend fun setAcceptedOrderVoiceLanguage(language: String) = withContext(Dispatchers.IO) {
+        val safeLanguage = language.trim().lowercase().takeIf { it in setOf("en", "hi", "te") } ?: "en"
+        context.dataStore.edit { it[Keys.ACCEPTED_ORDER_VOICE_LANGUAGE] = safeLanguage }
+    }
 
     suspend fun createBackupSnapshot(): UserSettingsBackupDto = withContext(Dispatchers.IO) {
         val config = filterConfig.first()
@@ -919,6 +940,8 @@ class RidePreferencesRepository(private val context: Context) {
             olaEnabled = config.olaEnabled,
             autoAcceptEnabled = config.autoAcceptEnabled,
             soundAlertsEnabled = soundAlertsEnabled.first(),
+            acceptedOrderVoiceEnabled = acceptedOrderVoiceEnabled.first(),
+            acceptedOrderVoiceLanguage = acceptedOrderVoiceLanguage.first(),
             additionalNormalFilters = DynamicFilterRules.persistable(config.effectiveNormalFilters()),
             extraAmountFilters = DynamicFilterRules.persistable(config.extraAmountFilters),
             multipleFiltersMasterEnabled = config.multipleFiltersMasterEnabled,
@@ -1031,6 +1054,10 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.OLA_ENABLED] = snapshot.olaEnabled
             prefs[Keys.AUTO_ACCEPT_ENABLED] = snapshot.autoAcceptEnabled
             prefs[Keys.SOUND_ALERTS_ENABLED] = snapshot.soundAlertsEnabled
+            prefs[Keys.ACCEPTED_ORDER_VOICE_ENABLED] = snapshot.acceptedOrderVoiceEnabled
+            prefs[Keys.ACCEPTED_ORDER_VOICE_LANGUAGE] =
+                snapshot.acceptedOrderVoiceLanguage.trim().lowercase()
+                    .takeIf { it in setOf("en", "hi", "te") } ?: "en"
             prefs[Keys.ETA_FILTER_ENABLED] = snapshot.etaFilterEnabled
             prefs[Keys.ETA_MAX_PICKUP_MINUTES] = snapshot.maxPickupEtaMinutes?.toString() ?: "DISABLED"
             prefs[Keys.ETA_MAX_DROP_MINUTES] = snapshot.maxDropEtaMinutes?.toString() ?: "DISABLED"
