@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.repository.RidePreferencesRepository
+import com.example.service.AcceptedOrderVoiceAnnouncer
 import com.example.model.DirectSaveText
 import com.example.model.DirectFilterToggle
 import com.example.model.RideFilterConfig
@@ -96,6 +97,8 @@ fun SettingsScreen(
     val soundAlertsEnabled by preferencesRepository.soundAlertsEnabled.collectAsStateWithLifecycle(initialValue = true)
     val quietModeEnabled by preferencesRepository.quietModeEnabled.collectAsStateWithLifecycle(initialValue = false)
     val hideRecentsPreviewEnabled by preferencesRepository.hideRecentsPreviewEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val acceptedOrderVoiceEnabled by preferencesRepository.acceptedOrderVoiceEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val acceptedOrderVoiceLanguage by preferencesRepository.acceptedOrderVoiceLanguage.collectAsStateWithLifecycle(initialValue = "en")
     var notice by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var noticeCounter by remember { mutableStateOf(0) }
     // Keep only a private cache-file path in saved UI state, never the full JSON payload.
@@ -215,6 +218,119 @@ fun SettingsScreen(
                             }
                         }
                     }
+                )
+            }
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth().testTag("settings_accepted_order_voice_card"),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
+            border = CardDefaults.outlinedCardBorder().copy(
+                brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
+                width = 1.dp
+            )
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Accepted Order Voice",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                SettingSwitchRow(
+                    title = "Accepted Order Voice",
+                    subtitle = "Speak the fare and drop locality only after Rapido positively confirms acceptance",
+                    isChecked = acceptedOrderVoiceEnabled,
+                    onCheckedChange = { enabled ->
+                        scope.launch {
+                            try {
+                                preferencesRepository.setAcceptedOrderVoiceEnabled(enabled)
+                                if (enabled) {
+                                    AcceptedOrderVoiceAnnouncer.prepare(
+                                        context.applicationContext,
+                                        acceptedOrderVoiceLanguage
+                                    )
+                                } else {
+                                    AcceptedOrderVoiceAnnouncer.stopPending()
+                                }
+                                noticeCounter += 1
+                                notice = noticeCounter to if (enabled) {
+                                    "Accepted Order Voice ON."
+                                } else {
+                                    "Accepted Order Voice OFF."
+                                }
+                            } catch (_: Exception) {
+                                noticeCounter += 1
+                                notice = noticeCounter to "Could not save Accepted Order Voice. Please retry."
+                            }
+                        }
+                    }
+                )
+                Text(
+                    text = "Language",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("en" to "English", "hi" to "Hindi", "te" to "Telugu").forEach { (code, label) ->
+                        FilterChip(
+                            selected = acceptedOrderVoiceLanguage == code,
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        preferencesRepository.setAcceptedOrderVoiceLanguage(code)
+                                        AcceptedOrderVoiceAnnouncer.prepare(context.applicationContext, code)
+                                        noticeCounter += 1
+                                        notice = noticeCounter to "$label voice selected."
+                                    } catch (_: Exception) {
+                                        noticeCounter += 1
+                                        notice = noticeCounter to "Could not save voice language. Please retry."
+                                    }
+                                }
+                            },
+                            label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                            modifier = Modifier.weight(1f).testTag("settings_accepted_voice_language_$code"),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                selectedContainerColor = rideBossConceptAccent(),
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        AcceptedOrderVoiceAnnouncer.testVoice(
+                            context.applicationContext,
+                            acceptedOrderVoiceLanguage
+                        ) { success, message ->
+                            Toast.makeText(
+                                context,
+                                message,
+                                if (success) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("settings_accepted_voice_test_button")
+                ) {
+                    Text("Test Voice")
+                }
+                Text(
+                    text = "Media volume must be above zero. Silent/Vibrate mode can still play media audio. Android DND rules and Bluetooth audio routing remain in control. Install the selected voice data in Android Text-to-Speech settings if needed.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Voice is separate from Accepted Ride Sound and Quiet Mode. Pending, missed, failed and unconfirmed orders are never announced.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
