@@ -506,6 +506,91 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun keepAllFilterFamiliesAndGlobalModeAvailable_withoutDeletingSavedConfiguration() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
+        val preferences = source("repository/RidePreferencesRepository.kt")
+        val rules = source("rules/RideRuleEngine.kt")
+        val filterModel = source("model/RideFilter.kt")
+        val dynamicRules = source("model/DynamicFilterRule.kt")
+
+        // Main and Multiple filters remain available on Home.
+        assertTrue(home.contains("title = \"Main Filter\""))
+        assertTrue(home.contains("title = \"Multiple Ride Filters\""))
+        assertTrue(home.contains("config.effectiveNormalFilters()"))
+
+        // Global Filter Mode and Extra Amount Filters remain available on Filters.
+        assertTrue(filters.contains("GlobalFilterModeCard("))
+        assertTrue(filters.contains("Global Filter Mode"))
+        assertTrue(filters.contains("Fare Only"))
+        assertTrue(filters.contains("Distance Only"))
+        assertTrue(filters.contains("Both"))
+        assertTrue(filters.contains("config.extraAmountFilters"))
+        assertTrue(filters.contains("extra = true"))
+        assertTrue(filters.contains("DirectFilterToggle.EXTRA_MASTER"))
+
+        // All persisted filter families remain represented in the data and repository.
+        assertTrue(preferences.contains("DirectFilterToggle.MULTIPLE_MASTER"))
+        assertTrue(preferences.contains("DirectFilterToggle.EXTRA_MASTER"))
+        assertTrue(preferences.contains("Keys.MULTIPLE_FILTERS_MASTER"))
+        assertTrue(preferences.contains("Keys.EXTRA_FILTERS_MASTER"))
+        assertTrue(filterModel.contains("filterMode"))
+        assertTrue(filterModel.contains("additionalNormalFilters"))
+        assertTrue(filterModel.contains("extraAmountFilters"))
+        assertTrue(dynamicRules.contains("fromLegacy"))
+
+        // The engine still builds normal and extra candidates using the persisted config.
+        assertTrue(rules.contains("effectiveNormalFilters()"))
+        assertTrue(rules.contains("filterConfig.extraAmountFilters"))
+        assertTrue(rules.contains("FilterCandidate"))
+        assertTrue(rules.contains("filterMode"))
+    }
+
+    @Test
+    fun smartOrderAccept_runsOnlyAfterAreaFiltersAndTimeBasedGates() {
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val tracker = source("model/SmartOrderSkipTracker.kt")
+        val scorer = source("model/SmartOrderScorer.kt")
+        val rules = source("rules/RideRuleEngine.kt")
+        val home = source("ui/screens/home/HomeScreen.kt")
+
+        val configuredRules = coordinator.indexOf("var ruleResult = evaluateConfiguredRide()")
+        val timeBasedGate = coordinator.indexOf("filterConfig.timeBasedFiltersMasterEnabled", configuredRules)
+        val smartStage = coordinator.indexOf("smartOrderLiveSkipTracker.evaluateIfEligible", configuredRules)
+        val liveAcceptAction = coordinator.indexOf(
+            "if (ruleResult.decision == RuleDecision.ACCEPT)",
+            smartStage
+        )
+        assertTrue(configuredRules >= 0)
+        assertTrue("Time-Based gate must follow the normal Area/filter evaluation", timeBasedGate > configuredRules)
+        assertTrue("Smart scoring must follow the optional Time-Based gate", smartStage > timeBasedGate)
+        assertTrue("Live Accept dispatch must follow Smart scoring", liveAcceptAction > smartStage)
+
+        assertTrue(tracker.contains("liveRuntime"))
+        assertTrue(tracker.contains("offer.platform == RidePlatform.RAPIDO"))
+        assertTrue(tracker.contains("filterConfig.isSmartOrderAcceptEnabled"))
+        assertTrue(tracker.contains("autoAcceptEnabled"))
+        assertTrue(tracker.contains("ruleResult.decision == RuleDecision.ACCEPT"))
+        assertTrue(tracker.contains("!offer.isBundleOrder || filterConfig.isBundleOrdersEnabled"))
+        assertTrue(tracker.contains("!offer.isMultiStopOrder || filterConfig.isMultiStopOrdersEnabled"))
+        assertTrue(tracker.contains("hasExactGoToMatch = !ruleResult.matchedWord.isNullOrBlank()"))
+
+        val noGo = rules.indexOf("val matchedNoGo =")
+        val goTo = rules.indexOf("val enabledGoToGroups")
+        val normalAndExtra = rules.indexOf("val candidates =")
+        assertTrue("NO GO must be evaluated before GO TO", noGo >= 0 && noGo < goTo)
+        assertTrue("GO TO must be evaluated before normal/extra filter candidates", goTo < normalAndExtra)
+
+        assertTrue(scorer.contains("const val TARGET_SCORE = 80"))
+        assertTrue(scorer.contains("const val SAFETY_FLOOR_SCORE = 50"))
+        assertTrue(scorer.contains("SmartOrderDecision.SKIP_MISSING_DATA"))
+        assertTrue(scorer.contains("safeScore >= TARGET_SCORE"))
+        assertTrue("Missing Smart Order score data must fail closed", scorer.contains("score = null"))
+        assertTrue("Smart Order UI switch must be wired to saved configuration", home.contains("enabled = config.isSmartOrderAcceptEnabled"))
+        assertTrue(home.contains("DirectFilterToggle.SMART_ORDER_ACCEPT"))
+    }
+
+    @Test
     fun historySnapshots_calculateAcceptedFareAndSevenCalendarDayRanges() {
         val records = listOf(
             snapshotRide("accepted-1", "SUCCESS-ACCEPTED", "Accepted", 141f),

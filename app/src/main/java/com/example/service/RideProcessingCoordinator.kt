@@ -1080,10 +1080,29 @@ class RideProcessingCoordinator(
                 "[LIVE_DECISION] bookingId=${offer.bookingId} score=$scoreLabel decision=${smartEvaluation.decision} action=$action reason=${smartEvaluation.reason}"
             )
 
-            if (!smartAccept) {
+            val smartScore = smartEvaluation.score
+            val scoreDetails = if (smartScore == null) {
+                "SMART ORDER ACCEPT SKIPPED | Score unavailable/80"
+            } else {
+                "SMART ORDER ACCEPT ${if (smartAccept) "MATCHED" else "SKIPPED"}" +
+                    " | Score ${smartScore.score}/${SmartOrderScorer.TARGET_SCORE}" +
+                    " | Base ₹${smartScore.baseFareRupees.toInt()} + Tip ₹${smartScore.tipFareRupees.toInt()}" +
+                    " | Pickup ${offer.pickupDistanceKm} km | Drop ${offer.dropDistanceKm} km" +
+                    " | Total ${String.format(java.util.Locale.US, "%.1f", smartScore.totalDistanceKm)} km"
+            }
+            if (smartAccept) {
+                // Keep the original eligibility decision and append a truthful score receipt.
+                ruleResult = ruleResult.copy(
+                    reason = listOf(ruleResult.reason, scoreDetails)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" • ")
+                )
+            } else {
                 ruleResult = ruleResult.copy(
                     decision = RuleDecision.SKIP,
-                    reason = "Smart Order Accept: ${smartEvaluation.reason}",
+                    reason = listOf(scoreDetails, smartEvaluation.reason)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" • "),
                     appliedRule = "SMART_ORDER_ACCEPT"
                 )
             }
