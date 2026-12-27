@@ -506,6 +506,47 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun keepAllFilterFamiliesAndGlobalModeAvailable_withoutDeletingSavedConfiguration() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
+        val preferences = source("repository/RidePreferencesRepository.kt")
+        val rules = source("rules/RideRuleEngine.kt")
+        val filterModel = source("model/RideFilter.kt")
+        val dynamicRules = source("model/DynamicFilterRule.kt")
+
+        // Main and Multiple filters remain available on Home.
+        assertTrue(home.contains("title = \"Main Filter\""))
+        assertTrue(home.contains("title = \"Multiple Ride Filters\""))
+        assertTrue(home.contains("config.effectiveNormalFilters()"))
+
+        // Global Filter Mode and Extra Amount Filters remain available on Filters.
+        assertTrue(filters.contains("GlobalFilterModeCard("))
+        assertTrue(filters.contains("Global Filter Mode"))
+        assertTrue(filters.contains("Fare Only"))
+        assertTrue(filters.contains("Distance Only"))
+        assertTrue(filters.contains("Both"))
+        assertTrue(filters.contains("config.extraAmountFilters"))
+        assertTrue(filters.contains("extra = true"))
+        assertTrue(filters.contains("DirectFilterToggle.EXTRA_MASTER"))
+
+        // All persisted filter families remain represented in the data and repository.
+        assertTrue(preferences.contains("DirectFilterToggle.MULTIPLE_MASTER"))
+        assertTrue(preferences.contains("DirectFilterToggle.EXTRA_MASTER"))
+        assertTrue(preferences.contains("Keys.MULTIPLE_FILTERS_MASTER"))
+        assertTrue(preferences.contains("Keys.EXTRA_FILTERS_MASTER"))
+        assertTrue(filterModel.contains("filterMode"))
+        assertTrue(filterModel.contains("additionalNormalFilters"))
+        assertTrue(filterModel.contains("extraAmountFilters"))
+        assertTrue(dynamicRules.contains("fromLegacy"))
+
+        // The engine still evaluates normal and extra candidates; do not remove either family.
+        assertTrue(rules.contains("additionalNormalFilters"))
+        assertTrue(rules.contains("extraAmountFilters"))
+        assertTrue(rules.contains("FilterCandidate"))
+        assertTrue(rules.contains("filterMode"))
+    }
+
+    @Test
     fun smartOrderAccept_runsOnlyAfterAreaFiltersAndTimeBasedGates() {
         val coordinator = source("service/RideProcessingCoordinator.kt")
         val tracker = source("model/SmartOrderSkipTracker.kt")
