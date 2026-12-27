@@ -957,8 +957,21 @@ private fun RideHistoryItemCard(
 
             if (outcome == RideHistoryOutcome.ACCEPTED) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = { onDeleteAcceptedRecord(item.id) }, modifier = Modifier.testTag("delete_accepted_history_" + item.id)) {
-                        Text(text = "Cancel Record", color = CrimsonRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Surface(
+                        color = rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        TextButton(
+                            onClick = { onDeleteAcceptedRecord(item.id) },
+                            modifier = Modifier.testTag("delete_accepted_history_" + item.id)
+                        ) {
+                            Text(
+                                text = "Cancel Record",
+                                color = CrimsonRed,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
                 // Use the previously empty area below Cancel Record for the accepted-order
