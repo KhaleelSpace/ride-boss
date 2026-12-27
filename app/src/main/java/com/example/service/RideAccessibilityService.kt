@@ -758,6 +758,7 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     private fun currentCoordinatorCleanup(source: String = "service_cleanup") {
+        clearPendingEventSource()
         coordinator?.clearPopupPause(source = source)
         clearDuplicateCache()
     }
