@@ -30,12 +30,6 @@ jobs:
   publish:
     name: Disabled legacy Render APK publisher
     if: false
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' &&
-      github.actor == 'KhaleelSpace' &&
-      vars.RIDE_BOSS_DOWNLOADS_REPO != '' &&
-      vars.RIDE_BOSS_DOWNLOADS_SITE_URL != ''
     runs-on: ubuntu-latest
     environment:
       name: customer-publication
