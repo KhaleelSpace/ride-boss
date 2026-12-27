@@ -385,6 +385,128 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
 
+    /**
+     * Snapshot fast path. This is intentionally separate from the protected legacy executor:
+     * it dispatches only the exact, refreshed node from the already-validated order card, then
+     * returns PendingConfirmation so the existing independent Rapido observer owns confirmation.
+     */
+    fun performAcceptWithPrevalidatedNode(
+        rootNode: Any?,
+        bookingId: String?,
+        acceptNode: AccessibilityNodeInfo,
+        cardContainer: AccessibilityNodeInfo
+    ): RapidoAcceptResult {
+        val root = rootNode as? AccessibilityNodeInfo
+            ?: return RapidoAcceptResult.Failed("Rapido root is null or invalid")
+        if (RideAccessibilityService.isRapidoLiveContextSafe() == false) {
+            Log.w(DIAG_TAG, "[FAST ACCEPT BLOCKED] Rapido Captain is not the foreground app")
+            return RapidoAcceptResult.Failed("Rapido Captain is not foreground")
+        }
+
+        fun belongsToCard(candidate: AccessibilityNodeInfo): Boolean {
+            var current: AccessibilityNodeInfo? = candidate
+            var depth = 0
+            while (current != null && depth <= 12) {
+                if (current == cardContainer) return true
+                current = try { current.parent } catch (_: Exception) { null }
+                depth++
+            }
+            return false
+        }
+
+        if (!cardContainer.packageName?.toString().equals("com.rapido.rider", ignoreCase = true) ||
+            cardContainer.windowId != root.windowId ||
+            !runCatching { cardContainer.refresh() }.getOrDefault(false) ||
+            !belongsToCard(acceptNode) ||
+            !isFreshRapidoAcceptTarget(root, acceptNode)
+        ) {
+            return RapidoAcceptResult.Failed("Prevalidated Accept target is stale or no longer belongs to this order card")
+        }
+
+        val clickableNode = findClickableTarget(acceptNode, stopAtAncestor = cardContainer) ?: acceptNode
+        if (!belongsToCard(clickableNode) ||
+            !isFreshRapidoAcceptTarget(root, acceptNode) ||
+            !isFreshRapidoClickTarget(root, clickableNode)
+        ) {
+            return RapidoAcceptResult.Failed("Prevalidated clickable target is no longer safe")
+        }
+
+        var dispatched = try {
+            clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        } catch (_: Exception) {
+            false
+        }
+
+        if (!dispatched && clickableNode != acceptNode &&
+            belongsToCard(acceptNode) &&
+            isFreshRapidoAcceptTarget(root, acceptNode)
+        ) {
+            dispatched = try {
+                acceptNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        // Keep the existing verified-node gesture fallback for Rapido builds where ACTION_CLICK
+        // is exposed but not actionable. Never reuse a coordinate from an earlier offer.
+        if (!dispatched && isFreshRapidoAcceptTarget(root, acceptNode)) {
+            val bounds = Rect()
+            try {
+                acceptNode.getBoundsInScreen(bounds)
+            } catch (_: Exception) {
+                bounds.setEmpty()
+            }
+            val safeBounds = !bounds.isEmpty && bounds.width() >= 24 && bounds.height() >= 24 &&
+                acceptNode.isEnabled && acceptNode.isVisibleToUser
+            if (safeBounds) {
+                dispatched = RideAccessibilityService.dispatchLastResortTap(
+                    bounds.exactCenterX(),
+                    bounds.exactCenterY()
+                )
+            }
+        }
+
+        if (!dispatched) {
+            return RapidoAcceptResult.Failed("Prevalidated Rapido Accept target did not dispatch")
+        }
+
+        onAcceptActionDispatched?.invoke()
+        Log.i(DIAG_TAG, "[FAST ACCEPT DISPATCHED] exact parsed card target dispatched; awaiting independent Rapido confirmation bookingId=$bookingId")
+        return RapidoAcceptResult.PendingConfirmation
+    }
+
+    fun isFreshRapidoAcceptTarget(
+        rootNode: AccessibilityNodeInfo,
+        acceptNode: AccessibilityNodeInfo
+    ): Boolean {
+        return try {
+            if (!rootNode.packageName?.toString().equals("com.rapido.rider", ignoreCase = true) ||
+                !acceptNode.packageName?.toString().equals("com.rapido.rider", ignoreCase = true) ||
+                rootNode.windowId != acceptNode.windowId
+            ) return false
+            if (!rootNode.refresh() || !acceptNode.refresh()) return false
+            acceptNode.isEnabled && acceptNode.isVisibleToUser && isValidAcceptNode(acceptNode)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isFreshRapidoClickTarget(
+        rootNode: AccessibilityNodeInfo,
+        actionNode: AccessibilityNodeInfo
+    ): Boolean {
+        return try {
+            if (!actionNode.packageName?.toString().equals("com.rapido.rider", ignoreCase = true) ||
+                rootNode.windowId != actionNode.windowId
+            ) return false
+            if (!actionNode.refresh()) return false
+            actionNode.isEnabled && actionNode.isVisibleToUser
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
         val node = rootNode as? AccessibilityNodeInfo ?: return RapidoAcceptResult.Failed("Root node is null or invalid")
         if (RideAccessibilityService.isRapidoLiveContextSafe() == false) {
@@ -739,6 +861,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         if (stack.isNotEmpty() || visited >= 2000 || matches.size != 1) return null
         return matches.values.first()
     }
+
+    /** Search only within this subtree; never promote to its window/ancestor root. */
+    fun findAcceptNodeInSubtree(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+        searchAcceptInNode(root)
 
     fun findAcceptNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         // 1. Search in provided root
@@ -1574,6 +1700,18 @@ abstract class BasePlatformAdapter : PlatformAdapter {
     }
 }
 
+/**
+ * Ephemeral, same-read snapshot of one Rapido offer and its own Accept target.
+ * AccessibilityNodeInfo references must be refreshed and revalidated immediately before action.
+ */
+data class RapidoOfferSnapshot(
+    val offer: RideRuleInput,
+    val acceptNode: AccessibilityNodeInfo,
+    val orderCardContainer: AccessibilityNodeInfo,
+    val windowId: Int,
+    val capturedAtUptimeMs: Long
+)
+
 class RapidoAdapter(
     override val isAppInstalled: Boolean = true,
     private val actionExecutor: RapidoActionExecutor = DefaultRapidoActionExecutor()
@@ -1607,6 +1745,138 @@ class RapidoAdapter(
         } finally {
             executor.onAcceptActionDispatched = null
         }
+    }
+
+    /**
+     * Executes from the exact Accept target returned by parseOfferSnapshot().
+     * The same card is re-read locally immediately before dispatch; if it changed,
+     * the executor reacquires the current Rapido root and reparses rather than retargeting blindly.
+     */
+    fun performAcceptWithSnapshot(
+        rootNode: Any?,
+        bookingId: String?,
+        snapshot: RapidoOfferSnapshot,
+        expectedOffer: RideRuleInput,
+        onActionDispatched: () -> Unit
+    ): RapidoAcceptResult {
+        val executor = actionExecutor as? DefaultRapidoActionExecutor
+            ?: return actionExecutor.performAcceptAndVerify(rootNode, bookingId)
+
+        var dispatchRoot = rootNode as? AccessibilityNodeInfo
+            ?: return RapidoAcceptResult.Failed("Rapido root unavailable for snapshot dispatch")
+        var dispatchSnapshot = snapshot
+
+        if (!isSnapshotStillCurrent(dispatchRoot, dispatchSnapshot, expectedOffer, executor)) {
+            val freshRoot = try { executor.activeNodeSupplier?.invoke() } catch (_: Exception) { null }
+                ?: return RapidoAcceptResult.Failed("Original Rapido offer changed before dispatch")
+            if (!freshRoot.packageName?.toString().equals(packageName, ignoreCase = true) ||
+                !runCatching { freshRoot.refresh() }.getOrDefault(false)
+            ) {
+                return RapidoAcceptResult.Failed("Fresh Rapido root is no longer valid")
+            }
+            val freshSnapshot = parseOfferSnapshot(freshRoot)
+                ?: return RapidoAcceptResult.Failed("Current Rapido card could not be reparsed")
+            if (!isSnapshotStillCurrent(freshRoot, freshSnapshot, expectedOffer, executor)) {
+                return RapidoAcceptResult.Failed("Current Rapido card no longer matches the evaluated offer")
+            }
+            dispatchRoot = freshRoot
+            dispatchSnapshot = freshSnapshot
+            Log.i("RideBossRapidoSpeed", "[FAST SNAPSHOT] Reacquired and revalidated the same offer before Accept dispatch")
+        }
+
+        executor.onAcceptActionDispatched = onActionDispatched
+        return try {
+            executor.performAcceptWithPrevalidatedNode(
+                rootNode = dispatchRoot,
+                bookingId = bookingId,
+                acceptNode = dispatchSnapshot.acceptNode,
+                cardContainer = dispatchSnapshot.orderCardContainer
+            )
+        } finally {
+            executor.onAcceptActionDispatched = null
+        }
+    }
+
+    private fun isNodeWithin(
+        node: AccessibilityNodeInfo,
+        expectedAncestor: AccessibilityNodeInfo,
+        maxDepth: Int = 12
+    ): Boolean {
+        var current: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (current != null && depth <= maxDepth) {
+            if (current == expectedAncestor) return true
+            current = try { current.parent } catch (_: Exception) { null }
+            depth++
+        }
+        return false
+    }
+
+    private fun isSnapshotStillCurrent(
+        root: AccessibilityNodeInfo,
+        snapshot: RapidoOfferSnapshot,
+        expectedOffer: RideRuleInput,
+        executor: DefaultRapidoActionExecutor
+    ): Boolean {
+        if (!root.packageName?.toString().equals(packageName, ignoreCase = true) ||
+            root.windowId != snapshot.windowId ||
+            snapshot.orderCardContainer.windowId != root.windowId ||
+            !snapshot.orderCardContainer.packageName?.toString().equals(packageName, ignoreCase = true)
+        ) return false
+
+        if (!isNodeWithin(snapshot.orderCardContainer, root)) return false
+        if (!runCatching { snapshot.orderCardContainer.refresh() }.getOrDefault(false)) return false
+        if (!executor.isFreshRapidoAcceptTarget(root, snapshot.acceptNode)) return false
+        // The exact Accept target must still be inside this same card after refresh. Never
+        // allow a valid button elsewhere in the same Rapido window to receive this offer's tap.
+        if (!isNodeWithin(snapshot.acceptNode, snapshot.orderCardContainer)) return false
+
+        val currentCardTexts = mutableListOf<String>()
+        extractContainerTexts(snapshot.orderCardContainer, currentCardTexts)
+        if (currentCardTexts.isEmpty()) return false
+        val currentOffer = parseNodeTexts(currentCardTexts) ?: return false
+        val currentDropDistance = currentOffer.dropDistanceKm
+            ?: if (expectedOffer.dropDistanceKm != null && currentOffer.pickupDistanceKm != null) {
+                findBoundedSecondDistance(
+                    snapshot.orderCardContainer,
+                    root,
+                    currentOffer.pickupDistanceKm,
+                    currentOffer.fareInRupees
+                )
+            } else null
+
+        fun normalizedLocation(value: String): String =
+            value.lowercase()
+                .replace(Regex("""[^\p{L}\p{N}]"""), " ")
+                .trim()
+                .replace(Regex("""\s+"""), " ")
+
+        fun sameNumber(actual: Float?, expected: Float?): Boolean =
+            if (actual == null || expected == null) actual == expected
+            else actual.isFinite() && expected.isFinite() && kotlin.math.abs(actual - expected) <= 0.05f
+
+        val currentIsBundle = currentOffer.isBundleOrder ||
+            DefaultRapidoActionExecutor.isRapidoBundleOrder(
+                snapshot.orderCardContainer,
+                currentCardTexts
+            ) ||
+            DefaultRapidoActionExecutor.isRapidoBundleOrder(root, emptyList())
+        // Stop-count labels and the verified header Base + Tip split can change order eligibility
+        // even when the overall fare, distance and locality strings remain identical.
+        val currentIsMultiStop = currentCardTexts.any {
+            RideAccessibilityService.isStopCountBadgeText(it)
+        }
+
+        return sameNumber(currentOffer.fareInRupees, expectedOffer.fareInRupees) &&
+            sameNumber(currentOffer.baseFareInRupees, expectedOffer.baseFareInRupees) &&
+            sameNumber(currentOffer.tipFareInRupees, expectedOffer.tipFareInRupees) &&
+            sameNumber(currentOffer.extraAmountInRupees, expectedOffer.extraAmountInRupees) &&
+            sameNumber(currentOffer.pickupDistanceKm, expectedOffer.pickupDistanceKm) &&
+            sameNumber(currentDropDistance, expectedOffer.dropDistanceKm) &&
+            normalizedLocation(currentOffer.pickupArea) == normalizedLocation(expectedOffer.pickupArea) &&
+            normalizedLocation(currentOffer.dropArea) == normalizedLocation(expectedOffer.dropArea) &&
+            currentIsBundle == expectedOffer.isBundleOrder &&
+            currentIsMultiStop == expectedOffer.isMultiStopOrder
     }
 
     fun checkConfirmation(rootNode: Any?): RapidoConfirmationObservation {
@@ -1747,37 +2017,74 @@ class RapidoAdapter(
         return findOrderCardContainer(acceptNode, rootNode)
     }
 
-    override fun parseNodeHierarchy(rootNode: Any?): RideRuleInput? {
+    override fun parseNodeHierarchy(rootNode: Any?): RideRuleInput? =
+        parseOfferSnapshot(rootNode)?.offer
+
+    /**
+     * Parses an offer once and keeps the exact Accept target found for this same visible card.
+     * Callers must not cache this snapshot across orders or service reads.
+     */
+    fun parseOfferSnapshot(rootNode: Any?): RapidoOfferSnapshot? {
         val node = rootNode as? AccessibilityNodeInfo ?: return null
+        return parseOfferSnapshotInternal(node, globalClassificationRoot = node, sourceSubtreeOnly = false)
+    }
 
-        // 1. A genuine Rapido order card MUST have an active Accept CTA
-        val acceptNode = (actionExecutor as? DefaultRapidoActionExecutor)?.findAcceptNode(node)
-            ?: searchAcceptNode(node)
-            ?: return null
+    /**
+     * Source-first parser: searches only the supplied changed subtree. It does not widen the
+     * search to the full window; the caller uses the ordinary full-root parser as fallback.
+     */
+    fun parseOfferSnapshotFromSubtree(
+        subtreeRoot: AccessibilityNodeInfo,
+        fullRapidoRoot: AccessibilityNodeInfo
+    ): RapidoOfferSnapshot? {
+        if (subtreeRoot.windowId != fullRapidoRoot.windowId ||
+            !subtreeRoot.packageName?.toString().equals(packageName, ignoreCase = true) ||
+            !fullRapidoRoot.packageName?.toString().equals(packageName, ignoreCase = true)
+        ) return null
+        return parseOfferSnapshotInternal(
+            subtreeRoot,
+            globalClassificationRoot = fullRapidoRoot,
+            sourceSubtreeOnly = true
+        )
+    }
 
-        // 2. Locate the verified order card container (ancestor holding card details)
-        val orderCardContainer = findOrderCardContainer(acceptNode, node) ?: return null
+    private fun parseOfferSnapshotInternal(
+        node: AccessibilityNodeInfo,
+        globalClassificationRoot: AccessibilityNodeInfo,
+        sourceSubtreeOnly: Boolean
+    ): RapidoOfferSnapshot? {
+        // A genuine Rapido order card MUST have an active Accept CTA.
+        val defaultExecutor = actionExecutor as? DefaultRapidoActionExecutor
+        val acceptNode = if (sourceSubtreeOnly) {
+            defaultExecutor?.findAcceptNodeInSubtree(node) ?: searchAcceptNode(node)
+        } else {
+            defaultExecutor?.findAcceptNode(node) ?: searchAcceptNode(node)
+        } ?: return null
 
-        // 3. Extract node texts ONLY from the verified order card container
-        val cardTexts = mutableListOf<String>()
-        extractContainerTexts(orderCardContainer, cardTexts)
+        // Walk the Accept ancestry while accumulating sibling text once. This avoids rescanning
+        // the complete descendant tree separately at every ancestor level.
+        val cardSnapshot = findOrderCardSnapshot(acceptNode, node) ?: return null
+        val orderCardContainer = cardSnapshot.node
+        val cardTexts = cardSnapshot.texts
         if (cardTexts.isEmpty()) return null
 
-        // 4. Validate and parse offer strictly from the card texts
         val initialOffer = parseNodeTexts(cardTexts) ?: return null
         val isBundle = initialOffer.isBundleOrder ||
                 DefaultRapidoActionExecutor.isRapidoBundleOrder(orderCardContainer, cardTexts) ||
-                DefaultRapidoActionExecutor.isRapidoBundleOrder(node, emptyList())
-        val offerWithBundle = if (isBundle) initialOffer.copy(isBundleOrder = true) else initialOffer
+                DefaultRapidoActionExecutor.isRapidoBundleOrder(globalClassificationRoot, emptyList())
+        var offer = if (isBundle) initialOffer.copy(isBundleOrder = true) else initialOffer
 
-        // 5. If drop distance is missing for Next Order, inspect small bounded parent/sibling context
-        if (offerWithBundle.dropDistanceKm == null && offerWithBundle.pickupDistanceKm != null) {
-            val secondDist = findBoundedSecondDistance(orderCardContainer, node, offerWithBundle.pickupDistanceKm, offerWithBundle.fareInRupees)
+        // Preserve the established bounded Next Order fallback for a missing drop distance.
+        if (offer.dropDistanceKm == null && offer.pickupDistanceKm != null) {
+            val secondDist = findBoundedSecondDistance(
+                orderCardContainer, node, offer.pickupDistanceKm, offer.fareInRupees
+            )
             if (secondDist != null) {
-                val pDistInt = (offerWithBundle.pickupDistanceKm * 10).toInt()
+                val pDistInt = (offer.pickupDistanceKm * 10).toInt()
                 val dDistInt = (secondDist * 10).toInt()
-                val updatedBookingId = "RP_${(offerWithBundle.fareInRupees.toInt() * 31 + pDistInt * 17 + dDistInt) and 0x7FFFFFFF}"
-                return offerWithBundle.copy(
+                val updatedBookingId =
+                    "RP_${(offer.fareInRupees.toInt() * 31 + pDistInt * 17 + dDistInt) and 0x7FFFFFFF}"
+                offer = offer.copy(
                     dropDistanceKm = secondDist,
                     bookingId = updatedBookingId,
                     isBundleOrder = isBundle
@@ -1785,7 +2092,13 @@ class RapidoAdapter(
             }
         }
 
-        return offerWithBundle
+        return RapidoOfferSnapshot(
+            offer = offer,
+            acceptNode = acceptNode,
+            orderCardContainer = orderCardContainer,
+            windowId = globalClassificationRoot.windowId,
+            capturedAtUptimeMs = android.os.SystemClock.uptimeMillis()
+        )
     }
 
     private fun findBoundedSecondDistance(
@@ -1874,6 +2187,82 @@ class RapidoAdapter(
             }
         }
         return null
+    }
+
+    private data class RapidoOrderCardSnapshot(
+        val node: AccessibilityNodeInfo,
+        val texts: List<String>
+    )
+
+    private fun findOrderCardSnapshot(
+        acceptNode: AccessibilityNodeInfo,
+        rootNode: AccessibilityNodeInfo
+    ): RapidoOrderCardSnapshot? {
+        var current: AccessibilityNodeInfo? = try { acceptNode.parent } catch (_: Exception) { null }
+        var texts = mutableListOf<String>()
+        if (current == null) return null
+        extractContainerTexts(current, texts)
+
+        var bestCandidate: RapidoOrderCardSnapshot? = null
+        var depth = 0
+
+        while (current != null && depth <= 8) {
+            val combined = texts.joinToString(" ").lowercase()
+            if (combined.contains("complete ride") || combined.contains("today's earnings") ||
+                combined.contains("searching for orders")
+            ) break
+
+            val fareDetails = extractRapidoFareDetails(texts)
+            val (pickupDistance, dropDistance) = extractRapidoDistances(texts)
+            val (pickupLocation, dropLocation) = extractRapidoLocations(texts, dropDistance)
+            val hasFare = fareDetails != null && fareDetails.totalFare > 0f
+            val hasLocation = (pickupLocation != "Not available" && pickupLocation.isNotBlank()) ||
+                (dropLocation != "Not available" && dropLocation.isNotBlank()) ||
+                pickupDistance != null || dropDistance != null
+
+            if (hasFare && hasLocation) {
+                if (pickupDistance != null && dropDistance != null) {
+                    return RapidoOrderCardSnapshot(current, texts.toList())
+                }
+                if (bestCandidate == null) {
+                    bestCandidate = RapidoOrderCardSnapshot(current, texts.toList())
+                }
+            } else if (hasFare && bestCandidate == null) {
+                bestCandidate = RapidoOrderCardSnapshot(current, texts.toList())
+            }
+
+            // The supplied root is the visibility boundary. Never promote beyond it.
+            if (current == rootNode) break
+            val parent = try { current.parent } catch (_: Exception) { null } ?: break
+
+            // Rebuild the parent's text order from its own labels, the already-read current
+            // branch, and only the not-yet-read sibling subtrees.
+            val parentTexts = mutableListOf<String>()
+            parent.text?.toString()?.trim()?.let { if (it.isNotEmpty()) parentTexts.add(it) }
+            parent.contentDescription?.toString()?.trim()?.let { if (it.isNotEmpty()) parentTexts.add(it) }
+            val childCount = try { parent.childCount } catch (_: Exception) { 0 }
+            var reusedBranch = false
+            for (index in 0 until childCount) {
+                val child = try { parent.getChild(index) } catch (_: Exception) { null } ?: continue
+                if (!reusedBranch && child == current) {
+                    parentTexts.addAll(texts)
+                    reusedBranch = true
+                } else {
+                    extractContainerTexts(child, parentTexts)
+                }
+            }
+            if (!reusedBranch) {
+                // Some OEM Accessibility providers do not preserve node equality across parent
+                // lookups. Use the original full subtree read as a safe compatibility fallback.
+                parentTexts.clear()
+                extractContainerTexts(parent, parentTexts)
+            }
+
+            texts = parentTexts
+            current = parent
+            depth++
+        }
+        return bestCandidate
     }
 
     private fun findOrderCardContainer(

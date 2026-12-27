@@ -1,0 +1,92 @@
+package com.example
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Guards the Rapido source-first snapshot route and its final target/session safety checks. */
+class RapidoFastPathContractTest {
+
+    private fun source(relative: String): String {
+        val path = "src/main/java/com/example/$relative"
+        return listOf(File(path), File("app/$path")).first { it.isFile }.readText()
+    }
+
+    @Test
+    fun accessibilityReaderUsesSourceFirstThenVerifiedFullWindowFallback() {
+        val service = source("service/RideAccessibilityService.kt")
+        val adapter = source("platform/PlatformAdapters.kt")
+
+        assertTrue(service.contains("AccessibilityNodeInfo.obtain(it)"))
+        assertTrue(service.contains("pendingEventSource = eventSourceCopy"))
+        assertTrue(service.contains("processPlatformHierarchy("))
+        assertTrue(service.contains("parseOfferSnapshotFromSubtree("))
+        assertTrue(service.contains("findVerifiedRapidoRootFromEventSource(eventSource)"))
+        assertTrue(service.contains("sourceWindow.layer < topApplicationLayer"))
+        assertTrue(service.contains("RAPIDO_EVENT_SOURCE_WINDOW_ROOT_USED"))
+        assertTrue(service.contains("RAPIDO_EVENT_SOURCE_SNAPSHOT_USED"))
+        assertTrue(service.contains("RAPIDO_EVENT_SOURCE_FALLBACK_TO_WINDOW"))
+        assertTrue(service.contains("recordParseSource(stageOneAttemptId, \"EVENT_SOURCE_SUBTREE\")"))
+        assertTrue(service.contains("TYPE_VIEW_CLICKED"))
+
+        val subtreeParser = adapter.substringAfter("fun parseOfferSnapshotFromSubtree(")
+            .substringBefore("private fun parseOfferSnapshotInternal(")
+        assertTrue(subtreeParser.contains("subtreeRoot.windowId != fullRapidoRoot.windowId"))
+        assertTrue(subtreeParser.contains("sourceSubtreeOnly = true"))
+        assertFalse(subtreeParser.contains("findAcceptNode(node)"))
+    }
+
+    @Test
+    fun parserCapturesOneOfferCardAndExactAcceptTargetTogether() {
+        val adapter = source("platform/PlatformAdapters.kt")
+        assertTrue(adapter.contains("data class RapidoOfferSnapshot("))
+        assertTrue(adapter.contains("val acceptNode: AccessibilityNodeInfo"))
+        assertTrue(adapter.contains("val orderCardContainer: AccessibilityNodeInfo"))
+        assertTrue(adapter.contains("fun parseOfferSnapshot(rootNode: Any?)"))
+        assertTrue(adapter.contains("findOrderCardSnapshot(acceptNode, node)"))
+        assertTrue(adapter.contains("extractContainerTexts(child, parentTexts)"))
+        assertTrue(adapter.contains("findAcceptNodeInSubtree(root: AccessibilityNodeInfo)"))
+    }
+
+    @Test
+    fun firstAcceptUsesRefreshedSameCardTargetAndDefersFullWindowConfirmationRead() {
+        val adapter = source("platform/PlatformAdapters.kt")
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+
+        assertTrue(adapter.contains("fun performAcceptWithSnapshot("))
+        assertTrue(adapter.contains("isSnapshotStillCurrent(dispatchRoot, dispatchSnapshot, expectedOffer, executor)"))
+        assertTrue(adapter.contains("executor.performAcceptWithPrevalidatedNode("))
+        assertTrue(adapter.contains("rootNode.refresh()"))
+        assertTrue(adapter.contains("acceptNode.refresh()"))
+        assertTrue(adapter.contains("isNodeWithin(snapshot.acceptNode, snapshot.orderCardContainer)"))
+        assertTrue(adapter.contains("normalizedLocation(currentOffer.pickupArea) == normalizedLocation(expectedOffer.pickupArea)"))
+        assertTrue(adapter.contains("sameNumber(currentOffer.fareInRupees, expectedOffer.fareInRupees)"))
+        assertTrue(adapter.contains("sameNumber(currentOffer.baseFareInRupees, expectedOffer.baseFareInRupees)"))
+        assertTrue(adapter.contains("sameNumber(currentOffer.extraAmountInRupees, expectedOffer.extraAmountInRupees)"))
+        assertTrue(adapter.contains("currentIsMultiStop == expectedOffer.isMultiStopOrder"))
+
+        val fastExecutor = adapter.substringAfter("fun performAcceptWithPrevalidatedNode(")
+            .substringBefore("override fun performAcceptAndVerify(rootNode:")
+        assertTrue(fastExecutor.contains("RapidoAcceptResult.PendingConfirmation"))
+        assertFalse(fastExecutor.contains("checkConfirmationObservation("))
+
+        assertTrue(coordinator.contains("rapidoOfferSnapshot: com.example.platform.RapidoOfferSnapshot? = null"))
+        assertTrue(coordinator.contains("adapter.performAcceptWithSnapshot("))
+        assertTrue(coordinator.contains("adapter.performAcceptWithResult(rootNode, offer.bookingId)"))
+    }
+
+    @Test
+    fun optimizationDoesNotReplaceExistingFilterEngineOrChangeRejectPath() {
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val rules = source("rules/RideRuleEngine.kt")
+        val adapter = source("platform/PlatformAdapters.kt")
+
+        assertTrue(coordinator.contains("ruleEngine.evaluateRide("))
+        assertTrue(rules.contains("val matchedNoGo ="))
+        assertTrue(coordinator.contains("filterConfig.isAutoDeclineBadRidesEnabled"))
+        assertTrue(coordinator.contains("rejectAdapter.performRejectWithNode(rootNode, offer.bookingId)"))
+        assertTrue(adapter.contains("override fun performReject(rootNode: Any?, bookingId: String?)"))
+        assertFalse(coordinator.contains("rapidoOfferSnapshot?.let { it.offer } ?: offer"))
+    }
+}

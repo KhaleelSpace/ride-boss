@@ -64,6 +64,26 @@ class RapidoStageOneTelemetryTest {
     }
 
     @Test
+    fun parserSourceIsRecordedInTheLocalReportWithoutOrderContent() {
+        RapidoStageOneTelemetry.reset()
+        RapidoStageOneTelemetry.setCollectionEnabled(true)
+        val attemptId = RapidoStageOneTelemetry.beginRead(
+            eventUptimeMs = 100L,
+            callbackUptimeMs = 110L,
+            scheduledUptimeMs = 112L,
+            readerStartedUptimeMs = 120L,
+            elapsedNanos = 1_000_000L
+        ) ?: error("Enabled collection should create a read attempt")
+
+        RapidoStageOneTelemetry.recordParseSource(attemptId, "EVENT_SOURCE_SUBTREE")
+        RapidoStageOneTelemetry.markReadOutcome(attemptId, "OFFER_FORWARDED")
+
+        val snapshot = RapidoStageOneTelemetry.snapshots.value
+        assertEquals("EVENT_SOURCE_SUBTREE", snapshot.reads.single().parseSource)
+        assertTrue(RapidoStageOneTelemetry.report(snapshot).contains("Parser source (retained reads): EVENT_SOURCE_SUBTREE=1"))
+    }
+
+    @Test
     fun collectionOffDoesNotRecordNewCallbacksReadsOrClicks() {
         RapidoStageOneTelemetry.reset()
         RapidoStageOneTelemetry.setCollectionEnabled(false)
