@@ -106,6 +106,23 @@ class HistoryCompactReasonTest {
         )
     }
 
+    @Test fun acceptedTimeBasedHistoryShowsWinningNormalFilterAndTimeBasedGate() {
+        assertEquals(
+            "Main Filter MATCHED · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · " +
+                "TB F1 MATCHED · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 23/25 min ✓ · " +
+                "GO TO matched area: 'OC Titles'",
+            acceptedHistoryMatchSummary(
+                "Ride meets Main Filter (Fare: ₹105, Pickup: 0.3 km, Drop: 5.8 km) • " +
+                    "PURE FILTER MATCHED: Main Filter MATCHED | Fare ₹105/₹80 PASS | " +
+                    "Pickup 0.3/0.6 km PASS | Drop 5.8/15 km PASS | " +
+                    "TIME-BASED FILTER 1 MATCHED | Fare 105/80 PASS | " +
+                    "Pickup 0.3/0.6 km PASS | Drop 23/25 min PASS | " +
+                    "Drop time is estimated from distance, not live traffic. • " +
+                    "Matched Locality 'OC Titles'"
+            )
+        )
+    }
+
     @Test fun acceptedTimeBasedHistoryShowsFailureMarkForAnyNonPassingComparison() {
         assertEquals(
             "TB F2 NOT MATCHED · Fare ₹90/₹100 ✗ · Pickup 0.4/0.8 km ✓ · Drop 22/20 min ✗",
