@@ -108,6 +108,8 @@ class RideAccessibilityService : AccessibilityService() {
     private var pendingEventUptimeMs: Long? = null
     private var pendingCallbackUptimeMs: Long? = null
     private var pendingScheduledUptimeMs: Long? = null
+    // Latest event-source copy for a bounded source-first subtree read. It is never reused across passes.
+    private var pendingEventSource: AccessibilityNodeInfo? = null
 
     companion object {
         var isServiceConnected: Boolean = false
@@ -670,7 +672,8 @@ class RideAccessibilityService : AccessibilityService() {
         val info = AccessibilityServiceInfo().apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                     AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
-                    AccessibilityEvent.TYPE_WINDOWS_CHANGED
+                    AccessibilityEvent.TYPE_WINDOWS_CHANGED or
+                    AccessibilityEvent.TYPE_VIEW_CLICKED
             feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
             flags = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
                     AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
@@ -847,9 +850,19 @@ class RideAccessibilityService : AccessibilityService() {
         val liveAdapter = offerDetector.getAdapterForPackage(RAPIDO_CAPTAIN_PACKAGE) ?: return
         if (liveAdapter.platform != RidePlatform.RAPIDO) return
 
-        // 4. Single-flight processing: coalesced background execution
+        // 4. Single-flight processing: coalesced background execution.
+        // Copy only the latest event source; the worker refreshes it before any read and
+        // falls back to the currently verified full Rapido root if it is incomplete/stale.
+        val eventSourceCopy = if (isRapidoEvent) {
+            try { event.source?.let { AccessibilityNodeInfo.obtain(it) } } catch (_: Exception) { null }
+        } else null
         pendingPackageName = RAPIDO_CAPTAIN_PACKAGE
         val shouldStartWorker = synchronized(pendingEventLock) {
+            val previousSource = pendingEventSource
+            pendingEventSource = eventSourceCopy
+            if (previousSource != null && previousSource !== eventSourceCopy) {
+                runCatching { previousSource.recycle() }
+            }
             pendingEventUptimeMs = eventUptimeMs
             pendingCallbackUptimeMs = callbackUptimeMs
             pendingScheduledUptimeMs = android.os.SystemClock.uptimeMillis()
@@ -883,18 +896,26 @@ class RideAccessibilityService : AccessibilityService() {
                     RideRuntime.health.processingStarted()
                     // Snapshot both timestamps together. A callback arriving during this
                     // read may replace the pending pair for the next coalesced pass.
-                    val eventTimes = synchronized(pendingEventLock) {
-                        Triple(pendingEventUptimeMs, pendingCallbackUptimeMs, pendingScheduledUptimeMs)
+                    val readInput = synchronized(pendingEventLock) {
+                        val times = Triple(pendingEventUptimeMs, pendingCallbackUptimeMs, pendingScheduledUptimeMs)
+                        val source = pendingEventSource
+                        pendingEventSource = null
+                        times to source
                     }
                     val stageOneAttemptId = RapidoStageOneTelemetry.beginRead(
-                        eventTimes.first,
-                        eventTimes.second,
-                        eventTimes.third
+                        readInput.first.first,
+                        readInput.first.second,
+                        readInput.first.third
                     )
                     var readOutcome = "READ_COMPLETE"
                     try {
                         withTimeout(RuntimeHealthMonitor.WORKER_DEADLINE_MS) {
-                            processPlatformHierarchy(targetPkg, coordinator, stageOneAttemptId)
+                            processPlatformHierarchy(
+                                targetPkg,
+                                coordinator,
+                                stageOneAttemptId,
+                                readInput.second
+                            )
                         }
                     } catch (e: TimeoutCancellationException) {
                         readOutcome = "TIMEOUT"
@@ -908,6 +929,7 @@ class RideAccessibilityService : AccessibilityService() {
                     } finally {
                         RapidoStageOneTelemetry.finishRead(stageOneAttemptId, readOutcome)
                         RideRuntime.health.processingEnded()
+                        readInput.second?.let { source -> runCatching { source.recycle() } }
                     }
                 }
 
@@ -941,7 +963,8 @@ class RideAccessibilityService : AccessibilityService() {
     private suspend fun processPlatformHierarchy(
         targetPackage: String,
         coordinator: RideProcessingCoordinator,
-        stageOneAttemptId: Long?
+        stageOneAttemptId: Long?,
+        eventSource: AccessibilityNodeInfo? = null
     ) {
         currentCoroutineContext().ensureActive()
         if (!RideRuntime.health.requested || !RidePreferencesRepository.isRideBossRunningFast || !RideBossForegroundService.isRunning) return
@@ -990,7 +1013,41 @@ class RideAccessibilityService : AccessibilityService() {
 
         if (coordinator.hasPendingConfirmations()) coordinator.checkPendingConfirmations(verifiedRoot)
 
-        var parsedSnapshot = matchingAdapter.parseOfferSnapshot(verifiedRoot)
+        // Event Source First: try the changed node and a few of its current ancestors.
+        // Every candidate is refreshed and constrained to the already-verified Rapido window.
+        // A complete, matching offer can proceed without parsing the entire window hierarchy.
+        var parsedSnapshot: com.example.platform.RapidoOfferSnapshot? = null
+        var sourceCandidate = eventSource
+        var sourceDepth = 0
+        while (sourceCandidate != null && sourceDepth <= 6 && parsedSnapshot == null) {
+            val candidateIsRapido = sourceCandidate.packageName?.toString()
+                .equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
+            val candidateIsCurrentWindow = sourceCandidate.windowId == verifiedRoot.windowId
+            val candidateIsFresh = candidateIsRapido && candidateIsCurrentWindow &&
+                runCatching { sourceCandidate.refresh() }.getOrDefault(false)
+            if (candidateIsFresh) {
+                val sourceSnapshot = matchingAdapter.parseOfferSnapshotFromSubtree(
+                    sourceCandidate,
+                    verifiedRoot
+                )
+                val sourceOffer = sourceSnapshot?.offer
+                if (sourceSnapshot != null && sourceOffer != null &&
+                    !com.example.rules.RideRuleEngine.isLiveOfferIncomplete(sourceOffer, filterConfig)
+                ) {
+                    parsedSnapshot = sourceSnapshot
+                    reportDetectionState("RAPIDO_EVENT_SOURCE_SNAPSHOT_USED")
+                }
+            }
+            if (parsedSnapshot != null) break
+            sourceCandidate = try { sourceCandidate.parent } catch (_: Exception) { null }
+            sourceDepth++
+        }
+
+        // Full verified-window parse is the safe fallback for null, partial or stale event sources.
+        if (parsedSnapshot == null) {
+            parsedSnapshot = matchingAdapter.parseOfferSnapshot(verifiedRoot)
+            if (eventSource != null) reportDetectionState("RAPIDO_EVENT_SOURCE_FALLBACK_TO_WINDOW")
+        }
         var detectedOffer = parsedSnapshot?.offer
         if (detectedOffer == null) reportDetectionState("RAPIDO_ROOT_PRESENT_OFFER_NOT_PARSED")
         else if (com.example.rules.RideRuleEngine.isLiveOfferIncomplete(detectedOffer, filterConfig)) {
