@@ -821,6 +821,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         return matches.values.first()
     }
 
+    /** Search only within this subtree; never promote to its window/ancestor root. */
+    fun findAcceptNodeInSubtree(root: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+        searchAcceptInNode(root)
+
     fun findAcceptNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         // 1. Search in provided root
         val directFound = searchAcceptInNode(root)
@@ -1952,11 +1956,40 @@ class RapidoAdapter(
      */
     fun parseOfferSnapshot(rootNode: Any?): RapidoOfferSnapshot? {
         val node = rootNode as? AccessibilityNodeInfo ?: return null
+        return parseOfferSnapshotInternal(node, globalClassificationRoot = node, sourceSubtreeOnly = false)
+    }
 
+    /**
+     * Source-first parser: searches only the supplied changed subtree. It does not widen the
+     * search to the full window; the caller uses the ordinary full-root parser as fallback.
+     */
+    fun parseOfferSnapshotFromSubtree(
+        subtreeRoot: AccessibilityNodeInfo,
+        fullRapidoRoot: AccessibilityNodeInfo
+    ): RapidoOfferSnapshot? {
+        if (subtreeRoot.windowId != fullRapidoRoot.windowId ||
+            !subtreeRoot.packageName?.toString().equals(packageName, ignoreCase = true) ||
+            !fullRapidoRoot.packageName?.toString().equals(packageName, ignoreCase = true)
+        ) return null
+        return parseOfferSnapshotInternal(
+            subtreeRoot,
+            globalClassificationRoot = fullRapidoRoot,
+            sourceSubtreeOnly = true
+        )
+    }
+
+    private fun parseOfferSnapshotInternal(
+        node: AccessibilityNodeInfo,
+        globalClassificationRoot: AccessibilityNodeInfo,
+        sourceSubtreeOnly: Boolean
+    ): RapidoOfferSnapshot? {
         // A genuine Rapido order card MUST have an active Accept CTA.
-        val acceptNode = (actionExecutor as? DefaultRapidoActionExecutor)?.findAcceptNode(node)
-            ?: searchAcceptNode(node)
-            ?: return null
+        val defaultExecutor = actionExecutor as? DefaultRapidoActionExecutor
+        val acceptNode = if (sourceSubtreeOnly) {
+            defaultExecutor?.findAcceptNodeInSubtree(node) ?: searchAcceptNode(node)
+        } else {
+            defaultExecutor?.findAcceptNode(node) ?: searchAcceptNode(node)
+        } ?: return null
 
         // Keep the card container and Accept target together so the first action does not
         // needlessly search the entire Rapido window for the same button a second time.
@@ -1968,7 +2001,7 @@ class RapidoAdapter(
         val initialOffer = parseNodeTexts(cardTexts) ?: return null
         val isBundle = initialOffer.isBundleOrder ||
                 DefaultRapidoActionExecutor.isRapidoBundleOrder(orderCardContainer, cardTexts) ||
-                DefaultRapidoActionExecutor.isRapidoBundleOrder(node, emptyList())
+                DefaultRapidoActionExecutor.isRapidoBundleOrder(globalClassificationRoot, emptyList())
         var offer = if (isBundle) initialOffer.copy(isBundleOrder = true) else initialOffer
 
         // Preserve the established bounded Next Order fallback for a missing drop distance.
@@ -1993,7 +2026,7 @@ class RapidoAdapter(
             offer = offer,
             acceptNode = acceptNode,
             orderCardContainer = orderCardContainer,
-            windowId = node.windowId,
+            windowId = globalClassificationRoot.windowId,
             capturedAtUptimeMs = android.os.SystemClock.uptimeMillis()
         )
     }
