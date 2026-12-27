@@ -1,0 +1,220 @@
+name: Record Telegram Ride Boss customer release
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful Customer Release workflow run ID from the exact current main commit
+        required: true
+        type: string
+      expected_sha256:
+        description: Exact APK SHA-256 from that Customer Release artifact
+        required: true
+        type: string
+      telegram_post_url:
+        description: Exact public post link for the APK in https://t.me/RideBossOfficial
+        required: true
+        type: string
+      owner_approval:
+        description: Type RECORD-TELEGRAM-RIDE-BOSS-APK after confirming the APK post is live
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ride-boss-telegram-release-record
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  record:
+    name: Verify signed APK and record confirmed Telegram release
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'KhaleelSpace'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment:
+      name: customer-publication
+      url: ${ inputs.telegram_post_url }}
+    env:
+      GH_TOKEN: ${ github.token }}
+      SOURCE_RUN_ID: ${ inputs.source_run_id }}
+      EXPECTED_SHA256: ${ inputs.expected_sha256 }}
+      TELEGRAM_POST_URL: ${ inputs.telegram_post_url }}
+      OWNER_APPROVAL: ${ inputs.owner_approval }}
+      RELEASE_SOURCE_SHA: ${ github.sha }}
+      OFFICIAL_TELEGRAM_CHANNEL: https://t.me/RideBossOfficial
+      RENDER_BACKEND_DEPLOY_HOOK_URL: ${ secrets.RENDER_BACKEND_DEPLOY_HOOK_URL }}
+
+    steps:
+      - name: Check out the exact current main revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${ github.sha }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Validate owner confirmation, Telegram post link and source run
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]]
+          [[ "$GITHUB_ACTOR" == "KhaleelSpace" ]]
+          [[ "$OWNER_APPROVAL" == "RECORD-TELEGRAM-RIDE-BOSS-APK" ]]
+          [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$EXPECTED_SHA256" =~ ^[A-Fa-f0-9]{64}$ ]]
+          [[ "$TELEGRAM_POST_URL" =~ ^https://t\.me/RideBossOfficial/[1-9][0-9]*$ ]]
+          test -n "$RENDER_BACKEND_DEPLOY_HOOK_URL"
+
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
+          [[ "$CURRENT_MAIN_SHA" == "$RELEASE_SOURCE_SHA" ]]
+
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" > "$RUNNER_TEMP/source-run.json"
+          jq -e --arg sha "$RELEASE_SOURCE_SHA" \
+            '.name == "Build Ride Boss Customer Release APK" and
+             .head_branch == "main" and .head_sha == $sha and
+             .status == "completed" and .conclusion == "success"' \
+            "$RUNNER_TEMP/source-run.json" >/dev/null
+
+          VERSION_CODE="$(sed -n 's/^VERSION_CODE=//p' release-version.properties | head -n 1)"
+          VERSION_NAME="$(sed -n 's/^VERSION_NAME=//p' release-version.properties | head -n 1)"
+          SOURCE_RUN_NUMBER="$(jq -r '.run_number' "$RUNNER_TEMP/source-run.json")"
+          test -n "$VERSION_CODE" && test -n "$VERSION_NAME"
+          [[ "$SOURCE_RUN_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "SOURCE_RUN_NUMBER=$SOURCE_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - name: Run versioning and Telegram metadata self-tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/validate-release-version.sh --self-test
+          bash scripts/validate-release-version.sh release-version.properties
+          python3 -m py_compile scripts/record-customer-release.py
+          python3 scripts/record-customer-release.py --self-test
+
+      - name: Download and independently verify the signed Customer Release artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/customer-release-candidate"
+          gh run download "$SOURCE_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "RideBoss-customer-release-$VERSION_CODE" \
+            --dir "$RUNNER_TEMP/customer-release-candidate"
+
+          APK_COUNT="$(find "$RUNNER_TEMP/customer-release-candidate" -type f -name 'app-release.apk' | wc -l | tr -d ' ')"
+          HASH_COUNT="$(find "$RUNNER_TEMP/customer-release-candidate" -type f -name 'customer-release-apk.sha256' | wc -l | tr -d ' ')"
+          REPORT_COUNT="$(find "$RUNNER_TEMP/customer-release-candidate" -type f -name 'customer-release-verification.txt' | wc -l | tr -d ' ')"
+          [[ "$APK_COUNT" == "1" && "$HASH_COUNT" == "1" && "$REPORT_COUNT" == "1" ]]
+
+          APK_PATH="$(find "$RUNNER_TEMP/customer-release-candidate" -type f -name 'app-release.apk' -print -quit)"
+          HASH_PATH="$(find "$RUNNER_TEMP/customer-release-candidate" -type f -name 'customer-release-apk.sha256' -print -quit)"
+          SIDECAR_SHA="$(awk 'NR == 1 { print tolower($1) }' "$HASH_PATH")"
+          ACTUAL_SHA="$(sha256sum "$APK_PATH" | awk '{ print tolower($1) }')"
+          EXPECTED_SHA256="$(printf '%s' "$EXPECTED_SHA256" | tr '[:upper:]' '[:lower:]')"
+          [[ "$ACTUAL_SHA" == "$SIDECAR_SHA" && "$ACTUAL_SHA" == "$EXPECTED_SHA256" ]]
+
+          bash scripts/verify-customer-release-apk.sh "$APK_PATH" | tee "$RUNNER_TEMP/telegram-release-verification.txt"
+          APK_SIZE_BYTES="$(stat -c '%s' "$APK_PATH")"
+          APK_FILE_NAME="RideBoss-$VERSION_NAME-release.apk"
+          echo "APK_SHA256=$ACTUAL_SHA" >> "$GITHUB_ENV"
+          echo "APK_SIZE_BYTES=$APK_SIZE_BYTES" >> "$GITHUB_ENV"
+          echo "APK_FILE_NAME=$APK_FILE_NAME" >> "$GITHUB_ENV"
+
+      - name: Re-check main before recording Telegram distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
+          [[ "$CURRENT_MAIN_SHA" == "$RELEASE_SOURCE_SHA" ]]
+
+      - name: Record owner-confirmed Telegram post and reserve next candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/record-customer-release.py \
+            --release-version release-version.properties \
+            --published-release published-release.properties \
+            --sha256 "$APK_SHA256" \
+            --source-sha "$RELEASE_SOURCE_SHA" \
+            --source-run-id "$SOURCE_RUN_ID" \
+            --source-run-number "$SOURCE_RUN_NUMBER" \
+            --apk-size-bytes "$APK_SIZE_BYTES" \
+            --apk-file-name "$APK_FILE_NAME" \
+            --distribution-channel telegram \
+            --distribution-url "$TELEGRAM_POST_URL"
+          bash scripts/validate-release-version.sh release-version.properties
+          cp published-release.properties backend/published-release.properties
+          git diff --check
+
+      - name: Commit confirmed Telegram release metadata
+        id: metadata
+        shell: bash
+        env:
+          PUBLISHED_VERSION_CODE: ${ env.VERSION_CODE }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add release-version.properties published-release.properties backend/published-release.properties
+          git commit -m "chore(release): record Telegram-distributed Ride Boss $PUBLISHED_VERSION_CODE [skip ci]"
+
+          CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
+          [[ "$CURRENT_MAIN_SHA" == "$RELEASE_SOURCE_SHA" ]]
+          git push origin HEAD:refs/heads/main
+          echo "metadata_pushed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Redeploy backend to advertise the Telegram release
+        if: steps.metadata.outputs.metadata_pushed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          HTTP_CODE="$(curl --silent --show-error --output "$RUNNER_TEMP/backend-deploy-response.txt" --write-out '%{http_code}' --request POST "$RENDER_BACKEND_DEPLOY_HOOK_URL")"
+          [[ "$HTTP_CODE" =~ ^2 ]]
+
+      - name: Verify backend advertises the Telegram release
+        if: steps.metadata.outputs.metadata_pushed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERIFIED=false
+          for attempt in $(seq 1 24); do
+            if curl --fail --location --silent --show-error \
+              https://ride-boss-backend.onrender.com/api/v1/app-config \
+              -o "$RUNNER_TEMP/live-app-config.json"; then
+              if jq -e \
+                --argjson code "$VERSION_CODE" \
+                --arg url "$OFFICIAL_TELEGRAM_CHANNEL" \
+                '.data.versionPolicy.latestVersionCode == $code and .data.versionPolicy.updateUrl == $url' \
+                "$RUNNER_TEMP/live-app-config.json" >/dev/null; then
+                VERIFIED=true
+                break
+              fi
+            fi
+            echo "Waiting for backend to advertise the Telegram release (attempt $attempt/24)."
+            sleep 10
+          done
+          [[ "$VERIFIED" == true ]]
+
+      - name: Publish run summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Ride Boss Telegram release"
+            echo ""
+            echo "- Version: $VERSION_NAME ($VERSION_CODE)"
+            echo "- APK SHA-256: $APK_SHA256"
+            echo "- Telegram post: $TELEGRAM_POST_URL"
+            echo "- Channel: $OFFICIAL_TELEGRAM_CHANNEL"
+            echo ""
+            echo "This workflow records the owner-confirmed Telegram post; it does not upload the APK to Telegram."
+          } >> "$GITHUB_STEP_SUMMARY"
