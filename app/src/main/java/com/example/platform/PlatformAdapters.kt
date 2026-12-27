@@ -1782,20 +1782,27 @@ class RapidoAdapter(
 
         fun normalizedLocation(value: String): String =
             value.lowercase()
-                .replace(Regex("""[^\\p{L}\\p{N}]"""), " ")
+                .replace(Regex("""[^\p{L}\p{N}]"""), " ")
                 .trim()
-                .replace(Regex("""\\s+"""), " ")
+                .replace(Regex("""\s+"""), " ")
 
         fun sameNumber(actual: Float?, expected: Float?): Boolean =
             if (actual == null || expected == null) actual == expected
             else actual.isFinite() && expected.isFinite() && kotlin.math.abs(actual - expected) <= 0.05f
+
+        val currentIsBundle = currentOffer.isBundleOrder ||
+            DefaultRapidoActionExecutor.isRapidoBundleOrder(
+                snapshot.orderCardContainer,
+                currentCardTexts
+            ) ||
+            DefaultRapidoActionExecutor.isRapidoBundleOrder(root, emptyList())
 
         return sameNumber(currentOffer.fareInRupees, expectedOffer.fareInRupees) &&
             sameNumber(currentOffer.pickupDistanceKm, expectedOffer.pickupDistanceKm) &&
             sameNumber(currentDropDistance, expectedOffer.dropDistanceKm) &&
             normalizedLocation(currentOffer.pickupArea) == normalizedLocation(expectedOffer.pickupArea) &&
             normalizedLocation(currentOffer.dropArea) == normalizedLocation(expectedOffer.dropArea) &&
-            currentOffer.isBundleOrder == expectedOffer.isBundleOrder
+            currentIsBundle == expectedOffer.isBundleOrder
     }
 
     fun checkConfirmation(rootNode: Any?): RapidoConfirmationObservation {
