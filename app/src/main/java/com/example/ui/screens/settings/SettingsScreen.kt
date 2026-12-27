@@ -233,7 +233,7 @@ fun SettingsScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Accepted Order Voice",
+                    text = "Rapido Voice Announcements",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -285,7 +285,9 @@ fun SettingsScreen(
                                 scope.launch {
                                     try {
                                         preferencesRepository.setAcceptedOrderVoiceLanguage(code)
-                                        AcceptedOrderVoiceAnnouncer.prepare(context.applicationContext, code)
+                                        if (acceptedOrderVoiceEnabled) {
+                                            AcceptedOrderVoiceAnnouncer.prepare(context.applicationContext, code)
+                                        }
                                         noticeCounter += 1
                                         notice = noticeCounter to "$label voice selected."
                                     } catch (_: Exception) {
