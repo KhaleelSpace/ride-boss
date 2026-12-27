@@ -1,4 +1,4 @@
-name: Publish versioned Ride Boss customer APK
+name: "[DISABLED] Legacy Render APK publisher — use Telegram release workflow"
 
 on:
   workflow_dispatch:
@@ -28,7 +28,8 @@ concurrency:
 
 jobs:
   publish:
-    name: Publish and verify versioned customer APK
+    name: Disabled legacy Render APK publisher
+    if: false
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
