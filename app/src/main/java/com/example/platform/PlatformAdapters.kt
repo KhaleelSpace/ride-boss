@@ -1990,11 +1990,11 @@ class RapidoAdapter(
             defaultExecutor?.findAcceptNode(node) ?: searchAcceptNode(node)
         } ?: return null
 
-        // Keep the card container and Accept target together so the first action does not
-        // needlessly search the entire Rapido window for the same button a second time.
-        val orderCardContainer = findOrderCardContainer(acceptNode, node) ?: return null
-        val cardTexts = mutableListOf<String>()
-        extractContainerTexts(orderCardContainer, cardTexts)
+        // Walk the Accept ancestry while accumulating sibling text once. This avoids rescanning
+        // the complete descendant tree separately at every ancestor level.
+        val cardSnapshot = findOrderCardSnapshot(acceptNode, node) ?: return null
+        val orderCardContainer = cardSnapshot.node
+        val cardTexts = cardSnapshot.texts
         if (cardTexts.isEmpty()) return null
 
         val initialOffer = parseNodeTexts(cardTexts) ?: return null
@@ -2116,6 +2116,82 @@ class RapidoAdapter(
             }
         }
         return null
+    }
+
+    private data class RapidoOrderCardSnapshot(
+        val node: AccessibilityNodeInfo,
+        val texts: List<String>
+    )
+
+    private fun findOrderCardSnapshot(
+        acceptNode: AccessibilityNodeInfo,
+        rootNode: AccessibilityNodeInfo
+    ): RapidoOrderCardSnapshot? {
+        var current: AccessibilityNodeInfo? = try { acceptNode.parent } catch (_: Exception) { null }
+        var texts = mutableListOf<String>()
+        if (current == null) return null
+        extractContainerTexts(current, texts)
+
+        var bestCandidate: RapidoOrderCardSnapshot? = null
+        var depth = 0
+
+        while (current != null && depth <= 8) {
+            val combined = texts.joinToString(" ").lowercase()
+            if (combined.contains("complete ride") || combined.contains("today's earnings") ||
+                combined.contains("searching for orders")
+            ) break
+
+            val fareDetails = extractRapidoFareDetails(texts)
+            val (pickupDistance, dropDistance) = extractRapidoDistances(texts)
+            val (pickupLocation, dropLocation) = extractRapidoLocations(texts, dropDistance)
+            val hasFare = fareDetails != null && fareDetails.totalFare > 0f
+            val hasLocation = (pickupLocation != "Not available" && pickupLocation.isNotBlank()) ||
+                (dropLocation != "Not available" && dropLocation.isNotBlank()) ||
+                pickupDistance != null || dropDistance != null
+
+            if (hasFare && hasLocation) {
+                if (pickupDistance != null && dropDistance != null) {
+                    return RapidoOrderCardSnapshot(current, texts.toList())
+                }
+                if (bestCandidate == null) {
+                    bestCandidate = RapidoOrderCardSnapshot(current, texts.toList())
+                }
+            } else if (hasFare && bestCandidate == null) {
+                bestCandidate = RapidoOrderCardSnapshot(current, texts.toList())
+            }
+
+            // The supplied root is the visibility boundary. Never promote beyond it.
+            if (current == rootNode) break
+            val parent = try { current.parent } catch (_: Exception) { null } ?: break
+
+            // Rebuild the parent's text order from its own labels, the already-read current
+            // branch, and only the not-yet-read sibling subtrees.
+            val parentTexts = mutableListOf<String>()
+            parent.text?.toString()?.trim()?.let { if (it.isNotEmpty()) parentTexts.add(it) }
+            parent.contentDescription?.toString()?.trim()?.let { if (it.isNotEmpty()) parentTexts.add(it) }
+            val childCount = try { parent.childCount } catch (_: Exception) { 0 }
+            var reusedBranch = false
+            for (index in 0 until childCount) {
+                val child = try { parent.getChild(index) } catch (_: Exception) { null } ?: continue
+                if (!reusedBranch && child == current) {
+                    parentTexts.addAll(texts)
+                    reusedBranch = true
+                } else {
+                    extractContainerTexts(child, parentTexts)
+                }
+            }
+            if (!reusedBranch) {
+                // Some OEM Accessibility providers do not preserve node equality across parent
+                // lookups. Use the original full subtree read as a safe compatibility fallback.
+                parentTexts.clear()
+                extractContainerTexts(parent, parentTexts)
+            }
+
+            texts = parentTexts
+            current = parent
+            depth++
+        }
+        return bestCandidate
     }
 
     private fun findOrderCardContainer(
