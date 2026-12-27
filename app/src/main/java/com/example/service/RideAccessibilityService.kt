@@ -984,7 +984,7 @@ class RideAccessibilityService : AccessibilityService() {
 
         // Defense in depth: the live worker is Rapido-only, regardless of any future UI/model changes.
         if (!targetPackage.equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) return
-        val matchingAdapter = offerDetector.getAdapterForPackage(targetPackage) ?: return
+        val matchingAdapter = offerDetector.getAdapterForPackage(targetPackage) as? RapidoAdapter ?: return
         if (matchingAdapter.platform != RidePlatform.RAPIDO) return
 
         // If Rapido is disabled, do not parse, capture screenshots, write History, or act.
