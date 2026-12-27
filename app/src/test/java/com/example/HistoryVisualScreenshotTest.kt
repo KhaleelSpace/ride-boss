@@ -14,6 +14,7 @@ import com.example.ui.theme.RideBossTheme
 import com.example.viewmodel.HistoryFilterChip
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,7 +43,7 @@ class HistoryVisualScreenshotTest {
             dropDistance = 5.0f,
             dropArea = "Osmania General Hospital, Afzalgunj, Hyderabad, Telangana 500012",
             decision = "SUCCESS-ACCEPTED",
-            decisionReason = "[MOCK SIMULATION] Matched preferred GO TO Group: 'My Favourites' • Base ₹180 + Tip ₹19",
+            decisionReason = "[MOCK SIMULATION] TB F1 MATCHED | Fare 199/180 PASS | Pickup 0.8/1 km PASS | Drop 5/6 min PASS • Matched GO TO Area 'My Favourites' • Base ₹180 + Tip ₹19",
             processingTimeMs = 4L,
             screenshotRef = null,
             timestamp = System.currentTimeMillis()
@@ -63,6 +64,17 @@ class HistoryVisualScreenshotTest {
         composeTestRule.onNodeWithText("MOCK").fetchSemanticsNode()
         composeTestRule.onNodeWithText("ACCEPTED").fetchSemanticsNode()
         composeTestRule.onNodeWithText("₹199").fetchSemanticsNode()
+        composeTestRule.onNodeWithText("TB F1 MATCHED", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("history_reason_panel").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Cancel Record").assertIsDisplayed()
+        val reasonPanelTop = composeTestRule.onNodeWithTag("history_reason_panel")
+            .fetchSemanticsNode().boundsInRoot.top
+        val totalFareTop = composeTestRule.onNodeWithTag("history_total_fare")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "Accepted-order match details must appear above Total Fare",
+            reasonPanelTop < totalFareTop
+        )
         composeTestRule.onNodeWithText("Base ₹180 + Tip ₹19").fetchSemanticsNode()
         composeTestRule.onNodeWithText("Osmania General Hospital", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("ride_boss_brand_logo").assertIsDisplayed()
