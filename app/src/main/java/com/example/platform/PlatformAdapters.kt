@@ -569,8 +569,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 rootNode.windowId != actionNode.windowId
             ) return false
             if (!actionNode.refresh()) return false
-            actionNode.isEnabled && actionNode.isVisibleToUser &&
-                (actionNode.isClickable || actionNode.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK })
+            actionNode.isEnabled && actionNode.isVisibleToUser
         } catch (_: Exception) {
             false
         }
