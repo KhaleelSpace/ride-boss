@@ -172,8 +172,24 @@ jobs:
 
           CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
           [[ "$CURRENT_MAIN_SHA" == "$RELEASE_SOURCE_SHA" ]]
-          git push origin HEAD:refs/heads/main
-          echo "metadata_pushed=true" >> "$GITHUB_OUTPUT"
+
+          if git push origin HEAD:refs/heads/main; then
+            echo "metadata_pushed=true" >> "$GITHUB_OUTPUT"
+            echo "metadata_recorded=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Direct metadata push was blocked; opening a metadata-only PR. Do not repost this APK." >&2
+            METADATA_BRANCH="release/record-telegram-${PUBLISHED_VERSION_CODE}-${GITHUB_RUN_ID}"
+            git push origin "HEAD:refs/heads/$METADATA_BRANCH"
+            PR_URL="$(gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
+              --base main \
+              --head "$METADATA_BRANCH" \
+              --title "Record Telegram-distributed Ride Boss $PUBLISHED_VERSION_CODE" \
+              --body "The signed APK was manually posted to the official Ride Boss Telegram channel and owner-confirmed. This PR records the published release metadata only. Do not repost the APK or rerun the Telegram publication step.")"
+            echo "metadata_pushed=false" >> "$GITHUB_OUTPUT"
+            echo "metadata_recorded=false" >> "$GITHUB_OUTPUT"
+            echo "metadata_pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Redeploy backend to advertise the Telegram release
         if: steps.metadata.outputs.metadata_pushed == 'true'
