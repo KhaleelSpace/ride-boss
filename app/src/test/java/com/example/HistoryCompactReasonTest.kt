@@ -108,7 +108,7 @@ class HistoryCompactReasonTest {
 
     @Test fun acceptedTimeBasedHistoryShowsWinningNormalFilterAndTimeBasedGate() {
         assertEquals(
-            "Main Filter MATCHED · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · " +
+            "Main Filter MATCHED · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · Drop time ~23 min (estimate) · " +
                 "TB F1 MATCHED · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 23/25 min ✓ · " +
                 "GO TO matched area: 'OC Titles'",
             acceptedHistoryMatchSummary(
@@ -125,7 +125,7 @@ class HistoryCompactReasonTest {
 
     @Test fun acceptedHistoryShowsSmartOrderScoreReceipt() {
         assertEquals(
-            "Main Filter MATCHED · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · " +
+            "Main Filter MATCHED · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · Drop time ~23 min (estimate) · " +
                 "TB F1 MATCHED · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 23/25 min ✓ · " +
                 "Smart Order 82/80 ✓ · GO TO matched area: 'OC Titles'",
             acceptedHistoryMatchSummary(
