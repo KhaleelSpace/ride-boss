@@ -76,6 +76,24 @@ describe('Published customer release metadata', () => {
     assert.equal(release.sha256, 'c'.repeat(64));
   });
 
+  it('does not mark a Telegram distribution verified for a different channel or malformed post link', () => {
+    const release = parsePublishedReleaseInfo([
+      'VERSION_CODE=261226004',
+      'VERSION_NAME=2026.12.26.004',
+      'RELEASE_DATE=2026-12-26',
+      'APK_SHA256=' + 'd'.repeat(64),
+      'BUILD_STATUS=success',
+      'SIGNING_STATUS=verified',
+      'DISTRIBUTION_CHANNEL=telegram',
+      'DISTRIBUTION_URL=https://t.me/AnotherChannel/123',
+      'DISTRIBUTION_STATUS=verified',
+    ].join('\\n'), '');
+
+    assert.equal(release.distributionChannel, undefined);
+    assert.equal(release.distributionUrl, undefined);
+    assert.equal(release.distributionStatus, undefined);
+  });
+
   it('fails closed to the frozen production baseline when no published version can be resolved', () => {
     const release = parsePublishedReleaseInfo('', 'VERSION_CODE=261226004\nVERSION_NAME=2026.12.26.004');
     assert.equal(release.versionCode, 261110001);
