@@ -59,6 +59,9 @@ class RapidoFastPathContractTest {
         assertTrue(adapter.contains("isNodeWithin(snapshot.acceptNode, snapshot.orderCardContainer)"))
         assertTrue(adapter.contains("normalizedLocation(currentOffer.pickupArea) == normalizedLocation(expectedOffer.pickupArea)"))
         assertTrue(adapter.contains("sameNumber(currentOffer.fareInRupees, expectedOffer.fareInRupees)"))
+        assertTrue(adapter.contains("sameNumber(currentOffer.baseFareInRupees, expectedOffer.baseFareInRupees)"))
+        assertTrue(adapter.contains("sameNumber(currentOffer.extraAmountInRupees, expectedOffer.extraAmountInRupees)"))
+        assertTrue(adapter.contains("currentIsMultiStop == expectedOffer.isMultiStopOrder"))
 
         val fastExecutor = adapter.substringAfter("fun performAcceptWithPrevalidatedNode(")
             .substringBefore("override fun performAcceptAndVerify(rootNode:")
