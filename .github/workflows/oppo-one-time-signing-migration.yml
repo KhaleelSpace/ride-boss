@@ -49,6 +49,8 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install Android build tools
         shell: bash
@@ -253,6 +255,8 @@ jobs:
 
       - name: Set up Android SDK signing tools
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install required Android build tools
         shell: bash
