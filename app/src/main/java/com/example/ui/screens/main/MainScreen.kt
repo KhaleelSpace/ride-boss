@@ -204,16 +204,13 @@ fun MainScreen(
     }
 
     if (forceUpdateRequired) {
-        val configuredUrl = appConfig.versionPolicy.updateUrl?.trim()?.takeIf {
-            it.startsWith("https://", ignoreCase = true)
-        } ?: OFFICIAL_UPDATE_TELEGRAM_URL
         UpdateRequiredScreen(
             installedVersionCode = BuildConfig.VERSION_CODE,
             requiredVersionCode = appConfig.versionPolicy.minSupportedVersion,
             message = appConfig.versionPolicy.updateMessage,
             onUpdate = {
                 runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(configuredUrl)))
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OFFICIAL_UPDATE_TELEGRAM_URL)))
                 }.onFailure {
                     Toast.makeText(context, "Could not open the Ride Boss update link.", Toast.LENGTH_LONG).show()
                 }
