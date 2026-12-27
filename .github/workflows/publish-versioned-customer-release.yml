@@ -124,16 +124,37 @@ jobs:
           set -euo pipefail
           mkdir -p downloads-site/downloads
           if [[ ! -f downloads-site/downloads/manifest.json ]]; then
+            OLD_NAME="RideBoss-2026.12.04.001-release.apk"
             OLD_APK="$RUNNER_TEMP/RideBoss-current.apk"
-            curl --fail --location --silent --show-error https://ride-boss-backend.onrender.com/download -o "$OLD_APK"
+            SEEDED_OLD_APK="downloads-site/downloads/$OLD_NAME"
+
+            # Prefer a pre-seeded copy when the legacy public endpoint is rate-limited.
+            # The exact package, version, signature and permanent signer are still verified below.
+            if [[ -s "$SEEDED_OLD_APK" ]]; then
+              echo "Using pre-seeded legacy customer APK from the downloads repository."
+              cp "$SEEDED_OLD_APK" "$OLD_APK"
+            else
+              echo "Fetching the currently distributed APK from the existing customer /download route."
+              if ! curl --fail --location --silent --show-error \
+                --retry 8 --retry-all-errors --retry-delay 20 --retry-max-time 420 \
+                --connect-timeout 30 --max-time 240 \
+                --user-agent "RideBossCustomerReleasePublisher/1.1" \
+                --header "Cache-Control: no-cache, no-store" \
+                --write-out '\nFinal HTTP status: %{http_code}\n' \
+                https://ride-boss-backend.onrender.com/download \
+                --output "$OLD_APK"; then
+                echo "Legacy APK bootstrap failed. If the existing endpoint continues returning HTTP 429, add the exact currently distributed 261204001 APK at downloads/$OLD_NAME in the downloads repository, then rerun this owner-approved publication." >&2
+                exit 1
+              fi
+            fi
+
             test -s "$OLD_APK"
             BT="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
             "$BT/aapt" dump badging "$OLD_APK" | grep -F "package: name='com.aistudio.rideboss.rkpvw' versionCode='261204001' versionName='2026.12.04.001'"
             "$BT/apksigner" verify --verbose --print-certs "$OLD_APK" > "$RUNNER_TEMP/old-signer.txt"
             grep -Eqi 'certificate SHA-256 digest: 60753a250c7e500819d5a04a2d1b62d5a432cd79151ae47567de940c40eedbb0' "$RUNNER_TEMP/old-signer.txt"
             OLD_SHA="$(sha256sum "$OLD_APK" | awk '{print $1}')"
-            OLD_NAME="RideBoss-2026.12.04.001-release.apk"
-            cp "$OLD_APK" "downloads-site/downloads/$OLD_NAME"
+            cp "$OLD_APK" "$SEEDED_OLD_APK"
             printf '%s  %s\n' "$OLD_SHA" "$OLD_NAME" > "downloads-site/downloads/$OLD_NAME.sha256"
             cp "$OLD_APK" downloads-site/downloads/latest.apk
             printf '%s  latest.apk\n' "$OLD_SHA" > downloads-site/downloads/latest.apk.sha256
