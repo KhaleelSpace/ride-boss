@@ -45,6 +45,27 @@ import com.example.ui.theme.PrimaryForest
 import com.example.ui.theme.Slate600
 import com.example.viewmodel.MockOrderSimulationResult
 
+/**
+ * Keeps the mock-result headline aligned with the actual rule decision.
+ * In particular, a NO GO decision is REJECT (not IGNORE).
+ */
+internal fun mockOrderDecisionHeadline(
+    platform: RidePlatform,
+    decision: RuleDecision
+): String {
+    val outcome = when (decision) {
+        RuleDecision.ACCEPT -> "WOULD ACCEPT"
+        RuleDecision.REJECT -> "WOULD REJECT"
+        RuleDecision.SKIP -> "WOULD SKIP"
+        RuleDecision.IGNORE -> "WOULD IGNORE"
+    }
+    return if (platform == RidePlatform.UBER) {
+        "RIDE RULES: $outcome"
+    } else {
+        outcome
+    }
+}
+
 @Composable
 fun MockOrderSimulatorScreen(
     simulationResult: MockOrderSimulationResult?,
@@ -327,13 +348,10 @@ fun MockOrderSimulatorScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = if (simulation.input.platform == RidePlatform.UBER) {
-                            if (wouldAccept) "RIDE RULES: WOULD ACCEPT" else "RIDE RULES: WOULD IGNORE"
-                        } else if (wouldAccept) {
-                            "WOULD ACCEPT"
-                        } else {
-                            "WOULD IGNORE"
-                        },
+                        text = mockOrderDecisionHeadline(
+                            platform = simulation.input.platform,
+                            decision = simulation.result.decision
+                        ),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Black,
                         color = if (wouldAccept) PrimaryForest else CrimsonRed
