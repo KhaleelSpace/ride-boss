@@ -2136,13 +2136,16 @@ function App() {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold uppercase text-mutedText mb-1">Customer Update Download URL</label>
-                    <input type="url"
-                      value={appConfig.updateUrl || appConfig.versionPolicy?.updateUrl || ''}
-                      onChange={(e) => setAppConfig({ ...appConfig, updateUrl: e.target.value })}
-                      placeholder="https://ride-boss-backend.onrender.com/download"
-                      className="w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm"
-                    />
+                    <label className="block text-xs font-bold uppercase text-mutedText mb-1">Official Telegram Update Channel</label>
+                    <a
+                      href="https://t.me/RideBossOfficial"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block w-full px-4 py-2 bg-lightSage border border-sageBorder rounded-xl text-sm font-semibold text-darkForest underline"
+                    >
+                      https://t.me/RideBossOfficial
+                    </a>
+                    <p className="text-xs text-mutedText mt-1">The UPDATE APP button always opens this official channel. Customer APK releases are posted there after signature and checksum verification.</p>
                   </div>
                   <div>
                     <label className="block text-xs font-bold uppercase text-mutedText mb-1">Customer Update Message</label>
