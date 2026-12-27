@@ -7,9 +7,10 @@ import org.junit.Test
 
 class TimeBasedDropTimeEstimatorTest {
     @Test
-    fun estimatesDropMinutesUsingZeroCostDistanceFormula() {
-        assertEquals(22, TimeBasedDropTimeEstimator.estimateMinutes(5.4f))
-        assertEquals(27, TimeBasedDropTimeEstimator.estimateMinutes(7.2f))
+    fun estimatesDropMinutesUsingDistanceFormulaAndSevenMinuteBuffer() {
+        assertEquals(7, TimeBasedDropTimeEstimator.BUFFER_MINUTES)
+        assertEquals(29, TimeBasedDropTimeEstimator.estimateMinutes(5.4f))
+        assertEquals(34, TimeBasedDropTimeEstimator.estimateMinutes(7.2f))
     }
 
     @Test
@@ -18,6 +19,24 @@ class TimeBasedDropTimeEstimatorTest {
         assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(-1f))
         assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(Float.NaN))
         assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(Float.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun bufferedEstimateIsTheValueUsedByTimeBasedFilterComparisons() {
+        val bufferedMinutes = requireNotNull(TimeBasedDropTimeEstimator.estimateMinutes(6.5f))
+        assertEquals(32, bufferedMinutes)
+
+        val tooTight = TimeBasedOrderFilter("buffered-30", true, 80f, 0.6f, 30f)
+        val realisticLimit = TimeBasedOrderFilter("buffered-35", true, 80f, 0.6f, 35f)
+
+        assertFalse(tooTight.matches(100f, 0.3f, bufferedMinutes.toFloat()))
+        assertTrue(realisticLimit.matches(100f, 0.3f, bufferedMinutes.toFloat()))
+
+        val diagnostic = TimeBasedFilterHistoryDiagnosticBuilder.evaluate(
+            listOf(tooTight), 100f, 0.3f, bufferedMinutes.toFloat()
+        )
+        assertFalse(diagnostic?.matched == true)
+        assertTrue(diagnostic?.message?.contains("Drop 32/30 min FAIL") == true)
     }
 
     @Test
@@ -46,9 +65,11 @@ class TimeBasedDropTimeEstimatorTest {
     }
 
     @Test
-    fun estimatesScreenshotDropDistances() {
-        assertEquals(31, TimeBasedDropTimeEstimator.estimateMinutes(8.6f))
-        assertEquals(13, TimeBasedDropTimeEstimator.estimateMinutes(2.4f))
+    fun estimatesScreenshotDropDistancesWithSevenMinuteBuffer() {
+        assertEquals(38, TimeBasedDropTimeEstimator.estimateMinutes(8.6f))
+        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(2.4f))
+        assertEquals(32, TimeBasedDropTimeEstimator.estimateMinutes(6.5f))
+        assertEquals(41, TimeBasedDropTimeEstimator.estimateMinutes(9.5f))
     }
 
     @Test
