@@ -1,6 +1,6 @@
 # Ride Boss customer Release versioning and signing
 
-> Current distribution process: see [VERSIONED_RELEASE_DISTRIBUTION.md](VERSIONED_RELEASE_DISTRIBUTION.md). The Google Drive replacement workflow described in the historical sections below is disabled; the new versioned Render Static Site workflow is the active design. Do not configure or dispatch the legacy Drive publisher.
+> Current distribution process: see [TELEGRAM_CUSTOMER_RELEASE.md](TELEGRAM_CUSTOMER_RELEASE.md). Customer APKs are manually posted to the official Ride Boss Telegram channel after signed-artifact verification. The Render-hosted APK publisher is disabled.
 
 ## Frozen production compatibility baseline
 
@@ -42,7 +42,7 @@ Candidate `261226003` is already installed on the OPPO internal test phone and w
 
 All candidate version fields in `release-version.properties` are the single source of truth for Gradle. Gradle must not derive the version name from the current build date.
 
-The separately committed `published-release.properties` is the source of truth for the customer-facing `/release-info` and `/release` pages. It records only a release that has actually been published and verified. The initial record reflects the last-distributed code/date (261204001 / 2026-12-04); its version name `2026.12.04.001` follows the documented `YYYY.MM.DD.NNN` format. The old public APK's SHA-256 is not asserted here because it is not part of the verified release record available to this change. The next approved publication writes the candidate's verified SHA-256 and source provenance into this file.
+The separately committed `published-release.properties` is the source of truth for the customer-facing `/release-info`, `/release`, and app-config version policy. It records only a candidate that has been posted to the official Telegram channel and confirmed by the owner. The initial record reflects the last-distributed code/date (261204001 / 2026-12-04); its version name `2026.12.04.001` follows the documented `YYYY.MM.DD.NNN` format. The next confirmed Telegram release records the candidate's verified SHA-256, source provenance, and exact channel post URL.
 
 ## High-water mark and candidate reservation
 
@@ -50,7 +50,7 @@ The separately committed `published-release.properties` is the source of truth f
 
 `LAST_RESERVED_VERSION_CODE` and `LAST_RESERVED_RELEASE_DATE` record the immediately preceding candidate number that has already been assigned/built, whether or not it reached customers. This prevents a new candidate from reusing the version code of an unpublished APK that may already be installed on an internal test device. The current `VERSION_CODE` / `VERSION_NAME` are the active candidate and must be greater than both high-water marks.
 
-Rebuilding the current unpublished candidate retains its version code and version name; do not advance either high-water mark just because a rebuild succeeds. When allocating a new candidate, move the previous candidate code/date into the `LAST_RESERVED_*` fields. Move the `LAST_DISTRIBUTED_*` fields only after the corresponding candidate has actually been published and the permanent download route is confirmed to serve it.
+Rebuilding the current unpublished candidate retains its version code and version name; do not advance either high-water mark just because a rebuild succeeds. When allocating a new candidate, move the previous candidate code/date into the `LAST_RESERVED_*` fields. Move the `LAST_DISTRIBUTED_*` fields only after the corresponding candidate has been uploaded to the official Telegram channel and its exact post permalink has been confirmed by the owner.
 
 For example, after candidate `261226003` has been installed internally but not distributed, the next candidate is:
 
@@ -120,7 +120,7 @@ The repository administrator must configure the `customer-release` environment i
 
 The workflow uses a shared concurrency group with `queue: max` and `cancel-in-progress: false`, so customer Release builds run one at a time and pending runs are queued. The workflow does not allocate version numbers: every run reads the committed candidate. Repeated builds of the same unpublished candidate are allowed. The main-head check rejects queued runs pinned to a commit that is no longer the current `main` revision.
 
-## Approval-gated SmartDrivo-style customer publication
+## Retired Google Drive and Render publication history
 
 `.github/workflows/publish-customer-release.yml` adapts the SmartDrivo build → signed APK → checksum → publication → public-download verification sequence to Ride Boss's existing Google Drive distribution. Unlike SmartDrivo's no-approval flow, Ride Boss retains owner approval and a protected GitHub Environment. It is manually dispatched from `main` only and is restricted to the repository owner account (`KhaleelSpace`). The dispatch must include:
 - The successful `Build Ride Boss Customer Release APK` workflow run ID for the exact current main commit.
