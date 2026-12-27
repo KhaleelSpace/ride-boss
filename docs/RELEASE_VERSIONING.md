@@ -128,7 +128,7 @@ The current distribution process is documented in [TELEGRAM_CUSTOMER_RELEASE.md]
 - Manually post that exact APK artifact to `https://t.me/RideBossOfficial`.
 - Copy the public permalink for the APK post and run the protected `Record Telegram Ride Boss customer release` workflow.
 - The workflow verifies the artifact again, requires owner confirmation and the protected `customer-publication` Environment review, records the Telegram post metadata, reserves the next candidate, and redeploys the existing backend so app-config advertises the new version.
-- The Android Home update notice and Force Update action open the official Telegram channel. Force Update remains OFF by default.
+- The Android Home update notice and Force Update action open the exact verified Telegram release post when one is recorded, falling back to the official channel. Force Update remains OFF by default.
 
 The metadata workflow records an owner-confirmed post URL; it does not upload to or query Telegram. The owner is responsible for ensuring the exact verified APK is attached to the linked public channel post. Render is retained only for the Ride Boss backend and its app-config API. The Render Static Site and versioned APK archive are not part of customer distribution.
 
