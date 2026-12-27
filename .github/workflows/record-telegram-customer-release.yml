@@ -226,6 +226,9 @@ jobs:
       - name: Publish run summary
         if: always()
         shell: bash
+        env:
+          METADATA_PUSHED: ${{ steps.metadata.outputs.metadata_pushed }}
+          METADATA_PR_URL: ${{ steps.metadata.outputs.metadata_pr_url }}
         run: |
           {
             echo "## Ride Boss Telegram release"
@@ -234,6 +237,16 @@ jobs:
             echo "- APK SHA-256: $APK_SHA256"
             echo "- Telegram post: $TELEGRAM_POST_URL"
             echo "- Channel: $OFFICIAL_TELEGRAM_CHANNEL"
+            if [[ "$METADATA_PUSHED" == "true" ]]; then
+              echo "- Release metadata: committed to main"
+              echo "- Backend app-config: redeploy/verification requested"
+            elif [[ -n "$METADATA_PR_URL" ]]; then
+              echo "- Release metadata: awaiting metadata-only PR merge"
+              echo "- Metadata PR: $METADATA_PR_URL"
+              echo "- After merging the metadata PR, redeploy the existing Ride Boss backend once."
+            else
+              echo "- Release metadata: not committed; inspect the preceding failure before retrying."
+            fi
             echo ""
             echo "This workflow records the owner-confirmed Telegram post; it does not upload the APK to Telegram."
           } >> "$GITHUB_STEP_SUMMARY"
