@@ -1786,10 +1786,11 @@ class RapidoAdapter(
 
         executor.onAcceptActionDispatched = onActionDispatched
         return try {
-            executor.performAcceptAndVerifyWithPrevalidatedNode(
-                dispatchRoot,
-                bookingId,
-                dispatchSnapshot.acceptNode
+            executor.performAcceptWithPrevalidatedNode(
+                rootNode = dispatchRoot,
+                bookingId = bookingId,
+                acceptNode = dispatchSnapshot.acceptNode,
+                cardContainer = dispatchSnapshot.orderCardContainer
             )
         } finally {
             executor.onAcceptActionDispatched = null
