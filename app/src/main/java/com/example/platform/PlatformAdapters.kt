@@ -1702,6 +1702,102 @@ class RapidoAdapter(
         }
     }
 
+    /**
+     * Executes from the exact Accept target returned by parseOfferSnapshot().
+     * The same card is re-read locally immediately before dispatch; if it changed,
+     * the executor reacquires the current Rapido root and reparses rather than retargeting blindly.
+     */
+    fun performAcceptWithSnapshot(
+        rootNode: Any?,
+        bookingId: String?,
+        snapshot: RapidoOfferSnapshot,
+        expectedOffer: RideRuleInput,
+        onActionDispatched: () -> Unit
+    ): RapidoAcceptResult {
+        val executor = actionExecutor as? DefaultRapidoActionExecutor
+            ?: return actionExecutor.performAcceptAndVerify(rootNode, bookingId)
+
+        var dispatchRoot = rootNode as? AccessibilityNodeInfo
+            ?: return RapidoAcceptResult.Failed("Rapido root unavailable for snapshot dispatch")
+        var dispatchSnapshot = snapshot
+
+        if (!isSnapshotStillCurrent(dispatchRoot, dispatchSnapshot, expectedOffer, executor)) {
+            val freshRoot = try { executor.activeNodeSupplier?.invoke() } catch (_: Exception) { null }
+                ?: return RapidoAcceptResult.Failed("Original Rapido offer changed before dispatch")
+            if (!freshRoot.packageName?.toString().equals(packageName, ignoreCase = true) ||
+                !runCatching { freshRoot.refresh() }.getOrDefault(false)
+            ) {
+                return RapidoAcceptResult.Failed("Fresh Rapido root is no longer valid")
+            }
+            val freshSnapshot = parseOfferSnapshot(freshRoot)
+                ?: return RapidoAcceptResult.Failed("Current Rapido card could not be reparsed")
+            if (!isSnapshotStillCurrent(freshRoot, freshSnapshot, expectedOffer, executor)) {
+                return RapidoAcceptResult.Failed("Current Rapido card no longer matches the evaluated offer")
+            }
+            dispatchRoot = freshRoot
+            dispatchSnapshot = freshSnapshot
+            Log.i("RideBossRapidoSpeed", "[FAST SNAPSHOT] Reacquired and revalidated the same offer before Accept dispatch")
+        }
+
+        executor.onAcceptActionDispatched = onActionDispatched
+        return try {
+            executor.performAcceptAndVerifyWithPrevalidatedNode(
+                dispatchRoot,
+                bookingId,
+                dispatchSnapshot.acceptNode
+            )
+        } finally {
+            executor.onAcceptActionDispatched = null
+        }
+    }
+
+    private fun isSnapshotStillCurrent(
+        root: AccessibilityNodeInfo,
+        snapshot: RapidoOfferSnapshot,
+        expectedOffer: RideRuleInput,
+        executor: DefaultRapidoActionExecutor
+    ): Boolean {
+        if (!root.packageName?.toString().equals(packageName, ignoreCase = true) ||
+            root.windowId != snapshot.windowId ||
+            snapshot.orderCardContainer.windowId != root.windowId ||
+            !snapshot.orderCardContainer.packageName?.toString().equals(packageName, ignoreCase = true)
+        ) return false
+
+        if (!runCatching { snapshot.orderCardContainer.refresh() }.getOrDefault(false)) return false
+        if (!executor.isFreshRapidoAcceptTarget(root, snapshot.acceptNode)) return false
+
+        val currentCardTexts = mutableListOf<String>()
+        extractContainerTexts(snapshot.orderCardContainer, currentCardTexts)
+        if (currentCardTexts.isEmpty()) return false
+        val currentOffer = parseNodeTexts(currentCardTexts) ?: return false
+        val currentDropDistance = currentOffer.dropDistanceKm
+            ?: if (expectedOffer.dropDistanceKm != null && currentOffer.pickupDistanceKm != null) {
+                findBoundedSecondDistance(
+                    snapshot.orderCardContainer,
+                    root,
+                    currentOffer.pickupDistanceKm,
+                    currentOffer.fareInRupees
+                )
+            } else null
+
+        fun normalizedLocation(value: String): String =
+            value.lowercase()
+                .replace(Regex("""[^\\p{L}\\p{N}]"""), " ")
+                .trim()
+                .replace(Regex("""\\s+"""), " ")
+
+        fun sameNumber(actual: Float?, expected: Float?): Boolean =
+            if (actual == null || expected == null) actual == expected
+            else actual.isFinite() && expected.isFinite() && kotlin.math.abs(actual - expected) <= 0.05f
+
+        return sameNumber(currentOffer.fareInRupees, expectedOffer.fareInRupees) &&
+            sameNumber(currentOffer.pickupDistanceKm, expectedOffer.pickupDistanceKm) &&
+            sameNumber(currentDropDistance, expectedOffer.dropDistanceKm) &&
+            normalizedLocation(currentOffer.pickupArea) == normalizedLocation(expectedOffer.pickupArea) &&
+            normalizedLocation(currentOffer.dropArea) == normalizedLocation(expectedOffer.dropArea) &&
+            currentOffer.isBundleOrder == expectedOffer.isBundleOrder
+    }
+
     fun checkConfirmation(rootNode: Any?): RapidoConfirmationObservation {
         return DefaultRapidoActionExecutor.checkConfirmationObservation(rootNode)
     }
