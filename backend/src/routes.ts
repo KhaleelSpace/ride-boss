@@ -96,8 +96,8 @@ export async function registerRoutes(app: FastifyInstance) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080b09">
-  <meta name="description" content="Official Ride Boss Android APK download and release verification status.">
-  <title>Ride Boss — Official APK Download</title>
+  <meta name="description" content="Official Ride Boss Telegram release and signed APK verification status.">
+  <title>Ride Boss — Official Telegram Release</title>
   <style>
     *{box-sizing:border-box}
     body{margin:0;min-height:100vh;background:#080b09;color:#f3f5f3;font-family:Arial,Helvetica,sans-serif}
