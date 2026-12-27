@@ -54,7 +54,7 @@ class RapidoFastPathContractTest {
         assertTrue(adapter.contains("fun performAcceptWithSnapshot("))
         assertTrue(adapter.contains("isSnapshotStillCurrent(dispatchRoot, dispatchSnapshot, expectedOffer, executor)"))
         assertTrue(adapter.contains("executor.performAcceptWithPrevalidatedNode("))
-        assertTrue(adapter.contains("root.refresh()"))
+        assertTrue(adapter.contains("rootNode.refresh()"))
         assertTrue(adapter.contains("acceptNode.refresh()"))
         assertTrue(adapter.contains("isNodeWithin(snapshot.acceptNode, snapshot.orderCardContainer)"))
         assertTrue(adapter.contains("normalizedLocation(currentOffer.pickupArea) == normalizedLocation(expectedOffer.pickupArea)"))
