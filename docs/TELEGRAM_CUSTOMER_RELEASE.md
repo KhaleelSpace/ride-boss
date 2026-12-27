@@ -12,7 +12,7 @@ The official customer APK distribution channel is [https://t.me/RideBossOfficial
 6. Dispatch `.github/workflows/record-telegram-customer-release.yml` from `main` with the exact Customer Release run ID, exact APK SHA-256, Telegram post URL, and owner confirmation phrase `RECORD-TELEGRAM-RIDE-BOSS-APK`.
 7. Approve the protected `customer-publication` Environment deployment when GitHub requests it.
 8. The workflow re-downloads the same artifact and repeats the checksum and Release APK verification. It then records the Telegram distribution metadata, advances the distributed-version high-water mark, reserves the next candidate, and copies the metadata to the backend mirror. It commits metadata directly to `main` when repository rules allow. If direct pushes are blocked, it opens a metadata-only PR; merge that PR, then manually redeploy the existing backend so app-config reads the new metadata. Do not repost the APK or rerun publication just to record metadata.
-9. The backend app-config advertises the newly recorded version and always supplies `https://t.me/RideBossOfficial` as the update destination. Older app installations display the optional Home update notice. Tapping **UPDATE APP** opens the official Telegram channel.
+9. The backend app-config advertises the newly recorded version and supplies the exact verified Telegram APK post permalink as the update destination. Older app installations display the optional Home update notice. Tapping **UPDATE APP** opens that release post directly; if no verified post permalink is available, it safely falls back to the official channel.
 
 The metadata workflow does not upload a Telegram message or independently inspect Telegram through its API. The owner manually uploads the exact APK and confirms the public post URL; the protected workflow then verifies the GitHub artifact again before it records that owner-confirmed distribution.
 
@@ -39,14 +39,14 @@ The job is owner-only, checks that the selected Customer Release run succeeded o
 
 The metadata writer removes the legacy `PUBLIC_DOWNLOAD_STATUS` field because Ride Boss no longer claims that a Render-hosted APK was verified. `backend/published-release.properties` mirrors the root metadata because the Render backend service runs from the `backend` directory.
 
-An unpublished build candidate is never advertised. The app shows an update only after the protected Telegram metadata workflow has committed the confirmed release and the backend app-config reports its version code. The Home-screen update button and the Force Update screen both open the canonical Telegram channel, even if an older Admin configuration still contains a legacy custom update URL.
+An unpublished build candidate is never advertised. The app shows an update only after the protected Telegram metadata workflow has committed the confirmed release and the backend app-config reports its version code. The Home-screen update button and the Force Update screen both use the exact verified official Telegram release post when available. The Android app accepts only `https://t.me/RideBossOfficial` or a numbered post under that exact channel; missing, legacy, or untrusted URLs fall back to the canonical channel.
 
 ## Customer update policy
 
 - The regular Home update notice remains optional.
 - Force Update remains OFF by default. Do not enable it as part of this distribution migration.
 - If Force Update is later enabled by an Admin, the existing minimum-version enforcement remains unchanged; its update button opens the same official Telegram channel.
-- Customers install the APK from the Telegram post. Android may ask them to allow installation from the app they used to open Telegram or download the APK.
+- Customers tap the APK attachment in the Telegram release post, open the downloaded APK, and confirm **Install** in Android. Android may ask once for permission to install from the app used to open Telegram or download the APK. Ride Boss never silently installs an update.
 - Do not uninstall Ride Boss or clear customer app data as part of an in-place update. The permanent signing certificate and package name remain unchanged.
 
 ## Legacy hosting and stable link
