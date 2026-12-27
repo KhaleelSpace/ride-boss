@@ -1020,7 +1020,7 @@ class RideProcessingCoordinator(
                 dropMinutes = dropMinutes
             )
             if (detail != null) {
-                val detailReason = "${detail.message} | Drop time is estimated from distance, not live traffic."
+                val detailReason = "${detail.message} | Drop time includes a ${TimeBasedDropTimeEstimator.BUFFER_MINUTES} min buffer; it is estimated from distance, not live traffic."
                 if (detail.matched) {
                     ruleResult = ruleResult.copy(
                         reason = listOf(ruleResult.reason, detailReason)
