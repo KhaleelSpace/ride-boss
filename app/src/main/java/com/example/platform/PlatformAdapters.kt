@@ -385,163 +385,95 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
 
-    override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult =
-        performAcceptAndVerifyInternal(rootNode, bookingId, prevalidatedAcceptNode = null, deferConfirmationScan = false)
-
     /**
-     * Fast path for the target returned with the exact offer parse.
-     * The caller first revalidates the card contents; this executor refreshes the node again
-     * immediately before dispatch and does not synchronously rescan the whole window afterward.
+     * Snapshot fast path. This is intentionally separate from the protected legacy executor:
+     * it dispatches only the exact, refreshed node from the already-validated order card, then
+     * returns PendingConfirmation so the existing independent Rapido observer owns confirmation.
      */
-    fun performAcceptAndVerifyWithPrevalidatedNode(
+    fun performAcceptWithPrevalidatedNode(
         rootNode: Any?,
         bookingId: String?,
-        acceptNode: AccessibilityNodeInfo
-    ): RapidoAcceptResult =
-        performAcceptAndVerifyInternal(
-            rootNode,
-            bookingId,
-            prevalidatedAcceptNode = acceptNode,
-            deferConfirmationScan = true
-        )
-
-    private fun performAcceptAndVerifyInternal(
-        rootNode: Any?,
-        bookingId: String?,
-        prevalidatedAcceptNode: AccessibilityNodeInfo?,
-        deferConfirmationScan: Boolean
+        acceptNode: AccessibilityNodeInfo,
+        cardContainer: AccessibilityNodeInfo
     ): RapidoAcceptResult {
-        val node = rootNode as? AccessibilityNodeInfo ?: return RapidoAcceptResult.Failed("Root node is null or invalid")
+        val root = rootNode as? AccessibilityNodeInfo
+            ?: return RapidoAcceptResult.Failed("Rapido root is null or invalid")
         if (RideAccessibilityService.isRapidoLiveContextSafe() == false) {
-            Log.w(DIAG_TAG, "[ACCEPT BLOCKED] Rapido Captain is not the foreground app")
+            Log.w(DIAG_TAG, "[FAST ACCEPT BLOCKED] Rapido Captain is not the foreground app")
             return RapidoAcceptResult.Failed("Rapido Captain is not foreground")
         }
 
-        // Bundle eligibility is decided by RideRuleEngine from the saved Bundle Orders toggle.
-        // The executor only performs an already-approved action.
-        if (isRapidoBundleOrder(node)) {
-            Log.i(DIAG_TAG, "[ACCEPT] Bundle Order reached approved action executor.")
-        }
-
-        var targetNode = if (prevalidatedAcceptNode != null) {
-            if (!isFreshRapidoAcceptTarget(node, prevalidatedAcceptNode)) {
-                return RapidoAcceptResult.Failed("Prevalidated Accept target is stale or no longer belongs to this Rapido window")
+        fun belongsToCard(candidate: AccessibilityNodeInfo): Boolean {
+            var current: AccessibilityNodeInfo? = candidate
+            var depth = 0
+            while (current != null && depth <= 12) {
+                if (current == cardContainer) return true
+                current = try { current.parent } catch (_: Exception) { null }
+                depth++
             }
-            prevalidatedAcceptNode
-        } else {
-            findAcceptNode(node) ?: return RapidoAcceptResult.Failed("Accept button not found")
+            return false
         }
-        var clickableNode = findClickableTarget(targetNode) ?: targetNode
 
-        fun dispatchActionClick(actionNode: AccessibilityNodeInfo, acceptNode: AccessibilityNodeInfo): Boolean {
-            if (prevalidatedAcceptNode != null &&
-                (!isFreshRapidoAcceptTarget(node, acceptNode) ||
-                    !isFreshRapidoClickTarget(node, actionNode))
-            ) return false
+        if (!cardContainer.packageName?.toString().equals("com.rapido.rider", ignoreCase = true) ||
+            cardContainer.windowId != root.windowId ||
+            !runCatching { cardContainer.refresh() }.getOrDefault(false) ||
+            !belongsToCard(acceptNode) ||
+            !isFreshRapidoAcceptTarget(root, acceptNode)
+        ) {
+            return RapidoAcceptResult.Failed("Prevalidated Accept target is stale or no longer belongs to this order card")
+        }
 
-            var dispatched = try {
-                actionNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            } catch (e: Exception) {
+        val clickableNode = findClickableTarget(acceptNode, stopAtAncestor = cardContainer) ?: acceptNode
+        if (!belongsToCard(clickableNode) ||
+            !isFreshRapidoAcceptTarget(root, acceptNode) ||
+            !isFreshRapidoClickTarget(root, clickableNode)
+        ) {
+            return RapidoAcceptResult.Failed("Prevalidated clickable target is no longer safe")
+        }
+
+        var dispatched = try {
+            clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        } catch (_: Exception) {
+            false
+        }
+
+        if (!dispatched && clickableNode != acceptNode &&
+            belongsToCard(acceptNode) &&
+            isFreshRapidoAcceptTarget(root, acceptNode)
+        ) {
+            dispatched = try {
+                acceptNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } catch (_: Exception) {
                 false
             }
-
-            if (!dispatched && actionNode != acceptNode) {
-                if (prevalidatedAcceptNode != null &&
-                    (!isFreshRapidoAcceptTarget(node, acceptNode) ||
-                        !isFreshRapidoClickTarget(node, acceptNode))
-                ) return false
-                dispatched = try {
-                    acceptNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                } catch (e: Exception) {
-                    false
-                }
-            }
-            if (dispatched) onAcceptActionDispatched?.invoke()
-            return dispatched
         }
 
-        var clickDispatched = dispatchActionClick(clickableNode, targetNode)
-
-        // Only the legacy path may rediscover a button after a failed click. The snapshot path
-        // must not retarget another order without reparsing and validating that new card.
-        if (!clickDispatched && prevalidatedAcceptNode == null) {
-            val freshRoot = try { activeNodeSupplier?.invoke() } catch (_: Exception) { null }
-            val freshTarget = freshRoot?.let { findAcceptNode(it) }
-            if (freshTarget != null) {
-                targetNode = freshTarget
-                clickableNode = findClickableTarget(freshTarget) ?: freshTarget
-                clickDispatched = dispatchActionClick(clickableNode, freshTarget)
-                Log.i(DIAG_TAG, "[ACCEPT RETRY] Fresh Rapido Accept node ACTION_CLICK success=$clickDispatched bookingId=$bookingId")
-            }
-        }
-
-        // Some Rapido builds expose the visible Accept CTA but reject ACTION_CLICK. In that case,
-        // tap only the center of the already-verified visible Accept node. The service itself
-        // re-checks that Rapido Captain is still the foreground app before dispatching the gesture.
-        if (!clickDispatched) {
+        // Keep the existing verified-node gesture fallback for Rapido builds where ACTION_CLICK
+        // is exposed but not actionable. Never reuse a coordinate from an earlier offer.
+        if (!dispatched && isFreshRapidoAcceptTarget(root, acceptNode)) {
             val bounds = Rect()
             try {
-                targetNode.getBoundsInScreen(bounds)
+                acceptNode.getBoundsInScreen(bounds)
             } catch (_: Exception) {
                 bounds.setEmpty()
             }
-
-            val safeBounds = !bounds.isEmpty &&
-                    bounds.width() >= 24 &&
-                    bounds.height() >= 24 &&
-                    targetNode.isEnabled &&
-                    targetNode.isVisibleToUser &&
-                    (prevalidatedAcceptNode == null || isFreshRapidoAcceptTarget(node, targetNode))
-
+            val safeBounds = !bounds.isEmpty && bounds.width() >= 24 && bounds.height() >= 24 &&
+                acceptNode.isEnabled && acceptNode.isVisibleToUser
             if (safeBounds) {
-                val tapX = bounds.exactCenterX()
-                val tapY = bounds.exactCenterY()
-                Log.i(
-                    DIAG_TAG,
-                    "[ACCEPT GESTURE FALLBACK] Verified Rapido Accept bounds=$bounds center=($tapX,$tapY) bookingId=$bookingId"
-                )
-                clickDispatched = RideAccessibilityService.dispatchLastResortTap(tapX, tapY)
-                if (clickDispatched) onAcceptActionDispatched?.invoke()
-                Log.i(DIAG_TAG, "[ACCEPT GESTURE RESULT] success=$clickDispatched bookingId=$bookingId")
-            } else {
-                Log.w(
-                    DIAG_TAG,
-                    "[ACCEPT GESTURE BLOCKED] Accept bounds/node not safe for gesture bounds=$bounds bookingId=$bookingId"
+                dispatched = RideAccessibilityService.dispatchLastResortTap(
+                    bounds.exactCenterX(),
+                    bounds.exactCenterY()
                 )
             }
         }
 
-        if (!clickDispatched) {
-            return RapidoAcceptResult.Failed("Failed to dispatch click action or verified gesture tap")
+        if (!dispatched) {
+            return RapidoAcceptResult.Failed("Prevalidated Rapido Accept target did not dispatch")
         }
 
-        // The snapshot fast path returns immediately after Android dispatch. Existing Rapido
-        // event/poll confirmation observers own the post-click result, allowing the single reader
-        // to process a replacement offer without a synchronous full-window scan.
-        if (deferConfirmationScan) {
-            return RapidoAcceptResult.PendingConfirmation
-        }
-
-        // Legacy compatibility path: preserve its immediate transition observation.
-        val observation = checkConfirmationObservation(node)
-        return when (observation.status) {
-            RapidoObservationStatus.CONFIRMED -> {
-                Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate positive confirmation: ${observation.matchedMarker}")
-                RapidoAcceptResult.Confirmed
-            }
-            RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
-                Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate order taken by another: ${observation.matchedMarker}")
-                RapidoAcceptResult.TakenByAnother("Sorry, order is already accepted by another captain")
-            }
-            RapidoObservationStatus.TRANSITIONAL -> {
-                Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate transitional state: ${observation.matchedMarker}. Entering PENDING_CONFIRMATION.")
-                RapidoAcceptResult.PendingConfirmation
-            }
-            RapidoObservationStatus.NONE -> {
-                Log.i(DIAG_TAG, "[ACCEPT RESULT] Click dispatched. Entering PENDING_CONFIRMATION.")
-                RapidoAcceptResult.PendingConfirmation
-            }
-        }
+        onAcceptActionDispatched?.invoke()
+        Log.i(DIAG_TAG, "[FAST ACCEPT DISPATCHED] exact parsed card target dispatched; awaiting independent Rapido confirmation bookingId=$bookingId")
+        return RapidoAcceptResult.PendingConfirmation
     }
 
     fun isFreshRapidoAcceptTarget(
@@ -572,6 +504,116 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             actionNode.isEnabled && actionNode.isVisibleToUser
         } catch (_: Exception) {
             false
+        }
+    }
+
+    override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
+        val node = rootNode as? AccessibilityNodeInfo ?: return RapidoAcceptResult.Failed("Root node is null or invalid")
+        if (RideAccessibilityService.isRapidoLiveContextSafe() == false) {
+            Log.w(DIAG_TAG, "[ACCEPT BLOCKED] Rapido Captain is not the foreground app")
+            return RapidoAcceptResult.Failed("Rapido Captain is not foreground")
+        }
+
+        // Bundle eligibility is decided by RideRuleEngine from the saved Bundle Orders toggle.
+        // The executor only performs an already-approved action.
+        if (isRapidoBundleOrder(node)) {
+            Log.i(DIAG_TAG, "[ACCEPT] Bundle Order reached approved action executor.")
+        }
+
+        var targetNode = findAcceptNode(node) ?: return RapidoAcceptResult.Failed("Accept button not found")
+        var clickableNode = findClickableTarget(targetNode) ?: targetNode
+
+        fun dispatchActionClick(actionNode: AccessibilityNodeInfo, acceptNode: AccessibilityNodeInfo): Boolean {
+            var dispatched = try {
+                actionNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } catch (e: Exception) {
+                false
+            }
+
+            if (!dispatched && actionNode != acceptNode) {
+                dispatched = try {
+                    acceptNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                } catch (e: Exception) {
+                    false
+                }
+            }
+            if (dispatched) onAcceptActionDispatched?.invoke()
+            return dispatched
+        }
+
+        var clickDispatched = dispatchActionClick(clickableNode, targetNode)
+
+        // Accessibility nodes can become stale between detection and action. Make one bounded
+        // retry against the current Rapido hierarchy before falling back to a gesture tap.
+        if (!clickDispatched) {
+            val freshRoot = try { activeNodeSupplier?.invoke() } catch (_: Exception) { null }
+            val freshTarget = freshRoot?.let { findAcceptNode(it) }
+            if (freshTarget != null) {
+                targetNode = freshTarget
+                clickableNode = findClickableTarget(freshTarget) ?: freshTarget
+                clickDispatched = dispatchActionClick(clickableNode, freshTarget)
+                Log.i(DIAG_TAG, "[ACCEPT RETRY] Fresh Rapido Accept node ACTION_CLICK success=$clickDispatched bookingId=$bookingId")
+            }
+        }
+
+        // Some Rapido builds expose the visible Accept CTA but reject ACTION_CLICK. In that case,
+        // tap only the center of the already-verified visible Accept node. The service itself
+        // re-checks that Rapido Captain is still the foreground app before dispatching the gesture.
+        if (!clickDispatched) {
+            val bounds = Rect()
+            try {
+                targetNode.getBoundsInScreen(bounds)
+            } catch (_: Exception) {
+                bounds.setEmpty()
+            }
+
+            val safeBounds = !bounds.isEmpty &&
+                    bounds.width() >= 24 &&
+                    bounds.height() >= 24 &&
+                    targetNode.isEnabled &&
+                    targetNode.isVisibleToUser
+
+            if (safeBounds) {
+                val tapX = bounds.exactCenterX()
+                val tapY = bounds.exactCenterY()
+                Log.i(
+                    DIAG_TAG,
+                    "[ACCEPT GESTURE FALLBACK] Verified Rapido Accept bounds=$bounds center=($tapX,$tapY) bookingId=$bookingId"
+                )
+                clickDispatched = RideAccessibilityService.dispatchLastResortTap(tapX, tapY)
+                if (clickDispatched) onAcceptActionDispatched?.invoke()
+                Log.i(DIAG_TAG, "[ACCEPT GESTURE RESULT] success=$clickDispatched bookingId=$bookingId")
+            } else {
+                Log.w(
+                    DIAG_TAG,
+                    "[ACCEPT GESTURE BLOCKED] Accept bounds/node not safe for gesture bounds=$bounds bookingId=$bookingId"
+                )
+            }
+        }
+
+        if (!clickDispatched) {
+            return RapidoAcceptResult.Failed("Failed to dispatch click action or verified gesture tap")
+        }
+
+        // Fast non-blocking verification: Check if window already displays positive confirmation or hard negative
+        val observation = checkConfirmationObservation(node)
+        return when (observation.status) {
+            RapidoObservationStatus.CONFIRMED -> {
+                Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate positive confirmation: ${observation.matchedMarker}")
+                RapidoAcceptResult.Confirmed
+            }
+            RapidoObservationStatus.TAKEN_BY_ANOTHER -> {
+                Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate order taken by another: ${observation.matchedMarker}")
+                RapidoAcceptResult.TakenByAnother("Sorry, order is already accepted by another captain")
+            }
+            RapidoObservationStatus.TRANSITIONAL -> {
+                Log.i(DIAG_TAG, "[ACCEPT RESULT] Immediate transitional state: ${observation.matchedMarker}. Entering PENDING_CONFIRMATION.")
+                RapidoAcceptResult.PendingConfirmation
+            }
+            RapidoObservationStatus.NONE -> {
+                Log.i(DIAG_TAG, "[ACCEPT RESULT] Click dispatched. Entering PENDING_CONFIRMATION.")
+                RapidoAcceptResult.PendingConfirmation
+            }
         }
     }
 
