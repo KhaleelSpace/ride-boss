@@ -99,7 +99,7 @@ def validate_telegram_post_url(value: str) -> str:
     parsed = urlsplit(value.strip())
     if (
         parsed.scheme != "https"
-        or (parsed.hostname or "").lower() != "t.me"
+        or parsed.netloc.lower() != "t.me"
         or not re.fullmatch(r"/RideBossOfficial/[1-9][0-9]*", parsed.path)
         or parsed.query
         or parsed.fragment
@@ -326,6 +326,7 @@ def main() -> int:
         args.source_run_id,
         args.source_run_number,
         args.apk_size_bytes,
+        args.distribution_url,
     )
     if any(value is None for value in required):
         parser.error("All release metadata arguments are required unless --self-test is used.")
