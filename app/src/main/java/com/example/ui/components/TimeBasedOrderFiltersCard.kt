@@ -202,7 +202,7 @@ fun TimeBasedOrderFiltersCard(
 
             if (expanded) {
                 Text(
-                    "Same row = AND â€¢ Enabled rows = OR. Drop time is an estimate, not live traffic ETA.",
+                    "Same row = AND • Enabled rows = OR. Drop-time estimates include a 7 min buffer; they are not live traffic ETAs.",
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 10.sp
                 )
