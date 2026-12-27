@@ -123,6 +123,37 @@ class HistoryCompactReasonTest {
         )
     }
 
+    @Test fun acceptedHistoryShowsSmartOrderScoreReceipt() {
+        assertEquals(
+            "Main Filter MATCHED · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · " +
+                "TB F1 MATCHED · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 23/25 min ✓ · " +
+                "Smart Order 82/80 ✓ · GO TO matched area: 'OC Titles'",
+            acceptedHistoryMatchSummary(
+                "Ride meets Main Filter • PURE FILTER MATCHED: Main Filter MATCHED | " +
+                    "Fare ₹105/₹80 PASS | Pickup 0.3/0.6 km PASS | Drop 5.8/15 km PASS | " +
+                    "TIME-BASED FILTER 1 MATCHED | Fare 105/80 PASS | Pickup 0.3/0.6 km PASS | " +
+                    "Drop 23/25 min PASS | SMART ORDER ACCEPT MATCHED | Score 82/80 | " +
+                    "Base ₹100 + Tip ₹5 | Pickup 0.3 km | Drop 5.8 km | Total 6.1 km | " +
+                    "Matched Locality 'OC Titles'"
+            )
+        )
+    }
+
+    @Test fun smartOrderSkippedOrMissingDataIsVisibleInHistory() {
+        assertEquals(
+            "Smart Order 72/80 ✗",
+            acceptedHistoryMatchSummary(
+                "SMART ORDER ACCEPT SKIPPED | Score 72/80 | Below target score."
+            )
+        )
+        assertEquals(
+            "Smart Order score unavailable ✗",
+            acceptedHistoryMatchSummary(
+                "SMART ORDER ACCEPT SKIPPED | Score unavailable/80 | Required data missing."
+            )
+        )
+    }
+
     @Test fun acceptedTimeBasedHistoryShowsFailureMarkForAnyNonPassingComparison() {
         assertEquals(
             "TB F2 NOT MATCHED · Fare ₹90/₹100 ✗ · Pickup 0.4/0.8 km ✓ · Drop 22/20 min ✗",
