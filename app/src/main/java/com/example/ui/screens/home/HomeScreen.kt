@@ -130,6 +130,16 @@ import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 
 const val OFFICIAL_UPDATE_TELEGRAM_URL = "https://t.me/RideBossOfficial"
+private val OFFICIAL_RIDE_BOSS_UPDATE_POST_REGEX =
+    Regex("^https://t\\.me/RideBossOfficial/[1-9][0-9]*$")
+
+fun resolveRideBossUpdateUrl(candidate: String?): String {
+    val normalized = candidate?.trim().orEmpty()
+    return if (
+        normalized == OFFICIAL_UPDATE_TELEGRAM_URL ||
+        OFFICIAL_RIDE_BOSS_UPDATE_POST_REGEX.matches(normalized)
+    ) normalized else OFFICIAL_UPDATE_TELEGRAM_URL
+}
 
 @Composable
 fun HomeScreen(
