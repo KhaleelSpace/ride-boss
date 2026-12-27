@@ -37,7 +37,8 @@ object RapidoStageOneTelemetry {
         val windowRootUptimeMs: Long? = null,
         val offerParsedUptimeMs: Long? = null,
         val rulesEvaluatedUptimeMs: Long? = null,
-        val outcome: String
+        val outcome: String,
+        val parseSource: String = "NOT_RECORDED"
     )
 
     data class ClickSample(
@@ -214,6 +215,19 @@ object RapidoStageOneTelemetry {
         uptimeMs: Long = SystemClock.uptimeMillis()
     ) = updateRead(attemptId) { it.copy(rulesEvaluatedUptimeMs = uptimeMs) }
 
+    /** Records which parser source actually produced the validated offer, without storing UI text. */
+    fun recordParseSource(attemptId: Long?, source: String) {
+        val safeSource = source.takeIf {
+            it in setOf(
+                "EVENT_SOURCE_SUBTREE",
+                "FULL_WINDOW_NO_EVENT_SOURCE",
+                "FULL_WINDOW_SOURCE_FALLBACK",
+                "FULL_WINDOW_RETRY"
+            )
+        } ?: "OTHER"
+        updateRead(attemptId) { it.copy(parseSource = safeSource) }
+    }
+
     fun markReadOutcome(attemptId: Long?, outcome: String) =
         updateRead(attemptId) { it.copy(outcome = outcome) }
 
@@ -297,6 +311,7 @@ object RapidoStageOneTelemetry {
         appendLine("Callback→scheduled: ${summary(snapshot.reads.mapNotNull { sample -> sample.callbackUptimeMs?.let { c -> sample.scheduledUptimeMs?.let { s -> (s - c).toDouble().takeIf { it >= 0 } } } }, snapshot.reads.size)}")
         appendLine("Callback→reader started: ${summary(snapshot.reads.mapNotNull { sample -> sample.callbackUptimeMs?.let { c -> sample.readerStartedUptimeMs?.let { r -> (r - c).toDouble().takeIf { it >= 0 } } } }, snapshot.reads.size)}")
         appendLine("Read outcomes (retained reads): ${snapshot.reads.groupingBy { it.outcome }.eachCount().toSortedMap().entries.joinToString { "${it.key}=${it.value}" }}")
+        appendLine("Parser source (retained reads): ${snapshot.reads.groupingBy { it.parseSource }.eachCount().toSortedMap().entries.joinToString { "${it.key}=${it.value}" }}")
         appendLine("Click cohort: first successful Accept ACTION_CLICK / verified gesture dispatch only; confirmation proof remains separate from dispatch timing.")
     }
 
