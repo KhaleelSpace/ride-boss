@@ -38,7 +38,10 @@ object AcceptedOrderVoiceAnnouncer {
         val persistent: Boolean,
         val enqueuedAtMs: Long,
         val attempt: Int = 0
-    )
+    ) {
+        val platformUtteranceId: String
+            get() = if (attempt == 0) id else "$id-retry-$attempt"
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -222,20 +225,21 @@ object AcceptedOrderVoiceAnnouncer {
 
                         override fun onDone(utteranceId: String?) {
                             mainHandler.post {
-                                if (current?.id == utteranceId) {
+                                val completed = current
+                                if (completed != null && completed.platformUtteranceId == utteranceId) {
                                     current = null
-                                    current?.let { synchronized(stateLock) { pendingIds.remove(it.id) } }
-                                    flushQueue()
-                                } else {
-                                    flushQueue()
+                                    if (completed.persistent) {
+                                        synchronized(stateLock) { pendingIds.remove(completed.id) }
+                                    }
                                 }
+                                flushQueue()
                             }
                         }
 
                         override fun onError(utteranceId: String?) {
                             mainHandler.post {
                                 val active = current
-                                if (active != null && active.id == utteranceId) {
+                                if (active != null && active.platformUtteranceId == utteranceId) {
                                     current = null
                                     retryOrDrop(active)
                                 } else {
@@ -289,20 +293,16 @@ object AcceptedOrderVoiceAnnouncer {
             }
 
             val engine = tts ?: return
-            val utterance = if (next.attempt == 0) next else next.copy(id = "${next.id}-retry")
             val result = try {
-                engine.speak(utterance.text, TextToSpeech.QUEUE_ADD, null, utterance.id)
+                engine.speak(next.text, TextToSpeech.QUEUE_ADD, null, next.platformUtteranceId)
             } catch (error: Exception) {
                 Log.w(TAG, "TTS speak call failed", error)
                 TextToSpeech.ERROR
             }
             if (result == TextToSpeech.SUCCESS) {
-                current = utterance
+                current = next
                 if (next.persistent) {
-                    synchronized(stateLock) {
-                        pendingIds.add(next.id)
-                        spokenIds.add(next.id)
-                    }
+                    synchronized(stateLock) { spokenIds.add(next.id) }
                     persistSpokenId(next.id)
                 }
                 return
