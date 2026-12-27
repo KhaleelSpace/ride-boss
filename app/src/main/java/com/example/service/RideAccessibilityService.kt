@@ -502,6 +502,44 @@ class RideAccessibilityService : AccessibilityService() {
             }
         }
     }
+    /**
+     * Fast root lookup for a real Rapido Accessibility event.
+     * It reads only the event's own window root after checking that window is not
+     * obscured by a higher application layer. Any uncertainty falls back to the
+     * existing strict package-isolated window scan.
+     */
+    private fun findVerifiedRapidoRootFromEventSource(
+        eventSource: AccessibilityNodeInfo?
+    ): AccessibilityNodeInfo? {
+        val source = eventSource ?: return null
+        if (!source.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) {
+            return null
+        }
+        val sourceWindowId = source.windowId
+        return try {
+            val windowList = windows.sortedByDescending { it.layer }
+            val topApplicationLayer = windowList.firstOrNull {
+                it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+            }?.layer
+            val sourceWindow = windowList.firstOrNull {
+                it.id == sourceWindowId && it.type == AccessibilityWindowInfo.TYPE_APPLICATION
+            } ?: return null
+
+            if (topApplicationLayer != null && sourceWindow.layer < topApplicationLayer) {
+                return null
+            }
+
+            val root = sourceWindow.root ?: return null
+            if (root.windowId != sourceWindowId ||
+                !root.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
+            ) return null
+
+            root
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun findPlatformRootNodeForPackage(targetPackage: String): AccessibilityNodeInfo? {
         // 1. Try window tree from getWindows()
         try {
@@ -1010,8 +1048,15 @@ class RideAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Resolve a fresh exact-package Rapido window. Only failed reads wait for retries.
-        var platformRootNode = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+        // Resolve the event's own Rapido window first without reading unrelated window roots.
+        // The helper proves the window is the top visible application layer; all uncertainty
+        // falls back to the established strict full-window resolver.
+        var platformRootNode = findVerifiedRapidoRootFromEventSource(eventSource)
+        if (platformRootNode != null) {
+            reportDetectionState("RAPIDO_EVENT_SOURCE_WINDOW_ROOT_USED")
+        } else {
+            platformRootNode = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
+        }
         if (platformRootNode == null) {
             reportDetectionState("RAPIDO_WINDOW_ROOT_UNAVAILABLE")
             for (waitMs in longArrayOf(25L, 60L, 120L)) {
