@@ -649,6 +649,13 @@ class RideAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun clearPendingEventSource() {
+        synchronized(pendingEventLock) {
+            pendingEventSource?.let { source -> runCatching { source.recycle() } }
+            pendingEventSource = null
+        }
+    }
+
     fun clearDuplicateCache() {
         synchronized(cacheLock) {
             recentOffersCache.clear()
@@ -1020,14 +1027,15 @@ class RideAccessibilityService : AccessibilityService() {
         var sourceCandidate = eventSource
         var sourceDepth = 0
         while (sourceCandidate != null && sourceDepth <= 6 && parsedSnapshot == null) {
-            val candidateIsRapido = sourceCandidate.packageName?.toString()
+            val candidate = sourceCandidate
+            val candidateIsRapido = candidate.packageName?.toString()
                 .equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
-            val candidateIsCurrentWindow = sourceCandidate.windowId == verifiedRoot.windowId
+            val candidateIsCurrentWindow = candidate.windowId == verifiedRoot.windowId
             val candidateIsFresh = candidateIsRapido && candidateIsCurrentWindow &&
-                runCatching { sourceCandidate.refresh() }.getOrDefault(false)
+                runCatching { candidate.refresh() }.getOrDefault(false)
             if (candidateIsFresh) {
                 val sourceSnapshot = matchingAdapter.parseOfferSnapshotFromSubtree(
-                    sourceCandidate,
+                    candidate,
                     verifiedRoot
                 )
                 val sourceOffer = sourceSnapshot?.offer
@@ -1039,7 +1047,7 @@ class RideAccessibilityService : AccessibilityService() {
                 }
             }
             if (parsedSnapshot != null) break
-            sourceCandidate = try { sourceCandidate.parent } catch (_: Exception) { null }
+            sourceCandidate = try { candidate.parent } catch (_: Exception) { null }
             sourceDepth++
         }
 
@@ -1299,6 +1307,7 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
+        clearPendingEventSource()
         coordinator?.getOverlayManager()?.setDriverReviewActionHandler(null, null)
         isServiceConnected = false
         RideRuntime.health.accessibility(false)
@@ -1310,6 +1319,7 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        clearPendingEventSource()
         coordinator?.getOverlayManager()?.setDriverReviewActionHandler(null, null)
         if (uberLiveScreenshotObserverDelegate.isInitialized()) {
             uberLiveScreenshotObserver.close()
