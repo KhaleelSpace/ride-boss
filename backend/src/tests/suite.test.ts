@@ -87,7 +87,7 @@ describe('Published customer release metadata', () => {
       'DISTRIBUTION_CHANNEL=telegram',
       'DISTRIBUTION_URL=https://t.me/AnotherChannel/123',
       'DISTRIBUTION_STATUS=verified',
-    ].join('\\n'), '');
+    ].join('\n'), '');
 
     assert.equal(release.distributionChannel, undefined);
     assert.equal(release.distributionUrl, undefined);
