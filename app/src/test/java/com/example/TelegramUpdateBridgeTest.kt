@@ -35,12 +35,12 @@ class TelegramUpdateBridgeTest {
         assertTrue(policy.allowsInstalledVersion(9))
     }
 
-    @Test fun configuredUpdateUrlIsRetainedInPolicy() {
+    @Test fun legacyServerUpdateUrlFieldRemainsBackwardCompatible() {
         val policy = VersionPolicyDto(updateUrl = "https://ride-boss-backend.onrender.com/download")
         assertEquals("https://ride-boss-backend.onrender.com/download", policy.updateUrl)
     }
 
-    @Test fun officialApkChannelIsNotSupportHandle() {
+    @Test fun allCustomerUpdateActionsUseTheOfficialTelegramChannel() {
         assertEquals("https://t.me/RideBossOfficial", OFFICIAL_UPDATE_TELEGRAM_URL)
     }
 }

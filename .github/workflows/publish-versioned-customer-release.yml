@@ -1,4 +1,4 @@
-name: Publish versioned Ride Boss customer APK
+name: "[DISABLED] Legacy Render APK publisher — use Telegram release workflow"
 
 on:
   workflow_dispatch:
@@ -28,13 +28,8 @@ concurrency:
 
 jobs:
   publish:
-    name: Publish and verify versioned customer APK
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' &&
-      github.actor == 'KhaleelSpace' &&
-      vars.RIDE_BOSS_DOWNLOADS_REPO != '' &&
-      vars.RIDE_BOSS_DOWNLOADS_SITE_URL != ''
+    name: Disabled legacy Render APK publisher
+    if: false
     runs-on: ubuntu-latest
     environment:
       name: customer-publication

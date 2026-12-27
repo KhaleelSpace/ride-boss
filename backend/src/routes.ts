@@ -19,6 +19,9 @@ import { verifyWebOrigin, verifyWebReadOrigin, verifyWebSession } from './middle
 
 
 import { getRideBossReleaseInfo } from './modules/release/release-info.js';
+
+const OFFICIAL_RIDE_BOSS_TELEGRAM_URL = 'https://t.me/RideBossOfficial';
+
 export async function registerRoutes(app: FastifyInstance) {
   // Health & Info Check
   app.get('/health', async () => ({ status: 'ok' }));
@@ -44,9 +47,10 @@ export async function registerRoutes(app: FastifyInstance) {
     const release = getRideBossReleaseInfo();
     return {
       ...release,
-      downloadUrl: '/download',
+      downloadUrl: release.distributionUrl || OFFICIAL_RIDE_BOSS_TELEGRAM_URL,
+      telegramChannelUrl: OFFICIAL_RIDE_BOSS_TELEGRAM_URL,
       releasePageUrl: '/release',
-      archiveUrl: config.APK_RELEASE_SITE_URL.trim() || null,
+      archiveUrl: null,
     };
   });
 
@@ -70,20 +74,17 @@ export async function registerRoutes(app: FastifyInstance) {
       release.sha256 &&
       release.buildStatus === 'success' &&
       release.signingStatus === 'verified' &&
-      release.publicDownloadStatus === 'verified',
+      release.distributionChannel === 'telegram' &&
+      release.distributionStatus === 'verified' &&
+      release.distributionUrl,
     );
-    const statusLabel = apkVerified ? 'GREEN — APK Verified' : 'Verification record pending';
+    const statusLabel = apkVerified ? 'GREEN — Telegram Release Verified' : 'Verification record pending';
     const statusClass = apkVerified ? 'status verified' : 'status pending';
     const buildStatus = release.buildStatus === 'success' ? 'Successful' : 'Not yet recorded';
     const signingStatus = release.signingStatus === 'verified' ? 'Verified' : 'Not yet verified';
-    const downloadStatus = release.publicDownloadStatus === 'verified' ? 'Verified' : 'Not yet verified';
+    const distributionStatus = release.distributionStatus === 'verified' ? 'Verified' : 'Not yet confirmed';
     const buildNumber = release.sourceRunNumber ? `#${release.sourceRunNumber}` : 'Not recorded';
-    const archiveUrl = /^https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s"'<>]*)?$/i.test(config.APK_RELEASE_SITE_URL.trim())
-      ? config.APK_RELEASE_SITE_URL.trim()
-      : '';
-    const archiveLink = archiveUrl
-      ? `<p class="note"><a href="${archiveUrl}" rel="nofollow">Browse previous Ride Boss releases</a></p>`
-      : '';
+    const telegramPostUrl = release.distributionUrl || OFFICIAL_RIDE_BOSS_TELEGRAM_URL;
     // release.versionName is validated against a strict numeric version format by the metadata reader.
     const versionName = release.versionName;
 
@@ -95,8 +96,8 @@ export async function registerRoutes(app: FastifyInstance) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#080b09">
-  <meta name="description" content="Official Ride Boss Android APK download and release verification status.">
-  <title>Ride Boss — Official APK Download</title>
+  <meta name="description" content="Official Ride Boss Telegram release and signed APK verification status.">
+  <title>Ride Boss — Official Telegram Release</title>
   <style>
     *{box-sizing:border-box}
     body{margin:0;min-height:100vh;background:#080b09;color:#f3f5f3;font-family:Arial,Helvetica,sans-serif}
@@ -131,22 +132,21 @@ export async function registerRoutes(app: FastifyInstance) {
         <div class="detail"><strong>Latest Build:</strong> ${buildNumber}</div>
         <div class="detail"><strong>Build Status:</strong> ${buildStatus}</div>
         <div class="detail"><strong>Signing:</strong> ${signingStatus}</div>
-        <div class="detail"><strong>Public Download:</strong> ${downloadStatus}</div>
+        <div class="detail"><strong>Telegram Distribution:</strong> ${distributionStatus}</div>
         <div class="detail"><strong>Release Date:</strong> ${formattedDate}</div>
       </div>
-      <a class="download" href="/download" rel="nofollow">
-        <span aria-hidden="true">⇩</span>
-        Download Ride Boss APK
+      <a class="download" href="${telegramPostUrl}" target="_blank" rel="noopener noreferrer">
+        <span aria-hidden="true">➜</span>
+        Open Official Ride Boss Telegram
       </a>
       <p class="file">File: ${release.fileName} · ${formatBytes(release.apkSizeBytes)}</p>
     </section>
     <p class="note ${apkVerified ? 'verified-note' : ''}">
       ${apkVerified
-        ? 'This is the verified official Ride Boss customer APK. The signature and the file served by the permanent download link were checked against the published release checksum.'
-        : 'This page shows the last recorded customer release. The green verification status appears only after the signed APK and the actual public download have both passed verification.'}
-      The download button keeps the same permanent customer link when a new approved release is published.
+        ? 'This release was built and signed successfully, and its APK post in the official Ride Boss Telegram channel has been confirmed by the owner.'
+        : 'This page shows the last recorded customer release. The Telegram release status appears only after the signed APK is posted and its exact public channel post link is recorded.'}
+      Customers download the APK directly from the official Telegram channel.
     </p>
-    ${archiveLink}
   </main>
 </body>
 </html>`);

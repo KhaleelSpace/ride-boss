@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Record a verified public customer publication and reserve the next India-date candidate.
+"""Record an owner-confirmed Telegram customer release and reserve the next India-date candidate.
 
-This script is called only after the versioned APK and latest public alias have
-been fetched from the public download site and checked against the candidate SHA.
-It does not contact the hosting provider and never allocates a version during a build.
+The candidate is recorded as distributed only after the signed APK is uploaded to
+the official public Telegram channel and the owner supplies that exact post link.
+This script does not upload files or allocate a version during a build.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import sys
 import tempfile
 from datetime import date, datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 
@@ -94,6 +95,22 @@ def validate_candidate(values: dict[str, str]) -> tuple[int, str, date]:
     return code, values["VERSION_NAME"], release_date
 
 
+def validate_telegram_post_url(value: str) -> str:
+    parsed = urlsplit(value.strip())
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc.lower() != "t.me"
+        or not re.fullmatch(r"/RideBossOfficial/[1-9][0-9]*", parsed.path)
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError(
+            "--distribution-url must be the exact public Telegram post link "
+            "https://t.me/RideBossOfficial/<message_id>."
+        )
+    return value.strip()
+
+
 def build_updates(
     release_values: dict[str, str],
     published_values: dict[str, str],
@@ -105,6 +122,8 @@ def build_updates(
     apk_size_bytes: str,
     today: date,
     published_at_utc: str,
+    distribution_channel: str,
+    distribution_url: str,
     backup_file_id: str | None = None,
     apk_file_name: str | None = None,
 ) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
@@ -120,6 +139,9 @@ def build_updates(
         raise ValueError("--apk-size-bytes must be a positive integer.")
     if backup_file_id is not None and not backup_file_id.strip():
         raise ValueError("--drive-backup-file-id, when supplied, must not be blank.")
+    if distribution_channel != "telegram":
+        raise ValueError("--distribution-channel must be 'telegram'.")
+    distribution_url = validate_telegram_post_url(distribution_url)
 
     version_code, version_name, release_date = validate_candidate(release_values)
     if published_values.get("VERSION_CODE"):
@@ -166,6 +188,7 @@ def build_updates(
     # Backup identifiers are operationally private and must not be written to
     # this public repository's published-release metadata.
     new_published.pop("DRIVE_BACKUP_FILE_ID", None)
+    new_published.pop("PUBLIC_DOWNLOAD_STATUS", None)
     new_published.update({
         "VERSION_CODE": str(version_code),
         "VERSION_NAME": version_name,
@@ -177,7 +200,9 @@ def build_updates(
         "APK_SIZE_BYTES": apk_size_bytes,
         "BUILD_STATUS": "success",
         "SIGNING_STATUS": "verified",
-        "PUBLIC_DOWNLOAD_STATUS": "verified",
+        "DISTRIBUTION_CHANNEL": distribution_channel,
+        "DISTRIBUTION_URL": distribution_url,
+        "DISTRIBUTION_STATUS": "verified",
         "PUBLISHED_AT_UTC": published_at_utc,
         "FILE_NAME": apk_file_name or f"RideBoss-{version_name}-release.apk",
     })
@@ -187,6 +212,8 @@ def build_updates(
         "published_version_name": version_name,
         "published_release_date": release_date.isoformat(),
         "published_sha256": sha256.lower(),
+        "distribution_channel": distribution_channel,
+        "distribution_url": distribution_url,
         "next_candidate_version_code": str(next_code),
         "next_candidate_version_name": next_name,
         "next_candidate_release_date": today.isoformat(),
@@ -217,6 +244,8 @@ def self_test() -> None:
         "source_run_number": "1022",
         "apk_size_bytes": "22937600",
         "published_at_utc": "2026-12-26T15:00:00Z",
+        "distribution_channel": "telegram",
+        "distribution_url": "https://t.me/RideBossOfficial/123",
     }
 
     same_day_release, same_day_published, same_day_summary = build_updates(
@@ -228,6 +257,9 @@ def self_test() -> None:
     assert same_day_release["LAST_RESERVED_VERSION_CODE"] == "261226004"
     assert same_day_release["LAST_RESERVED_RELEASE_DATE"] == "2026-12-26"
     assert same_day_published["APK_SHA256"] == "a" * 64
+    assert same_day_published["DISTRIBUTION_CHANNEL"] == "telegram"
+    assert same_day_published["DISTRIBUTION_URL"] == "https://t.me/RideBossOfficial/123"
+    assert "PUBLIC_DOWNLOAD_STATUS" not in same_day_published
     assert same_day_published["FILE_NAME"] == "RideBoss-2026.12.26.004-release.apk"
     assert same_day_summary["published_version_code"] == "261226004"
 
@@ -249,6 +281,19 @@ def self_test() -> None:
     else:
         raise AssertionError("A duplicate/already-published candidate must be rejected.")
 
+    for invalid_url in (
+        "https://t.me/OtherChannel/123",
+        "https://t.me/RideBossOfficial",
+        "http://t.me/RideBossOfficial/123",
+        "https://t.me/RideBossOfficial/0",
+    ):
+        try:
+            validate_telegram_post_url(invalid_url)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Invalid Telegram post URL should be rejected: {invalid_url}")
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -260,8 +305,10 @@ def main() -> int:
     parser.add_argument("--source-run-id")
     parser.add_argument("--source-run-number")
     parser.add_argument("--apk-size-bytes")
-    parser.add_argument("--drive-backup-file-id", help="Optional legacy Drive backup identifier; unused by the versioned Render publisher.")
-    parser.add_argument("--apk-file-name", help="Published version-specific APK filename.")
+    parser.add_argument("--drive-backup-file-id", help="Optional legacy Drive backup identifier; retained only for historical compatibility.")
+    parser.add_argument("--apk-file-name", help="Published APK filename.")
+    parser.add_argument("--distribution-channel", default="telegram", help="Customer distribution channel; currently only telegram is supported.")
+    parser.add_argument("--distribution-url", help="Exact Telegram post URL containing the customer APK.")
     parser.add_argument("--today", help="Test override in YYYY-MM-DD format; normally India local date is used.")
     parser.add_argument("--dry-run", action="store_true", help="Validate and print the transition without changing either properties file.")
     args = parser.parse_args()
@@ -279,6 +326,7 @@ def main() -> int:
         args.source_run_id,
         args.source_run_number,
         args.apk_size_bytes,
+        args.distribution_url,
     )
     if any(value is None for value in required):
         parser.error("All release metadata arguments are required unless --self-test is used.")
@@ -302,6 +350,8 @@ def main() -> int:
         source_run_id=args.source_run_id,
         source_run_number=args.source_run_number,
         apk_size_bytes=args.apk_size_bytes,
+        distribution_channel=args.distribution_channel,
+        distribution_url=args.distribution_url,
         backup_file_id=args.drive_backup_file_id,
         apk_file_name=args.apk_file_name,
         today=today,
@@ -316,7 +366,8 @@ def main() -> int:
     published_order = (
         "VERSION_CODE", "VERSION_NAME", "RELEASE_DATE", "APK_SHA256",
         "SOURCE_SHA", "SOURCE_RUN_ID", "SOURCE_RUN_NUMBER", "PUBLISHED_AT_UTC",
-        "APK_SIZE_BYTES", "BUILD_STATUS", "SIGNING_STATUS", "PUBLIC_DOWNLOAD_STATUS", "FILE_NAME",
+        "APK_SIZE_BYTES", "BUILD_STATUS", "SIGNING_STATUS",
+        "DISTRIBUTION_CHANNEL", "DISTRIBUTION_URL", "DISTRIBUTION_STATUS", "FILE_NAME",
     )
     if args.dry_run:
         print("PASS: publication metadata transition validated; no files were changed.")

@@ -226,16 +226,15 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Please update to the latest version.",
+                        text = "Download the latest verified APK from the official Ride Boss Telegram channel.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
                         onClick = {
-                            val configuredUrl = updateUrl?.trim()?.takeIf {
-                                it.startsWith("https://", ignoreCase = true)
-                            }
-                            val targetUrl = configuredUrl ?: OFFICIAL_UPDATE_TELEGRAM_URL
-                            val updateIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
+                            val updateIntent = Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse(OFFICIAL_UPDATE_TELEGRAM_URL)
+                            )
                             runCatching { context.startActivity(updateIntent) }
                                 .onFailure { Toast.makeText(context, "Could not open the Ride Boss update link.", Toast.LENGTH_SHORT).show() }
                         },

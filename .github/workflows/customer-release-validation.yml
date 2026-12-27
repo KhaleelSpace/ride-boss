@@ -27,8 +27,11 @@ on:
       - '.github/workflows/customer-release-validation.yml'
       - '.github/workflows/publish-customer-release.yml'
       - '.github/workflows/publish-versioned-customer-release.yml'
+      - '.github/workflows/record-telegram-customer-release.yml'
+      - 'app/src/main/java/com/example/ui/screens/home/UpdateRequiredScreen.kt'
       - 'docs/RELEASE_VERSIONING.md'
       - 'docs/VERSIONED_RELEASE_DISTRIBUTION.md'
+      - 'docs/TELEGRAM_CUSTOMER_RELEASE.md'
 
 permissions:
   contents: read

@@ -61,15 +61,37 @@ describe('Published customer release metadata', () => {
       'APK_SIZE_BYTES=22937600',
       'BUILD_STATUS=success',
       'SIGNING_STATUS=verified',
-      'PUBLIC_DOWNLOAD_STATUS=verified',
+      'DISTRIBUTION_CHANNEL=telegram',
+      'DISTRIBUTION_URL=https://t.me/RideBossOfficial/123',
+      'DISTRIBUTION_STATUS=verified',
     ].join('\n'), '');
 
     assert.equal(release.sourceRunNumber, 1022);
     assert.equal(release.apkSizeBytes, 22937600);
     assert.equal(release.buildStatus, 'success');
     assert.equal(release.signingStatus, 'verified');
-    assert.equal(release.publicDownloadStatus, 'verified');
+    assert.equal(release.distributionChannel, 'telegram');
+    assert.equal(release.distributionUrl, 'https://t.me/RideBossOfficial/123');
+    assert.equal(release.distributionStatus, 'verified');
     assert.equal(release.sha256, 'c'.repeat(64));
+  });
+
+  it('does not mark a Telegram distribution verified for a different channel or malformed post link', () => {
+    const release = parsePublishedReleaseInfo([
+      'VERSION_CODE=261226004',
+      'VERSION_NAME=2026.12.26.004',
+      'RELEASE_DATE=2026-12-26',
+      'APK_SHA256=' + 'd'.repeat(64),
+      'BUILD_STATUS=success',
+      'SIGNING_STATUS=verified',
+      'DISTRIBUTION_CHANNEL=telegram',
+      'DISTRIBUTION_URL=https://t.me/AnotherChannel/123',
+      'DISTRIBUTION_STATUS=verified',
+    ].join('\n'), '');
+
+    assert.equal(release.distributionChannel, undefined);
+    assert.equal(release.distributionUrl, undefined);
+    assert.equal(release.distributionStatus, undefined);
   });
 
   it('fails closed to the frozen production baseline when no published version can be resolved', () => {
@@ -150,9 +172,10 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(res.headers['cache-control'], 'no-store');
       assert.match(res.payload, /Version 2026\.12\.04\.001/);
       assert.match(res.payload, /Version Code:<\/strong> 261204001/);
-      assert.match(res.payload, /Download Ride Boss APK/);
+      assert.match(res.payload, /Open Official Ride Boss Telegram/);
       assert.match(res.payload, /Signing:<\/strong> Not yet verified/);
-      assert.match(res.payload, /Public Download:<\/strong> Not yet verified/);
+      assert.match(res.payload, /Telegram Distribution:<\/strong> Not yet confirmed/);
+      assert.match(res.payload, /https:\/\/t\.me\/RideBossOfficial/);
     });
 
     it('GET /admin should serve Web Admin Panel HTML (200 OK)', async () => {
@@ -176,6 +199,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(json.data.merchantDisplayRef, 'BHARATPE2U0J0T1J8G45363@unitype');
       assert.equal(typeof json.data.featureFlags.ride_filters, 'boolean');
       assert.equal(typeof json.data.versionPolicy.minSupportedVersion, 'number');
+      assert.equal(json.data.versionPolicy.updateUrl, 'https://t.me/RideBossOfficial');
     });
 
     it('GET /api/v1/plans should return enabled plans sorted by displayOrder with exact integer paise', async () => {

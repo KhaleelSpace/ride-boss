@@ -1,6 +1,8 @@
 import { prisma } from '../../db/prisma.js';
 import { getRideBossReleaseInfo } from '../release/release-info.js';
 
+const OFFICIAL_UPDATE_TELEGRAM_URL = 'https://t.me/RideBossOfficial';
+
 export class ConfigService {
   /**
    * Retrieves singleton AppConfig and combines with Feature Flags & Version rules
@@ -29,7 +31,7 @@ export class ConfigService {
       });
     }
 
-    // Only a version already published and verified at the public download site
+    // Only a version recorded after its official Telegram APK post is confirmed
     // is advertised to customers. Unpublished build candidates are never exposed.
     const publishedRelease = getRideBossReleaseInfo();
 
@@ -59,13 +61,13 @@ export class ConfigService {
       minAppVersion: configRecord.minAppVersion,
       forceUpdate: configRecord.forceUpdate,
       updateMessage: configRecord.updateMessage,
-      updateUrl: configRecord.updateUrl,
+      updateUrl: OFFICIAL_UPDATE_TELEGRAM_URL,
       versionPolicy: {
         latestVersionCode: publishedRelease.versionCode,
         minSupportedVersion: configRecord.minAppVersion,
         forceUpdate: configRecord.forceUpdate,
         updateMessage: configRecord.updateMessage,
-        updateUrl: configRecord.updateUrl,
+        updateUrl: OFFICIAL_UPDATE_TELEGRAM_URL,
       },
       featureFlags: flagsMap,
     };

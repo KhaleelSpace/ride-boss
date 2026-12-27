@@ -14,7 +14,9 @@ export interface RideBossReleaseInfo {
   apkSizeBytes?: number;
   buildStatus?: string;
   signingStatus?: string;
-  publicDownloadStatus?: string;
+  distributionChannel?: string;
+  distributionUrl?: string;
+  distributionStatus?: string;
 }
 
 type Properties = Map<string, string>;
@@ -54,7 +56,7 @@ function isValidVersionCode(versionCode: number, releaseDate: string): boolean {
 }
 
 function firstValidRelease(
-  candidates: Array<{ code?: string; name?: string; date?: string; sha?: string; sourceSha?: string; publishedAtUtc?: string; sourceRunNumber?: string; apkSizeBytes?: string; buildStatus?: string; signingStatus?: string; publicDownloadStatus?: string; fileName?: string }>,
+  candidates: Array<{ code?: string; name?: string; date?: string; sha?: string; sourceSha?: string; publishedAtUtc?: string; sourceRunNumber?: string; apkSizeBytes?: string; buildStatus?: string; signingStatus?: string; distributionChannel?: string; distributionUrl?: string; distributionStatus?: string; fileName?: string }>,
 ): RideBossReleaseInfo {
   for (const candidate of candidates) {
     const versionCode = Number(candidate.code || '');
@@ -85,7 +87,15 @@ function firstValidRelease(
     if (candidate.apkSizeBytes && /^[1-9][0-9]*$/.test(candidate.apkSizeBytes)) result.apkSizeBytes = Number(candidate.apkSizeBytes);
     if (candidate.buildStatus === 'success') result.buildStatus = 'success';
     if (candidate.signingStatus === 'verified') result.signingStatus = 'verified';
-    if (candidate.publicDownloadStatus === 'verified') result.publicDownloadStatus = 'verified';
+    if (
+      candidate.distributionChannel === 'telegram' &&
+      candidate.distributionStatus === 'verified' &&
+      /^https:\/\/t\.me\/RideBossOfficial\/[1-9][0-9]*$/.test(candidate.distributionUrl || '')
+    ) {
+      result.distributionChannel = 'telegram';
+      result.distributionUrl = candidate.distributionUrl;
+      result.distributionStatus = 'verified';
+    }
     return result;
   }
 
@@ -115,7 +125,9 @@ export function parsePublishedReleaseInfo(publishedRaw: string, candidateRaw: st
       apkSizeBytes: published.get('APK_SIZE_BYTES'),
       buildStatus: published.get('BUILD_STATUS'),
       signingStatus: published.get('SIGNING_STATUS'),
-      publicDownloadStatus: published.get('PUBLIC_DOWNLOAD_STATUS'),
+      distributionChannel: published.get('DISTRIBUTION_CHANNEL'),
+      distributionUrl: published.get('DISTRIBUTION_URL'),
+      distributionStatus: published.get('DISTRIBUTION_STATUS'),
       fileName: published.get('FILE_NAME'),
     },
     {

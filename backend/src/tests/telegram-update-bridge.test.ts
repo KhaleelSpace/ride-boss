@@ -26,11 +26,11 @@ describe('Ride Boss published APK update policy', () => {
     assert.equal(data.versionPolicy.forceUpdate, false);
   });
 
-  it('returns administrator-managed update destination and message fields', async () => {
+  it('always returns the official Ride Boss Telegram channel as the update destination', async () => {
     const response = await app.inject({ method: 'GET', url: '/api/v1/app-config' });
     assert.equal(response.statusCode, 200);
     const data = JSON.parse(response.payload).data;
-    assert.equal(data.versionPolicy.updateUrl, null);
+    assert.equal(data.versionPolicy.updateUrl, 'https://t.me/RideBossOfficial');
     assert.equal(typeof data.versionPolicy.updateMessage, 'string');
   });
 });

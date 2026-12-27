@@ -1,6 +1,6 @@
 # Ride Boss customer Release versioning and signing
 
-> Current distribution process: see [VERSIONED_RELEASE_DISTRIBUTION.md](VERSIONED_RELEASE_DISTRIBUTION.md). The Google Drive replacement workflow described in the historical sections below is disabled; the new versioned Render Static Site workflow is the active design. Do not configure or dispatch the legacy Drive publisher.
+> Current distribution process: see [TELEGRAM_CUSTOMER_RELEASE.md](TELEGRAM_CUSTOMER_RELEASE.md). Customer APKs are manually posted to the official Ride Boss Telegram channel after signed-artifact verification. The Render-hosted APK publisher is disabled.
 
 ## Frozen production compatibility baseline
 
@@ -42,7 +42,7 @@ Candidate `261226003` is already installed on the OPPO internal test phone and w
 
 All candidate version fields in `release-version.properties` are the single source of truth for Gradle. Gradle must not derive the version name from the current build date.
 
-The separately committed `published-release.properties` is the source of truth for the customer-facing `/release-info` and `/release` pages. It records only a release that has actually been published and verified. The initial record reflects the last-distributed code/date (261204001 / 2026-12-04); its version name `2026.12.04.001` follows the documented `YYYY.MM.DD.NNN` format. The old public APK's SHA-256 is not asserted here because it is not part of the verified release record available to this change. The next approved publication writes the candidate's verified SHA-256 and source provenance into this file.
+The separately committed `published-release.properties` is the source of truth for the customer-facing `/release-info`, `/release`, and app-config version policy. It records only a candidate that has been posted to the official Telegram channel and confirmed by the owner. The initial record reflects the last-distributed code/date (261204001 / 2026-12-04); its version name `2026.12.04.001` follows the documented `YYYY.MM.DD.NNN` format. The next confirmed Telegram release records the candidate's verified SHA-256, source provenance, and exact channel post URL.
 
 ## High-water mark and candidate reservation
 
@@ -50,7 +50,7 @@ The separately committed `published-release.properties` is the source of truth f
 
 `LAST_RESERVED_VERSION_CODE` and `LAST_RESERVED_RELEASE_DATE` record the immediately preceding candidate number that has already been assigned/built, whether or not it reached customers. This prevents a new candidate from reusing the version code of an unpublished APK that may already be installed on an internal test device. The current `VERSION_CODE` / `VERSION_NAME` are the active candidate and must be greater than both high-water marks.
 
-Rebuilding the current unpublished candidate retains its version code and version name; do not advance either high-water mark just because a rebuild succeeds. When allocating a new candidate, move the previous candidate code/date into the `LAST_RESERVED_*` fields. Move the `LAST_DISTRIBUTED_*` fields only after the corresponding candidate has actually been published and the permanent download route is confirmed to serve it.
+Rebuilding the current unpublished candidate retains its version code and version name; do not advance either high-water mark just because a rebuild succeeds. When allocating a new candidate, move the previous candidate code/date into the `LAST_RESERVED_*` fields. Move the `LAST_DISTRIBUTED_*` fields only after the corresponding candidate has been uploaded to the official Telegram channel and its exact post permalink has been confirmed by the owner.
 
 For example, after candidate `261226003` has been installed internally but not distributed, the next candidate is:
 
@@ -120,50 +120,19 @@ The repository administrator must configure the `customer-release` environment i
 
 The workflow uses a shared concurrency group with `queue: max` and `cancel-in-progress: false`, so customer Release builds run one at a time and pending runs are queued. The workflow does not allocate version numbers: every run reads the committed candidate. Repeated builds of the same unpublished candidate are allowed. The main-head check rejects queued runs pinned to a commit that is no longer the current `main` revision.
 
-## Approval-gated SmartDrivo-style customer publication
+## Current Telegram customer release process
 
-`.github/workflows/publish-customer-release.yml` adapts the SmartDrivo build → signed APK → checksum → publication → public-download verification sequence to Ride Boss's existing Google Drive distribution. Unlike SmartDrivo's no-approval flow, Ride Boss retains owner approval and a protected GitHub Environment. It is manually dispatched from `main` only and is restricted to the repository owner account (`KhaleelSpace`). The dispatch must include:
-- The successful `Build Ride Boss Customer Release APK` workflow run ID for the exact current main commit.
-- The exact 64-character SHA-256 from that candidate's `customer-release-apk.sha256` report.
-- The explicit confirmation phrase `PUBLISH-RIDE-BOSS-APK`.
+The current distribution process is documented in [TELEGRAM_CUSTOMER_RELEASE.md](TELEGRAM_CUSTOMER_RELEASE.md).
 
-The job uses the `customer-publication` environment. Repository Settings must configure this environment with required reviewers. Do not rely on the environment name alone: GitHub Actions YAML references an Environment, but does not create its approval protections. If reviewer protection is absent, the explicit dispatch and repository-owner check still apply, but there is no independent Environment review gate. The publishing workflow must not be run until the required reviewers and settings below have been checked.
+- Build and verify the signed Customer Release APK from the exact current `main` commit.
+- Manually post that exact APK artifact to `https://t.me/RideBossOfficial`.
+- Copy the public permalink for the APK post and run the protected `Record Telegram Ride Boss customer release` workflow.
+- The workflow verifies the artifact again, requires owner confirmation and the protected `customer-publication` Environment review, records the Telegram post metadata, reserves the next candidate, and redeploys the existing backend so app-config advertises the new version.
+- The Android Home update notice and Force Update action open the official Telegram channel. Force Update remains OFF by default.
 
-### One-time GitHub and Google Drive configuration
+The metadata workflow records an owner-confirmed post URL; it does not upload to or query Telegram. The owner is responsible for ensuring the exact verified APK is attached to the linked public channel post. Render is retained only for the Ride Boss backend and its app-config API. The Render Static Site and versioned APK archive are not part of customer distribution.
 
-In GitHub repository Settings → Environments → `customer-publication`:
-- Configure required reviewers and the deployment protection rule you intend to use.
-- Add environment secret `RIDE_BOSS_DRIVE_SERVICE_ACCOUNT_JSON` containing the Google service-account JSON. Do not put it in the repository, a checked-in file, or a normal workflow variable.
-- Add environment variable `RIDE_BOSS_CUSTOMER_DRIVE_FILE_ID` with the ID of the *existing* customer APK file already used by the production `APK_DOWNLOAD_URL`.
-- Add environment variable `RIDE_BOSS_CUSTOMER_DRIVE_BACKUP_FOLDER_ID` with the ID of a dedicated private Google Drive folder for pre-publication APK backups.
-- Add environment variable `RIDE_BOSS_CUSTOMER_DOWNLOAD_URL` with the existing HTTPS customer `/download` endpoint, for example the currently deployed Ride Boss backend base URL followed by `/download`. Do not replace it with a new endpoint or a new Drive file.
-
-Enable the Google Drive API for the service account's Google Cloud project. Share the existing customer APK file with the service-account email as an Editor, and share the dedicated backup folder with that account as an Editor. Keep the backup folder private: it must not have `anyone` or `domain` permissions, and should not inherit public access from a parent folder. Do not place the backup folder inside a publicly shared folder.
-
-These GitHub Environment variables, secret, reviewer rules, Drive sharing, and actual IDs are external configuration. They have not been provisioned or verified by this PR. Until configured correctly, the workflow fails before it can modify the customer Drive file.
-
-### Publication sequence and rollback
-
-The publication workflow:
-1. Requires the dispatch to come from `main`, initiated by `KhaleelSpace`, with the explicit confirmation phrase.
-2. Confirms current `main` still matches the selected SHA and that the source workflow run is completed, successful, on `main`, and for the exact same SHA.
-3. Downloads the exact named candidate artifact and requires the APK, checksum sidecar, verification report, and owner-supplied SHA to match.
-4. Runs the existing customer APK verifier again, including the permanent certificate, package ID, exact version, SDK levels, and non-debuggable Release manifest.
-5. Confirms that the currently live `/download` redirects to the configured Drive file ID and currently serves bytes matching that Drive file. It refuses to update a different or mismatched file.
-6. Creates a private, versioned backup of the current APK and downloads the backup again to verify its original SHA-256.
-7. Updates the content of the existing Drive file ID in place. This preserves the existing Drive link and therefore the stable Ride Boss `/download` URL.
-8. Downloads the Drive file again and then fetches the actual customer `/download` endpoint, verifying both against the exact approved APK SHA-256.
-9. If replacement or public verification fails, restores the original bytes to the same Drive file ID and checks that the old public download is restored.
-
-The private backups are versioned within the dedicated Drive folder. Their file identifiers are passed between the workflow steps only; they are not written into the public repository's metadata or workflow summary. The backup description retains the previous APK hash and candidate version to help an administrator identify the right recovery copy.
-
-Older customers continue to use the same permanent download link; there is no new app package, signing key, or customer-facing URL. The workflow does not uninstall the app, clear application data, or publish to Google Play.
-
-A no-write preflight validates the complete metadata transition before the Drive file is touched. After the public download passes verification, `scripts/record-customer-release.py` writes the confirmed candidate version, SHA-256, source commit, source workflow run and publication timestamp to `published-release.properties`. It updates `LAST_DISTRIBUTED_*` and reserves the next candidate in `release-version.properties`, using the `Asia/Kolkata` date and existing monotonic version sequence. That keeps future `/release-info` and `/release` responses tied to an actually distributed APK rather than the next unpublished candidate.
-
-The workflow first attempts to commit these verified metadata changes to `main` with `[skip ci]` so it does not start a duplicate customer APK build. If repository rules block that direct write, it opens a metadata-only PR instead. In that fallback case the APK is already published and download-verified; review and merge the metadata PR, but **do not rerun the publisher** merely to record metadata. Do not dispatch another customer Release until the published metadata has been committed.
-
-The workflow's `customer-publication` Environment is separate from `customer-release`, so Drive credentials do not enter the build/test jobs. Its Google token is scoped to the Drive API. The script does not log access tokens or signing secrets. Private backup file identifiers are not exposed in the public repository or workflow summary.
+The legacy Render publisher `.github/workflows/publish-versioned-customer-release.yml` is intentionally disabled. The existing backend `/download` endpoint and its production `APK_DOWNLOAD_URL` setting remain unchanged for compatibility, but in-app update actions do not use them.
 
 ## Candidate verification
 
