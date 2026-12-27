@@ -539,9 +539,9 @@ class HomeFilterUiContractTest {
         assertTrue(filterModel.contains("extraAmountFilters"))
         assertTrue(dynamicRules.contains("fromLegacy"))
 
-        // The engine still evaluates normal and extra candidates; do not remove either family.
-        assertTrue(rules.contains("additionalNormalFilters"))
-        assertTrue(rules.contains("extraAmountFilters"))
+        // The engine still builds normal and extra candidates using the persisted config.
+        assertTrue(rules.contains("effectiveNormalFilters()"))
+        assertTrue(rules.contains("filterConfig.extraAmountFilters"))
         assertTrue(rules.contains("FilterCandidate"))
         assertTrue(rules.contains("filterMode"))
     }
