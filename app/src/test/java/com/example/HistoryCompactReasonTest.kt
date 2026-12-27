@@ -211,6 +211,16 @@ class HistoryCompactReasonTest {
         )
     }
 
+    @Test fun closestFilterMatchCanBeTheMainFilter() {
+        assertEquals(
+            "Closest Filter Match: Main Filter ✗ · Fare ₹281/₹80 ✓ · Pickup 0.9/0.6 km ✗ · Drop 12.3/15 km ✓ · Drop time ~42 min (estimate)",
+            acceptedHistoryMatchSummary(
+                "No enabled filter matched • PURE FILTER CLOSEST: Main Filter NOT MATCHED | " +
+                    "Fare 281/80 PASS | Pickup 0.9/0.6 km FAIL | Drop 12.3/15 km PASS"
+            )
+        )
+    }
+
     @Test fun pureFilterHistoryShowsEstimatedDropJourneyTimeWithoutInventingATimeLimit() {
         val shown = acceptedHistoryMatchSummary(
             "No enabled filter matched • PURE FILTER CLOSEST: Filter 2 NOT MATCHED | " +
