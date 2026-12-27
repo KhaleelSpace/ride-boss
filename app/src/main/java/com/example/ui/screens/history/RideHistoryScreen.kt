@@ -564,6 +564,9 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
     val timeBased = Regex(
         """(?i)(?:TB F(\d+)|TIME-BASED FILTER (\d+))\s+(MATCHED|NOT MATCHED)\s*\|\s*Fare\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)\s*(PASS|FAIL)\s*\|\s*Pickup\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*km\s*(PASS|FAIL)\s*\|\s*Drop\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*min\s*(PASS|FAIL)"""
     ).find(reason)
+    val smartOrder = Regex(
+        """(?i)SMART ORDER ACCEPT (MATCHED|SKIPPED)\s*\|\s*Score (UNAVAILABLE|\d+)/(\d+)"""
+    ).find(reason)
     val pureFilter = Regex(
         """(?i)PURE FILTER (MATCHED|CLOSEST): (Main Filter|Filter \d+|Extra Filter \d+) (MATCHED|NOT MATCHED)(?: \| (Fare|Extra \+₹)\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)/₹?([0-9]+(?:\.[0-9]+)?|N/A) (PASS|FAIL))?(?: \| Pickup ([0-9]+(?:\.[0-9]+)?|N/A)/([0-9]+(?:\.[0-9]+)?|N/A) km (PASS|FAIL))?(?: \| Drop ([0-9]+(?:\.[0-9]+)?|N/A)/([0-9]+(?:\.[0-9]+)?|N/A) km (PASS|FAIL))?"""
     ).find(reason)
@@ -601,9 +604,18 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
             " · Pickup ${g[7]}/${g[8]} km ${mark(g[9])}" +
             " · Drop ${g[10]}/${g[11]} min ${mark(g[12])}"
     }
+    val smartOrderSummary = smartOrder?.let {
+        val g = it.groupValues
+        if (g[2].equals("UNAVAILABLE", true)) {
+            "Smart Order score unavailable ✗"
+        } else {
+            "Smart Order ${g[2]}/${g[3]} ${if (g[1].equals("MATCHED", true)) "✓" else "✗"}"
+        }
+    }
     val base = listOfNotNull(
         pureFilterSummary,
-        timeBasedSummary
+        timeBasedSummary,
+        smartOrderSummary
     ).joinToString(" · ").ifBlank {
         sanitizeDisplayReason(reason)
     }
@@ -633,7 +645,7 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
 
     // When an explicit area/mismatch summary exists, suppress the raw diagnostic prefix.
     // Keep structured time-based and Pure-filter comparisons alongside the area result.
-    val hasStructuredFilterSummary = timeBased != null || pureFilter != null
+    val hasStructuredFilterSummary = timeBased != null || pureFilter != null || smartOrder != null
     val explicitAreaType = matchedArea?.groupValues?.getOrNull(1).orEmpty().isNotBlank()
     val manualNoGoDiagnostic = reason.startsWith("Manual Choice", ignoreCase = true) &&
         reason.contains("NO GO", ignoreCase = true)
