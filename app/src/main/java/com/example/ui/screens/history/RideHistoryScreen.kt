@@ -958,7 +958,8 @@ private fun RideHistoryItemCard(
             if (outcome == RideHistoryOutcome.ACCEPTED) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     Surface(
-                        color = rideBossSoftSurface(RideSoftMint, RideSoftMintDark),
+                        // Soft rose keeps the destructive action distinct from the green Accepted badge.
+                        color = rideBossSoftSurface(RideSoftRose, RideSoftRoseDark),
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         TextButton(
@@ -967,7 +968,7 @@ private fun RideHistoryItemCard(
                         ) {
                             Text(
                                 text = "Cancel Record",
-                                color = CrimsonRed,
+                                color = if (isDark) Color(0xFFFFA4AC) else CrimsonRed,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
