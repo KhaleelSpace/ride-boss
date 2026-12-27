@@ -667,6 +667,21 @@ class RideAccessibilityService : AccessibilityService() {
         serviceInstanceRef = WeakReference(this)
         RideOverlayManager.getInstance().attachContext(applicationContext)
 
+        // TTS is warmed up outside the offer-detection worker; voice is strictly opt-in.
+        serviceScope.launch {
+            try {
+                val voicePreferences = RidePreferencesRepository(applicationContext)
+                if (voicePreferences.acceptedOrderVoiceEnabled.first()) {
+                    AcceptedOrderVoiceAnnouncer.prepare(
+                        applicationContext,
+                        voicePreferences.acceptedOrderVoiceLanguage.first()
+                    )
+                }
+            } catch (error: Exception) {
+                Log.w("RideBossAcceptedVoice", "Could not prepare accepted-order voice.", error)
+            }
+        }
+
         val info = AccessibilityServiceInfo().apply {
             eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                     AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
@@ -1256,6 +1271,7 @@ class RideAccessibilityService : AccessibilityService() {
         if (liveScreenshotAreaCollectorDelegate.isInitialized()) {
             liveScreenshotAreaCollector.close()
         }
+        AcceptedOrderVoiceAnnouncer.shutdown()
         serviceScope.cancel()
         super.onDestroy()
         isServiceConnected = false
