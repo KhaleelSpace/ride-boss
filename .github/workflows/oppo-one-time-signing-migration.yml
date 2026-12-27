@@ -54,7 +54,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          GRADLE_VERSION="$(sed -n 's#.*gradle-\\([0-9.]*\\)-\\(bin\\|all\\)\\.zip.*#\\1#p' gradle/wrapper/gradle-wrapper.properties)"
+          GRADLE_VERSION="$(sed -n 's#.*gradle-\([0-9.]*\)-\(bin\|all\)\.zip.*#\1#p' gradle/wrapper/gradle-wrapper.properties)"
           test -n "$GRADLE_VERSION"
           echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
 
@@ -90,13 +90,19 @@ jobs:
           chmod 600 "$OLD_KEYSTORE" "$RELEASE_KEYSTORE"
 
           OLD_SHA1="$(keytool -list -v -keystore "$OLD_KEYSTORE" -storepass android -alias androiddebugkey | sed -n 's/^[[:space:]]*SHA1: //p' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          OLD_SHA256="$(keytool -list -v -keystore "$OLD_KEYSTORE" -storepass android -alias androiddebugkey | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           RELEASE_SHA256="$(keytool -list -v -keystore "$RELEASE_KEYSTORE" -storepass "$STORE_PASSWORD" -alias upload | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
 
           EXPECTED_OLD_SHA1="E20F1794612A6FF726D4CDFE342D09F65E5821F7"
+          EXPECTED_OLD_SHA256="0BDFD2754A8C0897F542F1A2C4DD5CC892CCCA70E968CD769CE75DAF4FDF A241".replace(" ", "")
           EXPECTED_RELEASE_SHA256="60753A250C7E500819D5A04A2D1B62D5A432CD79151AE47567DE940C40EEDBB0"
 
           if [[ "$OLD_SHA1" != "$EXPECTED_OLD_SHA1" ]]; then
             echo "The restored old key does not match the signer currently installed on the OPPO. No migration APK will be created." >&2
+            exit 1
+          fi
+          if [[ "$OLD_SHA256" != "$EXPECTED_OLD_SHA256" ]]; then
+            echo "The restored old key SHA-256 does not match the certificate extracted from the OPPO. No migration APK will be created." >&2
             exit 1
           fi
           if [[ "$RELEASE_SHA256" != "$EXPECTED_RELEASE_SHA256" ]]; then
@@ -104,7 +110,8 @@ jobs:
             exit 1
           fi
 
-          echo "Old OPPO CI signer fingerprint: $OLD_SHA1 (MATCH)"
+          echo "Old OPPO CI signer SHA-1: $OLD_SHA1 (MATCH)"
+          echo "Old OPPO CI signer SHA-256: $OLD_SHA256 (MATCH)"
           echo "Original customer Release SHA-256: $RELEASE_SHA256 (MATCH)"
           {
             echo "OLD_KEYSTORE=$OLD_KEYSTORE"
@@ -167,11 +174,11 @@ jobs:
             exit 1
           fi
 
-          "$APKSIGNER" rotate --out "$LINEAGE" \\
-            --old-signer --ks "$OLD_KEYSTORE" --ks-key-alias androiddebugkey \\
-              --ks-pass pass:android --key-pass pass:android \\
-              --set-installed-data true \\
-            --new-signer --ks "$RELEASE_KEYSTORE" --ks-key-alias upload \\
+          "$APKSIGNER" rotate --out "$LINEAGE" \
+            --old-signer --ks "$OLD_KEYSTORE" --ks-key-alias androiddebugkey \
+              --ks-pass pass:android --key-pass pass:android \
+              --set-installed-data true \
+            --new-signer --ks "$RELEASE_KEYSTORE" --ks-key-alias upload \
               --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD
 
           test -s "$LINEAGE"
@@ -179,23 +186,24 @@ jobs:
           # Android 13+ (including the OPPO's Android 14/API 34) uses the new
           # customer signer through v3.1. Older supported Android versions use
           # the old signer in the legacy v3/v2/v1 blocks.
-          "$APKSIGNER" sign \\
-            --ks "$OLD_KEYSTORE" --ks-key-alias androiddebugkey \\
-              --ks-pass pass:android --key-pass pass:android \\
-            --next-signer \\
-            --ks "$RELEASE_KEYSTORE" --ks-key-alias upload \\
-              --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \\
-            --lineage "$LINEAGE" \\
-            --rotation-min-sdk-version 33 \\
-            --v1-signing-enabled true \\
-            --v2-signing-enabled true \\
-            --v3-signing-enabled true \\
-            --v4-signing-enabled false \\
+          "$APKSIGNER" sign \
+            --ks "$OLD_KEYSTORE" --ks-key-alias androiddebugkey \
+              --ks-pass pass:android --key-pass pass:android \
+            --next-signer \
+            --ks "$RELEASE_KEYSTORE" --ks-key-alias upload \
+              --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --lineage "$LINEAGE" \
+            --rotation-min-sdk-version 33 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --v4-signing-enabled false \
             --out "$SIGNED_APK" "$UNSIGNED_APK"
 
           test -s "$SIGNED_APK"
           echo "SIGNED_MIGRATION_APK=$SIGNED_APK" >> "$GITHUB_ENV"
           echo "SIGNING_LINEAGE=$LINEAGE" >> "$GITHUB_ENV"
+          echo "UNSIGNED_APK=$UNSIGNED_APK" >> "$GITHUB_ENV"
           echo "Created a migration APK with the verified installed-data capability."
 
       - name: Verify package identity, version, signatures and installed-data lineage
@@ -206,21 +214,21 @@ jobs:
           VERSION_NAME="$(sed -n 's/^VERSION_NAME=//p' release-version.properties)"
           BADGING="$("$AAPT" dump badging "$SIGNED_MIGRATION_APK")"
 
-          printf '%s\\n' "$BADGING" | grep -F "package: name='com.aistudio.rideboss.rkpvw' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.aistudio.rideboss.rkpvw' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'"
           MANIFEST="$("$AAPT" dump xmltree "$SIGNED_MIGRATION_APK" AndroidManifest.xml)"
-          if printf '%s\\n' "$MANIFEST" | grep -E 'android:debuggable' | grep -Eqi 'true|0xffffffff|0x00000001|0x1([^[:xdigit:]]|$)'; then
+          if printf '%s\n' "$MANIFEST" | grep -E 'android:debuggable' | grep -Eqi 'true|0xffffffff|0x00000001|0x1([^[:xdigit:]]|$)'; then
             echo "Migration APK is debuggable; refusing to upload." >&2
             exit 1
           fi
 
           API34_REPORT="$("$APKSIGNER" verify --verbose --print-certs --min-sdk-version 34 --max-sdk-version 34 "$SIGNED_MIGRATION_APK")"
-          printf '%s\\n' "$API34_REPORT"
-          printf '%s\\n' "$API34_REPORT" | grep -Fqi "60753a250c7e500819d5a04a2d1b62d5a432cd79151ae47567de940c40eedbb0"
-          printf '%s\\n' "$API34_REPORT" | grep -Fq "Verified using v3.1 scheme (APK Signature Scheme v3.1): true"
+          printf '%s\n' "$API34_REPORT"
+          printf '%s\n' "$API34_REPORT" | grep -Fqi "60753a250c7e500819d5a04a2d1b62d5a432cd79151ae47567de940c40eedbb0"
+          printf '%s\n' "$API34_REPORT" | grep -Fq "Verified using v3.1 scheme (APK Signature Scheme v3.1): true"
 
           LEGACY_REPORT="$("$APKSIGNER" verify --verbose --print-certs --min-sdk-version 24 --max-sdk-version 32 "$SIGNED_MIGRATION_APK")"
-          printf '%s\\n' "$LEGACY_REPORT"
-          printf '%s\\n' "$LEGACY_REPORT" | grep -Fqi "0bdfd2754a8c0897f542f1a2c4dd5cc892ccca70e968cd769ce75daf4fdfa241"
+          printf '%s\n' "$LEGACY_REPORT"
+          printf '%s\n' "$LEGACY_REPORT" | grep -Fqi "0bdfd2754a8c0897f542f1a2c4dd5cc892ccca70e968cd769ce75daf4fdfa241"
 
           unzip -t "$SIGNED_MIGRATION_APK" >/dev/null
           sha256sum "$SIGNED_MIGRATION_APK" | tee "$RUNNER_TEMP/oppo-migration-apk.sha256"
@@ -255,4 +263,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -f "$OLD_KEYSTORE" "$RELEASE_KEYSTORE" "$SIGNING_LINEAGE" "$UNSIGNED_APK" "$SIGNED_MIGRATION_APK"
+          for file in "${OLD_KEYSTORE:-}" "${RELEASE_KEYSTORE:-}" "${SIGNING_LINEAGE:-}" "${UNSIGNED_APK:-}" "${SIGNED_MIGRATION_APK:-}"; do
+            if [[ -n "$file" ]]; then rm -f "$file"; fi
+          done
+          rm -f app/build/outputs/apk/oppoMigration/*.apk
