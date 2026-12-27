@@ -37,6 +37,7 @@ object AcceptedOrderVoiceAnnouncer {
         val text: String,
         val persistent: Boolean,
         val enqueuedAtMs: Long,
+        val language: String,
         val attempt: Int = 0
     ) {
         val platformUtteranceId: String
@@ -49,7 +50,7 @@ object AcceptedOrderVoiceAnnouncer {
     private val queue = ArrayDeque<Utterance>()
     private val pendingIds = mutableSetOf<String>()
     private val spokenIds = LinkedHashSet<String>()
-    private val initCallbacks = mutableListOf<(Boolean) -> Unit>()
+    private val initCallbacks = mutableListOf<Pair<String, (Boolean) -> Unit>>()
 
     @Volatile private var appContext: Context? = null
     private var tts: TextToSpeech? = null
@@ -109,7 +110,8 @@ object AcceptedOrderVoiceAnnouncer {
                     id = id,
                     text = text,
                     persistent = true,
-                    enqueuedAtMs = android.os.SystemClock.elapsedRealtime()
+                    enqueuedAtMs = android.os.SystemClock.elapsedRealtime(),
+                    language = AcceptedOrderVoicePolicy.normalizeLanguage(language)
                 ),
                 language
             )
@@ -138,7 +140,8 @@ object AcceptedOrderVoiceAnnouncer {
                                 AcceptedOrderVoicePolicy.buildAnnouncement(language, 120f, "Charminar")
                             ),
                             persistent = false,
-                            enqueuedAtMs = android.os.SystemClock.elapsedRealtime()
+                            enqueuedAtMs = android.os.SystemClock.elapsedRealtime(),
+                            language = AcceptedOrderVoicePolicy.normalizeLanguage(language)
                         ),
                         language
                     )
@@ -182,7 +185,7 @@ object AcceptedOrderVoiceAnnouncer {
         queue.addLast(utterance)
         ensureEngine(context, language) { ready ->
             if (!ready) {
-                discardQueuedPersistent()
+                discardQueued(utterance.id)
                 Log.w(TAG, "Selected TTS language is missing or unsupported.")
             } else {
                 flushQueue()
@@ -204,7 +207,7 @@ object AcceptedOrderVoiceAnnouncer {
             return
         }
 
-        if (onReady != null) initCallbacks.add(onReady)
+        if (onReady != null) initCallbacks.add(selectedLanguage to onReady)
         if (initializing) return
 
         initializing = true
@@ -257,8 +260,12 @@ object AcceptedOrderVoiceAnnouncer {
                 }
                 val callbacks = initCallbacks.toList()
                 initCallbacks.clear()
-                callbacks.forEach { callback -> callback(languageAvailable) }
-                if (languageAvailable) flushQueue() else discardQueuedPersistent()
+                callbacks.forEach { (requestedLanguage, callback) ->
+                    val readyForRequestedLanguage = engine != null &&
+                        applyLanguage(engine, requestedLanguage)
+                    callback(readyForRequestedLanguage)
+                }
+                flushQueue()
             }
         }
     }
@@ -278,7 +285,7 @@ object AcceptedOrderVoiceAnnouncer {
     }
 
     private fun flushQueue() {
-        if (!initialized || !languageAvailable || current != null) return
+        if (!initialized || current != null) return
         while (queue.isNotEmpty()) {
             val next = queue.removeFirst()
             val now = android.os.SystemClock.elapsedRealtime()
@@ -293,6 +300,11 @@ object AcceptedOrderVoiceAnnouncer {
             }
 
             val engine = tts ?: return
+            if (!applyLanguage(engine, next.language)) {
+                if (next.persistent) synchronized(stateLock) { pendingIds.remove(next.id) }
+                Log.w(TAG, "Dropping an utterance because its selected TTS language is unavailable.")
+                continue
+            }
             val result = try {
                 engine.speak(next.text, TextToSpeech.QUEUE_ADD, null, next.platformUtteranceId)
             } catch (error: Exception) {
@@ -327,11 +339,15 @@ object AcceptedOrderVoiceAnnouncer {
         }
     }
 
-    private fun discardQueuedPersistent() {
-        queue.filter { it.persistent }.forEach { item ->
-            synchronized(stateLock) { pendingIds.remove(item.id) }
+    private fun discardQueued(id: String) {
+        val iterator = queue.iterator()
+        while (iterator.hasNext()) {
+            val item = iterator.next()
+            if (item.id == id) {
+                iterator.remove()
+                if (item.persistent) synchronized(stateLock) { pendingIds.remove(item.id) }
+            }
         }
-        queue.clear()
     }
 
     private fun persistSpokenId(id: String) {
