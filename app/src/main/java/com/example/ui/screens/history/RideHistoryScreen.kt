@@ -569,39 +569,43 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
     ).find(reason)
 
     fun mark(value: String) = if (value.equals("PASS", true)) "✓" else "✗"
-    val base = when {
-        timeBased != null -> {
-            val g = timeBased.groupValues
-            val row = g[1].ifBlank { g[2] }
-            "TB F$row ${g[3].uppercase(Locale.ROOT)}" +
-                " · Fare ₹${g[4]}/₹${g[5]} ${mark(g[6])}" +
-                " · Pickup ${g[7]}/${g[8]} km ${mark(g[9])}" +
-                " · Drop ${g[10]}/${g[11]} min ${mark(g[12])}"
-        }
-        pureFilter != null -> {
-            val g = pureFilter.groupValues
-            val heading = if (g[1].equals("CLOSEST", true)) {
-                "Closest Pure Filter: ${g[2]} NOT MATCHED"
-            } else "${g[2]} MATCHED"
-            buildList {
-                add(heading)
-                if (g[4].isNotBlank()) {
-                    val extra = g[4].equals("Extra +₹", true)
-                    val amountLabel = if (extra) "Extra +₹" else "Fare ₹"
-                    val actualPrefix = ""
-                    val limitPrefix = if (extra) "+" else ""
-                    add("$amountLabel$actualPrefix${g[5]}/$limitPrefix₹${g[6]} ${mark(g[7])}")
+    // Show both stages of an accepted Rapido decision. The normal/extra filter
+    // candidate is evaluated first; Time-Based Filters are a secondary gate.
+    val pureFilterSummary = pureFilter?.let {
+        val g = it.groupValues
+        val heading = if (g[1].equals("CLOSEST", true)) {
+            "Closest Pure Filter: ${g[2]} NOT MATCHED"
+        } else "${g[2]} MATCHED"
+        buildList {
+            add(heading)
+            if (g[4].isNotBlank()) {
+                val extra = g[4].equals("Extra +₹", true)
+                val amountLabel = if (extra) "Extra +₹" else "Fare ₹"
+                val limitPrefix = if (extra) "+" else ""
+                add("$amountLabel${g[5]}/$limitPrefix₹${g[6]} ${mark(g[7])}")
+            }
+            if (g[8].isNotBlank()) add("Pickup ${g[8]}/${g[9]} km ${mark(g[10])}")
+            if (g[11].isNotBlank()) {
+                add("Drop ${g[11]}/${g[12]} km ${mark(g[13])}")
+                TimeBasedDropTimeEstimator.estimateMinutes(g[11].toFloatOrNull())?.let { minutes ->
+                    add("Drop time ~${minutes} min (estimate)")
                 }
-                if (g[8].isNotBlank()) add("Pickup ${g[8]}/${g[9]} km ${mark(g[10])}")
-                if (g[11].isNotBlank()) {
-                    add("Drop ${g[11]}/${g[12]} km ${mark(g[13])}")
-                    TimeBasedDropTimeEstimator.estimateMinutes(g[11].toFloatOrNull())?.let { minutes ->
-                        add("Drop time ~${minutes} min (estimate)")
-                    }
-                }
-            }.joinToString(" · ")
-        }
-        else -> sanitizeDisplayReason(reason)
+            }
+        }.joinToString(" · ")
+    }
+    val timeBasedSummary = timeBased?.let {
+        val g = it.groupValues
+        val row = g[1].ifBlank { g[2] }
+        "TB F$row ${g[3].uppercase(Locale.ROOT)}" +
+            " · Fare ₹${g[4]}/₹${g[5]} ${mark(g[6])}" +
+            " · Pickup ${g[7]}/${g[8]} km ${mark(g[9])}" +
+            " · Drop ${g[10]}/${g[11]} min ${mark(g[12])}"
+    }
+    val base = listOfNotNull(
+        pureFilterSummary,
+        timeBasedSummary
+    ).joinToString(" · ").ifBlank {
+        sanitizeDisplayReason(reason)
     }
 
     val matchedArea = Regex(
