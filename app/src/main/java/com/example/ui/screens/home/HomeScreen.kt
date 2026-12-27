@@ -226,14 +226,14 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Download the latest verified APK from the official Ride Boss Telegram channel.",
+                        text = "Open the verified release post, download the APK, then open it and tap Install. Keep your existing Ride Boss app installed.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(
                         onClick = {
                             val updateIntent = Intent(
                                 Intent.ACTION_VIEW,
-                                Uri.parse(OFFICIAL_UPDATE_TELEGRAM_URL)
+                                Uri.parse(resolveRideBossUpdateUrl(updateUrl))
                             )
                             runCatching { context.startActivity(updateIntent) }
                                 .onFailure { Toast.makeText(context, "Could not open the Ride Boss update link.", Toast.LENGTH_SHORT).show() }
