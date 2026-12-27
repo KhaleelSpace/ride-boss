@@ -1861,13 +1861,22 @@ class RapidoAdapter(
                 currentCardTexts
             ) ||
             DefaultRapidoActionExecutor.isRapidoBundleOrder(root, emptyList())
+        // Stop-count labels and the verified header Base + Tip split can change order eligibility
+        // even when the overall fare, distance and locality strings remain identical.
+        val currentIsMultiStop = currentCardTexts.any {
+            RideAccessibilityService.isStopCountBadgeText(it)
+        }
 
         return sameNumber(currentOffer.fareInRupees, expectedOffer.fareInRupees) &&
+            sameNumber(currentOffer.baseFareInRupees, expectedOffer.baseFareInRupees) &&
+            sameNumber(currentOffer.tipFareInRupees, expectedOffer.tipFareInRupees) &&
+            sameNumber(currentOffer.extraAmountInRupees, expectedOffer.extraAmountInRupees) &&
             sameNumber(currentOffer.pickupDistanceKm, expectedOffer.pickupDistanceKm) &&
             sameNumber(currentDropDistance, expectedOffer.dropDistanceKm) &&
             normalizedLocation(currentOffer.pickupArea) == normalizedLocation(expectedOffer.pickupArea) &&
             normalizedLocation(currentOffer.dropArea) == normalizedLocation(expectedOffer.dropArea) &&
-            currentIsBundle == expectedOffer.isBundleOrder
+            currentIsBundle == expectedOffer.isBundleOrder &&
+            currentIsMultiStop == expectedOffer.isMultiStopOrder
     }
 
     fun checkConfirmation(rootNode: Any?): RapidoConfirmationObservation {
