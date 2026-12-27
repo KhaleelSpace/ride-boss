@@ -115,13 +115,16 @@ jobs:
           REPORT_COUNT="$(find "$RUNNER_TEMP/customer-release-candidate" -type f -name 'customer-release-verification.txt' | wc -l | tr -d ' ')"
           [[ "$APK_COUNT" == "1" && "$HASH_COUNT" == "1" && "$REPORT_COUNT" == "1" ]]
 
-          APK_PATH="$(find "$RUNNER_TEMP/customer-release-candidate" -type f -name 'app-release.apk' -print -quit)"
+          SOURCE_APK_PATH="$(find "$RUNNER_TEMP/customer-release-candidate" -type f -name 'app-release.apk' -print -quit)"
           HASH_PATH="$(find "$RUNNER_TEMP/customer-release-candidate" -type f -name 'customer-release-apk.sha256' -print -quit)"
           SIDECAR_SHA="$(awk 'NR == 1 { print tolower($1) }' "$HASH_PATH")"
-          ACTUAL_SHA="$(sha256sum "$APK_PATH" | awk '{ print tolower($1) }')"
+          ACTUAL_SHA="$(sha256sum "$SOURCE_APK_PATH" | awk '{ print tolower($1) }')"
           EXPECTED_SHA256="$(printf '%s' "$EXPECTED_SHA256" | tr '[:upper:]' '[:lower:]')"
           [[ "$ACTUAL_SHA" == "$SIDECAR_SHA" && "$ACTUAL_SHA" == "$EXPECTED_SHA256" ]]
 
+          mkdir -p app/build/outputs/apk/release
+          cp "$SOURCE_APK_PATH" app/build/outputs/apk/release/app-release.apk
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
           bash scripts/verify-customer-release-apk.sh "$APK_PATH" | tee "$RUNNER_TEMP/telegram-release-verification.txt"
           APK_SIZE_BYTES="$(stat -c '%s' "$APK_PATH")"
           APK_FILE_NAME="RideBoss-$VERSION_NAME-release.apk"
