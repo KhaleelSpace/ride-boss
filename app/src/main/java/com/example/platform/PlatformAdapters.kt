@@ -1754,6 +1754,21 @@ class RapidoAdapter(
         }
     }
 
+    private fun isNodeWithin(
+        node: AccessibilityNodeInfo,
+        expectedAncestor: AccessibilityNodeInfo,
+        maxDepth: Int = 12
+    ): Boolean {
+        var current: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (current != null && depth <= maxDepth) {
+            if (current == expectedAncestor) return true
+            current = try { current.parent } catch (_: Exception) { null }
+            depth++
+        }
+        return false
+    }
+
     private fun isSnapshotStillCurrent(
         root: AccessibilityNodeInfo,
         snapshot: RapidoOfferSnapshot,
@@ -1766,8 +1781,12 @@ class RapidoAdapter(
             !snapshot.orderCardContainer.packageName?.toString().equals(packageName, ignoreCase = true)
         ) return false
 
+        if (!isNodeWithin(snapshot.orderCardContainer, root)) return false
         if (!runCatching { snapshot.orderCardContainer.refresh() }.getOrDefault(false)) return false
         if (!executor.isFreshRapidoAcceptTarget(root, snapshot.acceptNode)) return false
+        // The exact Accept target must still be inside this same card after refresh. Never
+        // allow a valid button elsewhere in the same Rapido window to receive this offer's tap.
+        if (!isNodeWithin(snapshot.acceptNode, snapshot.orderCardContainer)) return false
 
         val currentCardTexts = mutableListOf<String>()
         extractContainerTexts(snapshot.orderCardContainer, currentCardTexts)
