@@ -385,7 +385,32 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
 
-    override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult {
+    override fun performAcceptAndVerify(rootNode: Any?, bookingId: String?): RapidoAcceptResult =
+        performAcceptAndVerifyInternal(rootNode, bookingId, prevalidatedAcceptNode = null, deferConfirmationScan = false)
+
+    /**
+     * Fast path for the target returned with the exact offer parse.
+     * The caller first revalidates the card contents; this executor refreshes the node again
+     * immediately before dispatch and does not synchronously rescan the whole window afterward.
+     */
+    fun performAcceptAndVerifyWithPrevalidatedNode(
+        rootNode: Any?,
+        bookingId: String?,
+        acceptNode: AccessibilityNodeInfo
+    ): RapidoAcceptResult =
+        performAcceptAndVerifyInternal(
+            rootNode,
+            bookingId,
+            prevalidatedAcceptNode = acceptNode,
+            deferConfirmationScan = true
+        )
+
+    private fun performAcceptAndVerifyInternal(
+        rootNode: Any?,
+        bookingId: String?,
+        prevalidatedAcceptNode: AccessibilityNodeInfo?,
+        deferConfirmationScan: Boolean
+    ): RapidoAcceptResult {
         val node = rootNode as? AccessibilityNodeInfo ?: return RapidoAcceptResult.Failed("Root node is null or invalid")
         if (RideAccessibilityService.isRapidoLiveContextSafe() == false) {
             Log.w(DIAG_TAG, "[ACCEPT BLOCKED] Rapido Captain is not the foreground app")
@@ -398,10 +423,22 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             Log.i(DIAG_TAG, "[ACCEPT] Bundle Order reached approved action executor.")
         }
 
-        var targetNode = findAcceptNode(node) ?: return RapidoAcceptResult.Failed("Accept button not found")
+        var targetNode = if (prevalidatedAcceptNode != null) {
+            if (!isFreshRapidoAcceptTarget(node, prevalidatedAcceptNode)) {
+                return RapidoAcceptResult.Failed("Prevalidated Accept target is stale or no longer belongs to this Rapido window")
+            }
+            prevalidatedAcceptNode
+        } else {
+            findAcceptNode(node) ?: return RapidoAcceptResult.Failed("Accept button not found")
+        }
         var clickableNode = findClickableTarget(targetNode) ?: targetNode
 
         fun dispatchActionClick(actionNode: AccessibilityNodeInfo, acceptNode: AccessibilityNodeInfo): Boolean {
+            if (prevalidatedAcceptNode != null &&
+                (!isFreshRapidoAcceptTarget(node, acceptNode) ||
+                    !isFreshRapidoClickTarget(node, actionNode))
+            ) return false
+
             var dispatched = try {
                 actionNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             } catch (e: Exception) {
@@ -409,6 +446,10 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
 
             if (!dispatched && actionNode != acceptNode) {
+                if (prevalidatedAcceptNode != null &&
+                    (!isFreshRapidoAcceptTarget(node, acceptNode) ||
+                        !isFreshRapidoClickTarget(node, acceptNode))
+                ) return false
                 dispatched = try {
                     acceptNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 } catch (e: Exception) {
@@ -421,9 +462,9 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
         var clickDispatched = dispatchActionClick(clickableNode, targetNode)
 
-        // Accessibility nodes can become stale between detection and action. Make one bounded
-        // retry against the current Rapido hierarchy before falling back to a gesture tap.
-        if (!clickDispatched) {
+        // Only the legacy path may rediscover a button after a failed click. The snapshot path
+        // must not retarget another order without reparsing and validating that new card.
+        if (!clickDispatched && prevalidatedAcceptNode == null) {
             val freshRoot = try { activeNodeSupplier?.invoke() } catch (_: Exception) { null }
             val freshTarget = freshRoot?.let { findAcceptNode(it) }
             if (freshTarget != null) {
@@ -449,7 +490,8 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                     bounds.width() >= 24 &&
                     bounds.height() >= 24 &&
                     targetNode.isEnabled &&
-                    targetNode.isVisibleToUser
+                    targetNode.isVisibleToUser &&
+                    (prevalidatedAcceptNode == null || isFreshRapidoAcceptTarget(node, targetNode))
 
             if (safeBounds) {
                 val tapX = bounds.exactCenterX()
@@ -473,7 +515,14 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return RapidoAcceptResult.Failed("Failed to dispatch click action or verified gesture tap")
         }
 
-        // Fast non-blocking verification: Check if window already displays positive confirmation or hard negative
+        // The snapshot fast path returns immediately after Android dispatch. Existing Rapido
+        // event/poll confirmation observers own the post-click result, allowing the single reader
+        // to process a replacement offer without a synchronous full-window scan.
+        if (deferConfirmationScan) {
+            return RapidoAcceptResult.PendingConfirmation
+        }
+
+        // Legacy compatibility path: preserve its immediate transition observation.
         val observation = checkConfirmationObservation(node)
         return when (observation.status) {
             RapidoObservationStatus.CONFIRMED -> {
@@ -492,6 +541,38 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
                 Log.i(DIAG_TAG, "[ACCEPT RESULT] Click dispatched. Entering PENDING_CONFIRMATION.")
                 RapidoAcceptResult.PendingConfirmation
             }
+        }
+    }
+
+    fun isFreshRapidoAcceptTarget(
+        rootNode: AccessibilityNodeInfo,
+        acceptNode: AccessibilityNodeInfo
+    ): Boolean {
+        return try {
+            if (!rootNode.packageName?.toString().equals("com.rapido.rider", ignoreCase = true) ||
+                !acceptNode.packageName?.toString().equals("com.rapido.rider", ignoreCase = true) ||
+                rootNode.windowId != acceptNode.windowId
+            ) return false
+            if (!rootNode.refresh() || !acceptNode.refresh()) return false
+            acceptNode.isEnabled && acceptNode.isVisibleToUser && isValidAcceptNode(acceptNode)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isFreshRapidoClickTarget(
+        rootNode: AccessibilityNodeInfo,
+        actionNode: AccessibilityNodeInfo
+    ): Boolean {
+        return try {
+            if (!actionNode.packageName?.toString().equals("com.rapido.rider", ignoreCase = true) ||
+                rootNode.windowId != actionNode.windowId
+            ) return false
+            if (!actionNode.refresh()) return false
+            actionNode.isEnabled && actionNode.isVisibleToUser &&
+                (actionNode.isClickable || actionNode.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK })
+        } catch (_: Exception) {
+            false
         }
     }
 
