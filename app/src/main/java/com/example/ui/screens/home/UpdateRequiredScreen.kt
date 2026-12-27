@@ -41,7 +41,7 @@ fun UpdateRequiredScreen(
                 Text("Ride Boss Update Required", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text(message?.takeIf { it.isNotBlank() } ?: "Please install the latest Ride Boss version to continue.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                 Text("Installed version code: $installedVersionCode\nRequired version code: $requiredVersionCode", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = onUpdate, modifier = Modifier.fillMaxWidth()) { Text("UPDATE RIDE BOSS") }
+                Button(onClick = onUpdate, modifier = Modifier.fillMaxWidth()) { Text("OPEN TELEGRAM TO UPDATE") }
             }
         }
     }
