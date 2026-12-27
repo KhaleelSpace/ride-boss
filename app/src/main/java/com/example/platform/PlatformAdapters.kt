@@ -1574,6 +1574,18 @@ abstract class BasePlatformAdapter : PlatformAdapter {
     }
 }
 
+/**
+ * Ephemeral, same-read snapshot of one Rapido offer and its own Accept target.
+ * AccessibilityNodeInfo references must be refreshed and revalidated immediately before action.
+ */
+data class RapidoOfferSnapshot(
+    val offer: RideRuleInput,
+    val acceptNode: AccessibilityNodeInfo,
+    val orderCardContainer: AccessibilityNodeInfo,
+    val windowId: Int,
+    val capturedAtUptimeMs: Long
+)
+
 class RapidoAdapter(
     override val isAppInstalled: Boolean = true,
     private val actionExecutor: RapidoActionExecutor = DefaultRapidoActionExecutor()
@@ -1747,37 +1759,45 @@ class RapidoAdapter(
         return findOrderCardContainer(acceptNode, rootNode)
     }
 
-    override fun parseNodeHierarchy(rootNode: Any?): RideRuleInput? {
+    override fun parseNodeHierarchy(rootNode: Any?): RideRuleInput? =
+        parseOfferSnapshot(rootNode)?.offer
+
+    /**
+     * Parses an offer once and keeps the exact Accept target found for this same visible card.
+     * Callers must not cache this snapshot across orders or service reads.
+     */
+    fun parseOfferSnapshot(rootNode: Any?): RapidoOfferSnapshot? {
         val node = rootNode as? AccessibilityNodeInfo ?: return null
 
-        // 1. A genuine Rapido order card MUST have an active Accept CTA
+        // A genuine Rapido order card MUST have an active Accept CTA.
         val acceptNode = (actionExecutor as? DefaultRapidoActionExecutor)?.findAcceptNode(node)
             ?: searchAcceptNode(node)
             ?: return null
 
-        // 2. Locate the verified order card container (ancestor holding card details)
+        // Keep the card container and Accept target together so the first action does not
+        // needlessly search the entire Rapido window for the same button a second time.
         val orderCardContainer = findOrderCardContainer(acceptNode, node) ?: return null
-
-        // 3. Extract node texts ONLY from the verified order card container
         val cardTexts = mutableListOf<String>()
         extractContainerTexts(orderCardContainer, cardTexts)
         if (cardTexts.isEmpty()) return null
 
-        // 4. Validate and parse offer strictly from the card texts
         val initialOffer = parseNodeTexts(cardTexts) ?: return null
         val isBundle = initialOffer.isBundleOrder ||
                 DefaultRapidoActionExecutor.isRapidoBundleOrder(orderCardContainer, cardTexts) ||
                 DefaultRapidoActionExecutor.isRapidoBundleOrder(node, emptyList())
-        val offerWithBundle = if (isBundle) initialOffer.copy(isBundleOrder = true) else initialOffer
+        var offer = if (isBundle) initialOffer.copy(isBundleOrder = true) else initialOffer
 
-        // 5. If drop distance is missing for Next Order, inspect small bounded parent/sibling context
-        if (offerWithBundle.dropDistanceKm == null && offerWithBundle.pickupDistanceKm != null) {
-            val secondDist = findBoundedSecondDistance(orderCardContainer, node, offerWithBundle.pickupDistanceKm, offerWithBundle.fareInRupees)
+        // Preserve the established bounded Next Order fallback for a missing drop distance.
+        if (offer.dropDistanceKm == null && offer.pickupDistanceKm != null) {
+            val secondDist = findBoundedSecondDistance(
+                orderCardContainer, node, offer.pickupDistanceKm, offer.fareInRupees
+            )
             if (secondDist != null) {
-                val pDistInt = (offerWithBundle.pickupDistanceKm * 10).toInt()
+                val pDistInt = (offer.pickupDistanceKm * 10).toInt()
                 val dDistInt = (secondDist * 10).toInt()
-                val updatedBookingId = "RP_${(offerWithBundle.fareInRupees.toInt() * 31 + pDistInt * 17 + dDistInt) and 0x7FFFFFFF}"
-                return offerWithBundle.copy(
+                val updatedBookingId =
+                    "RP_${(offer.fareInRupees.toInt() * 31 + pDistInt * 17 + dDistInt) and 0x7FFFFFFF}"
+                offer = offer.copy(
                     dropDistanceKm = secondDist,
                     bookingId = updatedBookingId,
                     isBundleOrder = isBundle
@@ -1785,7 +1805,13 @@ class RapidoAdapter(
             }
         }
 
-        return offerWithBundle
+        return RapidoOfferSnapshot(
+            offer = offer,
+            acceptNode = acceptNode,
+            orderCardContainer = orderCardContainer,
+            windowId = node.windowId,
+            capturedAtUptimeMs = android.os.SystemClock.uptimeMillis()
+        )
     }
 
     private fun findBoundedSecondDistance(
