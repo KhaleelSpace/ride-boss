@@ -26,6 +26,21 @@ class RapidoHistoryLocationTextTest {
     }
 
     @Test
+    fun supportsEmDashUsedWhenAccessibilityNodesAreJoined() {
+        val formatted = rapidoHistoryLocationText(
+            "Malkajgiri 2 — PVN Colony, Malkajgiri, Secunderabad",
+            Color.Black
+        )
+
+        assertEquals(
+            "Malkajgiri 2 — PVN Colony, Malkajgiri, Secunderabad",
+            formatted.text
+        )
+        assertEquals("Malkajgiri 2".length, formatted.spanStyles.single().end)
+        assertEquals(FontWeight.Bold, formatted.spanStyles.single().item.fontWeight)
+    }
+
+    @Test
     fun leavesLocationsWithoutRapidoTitleSeparatorUnstyled() {
         val formatted = rapidoHistoryLocationText("Lakdikapul Metro", Color.Black)
 
