@@ -448,22 +448,31 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
         }
 
-        // Keep the existing verified-node gesture fallback for Rapido builds where ACTION_CLICK
-        // is exposed but not actionable. Never reuse a coordinate from an earlier offer.
-        if (!dispatched && isFreshRapidoAcceptTarget(root, acceptNode)) {
+        // Rapido can expose the semantic Accept text node separately from its clickable
+        // parent. If ACTION_CLICK fails, gesture the refreshed clickable target's bounds,
+        // not the smaller text node's bounds. Keep the gesture inside this exact order card.
+        if (!dispatched &&
+            belongsToCard(clickableNode) &&
+            isFreshRapidoAcceptTarget(root, acceptNode) &&
+            isFreshRapidoClickTarget(root, clickableNode)
+        ) {
             val bounds = Rect()
             try {
-                acceptNode.getBoundsInScreen(bounds)
+                clickableNode.getBoundsInScreen(bounds)
             } catch (_: Exception) {
                 bounds.setEmpty()
             }
             val safeBounds = !bounds.isEmpty && bounds.width() >= 24 && bounds.height() >= 24 &&
-                acceptNode.isEnabled && acceptNode.isVisibleToUser
+                clickableNode.isEnabled && clickableNode.isVisibleToUser &&
+                belongsToCard(clickableNode)
             if (safeBounds) {
+                Log.i(DIAG_TAG, "[FAST ACCEPT GESTURE] Using refreshed card-local clickable target bounds=$bounds bookingId=$bookingId")
                 dispatched = RideAccessibilityService.dispatchLastResortTap(
                     bounds.exactCenterX(),
                     bounds.exactCenterY()
                 )
+            } else {
+                Log.w(DIAG_TAG, "[FAST ACCEPT GESTURE BLOCKED] Clickable target bounds/node not safe bounds=$bounds bookingId=$bookingId")
             }
         }
 
