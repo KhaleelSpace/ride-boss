@@ -120,3 +120,39 @@ object TimeBasedFilterHistoryDiagnosticBuilder {
         return TimeBasedFilterHistoryDetail(matched, selected.index + 1, message)
     }
 }
+
+
+/**
+ * Combines Time-Based Filters with the existing Main/Multiple/Extra filter families.
+ * Those families remain OR alternatives; Time-Based can rescue only an ordinary
+ * Home-filter miss, never an area, platform, ride-type, pickup, or safety veto.
+ */
+object TimeBasedFilterDecisionPolicy {
+    private val rescuableHomeFilterMisses = setOf(
+        "NO_HOME_FILTERS_ENABLED_RULE",
+        "NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE",
+        "ENABLED_FILTERS_NO_MATCH_RULE"
+    )
+
+    fun applyAsAlternative(
+        current: RideRuleResult,
+        detail: TimeBasedFilterHistoryDetail
+    ): RideRuleResult {
+        val diagnostic = detail.message
+        if (current.decision == RuleDecision.ACCEPT) {
+            return current.copy(
+                reason = listOf(current.reason, diagnostic)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" | ")
+            )
+        }
+        if (!detail.matched || current.appliedRule !in rescuableHomeFilterMisses) {
+            return current
+        }
+        return current.copy(
+            decision = RuleDecision.ACCEPT,
+            reason = "Matched Time-Based Filter ${detail.rowNumber} • $diagnostic",
+            appliedRule = "TIME_BASED_FILTER_ACCEPT_RULE"
+        )
+    }
+}
