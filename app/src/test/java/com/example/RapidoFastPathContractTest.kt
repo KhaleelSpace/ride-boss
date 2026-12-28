@@ -93,4 +93,18 @@ class RapidoFastPathContractTest {
         assertTrue(adapter.contains("override fun performReject(rootNode: Any?, bookingId: String?)"))
         assertFalse(coordinator.contains("rapidoOfferSnapshot?.let { it.offer } ?: offer"))
     }
+
+    @Test
+    fun failedOrTakenByAnotherAcceptIsNotCountedAsDispatchedClick() {
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val taken = coordinator.substringAfter("is com.example.platform.RapidoAcceptResult.TakenByAnother ->")
+            .substringBefore("is com.example.platform.RapidoAcceptResult.Failed ->")
+        val failed = coordinator.substringAfter("is com.example.platform.RapidoAcceptResult.Failed ->")
+            .substringBefore("\n                        }")
+        assertTrue(taken.contains("clicksDispatched = 0"))
+        assertTrue(failed.contains("clicksDispatched = 0"))
+        assertTrue(failed.contains("[ACCEPT_FAILED] reason="))
+        assertFalse(taken.contains("clicksDispatched = 1"))
+        assertFalse(failed.contains("clicksDispatched = 1"))
+    }
 }
