@@ -721,4 +721,36 @@ class HomeFilterUiContractTest {
         assertEquals(3, Regex("copy\\(alpha = 0\\.42f\\)").findAll(card).count())
     }
 
+    @Test
+    fun timeBasedFilters_matchMultipleRideFiltersCardFormat_keepTealIdentity() {
+        val card = source("ui/components/TimeBasedOrderFiltersCard.kt")
+        val multiple = source("ui/components/DynamicFilterSection.kt")
+
+        // Shared card hierarchy and control language.
+        assertTrue(card.contains("modifier = Modifier.size(48.dp)"))
+        assertTrue(card.contains("fontSize = 16.sp"))
+        assertTrue(card.contains("fontSize = 12.sp"))
+        assertTrue(card.contains("added | $enabledCount ON"))
+        assertTrue(card.contains("Turn all Time-Based Order Filters ON or OFF."))
+        assertTrue(card.contains("time_based_add_button"))
+        assertTrue(card.contains("time_based_show_button"))
+        assertTrue(card.contains("Saved rows highlighted"))
+        assertTrue(card.contains("All OFF • Tap Show to edit"))
+        assertTrue(card.contains("RoundedCornerShape(13.dp)"))
+        assertTrue(card.contains("Save Time-Based Order Filters"))
+
+        // Keep the Time-Based card visually distinct in teal/aqua, not Multiple's green.
+        assertTrue(card.contains("Color(0xFF00796B)"))
+        assertTrue(card.contains("Color(0xFF72E2D1)"))
+        assertTrue(card.contains("Color(0xFFEAF7F5)"))
+        assertTrue(multiple.contains("Color(0xFF286A43)"))
+        assertFalse(card.contains("Color(0xFF286A43)"))
+
+        // Preserve clear full field labels and the AND/OR explanation.
+        assertTrue(card.contains("Min Fare (₹)"))
+        assertTrue(card.contains("Max Pickup (km)"))
+        assertTrue(card.contains("Max Drop (min)"))
+        assertTrue(card.contains("Same row = AND • Enabled rows = OR"))
+    }
+
 }
