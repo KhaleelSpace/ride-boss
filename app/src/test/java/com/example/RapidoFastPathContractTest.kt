@@ -62,7 +62,7 @@ class RapidoFastPathContractTest {
             "OFFER_FIELDS_NOT_PARSED"
         ).forEach { stage -> assertTrue(adapter.contains(stage)) }
         assertTrue(service.contains("lastParserFailureStage"))
-        assertTrue(service.contains("PARSE_${lastParserFailureStage}"))
+        assertTrue(service.contains("PARSE_\${'{lastParserFailureStage}"))}{lastParserFailureStage}"))
         assertFalse(service.contains("appendLine(offer.pickupArea)"))
         assertFalse(service.contains("appendLine(offer.dropArea)"))
     }
