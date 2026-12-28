@@ -38,12 +38,12 @@ data class TimeBasedOrderFilter(
  * Time-Based Order Filters. This is distance-based, not a traffic-aware route ETA.
  */
 object TimeBasedDropTimeEstimator {
-    const val BUFFER_MINUTES = 7
+    const val BUFFER_MINUTES = 5
 
     fun estimateMinutes(dropDistanceKm: Float?): Int? {
         val distance = dropDistanceKm ?: return null
         if (!distance.isFinite() || distance < 0f) return null
-        // Existing estimate: 3 min/km + 5 min allowance. Add a 7-minute real-world buffer.
+        // Existing estimate: 3 min/km + 5 min allowance. Add a 5-minute real-world buffer.
         val minutes = kotlin.math.ceil(3.0 * distance.toDouble() + 5.0 + BUFFER_MINUTES)
         if (!minutes.isFinite() || minutes > Int.MAX_VALUE.toDouble()) return null
         return minutes.toInt()
@@ -118,5 +118,41 @@ object TimeBasedFilterHistoryDiagnosticBuilder {
                 " | Drop ${number(drop)}/${number(row.maxDropTimeMinutes)} min ${if (dropPass) "PASS" else "FAIL"}"
 
         return TimeBasedFilterHistoryDetail(matched, selected.index + 1, message)
+    }
+}
+
+
+/**
+ * Combines Time-Based Filters with the existing Main/Multiple/Extra filter families.
+ * Those families remain OR alternatives; Time-Based can rescue only an ordinary
+ * Home-filter miss, never an area, platform, ride-type, pickup, or safety veto.
+ */
+object TimeBasedFilterDecisionPolicy {
+    private val rescuableHomeFilterMisses = setOf(
+        "NO_HOME_FILTERS_ENABLED_RULE",
+        "NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE",
+        "ENABLED_FILTERS_NO_MATCH_RULE"
+    )
+
+    fun applyAsAlternative(
+        current: RideRuleResult,
+        detail: TimeBasedFilterHistoryDetail
+    ): RideRuleResult {
+        val diagnostic = detail.message
+        if (current.decision == RuleDecision.ACCEPT) {
+            return current.copy(
+                reason = listOf(current.reason, diagnostic)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" | ")
+            )
+        }
+        if (!detail.matched || current.appliedRule !in rescuableHomeFilterMisses) {
+            return current
+        }
+        return current.copy(
+            decision = RuleDecision.ACCEPT,
+            reason = "Matched Time-Based Filter ${detail.rowNumber} • $diagnostic",
+            appliedRule = "TIME_BASED_FILTER_ACCEPT_RULE"
+        )
     }
 }

@@ -1045,11 +1045,13 @@ class RideProcessingCoordinator(
         markOfferProcessed(offerFingerprint)
 
         var ruleResult = evaluateConfiguredRide()
-        // Secondary Rapido gate: earlier Reject/Ignore decisions are never overridden.
-        // Drop minutes are estimated from distance; they are not live traffic ETA.
+        // Time-Based rows are an independent Rapido filter family (OR with
+        // Main/Multiple/Extra). A matching row may qualify an otherwise ordinary
+        // filter miss, but can never bypass NO GO, GO TO mismatch/custom settings,
+        // platform/ride-type gates, pickup vetoes, or other non-filter decisions.
+        // Drop minutes remain distance-estimated, not live traffic ETA.
         if (
             offer.platform == RidePlatform.RAPIDO &&
-            ruleResult.decision == RuleDecision.ACCEPT &&
             filterConfig.timeBasedFiltersMasterEnabled
         ) {
             val dropDistance = offer.dropDistanceKm?.takeIf { it.isFinite() && it > 0f }
@@ -1063,20 +1065,13 @@ class RideProcessingCoordinator(
                 dropMinutes = dropMinutes
             )
             if (detail != null) {
-                val detailReason = "${detail.message} | Drop time includes a ${TimeBasedDropTimeEstimator.BUFFER_MINUTES} min buffer; it is estimated from distance, not live traffic."
-                if (detail.matched) {
-                    ruleResult = ruleResult.copy(
-                        reason = listOf(ruleResult.reason, detailReason)
-                            .filter { it.isNotBlank() }
-                            .joinToString(" | ")
-                    )
-                } else {
-                    ruleResult = ruleResult.copy(
-                        decision = if (filterConfig.isAutoDeclineBadRidesEnabled) RuleDecision.REJECT else RuleDecision.IGNORE,
-                        reason = detailReason,
-                        appliedRule = "TIME_BASED_FILTER_MISMATCH"
-                    )
-                }
+                val detailWithEstimateNote = detail.copy(
+                    message = "${detail.message} | Drop time includes a ${TimeBasedDropTimeEstimator.BUFFER_MINUTES} min buffer; it is estimated from distance, not live traffic."
+                )
+                ruleResult = com.example.model.TimeBasedFilterDecisionPolicy.applyAsAlternative(
+                    current = ruleResult,
+                    detail = detailWithEstimateNote
+                )
             }
         }
         RapidoStageOneTelemetry.recordRulesEvaluated(stageOneAttemptId)

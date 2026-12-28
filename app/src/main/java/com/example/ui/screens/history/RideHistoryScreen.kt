@@ -572,13 +572,11 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
     ).find(reason)
 
     fun mark(value: String) = if (value.equals("PASS", true)) "✓" else "✗"
-    // Show both stages of an accepted Rapido decision. The normal/extra filter
-    // candidate is evaluated first; Time-Based Filters are a secondary gate.
+    // Show the selected Home-filter comparison and the independent Time-Based
+    // comparison without a duplicate overall pass/fail label.
     val pureFilterSummary = pureFilter?.let {
         val g = it.groupValues
-        val heading = if (g[1].equals("CLOSEST", true)) {
-            "Closest Filter Match: ${g[2]} ✗"
-        } else "${g[2]} ✓"
+        val heading = g[2]
         buildList {
             add(heading)
             if (g[4].isNotBlank()) {
@@ -599,7 +597,7 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
     val timeBasedSummary = timeBased?.let {
         val g = it.groupValues
         val row = g[1].ifBlank { g[2] }
-        "TB F$row ${if (g[3].equals("MATCHED", true)) "✓" else "✗"}" +
+        "Time-Based Filter $row" +
             " · Fare ₹${g[4]}/₹${g[5]} ${mark(g[6])}" +
             " · Pickup ${g[7]}/${g[8]} km ${mark(g[9])}" +
             " · Drop ${g[10]}/${g[11]} min ${mark(g[12])}"

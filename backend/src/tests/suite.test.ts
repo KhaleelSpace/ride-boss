@@ -17,23 +17,23 @@ describe('Published customer release metadata', () => {
   it('advertises the published APK rather than the newer unapproved candidate', () => {
     const release = parsePublishedReleaseInfo(
       [
-        'VERSION_CODE=261204001',
-        'VERSION_NAME=2026.12.04.001',
-        'RELEASE_DATE=2026-12-04',
+        'VERSION_CODE=261228002',
+        'VERSION_NAME=2026.12.28.002',
+        'RELEASE_DATE=2026-12-28',
         'APK_SHA256=' + 'a'.repeat(64),
       ].join('\n'),
       [
         'VERSION_CODE=261226004',
         'VERSION_NAME=2026.12.26.004',
         'RELEASE_DATE=2026-12-26',
-        'LAST_DISTRIBUTED_VERSION_CODE=261204001',
-        'LAST_DISTRIBUTED_RELEASE_DATE=2026-12-04',
+        'LAST_DISTRIBUTED_VERSION_CODE=261228002',
+        'LAST_DISTRIBUTED_RELEASE_DATE=2026-12-28',
       ].join('\n'),
     );
 
-    assert.equal(release.versionCode, 261204001);
-    assert.equal(release.versionName, '2026.12.04.001');
-    assert.equal(release.releaseDate, '2026-12-04');
+    assert.equal(release.versionCode, 261228002);
+    assert.equal(release.versionName, '2026.12.28.002');
+    assert.equal(release.releaseDate, '2026-12-28');
     assert.equal(release.sha256, 'a'.repeat(64));
     assert.equal(release.fileName, 'RideBoss.apk');
   });
@@ -43,12 +43,12 @@ describe('Published customer release metadata', () => {
       'VERSION_CODE=261226004',
       'VERSION_NAME=2026.12.26.004',
       'RELEASE_DATE=2026-12-26',
-      'LAST_DISTRIBUTED_VERSION_CODE=261204001',
-      'LAST_DISTRIBUTED_RELEASE_DATE=2026-12-04',
+      'LAST_DISTRIBUTED_VERSION_CODE=261228002',
+      'LAST_DISTRIBUTED_RELEASE_DATE=2026-12-28',
     ].join('\n'));
 
-    assert.equal(release.versionCode, 261204001);
-    assert.equal(release.versionName, '2026.12.04.001');
+    assert.equal(release.versionCode, 261228002);
+    assert.equal(release.versionName, '2026.12.28.002');
   });
 
   it('exposes SmartDrivo-style green verification details only for a fully verified published APK', () => {
@@ -161,20 +161,20 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(res.statusCode, 200);
       assert.equal(res.headers['cache-control'], 'no-store');
       const json = JSON.parse(res.payload);
-      assert.equal(json.versionCode, 261204001);
-      assert.equal(json.versionName, '2026.12.04.001');
-      assert.equal(json.releaseDate, '2026-12-04');
+      assert.equal(json.versionCode, 261228002);
+      assert.equal(json.versionName, '2026.12.28.002');
+      assert.equal(json.releaseDate, '2026-12-28');
     });
 
     it('GET /release page shows the distributed APK version', async () => {
       const res = await app.inject({ method: 'GET', url: '/release' });
       assert.equal(res.statusCode, 200);
       assert.equal(res.headers['cache-control'], 'no-store');
-      assert.match(res.payload, /Version 2026\.12\.04\.001/);
-      assert.match(res.payload, /Version Code:<\/strong> 261204001/);
+      assert.match(res.payload, /Version 2026\.12\.28\.002/);
+      assert.match(res.payload, /Version Code:<\/strong> 261228002/);
       assert.match(res.payload, /Open Official Ride Boss Telegram/);
-      assert.match(res.payload, /Signing:<\/strong> Not yet verified/);
-      assert.match(res.payload, /Telegram Distribution:<\/strong> Not yet confirmed/);
+      assert.match(res.payload, /Signing:<\/strong> Verified/);
+      assert.match(res.payload, /Telegram Distribution:<\/strong> Verified/);
       assert.match(res.payload, /https:\/\/t\.me\/RideBossOfficial/);
     });
 
@@ -199,7 +199,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.equal(json.data.merchantDisplayRef, 'BHARATPE2U0J0T1J8G45363@unitype');
       assert.equal(typeof json.data.featureFlags.ride_filters, 'boolean');
       assert.equal(typeof json.data.versionPolicy.minSupportedVersion, 'number');
-      assert.equal(json.data.versionPolicy.updateUrl, 'https://t.me/RideBossOfficial');
+      assert.equal(json.data.versionPolicy.updateUrl, 'https://t.me/RideBossOfficial/96');
     });
 
     it('GET /api/v1/plans should return enabled plans sorted by displayOrder with exact integer paise', async () => {
