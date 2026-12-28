@@ -173,27 +173,23 @@ class RideAccessibilityService : AccessibilityService() {
         val path = android.graphics.Path().apply { moveTo(x, y) }
         val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 50)
         val gesture = android.accessibilityservice.GestureDescription.Builder().addStroke(stroke).build()
-        var result = false
-        val latch = java.util.concurrent.CountDownLatch(1)
-        val dispatched = try {
+        // dispatchGesture() returning true means Android accepted the gesture request for
+        // execution. Do not block the offer-processing worker waiting for its callback:
+        // Rapido's independent observer remains the sole authority for ACCEPTED state.
+        return try {
             dispatchGesture(gesture, object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                    result = true
-                    latch.countDown()
+                    Log.i("RideBossRapidoSpeed", "[ACCEPT GESTURE COMPLETED] Android completed the dispatched gesture")
                 }
+
                 override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                    result = false
-                    latch.countDown()
+                    Log.w("RideBossRapidoSpeed", "[ACCEPT GESTURE CANCELLED] Android cancelled the dispatched gesture; confirmation remains pending")
                 }
             }, null)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("RideBossRapidoSpeed", "[ACCEPT GESTURE DISPATCH ERROR]", e)
             false
         }
-        if (!dispatched) return false
-        try {
-            latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-        } catch (_: InterruptedException) {}
-        return result
     }
 
     fun isRideBossPackage(pkg: String?): Boolean {
