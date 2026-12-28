@@ -776,15 +776,18 @@ internal fun rapidoHistoryLocationText(
     location: String,
     titleColor: Color = Color.Unspecified
 ): androidx.compose.ui.text.AnnotatedString {
-    val separator = location.indexOf(" - ")
-    if (separator <= 0 || separator + 3 >= location.length) {
+    // The live parser joins separate accessibility text nodes with an em dash;
+    // some Rapido providers expose the same title/address pair with a hyphen.
+    val separator = Regex("""\\s[-–—]\\s""").find(location)
+    if (separator == null || separator.range.first <= 0 || separator.range.last >= location.lastIndex) {
         return buildAnnotatedString { append(location) }
     }
+    val titleEnd = separator.range.first
     return buildAnnotatedString {
         withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = titleColor)) {
-            append(location.substring(0, separator))
+            append(location.substring(0, titleEnd))
         }
-        append(location.substring(separator))
+        append(location.substring(titleEnd))
     }
 }
 
