@@ -730,7 +730,7 @@ class HomeFilterUiContractTest {
         assertTrue(card.contains("modifier = Modifier.size(48.dp)"))
         assertTrue(card.contains("fontSize = 16.sp"))
         assertTrue(card.contains("fontSize = 12.sp"))
-        assertTrue(card.contains("added | $enabledCount ON"))
+        assertTrue(card.contains("added | \\$enabledCount ON"))
         assertTrue(card.contains("Turn all Time-Based Order Filters ON or OFF."))
         assertTrue(card.contains("time_based_add_button"))
         assertTrue(card.contains("time_based_show_button"))
