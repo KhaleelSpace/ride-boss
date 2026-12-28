@@ -1288,8 +1288,7 @@ private fun CompactHomeFilters(
         )
 
         if (!config.isMainFilterEnabled &&
-            config.effectiveNormalFilters().none { it.enabled } &&
-            config.extraAmountFilters.none { it.enabled }
+            config.effectiveNormalFilters().none { it.enabled }
 
         ) {
             Surface(
