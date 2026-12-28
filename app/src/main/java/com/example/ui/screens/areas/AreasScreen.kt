@@ -142,31 +142,6 @@ internal fun goToNormalFilterSummaries(config: RideFilterConfig): List<GoToNorma
         )
     }
 
-/** The Extra Amount family shares authoritative saved filterConfig with Ride Filters. */
-internal data class GoToExtraFilterSummary(
-    val name: String,
-    val enabled: Boolean,
-    val minExtra: Float?,
-    val maxPickupKm: Float?,
-    val maxDropKm: Float?
-)
-
-internal fun goToExtraFilterSummaries(config: RideFilterConfig): List<GoToExtraFilterSummary> =
-    config.extraAmountFilters.mapIndexed { index, rule ->
-        GoToExtraFilterSummary(
-            name = "Extra Filter ${index + 1}",
-            enabled = rule.enabled,
-            minExtra = rule.minimumRupees,
-            maxPickupKm = rule.maxPickupKm,
-            maxDropKm = rule.maxDropKm
-        )
-    }
-
-internal fun goToExtraFiltersMasterStatus(config: RideFilterConfig): String =
-    if (config.extraAmountFilters.isNotEmpty() && config.extraAmountFilters.all { it.enabled })
-        "All Extra Filters · ON"
-    else "All Extra Filters · OFF"
-
 // This label and the individual filter rows are recomputed from the same saved config.
 internal fun goToMultipleFiltersMasterStatus(config: RideFilterConfig): String =
     if (config.effectiveNormalFilters().isNotEmpty() &&
@@ -1556,13 +1531,12 @@ private fun GoToGroupDialog(
                     }
                 }
 
-                // Read-only live saved Main, Multiple and Extra filters; no Area-owned fields.
+                // Read-only live saved Main and Multiple filters; no Area-owned fields.
                 if (!isOverride) {
                     fun displayFare(value: Float?): String = value?.let { "₹${it.toInt()}" } ?: "—"
                     fun displayKm(value: Float?): String = value?.let { "${it} km" } ?: "—"
 
                     val configuredFilters = goToNormalFilterSummaries(filterConfig)
-                    val configuredExtraFilters = goToExtraFilterSummaries(filterConfig)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1609,47 +1583,6 @@ private fun GoToGroupDialog(
                                 )
                                 Text(
                                     text = "${displayFare(filter.minFare)} · ${displayKm(filter.maxPickupKm)} · ${displayKm(filter.maxDropKm)}",
-                                    fontSize = 11.sp,
-                                    color = goToSummaryRowColor(
-                                        enabled = filter.enabled,
-                                        enabledColor = MaterialTheme.colorScheme.onSurface,
-                                        disabledColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                )
-                            }
-                        }
-                        Text(
-                            text = goToExtraFiltersMasterStatus(filterConfig),
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.testTag("go_to_extra_filters_master_status")
-                        )
-                        if (configuredExtraFilters.isNotEmpty()) {
-                            Text(
-                                text = "Min Green +₹ Extra  •  Max Pickup  •  Max Drop",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        configuredExtraFilters.forEachIndexed { index, filter ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .testTag("go_to_extra_filter_${index + 1}"),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${filter.name} · ${if (filter.enabled) "ON" else "OFF"}",
-                                    modifier = Modifier.weight(1f),
-                                    fontSize = 11.sp,
-                                    color = goToSummaryRowColor(
-                                        enabled = filter.enabled,
-                                        enabledColor = MaterialTheme.colorScheme.primary,
-                                        disabledColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                )
-                                Text(
-                                    text = "${displayFare(filter.minExtra)} · ${displayKm(filter.maxPickupKm)} · ${displayKm(filter.maxDropKm)}",
                                     fontSize = 11.sp,
                                     color = goToSummaryRowColor(
                                         enabled = filter.enabled,

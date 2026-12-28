@@ -84,9 +84,11 @@ class HomeFilterUiContractTest {
         assertTrue(main.contains("onNavigateToHistory = {"))
         assertTrue(main.contains("navigateToTab(BottomTab.HISTORY)"))
         assertTrue(main.contains("if (isPremiumAllowed)"))
-        assertTrue(filters.contains("GlobalFilterModeCard("))
-        assertTrue(filters.contains("global_filter_mode_card"))
-        assertTrue(filters.contains("onSaveGlobalFilterMode"))
+        assertFalse(filters.contains("GlobalFilterModeCard("))
+        assertFalse(filters.contains("global_filter_mode_card"))
+        assertFalse(filters.contains("onSaveGlobalFilterMode"))
+        assertFalse(filters.contains("EXTRA AMOUNT FILTERS"))
+        assertFalse(filters.contains("filters_extra_amount_filters"))
     }
 
     @Test
@@ -230,7 +232,7 @@ class HomeFilterUiContractTest {
         val theme = source("ui/theme/Theme.kt")
         assertTrue(home.contains("RideFilterSettingsCard("))
         assertTrue(home.contains("DynamicFilterSection("))
-        assertTrue(filters.contains("DynamicFilterSection("))
+        assertFalse(filters.contains("DynamicFilterSection("))
         assertTrue(common.contains("fun RideFilterSettingsCard("))
         assertTrue(common.contains("val palette = rideBossMainFilterCardColors()"))
         assertTrue(common.contains("containerColor = palette.background"))
@@ -271,7 +273,7 @@ class HomeFilterUiContractTest {
         assertFalse(filters.contains("Supported Platforms"))
         assertFalse(filters.contains("CompactPlatformItem("))
         assertTrue(home.contains("DynamicFilterSection("))
-        assertTrue(filters.contains("DynamicFilterSection("))
+        assertFalse(filters.contains("DynamicFilterSection("))
     }
 
     @Test
@@ -284,22 +286,22 @@ class HomeFilterUiContractTest {
         assertTrue(filters.contains("toggle_auto_reject"))
         assertTrue(preferences.contains("DirectFilterToggle.AUTO_REJECT -> Keys.AUTO_DECLINE_BAD_RIDES"))
         assertTrue(main.contains("onSetToggle = filtersViewModel::setDirectToggle"))
-        assertTrue(filters.contains("onPersistDynamic(true, updated, message, before)"))
+        assertFalse(filters.contains("onPersistDynamic(true, updated, message, before)"))
         assertFalse(filters.contains("SAVE FILTERS 4–6"))
     }
 
     @Test
-    fun filtersPage_ownsIndependentFilters4To6() {
+    fun homeOwnsMultipleRideFiltersAndFiltersTabHasNoExtraAmountSection() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
         val dynamic = source("ui/components/DynamicFilterSection.kt")
         assertTrue(home.contains("title = \"Multiple Ride Filters\""))
         assertTrue(home.contains("rules = config.effectiveNormalFilters()"))
-        assertTrue(filters.contains("config.extraAmountFilters"))
-        assertTrue(filters.contains("extra = true"))
-        assertTrue(filters.contains("filters_extra_amount_filters"))
-        assertTrue(filters.contains("DirectFilterToggle.EXTRA_MASTER"))
-        assertTrue(filters.contains("onPersistDynamic(true, updated, message, before)"))
+        assertFalse(filters.contains("config.extraAmountFilters"))
+        assertFalse(filters.contains("extra = true"))
+        assertFalse(filters.contains("filters_extra_amount_filters"))
+        assertFalse(filters.contains("DirectFilterToggle.EXTRA_MASTER"))
+        assertFalse(filters.contains("DynamicFilterSection("))
         assertTrue(dynamic.contains("MAX_RULES"))
         assertTrue(dynamic.contains("onPersistRules"))
         assertFalse(filters.contains("SAVE FILTERS 4–6"))
@@ -310,8 +312,6 @@ class HomeFilterUiContractTest {
     fun filtersPage_vehicleIllustrationsAppearOnlyBelowSaveButton() {
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
         assertTrue(filters.contains("Supported Vehicle Types"))
-        assertTrue(filters.indexOf("Supported Vehicle Types") >
-            filters.indexOf("filters_extra_amount_filters"))
         assertTrue(filters.contains("supported_vehicle_types"))
         assertTrue(filters.contains("vehicle_type_"))
         assertTrue(filters.contains("Auto Rickshaw"))
@@ -489,20 +489,17 @@ class HomeFilterUiContractTest {
     }
 
     @Test
-    fun globalFilterModeReplacesSmartDrivoModesAndSavesFromFiltersTab() {
+    fun globalFilterModeAndExtraAmountControlsAreRemovedFromFiltersTab() {
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
         val main = source("ui/screens/main/MainScreen.kt")
 
-        assertTrue(filters.contains("GlobalFilterModeCard("))
-        assertTrue(filters.contains("Global Filter Mode"))
-        listOf("Fare Only", "Distance Only", "Both").forEach {
-            assertTrue("Missing Global Filter Mode choice: $it", filters.contains(it))
-        }
-        assertTrue(filters.contains("SAVE SETTINGS"))
-        assertTrue(filters.contains("Individual values stay unchanged."))
-        assertFalse(filters.contains("SmartDrivoFilterModesSection("))
+        assertFalse(filters.contains("GlobalFilterModeCard("))
+        assertFalse(filters.contains("Global Filter Mode"))
+        assertFalse(filters.contains("Fare Only"))
+        assertFalse(filters.contains("Distance Only"))
+        assertFalse(filters.contains("onSaveGlobalFilterMode"))
+        assertFalse(main.contains("onSaveGlobalFilterMode = filtersViewModel::saveGlobalFilterMode"))
         assertTrue(main.contains("BottomTab.FILTERS ->"))
-        assertTrue(main.contains("onSaveGlobalFilterMode = filtersViewModel::saveGlobalFilterMode"))
     }
 
     @Test
@@ -519,15 +516,12 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("title = \"Multiple Ride Filters\""))
         assertTrue(home.contains("config.effectiveNormalFilters()"))
 
-        // Global Filter Mode and Extra Amount Filters remain available on Filters.
-        assertTrue(filters.contains("GlobalFilterModeCard("))
-        assertTrue(filters.contains("Global Filter Mode"))
-        assertTrue(filters.contains("Fare Only"))
-        assertTrue(filters.contains("Distance Only"))
-        assertTrue(filters.contains("Both"))
-        assertTrue(filters.contains("config.extraAmountFilters"))
-        assertTrue(filters.contains("extra = true"))
-        assertTrue(filters.contains("DirectFilterToggle.EXTRA_MASTER"))
+        // Retired controls are absent from the active Filters screen.
+        assertFalse(filters.contains("GlobalFilterModeCard("))
+        assertFalse(filters.contains("Global Filter Mode"))
+        assertFalse(filters.contains("config.extraAmountFilters"))
+        assertFalse(filters.contains("extra = true"))
+        assertFalse(filters.contains("DirectFilterToggle.EXTRA_MASTER"))
 
         // All persisted filter families remain represented in the data and repository.
         assertTrue(preferences.contains("DirectFilterToggle.MULTIPLE_MASTER"))
@@ -539,11 +533,12 @@ class HomeFilterUiContractTest {
         assertTrue(filterModel.contains("extraAmountFilters"))
         assertTrue(dynamicRules.contains("fromLegacy"))
 
-        // The engine still builds normal and extra candidates using the persisted config.
+        // Legacy fields remain persisted for backup compatibility, but engine ignores them.
         assertTrue(rules.contains("effectiveNormalFilters()"))
-        assertTrue(rules.contains("filterConfig.extraAmountFilters"))
+        assertFalse(rules.contains("filterConfig.extraAmountFilters"))
         assertTrue(rules.contains("FilterCandidate"))
-        assertTrue(rules.contains("filterMode"))
+        assertFalse(rules.contains("filterConfig.filterMode"))
+        assertFalse(rules.contains("config.filterMode"))
     }
 
     @Test
@@ -579,7 +574,7 @@ class HomeFilterUiContractTest {
         val goTo = rules.indexOf("val enabledGoToGroups")
         val normalAndExtra = rules.indexOf("val candidates =")
         assertTrue("NO GO must be evaluated before GO TO", noGo >= 0 && noGo < goTo)
-        assertTrue("GO TO must be evaluated before normal/extra filter candidates", goTo < normalAndExtra)
+        assertTrue("GO TO must be evaluated before Main/Multiple filter candidates", goTo < normalAndExtra)
 
         assertTrue(scorer.contains("const val TARGET_SCORE = 80"))
         assertTrue(scorer.contains("const val SAFETY_FLOOR_SCORE = 50"))

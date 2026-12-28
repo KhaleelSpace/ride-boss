@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import com.example.model.TimeBasedOrderFilter
 import com.example.model.TimeBasedOrderFilterLimits
 import com.example.ui.theme.rideBossSoftSurface
+import com.example.ui.theme.rideBossFilterSecondaryText
+import com.example.ui.theme.rideBossSwitchColors
 import java.util.UUID
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.height
@@ -88,6 +95,7 @@ fun TimeBasedOrderFiltersCard(
     modifier: Modifier = Modifier
 ) {
     val accent = rideBossSoftSurface(Color(0xFF00796B), Color(0xFF72E2D1))
+    val secondaryText = rideBossFilterSecondaryText()
     val cardSurface = rideBossSoftSurface(Color(0xFFEAF7F5), Color(0xFF173B38))
     val rowSurface = rideBossSoftSurface(Color(0xFFF7FCFB), Color(0xFF204944))
     val border = rideBossSoftSurface(Color(0xFFA7D5CE), Color(0xFF397A72))
@@ -136,199 +144,129 @@ fun TimeBasedOrderFiltersCard(
         colors = CardDefaults.cardColors(containerColor = cardSurface),
         border = BorderStroke(1.5.dp, border)
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(13.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Time-Based Order Filters (Max 10)",
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "${drafts.size}/10 added  â€¢  $enabledCount ON",
-                        color = accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    color = rideBossSoftSurface(Color(0xFFD5F0EC), Color(0xFF24534D))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Schedule, contentDescription = "Time-Based Order Filters", tint = accent, modifier = Modifier.size(27.dp))
+                    }
                 }
-                TextButton(onClick = { expanded = !expanded }) {
-                    Text(if (expanded) "Hide" else "Show", color = accent, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Time-Based Order Filters (Max ${TimeBasedOrderFilterLimits.MAX_FILTERS})", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
+                    Text("${drafts.size}/${TimeBasedOrderFilterLimits.MAX_FILTERS} added | $enabledCount ON", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent, modifier = Modifier.testTag("time_based_filters_counter"))
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "Time-Based Filters master",
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
-                    )
-                    Text(
-    if (masterEnabled) "ON — Active" else "OFF — Paused",
-    color = if (masterEnabled) accent else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-    fontSize = 12.sp,
-    fontWeight = FontWeight.Bold
-)
-                }
-                Switch(
-                    checked = masterEnabled,
-                    onCheckedChange = { enabled ->
-                        if (enabled && drafts.any { !it.complete() }) {
-                            val message =
-                                "Complete Min Fare, Pickup km and Drop min in every rule before turning the master ON."
-                            validationMessage = message
-                            feedbackScope.launch { actionSnackbarHost.showSnackbar(message) }
-                        } else {
-                            drafts = drafts.map { it.copy(enabled = enabled) }
+            Text("Turn all Time-Based Order Filters ON or OFF.", fontSize = 11.sp, lineHeight = 16.sp, color = secondaryText)
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    enabled = drafts.size < TimeBasedOrderFilterLimits.MAX_FILTERS,
+                    onClick = {
+                        if (drafts.size < TimeBasedOrderFilterLimits.MAX_FILTERS) {
+                            drafts = drafts + TimeBasedFilterDraft(UUID.randomUUID().toString(), false, "", "", "")
+                            expanded = true
                             validationMessage = null
-                            onMasterEnabledChange(enabled)
                         }
                     },
-                    colors = SwitchDefaults.colors(checkedTrackColor = accent),
-                    modifier = Modifier.testTag("time_based_master_switch")
-                )
+                    modifier = Modifier.testTag("time_based_add_button")
+                ) {
+                    Text(if (drafts.size < TimeBasedOrderFilterLimits.MAX_FILTERS) "Add" else "${TimeBasedOrderFilterLimits.MAX_FILTERS} Max")
+                }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.testTag("time_based_show_button")) {
+                    Text(if (expanded) "Hide" else "Show")
+                }
+            }
+
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp), color = rideBossSoftSurface(Color(0xFFE0F3F0), Color(0xFF214A45))) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(50), color = if (masterEnabled) accent else rideBossSoftSurface(Color(0xFFE5EAF0), Color(0xFF394653))) {
+                        Text(if (masterEnabled) "ON" else "OFF", color = if (masterEnabled) Color.White else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp))
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    val masterStatus = when {
+                        masterEnabled -> "$enabledCount active • Saved rows highlighted"
+                        enabledCount > 0 -> "$enabledCount active • Master OFF"
+                        else -> "All OFF • Tap Show to edit"
+                    }
+                    Text(masterStatus, Modifier.weight(1f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
+                    Switch(
+                        checked = masterEnabled,
+                        onCheckedChange = { enabled ->
+                            if (enabled && drafts.any { !it.complete() }) {
+                                val message = "Complete Min Fare, Pickup km and Drop min in every rule before turning the master ON."
+                                validationMessage = message
+                                feedbackScope.launch { actionSnackbarHost.showSnackbar(message) }
+                            } else {
+                                drafts = drafts.map { it.copy(enabled = enabled) }
+                                validationMessage = null
+                                onMasterEnabledChange(enabled)
+                            }
+                        },
+                        colors = rideBossSwitchColors(),
+                        modifier = Modifier.testTag("time_based_master_switch")
+                    )
+                }
             }
 
             if (expanded) {
-                Text(
-                    "Same row = AND • Enabled rows = OR. Drop-time estimates include a 5 min buffer; they are not live traffic ETAs.",
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp
-                )
+                Text("Same row = AND • Enabled rows = OR. Drop-time estimates include a 5 min buffer; they are not live traffic ETAs.", color = secondaryText, fontSize = 11.sp, lineHeight = 15.sp)
                 drafts.forEachIndexed { index, draft ->
                     Card(
                         shape = RoundedCornerShape(13.dp),
                         colors = CardDefaults.cardColors(containerColor = rowSurface),
-                        border = BorderStroke(1.dp, border)
+                        border = BorderStroke(1.dp, border),
+                        modifier = Modifier.testTag("time_based_rule_card_$index")
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(9.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "Rule ${index + 1}",
-                                    modifier = Modifier.weight(1f),
-                                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp
-                                )
-                                Text(
-                                    text = if (draft.enabled) "ON" else "OFF",
-                                    modifier = Modifier.width(40.dp),
-                                    color = if (draft.enabled) accent else androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.Center
-                                )
+                                Text("Time-Based Filter ${index + 1}", Modifier.weight(1f), color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text(text = if (draft.enabled) "ON" else "OFF", modifier = Modifier.width(40.dp), color = if (draft.enabled) accent else secondaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                                 Switch(
                                     checked = draft.enabled,
                                     enabled = masterEnabled,
                                     onCheckedChange = { checked ->
                                         if (!checked || draft.complete()) {
-                                            drafts = drafts.mapIndexed { i, row ->
-                                                if (i == index) row.copy(enabled = checked) else row
-                                            }
+                                            drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(enabled = checked) else row }
                                             validationMessage = null
-                                            feedbackScope.launch {
-                                                actionSnackbarHost.showSnackbar(
-                                                    "Time-Based Rule ${index + 1} turned ${if (checked) "ON" else "OFF"}. Tap Save to apply."
-                                                )
-                                            }
+                                            feedbackScope.launch { actionSnackbarHost.showSnackbar("Time-Based Filter ${index + 1} turned ${if (checked) "ON" else "OFF"}. Tap Save to apply.") }
                                         } else {
-                                            val message = "Complete all three values before enabling Rule ${index + 1}."
+                                            val message = "Complete all three values before enabling Time-Based Filter ${index + 1}."
                                             validationMessage = message
-                                            feedbackScope.launch {
-                                                actionSnackbarHost.showSnackbar(message)
-                                            }
+                                            feedbackScope.launch { actionSnackbarHost.showSnackbar(message) }
                                         }
                                     },
-                                    colors = SwitchDefaults.colors(checkedTrackColor = accent),
+                                    colors = rideBossSwitchColors(),
                                     modifier = Modifier.testTag("time_based_row_switch_$index")
                                 )
-                                TextButton(onClick = {
-                                    drafts = drafts.filterIndexed { i, _ -> i != index }
-                                    validationMessage = null
-                                }) { Text("Delete", color = androidx.compose.material3.MaterialTheme.colorScheme.error, fontSize = 11.sp) }
+                                TextButton(onClick = { drafts = drafts.filterIndexed { i, _ -> i != index }; validationMessage = null }) {
+                                    Text("Delete", color = androidx.compose.material3.MaterialTheme.colorScheme.error, fontSize = 11.sp)
+                                }
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = androidx.compose.ui.Alignment.Top
-                            ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text("Min Fare", fontSize = 10.sp, maxLines = 1)
-                                    OutlinedTextField(
-                                        value = draft.minFare,
-                                        placeholder = { Text("₹100", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f), fontSize = 12.sp) },
-                                        onValueChange = { value -> drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(minFare = value) else row } },
-                                        modifier = Modifier.fillMaxWidth().height(56.dp).testTag("time_based_min_fare_$index"),
-                                        textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                                    )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Min Fare (₹)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
+                                    OutlinedTextField(value = draft.minFare, placeholder = { Text("₹100", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f), fontSize = 12.sp) }, onValueChange = { value -> drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(minFare = value) else row } }, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("time_based_min_fare_$index"), textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                                 }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text("Pickup km", fontSize = 10.sp, maxLines = 1)
-                                    OutlinedTextField(
-                                        value = draft.maxPickup,
-                                        placeholder = { Text("0.8", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f), fontSize = 12.sp) },
-                                        onValueChange = { value -> drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(maxPickup = value) else row } },
-                                        modifier = Modifier.fillMaxWidth().height(56.dp).testTag("time_based_max_pickup_$index"),
-                                        textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                                    )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Max Pickup (km)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
+                                    OutlinedTextField(value = draft.maxPickup, placeholder = { Text("0.8", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f), fontSize = 12.sp) }, onValueChange = { value -> drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(maxPickup = value) else row } }, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("time_based_max_pickup_$index"), textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                                 }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text("Drop min", fontSize = 10.sp, maxLines = 1)
-                                    OutlinedTextField(
-                                        value = draft.maxDropMinutes,
-                                        placeholder = { Text("35", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f), fontSize = 12.sp) },
-                                        onValueChange = { value -> drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(maxDropMinutes = value) else row } },
-                                        modifier = Modifier.fillMaxWidth().height(56.dp).testTag("time_based_max_drop_$index"),
-                                        textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                                    )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Max Drop (min)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
+                                    OutlinedTextField(value = draft.maxDropMinutes, placeholder = { Text("35", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f), fontSize = 12.sp) }, onValueChange = { value -> drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(maxDropMinutes = value) else row } }, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("time_based_max_drop_$index"), textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                                 }
                             }
                         }
                     }
                 }
-
-                if (drafts.size < TimeBasedOrderFilterLimits.MAX_FILTERS) {
-                    OutlinedButton(
-                        onClick = {
-                            drafts = drafts + TimeBasedFilterDraft(
-                                id = UUID.randomUUID().toString(),
-                                enabled = false,
-                                minFare = "",
-                                maxPickup = "",
-                                maxDropMinutes = ""
-                            )
-                            validationMessage = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, accent)
-                    ) { Text("Add Filter", color = accent) }
-                }
-
-                validationMessage?.let {
-                    Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error, fontSize = 11.sp)
-                }
-
+                validationMessage?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error, fontSize = 11.sp) }
                 Button(
                     onClick = {
                         val parsed = drafts.mapNotNull { it.toRule() }
@@ -339,17 +277,14 @@ fun TimeBasedOrderFiltersCard(
                         }
                         when {
                             invalidDraft -> validationMessage = "Enter valid non-negative numbers in the filter fields."
-                            parsed.any { it.enabled && !it.isComplete() } -> validationMessage = "Every enabled row needs Min â‚¹, Max Pickup km and Max Drop min."
+                            parsed.any { it.enabled && !it.isComplete() } -> validationMessage = "Every enabled row needs Min ₹, Max Pickup km and Max Drop min."
                             parsed.size > TimeBasedOrderFilterLimits.MAX_FILTERS -> validationMessage = "Maximum ten Time-Based Filters are allowed."
-                            else -> {
-                                onSave(parsed)
-                                validationMessage = null
-                            }
+                            else -> { onSave(parsed); validationMessage = null }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = accent)
-                ) { Text("Save Time-Based Filters", color = Color.White) }
+                ) { Text("Save Time-Based Order Filters", color = Color.White) }
             }
         }
     }

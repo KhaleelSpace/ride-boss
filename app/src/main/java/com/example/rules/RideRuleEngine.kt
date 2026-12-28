@@ -79,12 +79,8 @@ class RideRuleEngine {
             // Quick Random keeps its dedicated pickup-only requirements and precedence.
             if (config.isFastestModeEnabled) return !hasPickupDistance || destinationMissing
 
-            return when (config.filterMode) {
-                FilterMode.FARE -> !hasFare || destinationMissing
-                FilterMode.DISTANCE -> !hasPickupDistance || !hasDropDistance || destinationMissing
-                FilterMode.BOTH -> !hasFare || !hasPickupDistance || !hasDropDistance ||
-                    !hasPickupArea || !hasDropArea
-            }
+            return !hasFare || !hasPickupDistance || !hasDropDistance ||
+                !hasPickupArea || !hasDropArea
         }
     }
 
@@ -397,8 +393,8 @@ class RideRuleEngine {
         // Individual criterion values remain independent on each saved filter/group.
         // Repeated GO TO Sub-Areas use OR behavior: ANY matching active group's applicable settings may pass.
         val failDecision = badRideDecision
-        val evaluateFareCriteria = filterConfig.filterMode != FilterMode.DISTANCE
-        val evaluateDistanceCriteria = filterConfig.filterMode != FilterMode.FARE
+        val evaluateFareCriteria = true
+        val evaluateDistanceCriteria = true
 
         fun usesCustomGoToSettings(group: GoToGroup): Boolean =
             (evaluateFareCriteria && group.overrideMinFare) ||
@@ -531,30 +527,18 @@ class RideRuleEngine {
         fun evaluateFilterSet(
             label: String,
             fareConfig: com.example.model.FareFilterConfig,
-            distanceConfig: com.example.model.DistanceFilterConfig,
-            extraOnly: Boolean = false
+            distanceConfig: com.example.model.DistanceFilterConfig
         ): Pair<String, String>? {
             val minFare = fareConfig.minFareRupees
             val hasActiveFareCriterion = evaluateFareCriteria && minFare != null
             val hasActiveDistanceCriterion = evaluateDistanceCriteria &&
                 (distanceConfig.maxPickupDistanceKm != null || distanceConfig.maxDropDistanceKm != null)
             if (!hasActiveFareCriterion && !hasActiveDistanceCriterion) {
-                return "$label: No criteria are configured for the selected Global Filter Mode" to
-                    "NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE"
+                return "$label: No fare, pickup or drop criteria are configured" to
+                    "NO_ACTIVE_FILTER_CRITERIA_RULE"
             }
 
-            if (extraOnly) {
-                // Extra Amount Filters remain exclusive to offers with a verified +₹ header,
-                // even when Global Filter Mode is Distance Only. The extra threshold itself
-                // is a fare criterion and is evaluated only in Fare Only / Both.
-                val extra = if (input.platform == RidePlatform.RAPIDO) input.extraAmountInRupees else null
-                if (extra == null) {
-                    return "$label: No verified +₹ extra in Rapido offer header" to "MISSING_EXTRA_AMOUNT_RULE"
-                }
-                if (evaluateFareCriteria && minFare != null && extra < minFare) {
-                    return "$label: Header extra ₹${extra.toInt()} below minimum ₹${minFare.toInt()}" to "MIN_EXTRA_AMOUNT_FILTER_RULE"
-                }
-            } else if (evaluateFareCriteria) {
+            if (evaluateFareCriteria) {
                 if (minFare != null && input.fareInRupees < minFare) {
                     return "$label: Fare ₹${input.fareInRupees.toInt()} is below minimum ₹${minFare.toInt()}" to "MIN_FARE_FILTER_RULE"
                 }
@@ -587,8 +571,7 @@ class RideRuleEngine {
             val fareConfig: com.example.model.FareFilterConfig,
             val distanceConfig: com.example.model.DistanceFilterConfig,
             val acceptRule: String,
-            val goToAcceptRule: String,
-            val extraOnly: Boolean = false
+            val goToAcceptRule: String
         )
 
         val candidates = listOf(
@@ -608,16 +591,6 @@ class RideRuleEngine {
                 distanceConfig = com.example.model.DistanceFilterConfig(rule.maxPickupKm, rule.maxDropKm),
                 acceptRule = "FILTER_${index + 2}_ACCEPT_RULE",
                 goToAcceptRule = "GO_TO_FILTER_${index + 2}_ACCEPT_RULE"
-            )
-        } + filterConfig.extraAmountFilters.mapIndexed { index, rule ->
-            FilterCandidate(
-                label = "Extra Filter ${index + 1}",
-                enabled = rule.enabled && rule.isValid(),
-                fareConfig = com.example.model.FareFilterConfig(rule.minimumRupees),
-                distanceConfig = com.example.model.DistanceFilterConfig(rule.maxPickupKm, rule.maxDropKm),
-                acceptRule = "EXTRA_FILTER_${index + 1}_ACCEPT_RULE",
-                goToAcceptRule = "GO_TO_EXTRA_FILTER_${index + 1}_ACCEPT_RULE",
-                extraOnly = true
             )
         }
 
@@ -641,8 +614,7 @@ class RideRuleEngine {
             candidate to evaluateFilterSet(
                 label = candidate.label,
                 fareConfig = candidate.fareConfig,
-                distanceConfig = candidate.distanceConfig,
-                extraOnly = candidate.extraOnly
+                distanceConfig = candidate.distanceConfig
             )
         }
 
@@ -650,13 +622,13 @@ class RideRuleEngine {
         // saved criterion, leave the offer untouched even when Auto Reject is ON.
         // A mode change must never turn an empty rule into a fail-all rejection.
         if (evaluated.isNotEmpty() && evaluated.all { (_, failure) ->
-                failure?.second == "NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE"
+                failure?.second == "NO_ACTIVE_FILTER_CRITERIA_RULE"
             }
         ) {
             return RideRuleResult(
                 decision = RuleDecision.IGNORE,
-                reason = "No enabled filter has criteria for the selected Global Filter Mode; offer left untouched.",
-                appliedRule = "NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE",
+                reason = "No enabled filter has fare, pickup or drop criteria; offer left untouched.",
+                appliedRule = "NO_ACTIVE_FILTER_CRITERIA_RULE",
                 processingTimeMs = System.currentTimeMillis() - startTime,
                 matchedArea = matchedFilterSettingsGoToGroup?.name
             )
@@ -664,9 +636,8 @@ class RideRuleEngine {
 
         val matchedCandidate = evaluated.firstOrNull { (_, failure) -> failure == null }?.first
 
-        // History-only diagnostic across ALL enabled Pure filters, including Extra Amount rows.
-        // Extra criteria compare the verified +₹ header amount, never the total fare.
-        // This diagnostic does not change the existing filter decision or dispatch path.
+        // History-only diagnostic across all enabled Main and Multiple filters.
+        // This diagnostic does not change the filter decision or dispatch path.
         data class PureFilterDiagnostic(
             val candidate: FilterCandidate,
             val score: Int,
@@ -682,12 +653,8 @@ class RideRuleEngine {
             val maxDrop = candidate.distanceConfig.maxDropDistanceKm.takeIf { evaluateDistanceCriteria }
             val checks = buildList {
                 if (minFare != null) {
-                    val actualAmount = if (candidate.extraOnly) {
-                        input.extraAmountInRupees
-                    } else {
-                        input.fareInRupees.takeIf { it.isFinite() && it > 0f }
-                    }
-                    val amountLabel = if (candidate.extraOnly) "Extra +₹" else "Fare ₹"
+                    val actualAmount = input.fareInRupees.takeIf { it.isFinite() && it > 0f }
+                    val amountLabel = "Fare ₹"
                     add(
                         "$amountLabel${displayNumber(actualAmount)}/₹${displayNumber(minFare)} " +
                             if (actualAmount?.let { it.isFinite() && it >= minFare } == true) "PASS" else "FAIL"
@@ -736,11 +703,7 @@ class RideRuleEngine {
         }
 
         val details = "Fare: ₹${input.fareInRupees.toInt()}, Pickup: ${input.pickupDistanceKm?.toString() ?: "unknown"} km, Drop: ${input.dropDistanceKm?.toString() ?: "unknown"} km"
-        // History must identify which value qualified an Extra rule: +₹, not
-        // the unrelated total/base fare. This does not affect eligibility.
-        val winningDetails = if (matchedCandidate.extraOnly) {
-            input.extraAmountInRupees?.let { "Header +₹${it.toInt()} extra, $details" } ?: details
-        } else details
+        val winningDetails = details
 
         if (matchedFilterSettingsGoToGroup != null) {
             return RideRuleResult(
