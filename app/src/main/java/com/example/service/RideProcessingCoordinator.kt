@@ -1201,14 +1201,30 @@ class RideProcessingCoordinator(
                             is com.example.platform.RapidoAcceptResult.TakenByAnother -> {
                                 acceptState = AcceptState.TAKEN_BY_ANOTHER
                                 actionSuccess = false
-                                clicksDispatched = 1
+                                // Rapido reports that another driver took the offer; this is
+                                // not an Accept dispatch by Ride Boss and must not enter click metrics.
+                                clicksDispatched = 0
+                                Log.i(
+                                    "RideBossRapidoSpeed",
+                                    "[ACCEPT_NOT_DISPATCHED] outcome=TAKEN_BY_ANOTHER"
+                                )
                                 clearActionForBooking(offer.bookingId)
                                 overlayManager.cleanState()
                             }
                             is com.example.platform.RapidoAcceptResult.Failed -> {
                                 acceptState = AcceptState.ACCEPT_FAILED
                                 actionSuccess = false
-                                clicksDispatched = 1
+                                // A failed executor result is not proof that ACTION_CLICK or a
+                                // verified gesture was dispatched. Keep click/history metrics truthful.
+                                clicksDispatched = 0
+                                val safeFailureReason = rapidoResult.reason
+                                    .replace(Regex("[^A-Za-z0-9 _.-]"), "")
+                                    .take(120)
+                                    .ifBlank { "Unspecified executor failure" }
+                                Log.w(
+                                    "RideBossRapidoSpeed",
+                                    "[ACCEPT_FAILED] reason=$safeFailureReason"
+                                )
                                 clearActionForBooking(offer.bookingId)
                                 overlayManager.cleanState()
                             }
