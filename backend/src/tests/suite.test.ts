@@ -173,8 +173,8 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       assert.match(res.payload, /Version 2026\.12\.28\.002/);
       assert.match(res.payload, /Version Code:<\/strong> 261228002/);
       assert.match(res.payload, /Open Official Ride Boss Telegram/);
-      assert.match(res.payload, /Signing:<\/strong> Not yet verified/);
-      assert.match(res.payload, /Telegram Distribution:<\/strong> Not yet confirmed/);
+      assert.match(res.payload, /Signing:<\/strong> Verified/);
+      assert.match(res.payload, /Telegram Distribution:<\/strong> Verified/);
       assert.match(res.payload, /https:\/\/t\.me\/RideBossOfficial/);
     });
 
