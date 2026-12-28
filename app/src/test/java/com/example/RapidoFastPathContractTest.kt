@@ -43,10 +43,28 @@ class RapidoFastPathContractTest {
         assertTrue(adapter.contains("data class RapidoOfferSnapshot("))
         assertTrue(adapter.contains("val acceptNode: AccessibilityNodeInfo"))
         assertTrue(adapter.contains("val orderCardContainer: AccessibilityNodeInfo"))
-        assertTrue(adapter.contains("fun parseOfferSnapshot(rootNode: Any?)"))
+        assertTrue(adapter.contains("fun parseOfferSnapshot("))
         assertTrue(adapter.contains("findOrderCardSnapshot(acceptNode, node)"))
         assertTrue(adapter.contains("extractContainerTexts(child, parentTexts)"))
         assertTrue(adapter.contains("findAcceptNodeInSubtree(root: AccessibilityNodeInfo)"))
+    }
+
+    @Test
+    fun parserFailureDiagnosticsAreStageSpecificAndContainNoOfferText() {
+        val adapter = source("platform/PlatformAdapters.kt")
+        val service = source("service/RideAccessibilityService.kt")
+
+        listOf(
+            "SOURCE_SCOPE_MISMATCH",
+            "ACCEPT_NODE_NOT_FOUND",
+            "ORDER_CARD_NOT_FOUND",
+            "ORDER_CARD_TEXT_EMPTY",
+            "OFFER_FIELDS_NOT_PARSED"
+        ).forEach { stage -> assertTrue(adapter.contains(stage)) }
+        assertTrue(service.contains("lastParserFailureStage"))
+        assertTrue(service.contains("PARSE_${lastParserFailureStage}"))
+        assertFalse(service.contains("appendLine(offer.pickupArea)"))
+        assertFalse(service.contains("appendLine(offer.dropArea)"))
     }
 
     @Test
