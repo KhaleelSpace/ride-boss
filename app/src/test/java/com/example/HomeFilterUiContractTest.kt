@@ -84,9 +84,11 @@ class HomeFilterUiContractTest {
         assertTrue(main.contains("onNavigateToHistory = {"))
         assertTrue(main.contains("navigateToTab(BottomTab.HISTORY)"))
         assertTrue(main.contains("if (isPremiumAllowed)"))
-        assertTrue(filters.contains("GlobalFilterModeCard("))
-        assertTrue(filters.contains("global_filter_mode_card"))
-        assertTrue(filters.contains("onSaveGlobalFilterMode"))
+        assertFalse(filters.contains("GlobalFilterModeCard("))
+        assertFalse(filters.contains("global_filter_mode_card"))
+        assertFalse(filters.contains("onSaveGlobalFilterMode"))
+        assertFalse(filters.contains("EXTRA AMOUNT FILTERS"))
+        assertFalse(filters.contains("filters_extra_amount_filters"))
     }
 
     @Test
