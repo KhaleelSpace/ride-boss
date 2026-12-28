@@ -778,7 +778,7 @@ internal fun rapidoHistoryLocationText(
 ): androidx.compose.ui.text.AnnotatedString {
     // The live parser joins separate accessibility text nodes with an em dash;
     // some Rapido providers expose the same title/address pair with a hyphen.
-    val separator = Regex("""\\s[-–—]\\s""").find(location)
+    val separator = Regex("""\s[-–—]\s""").find(location)
     if (separator == null || separator.range.first <= 0 || separator.range.last >= location.lastIndex) {
         return buildAnnotatedString { append(location) }
     }
