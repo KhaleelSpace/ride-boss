@@ -767,6 +767,27 @@ internal fun sanitizeDisplayReason(reason: String): String {
         .trim()
 }
 
+/**
+ * Rapido renders its locality heading and secondary address as separate visual styles.
+ * Accessibility text is stored as one "title - address" string, so restore that
+ * distinction in History without changing the saved location or other platforms.
+ */
+internal fun rapidoHistoryLocationText(
+    location: String,
+    titleColor: Color = Color.Unspecified
+): androidx.compose.ui.text.AnnotatedString {
+    val separator = location.indexOf(" - ")
+    if (separator <= 0 || separator + 3 >= location.length) {
+        return buildAnnotatedString { append(location) }
+    }
+    return buildAnnotatedString {
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = titleColor)) {
+            append(location.substring(0, separator))
+        }
+        append(location.substring(separator))
+    }
+}
+
 @Composable
 private fun HistoryReasonPanel(
     item: RideHistoryEntity,
@@ -1061,7 +1082,11 @@ private fun RideHistoryItemCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = pickupLoc,
+                        text = if (item.platform.equals("rapido", ignoreCase = true)) {
+                            rapidoHistoryLocationText(pickupLoc, MaterialTheme.colorScheme.onSurface)
+                        } else {
+                            buildAnnotatedString { append(pickupLoc) }
+                        },
                         modifier = Modifier.fillMaxWidth().testTag("history_pickup_address"),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1093,7 +1118,11 @@ private fun RideHistoryItemCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = dropLoc,
+                        text = if (item.platform.equals("rapido", ignoreCase = true)) {
+                            rapidoHistoryLocationText(dropLoc, MaterialTheme.colorScheme.onSurface)
+                        } else {
+                            buildAnnotatedString { append(dropLoc) }
+                        },
                         modifier = Modifier.fillMaxWidth().testTag("history_drop_address"),
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
