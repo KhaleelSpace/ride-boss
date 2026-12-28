@@ -124,7 +124,7 @@ class DynamicFilterMasterToggleTest {
             after.extraAmountFilters)
     }
 
-    @Test fun disabledFiltersDoNotPassAndEnabledExtraStillWorksIndependently() = runBlocking {
+    @Test fun disabledNormalFiltersDoNotPassAndLegacyExtraRulesAreIgnored() = runBlocking {
         val repo = repository()
         seeded(repo)
         repo.setDirectToggle(DirectFilterToggle.MULTIPLE_MASTER, false)
@@ -133,7 +133,7 @@ class DynamicFilterMasterToggleTest {
         val ride = RideRuleInput(RidePlatform.RAPIDO, fareInRupees = 80f,
             pickupDistanceKm = 0.5f, pickupArea = "Abids", dropDistanceKm = 3f,
             dropArea = "Koti", extraAmountInRupees = 25f)
-        assertEquals(RuleDecision.ACCEPT, RideRuleEngine().evaluateRide(ride, config).decision)
+        assertEquals(RuleDecision.IGNORE, RideRuleEngine().evaluateRide(ride, config).decision)
         repo.setDirectToggle(DirectFilterToggle.EXTRA_MASTER, false)
         assertEquals(RuleDecision.IGNORE,
             RideRuleEngine().evaluateRide(ride, repo.filterConfig.first()).decision)
@@ -166,7 +166,7 @@ class DynamicFilterMasterToggleTest {
         ).first { it.isFile }
         val source = file.readText()
         assertTrue(source.contains("Turn all Multiple Ride Filters ON or OFF."))
-        assertTrue(source.contains("Turn all Extra Amount Filters ON or OFF."))
+        assertFalse(source.contains("Turn all Extra Amount Filters ON or OFF."))
         assertTrue(source.contains("val enabledCount = rules.count { it.enabled }"))
         assertTrue(source.contains("\$enabledCount active"))
         assertFalse(source.contains("Pause/resume all additional filters"))
