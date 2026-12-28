@@ -75,6 +75,15 @@ class RapidoFastPathContractTest {
         assertTrue(fastExecutor.contains("isFreshRapidoAcceptTarget(root, acceptNode)"))
         assertTrue(fastExecutor.contains("belongsToCard(acceptNode)"))
 
+        val gestureDispatch = service.substringAfter("fun performTapGesture(")
+            .substringBefore("fun isRideBossPackage(")
+        assertTrue(gestureDispatch.contains("dispatchGesture(gesture"))
+        assertTrue(gestureDispatch.contains("ACCEPT GESTURE COMPLETED"))
+        assertTrue(gestureDispatch.contains("ACCEPT GESTURE CANCELLED"))
+        assertFalse(gestureDispatch.contains("CountDownLatch"))
+        assertFalse(gestureDispatch.contains(".await("))
+        assertFalse(gestureDispatch.contains("TimeUnit.MILLISECONDS"))
+
         assertTrue(coordinator.contains("rapidoOfferSnapshot: com.example.platform.RapidoOfferSnapshot? = null"))
         assertTrue(coordinator.contains("adapter.performAcceptWithSnapshot("))
         assertTrue(coordinator.contains("adapter.performAcceptWithResult(rootNode, offer.bookingId)"))
