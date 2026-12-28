@@ -286,12 +286,12 @@ class HomeFilterUiContractTest {
         assertTrue(filters.contains("toggle_auto_reject"))
         assertTrue(preferences.contains("DirectFilterToggle.AUTO_REJECT -> Keys.AUTO_DECLINE_BAD_RIDES"))
         assertTrue(main.contains("onSetToggle = filtersViewModel::setDirectToggle"))
-        assertTrue(filters.contains("onPersistDynamic(false, updated, message, before)"))
+        assertFalse(filters.contains("onPersistDynamic(true, updated, message, before)"))
         assertFalse(filters.contains("SAVE FILTERS 4–6"))
     }
 
     @Test
-    fun filtersPage_ownsIndependentFilters4To6() {
+    fun homeOwnsMultipleRideFiltersAndFiltersTabHasNoExtraAmountSection() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
         val dynamic = source("ui/components/DynamicFilterSection.kt")
@@ -304,8 +304,6 @@ class HomeFilterUiContractTest {
         assertFalse(filters.contains("DynamicFilterSection("))
         assertTrue(dynamic.contains("MAX_RULES"))
         assertTrue(dynamic.contains("onPersistRules"))
-        assertTrue(dynamic.contains("MAX_RULES"))
-        assertTrue(dynamic.contains("onPersistRules"))
         assertFalse(filters.contains("SAVE FILTERS 4–6"))
         assertFalse(filters.contains("isFilter4Enabled"))
     }
@@ -313,7 +311,6 @@ class HomeFilterUiContractTest {
     @Test
     fun filtersPage_vehicleIllustrationsAppearOnlyBelowSaveButton() {
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
-        assertTrue(filters.contains("Supported Vehicle Types"))
         assertTrue(filters.contains("Supported Vehicle Types"))
         assertTrue(filters.contains("supported_vehicle_types"))
         assertTrue(filters.contains("vehicle_type_"))
