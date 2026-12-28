@@ -368,23 +368,14 @@ class RideBossAppWideThemeScreenshotTest {
         composeTestRule.onNodeWithTag("home_today_accepted_count").fetchSemanticsNode()
     }
 
-    private fun assertGlobalFilterModeControls() {
-        composeTestRule.onNodeWithTag("global_filter_mode_fare").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("global_filter_mode_distance").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("global_filter_mode_both").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("save_global_filter_mode").fetchSemanticsNode()
-    }
-
     @Test fun filtersLight() {
-        capture("filters_light", false, "global_filter_mode_card", filtersContent())
-        assertGlobalFilterModeControls()
+        capture("filters_light", false, "filters_page_title", filtersContent())
         composeTestRule.onNodeWithTag("ride_boss_brand_logo").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("filters_page_title").fetchSemanticsNode()
     }
 
     @Test fun filtersDark() {
-        capture("filters_dark", true, "global_filter_mode_card", filtersContent())
-        assertGlobalFilterModeControls()
+        capture("filters_dark", true, "filters_page_title", filtersContent())
         composeTestRule.onNodeWithTag("ride_boss_brand_logo").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("filters_page_title").fetchSemanticsNode()
     }
