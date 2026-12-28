@@ -34,14 +34,17 @@ data class TimeBasedOrderFilter(
             dropMinutes <= maxDropTimeMinutes!!
 }
 /**
- * Zero-cost drop-time estimate used by Time-Based Order Filters.
- * This is a distance-based estimate, not a traffic-aware route ETA.
+ * Conservative drop-time estimate shared by Rapido notifications, History and
+ * Time-Based Order Filters. This is distance-based, not a traffic-aware route ETA.
  */
 object TimeBasedDropTimeEstimator {
+    const val BUFFER_MINUTES = 7
+
     fun estimateMinutes(dropDistanceKm: Float?): Int? {
         val distance = dropDistanceKm ?: return null
         if (!distance.isFinite() || distance < 0f) return null
-        val minutes = kotlin.math.ceil(3.0 * distance.toDouble() + 5.0)
+        // Existing estimate: 3 min/km + 5 min allowance. Add a 7-minute real-world buffer.
+        val minutes = kotlin.math.ceil(3.0 * distance.toDouble() + 5.0 + BUFFER_MINUTES)
         if (!minutes.isFinite() || minutes > Int.MAX_VALUE.toDouble()) return null
         return minutes.toInt()
     }
