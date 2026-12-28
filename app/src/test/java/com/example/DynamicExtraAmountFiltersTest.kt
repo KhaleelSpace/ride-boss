@@ -43,7 +43,7 @@ class DynamicExtraAmountFiltersTest {
         assertNull(details.extraAmountInRupees)
     }
 
-    @Test fun extraRuleMatchesHeaderExtraWithIndependentDistanceConstraints() {
+    @Test fun legacyExtraAmountRulesAreIgnoredByAutomaticAcceptance() {
         val input = RideRuleInput(
             platform = RidePlatform.RAPIDO, fareInRupees = 140f, extraAmountInRupees = 37f,
             pickupDistanceKm = 0.6f, dropDistanceKm = 7.2f,
@@ -53,35 +53,21 @@ class DynamicExtraAmountFiltersTest {
             isMainFilterEnabled = false, additionalNormalFilters = emptyList(),
             extraAmountFilters = listOf(DynamicFilterRule("extra-one", true, 30f, 1f, 8f))
         )
-        assertEquals(RuleDecision.ACCEPT, RideRuleEngine().evaluateRide(input, config).decision)
-        assertEquals(RuleDecision.IGNORE, RideRuleEngine().evaluateRide(
-            input.copy(extraAmountInRupees = null), config).decision)
-    }
-
-    @Test fun missingHeaderExtraNeverRescuedByDistanceOnlyExtraRule() {
-        val input = RideRuleInput(
-            platform = RidePlatform.RAPIDO, fareInRupees = 100f,
-            extraAmountInRupees = null, pickupDistanceKm = 0.4f,
-            dropDistanceKm = 1.2f, pickupArea = "A", dropArea = "B"
-        )
-        val config = RideFilterConfig(
-            isMainFilterEnabled = false, additionalNormalFilters = emptyList(),
-            extraAmountFilters = listOf(DynamicFilterRule("distance-extra", true, null, 1f, 3f))
-        )
         val result = RideRuleEngine().evaluateRide(input, config)
         assertEquals(RuleDecision.IGNORE, result.decision)
-        assertTrue(result.reason.contains("verified +₹"))
+        assertEquals("NO_HOME_FILTERS_ENABLED_RULE", result.appliedRule)
     }
 
-    @Test fun normalOrExtraFiltersAreAlternativesNotAndRequirements() {
+    @Test fun validMainFilterDoesNotDependOnRapidoHeaderExtra() {
         val input = RideRuleInput(
-            RidePlatform.RAPIDO, 90f, 0.6f, "Pickup", 7.2f, "Drop",
-            extraAmountInRupees = 37f
+            platform = RidePlatform.RAPIDO, fareInRupees = 100f,
+            pickupDistanceKm = 0.4f, dropDistanceKm = 1.2f,
+            pickupArea = "A", dropArea = "B"
         )
         val config = RideFilterConfig(
-            isMainFilterEnabled = false,
-            additionalNormalFilters = listOf(DynamicFilterRule("normal", true, 200f, 1f, 8f)),
-            extraAmountFilters = listOf(DynamicFilterRule("extra", true, 30f, 1f, 8f))
+            fareFilterConfig = com.example.model.FareFilterConfig(80f),
+            distanceFilterConfig = com.example.model.DistanceFilterConfig(1f, 3f),
+            extraAmountFilters = listOf(DynamicFilterRule("legacy-extra", true, 500f, 0.1f, 1f))
         )
         assertEquals(RuleDecision.ACCEPT, RideRuleEngine().evaluateRide(input, config).decision)
     }
