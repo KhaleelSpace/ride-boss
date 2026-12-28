@@ -23,7 +23,6 @@ on:
 permissions:
   actions: read
   contents: write
-  pull-requests: write
 
 concurrency:
   group: ride-boss-telegram-release-record
@@ -158,7 +157,7 @@ jobs:
           cp published-release.properties backend/published-release.properties
           git diff --check
 
-      - name: Commit confirmed Telegram release metadata
+      - name: Prepare confirmed Telegram release metadata branch
         id: metadata
         shell: bash
         env:
@@ -170,26 +169,19 @@ jobs:
           git add release-version.properties published-release.properties backend/published-release.properties
           git commit -m "chore(release): record Telegram-distributed Ride Boss $PUBLISHED_VERSION_CODE [skip ci]"
 
+          # main is intentionally protected against direct pushes. Always publish a
+          # metadata-only branch and let a normal, reviewed PR update main.
           CURRENT_MAIN_SHA="$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')"
           [[ "$CURRENT_MAIN_SHA" == "$RELEASE_SOURCE_SHA" ]]
 
-          if git push origin HEAD:refs/heads/main; then
-            echo "metadata_pushed=true" >> "$GITHUB_OUTPUT"
-            echo "metadata_recorded=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Direct metadata push was blocked; opening a metadata-only PR. Do not repost this APK." >&2
-            METADATA_BRANCH="release/record-telegram-${PUBLISHED_VERSION_CODE}-${GITHUB_RUN_ID}"
-            git push origin "HEAD:refs/heads/$METADATA_BRANCH"
-            PR_URL="$(gh pr create \
-              --repo "$GITHUB_REPOSITORY" \
-              --base main \
-              --head "$METADATA_BRANCH" \
-              --title "Record Telegram-distributed Ride Boss $PUBLISHED_VERSION_CODE" \
-              --body "The signed APK was manually posted to the official Ride Boss Telegram channel and owner-confirmed. This PR records the published release metadata only. Do not repost the APK or rerun the Telegram publication step.")"
-            echo "metadata_pushed=false" >> "$GITHUB_OUTPUT"
-            echo "metadata_recorded=false" >> "$GITHUB_OUTPUT"
-            echo "metadata_pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
-          fi
+          METADATA_BRANCH="release/record-telegram-${PUBLISHED_VERSION_CODE}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git push origin "HEAD:refs/heads/$METADATA_BRANCH"
+
+          PR_URL="https://github.com/$GITHUB_REPOSITORY/pull/new/$METADATA_BRANCH"
+          echo "metadata_pushed=false" >> "$GITHUB_OUTPUT"
+          echo "metadata_recorded=false" >> "$GITHUB_OUTPUT"
+          echo "metadata_branch=$METADATA_BRANCH" >> "$GITHUB_OUTPUT"
+          echo "metadata_pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
 
       - name: Redeploy backend to advertise the Telegram release
         if: steps.metadata.outputs.metadata_pushed == 'true'
@@ -229,6 +221,7 @@ jobs:
         env:
           METADATA_PUSHED: ${{ steps.metadata.outputs.metadata_pushed }}
           METADATA_PR_URL: ${{ steps.metadata.outputs.metadata_pr_url }}
+          METADATA_BRANCH: ${{ steps.metadata.outputs.metadata_branch }}
         run: |
           {
             echo "## Ride Boss Telegram release"
@@ -237,15 +230,15 @@ jobs:
             echo "- APK SHA-256: $APK_SHA256"
             echo "- Telegram post: $TELEGRAM_POST_URL"
             echo "- Channel: $OFFICIAL_TELEGRAM_CHANNEL"
-            if [[ "$METADATA_PUSHED" == "true" ]]; then
-              echo "- Release metadata: committed to main"
-              echo "- Backend app-config: redeploy/verification requested"
-            elif [[ -n "$METADATA_PR_URL" ]]; then
-              echo "- Release metadata: awaiting metadata-only PR merge"
-              echo "- Metadata PR: $METADATA_PR_URL"
-              echo "- After merging the metadata PR, redeploy the existing Ride Boss backend once."
+            if [[ -n "$METADATA_PR_URL" ]]; then
+              echo "- Release artifact and Telegram post: verified"
+              echo "- Release metadata: prepared on a protected-branch metadata-only branch"
+              echo "- Metadata branch: $METADATA_BRANCH"
+              echo "- Open metadata PR: $METADATA_PR_URL"
+              echo "- Release record becomes active only after the PR is merged."
+              echo "- After merging, redeploy and verify the existing Ride Boss backend once."
             else
-              echo "- Release metadata: not committed; inspect the preceding failure before retrying."
+              echo "- Release metadata branch: not prepared; inspect the preceding failure."
             fi
             echo ""
             echo "This workflow records the owner-confirmed Telegram post; it does not upload the APK to Telegram."
