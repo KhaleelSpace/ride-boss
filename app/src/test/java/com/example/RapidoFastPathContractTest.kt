@@ -70,11 +70,10 @@ class RapidoFastPathContractTest {
             .substringBefore("override fun performAcceptAndVerify(rootNode:")
         assertTrue(fastExecutor.contains("RapidoAcceptResult.PendingConfirmation"))
         assertFalse(fastExecutor.contains("checkConfirmationObservation("))
-        // When ACTION_CLICK is rejected, the gesture fallback must use the refreshed,
-        // card-local clickable parent bounds rather than the smaller semantic text node.
-        assertTrue(fastExecutor.contains("clickableNode.getBoundsInScreen(bounds)"))
-        assertTrue(fastExecutor.contains("isFreshRapidoClickTarget(root, clickableNode)"))
-        assertTrue(fastExecutor.contains("belongsToCard(clickableNode)"))
+        // Preserve the original semantic Accept-node gesture target from the working executor.
+        assertTrue(fastExecutor.contains("acceptNode.getBoundsInScreen(bounds)"))
+        assertTrue(fastExecutor.contains("isFreshRapidoAcceptTarget(root, acceptNode)"))
+        assertTrue(fastExecutor.contains("belongsToCard(acceptNode)"))
 
         assertTrue(coordinator.contains("rapidoOfferSnapshot: com.example.platform.RapidoOfferSnapshot? = null"))
         assertTrue(coordinator.contains("adapter.performAcceptWithSnapshot("))
