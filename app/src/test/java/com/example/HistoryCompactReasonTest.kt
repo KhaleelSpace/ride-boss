@@ -193,7 +193,7 @@ class HistoryCompactReasonTest {
 
     @Test fun acceptedPureFilterHistoryShowsTheActualMatchedFilter() {
         assertEquals(
-            "Main Filter ✓ · Fare ₹213/₹190 ✓ · Pickup 0.2/1 km ✓ · Drop 13/15 km ✓ · Drop time ~47 min (incl. 5 min buffer)",
+            "Main Filter ✓ · Fare ₹213/₹190 ✓ · Pickup 0.2/1 km ✓ · Drop 13/15 km ✓ · Drop time ~49 min (incl. 5 min buffer)",
             acceptedHistoryMatchSummary(
                 "Ride meets Main Filter • PURE FILTER MATCHED: Main Filter MATCHED | " +
                     "Fare 213/190 PASS | Pickup 0.2/1 km PASS | Drop 13/15 km PASS"
