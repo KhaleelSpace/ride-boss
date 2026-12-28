@@ -442,7 +442,6 @@ fun MainScreen(
                         onPersistDynamic = filtersViewModel::setDirectDynamicRules,
                         onValidationError = filtersViewModel::reportValidationError,
                         actionSnackbarHost = actionSnackbarHost,
-                        onSaveGlobalFilterMode = filtersViewModel::saveGlobalFilterMode,
                         goToGroups = goToGroups,
                         noGoAreas = noGoAreas
                     )
