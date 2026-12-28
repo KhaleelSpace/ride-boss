@@ -118,8 +118,7 @@ fun RideFiltersScreen(
     actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier,
     goToGroups: List<GoToGroup> = emptyList(),
-    noGoAreas: List<NoGoGroup> = emptyList(),
-    onSaveGlobalFilterMode: (FilterMode) -> Unit
+    noGoAreas: List<NoGoGroup> = emptyList()
 ) {
     val context = LocalContext.current
     val secondaryText = rideBossFilterSecondaryText()
