@@ -38,12 +38,12 @@ data class TimeBasedOrderFilter(
  * Time-Based Order Filters. This is distance-based, not a traffic-aware route ETA.
  */
 object TimeBasedDropTimeEstimator {
-    const val BUFFER_MINUTES = 7
+    const val BUFFER_MINUTES = 5
 
     fun estimateMinutes(dropDistanceKm: Float?): Int? {
         val distance = dropDistanceKm ?: return null
         if (!distance.isFinite() || distance < 0f) return null
-        // Existing estimate: 3 min/km + 5 min allowance. Add a 7-minute real-world buffer.
+        // Existing estimate: 3 min/km + 5 min allowance. Add a 5-minute real-world buffer.
         val minutes = kotlin.math.ceil(3.0 * distance.toDouble() + 5.0 + BUFFER_MINUTES)
         if (!minutes.isFinite() || minutes > Int.MAX_VALUE.toDouble()) return null
         return minutes.toInt()
