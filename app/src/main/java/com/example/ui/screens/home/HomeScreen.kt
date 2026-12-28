@@ -133,6 +133,16 @@ const val OFFICIAL_UPDATE_TELEGRAM_URL = "https://t.me/RideBossOfficial"
 private val OFFICIAL_RIDE_BOSS_UPDATE_POST_REGEX =
     Regex("^https://t\\.me/RideBossOfficial/[1-9][0-9]*$")
 
+fun shouldShowOptionalRideBossUpdatePrompt(
+    installedVersionCode: Int,
+    latestVersionCode: Int,
+    lastDismissedVersionCode: Int,
+    forceUpdateRequired: Boolean
+): Boolean =
+    !forceUpdateRequired &&
+        latestVersionCode > installedVersionCode &&
+        latestVersionCode > lastDismissedVersionCode
+
 fun resolveRideBossUpdateUrl(candidate: String?): String {
     val normalized = candidate?.trim().orEmpty()
     return if (
