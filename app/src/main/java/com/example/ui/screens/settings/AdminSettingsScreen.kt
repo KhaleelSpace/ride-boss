@@ -559,16 +559,25 @@ private fun RapidoStageOneAdminCard() {
             }
             Text("Test routine: leave collection ON, receive and accept several real matching offers, then Copy report before resetting. Only the first real Accept dispatch per read enters speed percentiles; idle and recovery reads do not dilute click samples.",
                 fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(report, fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+            // Keep the session action above the long report so it is reachable without
+            // scrolling through hundreds of diagnostic lines.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                     clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Rapido Stage 1", report))
                     android.widget.Toast.makeText(context, if (clipboard != null) "Stage 1 report copied" else "Clipboard unavailable", android.widget.Toast.LENGTH_SHORT).show()
-                }, modifier = Modifier.weight(1f)) { Text("Copy ${selectedReportPeriod.lowercase().replaceFirstChar { it.uppercase() }} report") }
-                OutlinedButton(onClick = RapidoStageOneTelemetry::reset,
-                    modifier = Modifier.weight(1f)) { Text("Reset current session") }
+                }, modifier = Modifier.weight(1f).testTag("rapido_stage_one_copy_report")) {
+                    Text("Copy ${selectedReportPeriod.lowercase().replaceFirstChar { it.uppercase() }} report")
+                }
+                OutlinedButton(
+                    onClick = {
+                        RapidoStageOneTelemetry.reset()
+                        android.widget.Toast.makeText(context, "Current Stage 1 session reset", android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.weight(1f).testTag("rapido_stage_one_reset_session")
+                ) { Text("Reset Current Session") }
             }
+            Text(report, fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface)
         }
     }
 }
