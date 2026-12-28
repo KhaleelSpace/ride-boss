@@ -2032,9 +2032,18 @@ class RapidoAdapter(
      * Parses an offer once and keeps the exact Accept target found for this same visible card.
      * Callers must not cache this snapshot across orders or service reads.
      */
-    fun parseOfferSnapshot(rootNode: Any?): RapidoOfferSnapshot? {
-        val node = rootNode as? AccessibilityNodeInfo ?: return null
-        return parseOfferSnapshotInternal(node, globalClassificationRoot = node, sourceSubtreeOnly = false)
+    fun parseOfferSnapshot(
+        rootNode: Any?,
+        onFailureStage: ((String) -> Unit)? = null
+    ): RapidoOfferSnapshot? {
+        val node = rootNode as? AccessibilityNodeInfo ?: run {
+            onFailureStage?.invoke("ROOT_NOT_ACCESSIBILITY_NODE")
+            return null
+        }
+        return parseOfferSnapshotInternal(
+            node, globalClassificationRoot = node, sourceSubtreeOnly = false,
+            onFailureStage = onFailureStage
+        )
     }
 
     /**
@@ -2043,23 +2052,29 @@ class RapidoAdapter(
      */
     fun parseOfferSnapshotFromSubtree(
         subtreeRoot: AccessibilityNodeInfo,
-        fullRapidoRoot: AccessibilityNodeInfo
+        fullRapidoRoot: AccessibilityNodeInfo,
+        onFailureStage: ((String) -> Unit)? = null
     ): RapidoOfferSnapshot? {
         if (subtreeRoot.windowId != fullRapidoRoot.windowId ||
             !subtreeRoot.packageName?.toString().equals(packageName, ignoreCase = true) ||
             !fullRapidoRoot.packageName?.toString().equals(packageName, ignoreCase = true)
-        ) return null
+        ) {
+            onFailureStage?.invoke("SOURCE_SCOPE_MISMATCH")
+            return null
+        }
         return parseOfferSnapshotInternal(
             subtreeRoot,
             globalClassificationRoot = fullRapidoRoot,
-            sourceSubtreeOnly = true
+            sourceSubtreeOnly = true,
+            onFailureStage = onFailureStage
         )
     }
 
     private fun parseOfferSnapshotInternal(
         node: AccessibilityNodeInfo,
         globalClassificationRoot: AccessibilityNodeInfo,
-        sourceSubtreeOnly: Boolean
+        sourceSubtreeOnly: Boolean,
+        onFailureStage: ((String) -> Unit)? = null
     ): RapidoOfferSnapshot? {
         // A genuine Rapido order card MUST have an active Accept CTA.
         val defaultExecutor = actionExecutor as? DefaultRapidoActionExecutor
@@ -2067,16 +2082,28 @@ class RapidoAdapter(
             defaultExecutor?.findAcceptNodeInSubtree(node) ?: searchAcceptNode(node)
         } else {
             defaultExecutor?.findAcceptNode(node) ?: searchAcceptNode(node)
-        } ?: return null
+        } ?: run {
+            onFailureStage?.invoke("ACCEPT_NODE_NOT_FOUND")
+            return null
+        }
 
         // Walk the Accept ancestry while accumulating sibling text once. This avoids rescanning
         // the complete descendant tree separately at every ancestor level.
-        val cardSnapshot = findOrderCardSnapshot(acceptNode, node) ?: return null
+        val cardSnapshot = findOrderCardSnapshot(acceptNode, node) ?: run {
+            onFailureStage?.invoke("ORDER_CARD_NOT_FOUND")
+            return null
+        }
         val orderCardContainer = cardSnapshot.node
         val cardTexts = cardSnapshot.texts
-        if (cardTexts.isEmpty()) return null
+        if (cardTexts.isEmpty()) {
+            onFailureStage?.invoke("ORDER_CARD_TEXT_EMPTY")
+            return null
+        }
 
-        val initialOffer = parseNodeTexts(cardTexts) ?: return null
+        val initialOffer = parseNodeTexts(cardTexts) ?: run {
+            onFailureStage?.invoke("OFFER_FIELDS_NOT_PARSED")
+            return null
+        }
         val isBundle = initialOffer.isBundleOrder ||
                 DefaultRapidoActionExecutor.isRapidoBundleOrder(orderCardContainer, cardTexts) ||
                 DefaultRapidoActionExecutor.isRapidoBundleOrder(globalClassificationRoot, emptyList())
