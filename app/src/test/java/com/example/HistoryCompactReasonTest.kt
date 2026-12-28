@@ -97,7 +97,7 @@ class HistoryCompactReasonTest {
 
     @Test fun acceptedTimeBasedHistoryUsesSmartDrivoStyleMatchedSummary() {
         assertEquals(
-            "TB F4 · Fare ₹213/₹190 ✓ · Pickup 0.2/1 km ✓ · Drop 44/45 min ✓ · GO TO matched area: 'Sattar Bagh'",
+            "Time-Based Filter 4 · Fare ₹213/₹190 ✓ · Pickup 0.2/1 km ✓ · Drop 44/45 min ✓ · GO TO matched area: 'Sattar Bagh'",
             acceptedHistoryMatchSummary(
                 "TIME-BASED FILTER 4 MATCHED | Fare 213/190 PASS | Pickup 0.2/1 km PASS | Drop 44/45 min PASS | " +
                     "Drop time is estimated from distance, not live traffic. • Matched Locality 'Sattar Bagh' • " +
@@ -109,7 +109,7 @@ class HistoryCompactReasonTest {
     @Test fun acceptedTimeBasedHistoryShowsWinningNormalFilterAndTimeBasedGate() {
         assertEquals(
             "Main Filter ✓ · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · Drop time ~28 min (incl. 5 min buffer) · " +
-                "TB F1 ✓ · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 28/35 min ✓ · " +
+                "Time-Based Filter 1 · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 28/35 min ✓ · " +
                 "GO TO matched area: 'OC Titles'",
             acceptedHistoryMatchSummary(
                 "Ride meets Main Filter (Fare: ₹105, Pickup: 0.3 km, Drop: 5.8 km) • " +
@@ -126,7 +126,7 @@ class HistoryCompactReasonTest {
     @Test fun acceptedHistoryShowsSmartOrderScoreReceipt() {
         assertEquals(
             "Main Filter ✓ · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · Drop time ~28 min (incl. 5 min buffer) · " +
-                "TB F1 ✓ · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 28/35 min ✓ · " +
+                "Time-Based Filter 1 · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 28/35 min ✓ · " +
                 "Smart Order 82/80 ✓ · GO TO matched area: 'OC Titles'",
             acceptedHistoryMatchSummary(
                 "Ride meets Main Filter • PURE FILTER MATCHED: Main Filter MATCHED | " +
@@ -156,7 +156,7 @@ class HistoryCompactReasonTest {
 
     @Test fun acceptedTimeBasedHistoryShowsFailureMarkForAnyNonPassingComparison() {
         assertEquals(
-            "TB F2 · Fare ₹90/₹100 ✗ · Pickup 0.4/0.8 km ✓ · Drop 22/20 min ✗",
+            "Time-Based Filter 2 · Fare ₹90/₹100 ✗ · Pickup 0.4/0.8 km ✓ · Drop 22/20 min ✗",
             acceptedHistoryMatchSummary(
                 "TB F2 NOT MATCHED | Fare 90/100 FAIL | Pickup 0.4/0.8 km PASS | Drop 22/20 min FAIL"
             )
@@ -183,7 +183,7 @@ class HistoryCompactReasonTest {
     }
     @Test fun rejectedPureFilterHistoryShowsClosestFilterMatchAndRedCrossToken() {
         assertEquals(
-            "Closest Filter Match: Filter 3 · Fare ₹92/₹95 ✗ · Pickup 0.6/0.7 km ✓ · Drop 4.1/5 km ✓ · Drop time ~23 min (incl. 5 min buffer)",
+            "Filter 3 · Fare ₹92/₹95 ✗ · Pickup 0.6/0.7 km ✓ · Drop 4.1/5 km ✓ · Drop time ~23 min (incl. 5 min buffer)",
             acceptedHistoryMatchSummary(
                 "No enabled filter matched • PURE FILTER CLOSEST: Filter 3 NOT MATCHED | " +
                     "Fare 92/95 FAIL | Pickup 0.6/0.7 km PASS | Drop 4.1/5 km PASS"
@@ -203,7 +203,7 @@ class HistoryCompactReasonTest {
 
     @Test fun closestFilterMatchCanBeAnExtraAmountFilter() {
         assertEquals(
-            "Closest Filter Match: Extra Filter 2 · Extra +₹18/+₹20 ✗ · Pickup 0.4/0.8 km ✓ · Drop 4.1/5 km ✓ · Drop time ~23 min (incl. 5 min buffer)",
+            "Extra Filter 2 · Extra +₹18/+₹20 ✗ · Pickup 0.4/0.8 km ✓ · Drop 4.1/5 km ✓ · Drop time ~23 min (incl. 5 min buffer)",
             acceptedHistoryMatchSummary(
                 "No enabled filter matched • PURE FILTER CLOSEST: Extra Filter 2 NOT MATCHED | " +
                     "Extra +₹18/₹20 FAIL | Pickup 0.4/0.8 km PASS | Drop 4.1/5 km PASS"
@@ -213,7 +213,7 @@ class HistoryCompactReasonTest {
 
     @Test fun closestFilterMatchCanBeTheMainFilter() {
         assertEquals(
-            "Closest Filter Match: Main Filter · Fare ₹281/₹80 ✓ · Pickup 0.9/0.6 km ✗ · Drop 12.3/15 km ✓ · Drop time ~47 min (incl. 5 min buffer)",
+            "Main Filter · Fare ₹281/₹80 ✓ · Pickup 0.9/0.6 km ✗ · Drop 12.3/15 km ✓ · Drop time ~47 min (incl. 5 min buffer)",
             acceptedHistoryMatchSummary(
                 "No enabled filter matched • PURE FILTER CLOSEST: Main Filter NOT MATCHED | " +
                     "Fare 281/80 PASS | Pickup 0.9/0.6 km FAIL | Drop 12.3/15 km PASS"
@@ -233,7 +233,7 @@ class HistoryCompactReasonTest {
 
     @Test fun ignoredTimeBasedFilterHistoryKeepsTheClosestRowAndFailureCross() {
         assertEquals(
-            "TB F10 · Fare ₹164/₹350 ✗ · Pickup 1.3/1.3 km ✓ · Drop 29/59 min ✓",
+            "Time-Based Filter 10 · Fare ₹164/₹350 ✗ · Pickup 1.3/1.3 km ✓ · Drop 29/59 min ✓",
             acceptedHistoryMatchSummary(
                 "TIME-BASED FILTER 10 NOT MATCHED | Fare 164/350 FAIL | " +
                     "Pickup 1.3/1.3 km PASS | Drop 29/59 min PASS"
