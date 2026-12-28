@@ -1,6 +1,6 @@
 # Ride Boss Telegram customer release
 
-The official customer APK distribution channel is [https://t.me/RideBossOfficial](https://t.me/RideBossOfficial). Customers receive an in-app update notice and tap **UPDATE APP** to open this channel. The APK is posted directly to Telegram; the Render Static Site is not used to host customer APKs.
+The official customer APK distribution channel is [https://t.me/RideBossOfficial](https://t.me/RideBossOfficial). App builds containing the optional Telegram update bridge show a dismissible update alert on launch plus a persistent Home update card; **UPDATE NOW** / **UPDATE APP** opens the verified Telegram release post. The APK is posted directly to Telegram; the Render Static Site is not used to host customer APKs. This is an in-app notice while the customer opens Ride Boss, not an operating-system push notification.
 
 ## Customer journey
 
@@ -12,7 +12,9 @@ The official customer APK distribution channel is [https://t.me/RideBossOfficial
 6. Dispatch `.github/workflows/record-telegram-customer-release.yml` from `main` with the exact Customer Release run ID, exact APK SHA-256, Telegram post URL, and owner confirmation phrase `RECORD-TELEGRAM-RIDE-BOSS-APK`.
 7. Approve the protected `customer-publication` Environment deployment when GitHub requests it.
 8. The workflow re-downloads the same artifact and repeats the checksum and Release APK verification. It then records the Telegram distribution metadata, advances the distributed-version high-water mark, reserves the next candidate, and copies the metadata to the backend mirror. It commits metadata directly to `main` when repository rules allow. If direct pushes are blocked, it opens a metadata-only PR; merge that PR, then manually redeploy the existing backend so app-config reads the new metadata. Do not repost the APK or rerun publication just to record metadata.
-9. The backend app-config advertises the newly recorded version and supplies the exact verified Telegram APK post permalink as the update destination. Older app installations display the optional Home update notice. Tapping **UPDATE APP** opens that release post directly; if no verified post permalink is available, it safely falls back to the official channel.
+9. The backend app-config advertises the newly recorded version and supplies the exact verified Telegram APK post permalink as the update destination. Older installations that already contain the optional update bridge display its Home update card; builds with the newer prompt enhancement also show a dismissible update alert on launch. Tapping **UPDATE NOW** or **UPDATE APP** opens that release post directly; if no verified post permalink is available, it safely falls back to the official channel.
+
+Legacy APKs that predate the optional update-bridge UI cannot be retrofitted to display an in-app alert by changing backend metadata alone. Those customers must be reached through the official Telegram channel post; once they install a build containing the update bridge, subsequent releases can be announced in-app. Ride Boss currently does not include an FCM push-notification receiver, so this flow does not create a notification while the app is closed.
 
 The metadata workflow does not upload a Telegram message or independently inspect Telegram through its API. The owner manually uploads the exact APK and confirms the public post URL; the protected workflow then verifies the GitHub artifact again before it records that owner-confirmed distribution.
 
