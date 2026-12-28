@@ -65,6 +65,7 @@ import com.example.ui.screens.collector.AreaCollectorScreen
 import com.example.ui.screens.insights.DriverInsightsScreen
 import com.example.ui.screens.home.HomeScreen
 import com.example.ui.screens.home.resolveRideBossUpdateUrl
+import com.example.ui.screens.home.shouldShowOptionalRideBossUpdatePrompt
 import com.example.ui.screens.home.UpdateRequiredScreen
 import com.example.ui.screens.more.MoreScreen
 import com.example.ui.theme.*
