@@ -170,7 +170,7 @@ describe('Ride Boss Phase 2 — Production-Readiness Audit Test Suite', () => {
       const res = await app.inject({ method: 'GET', url: '/release' });
       assert.equal(res.statusCode, 200);
       assert.equal(res.headers['cache-control'], 'no-store');
-      assert.match(res.payload, /Version 2026\.12\.04\.001/);
+      assert.match(res.payload, /Version 2026\.12\.28\.002/);
       assert.match(res.payload, /Version Code:<\/strong> 261228002/);
       assert.match(res.payload, /Open Official Ride Boss Telegram/);
       assert.match(res.payload, /Signing:<\/strong> Not yet verified/);
