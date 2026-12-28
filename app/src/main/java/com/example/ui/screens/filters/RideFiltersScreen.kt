@@ -175,13 +175,6 @@ fun RideFiltersScreen(
         )
         HorizontalDivider(color = rideBossConceptCardBorder())
 
-        // Current-main Global Filter Mode is intentionally retained.
-        GlobalFilterModeCard(
-            selectedMode = config.filterMode,
-            onSave = onSaveGlobalFilterMode,
-            modifier = Modifier.fillMaxWidth()
-        )
-
         // 1. FASTEST MODE TOGGLE CARD
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -550,55 +543,8 @@ fun RideFiltersScreen(
             }
         }
 
-        // Single-line spacing groups both required helpers with the Extra master row.
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            // Independent Extra Amount Filter group; Main/Normal filters remain on Home.
-            Text(
-                text = "EXTRA AMOUNT FILTERS",
-                modifier = Modifier.fillMaxWidth()
-                    .background(rideBossSoftSurface(Color(0xFFE6F1E8), Color(0xFF20392D)), RoundedCornerShape(9.dp))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 0.6.sp
-            )
-            Text(
-                text = "Use ONLY the green +₹ amount beside the main Rapido fare.",
-                fontSize = 11.sp,
-                color = secondaryText
-            )
-            Text(
-                text = "Choose the ride rules that suit you.",
-                fontSize = 11.sp,
-                color = secondaryText
-            )
-
-            DynamicFilterSection(
-                title = "",
-                helper = "",
-                extra = true,
-                rules = config.extraAmountFilters,
-                peerRules = emptyList(), // Extra Amount duplicate validation is Extra-only.
-                onPersistRules = { updated, message, before ->
-                    onPersistDynamic(true, updated, message, before)
-                },
-                onValidationError = onValidationError,
-                actionSnackbarHost = actionSnackbarHost,
-                masterEnabled = config.extraFiltersMasterEnabled,
-                onMasterEnabledChange = { enabled ->
-                    onSetToggle(DirectFilterToggle.EXTRA_MASTER, enabled)
-                },
-                modifier = Modifier.testTag("filters_extra_amount_filters")
-            )
-        }
-
         if (!config.isMainFilterEnabled &&
-            config.effectiveNormalFilters().none { it.enabled } &&
-            config.extraAmountFilters.none { it.enabled }
+            config.effectiveNormalFilters().none { it.enabled }
         ) {
             Surface(
                 color = Color(0xFFFFF3CD),
@@ -653,134 +599,6 @@ fun RideFiltersScreen(
             }
         }
 
-    }
-}
-
-@Composable
-private fun GlobalFilterModeCard(
-    selectedMode: FilterMode,
-    onSave: (FilterMode) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var draftMode by remember(selectedMode) { mutableStateOf(selectedMode) }
-    Card(
-        modifier = modifier.testTag("global_filter_mode_card"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = CardDefaults.outlinedCardBorder().copy(
-            brush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.outlineVariant),
-            width = 1.dp
-        )
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            Text(
-                text = "FILTER RULES",
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.7.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = rideBossSoftSurface(Color(0xFFE6F1E8), Color(0xFF23392B))
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Tune,
-                        contentDescription = null,
-                        tint = PrimaryForest,
-                        modifier = Modifier.padding(10.dp).size(21.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Global Filter Mode",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Choose which ride criteria Ride Boss evaluates.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = draftMode == FilterMode.FARE,
-                    onClick = { draftMode = FilterMode.FARE },
-                    label = { Text("Fare Only", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PrimaryForest,
-                        selectedLabelColor = Color.White
-                    ),
-                    modifier = Modifier.weight(1f).testTag("global_filter_mode_fare")
-                )
-                FilterChip(
-                    selected = draftMode == FilterMode.DISTANCE,
-                    onClick = { draftMode = FilterMode.DISTANCE },
-                    label = { Text("Distance Only", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PrimaryForest,
-                        selectedLabelColor = Color.White
-                    ),
-                    modifier = Modifier.weight(1f).testTag("global_filter_mode_distance")
-                )
-                FilterChip(
-                    selected = draftMode == FilterMode.BOTH,
-                    onClick = { draftMode = FilterMode.BOTH },
-                    label = { Text("Both", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = PrimaryForest,
-                        selectedLabelColor = Color.White
-                    ),
-                    modifier = Modifier.weight(1f).testTag("global_filter_mode_both")
-                )
-            }
-
-            Text(
-                text = when (draftMode) {
-                    FilterMode.FARE -> "Checks each enabled filter's saved fare limits. Pickup and drop limits are ignored."
-                    FilterMode.DISTANCE -> "Checks each enabled filter's saved pickup and drop limits. Fare limits are ignored."
-                    FilterMode.BOTH -> "Checks each enabled filter's saved fare, pickup and drop limits."
-                },
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = "Applies to Main Filter, Multiple Ride Filters and Extra Amount Filters. Individual values stay unchanged.",
-                fontSize = 10.sp,
-                lineHeight = 14.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Button(
-                onClick = { onSave(draftMode) },
-                enabled = draftMode != selectedMode,
-                modifier = Modifier.fillMaxWidth().height(44.dp).testTag("save_global_filter_mode"),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = PrimaryForest,
-                    contentColor = Color.White
-                )
-            ) {
-                Text("SAVE SETTINGS", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            }
-        }
     }
 }
 
