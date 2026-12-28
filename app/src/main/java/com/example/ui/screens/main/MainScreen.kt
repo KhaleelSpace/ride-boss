@@ -1,5 +1,6 @@
 package com.example.ui.screens.main
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -74,6 +75,9 @@ import com.example.viewmodel.RideBossViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+
+private const val RIDE_BOSS_UPDATE_NOTICE_PREFERENCES = "ride_boss_update_notice"
+private const val RIDE_BOSS_UPDATE_NOTICE_DISMISSED_VERSION = "dismissed_version_code"
 
 @Composable
 fun MainScreen(
@@ -159,6 +163,34 @@ fun MainScreen(
     val forceUpdateRequired = currentUser != null &&
         !isAdminAccount &&
         !appConfig.versionPolicy.allowsInstalledVersion(BuildConfig.VERSION_CODE)
+
+    val updateNoticePreferences = remember(context) {
+        context.getSharedPreferences(RIDE_BOSS_UPDATE_NOTICE_PREFERENCES, Context.MODE_PRIVATE)
+    }
+    var dismissedUpdateVersionCode by remember {
+        mutableIntStateOf(
+            updateNoticePreferences.getInt(RIDE_BOSS_UPDATE_NOTICE_DISMISSED_VERSION, 0)
+        )
+    }
+    var showOptionalUpdatePrompt by rememberSaveable { mutableStateOf(false) }
+    val latestUpdateVersionCode = appConfig.versionPolicy.latestVersionCode
+
+    LaunchedEffect(latestUpdateVersionCode, forceUpdateRequired, dismissedUpdateVersionCode) {
+        showOptionalUpdatePrompt = shouldShowOptionalRideBossUpdatePrompt(
+            installedVersionCode = BuildConfig.VERSION_CODE,
+            latestVersionCode = latestUpdateVersionCode,
+            lastDismissedVersionCode = dismissedUpdateVersionCode,
+            forceUpdateRequired = forceUpdateRequired
+        )
+    }
+
+    val dismissOptionalUpdatePrompt = {
+        updateNoticePreferences.edit()
+            .putInt(RIDE_BOSS_UPDATE_NOTICE_DISMISSED_VERSION, latestUpdateVersionCode)
+            .apply()
+        dismissedUpdateVersionCode = latestUpdateVersionCode
+        showOptionalUpdatePrompt = false
+    }
     val keepManualSyncConflict = UserDataSyncRepository.requiresManualConflictResolution(
         currentUser?.email,
         currentUser?.adminRole
@@ -582,6 +614,55 @@ fun MainScreen(
                 dismissButton = {
                     TextButton(onClick = { confirmKeepDeviceVersion = false }) {
                         Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        if (showOptionalUpdatePrompt && !forceUpdateRequired) {
+            AlertDialog(
+                modifier = Modifier.testTag("optional_update_dialog"),
+                onDismissRequest = dismissOptionalUpdatePrompt,
+                title = {
+                    Text(
+                        "Ride Boss Update Available",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        "A newer Ride Boss release (build $latestUpdateVersionCode) is available. " +
+                            "Tap UPDATE NOW to open the official Telegram release post, download the APK, " +
+                            "then open it and tap Install. Keep your existing Ride Boss app installed; " +
+                            "do not uninstall it or clear its data."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            dismissOptionalUpdatePrompt()
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse(resolveRideBossUpdateUrl(appConfig.versionPolicy.updateUrl))
+                                    )
+                                )
+                            }.onFailure {
+                                Toast.makeText(
+                                    context,
+                                    "Could not open the Ride Boss update link.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    ) {
+                        Text("UPDATE NOW")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = dismissOptionalUpdatePrompt) {
+                        Text("LATER")
                     }
                 }
             )
