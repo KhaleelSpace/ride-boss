@@ -51,6 +51,7 @@ class RapidoFastPathContractTest {
 
     @Test
     fun firstAcceptUsesRefreshedSameCardTargetAndDefersFullWindowConfirmationRead() {
+        val service = source("service/RideAccessibilityService.kt")
         val adapter = source("platform/PlatformAdapters.kt")
         val coordinator = source("service/RideProcessingCoordinator.kt")
 
