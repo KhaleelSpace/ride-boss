@@ -87,25 +87,20 @@ class AdminFlexFilterTest {
         assertEquals("FILTER_2_ACCEPT_RULE", result.appliedRule)
     }
 
-    @Test fun lowerFareFallsBackToVerifiedGreenExtraAmountNotTotalFare() {
+    @Test fun retiredExtraAmountRulesCannotRescueFailedFlexFallback() {
         val config = flex.copy(
             adminFlexMinFareRupees = 200f,
             isMainFilterEnabled = false,
             additionalNormalFilters = emptyList(),
             extraAmountFilters = listOf(
-                DynamicFilterRule("extra-1", enabled = true,
+                DynamicFilterRule("legacy-extra", enabled = true,
                     minimumRupees = 35f, maxPickupKm = 1f, maxDropKm = 8f)
             )
         )
         val withTip = ride(fare = 120f).copy(extraAmountInRupees = 40f)
-        val result = engine.evaluateRide(withTip, config)
-        assertEquals(RuleDecision.ACCEPT, result.decision)
-        assertEquals("EXTRA_FILTER_1_ACCEPT_RULE", result.appliedRule)
-        assertTrue(result.reason.contains("Header +₹40"))
-        assertNotEquals(RuleDecision.ACCEPT,
+        assertEquals(RuleDecision.IGNORE, engine.evaluateRide(withTip, config).decision)
+        assertEquals(RuleDecision.IGNORE,
             engine.evaluateRide(withTip.copy(extraAmountInRupees = null), config).decision)
-        assertNotEquals(RuleDecision.ACCEPT,
-            engine.evaluateRide(withTip.copy(extraAmountInRupees = 20f), config).decision)
     }
 
     @Test fun highFareMatchSkipsAreasAndUsesItsOwnPickupAndDropLimits() {
