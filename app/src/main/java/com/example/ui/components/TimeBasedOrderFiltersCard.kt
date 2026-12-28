@@ -227,7 +227,7 @@ fun TimeBasedOrderFiltersCard(
                         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Time-Based Filter ${index + 1}", Modifier.weight(1f), color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                Text(if (draft.enabled) "ON" else "OFF", color = if (draft.enabled) accent else secondaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(text = if (draft.enabled) "ON" else "OFF", modifier = Modifier.width(40.dp), color = if (draft.enabled) accent else secondaryText, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                                 Switch(
                                     checked = draft.enabled,
                                     enabled = masterEnabled,
@@ -256,11 +256,11 @@ fun TimeBasedOrderFiltersCard(
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("Max Pickup (km)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
-                                    OutlinedTextField(value = draft.maxPickup, placeholder = { Text("1.5", fontSize = 12.sp) }, onValueChange = { value -> drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(maxPickup = value) else row } }, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("time_based_max_pickup_$index"), textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                                    OutlinedTextField(value = draft.maxPickup, placeholder = { Text("0.8", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f), fontSize = 12.sp) }, onValueChange = { value -> drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(maxPickup = value) else row } }, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("time_based_max_pickup_$index"), textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("Max Drop (min)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = secondaryText)
-                                    OutlinedTextField(value = draft.maxDropMinutes, placeholder = { Text("10.5", fontSize = 12.sp) }, onValueChange = { value -> drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(maxDropMinutes = value) else row } }, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("time_based_max_drop_$index"), textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                                    OutlinedTextField(value = draft.maxDropMinutes, placeholder = { Text("35", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f), fontSize = 12.sp) }, onValueChange = { value -> drafts = drafts.mapIndexed { i, row -> if (i == index) row.copy(maxDropMinutes = value) else row } }, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("time_based_max_drop_$index"), textStyle = androidx.compose.material3.MaterialTheme.typography.bodySmall, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                                 }
                             }
                         }
