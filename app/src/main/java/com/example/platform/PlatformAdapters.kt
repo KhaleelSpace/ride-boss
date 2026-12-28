@@ -448,31 +448,30 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
         }
 
-        // Rapido can expose the semantic Accept text node separately from its clickable
-        // parent. If ACTION_CLICK fails, gesture the refreshed clickable target's bounds,
-        // not the smaller text node's bounds. Keep the gesture inside this exact order card.
+        // Preserve Ride Boss's previously working gesture fallback: tap the freshly
+        // validated semantic Accept control itself. The clickable parent is still preferred
+        // for ACTION_CLICK, but its geometry is not substituted for the known Accept target.
         if (!dispatched &&
-            belongsToCard(clickableNode) &&
-            isFreshRapidoAcceptTarget(root, acceptNode) &&
-            isFreshRapidoClickTarget(root, clickableNode)
+            belongsToCard(acceptNode) &&
+            isFreshRapidoAcceptTarget(root, acceptNode)
         ) {
             val bounds = Rect()
             try {
-                clickableNode.getBoundsInScreen(bounds)
+                acceptNode.getBoundsInScreen(bounds)
             } catch (_: Exception) {
                 bounds.setEmpty()
             }
             val safeBounds = !bounds.isEmpty && bounds.width() >= 24 && bounds.height() >= 24 &&
-                clickableNode.isEnabled && clickableNode.isVisibleToUser &&
-                belongsToCard(clickableNode)
+                acceptNode.isEnabled && acceptNode.isVisibleToUser &&
+                belongsToCard(acceptNode)
             if (safeBounds) {
-                Log.i(DIAG_TAG, "[FAST ACCEPT GESTURE] Using refreshed card-local clickable target bounds=$bounds bookingId=$bookingId")
+                Log.i(DIAG_TAG, "[FAST ACCEPT GESTURE] Using refreshed semantic Accept bounds=$bounds bookingId=$bookingId")
                 dispatched = RideAccessibilityService.dispatchLastResortTap(
                     bounds.exactCenterX(),
                     bounds.exactCenterY()
                 )
             } else {
-                Log.w(DIAG_TAG, "[FAST ACCEPT GESTURE BLOCKED] Clickable target bounds/node not safe bounds=$bounds bookingId=$bookingId")
+                Log.w(DIAG_TAG, "[FAST ACCEPT GESTURE BLOCKED] Semantic Accept bounds/node not safe bounds=$bounds bookingId=$bookingId")
             }
         }
 
