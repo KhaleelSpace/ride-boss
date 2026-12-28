@@ -3,6 +3,7 @@ package com.example
 import com.example.network.model.VersionPolicyDto
 import com.example.ui.screens.home.OFFICIAL_UPDATE_TELEGRAM_URL
 import com.example.ui.screens.home.resolveRideBossUpdateUrl
+import com.example.ui.screens.home.shouldShowOptionalRideBossUpdatePrompt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -39,6 +40,58 @@ class TelegramUpdateBridgeTest {
     @Test fun legacyServerUpdateUrlFieldRemainsBackwardCompatible() {
         val policy = VersionPolicyDto(updateUrl = "https://ride-boss-backend.onrender.com/download")
         assertEquals("https://ride-boss-backend.onrender.com/download", policy.updateUrl)
+    }
+
+    @Test fun optionalUpdatePromptAppearsForNewerVersionWhenNotDismissed() {
+        assertTrue(
+            shouldShowOptionalRideBossUpdatePrompt(
+                installedVersionCode = 100,
+                latestVersionCode = 200,
+                lastDismissedVersionCode = 0,
+                forceUpdateRequired = false
+            )
+        )
+    }
+
+    @Test fun optionalUpdatePromptStaysDismissedForSameVersion() {
+        assertFalse(
+            shouldShowOptionalRideBossUpdatePrompt(
+                installedVersionCode = 100,
+                latestVersionCode = 200,
+                lastDismissedVersionCode = 200,
+                forceUpdateRequired = false
+            )
+        )
+    }
+
+    @Test fun optionalUpdatePromptReturnsForANewerPublishedVersion() {
+        assertTrue(
+            shouldShowOptionalRideBossUpdatePrompt(
+                installedVersionCode = 100,
+                latestVersionCode = 300,
+                lastDismissedVersionCode = 200,
+                forceUpdateRequired = false
+            )
+        )
+    }
+
+    @Test fun optionalUpdatePromptNeverOverridesForcedUpdateOrCurrentVersion() {
+        assertFalse(
+            shouldShowOptionalRideBossUpdatePrompt(
+                installedVersionCode = 100,
+                latestVersionCode = 200,
+                lastDismissedVersionCode = 0,
+                forceUpdateRequired = true
+            )
+        )
+        assertFalse(
+            shouldShowOptionalRideBossUpdatePrompt(
+                installedVersionCode = 200,
+                latestVersionCode = 200,
+                lastDismissedVersionCode = 0,
+                forceUpdateRequired = false
+            )
+        )
     }
 
     @Test fun updateActionsOpenTheExactVerifiedOfficialPostWhenAvailable() {
