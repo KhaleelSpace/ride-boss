@@ -26,7 +26,7 @@ class TimeBasedDropTimeEstimatorTest {
         val bufferedMinutes = requireNotNull(TimeBasedDropTimeEstimator.estimateMinutes(6.5f))
         assertEquals(30, bufferedMinutes)
 
-        val tooTight = TimeBasedOrderFilter("buffered-30", true, 80f, 0.6f, 30f)
+        val tooTight = TimeBasedOrderFilter("buffered-29", true, 80f, 0.6f, 29f)
         val realisticLimit = TimeBasedOrderFilter("buffered-35", true, 80f, 0.6f, 35f)
 
         assertFalse(tooTight.matches(100f, 0.3f, bufferedMinutes.toFloat()))
@@ -36,7 +36,7 @@ class TimeBasedDropTimeEstimatorTest {
             listOf(tooTight), 100f, 0.3f, bufferedMinutes.toFloat()
         )
         assertFalse(diagnostic?.matched == true)
-        assertTrue(diagnostic?.message?.contains("Drop 30/30 min PASS") == true)
+        assertTrue(diagnostic?.message?.contains("Drop 30/29 min FAIL") == true)
     }
 
     @Test
