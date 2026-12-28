@@ -1065,9 +1065,12 @@ class RideProcessingCoordinator(
                 dropMinutes = dropMinutes
             )
             if (detail != null) {
+                val detailWithEstimateNote = detail.copy(
+                    message = "${detail.message} | Drop time includes a ${TimeBasedDropTimeEstimator.BUFFER_MINUTES} min buffer; it is estimated from distance, not live traffic."
+                )
                 ruleResult = com.example.model.TimeBasedFilterDecisionPolicy.applyAsAlternative(
                     current = ruleResult,
-                    detail = detail
+                    detail = detailWithEstimateNote
                 )
             }
         }
