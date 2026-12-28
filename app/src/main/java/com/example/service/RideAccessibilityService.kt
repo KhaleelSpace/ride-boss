@@ -1085,6 +1085,11 @@ class RideAccessibilityService : AccessibilityService() {
         // Every candidate is refreshed and constrained to the already-verified Rapido window.
         // A complete, matching offer can proceed without parsing the entire window hierarchy.
         var parsedSnapshot: com.example.platform.RapidoOfferSnapshot? = null
+        // Keep only a fixed, non-sensitive parser stage; never retain visible Rapido text.
+        var lastParserFailureStage = "PARSER_RETURNED_NULL"
+        val recordParserFailure: (String) -> Unit = { stage ->
+            lastParserFailureStage = stage
+        }
         var sourceCandidate = eventSource
         var sourceDepth = 0
         while (sourceCandidate != null && sourceDepth <= 6 && parsedSnapshot == null) {
@@ -1097,7 +1102,8 @@ class RideAccessibilityService : AccessibilityService() {
             if (candidateIsFresh) {
                 val sourceSnapshot = matchingAdapter.parseOfferSnapshotFromSubtree(
                     candidate,
-                    verifiedRoot
+                    verifiedRoot,
+                    onFailureStage = recordParserFailure
                 )
                 val sourceOffer = sourceSnapshot?.offer
                 if (sourceSnapshot != null && sourceOffer != null &&
@@ -1115,7 +1121,10 @@ class RideAccessibilityService : AccessibilityService() {
 
         // Full verified-window parse is the safe fallback for null, partial or stale event sources.
         if (parsedSnapshot == null) {
-            parsedSnapshot = matchingAdapter.parseOfferSnapshot(verifiedRoot)
+            parsedSnapshot = matchingAdapter.parseOfferSnapshot(
+                verifiedRoot,
+                onFailureStage = recordParserFailure
+            )
             RapidoStageOneTelemetry.recordParseSource(
                 stageOneAttemptId,
                 if (eventSource != null) "FULL_WINDOW_SOURCE_FALLBACK" else "FULL_WINDOW_NO_EVENT_SOURCE"
@@ -1141,13 +1150,19 @@ class RideAccessibilityService : AccessibilityService() {
             val freshRoot = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
             if (!freshRoot?.packageName?.toString().equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)) continue
             verifiedRoot = freshRoot!!
-            parsedSnapshot = matchingAdapter.parseOfferSnapshot(verifiedRoot)
+            parsedSnapshot = matchingAdapter.parseOfferSnapshot(
+                verifiedRoot,
+                onFailureStage = recordParserFailure
+            )
             RapidoStageOneTelemetry.recordParseSource(stageOneAttemptId, "FULL_WINDOW_RETRY")
             detectedOffer = parsedSnapshot?.offer
         }
         if (detectedOffer == null) {
             reportDetectionState("RAPIDO_RETRY_EXHAUSTED_PARSER")
-            RapidoStageOneTelemetry.markReadOutcome(stageOneAttemptId, "OFFER_NOT_PARSED")
+            RapidoStageOneTelemetry.markReadOutcome(
+                stageOneAttemptId,
+                "PARSE_${lastParserFailureStage}"
+            )
             // Only clear a visible-card identity when no Accept action remains in this root.
             if (stopMarkerAcceptFinder.findAcceptNode(verifiedRoot) == null) clearDuplicateCache()
             return
