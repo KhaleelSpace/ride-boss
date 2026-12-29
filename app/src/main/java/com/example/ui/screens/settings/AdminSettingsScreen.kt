@@ -369,7 +369,7 @@ private fun AdminPickupGuardCard(
                     Text("Flex Filter has priority while ON.", fontSize = 10.sp, color = secondaryText)
                 }
                 if (config.isFastestModeEnabled && !config.adminFlexFilterEnabled) {
-                    Text("Manual Choice takes priority over Random Mode.",
+                    Text("Manual Choice takes priority over Quick Random.",
                         fontSize = 10.sp, color = secondaryText)
                 }
             }
