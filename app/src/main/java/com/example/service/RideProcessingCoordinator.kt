@@ -1021,17 +1021,21 @@ class RideProcessingCoordinator(
             filterConfig.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED &&
             filterConfig.timeBasedFiltersMasterEnabled &&
             filterConfig.timeBasedFilters.any { it.enabled && it.isComplete() }
+        // Extra Amount Filters were removed from the supported order-filter set.
+        // Ignore legacy saved rows at runtime without deleting them from backups or storage.
+        val filtersWithoutRemovedExtraAmount = filterConfig.copy(
+            extraAmountFilters = emptyList(),
+            extraFiltersMasterEnabled = false
+        )
         val ruleEvaluationConfig = if (timeBasedFamilyActive) {
-            filterConfig.copy(
+            filtersWithoutRemovedExtraAmount.copy(
                 isMainFilterEnabled = false,
-                additionalNormalFilters = filterConfig.effectiveNormalFilters().map { it.copy(enabled = false) },
+                additionalNormalFilters = filtersWithoutRemovedExtraAmount.effectiveNormalFilters().map { it.copy(enabled = false) },
                 multipleFiltersMasterEnabled = false,
-                extraAmountFilters = filterConfig.extraAmountFilters.map { it.copy(enabled = false) },
-                extraFiltersMasterEnabled = false,
-                // Random Mode is also paused for this evaluation, but its saved switch is preserved.
+                // Quick Random is also paused for this evaluation, but its saved switch is preserved.
                 isFastestModeEnabled = false
             )
-        } else filterConfig
+        } else filtersWithoutRemovedExtraAmount
 
         // Blocked pickup exclusions and GO TO / NO GO remain authoritative in either family.
         fun evaluateConfiguredRide(): RideRuleResult {
