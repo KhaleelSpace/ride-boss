@@ -577,7 +577,7 @@ fun DynamicFilterSection(
                                         }
                                     },
                                     label = "Max Drop (km)",
-                                    placeholder = if (extra) "" else "10.5",
+                                    placeholder = if (extra) "" else "30.5",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_drop",
                                     onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 2) },
                                     modifier = Modifier.weight(1f),
