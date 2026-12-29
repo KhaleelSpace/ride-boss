@@ -1220,7 +1220,7 @@ private fun CompactHomeFilters(
             ) {
                 Text(
                     text = if (timeBasedModeActive) {
-                        "Quick Random saved ON • Paused by Time-Based Order Filters"
+                        "Quick Random saved ON • Paused by Time-Based Filters"
                     } else {
                         "Quick Random ON • pickup-only mode is active"
                     },
@@ -1234,7 +1234,7 @@ private fun CompactHomeFilters(
 
         if (timeBasedModeActive) {
             FilterFamilyActivationNotice(
-                message = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
+                message = "FROZEN • Paused by Time-Based Filters • Saved settings preserved",
                 buttonLabel = "Activate Standard Filters",
                 testTag = "standard_filter_family_activation",
                 onActivate = onActivateStandardFilterFamily
@@ -1261,7 +1261,7 @@ private fun CompactHomeFilters(
             maxDropPlaceholder = "15.0",
             tagPrefix = "home_main",
             paused = timeBasedModeActive,
-            pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved"
+            pauseMessage = "FROZEN • Paused by Time-Based Filters • Saved settings preserved"
         )
 
 
@@ -1290,13 +1290,13 @@ private fun CompactHomeFilters(
             },
             modifier = Modifier.testTag("home_multiple_ride_filters"),
             paused = timeBasedModeActive,
-            pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved"
+            pauseMessage = "FROZEN • Paused by Time-Based Filters • Saved settings preserved"
         )
 
         if (!timeBasedModeActive) {
             FilterFamilyActivationNotice(
                 message = "FROZEN • Paused by Standard Filters • Saved settings preserved",
-                buttonLabel = "Activate Time-Based Order Filters",
+                buttonLabel = "Activate Time-Based Filters",
                 testTag = "time_based_filter_family_activation",
                 onActivate = onActivateTimeBasedFilterFamily
             )
