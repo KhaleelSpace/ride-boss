@@ -1018,9 +1018,7 @@ class RideProcessingCoordinator(
         // The active Time-Based family pauses Main, Multiple and Extra Amount filters
         // in the rule input only. Persisted values and individual ON/OFF switches stay intact.
         val timeBasedFamilyActive = offer.platform == RidePlatform.RAPIDO &&
-            filterConfig.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED &&
-            filterConfig.timeBasedFiltersMasterEnabled &&
-            filterConfig.timeBasedFilters.any { it.enabled && it.isComplete() }
+            filterConfig.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED
         val ruleEvaluationConfig = if (timeBasedFamilyActive) {
             filterConfig.copy(
                 isMainFilterEnabled = false,
