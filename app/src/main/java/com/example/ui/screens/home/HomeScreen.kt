@@ -1250,7 +1250,7 @@ private fun CompactHomeFilters(
         )
 
         DynamicFilterSection(
-            title = "Multiple Ride Filters",
+            title = "Multiple Filters",
             helper = "Additional independent normal fare/pickup/drop choices.",
             extra = false,
             rules = config.effectiveNormalFilters(),
