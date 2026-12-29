@@ -722,7 +722,9 @@ private fun DynamicFilterNumberField(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            if (enabled && hadFocus) currentOnCommit()
+            if (enabled) {
+                if (hadFocus) currentOnCommit()
+            }
         }
     }
     // Debounce while typing: never apply intermediate "0" or "0." to active ride filters.
