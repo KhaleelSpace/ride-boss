@@ -155,4 +155,38 @@ object TimeBasedFilterDecisionPolicy {
             appliedRule = "TIME_BASED_FILTER_ACCEPT_RULE"
         )
     }
+
+    /**
+     * Exclusive mode: Time-Based rows replace Main/Multiple/Extra matching.
+     * Safety and area decisions are never converted into an acceptance.
+     */
+    fun applyExclusive(
+        current: RideRuleResult,
+        detail: TimeBasedFilterHistoryDetail
+    ): RideRuleResult {
+        val diagnostic = detail.message
+        val areaOrSafetyDecision =
+            current.appliedRule.contains("NO_GO", ignoreCase = true) ||
+                current.appliedRule.contains("GO_TO", ignoreCase = true) ||
+                current.appliedRule.contains("PICKUP_REJECT", ignoreCase = true) ||
+                current.appliedRule.contains("PICKUP_GUARD", ignoreCase = true) ||
+                current.appliedRule.startsWith("ADMIN_FLEX") ||
+                current.appliedRule.startsWith("FASTEST_MODE")
+        if (areaOrSafetyDecision) {
+            return current.copy(
+                reason = listOf(current.reason, diagnostic).filter { it.isNotBlank() }.joinToString(" | ")
+            )
+        }
+        if (detail.matched) {
+            return current.copy(
+                decision = RuleDecision.ACCEPT,
+                reason = "Matched Time-Based Filter ${detail.rowNumber} • $diagnostic",
+                appliedRule = "TIME_BASED_FILTER_ACCEPT_RULE"
+            )
+        }
+        return current.copy(
+            reason = "No enabled Time-Based Filter matched • $diagnostic",
+            appliedRule = "TIME_BASED_FILTER_NO_MATCH_RULE"
+        )
+    }
 }
