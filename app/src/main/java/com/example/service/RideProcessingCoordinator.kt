@@ -142,6 +142,8 @@ class RideProcessingCoordinator(
     private val processedOffersCache = LinkedHashMap<String, Long>()
     private val processedOffersLock = Any()
     val OFFER_DEDUPE_COOLDOWN_MS = 25_000L
+    // Secondary guard for Rapido's generated RL_ identity when its Accessibility window is recreated.
+    val RAPIDO_CONTENT_IDENTITY_DEDUPE_COOLDOWN_MS = 25_000L
 
     private data class RuntimeRules(
         val config: RideFilterConfig,
@@ -271,7 +273,11 @@ class RideProcessingCoordinator(
 
     }
 
-    fun hasRecentlyProcessedOffer(fingerprint: String, now: Long = System.currentTimeMillis()): Boolean {
+    fun hasRecentlyProcessedOffer(
+        fingerprint: String,
+        now: Long = System.currentTimeMillis(),
+        cooldownMs: Long = OFFER_DEDUPE_COOLDOWN_MS
+    ): Boolean {
         synchronized(processedOffersLock) {
             val iterator = processedOffersCache.entries.iterator()
             while (iterator.hasNext()) {
@@ -281,7 +287,7 @@ class RideProcessingCoordinator(
                 }
             }
             val lastTime = processedOffersCache[fingerprint]
-            return lastTime != null && (now - lastTime) < OFFER_DEDUPE_COOLDOWN_MS
+            return lastTime != null && (now - lastTime) < cooldownMs
         }
     }
 
@@ -1022,10 +1028,27 @@ class RideProcessingCoordinator(
 
         // 5. Evaluate Rule Engine Deterministically (Fastest Mode, Filters, Areas)
         val offerFingerprint = generateOfferFingerprint(offer)
+        // The live service assigns an ephemeral RL_ identity. If Rapido recreates its
+        // Accessibility window for the same visible card, that ID can change and bypass
+        // the booking-ID fingerprint. A short content-only guard covers generated IDs
+        // while leaving distinct provider booking IDs completely independent.
+        val generatedRapidoContentFingerprint = if (
+            offer.platform == RidePlatform.RAPIDO &&
+            offer.bookingId?.startsWith("RL_", ignoreCase = true) == true
+        ) {
+            "RAPIDO_CONTENT|" + generateOfferContentFingerprint(offer)
+        } else {
+            null
+        }
         val duplicateReason = when {
             hasPendingConfirmationForBooking(offer.bookingId) -> "PENDING_CONFIRMATION"
             hasRecentlyExecutedAction(offer.bookingId) -> "ACTION_ALREADY_EXECUTED"
             hasRecentlyProcessedOffer(offerFingerprint) -> "PROCESSED_FINGERPRINT_25S"
+            generatedRapidoContentFingerprint != null &&
+                hasRecentlyProcessedOffer(
+                    generatedRapidoContentFingerprint,
+                    cooldownMs = RAPIDO_CONTENT_IDENTITY_DEDUPE_COOLDOWN_MS
+                ) -> "RAPIDO_CONTENT_FINGERPRINT_25S"
             else -> null
         }
         val alreadyProcessed = duplicateReason != null
@@ -1043,6 +1066,7 @@ class RideProcessingCoordinator(
             )
         }
         markOfferProcessed(offerFingerprint)
+        generatedRapidoContentFingerprint?.let { markOfferProcessed(it) }
 
         var ruleResult = evaluateConfiguredRide()
         // Time-Based rows are an independent Rapido filter family (OR with
