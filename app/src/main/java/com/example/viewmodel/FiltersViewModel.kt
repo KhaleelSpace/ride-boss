@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.model.AdminPickupLocations
 import com.example.model.RideFilterConfig
+import com.example.model.RideFilterFamilyMode
 import com.example.model.FilterMode
 import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
@@ -301,6 +302,42 @@ class FiltersViewModel(
                 saved.timeBasedFilters == updatedRules
             ) {
                 "Time-Based master and all rule switches could not be verified."
+            }
+            true
+        }
+    }
+
+    /** Activate a saved Time-Based family without changing any row switches. */
+    fun activateTimeBasedFilterFamily() {
+        commit("Time-Based Order Filters activated") {
+            val current = preferencesRepository.filterConfig.first()
+            val hasActiveCompleteRow = current.timeBasedFilters.any { it.enabled && it.isComplete() }
+            if (!current.timeBasedFiltersMasterEnabled || !hasActiveCompleteRow) {
+                require(current.timeBasedFilters.isNotEmpty() && current.timeBasedFilters.all { it.isComplete() }) {
+                    "Complete every saved Time-Based Filter before activating this family."
+                }
+                preferencesRepository.setTimeBasedFiltersMasterEnabled(true)
+            } else {
+                preferencesRepository.setActiveRideFilterFamilyMode(RideFilterFamilyMode.TIME_BASED)
+            }
+            val saved = preferencesRepository.filterConfig.first()
+            check(saved.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED &&
+                saved.timeBasedFiltersMasterEnabled &&
+                saved.timeBasedFilters.any { it.enabled && it.isComplete() }
+            ) { "Time-Based Order Filters activation could not be verified." }
+            true
+        }
+    }
+
+    /** Return to the Standard family; all Time-Based rows remain saved and unchanged. */
+    fun activateStandardFilterFamily() {
+        commit("Standard Filters activated — Time-Based settings preserved") {
+            val current = preferencesRepository.filterConfig.first()
+            if (current.activeRideFilterFamilyMode == RideFilterFamilyMode.STANDARD) return@commit false
+            preferencesRepository.setActiveRideFilterFamilyMode(RideFilterFamilyMode.STANDARD)
+            val saved = preferencesRepository.filterConfig.first()
+            check(saved.activeRideFilterFamilyMode == RideFilterFamilyMode.STANDARD) {
+                "Standard Filters activation could not be verified."
             }
             true
         }
