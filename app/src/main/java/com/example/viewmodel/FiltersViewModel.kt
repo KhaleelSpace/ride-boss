@@ -309,7 +309,7 @@ class FiltersViewModel(
 
     /** Activate a saved Time-Based family without changing any row switches. */
     fun activateTimeBasedFilterFamily() {
-        commit("Time-Based Order Filters activated") {
+        commit("Time-Based Filters activated") {
             val current = preferencesRepository.filterConfig.first()
             val hasActiveCompleteRow = current.timeBasedFilters.any { it.enabled && it.isComplete() }
             if (!current.timeBasedFiltersMasterEnabled || !hasActiveCompleteRow) {
@@ -324,7 +324,7 @@ class FiltersViewModel(
             check(saved.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED &&
                 saved.timeBasedFiltersMasterEnabled &&
                 saved.timeBasedFilters.any { it.enabled && it.isComplete() }
-            ) { "Time-Based Order Filters activation could not be verified." }
+            ) { "Time-Based Filters activation could not be verified." }
             true
         }
     }
