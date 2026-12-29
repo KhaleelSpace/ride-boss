@@ -1188,9 +1188,9 @@ private fun CompactHomeFilters(
             ) {
                 Text(
                     text = if (timeBasedModeActive) {
-                        "Random Mode saved ON • Paused by Time-Based Order Filters"
+                        "Quick Random saved ON • Paused by Time-Based Order Filters"
                     } else {
-                        "Random Mode ON • pickup-only mode is active"
+                        "Quick Random ON • pickup-only mode is active"
                     },
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
