@@ -263,7 +263,7 @@ class FiltersViewModel(
             reportValidationError("Time Filters must contain at most $maxFilters valid, uniquely identified rows.")
             return
         }
-        commit("Time-Based Order Filters saved") {
+        commit("Time-Based Filters saved") {
             preferencesRepository.setTimeBasedFilters(filters)
             val saved = preferencesRepository.filterConfig.first()
             check(saved.timeBasedFilters == filters) {
