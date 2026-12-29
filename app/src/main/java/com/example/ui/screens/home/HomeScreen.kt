@@ -1212,22 +1212,6 @@ private fun CompactHomeFilters(
         )
 
 
-        TimeBasedOrderFiltersCard(
-            rules = config.timeBasedFilters,
-            masterEnabled = config.timeBasedFiltersMasterEnabled,
-            onSave = onSaveTimeBasedFilters,
-            onMasterEnabledChange = onSetTimeBasedFiltersMasterEnabled,
-            actionSnackbarHost = actionSnackbarHost,
-            paused = !timeBasedModeActive,
-            pauseMessage = "FROZEN • Paused by Standard Filters • Saved settings preserved",
-            onActivate = onActivateTimeBasedFilterFamily
-        )
-
-        SmartOrderAcceptHomeCard(
-            enabled = config.isSmartOrderAcceptEnabled,
-            onEnabledChange = { onSetToggle(DirectFilterToggle.SMART_ORDER_ACCEPT, it) }
-        )
-
         DynamicFilterSection(
             title = "Multiple Filters",
             helper = "Additional independent normal fare/pickup/drop choices.",
@@ -1276,6 +1260,22 @@ private fun CompactHomeFilters(
             paused = timeBasedModeActive,
             pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
             onActivate = onActivateStandardFilterFamily
+        )
+
+        TimeBasedOrderFiltersCard(
+            rules = config.timeBasedFilters,
+            masterEnabled = config.timeBasedFiltersMasterEnabled,
+            onSave = onSaveTimeBasedFilters,
+            onMasterEnabledChange = onSetTimeBasedFiltersMasterEnabled,
+            actionSnackbarHost = actionSnackbarHost,
+            paused = !timeBasedModeActive,
+            pauseMessage = "FROZEN • Paused by Standard Filters • Saved settings preserved",
+            onActivate = onActivateTimeBasedFilterFamily
+        )
+
+        SmartOrderAcceptHomeCard(
+            enabled = config.isSmartOrderAcceptEnabled,
+            onEnabledChange = { onSetToggle(DirectFilterToggle.SMART_ORDER_ACCEPT, it) }
         )
 
         HomeRideControlFeatures(
