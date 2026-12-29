@@ -165,7 +165,7 @@ class DynamicFilterMasterToggleTest {
             java.io.File("app/src/main/java/com/example/ui/components/DynamicFilterSection.kt")
         ).first { it.isFile }
         val source = file.readText()
-        assertTrue(source.contains("Turn all Multiple Ride Filters ON or OFF."))
+        assertTrue(source.contains("Turn all Multiple Filters ON or OFF."))
         assertTrue(source.contains("val enabledCount = rules.count { it.enabled }"))
         assertTrue(source.contains("\$enabledCount active"))
         assertFalse(source.contains("Pause/resume all additional filters"))
