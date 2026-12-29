@@ -778,6 +778,9 @@ fun RideFilterSettingsCard(
     maxDrop: String,
     onMaxDropChange: (String) -> Unit,
     onMaxDropCommit: () -> Unit = {},
+    minFarePlaceholder: String = "",
+    maxPickupPlaceholder: String = "",
+    maxDropPlaceholder: String = "",
     tagPrefix: String,
     modifier: Modifier = Modifier,
     paused: Boolean = false,
@@ -862,6 +865,7 @@ fun RideFilterSettingsCard(
                     onValueChange = onMinFareChange,
                     onCommit = onMinFareCommit,
                     label = "Min Fare ₹",
+                    placeholder = minFarePlaceholder,
                     testTag = "${tagPrefix}_min_fare",
                     enabled = !paused,
                     modifier = Modifier.weight(1f)
@@ -871,6 +875,7 @@ fun RideFilterSettingsCard(
                     onValueChange = onMaxPickupChange,
                     onCommit = onMaxPickupCommit,
                     label = "Max Pickup",
+                    placeholder = maxPickupPlaceholder,
                     testTag = "${tagPrefix}_max_pickup",
                     enabled = !paused,
                     modifier = Modifier.weight(1f)
@@ -880,6 +885,7 @@ fun RideFilterSettingsCard(
                     onValueChange = onMaxDropChange,
                     onCommit = onMaxDropCommit,
                     label = "Max Drop",
+                    placeholder = maxDropPlaceholder,
                     testTag = "${tagPrefix}_max_drop",
                     enabled = !paused,
                     modifier = Modifier.weight(1f)
@@ -930,7 +936,8 @@ private fun RideFilterNumberField(
     label: String,
     testTag: String,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    placeholder: String = ""
 ) {
     val focusManager = LocalFocusManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -974,6 +981,15 @@ private fun RideFilterNumberField(
         value = value,
         onValueChange = { raw ->
             onValueChange(raw.filter { ch -> ch.isDigit() || ch == '.' })
+        },
+        placeholder = {
+            if (placeholder.isNotBlank()) {
+                Text(
+                    text = placeholder,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+                )
+            }
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
