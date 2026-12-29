@@ -28,13 +28,20 @@ data class DynamicFilterRule(
 }
 
 object DynamicFilterRules {
-    const val MAX_RULES = 5
+    // Multiple Filters and Extra Amount Filters have independent UI limits.
+    const val MAX_NORMAL_RULES = 10
+    const val MAX_EXTRA_RULES = 5
+    // Kept as the normal-filter limit for existing source/test callers.
+    const val MAX_RULES = MAX_NORMAL_RULES
     const val MAX_STORED_RULES = 20
 
     fun fresh(): DynamicFilterRule = DynamicFilterRule(id = UUID.randomUUID().toString())
 
-    fun addOne(rules: List<DynamicFilterRule>): List<DynamicFilterRule> =
-        if (rules.size >= MAX_RULES) rules else rules + fresh()
+    fun addOne(
+        rules: List<DynamicFilterRule>,
+        maximum: Int = MAX_NORMAL_RULES
+    ): List<DynamicFilterRule> =
+        if (rules.size >= maximum) rules else rules + fresh()
 
     fun move(rules: List<DynamicFilterRule>, from: Int, to: Int): List<DynamicFilterRule> {
         if (from !in rules.indices || to !in rules.indices || from == to) return rules
@@ -52,15 +59,15 @@ object DynamicFilterRules {
 
     const val EMPTY_RULE_MESSAGE = "Enter at least one filter value."
     const val DUPLICATE_DIALOG_TITLE = "Duplicate Filter Rule"
-    const val NORMAL_LIMIT_MESSAGE = "Maximum 5 additional filters reached."
+    const val NORMAL_LIMIT_MESSAGE = "Maximum 10 Multiple Filters reached."
     const val EXTRA_LIMIT_MESSAGE = "Maximum 5 Extra Amount Filters reached."
 
     fun maximumMessage(extra: Boolean): String =
         if (extra) EXTRA_LIMIT_MESSAGE else NORMAL_LIMIT_MESSAGE
 
-    // Existing installations may contain up to the previous 20-rule limit.
-    // Keep those saved rows valid while the UI prevents creating rules beyond five,
-    // allowing users to remove legacy excess rows without losing them on load/save.
+    // Existing installations/backups may contain up to 20 rules. Preserve those rows
+    // while the Home UI limits newly-created Multiple Filters to ten and Extra Amount
+    // Filters to five, allowing drivers to remove legacy excess rows without data loss.
     fun allValid(rules: List<DynamicFilterRule>): Boolean =
         rules.size <= MAX_STORED_RULES && rules.map { it.id }.distinct().size == rules.size &&
             rules.all { it.isValid() }
