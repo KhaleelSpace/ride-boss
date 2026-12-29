@@ -6,6 +6,12 @@ enum class FilterMode(val displayName: String) {
     BOTH("Both")
 }
 
+/** Selects exactly one live Rapido home-filter family. Pausing never changes saved rows. */
+enum class RideFilterFamilyMode {
+    STANDARD,
+    TIME_BASED
+}
+
 enum class OutOfRangeAction(val displayName: String, val description: String) {
     REJECT("Reject", "Automatically decline the ride request"),
     SKIP("Skip", "Pass on the ride request without penalizing response"),
@@ -109,9 +115,11 @@ data class RideFilterConfig(
     val maxTotalRideEtaMinutes: Int? = null,
     // Independent Rapido offer-quality gate. Defaults OFF.
     val isSmartOrderAcceptEnabled: Boolean = false,
-    // Up to ten Time-Based rules; the master switch bulk-enables or bulk-disables every saved row.
+    // Up to ten Time-Based rules; their saved switches are independent of the active family pause.
     val timeBasedFiltersMasterEnabled: Boolean = false,
-    val timeBasedFilters: List<TimeBasedOrderFilter> = emptyList()
+    val timeBasedFilters: List<TimeBasedOrderFilter> = emptyList(),
+    // STANDARD is the backward-compatible default; a missing stored value may migrate from the old TBF master.
+    val activeRideFilterFamilyMode: RideFilterFamilyMode = RideFilterFamilyMode.STANDARD
 ) {
     fun effectiveNormalFilters(): List<DynamicFilterRule> =
         additionalNormalFilters ?: DynamicFilterRules.fromLegacy(this)

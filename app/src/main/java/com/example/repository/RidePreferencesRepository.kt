@@ -22,6 +22,7 @@ import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
 import com.example.model.FilterMode
+import com.example.model.RideFilterFamilyMode
 import com.example.model.RideFilterConfig
 import com.example.network.model.UserSettingsBackupDto
 import kotlinx.coroutines.Dispatchers
@@ -167,6 +168,7 @@ class RidePreferencesRepository(private val context: Context) {
         val ETA_MAX_DROP_MINUTES = stringPreferencesKey("eta_max_drop_minutes_v1")
         val ETA_MAX_TOTAL_MINUTES = stringPreferencesKey("eta_max_total_minutes_v1")
         val TIME_BASED_FILTERS_MASTER = booleanPreferencesKey("time_based_filters_master_v1")
+        val ACTIVE_RIDE_FILTER_FAMILY_MODE = stringPreferencesKey("active_ride_filter_family_mode_v1")
         val TIME_BASED_FILTERS = stringPreferencesKey("time_based_filters_v1")
         val TIME_BASED_FILTERS_MASTER_BULK_MIGRATED = booleanPreferencesKey("time_based_filters_master_bulk_migrated_v1")
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -507,7 +509,14 @@ class RidePreferencesRepository(private val context: Context) {
             maxDropEtaMinutes = prefs[Keys.ETA_MAX_DROP_MINUTES]?.toIntOrNull()?.takeIf { it > 0 },
             maxTotalRideEtaMinutes = prefs[Keys.ETA_MAX_TOTAL_MINUTES]?.toIntOrNull()?.takeIf { it > 0 },
             timeBasedFiltersMasterEnabled = prefs[Keys.TIME_BASED_FILTERS_MASTER] ?: false,
-            timeBasedFilters = decodeTimeBasedFilters(prefs[Keys.TIME_BASED_FILTERS])
+            timeBasedFilters = decodeTimeBasedFilters(prefs[Keys.TIME_BASED_FILTERS]),
+            activeRideFilterFamilyMode = prefs[Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE]
+                ?.let { runCatching { RideFilterFamilyMode.valueOf(it) }.getOrNull() }
+                ?: if (prefs[Keys.TIME_BASED_FILTERS_MASTER] == true) {
+                    RideFilterFamilyMode.TIME_BASED
+                } else {
+                    RideFilterFamilyMode.STANDARD
+                }
         )
         // Recompute from the actual saved individual rules, including migrated
         // legacy Filters 2–6. Mixed switches are never a blanket pause.
@@ -577,6 +586,7 @@ class RidePreferencesRepository(private val context: Context) {
                 val updated = existing.map { it.copy(enabled = enabled) }
                 prefs[listKey] = encodeRules(updated)
                 prefs[key] = updated.isNotEmpty() && updated.all { it.enabled }
+                if (enabled) prefs[Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE] = RideFilterFamilyMode.STANDARD.name
             }
         } else {
             context.dataStore.edit { prefs ->
@@ -586,6 +596,13 @@ class RidePreferencesRepository(private val context: Context) {
                     ).isNotEmpty()) { "Save at least one blocked pickup location first." }
                 }
                 prefs[key] = enabled
+                if (enabled && setting in setOf(
+                        DirectFilterToggle.MAIN,
+                        DirectFilterToggle.QUICK_RANDOM
+                    )
+                ) {
+                    prefs[Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE] = RideFilterFamilyMode.STANDARD.name
+                }
             }
         }
     }
@@ -641,6 +658,9 @@ class RidePreferencesRepository(private val context: Context) {
             // still evaluate the remaining enabled rules independently.
             prefs[if (extra) Keys.EXTRA_FILTERS_MASTER else Keys.MULTIPLE_FILTERS_MASTER] =
                 rules.isNotEmpty() && rules.all { it.enabled }
+            if (rules.any { it.enabled }) {
+                prefs[Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE] = RideFilterFamilyMode.STANDARD.name
+            }
         }
     }
 
@@ -713,6 +733,21 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.TIME_BASED_FILTERS] = encodeTimeBasedFilters(updated)
             prefs[Keys.TIME_BASED_FILTERS_MASTER] = enabled
             prefs[Keys.TIME_BASED_FILTERS_MASTER_BULK_MIGRATED] = true
+            prefs[Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE] =
+                if (enabled) RideFilterFamilyMode.TIME_BASED.name else RideFilterFamilyMode.STANDARD.name
+        }
+    }
+
+    /** Change only the active family. Saved switches and criteria in both families are preserved. */
+    suspend fun setActiveRideFilterFamilyMode(mode: RideFilterFamilyMode) = withContext(Dispatchers.IO) {
+        if (mode == RideFilterFamilyMode.TIME_BASED) {
+            val current = filterConfig.first()
+            require(current.timeBasedFiltersMasterEnabled &&
+                current.timeBasedFilters.any { it.enabled && it.isComplete() }
+            ) { "Enable at least one complete Time-Based Filter before activating Time-Based mode." }
+        }
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE] = mode.name
         }
     }
 
@@ -797,6 +832,7 @@ class RidePreferencesRepository(private val context: Context) {
                 .let { it.isNotEmpty() && it.all { rule -> rule.enabled } }
             prefs[Keys.GO_TO_GROUPS_MASTER] = config.goToGroupsMasterEnabled
             prefs[Keys.NO_GO_GROUPS_MASTER] = config.noGoGroupsMasterEnabled
+            prefs[Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE] = config.activeRideFilterFamilyMode.name
             prefs[Keys.FILTER_MODE] = config.filterMode.name
             prefs[Keys.MAIN_FILTER_ENABLED] = config.isMainFilterEnabled
 
@@ -961,7 +997,8 @@ class RidePreferencesRepository(private val context: Context) {
             maxDropEtaMinutes = config.maxDropEtaMinutes,
             maxTotalRideEtaMinutes = config.maxTotalRideEtaMinutes,
             timeBasedFiltersMasterEnabled = config.timeBasedFiltersMasterEnabled,
-            timeBasedFilters = config.timeBasedFilters.take(TimeBasedOrderFilterLimits.MAX_FILTERS)
+            timeBasedFilters = config.timeBasedFilters.take(TimeBasedOrderFilterLimits.MAX_FILTERS),
+            activeRideFilterFamilyMode = config.activeRideFilterFamilyMode.name
         )
     }
 
@@ -1070,6 +1107,11 @@ class RidePreferencesRepository(private val context: Context) {
             prefs[Keys.TIME_BASED_FILTERS] = encodeTimeBasedFilters(
                 restoredTimeBasedFilters.map { it.copy(enabled = restoredTimeBasedMasterEnabled) }
             )
+            val restoredFamilyMode = snapshot.activeRideFilterFamilyMode
+                ?.let { runCatching { RideFilterFamilyMode.valueOf(it) }.getOrNull() }
+                ?: if (restoredTimeBasedMasterEnabled) RideFilterFamilyMode.TIME_BASED
+                else RideFilterFamilyMode.STANDARD
+            prefs[Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE] = restoredFamilyMode.name
             prefs[Keys.TIME_BASED_FILTERS_MASTER_BULK_MIGRATED] = true
 
             // A reinstall or restore must never auto-start the automation runtime.

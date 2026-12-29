@@ -53,6 +53,7 @@ import com.example.model.AREAS_VALIDATION_NOTICE_MS
 import com.example.model.isAreasValidationNotice
 import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
+import com.example.model.RideFilterFamilyMode
 import com.example.model.DynamicFilterRule
 import com.example.rules.AccessManager
 import com.example.repository.UserDataSyncRepository
@@ -380,6 +381,8 @@ fun MainScreen(
                         onSaveAdminPickupBlockedLocations = filtersViewModel::saveAdminPickupBlockedLocations,
                         onSaveTimeBasedFilters = filtersViewModel::saveTimeBasedFilters,
                         onSetTimeBasedFiltersMasterEnabled = filtersViewModel::setTimeBasedFiltersMasterEnabled,
+                        onActivateStandardFilterFamily = filtersViewModel::activateStandardFilterFamily,
+                        onActivateTimeBasedFilterFamily = filtersViewModel::activateTimeBasedFilterFamily,
                         plans = plans,
                         isRideBossRunning = runtimeHealth == com.example.service.RuntimeHealth.HEALTHY,
                         filterConfig = filterConfig,
@@ -443,7 +446,9 @@ fun MainScreen(
                         onValidationError = filtersViewModel::reportValidationError,
                         actionSnackbarHost = actionSnackbarHost,
                         goToGroups = goToGroups,
-                        noGoAreas = noGoAreas
+                        noGoAreas = noGoAreas,
+                        timeBasedModeActive = filterConfig.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED,
+                        onActivateStandardFilterFamily = filtersViewModel::activateStandardFilterFamily
                     )
                 }
 

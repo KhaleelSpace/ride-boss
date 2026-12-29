@@ -96,6 +96,7 @@ import com.example.model.MembershipPlan
 import com.example.model.MembershipStatus
 import com.example.model.RideDashboardStats
 import com.example.model.RideFilterConfig
+import com.example.model.RideFilterFamilyMode
 import com.example.model.TimeBasedOrderFilter
 import com.example.model.FareFilterConfig
 import com.example.model.DistanceFilterConfig
@@ -184,6 +185,8 @@ fun HomeScreen(
     onSaveEtaFilter: (Boolean, String, String, String) -> Unit = { _, _, _, _ -> },
     onSaveTimeBasedFilters: (List<TimeBasedOrderFilter>) -> Unit = {},
     onSetTimeBasedFiltersMasterEnabled: (Boolean) -> Unit = {},
+    onActivateStandardFilterFamily: () -> Unit = {},
+    onActivateTimeBasedFilterFamily: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
@@ -301,6 +304,8 @@ fun HomeScreen(
                 onSaveEtaFilter = onSaveEtaFilter,
                 onSaveTimeBasedFilters = onSaveTimeBasedFilters,
                 onSetTimeBasedFiltersMasterEnabled = onSetTimeBasedFiltersMasterEnabled,
+                onActivateStandardFilterFamily = onActivateStandardFilterFamily,
+                onActivateTimeBasedFilterFamily = onActivateTimeBasedFilterFamily,
                 isEngineEnabled = isEngineEnabled,
                 dashboardStats = dashboardStats,
                 onToggleRideBoss = {
@@ -685,6 +690,8 @@ private fun ActiveHomeDashboard(
     onSaveEtaFilter: (Boolean, String, String, String) -> Unit,
     onSaveTimeBasedFilters: (List<TimeBasedOrderFilter>) -> Unit,
     onSetTimeBasedFiltersMasterEnabled: (Boolean) -> Unit,
+    onActivateStandardFilterFamily: () -> Unit,
+    onActivateTimeBasedFilterFamily: () -> Unit,
     isEngineEnabled: Boolean = true,
     dashboardStats: RideDashboardStats,
     onToggleRideBoss: () -> Unit,
@@ -1024,7 +1031,9 @@ private fun ActiveHomeDashboard(
             onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations,
             onSaveEtaFilter = onSaveEtaFilter,
             onSaveTimeBasedFilters = onSaveTimeBasedFilters,
-            onSetTimeBasedFiltersMasterEnabled = onSetTimeBasedFiltersMasterEnabled
+            onSetTimeBasedFiltersMasterEnabled = onSetTimeBasedFiltersMasterEnabled,
+            onActivateStandardFilterFamily = onActivateStandardFilterFamily,
+            onActivateTimeBasedFilterFamily = onActivateTimeBasedFilterFamily
         )
 
 
@@ -1092,6 +1101,8 @@ private fun CompactHomeFilters(
     onSaveEtaFilter: (Boolean, String, String, String) -> Unit,
     onSaveTimeBasedFilters: (List<TimeBasedOrderFilter>) -> Unit,
     onSetTimeBasedFiltersMasterEnabled: (Boolean) -> Unit,
+    onActivateStandardFilterFamily: () -> Unit,
+    onActivateTimeBasedFilterFamily: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
@@ -1148,6 +1159,11 @@ private fun CompactHomeFilters(
 
 
 
+    val timeBasedModeActive =
+        config.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED &&
+            config.timeBasedFiltersMasterEnabled &&
+            config.timeBasedFilters.any { it.enabled && it.isComplete() }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1171,7 +1187,11 @@ private fun CompactHomeFilters(
                 shape = RoundedCornerShape(9.dp)
             ) {
                 Text(
-                    text = "Random Mode ON • pickup-only mode is active",
+                    text = if (timeBasedModeActive) {
+                        "Random Mode saved ON • Paused by Time-Based Order Filters"
+                    } else {
+                        "Random Mode ON • pickup-only mode is active"
+                    },
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -1195,22 +1215,12 @@ private fun CompactHomeFilters(
             maxDrop = mainMaxDrop,
             onMaxDropChange = { mainMaxDrop = it; mainDropEdited = true },
             onMaxDropCommit = { commitMain(DirectNumericField.MAIN_DROP, mainMaxDrop) },
-            tagPrefix = "home_main"
+            tagPrefix = "home_main",
+            paused = timeBasedModeActive,
+            pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
+            onActivate = onActivateStandardFilterFamily
         )
 
-
-        TimeBasedOrderFiltersCard(
-            rules = config.timeBasedFilters,
-            masterEnabled = config.timeBasedFiltersMasterEnabled,
-            onSave = onSaveTimeBasedFilters,
-            onMasterEnabledChange = onSetTimeBasedFiltersMasterEnabled,
-            actionSnackbarHost = actionSnackbarHost
-        )
-
-        SmartOrderAcceptHomeCard(
-            enabled = config.isSmartOrderAcceptEnabled,
-            onEnabledChange = { onSetToggle(DirectFilterToggle.SMART_ORDER_ACCEPT, it) }
-        )
 
         DynamicFilterSection(
             title = "Multiple Filters",
@@ -1235,7 +1245,47 @@ private fun CompactHomeFilters(
             onMasterEnabledChange = { enabled ->
                 onSetToggle(DirectFilterToggle.MULTIPLE_MASTER, enabled)
             },
-            modifier = Modifier.testTag("home_multiple_ride_filters")
+            modifier = Modifier.testTag("home_multiple_ride_filters"),
+            paused = timeBasedModeActive,
+            pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
+            onActivate = onActivateStandardFilterFamily
+        )
+
+        DynamicFilterSection(
+            title = "Extra Amount Filters",
+            helper = "Additional extra-amount criteria for standard ride matching.",
+            extra = true,
+            rules = config.extraAmountFilters,
+            peerRules = emptyList(),
+            onPersistRules = { updated, message, before ->
+                onPersistDynamic(true, updated, message, before)
+            },
+            onValidationError = onValidationError,
+            actionSnackbarHost = actionSnackbarHost,
+            masterEnabled = config.extraFiltersMasterEnabled,
+            onMasterEnabledChange = { enabled ->
+                onSetToggle(DirectFilterToggle.EXTRA_MASTER, enabled)
+            },
+            modifier = Modifier.testTag("home_extra_amount_filters"),
+            paused = timeBasedModeActive,
+            pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
+            onActivate = onActivateStandardFilterFamily
+        )
+
+        TimeBasedOrderFiltersCard(
+            rules = config.timeBasedFilters,
+            masterEnabled = config.timeBasedFiltersMasterEnabled,
+            onSave = onSaveTimeBasedFilters,
+            onMasterEnabledChange = onSetTimeBasedFiltersMasterEnabled,
+            actionSnackbarHost = actionSnackbarHost,
+            paused = !timeBasedModeActive,
+            pauseMessage = "FROZEN • Paused by Standard Filters • Saved settings preserved",
+            onActivate = onActivateTimeBasedFilterFamily
+        )
+
+        SmartOrderAcceptHomeCard(
+            enabled = config.isSmartOrderAcceptEnabled,
+            onEnabledChange = { onSetToggle(DirectFilterToggle.SMART_ORDER_ACCEPT, it) }
         )
 
         HomeRideControlFeatures(
@@ -1250,7 +1300,7 @@ private fun CompactHomeFilters(
             modifier = Modifier.testTag("home_ride_control_features")
         )
 
-        if (!config.isMainFilterEnabled &&
+        if (!timeBasedModeActive && !config.isMainFilterEnabled &&
             config.effectiveNormalFilters().none { it.enabled }
 
         ) {

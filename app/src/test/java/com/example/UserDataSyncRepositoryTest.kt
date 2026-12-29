@@ -15,6 +15,7 @@ import com.example.model.FareFilterConfig
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.RideFilterConfig
+import com.example.model.TimeBasedOrderFilter
 import com.example.network.SessionManager
 import com.example.network.NetworkClient
 import com.example.network.UserDataApi
@@ -366,7 +367,18 @@ class UserDataSyncRepositoryTest {
             fareMatchMinFareRupees = 125f,
             fareMatchMaxFareRupees = 525f,
             distanceMatchMaxPickupKm = 1.4f,
-            distanceMatchMaxDropKm = 7.2f
+            distanceMatchMaxDropKm = 7.2f,
+            timeBasedFiltersMasterEnabled = true,
+            timeBasedFilters = listOf(
+                TimeBasedOrderFilter(
+                    id = "backup-time-based-row",
+                    enabled = true,
+                    minFareRupees = 140f,
+                    maxPickupKm = 0.9f,
+                    maxDropTimeMinutes = 32f
+                )
+            ),
+            activeRideFilterFamilyMode = "TIME_BASED"
         )
 
         preferencesRepository.restoreBackupSnapshot(saved)
@@ -383,6 +395,9 @@ class UserDataSyncRepositoryTest {
         assertEquals(saved.fareMatchMaxFareRupees, restored.fareMatchMaxFareRupees)
         assertEquals(saved.distanceMatchMaxPickupKm, restored.distanceMatchMaxPickupKm)
         assertEquals(saved.distanceMatchMaxDropKm, restored.distanceMatchMaxDropKm)
+        assertEquals(saved.timeBasedFiltersMasterEnabled, restored.timeBasedFiltersMasterEnabled)
+        assertEquals(saved.timeBasedFilters, restored.timeBasedFilters)
+        assertEquals(saved.activeRideFilterFamilyMode, restored.activeRideFilterFamilyMode)
     }
 
     @Test
@@ -459,7 +474,8 @@ class UserDataSyncRepositoryTest {
         )
         val expectedCleanDefaults = UserSettingsBackupDto().copy(
             multipleFiltersMasterEnabled = false,
-            extraFiltersMasterEnabled = false
+            extraFiltersMasterEnabled = false,
+            activeRideFilterFamilyMode = "STANDARD"
         )
         assertEquals(
             "Fresh-install settings must normalize to the repository's clean defaults",

@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.focus.onFocusChanged
@@ -131,7 +132,10 @@ fun DynamicFilterSection(
     actionSnackbarHost: SnackbarHostState,
     masterEnabled: Boolean,
     onMasterEnabledChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    paused: Boolean = false,
+    pauseMessage: String = "FROZEN • Paused by the other filter family • Saved settings preserved",
+    onActivate: (() -> Unit)? = null
 ) {
     // Ordinary Multiple / Extra filters use the Ride Boss Emerald identity.
     // Lavender remains reserved for Smart Filter Mode only.
@@ -220,6 +224,7 @@ fun DynamicFilterSection(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
+                .alpha(if (paused) 0.55f else 1f)
                 .testTag(if (extra) "extra_filter_section_card" else "normal_filter_section_card"),
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(
@@ -283,7 +288,7 @@ fun DynamicFilterSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     OutlinedButton(
-                        enabled = canAddRule,
+                        enabled = canAddRule && !paused,
                         onClick = {
                             if (drafts.size < maxRules) {
                                 drafts = drafts + Draft.from(DynamicFilterRules.fresh())
@@ -348,6 +353,7 @@ fun DynamicFilterSection(
                         Switch(
                             checked = masterEnabled,
                             onCheckedChange = onMasterEnabledChange,
+                            enabled = !paused,
                             colors = rideBossSwitchColors(),
                             modifier = Modifier.testTag(if (extra) "master_extra_filters" else "master_multiple_filters")
                         )
@@ -403,6 +409,7 @@ fun DynamicFilterSection(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .alpha(if (paused) 0.55f else 1f)
                             .testTag((if (extra) "extra_rule_" else "normal_rule_") + draft.id),
                         shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(
@@ -428,8 +435,8 @@ fun DynamicFilterSection(
                                     tint = palette.content,
                                     modifier = Modifier
                                         .size(22.dp)
-                                        .pointerInput(draft.id) {
-                                            detectDragGesturesAfterLongPress(
+                                        .pointerInput(draft.id, paused) {
+                                            if (!paused) detectDragGesturesAfterLongPress(
                                                 onDragStart = { dragY = 0f },
                                                 onDragEnd = { dragY = 0f; persistOrder() },
                                                 onDragCancel = { dragY = 0f }
@@ -492,6 +499,7 @@ fun DynamicFilterSection(
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Switch(
                                         checked = draft.enabled,
+                                        enabled = !paused,
                                         onCheckedChange = { enabled ->
                                             val source = rules.firstOrNull { it.id == draft.id }
                                             if (source == null && (!draft.rule().isValid() || draft.malformed())) {
@@ -513,6 +521,7 @@ fun DynamicFilterSection(
                                         modifier = Modifier.scale(0.78f)
                                     )
                                     IconButton(
+                                        enabled = !paused,
                                         onClick = {
                                             val deleted = draft
                                             val deletedAt = drafts.indexOfFirst { it.id == deleted.id }
@@ -570,7 +579,8 @@ fun DynamicFilterSection(
                                     label = if (extra) "Min Extra ₹" else "Min Fare ₹",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_min",
                                     onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 0) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !paused
                                 )
                                 DynamicFilterNumberField(
                                     value = draft.pickup,
@@ -582,7 +592,8 @@ fun DynamicFilterSection(
                                     label = "Max Pickup",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_pickup",
                                     onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 1) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !paused
                                 )
                                 DynamicFilterNumberField(
                                     value = draft.drop,
@@ -594,7 +605,8 @@ fun DynamicFilterSection(
                                     label = "Max Drop",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_drop",
                                     onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 2) },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !paused
                                 )
                             }
                         }
@@ -627,6 +639,34 @@ fun DynamicFilterSection(
             }
         )
     }
+    if (paused) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().testTag(if (extra) "extra_filter_frozen_notice" else "normal_filter_frozen_notice"),
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    text = pauseMessage,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (onActivate != null) {
+                    OutlinedButton(
+                        onClick = onActivate,
+                        modifier = Modifier.fillMaxWidth().testTag(if (extra) "extra_filter_activate_family" else "normal_filter_activate_family")
+                    ) {
+                        Text("Activate Standard Filters")
+                    }
+                }
+            }
+        }
+    }
+
 }
 
 
@@ -666,7 +706,8 @@ private fun DynamicFilterNumberField(
     onCommit: () -> Unit,
     label: String,
     testTag: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     val focusManager = LocalFocusManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -676,17 +717,19 @@ private fun DynamicFilterNumberField(
     // An edited decimal left focused during app background must not be only a UI draft.
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && hadFocus) currentOnCommit()
+            if (enabled && event == Lifecycle.Event.ON_STOP && hadFocus) currentOnCommit()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            if (hadFocus) currentOnCommit()
+            if (enabled) {
+                if (hadFocus) currentOnCommit()
+            }
         }
     }
     // Debounce while typing: never apply intermediate "0" or "0." to active ride filters.
     LaunchedEffect(value, hadFocus) {
-        if (hadFocus && value.isNotBlank() && !value.endsWith(".") &&
+        if (enabled && hadFocus && value.isNotBlank() && !value.endsWith(".") &&
             runCatching { com.example.model.DirectSaveText.safeNumber(value) }.isSuccess
         ) {
             delay(600)
@@ -703,9 +746,10 @@ private fun DynamicFilterNumberField(
             maxLines = 1
         )
         OutlinedTextField(
+        enabled = enabled,
         value = value,
         onValueChange = { raw ->
-            onValueChange(raw.filter { ch -> ch.isDigit() || ch == '.' })
+            if (enabled) onValueChange(raw.filter { ch -> ch.isDigit() || ch == '.' })
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),

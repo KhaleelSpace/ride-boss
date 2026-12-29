@@ -129,6 +129,7 @@ object TimeBasedFilterHistoryDiagnosticBuilder {
  */
 object TimeBasedFilterDecisionPolicy {
     private val rescuableHomeFilterMisses = setOf(
+        "NO_HOME_FILTERS_ENABLED",
         "NO_HOME_FILTERS_ENABLED_RULE",
         "NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE",
         "ENABLED_FILTERS_NO_MATCH_RULE"
@@ -153,6 +154,35 @@ object TimeBasedFilterDecisionPolicy {
             decision = RuleDecision.ACCEPT,
             reason = "Matched Time-Based Filter ${detail.rowNumber} • $diagnostic",
             appliedRule = "TIME_BASED_FILTER_ACCEPT_RULE"
+        )
+    }
+
+    /**
+     * Exclusive mode: Time-Based rows replace Main/Multiple/Extra matching.
+     * Safety and area decisions are never converted into an acceptance.
+     */
+    fun applyExclusive(
+        current: RideRuleResult,
+        detail: TimeBasedFilterHistoryDetail
+    ): RideRuleResult {
+        val diagnostic = detail.message
+        // Only replace an ordinary home-filter miss. Area, platform, ride-type,
+        // bundle, pickup-safety, custom GO TO and admin decisions remain untouched.
+        if (current.appliedRule !in rescuableHomeFilterMisses) {
+            return current.copy(
+                reason = listOf(current.reason, diagnostic).filter { it.isNotBlank() }.joinToString(" | ")
+            )
+        }
+        if (detail.matched) {
+            return current.copy(
+                decision = RuleDecision.ACCEPT,
+                reason = "Matched Time-Based Filter ${detail.rowNumber} • $diagnostic",
+                appliedRule = "TIME_BASED_FILTER_ACCEPT_RULE"
+            )
+        }
+        return current.copy(
+            reason = "No enabled Time-Based Filter matched • $diagnostic",
+            appliedRule = "TIME_BASED_FILTER_NO_MATCH_RULE"
         )
     }
 }
