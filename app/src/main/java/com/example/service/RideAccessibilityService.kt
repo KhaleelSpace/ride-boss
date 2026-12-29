@@ -232,7 +232,6 @@ class RideAccessibilityService : AccessibilityService() {
         val callbackArrived = try {
             latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
         } catch (_: InterruptedException) {
-            Thread.currentThread().interrupt()
             Log.w("RideBossRapidoSpeed", "[TAP GESTURE WAIT INTERRUPTED]")
             false
         }
