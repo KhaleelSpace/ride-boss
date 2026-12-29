@@ -5,6 +5,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import com.example.model.TimeBasedOrderFilter
+import com.example.model.RideFilterFamilyMode
+import com.example.model.DirectFilterToggle
+import com.example.model.DynamicFilterRule
 import com.example.repository.RidePreferencesRepository
 import com.example.repository.dataStore
 import kotlinx.coroutines.flow.first
@@ -55,6 +58,7 @@ class TimeBasedFiltersMasterToggleTest {
         repository.setTimeBasedFiltersMasterEnabled(true)
         val enabled = repository.filterConfig.first()
         assertTrue(enabled.timeBasedFiltersMasterEnabled)
+        assertEquals(RideFilterFamilyMode.TIME_BASED, enabled.activeRideFilterFamilyMode)
         assertEquals(original.size, enabled.timeBasedFilters.size)
         assertTrue(enabled.timeBasedFilters.all { it.enabled })
         assertEquals(original.map { it.copy(enabled = true) }, enabled.timeBasedFilters)
@@ -62,9 +66,60 @@ class TimeBasedFiltersMasterToggleTest {
         repository.setTimeBasedFiltersMasterEnabled(false)
         val disabled = RidePreferencesRepository(context).filterConfig.first()
         assertFalse(disabled.timeBasedFiltersMasterEnabled)
+        assertEquals(RideFilterFamilyMode.STANDARD, disabled.activeRideFilterFamilyMode)
         assertEquals(original.size, disabled.timeBasedFilters.size)
         assertTrue(disabled.timeBasedFilters.none { it.enabled })
         assertEquals(original.map { it.copy(enabled = false) }, disabled.timeBasedFilters)
+    }
+
+    @Test
+    fun standardToggleAutomaticallySwitchesFamilyAndPreservesPausedTimeBasedRows() = runBlocking {
+        val standardRows = listOf(
+            DynamicFilterRule(
+                id = "normal-family-row",
+                enabled = true,
+                minimumRupees = 120f,
+                maxPickupKm = 1.2f,
+                maxDropKm = 8f
+            )
+        )
+        val extraRows = listOf(
+            DynamicFilterRule(
+                id = "extra-family-row",
+                enabled = true,
+                minimumRupees = 35f
+            )
+        )
+        repository.setDirectDynamicRules(extra = false, rules = standardRows)
+        repository.setDirectDynamicRules(extra = true, rules = extraRows)
+        repository.setTimeBasedFilters(rules())
+        repository.setTimeBasedFiltersMasterEnabled(true)
+
+        val timeBasedActive = repository.filterConfig.first()
+        assertEquals(RideFilterFamilyMode.TIME_BASED, timeBasedActive.activeRideFilterFamilyMode)
+        assertEquals(standardRows, timeBasedActive.effectiveNormalFilters())
+        assertEquals(extraRows, timeBasedActive.extraAmountFilters)
+
+        repository.setDirectToggle(DirectFilterToggle.MULTIPLE_MASTER, true)
+        val standardActive = RidePreferencesRepository(context).filterConfig.first()
+
+        assertEquals(RideFilterFamilyMode.STANDARD, standardActive.activeRideFilterFamilyMode)
+        assertTrue(standardActive.timeBasedFiltersMasterEnabled)
+        assertEquals(rules().map { it.copy(enabled = true) }, standardActive.timeBasedFilters)
+        assertEquals(standardRows, standardActive.effectiveNormalFilters())
+        assertEquals(extraRows, standardActive.extraAmountFilters)
+    }
+
+    @Test
+    fun enablingMainFilterSelectsStandardFamilyWithoutErasingTimeBasedRows() = runBlocking {
+        repository.setTimeBasedFilters(rules())
+        repository.setTimeBasedFiltersMasterEnabled(true)
+        repository.setDirectToggle(DirectFilterToggle.MAIN, true)
+
+        val saved = repository.filterConfig.first()
+        assertEquals(RideFilterFamilyMode.STANDARD, saved.activeRideFilterFamilyMode)
+        assertTrue(saved.timeBasedFiltersMasterEnabled)
+        assertEquals(rules().map { it.copy(enabled = true) }, saved.timeBasedFilters)
     }
 
     @Test
