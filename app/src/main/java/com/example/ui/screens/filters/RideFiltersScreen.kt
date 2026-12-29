@@ -207,13 +207,13 @@ fun RideFiltersScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "SPEED MODE",
+                                text = "QUICK RANDOM",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = quickRandomColors.content
                             )
                             Text(
-                                text = "Random Mode",
+                                text = "Quick Random",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = quickRandomColors.content
