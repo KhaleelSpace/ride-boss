@@ -39,6 +39,40 @@ class DynamicFilterMasterToggleTest {
             extraAmountFilters = (1..20).map(::extra)))
     }
 
+    @Test fun tenMultipleFiltersPersistThroughBackupAndTheTenthRuleCanQualify() = runBlocking {
+        val repo = repository()
+        val tenRules = (1..10).map { index ->
+            DynamicFilterRule(
+                id = "ten-normal-$index",
+                enabled = index == 10,
+                minimumRupees = if (index == 10) 100f else 200f + index,
+                maxPickupKm = 0.6f,
+                maxDropKm = 5f
+            )
+        }
+        repo.updateFilterConfig(RideFilterConfig(
+            isMainFilterEnabled = false,
+            additionalNormalFilters = tenRules
+        ))
+        assertEquals(tenRules, repo.filterConfig.first().effectiveNormalFilters())
+
+        val backup = repo.createBackupSnapshot()
+        repo.restoreBackupSnapshot(backup)
+        val restored = repository().filterConfig.first()
+        assertEquals(10, restored.effectiveNormalFilters().size)
+        assertEquals(tenRules, restored.effectiveNormalFilters())
+
+        val ride = RideRuleInput(
+            RidePlatform.RAPIDO,
+            fareInRupees = 150f,
+            pickupDistanceKm = 0.5f,
+            pickupArea = "Abids",
+            dropDistanceKm = 4f,
+            dropArea = "Koti"
+        )
+        assertEquals(RuleDecision.ACCEPT, RideRuleEngine().evaluateRide(ride, restored).decision)
+    }
+
     @Test fun multipleAllOnUpdatesEveryExistingIndividualSwitch() = runBlocking {
         val repo = repository()
         seeded(repo)
