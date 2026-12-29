@@ -63,6 +63,36 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun exclusiveFilterFamiliesShowFrozenCardsAndPreserveSavedSettings() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val main = source("ui/screens/main/MainScreen.kt")
+        val common = source("ui/components/CommonComponents.kt")
+        val dynamic = source("ui/components/DynamicFilterSection.kt")
+        val timeBased = source("ui/components/TimeBasedOrderFiltersCard.kt")
+        val filters = source("ui/screens/filters/RideFiltersScreen.kt")
+        val repository = source("repository/RidePreferencesRepository.kt")
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+
+        assertTrue(home.contains("config.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED"))
+        assertTrue(home.contains("title = \"Extra Amount Filters\""))
+        assertTrue(home.contains("FROZEN • Paused by Time-Based Order Filters • Saved settings preserved"))
+        assertTrue(home.contains("FROZEN • Paused by Standard Filters • Saved settings preserved"))
+        assertTrue(home.contains("onActivateStandardFilterFamily"))
+        assertTrue(home.contains("onActivateTimeBasedFilterFamily"))
+        assertTrue(main.contains("filtersViewModel::activateStandardFilterFamily"))
+        assertTrue(main.contains("filtersViewModel::activateTimeBasedFilterFamily"))
+        assertTrue(common.contains("enabled = !paused"))
+        assertTrue(dynamic.contains("enabled = !paused"))
+        assertTrue(timeBased.contains("enabled = !paused"))
+        assertTrue(filters.contains("quick_random_frozen_notice"))
+        assertTrue(repository.contains("Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE"))
+        assertTrue(repository.contains("RideFilterFamilyMode.STANDARD.name"))
+        assertTrue(repository.contains("RideFilterFamilyMode.TIME_BASED.name"))
+        assertTrue(coordinator.contains("extraAmountFilters = filterConfig.extraAmountFilters.map { it.copy(enabled = false) }"))
+        assertTrue(coordinator.contains("isFastestModeEnabled = false"))
+    }
+
+    @Test
     fun homeOmitsDuplicateQuickAccessAndKeepsBottomTabNavigation() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val main = source("ui/screens/main/MainScreen.kt")
