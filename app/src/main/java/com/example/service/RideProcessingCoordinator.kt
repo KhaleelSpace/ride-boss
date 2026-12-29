@@ -689,6 +689,35 @@ class RideProcessingCoordinator(
                 RAPIDO_ACCEPTED_AUTO_OFF_REMINDER
             } else null
         )
+
+        // Bad Ride Alert for an accepted Rapido order is emitted only after the
+        // positive confirmation above, never for the earlier dispatched/pending state.
+        if (pending.action == RuleDecision.ACCEPT &&
+            pending.offer.platform == RidePlatform.RAPIDO
+        ) {
+            try {
+                val showBadRideAlert = preferencesRepository.filterConfig.first()
+                    .isAutoRejectBadOrdersEnabled
+                if (showBadRideAlert) {
+                    val stableOrderId = pending.offer.bookingId?.takeIf { it.isNotBlank() }
+                        ?: pending.offerFingerprint
+                    overlayManager.showBadRideAlert(
+                        orderId = stableOrderId,
+                        title = "✅ ACCEPTED",
+                        reason = pending.ruleResult.reason,
+                        dropDistanceKm = pending.offer.dropDistanceKm,
+                        platform = pending.offer.platform
+                    )
+                    Log.i(
+                        "RideBossAcceptedPopup",
+                        "[ACCEPTED_ALERT_CONFIRMED] bookingId=${pending.offer.bookingId}"
+                    )
+                }
+            } catch (error: Exception) {
+                Log.w("RideBossAcceptedPopup", "Could not display the confirmed ACCEPTED alert.", error)
+            }
+        }
+
         if (pending.action == RuleDecision.ACCEPT) scheduleAutomationOffAfterConfirmedAccept()
 
         // Cancel background poller job safely after all confirmation side effects are dispatched
@@ -1458,12 +1487,19 @@ class RideProcessingCoordinator(
 
         // Bad Ride Alert is display-only and reports every newly evaluated order.
         // This runs after the accepted-order popup is queued, so the short banner can appear above it.
-        if (!alreadyExecuted && !alreadyProcessed && filterConfig.isAutoRejectBadOrdersEnabled) {
+        val awaitingRapidoAcceptConfirmation =
+            offer.platform == RidePlatform.RAPIDO &&
+                ruleResult.decision == RuleDecision.ACCEPT &&
+                acceptState == AcceptState.PENDING_CONFIRMATION
+        if (!alreadyExecuted && !alreadyProcessed &&
+            filterConfig.isAutoRejectBadOrdersEnabled &&
+            !awaitingRapidoAcceptConfirmation
+        ) {
             val alertTitle = when {
                 offer.isBundleOrder && !filterConfig.isBundleOrdersEnabled -> "⏭️ Order skipped"
                 ruleResult.appliedRule == "RAPIDO_MULTI_STOP_IGNORED" -> "⏭️ Multi-Stop skipped"
                 ruleResult.decision == RuleDecision.ACCEPT -> when (acceptState) {
-                    AcceptState.ACCEPT_CONFIRMED -> "✅ Ride accepted"
+                    AcceptState.ACCEPT_CONFIRMED -> "✅ ACCEPTED"
                     AcceptState.PENDING_CONFIRMATION -> "⏳ Accept pending"
                     AcceptState.ACCEPT_FAILED -> "⚠️ Accept failed"
                     AcceptState.TAKEN_BY_ANOTHER -> "ℹ️ Taken by another"

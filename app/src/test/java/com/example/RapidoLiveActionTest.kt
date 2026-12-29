@@ -2305,7 +2305,10 @@ class RapidoLiveActionTest {
     @Test
     fun testPopup_A_ConfirmedRapidoOfferShows0500Popup() = runTest {
         preferencesRepository.updateFilterConfig(
-            RideFilterConfig(isFastestModeEnabled = true)
+            RideFilterConfig(
+                isFastestModeEnabled = true,
+                isAutoRejectBadOrdersEnabled = true
+            )
         )
 
         mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
@@ -2323,6 +2326,8 @@ class RapidoLiveActionTest {
         val res = coordinator.processOffer(offer, rootNode = Any(), overrideUser = premiumUser, overrideBossRunning = true)
         assertEquals(com.example.model.AcceptState.PENDING_CONFIRMATION, res.acceptState)
         assertNull("Popup not shown while pending confirmation", overlayManager.activePopup.value)
+        assertNull("Do not show a premature Accept pending banner", overlayManager.lastBadRideAlert)
+        assertEquals("No alert is emitted before positive Rapido confirmation", 0, overlayManager.badRideAlertCount)
 
         // Positive confirmation arrives: Go to Pickup Zone
         coordinator.checkPendingConfirmations(listOf("Go to Pickup Zone", "Customer"))
@@ -2336,6 +2341,8 @@ class RapidoLiveActionTest {
         assertEquals("Koramangala Sony Signal", popup?.dropArea)
         assertEquals(210f, popup?.fareInRupees ?: 0f, 0.1f)
         assertEquals(300, popup?.autoDismissSeconds)
+        assertEquals("✅ ACCEPTED", overlayManager.lastBadRideAlert?.first)
+        assertEquals("Exactly one ACCEPTED banner follows positive confirmation", 1, overlayManager.badRideAlertCount)
     }
 
     @Test
