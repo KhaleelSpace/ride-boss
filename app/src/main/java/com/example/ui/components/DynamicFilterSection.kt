@@ -530,7 +530,7 @@ fun DynamicFilterSection(
                                         Icon(
                                             imageVector = Icons.Default.Close,
                                             contentDescription = "Delete filter",
-                                            tint = Color(0xFFFFC0C0),
+                                            tint = CrimsonRed,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -577,7 +577,7 @@ fun DynamicFilterSection(
                                         }
                                     },
                                     label = "Max Drop (km)",
-                                    placeholder = if (extra) "" else "30.5",
+                                    placeholder = if (extra) "" else "15.5",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_drop",
                                     onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 2) },
                                     modifier = Modifier.weight(1f),
@@ -791,8 +791,8 @@ private fun DynamicFilterNumberField(
             if (placeholder.isNotBlank()) {
                 Text(
                     text = placeholder,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 0.55f else 0.78f)
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
                 )
             }
         },
