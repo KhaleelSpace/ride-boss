@@ -42,12 +42,18 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("RIDE FILTERS"))
         assertTrue(home.contains("badge = \"FILTER 1\""))
         assertTrue(home.contains("title = \"Main Filter\""))
-        assertTrue(home.contains("title = \"Multiple Ride Filters\""))
+        assertTrue(home.contains("title = \"Multiple Filters\""))
         assertTrue(home.contains("config.effectiveNormalFilters()"))
         assertTrue(home.contains("DirectFilterToggle.MULTIPLE_MASTER"))
         assertFalse(home.contains("EtaFilterCard("))
         assertFalse(home.contains("home_eta_filter_card"))
-        assertTrue(dynamic.contains("MAX_RULES"))
+        assertTrue(dynamic.contains("MAX_NORMAL_RULES"))
+        assertTrue(dynamic.contains("MAX_EXTRA_RULES"))
+        val timeBased = source("ui/components/TimeBasedOrderFiltersCard.kt")
+        assertTrue(timeBased.contains("Time-Based Filters (Max "))
+        assertTrue(timeBased.contains("Turn all Time-Based Filters ON or OFF."))
+        assertTrue(timeBased.contains("Save Time-Based Filters"))
+        assertFalse(timeBased.contains("Time-Based Order Filters"))
         assertTrue(home.contains("home_profile_logo"))
         assertFalse(home.contains("SAVE FILTERS 1–3"))
         assertFalse(home.contains("pickup_reject_guard_card"))
@@ -295,7 +301,7 @@ class HomeFilterUiContractTest {
         val home = source("ui/screens/home/HomeScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
         val dynamic = source("ui/components/DynamicFilterSection.kt")
-        assertTrue(home.contains("title = \"Multiple Ride Filters\""))
+        assertTrue(home.contains("title = \"Multiple Filters\""))
         assertTrue(home.contains("rules = config.effectiveNormalFilters()"))
         assertFalse(filters.contains("config.extraAmountFilters"))
         assertFalse(filters.contains("extra = true"))
@@ -383,7 +389,7 @@ class HomeFilterUiContractTest {
         val main = source("ui/screens/main/MainScreen.kt")
         val preferences = source("repository/RidePreferencesRepository.kt")
 
-        val multipleFiltersPosition = home.indexOf("title = \"Multiple Ride Filters\"")
+        val multipleFiltersPosition = home.indexOf("title = \"Multiple Filters\"")
         val adminControlsPosition = home.lastIndexOf("HomeRideControlFeatures(")
         assertTrue(multipleFiltersPosition >= 0)
         assertTrue(adminControlsPosition > multipleFiltersPosition)
@@ -513,7 +519,7 @@ class HomeFilterUiContractTest {
 
         // Main and Multiple filters remain available on Home.
         assertTrue(home.contains("title = \"Main Filter\""))
-        assertTrue(home.contains("title = \"Multiple Ride Filters\""))
+        assertTrue(home.contains("title = \"Multiple Filters\""))
         assertTrue(home.contains("config.effectiveNormalFilters()"))
 
         // Retired controls are absent from the active Filters screen.
