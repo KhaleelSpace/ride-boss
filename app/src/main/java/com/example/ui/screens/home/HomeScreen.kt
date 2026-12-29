@@ -147,6 +147,38 @@ fun resolveRideBossUpdateUrl(candidate: String?): String {
 }
 
 @Composable
+private fun FilterFamilyActivationNotice(
+    message: String,
+    buttonLabel: String,
+    testTag: String,
+    onActivate: () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag(testTag),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            OutlinedButton(
+                onClick = onActivate,
+                modifier = Modifier.fillMaxWidth().testTag("${testTag}_button")
+            ) {
+                Text(buttonLabel)
+            }
+        }
+    }
+}
+
+@Composable
 fun HomeScreen(
     user: UserProfile?,
     plans: List<MembershipPlan>,
@@ -1200,6 +1232,15 @@ private fun CompactHomeFilters(
             }
         }
 
+        if (timeBasedModeActive) {
+            FilterFamilyActivationNotice(
+                message = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
+                buttonLabel = "Activate Standard Filters",
+                testTag = "standard_filter_family_activation",
+                onActivate = onActivateStandardFilterFamily
+            )
+        }
+
         RideFilterSettingsCard(
             badge = "FILTER 1",
             title = "Main Filter",
@@ -1220,8 +1261,7 @@ private fun CompactHomeFilters(
             maxDropPlaceholder = "15.0",
             tagPrefix = "home_main",
             paused = timeBasedModeActive,
-            pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
-            onActivate = onActivateStandardFilterFamily
+            pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved"
         )
 
 
@@ -1250,9 +1290,17 @@ private fun CompactHomeFilters(
             },
             modifier = Modifier.testTag("home_multiple_ride_filters"),
             paused = timeBasedModeActive,
-            pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
-            onActivate = onActivateStandardFilterFamily
+            pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved"
         )
+
+        if (!timeBasedModeActive) {
+            FilterFamilyActivationNotice(
+                message = "FROZEN • Paused by Standard Filters • Saved settings preserved",
+                buttonLabel = "Activate Time-Based Order Filters",
+                testTag = "time_based_filter_family_activation",
+                onActivate = onActivateTimeBasedFilterFamily
+            )
+        }
 
         TimeBasedOrderFiltersCard(
             rules = config.timeBasedFilters,
@@ -1261,8 +1309,7 @@ private fun CompactHomeFilters(
             onMasterEnabledChange = onSetTimeBasedFiltersMasterEnabled,
             actionSnackbarHost = actionSnackbarHost,
             paused = !timeBasedModeActive,
-            pauseMessage = "FROZEN • Paused by Standard Filters • Saved settings preserved",
-            onActivate = onActivateTimeBasedFilterFamily
+            pauseMessage = "FROZEN • Paused by Standard Filters • Saved settings preserved"
         )
 
         SmartOrderAcceptHomeCard(
