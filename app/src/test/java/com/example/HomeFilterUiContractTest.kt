@@ -77,6 +77,7 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("title = \"Extra Amount Filters\""))
         assertTrue(home.contains("FROZEN • Paused by Time-Based Order Filters • Saved settings preserved"))
         assertTrue(home.contains("FROZEN • Paused by Standard Filters • Saved settings preserved"))
+        assertTrue(home.contains("Random Mode saved ON • Paused by Time-Based Order Filters"))
         assertTrue(home.contains("onActivateStandardFilterFamily"))
         assertTrue(home.contains("onActivateTimeBasedFilterFamily"))
         assertTrue(main.contains("filtersViewModel::activateStandardFilterFamily"))
