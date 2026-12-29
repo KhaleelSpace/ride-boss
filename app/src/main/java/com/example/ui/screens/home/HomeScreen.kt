@@ -1031,7 +1031,9 @@ private fun ActiveHomeDashboard(
             onSaveAdminPickupBlockedLocations = onSaveAdminPickupBlockedLocations,
             onSaveEtaFilter = onSaveEtaFilter,
             onSaveTimeBasedFilters = onSaveTimeBasedFilters,
-            onSetTimeBasedFiltersMasterEnabled = onSetTimeBasedFiltersMasterEnabled
+            onSetTimeBasedFiltersMasterEnabled = onSetTimeBasedFiltersMasterEnabled,
+            onActivateStandardFilterFamily = onActivateStandardFilterFamily,
+            onActivateTimeBasedFilterFamily = onActivateTimeBasedFilterFamily
         )
 
 
@@ -1099,6 +1101,8 @@ private fun CompactHomeFilters(
     onSaveEtaFilter: (Boolean, String, String, String) -> Unit,
     onSaveTimeBasedFilters: (List<TimeBasedOrderFilter>) -> Unit,
     onSetTimeBasedFiltersMasterEnabled: (Boolean) -> Unit,
+    onActivateStandardFilterFamily: () -> Unit,
+    onActivateTimeBasedFilterFamily: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     fun Float.displayValue(): String = if (this % 1f == 0f) toInt().toString() else toString()
