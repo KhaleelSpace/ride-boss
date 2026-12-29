@@ -586,6 +586,7 @@ class HomeFilterUiContractTest {
         val dynamicRules = source("model/DynamicFilterRule.kt")
         val timeBasedCard = source("ui/components/TimeBasedOrderFiltersCard.kt")
         val dynamic = source("ui/components/DynamicFilterSection.kt")
+        val common = source("ui/components/CommonComponents.kt")
         val adminSettings = source("ui/screens/settings/AdminSettingsScreen.kt")
 
         // The supported order-filter set is exactly these five components.
@@ -611,8 +612,20 @@ class HomeFilterUiContractTest {
         assertTrue(dynamic.contains("Undo filter deletion"))
         assertTrue(dynamic.contains("placeholder = if (extra) \"\" else \"75\""))
         assertTrue(dynamic.contains("placeholder = if (extra) \"\" else \"1.2\""))
-        assertTrue(dynamic.contains("placeholder = if (extra) \"\" else \"30.5\""))
+        assertTrue(dynamic.contains("placeholder = if (extra) \"\" else \"10.5\""))
         assertTrue(dynamic.contains("fontSize = 12.sp,\n                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)"))
+
+        // Main Filter examples are UI placeholders only, never pre-filled saved values.
+        assertTrue(home.contains("minFarePlaceholder = \"80\""))
+        assertTrue(home.contains("maxPickupPlaceholder = \"1.0\""))
+        assertTrue(home.contains("maxDropPlaceholder = \"15.0\""))
+        assertTrue(common.contains("minFarePlaceholder: String = \"\""))
+        assertTrue(common.contains("maxPickupPlaceholder: String = \"\""))
+        assertTrue(common.contains("maxDropPlaceholder: String = \"\""))
+        assertTrue(common.contains("placeholder = minFarePlaceholder"))
+        assertTrue(common.contains("placeholder = maxPickupPlaceholder"))
+        assertTrue(common.contains("placeholder = maxDropPlaceholder"))
+        assertTrue(common.contains("onSurfaceVariant.copy(alpha = 0.42f)"))
         assertTrue(filters.contains("Quick Random"))
         assertFalse(home.contains("Extra Amount Filters"))
         assertFalse(filters.contains("Extra Amount Filters"))
