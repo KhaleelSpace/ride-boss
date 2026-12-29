@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -118,7 +119,9 @@ fun RideFiltersScreen(
     actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier,
     goToGroups: List<GoToGroup> = emptyList(),
-    noGoAreas: List<NoGoGroup> = emptyList()
+    noGoAreas: List<NoGoGroup> = emptyList(),
+    timeBasedModeActive: Boolean = false,
+    onActivateStandardFilterFamily: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val secondaryText = rideBossFilterSecondaryText()
@@ -177,7 +180,7 @@ fun RideFiltersScreen(
 
         // 1. FASTEST MODE TOGGLE CARD
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().alpha(if (timeBasedModeActive) 0.55f else 1f),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(
                 containerColor = quickRandomColors.background
@@ -238,6 +241,7 @@ fun RideFiltersScreen(
                     }
                     Switch(
                         checked = config.isFastestModeEnabled,
+                        enabled = !timeBasedModeActive,
                         onCheckedChange = { enabled ->
                             onSetToggle(DirectFilterToggle.QUICK_RANDOM, enabled)
                         },
@@ -245,10 +249,35 @@ fun RideFiltersScreen(
                         modifier = Modifier.testTag("toggle_fastest_mode")
                     )
                 }
+                if (timeBasedModeActive) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().testTag("quick_random_frozen_notice"),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(
+                                "FROZEN • Paused by Time-Based Order Filters • Saved Random Mode settings preserved",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = onActivateStandardFilterFamily,
+                                modifier = Modifier.fillMaxWidth().testTag("quick_random_activate_standard")
+                            ) {
+                                Text("Activate Standard Filters")
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        if (config.isFastestModeEnabled) {
+        if (config.isFastestModeEnabled && !timeBasedModeActive) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
