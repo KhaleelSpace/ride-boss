@@ -1018,7 +1018,9 @@ class RideProcessingCoordinator(
         // The active Time-Based family pauses Main, Multiple and Extra Amount filters
         // in the rule input only. Persisted values and individual ON/OFF switches stay intact.
         val timeBasedFamilyActive = offer.platform == RidePlatform.RAPIDO &&
-            filterConfig.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED
+            filterConfig.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED &&
+            filterConfig.timeBasedFiltersMasterEnabled &&
+            filterConfig.timeBasedFilters.any { it.enabled && it.isComplete() }
         val ruleEvaluationConfig = if (timeBasedFamilyActive) {
             filterConfig.copy(
                 isMainFilterEnabled = false,
@@ -1035,7 +1037,7 @@ class RideProcessingCoordinator(
         fun evaluateConfiguredRide(): RideRuleResult {
             ruleEngine.evaluateAdminPickupReject(offer, ruleEvaluationConfig)?.let { return it }
             return if (offer.platform == RidePlatform.RAPIDO &&
-                ruleEvaluationConfig.pickupRejectGuardEnabled && !ruleEvaluationConfig.adminFlexFilterEnabled) {
+                ruleEvaluationConfig.pickupRejectGuardEnabled && !filterConfig.adminFlexFilterEnabled) {
                 ruleEngine.evaluatePickupRejectGuard(offer, ruleEvaluationConfig, noGoAreas, goToGroups)
             } else {
                 ruleEngine.evaluateRide(offer, ruleEvaluationConfig, noGoAreas, goToGroups)
@@ -1089,7 +1091,7 @@ class RideProcessingCoordinator(
         // filter decisions. In Standard mode its saved rows are paused, not erased.
         // NO GO, GO TO, pickup safety, platform and ride-type gates remain authoritative.
         // Drop minutes remain a distance-based estimate, not live traffic ETA.
-        if (timeBasedFamilyActive) {
+        if (timeBasedFamilyActive && filterConfig.timeBasedFiltersMasterEnabled) {
             val dropDistance = offer.dropDistanceKm?.takeIf { it.isFinite() && it > 0f }
             val dropMinutes = dropDistance?.let {
                 TimeBasedDropTimeEstimator.estimateMinutes(it)?.toFloat()
