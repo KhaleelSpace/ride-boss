@@ -1185,7 +1185,11 @@ private fun CompactHomeFilters(
                 shape = RoundedCornerShape(9.dp)
             ) {
                 Text(
-                    text = "Random Mode ON • pickup-only mode is active",
+                    text = if (timeBasedModeActive) {
+                        "Random Mode saved ON • Paused by Time-Based Order Filters"
+                    } else {
+                        "Random Mode ON • pickup-only mode is active"
+                    },
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
