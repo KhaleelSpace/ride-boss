@@ -232,7 +232,7 @@ class RideOverlayManager(
         val bId = ride.bookingId ?: "BK_${System.currentTimeMillis() % 100000}"
         Log.i("RideBossAcceptedPopup", "[POPUP_REQUESTED] bookingId=$bId timerSec=$autoDismissSeconds")
 
-        val current = _activePopup.value
+        val current = _activePopup.value ?: pendingPopupData
         val isSameOrderAlreadyShowing = current != null && current.bookingId == bId
         val allowed = !isSameOrderAlreadyShowing
         Log.i("RideBossAcceptedPopup", "[POPUP_DEDUPE_CHECK] activePopup=${current?.bookingId} isShowingOrPending=$isShowingOrPending allowed=$allowed")
@@ -300,8 +300,8 @@ class RideOverlayManager(
         if (!hasContext) {
             Log.w("RideOverlayManager", "Context unavailable; simulating popup state")
             isShowingOrPending = false
-            pendingPopupData = null
             _activePopup.value = popupData
+            pendingPopupData = null
             autoDismissJob?.cancel()
             autoDismissJob = scope.launch {
                 delay(autoDismissSeconds * 1000L)
@@ -313,8 +313,8 @@ class RideOverlayManager(
         if (!hasOverlayPermission) {
             Log.w("RideOverlayManager", "Overlay permission not granted; simulating popup state")
             isShowingOrPending = false
-            pendingPopupData = null
             _activePopup.value = popupData
+            pendingPopupData = null
             autoDismissJob?.cancel()
             autoDismissJob = scope.launch {
                 delay(autoDismissSeconds * 1000L)
@@ -768,8 +768,8 @@ class RideOverlayManager(
                     wm.addView(container, params)
                     floatingView = container
                     pauseDeadlineElapsed = android.os.SystemClock.elapsedRealtime() + autoDismissSeconds * 1000L
-                    pendingPopupData = null
                     _activePopup.value = popupData
+                    pendingPopupData = null
                     isShowingOrPending = false
                     Log.i("RideBossAcceptedPopup", "[POPUP_ADDVIEW_SUCCESS] bookingId=$bId timer=${autoDismissSeconds}s")
                 } catch (e: Exception) {
