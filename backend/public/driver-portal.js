@@ -319,7 +319,7 @@ function renderFiltersPage() {
       <div>
         <div class="hero-kicker">Filter Controls</div>
         <h2>Every filter stays in its own lane.</h2>
-        <p>Ride Filters 4–6, Multiple Ride Filters and Extra Amount Filters use the Android snapshot fields and rule order.</p>
+        <p>Ride Filters 4–6 and Multiple Ride Filters use the Android snapshot fields and rule order.</p>
       </div>
       <div class="hero-art" aria-hidden="true"><span>6+</span></div>
     </section>
@@ -327,8 +327,7 @@ function renderFiltersPage() {
       <div class="panel-heading"><div><h2>Ride Filters 4–6</h2><p>These controls stay independent from Ride Filters 1–3 and each other.</p></div></div>
       <div class="filter-grid">${STANDARD_FILTERS.slice(3).map(renderStandardCard).join('')}</div>
     </section>
-    ${renderDynamicCollection('normal', 'Multiple Ride Filters', 'Manage additional normal DynamicFilterRule objects after the five standard entries for Filters 2–6.')}
-    ${renderDynamicCollection('extra', 'Extra Amount Filters', 'These rules use the existing Android extraAmountFilters collection.')}`;
+    ${renderDynamicCollection('normal', 'Multiple Ride Filters', 'Manage additional normal DynamicFilterRule objects after the five standard entries for Filters 2–6.')}`;
 }
 
 function orderedGroups(groups, order) {
@@ -376,16 +375,6 @@ function renderSharedAreaFilterSummary() {
     '</div>',
   ].join('')).join('');
 
-  const extraRows = allRules(settings(), 'extra').map((rule, index) => [
-    '<div class="area-filter-summary-row">',
-    '  <strong>Extra Filter ' + (index + 1) + '</strong>',
-    '  <span class="' + (rule.enabled ? 'is-enabled' : 'is-disabled') + '">' + (rule.enabled ? 'ON' : 'OFF') + '</span>',
-    '  <span>+₹' + displayAreaFilterValue(rule.minimumRupees) + '</span>',
-    '  <span>' + displayAreaFilterValue(rule.maxPickupKm, ' km') + '</span>',
-    '  <span>' + displayAreaFilterValue(rule.maxDropKm, ' km') + '</span>',
-    '</div>',
-  ].join('')).join('');
-
   return [
     '<details class="area-shared-filter-details">',
     '  <summary>View saved Home and Filters settings</summary>',
@@ -393,7 +382,6 @@ function renderSharedAreaFilterSummary() {
     '    <div class="area-filter-summary-head"><span>Filter</span><span>Status</span><span>Min Fare</span><span>Max Pickup</span><span>Max Drop</span></div>',
     standardRows,
     multipleRows,
-    extraRows,
     '  </div>',
     '  <p>These are read-only shared settings. Edit their values from Home or Filters.</p>',
     '</details>',
@@ -604,7 +592,6 @@ function renderAdminPage() {
 function renderDashboard() {
   const payload = state.snapshot.payload;
   const normal = allRules(settings(), 'normal');
-  const extra = allRules(settings(), 'extra');
   const goTo = Array.isArray(payload.goToGroups) ? payload.goToGroups.length : 0;
   const noGo = Array.isArray(payload.noGoGroups) ? payload.noGoGroups.length : 0;
   const quickAccessPages = [
@@ -626,7 +613,6 @@ function renderDashboard() {
     <section class="stat-grid dashboard-bento-grid">
       <article class="stat-card stat-card-revision"><span>Server revision</span><strong>${state.revision}</strong></article>
       <article class="stat-card stat-card-normal"><span>Android normal rules</span><strong>${normal.length}</strong></article>
-      <article class="stat-card stat-card-extra"><span>Extra amount rules</span><strong>${extra.length}</strong></article>
       <article class="stat-card stat-card-areas"><span>GO TO / NO GO groups</span><strong>${goTo} / ${noGo}</strong></article>
     </section>
     <section class="panel settings-panel dashboard-quick-panel">

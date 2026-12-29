@@ -145,6 +145,7 @@ fun DynamicFilterSection(
     var syncedRules by remember { mutableStateOf(rules) }
     var expanded by remember { mutableStateOf(false) }
     var showDuplicateError by remember { mutableStateOf(false) }
+    var pendingDeleteDraft by remember { mutableStateOf<Draft?>(null) }
     val host = actionSnackbarHost
     val scope = rememberCoroutineScope()
     val latestRules by rememberUpdatedState(rules)
@@ -522,43 +523,14 @@ fun DynamicFilterSection(
                                     )
                                     IconButton(
                                         enabled = !paused,
-                                        onClick = {
-                                            val deleted = draft
-                                            val deletedAt = drafts.indexOfFirst { it.id == deleted.id }
-                                            drafts = drafts.filterNot { it.id == deleted.id }
-                                            val saved = latestRules.firstOrNull { it.id == deleted.id }
-                                            if (saved != null) {
-                                                validateAndPersist(latestRules.filterNot { it.id == deleted.id }, "Filter deleted")
-                                            }
-                                            scope.launch {
-                                                if (
-                                                    host.showSnackbar(
-                                                        message = "Undo filter deletion",
-                                                        actionLabel = "UNDO",
-                                                        duration = SnackbarDuration.Short
-                                                    ) == SnackbarResult.ActionPerformed
-                                                ) {
-                                                    drafts = drafts.toMutableList().apply {
-                                                        add(deletedAt.coerceIn(0, size), deleted)
-                                                    }
-                                                    if (saved != null) {
-                                                        val restored = DynamicFilterRules.restore(
-                                                            latestRules, saved, deletedAt
-                                                        )
-                                                        onPersistRules(
-                                                            restored, "Filter restored",
-                                                            latestRules.filterNot { it.id == saved.id }
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
+                                        onClick = { pendingDeleteDraft = draft },
                                         modifier = Modifier.size(34.dp)
+                                            .testTag((if (extra) "extra_delete_" else "normal_delete_") + draft.id)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Close,
                                             contentDescription = "Delete filter",
-                                            tint = Color(0xFFFFC0C0),
+                                            tint = CrimsonRed,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -576,7 +548,8 @@ fun DynamicFilterSection(
                                             if (it.id == draft.id) it.copy(min = value) else it
                                         }
                                     },
-                                    label = if (extra) "Min Extra ₹" else "Min Fare ₹",
+                                    label = if (extra) "Min Extra ₹" else "Fare (₹)",
+                                    placeholder = if (extra) "" else "75",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_min",
                                     onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 0) },
                                     modifier = Modifier.weight(1f),
@@ -589,7 +562,8 @@ fun DynamicFilterSection(
                                             if (it.id == draft.id) it.copy(pickup = value) else it
                                         }
                                     },
-                                    label = "Max Pickup",
+                                    label = "Max Pickup (km)",
+                                    placeholder = if (extra) "" else "1.2",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_pickup",
                                     onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 1) },
                                     modifier = Modifier.weight(1f),
@@ -602,7 +576,8 @@ fun DynamicFilterSection(
                                             if (it.id == draft.id) it.copy(drop = value) else it
                                         }
                                     },
-                                    label = "Max Drop",
+                                    label = "Max Drop (km)",
+                                    placeholder = if (extra) "" else "30.5",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_drop",
                                     onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 2) },
                                     modifier = Modifier.weight(1f),
@@ -625,6 +600,66 @@ fun DynamicFilterSection(
 
     }
 
+    pendingDeleteDraft?.let { requestedDelete ->
+        val rowNumber = drafts.indexOfFirst { it.id == requestedDelete.id } + 1
+        AlertDialog(
+            modifier = Modifier.testTag(if (extra) "extra_filter_delete_confirmation" else "multiple_filter_delete_confirmation"),
+            onDismissRequest = { pendingDeleteDraft = null },
+            title = {
+                Text("Delete ${if (extra) "Extra Amount Filter" else "Multiple Filter"} ${rowNumber}?")
+            },
+            text = {
+                Text("This filter will be removed from your saved settings. You can cancel to keep it unchanged.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val deleted = requestedDelete
+                        val deletedAt = drafts.indexOfFirst { it.id == deleted.id }
+                        drafts = drafts.filterNot { it.id == deleted.id }
+                        val saved = latestRules.firstOrNull { it.id == deleted.id }
+                        if (saved != null) {
+                            validateAndPersist(latestRules.filterNot { it.id == deleted.id }, "Filter deleted")
+                        }
+                        pendingDeleteDraft = null
+                        scope.launch {
+                            if (
+                                host.showSnackbar(
+                                    message = "Undo filter deletion",
+                                    actionLabel = "UNDO",
+                                    duration = SnackbarDuration.Short
+                                ) == SnackbarResult.ActionPerformed
+                            ) {
+                                drafts = drafts.toMutableList().apply {
+                                    add(deletedAt.coerceIn(0, size), deleted)
+                                }
+                                if (saved != null) {
+                                    val restored = DynamicFilterRules.restore(
+                                        latestRules, saved, deletedAt
+                                    )
+                                    onPersistRules(
+                                        restored, "Filter restored",
+                                        latestRules.filterNot { it.id == saved.id }
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag(if (extra) "extra_filter_delete_confirm" else "multiple_filter_delete_confirm")
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { pendingDeleteDraft = null },
+                    modifier = Modifier.testTag(if (extra) "extra_filter_delete_cancel" else "multiple_filter_delete_cancel")
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
     if (showDuplicateError) {
         AlertDialog(
             onDismissRequest = { showDuplicateError = false },
@@ -707,7 +742,8 @@ private fun DynamicFilterNumberField(
     label: String,
     testTag: String,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    placeholder: String = ""
 ) {
     val focusManager = LocalFocusManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -750,6 +786,15 @@ private fun DynamicFilterNumberField(
         value = value,
         onValueChange = { raw ->
             if (enabled) onValueChange(raw.filter { ch -> ch.isDigit() || ch == '.' })
+        },
+        placeholder = {
+            if (placeholder.isNotBlank()) {
+                Text(
+                    text = placeholder,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+                )
+            }
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),

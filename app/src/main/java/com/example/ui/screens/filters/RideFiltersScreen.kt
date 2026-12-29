@@ -70,7 +70,6 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
-import com.example.model.FilterMode
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.RideFilterConfig
@@ -207,13 +206,13 @@ fun RideFiltersScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "SPEED MODE",
+                                text = "QUICK RANDOM",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = quickRandomColors.content
                             )
                             Text(
-                                text = "Random Mode",
+                                text = "Quick Random",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = quickRandomColors.content
@@ -260,7 +259,7 @@ fun RideFiltersScreen(
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             Text(
-                                "FROZEN • Paused by Time-Based Order Filters • Saved Random Mode settings preserved",
+                                "FROZEN • Paused by Time-Based Order Filters • Saved Quick Random settings preserved",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

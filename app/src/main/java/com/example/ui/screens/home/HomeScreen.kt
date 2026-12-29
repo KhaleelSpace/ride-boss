@@ -1188,9 +1188,9 @@ private fun CompactHomeFilters(
             ) {
                 Text(
                     text = if (timeBasedModeActive) {
-                        "Random Mode saved ON • Paused by Time-Based Order Filters"
+                        "Quick Random saved ON • Paused by Time-Based Order Filters"
                     } else {
-                        "Random Mode ON • pickup-only mode is active"
+                        "Quick Random ON • pickup-only mode is active"
                     },
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1215,6 +1215,9 @@ private fun CompactHomeFilters(
             maxDrop = mainMaxDrop,
             onMaxDropChange = { mainMaxDrop = it; mainDropEdited = true },
             onMaxDropCommit = { commitMain(DirectNumericField.MAIN_DROP, mainMaxDrop) },
+            minFarePlaceholder = "80",
+            maxPickupPlaceholder = "1.0",
+            maxDropPlaceholder = "15.0",
             tagPrefix = "home_main",
             paused = timeBasedModeActive,
             pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
@@ -1246,27 +1249,6 @@ private fun CompactHomeFilters(
                 onSetToggle(DirectFilterToggle.MULTIPLE_MASTER, enabled)
             },
             modifier = Modifier.testTag("home_multiple_ride_filters"),
-            paused = timeBasedModeActive,
-            pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
-            onActivate = onActivateStandardFilterFamily
-        )
-
-        DynamicFilterSection(
-            title = "Extra Amount Filters",
-            helper = "Additional extra-amount criteria for standard ride matching.",
-            extra = true,
-            rules = config.extraAmountFilters,
-            peerRules = emptyList(),
-            onPersistRules = { updated, message, before ->
-                onPersistDynamic(true, updated, message, before)
-            },
-            onValidationError = onValidationError,
-            actionSnackbarHost = actionSnackbarHost,
-            masterEnabled = config.extraFiltersMasterEnabled,
-            onMasterEnabledChange = { enabled ->
-                onSetToggle(DirectFilterToggle.EXTRA_MASTER, enabled)
-            },
-            modifier = Modifier.testTag("home_extra_amount_filters"),
             paused = timeBasedModeActive,
             pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
             onActivate = onActivateStandardFilterFamily

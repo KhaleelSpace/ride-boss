@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -25,9 +26,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.TimeBasedOrderFilter
 import com.example.model.TimeBasedOrderFilterLimits
+import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.rideBossSoftSurface
 import com.example.ui.theme.rideBossFilterSecondaryText
 import com.example.ui.theme.rideBossSwitchColors
@@ -140,6 +143,7 @@ fun TimeBasedOrderFiltersCard(
     }
     var expanded by remember { mutableStateOf(false) }
     var validationMessage by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteRow by remember { mutableStateOf<Pair<Int, TimeBasedFilterDraft>?>(null) }
     val enabledCount = drafts.count { it.enabled }
     val feedbackScope = rememberCoroutineScope()
 
@@ -157,17 +161,17 @@ fun TimeBasedOrderFiltersCard(
                     color = rideBossSoftSurface(Color(0xFFD5F0EC), Color(0xFF24534D))
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Schedule, contentDescription = "Time-Based Filters", tint = accent, modifier = Modifier.size(27.dp))
+                        Icon(Icons.Filled.Schedule, contentDescription = "Time-Based Order Filters", tint = accent, modifier = Modifier.size(27.dp))
                     }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Time-Based Filters (Max ${TimeBasedOrderFilterLimits.MAX_FILTERS})", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
+                    Text("Time-Based Order Filters (Max ${TimeBasedOrderFilterLimits.MAX_FILTERS})", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
                     Text("${drafts.size}/${TimeBasedOrderFilterLimits.MAX_FILTERS} added | $enabledCount ON", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent, modifier = Modifier.testTag("time_based_filters_counter"))
                 }
             }
 
-            Text("Turn all Time-Based Filters ON or OFF.", fontSize = 11.sp, lineHeight = 16.sp, color = secondaryText)
+            Text("Turn all Time-Based Order Filters ON or OFF.", fontSize = 11.sp, lineHeight = 16.sp, color = secondaryText)
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(
@@ -251,11 +255,17 @@ fun TimeBasedOrderFiltersCard(
                                     colors = rideBossSwitchColors(),
                                     modifier = Modifier.testTag("time_based_row_switch_$index")
                                 )
-                                TextButton(
+                                IconButton(
                                     enabled = !paused,
-                                    onClick = { drafts = drafts.filterIndexed { i, _ -> i != index }; validationMessage = null }
+                                    onClick = { pendingDeleteRow = index to draft },
+                                    modifier = Modifier.size(34.dp).testTag("time_based_delete_row_$index")
                                 ) {
-                                    Text("Delete", color = androidx.compose.material3.MaterialTheme.colorScheme.error, fontSize = 11.sp)
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Delete Time-Based Order Filter ${index + 1}",
+                                        tint = CrimsonRed,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
@@ -288,15 +298,45 @@ fun TimeBasedOrderFiltersCard(
                         when {
                             invalidDraft -> validationMessage = "Enter valid non-negative numbers in the filter fields."
                             parsed.any { it.enabled && !it.isComplete() } -> validationMessage = "Every enabled row needs Min ₹, Max Pickup km and Max Drop min."
-                            parsed.size > TimeBasedOrderFilterLimits.MAX_FILTERS -> validationMessage = "Maximum ten Time-Based Filters are allowed."
+                            parsed.size > TimeBasedOrderFilterLimits.MAX_FILTERS -> validationMessage = "Maximum ten Time-Based Order Filters are allowed."
                             else -> { onSave(parsed); validationMessage = null }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = accent)
-                ) { Text("Save Time-Based Filters", color = Color.White) }
+                ) { Text("Save Time-Based Order Filters", color = Color.White) }
             }
         }
+    }
+    pendingDeleteRow?.let { (rowIndex, row) ->
+        AlertDialog(
+            modifier = Modifier.testTag("time_based_delete_confirmation"),
+            onDismissRequest = { pendingDeleteRow = null },
+            title = { Text("Delete Time-Based Order Filter ${rowIndex + 1}?") },
+            text = {
+                Text("This filter row will be removed from the editor. Tap Save to apply the deletion.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        drafts = drafts.filterNot { it.id == row.id }
+                        validationMessage = null
+                        pendingDeleteRow = null
+                    },
+                    modifier = Modifier.testTag("time_based_delete_confirm")
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { pendingDeleteRow = null },
+                    modifier = Modifier.testTag("time_based_delete_cancel")
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
     if (paused) {
         Surface(
@@ -319,7 +359,7 @@ fun TimeBasedOrderFiltersCard(
                         onClick = onActivate,
                         modifier = Modifier.fillMaxWidth().testTag("time_based_activate_family")
                     ) {
-                        Text("Activate Time-Based Filters")
+                        Text("Activate Time-Based Order Filters")
                     }
                 }
             }
@@ -357,7 +397,7 @@ fun SmartOrderAcceptHomeCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Independent scoring gate. When Time-Based Filters are also ON, both gates must pass.",
+                    "Independent scoring gate. When Time-Based Order Filters are also ON, both gates must pass.",
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 10.sp
                 )

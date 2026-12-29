@@ -200,7 +200,7 @@ private fun AdminFlexFilterCard(
                     modifier = Modifier.testTag("admin_flex_filter_toggle")
                 )
             }
-            Text("If all three Flex Filter limits match, accept without GO TO / NO GO. Otherwise, check Main, Additional and Extra Amount Filters with their normal GO TO / NO GO rules. Ride Controls still apply.",
+            Text("If all three Flex Filter limits match, accept without GO TO / NO GO. Otherwise, check Main Filter and Multiple Filters with their normal GO TO / NO GO rules. Ride Controls still apply.",
                 fontSize = 11.sp, color = palette.secondary)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
@@ -369,7 +369,7 @@ private fun AdminPickupGuardCard(
                     Text("Flex Filter has priority while ON.", fontSize = 10.sp, color = secondaryText)
                 }
                 if (config.isFastestModeEnabled && !config.adminFlexFilterEnabled) {
-                    Text("Manual Choice takes priority over Random Mode.",
+                    Text("Manual Choice takes priority over Quick Random.",
                         fontSize = 10.sp, color = secondaryText)
                 }
             }
