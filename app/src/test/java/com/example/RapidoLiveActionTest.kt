@@ -210,26 +210,33 @@ class RapidoLiveActionTest {
 
     @Test
     fun timeBasedFamilyPausesMainFilterEvenWhenMainWouldPass() = runTest {
+
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 filterMode = FilterMode.BOTH,
                 isMainFilterEnabled = true,
                 fareFilterConfig = FareFilterConfig(minFareRupees = 50f),
                 distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 3.5f, maxDropDistanceKm = 50f),
-                timeBasedFiltersMasterEnabled = true,
-                timeBasedFilters = listOf(
-                    TimeBasedOrderFilter(
-                        id = "exclusive-time-based",
-                        enabled = true,
-                        minFareRupees = 80f,
-                        maxPickupKm = 0.6f,
-                        maxDropTimeMinutes = 25f
-                    )
-                ),
-                activeRideFilterFamilyMode = RideFilterFamilyMode.TIME_BASED
+                activeRideFilterFamilyMode = RideFilterFamilyMode.STANDARD
             )
         )
-        awaitRuntimeFilterConfig { it.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED }
+        preferencesRepository.setTimeBasedFilters(
+            listOf(
+                TimeBasedOrderFilter(
+                    id = "exclusive-time-based",
+                    enabled = true,
+                    minFareRupees = 80f,
+                    maxPickupKm = 0.6f,
+                    maxDropTimeMinutes = 25f
+                )
+            )
+        )
+        preferencesRepository.setTimeBasedFiltersMasterEnabled(true)
+        awaitRuntimeFilterConfig {
+            it.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED &&
+                it.timeBasedFiltersMasterEnabled &&
+                it.timeBasedFilters.any { row -> row.enabled && row.isComplete() }
+        }
 
         val offer = RideRuleInput(
             platform = RidePlatform.RAPIDO,
@@ -255,26 +262,33 @@ class RapidoLiveActionTest {
 
     @Test
     fun timeBasedFamilyPausesSavedQuickRandomAndUsesOnlyTimeBasedRows() = runTest {
+
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
                 isFastestModeEnabled = true,
                 isMainFilterEnabled = true,
                 fareFilterConfig = FareFilterConfig(minFareRupees = 50f),
                 distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 3.5f, maxDropDistanceKm = 50f),
-                timeBasedFiltersMasterEnabled = true,
-                timeBasedFilters = listOf(
-                    TimeBasedOrderFilter(
-                        id = "tbf-vs-random",
-                        enabled = true,
-                        minFareRupees = 80f,
-                        maxPickupKm = 0.6f,
-                        maxDropTimeMinutes = 25f
-                    )
-                ),
-                activeRideFilterFamilyMode = RideFilterFamilyMode.TIME_BASED
+                activeRideFilterFamilyMode = RideFilterFamilyMode.STANDARD
             )
         )
-        awaitRuntimeFilterConfig { it.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED }
+        preferencesRepository.setTimeBasedFilters(
+            listOf(
+                TimeBasedOrderFilter(
+                    id = "tbf-vs-random",
+                    enabled = true,
+                    minFareRupees = 80f,
+                    maxPickupKm = 0.6f,
+                    maxDropTimeMinutes = 25f
+                )
+            )
+        )
+        preferencesRepository.setTimeBasedFiltersMasterEnabled(true)
+        awaitRuntimeFilterConfig {
+            it.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED &&
+                it.timeBasedFiltersMasterEnabled &&
+                it.timeBasedFilters.any { row -> row.enabled && row.isComplete() }
+        }
 
         val offer = RideRuleInput(
             platform = RidePlatform.RAPIDO,
