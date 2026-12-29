@@ -35,7 +35,7 @@ data class TimeBasedOrderFilter(
 }
 /**
  * Conservative drop-time estimate shared by Rapido notifications, History and
- * Time-Based Order Filters. This is distance-based, not a traffic-aware route ETA.
+ * Time-Based Filters. This is distance-based, not a traffic-aware route ETA.
  */
 object TimeBasedDropTimeEstimator {
     const val BUFFER_MINUTES = 5
