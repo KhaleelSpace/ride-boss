@@ -8,6 +8,7 @@ import com.example.model.AccountStatus
 import com.example.model.AreaAction
 import com.example.model.AcceptState
 import com.example.model.DistanceFilterConfig
+import com.example.model.DynamicFilterRule
 import com.example.model.FareFilterConfig
 import com.example.model.FilterMode
 import com.example.model.GoToGroup
@@ -354,6 +355,89 @@ class RapidoLiveActionTest {
         assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
         assertTrue(result.actionExecuted)
         assertEquals(1, mockExecutor.acceptCallCount)
+    }
+
+    @Test
+    fun legacyExtraAmountRowsCannotAcceptRapidoOffers() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                isMainFilterEnabled = false,
+                additionalNormalFilters = emptyList(),
+                extraFiltersMasterEnabled = true,
+                extraAmountFilters = listOf(
+                    DynamicFilterRule(
+                        id = "legacy-extra-amount",
+                        enabled = true,
+                        minimumRupees = 50f
+                    )
+                ),
+                activeRideFilterFamilyMode = RideFilterFamilyMode.STANDARD
+            )
+        )
+        awaitRuntimeFilterConfig {
+            !it.isMainFilterEnabled &&
+                it.additionalNormalFilters?.isEmpty() == true &&
+                it.extraAmountFilters.any { row -> row.enabled }
+        }
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 180f,
+            pickupDistanceKm = 0.4f,
+            pickupArea = "Tad Bun",
+            dropDistanceKm = 4.8f,
+            dropArea = "Yakutpura",
+            bookingId = "RP_LEGACY_EXTRA_DISABLED"
+        )
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals("Legacy Extra Amount rows must not participate in live matching",
+            RuleDecision.IGNORE, result.ruleResult.decision)
+        assertEquals("NO_HOME_FILTERS_ENABLED_RULE", result.ruleResult.appliedRule)
+        assertFalse(result.actionExecuted)
+        assertEquals(0, mockExecutor.acceptCallCount)
+    }
+
+    @Test
+    fun legacyGlobalFilterModeDoesNotChangeMainFareAndDistanceEvaluation() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.FARE,
+                isMainFilterEnabled = true,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 50f),
+                distanceFilterConfig = DistanceFilterConfig(
+                    maxPickupDistanceKm = 0.6f,
+                    maxDropDistanceKm = 50f
+                ),
+                activeRideFilterFamilyMode = RideFilterFamilyMode.STANDARD
+            )
+        )
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 100f,
+            pickupDistanceKm = 0.7f,
+            pickupArea = "Tad Bun",
+            dropDistanceKm = 4.8f,
+            dropArea = "Yakutpura",
+            bookingId = "RP_LEGACY_GLOBAL_MODE_IGNORED"
+        )
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals("Legacy Global Filter Mode is not a live evaluation mode",
+            RuleDecision.IGNORE, result.ruleResult.decision)
+        assertFalse(result.actionExecuted)
+        assertEquals(0, mockExecutor.acceptCallCount)
     }
 
     @Test
