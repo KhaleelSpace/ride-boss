@@ -474,7 +474,8 @@ class UserDataSyncRepositoryTest {
         )
         val expectedCleanDefaults = UserSettingsBackupDto().copy(
             multipleFiltersMasterEnabled = false,
-            extraFiltersMasterEnabled = false
+            extraFiltersMasterEnabled = false,
+            activeRideFilterFamilyMode = "STANDARD"
         )
         assertEquals(
             "Fresh-install settings must normalize to the repository's clean defaults",
