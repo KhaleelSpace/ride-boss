@@ -1160,7 +1160,9 @@ private fun CompactHomeFilters(
 
 
     val timeBasedModeActive =
-        config.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED
+        config.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED &&
+            config.timeBasedFiltersMasterEnabled &&
+            config.timeBasedFilters.any { it.enabled && it.isComplete() }
 
     Column(
         modifier = modifier.fillMaxWidth(),
