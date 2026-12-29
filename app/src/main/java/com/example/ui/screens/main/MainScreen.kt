@@ -53,6 +53,7 @@ import com.example.model.AREAS_VALIDATION_NOTICE_MS
 import com.example.model.isAreasValidationNotice
 import com.example.model.DirectFilterToggle
 import com.example.model.DirectNumericField
+import com.example.model.RideFilterFamilyMode
 import com.example.model.DynamicFilterRule
 import com.example.rules.AccessManager
 import com.example.repository.UserDataSyncRepository
@@ -445,7 +446,9 @@ fun MainScreen(
                         onValidationError = filtersViewModel::reportValidationError,
                         actionSnackbarHost = actionSnackbarHost,
                         goToGroups = goToGroups,
-                        noGoAreas = noGoAreas
+                        noGoAreas = noGoAreas,
+                        timeBasedModeActive = filterConfig.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED,
+                        onActivateStandardFilterFamily = filtersViewModel::activateStandardFilterFamily
                     )
                 }
 
