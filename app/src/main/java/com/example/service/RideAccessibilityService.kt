@@ -167,27 +167,20 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     fun performTapGesture(x: Float, y: Float): Boolean {
-        // Diagnostics are intentionally separate from dispatch behavior so the live
-        // Accept target and its strict Rapido foreground checks remain unchanged.
+        // Diagnostics-only instrumentation. The existing target coordinates, foreground
+        // gate, gesture description, callback result and timeout remain unchanged.
         val startedAt = android.os.SystemClock.elapsedRealtime()
-        Log.i("RideBossRapidoSpeed", "[TAP GESTURE BEGIN] targetX=${x.toInt()} targetY=${y.toInt()}")
+        Log.i("RideBossRapidoSpeed", "[TAP GESTURE BEGIN]")
 
         // Never dispatch a gesture if the foreground app is not exactly Rapido Captain.
         if (!isRapidoForegroundForAutomation()) {
-            Log.w(
-                "RideBossRapidoSpeed",
-                "[TAP GESTURE BLOCKED] reason=rapido_context_not_safe elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}"
-            )
+            Log.w("RideBossRapidoSpeed", "[TAP GESTURE BLOCKED] reason=rapido_context_not_safe")
             return false
         }
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) {
-            Log.w(
-                "RideBossRapidoSpeed",
-                "[TAP GESTURE BLOCKED] reason=api_below_24 elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}"
-            )
+            Log.w("RideBossRapidoSpeed", "[TAP GESTURE BLOCKED] reason=api_below_24")
             return false
         }
-
         val path = android.graphics.Path().apply { moveTo(x, y) }
         val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 50)
         val gesture = android.accessibilityservice.GestureDescription.Builder().addStroke(stroke).build()
@@ -197,56 +190,33 @@ class RideAccessibilityService : AccessibilityService() {
             dispatchGesture(gesture, object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
                     result = true
-                    Log.i(
-                        "RideBossRapidoSpeed",
-                        "[TAP GESTURE CALLBACK] outcome=completed elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}"
-                    )
+                    Log.i("RideBossRapidoSpeed", "[TAP GESTURE CALLBACK] outcome=completed elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
                     latch.countDown()
                 }
-
                 override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
                     result = false
-                    Log.w(
-                        "RideBossRapidoSpeed",
-                        "[TAP GESTURE CALLBACK] outcome=cancelled elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}"
-                    )
+                    Log.w("RideBossRapidoSpeed", "[TAP GESTURE CALLBACK] outcome=cancelled elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
                     latch.countDown()
                 }
             }, null)
-        } catch (error: Exception) {
-            Log.w(
-                "RideBossRapidoSpeed",
-                "[TAP GESTURE DISPATCH ERROR] exception=${error.javaClass.simpleName}"
-            )
+        } catch (_: Exception) {
+            Log.w("RideBossRapidoSpeed", "[TAP GESTURE DISPATCH ERROR] elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
             false
         }
-
         if (!dispatched) {
-            Log.w(
-                "RideBossRapidoSpeed",
-                "[TAP GESTURE DISPATCH REJECTED] elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}"
-            )
+            Log.w("RideBossRapidoSpeed", "[TAP GESTURE DISPATCH REJECTED] elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
             return false
         }
-
         val callbackArrived = try {
             latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
         } catch (_: InterruptedException) {
             Log.w("RideBossRapidoSpeed", "[TAP GESTURE WAIT INTERRUPTED]")
             false
         }
-
         if (!callbackArrived) {
-            Log.w(
-                "RideBossRapidoSpeed",
-                "[TAP GESTURE CALLBACK TIMEOUT] waitMs=500 elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}"
-            )
+            Log.w("RideBossRapidoSpeed", "[TAP GESTURE CALLBACK TIMEOUT] waitMs=500 elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
         }
-        Log.i(
-            "RideBossRapidoSpeed",
-            "[TAP GESTURE RESULT] dispatchAccepted=$dispatched callbackArrived=$callbackArrived " +
-                "successful=$result elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}"
-        )
+        Log.i("RideBossRapidoSpeed", "[TAP GESTURE RESULT] dispatchAccepted=$dispatched callbackArrived=$callbackArrived successful=$result elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
         return result
     }
 
