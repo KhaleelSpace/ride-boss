@@ -14,6 +14,8 @@ import com.example.model.GoToGroup
 import com.example.model.MembershipStatus
 import com.example.model.NoGoArea
 import com.example.model.RideFilterConfig
+import com.example.model.RideFilterFamilyMode
+import com.example.model.TimeBasedOrderFilter
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
 import com.example.model.RideHistoryOutcome
@@ -204,6 +206,95 @@ class RapidoLiveActionTest {
         assertEquals(1, history.size)
         assertEquals("SUCCESS-ACCEPTED", history[0].decision)
         assertEquals(145f, history[0].fare, 0.1f)
+    }
+
+    @Test
+    fun timeBasedFamilyPausesMainFilterEvenWhenMainWouldPass() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.BOTH,
+                isMainFilterEnabled = true,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 50f),
+                distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 3.5f, maxDropDistanceKm = 50f),
+                timeBasedFiltersMasterEnabled = true,
+                timeBasedFilters = listOf(
+                    TimeBasedOrderFilter(
+                        id = "exclusive-time-based",
+                        enabled = true,
+                        minFareRupees = 80f,
+                        maxPickupKm = 0.6f,
+                        maxDropTimeMinutes = 25f
+                    )
+                ),
+                activeRideFilterFamilyMode = RideFilterFamilyMode.TIME_BASED
+            )
+        )
+        awaitRuntimeFilterConfig { it.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED }
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 100f,
+            pickupDistanceKm = 0.7f,
+            pickupArea = "Tad Bun",
+            dropDistanceKm = 4.8f,
+            dropArea = "Yakutpura",
+            bookingId = "RP_TBF_EXCLUSIVE_MISS"
+        )
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
+        assertEquals("TIME_BASED_FILTER_NO_MATCH_RULE", result.ruleResult.appliedRule)
+        assertFalse(result.actionExecuted)
+        assertEquals("Time-Based mode must not dispatch through a passing Main Filter", 0, mockExecutor.acceptCallCount)
+    }
+
+    @Test
+    fun standardFamilyIgnoresSavedTimeBasedRowsAndUsesMainFilter() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                filterMode = FilterMode.BOTH,
+                isMainFilterEnabled = true,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 50f),
+                distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 3.5f, maxDropDistanceKm = 50f),
+                timeBasedFiltersMasterEnabled = true,
+                timeBasedFilters = listOf(
+                    TimeBasedOrderFilter(
+                        id = "paused-time-based",
+                        enabled = true,
+                        minFareRupees = 80f,
+                        maxPickupKm = 0.6f,
+                        maxDropTimeMinutes = 25f
+                    )
+                ),
+                activeRideFilterFamilyMode = RideFilterFamilyMode.STANDARD
+            )
+        )
+        awaitRuntimeFilterConfig { it.activeRideFilterFamilyMode == RideFilterFamilyMode.STANDARD }
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 100f,
+            pickupDistanceKm = 0.7f,
+            pickupArea = "Tad Bun",
+            dropDistanceKm = 4.8f,
+            dropArea = "Yakutpura",
+            bookingId = "RP_STANDARD_PAUSES_TBF"
+        )
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.ACCEPT, result.ruleResult.decision)
+        assertTrue(result.actionExecuted)
+        assertEquals(1, mockExecutor.acceptCallCount)
     }
 
     @Test
