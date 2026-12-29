@@ -379,7 +379,7 @@ fun DynamicFilterSection(
         if (expanded) {
             drafts.forEachIndexed { index, draft ->
                 key(draft.id) {
-                    val visibleNumber = index + if (extra) 1 else 2
+                    val visibleNumber = index + 1
                     // Keep the ordinary dynamic filter cards consistently Emerald
                     // in both themes; do not inherit the shared rainbow palette's
                     // purple/lilac slots outside Smart Filter Mode.
