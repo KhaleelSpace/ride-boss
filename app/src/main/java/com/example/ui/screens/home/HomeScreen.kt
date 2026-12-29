@@ -1033,38 +1033,7 @@ private fun ActiveHomeDashboard(
             onSetTimeBasedFiltersMasterEnabled = onSetTimeBasedFiltersMasterEnabled
         )
 
-        // Preview B standard quick-access cards; Driver Portal Bento stays web-only.
-        Text(
-            text = "QUICK ACCESS",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.7.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("home_quick_access_heading")
-        )
-        Card(
-            modifier = Modifier.fillMaxWidth().testTag("home_quick_access_card"),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
-                width = 1.dp
-            )
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                ShortcutListRow("Filters", "6 filters", Icons.Default.Tune, onNavigateToFilters,
-                    Modifier.testTag("home_shortcut_filters"))
-                HorizontalDivider(color = rideBossConceptCardBorder())
-                ShortcutListRow("Areas", "GO TO / NO GO", Icons.Default.LocationOn, onNavigateToAreas,
-                    Modifier.testTag("home_shortcut_areas"))
-                HorizontalDivider(color = rideBossConceptCardBorder())
-                ShortcutListRow("History", "Ride records", Icons.Default.History, onNavigateToHistory,
-                    Modifier.testTag("home_shortcut_history"))
-                HorizontalDivider(color = rideBossConceptCardBorder())
-                ShortcutListRow("Settings", "Preferences", Icons.Default.Settings, onNavigateToSettings,
-                    Modifier.testTag("home_shortcut_settings"))
-            }
-        }
+
     }
 }
 
