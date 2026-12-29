@@ -319,11 +319,15 @@ class UserDataSyncRepository(
             // The preferences repository reports an empty rule set's master switch as OFF.
             // Normalize the incoming snapshot and the clean baseline to the same derived value.
             multipleFiltersMasterEnabled = hasNormalRules && payload.settings.multipleFiltersMasterEnabled,
-            extraFiltersMasterEnabled = hasExtraRules && payload.settings.extraFiltersMasterEnabled
+            extraFiltersMasterEnabled = hasExtraRules && payload.settings.extraFiltersMasterEnabled,
+            // Old backups have no family field. Retain their previous Time-Based master intent.
+            activeRideFilterFamilyMode = payload.settings.activeRideFilterFamilyMode
+                ?: if (payload.settings.timeBasedFiltersMasterEnabled) "TIME_BASED" else "STANDARD"
         )
         val cleanDefaults = UserSettingsBackupDto().copy(
             multipleFiltersMasterEnabled = false,
-            extraFiltersMasterEnabled = false
+            extraFiltersMasterEnabled = false,
+            activeRideFilterFamilyMode = "STANDARD"
         )
         return normalizedSettings != cleanDefaults ||
             payload.goToGroups.isNotEmpty() ||
