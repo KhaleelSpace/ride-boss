@@ -612,7 +612,7 @@ class HomeFilterUiContractTest {
         assertTrue(dynamic.contains("Undo filter deletion"))
         assertTrue(dynamic.contains("placeholder = if (extra) \"\" else \"75\""))
         assertTrue(dynamic.contains("placeholder = if (extra) \"\" else \"1.2\""))
-        assertTrue(dynamic.contains("placeholder = if (extra) \"\" else \"10.5\""))
+        assertTrue(dynamic.contains("placeholder = if (extra) \"\" else \"30.5\""))
         assertTrue(dynamic.contains("fontSize = 12.sp,\n                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)"))
 
         // Main Filter examples are UI placeholders only, never pre-filled saved values.
