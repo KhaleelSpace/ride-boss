@@ -146,4 +146,20 @@ class RapidoFastPathContractTest {
         assertTrue(config.contains("android:canPerformGestures=\"true\""))
     }
 
+    @Test
+    fun rapidoAcceptLookupPrefersNativeTextAndRetainsAllFallbacks() {
+        val adapter = source("platform/PlatformAdapters.kt")
+        val search = adapter.substringAfter("private fun searchAcceptInNode(")
+            .substringBefore("private fun getHighestAncestor(")
+
+        val nativeTextLookup = search.indexOf("findAccessibilityNodeInfosByText(\"Accept\")")
+        val resourceIdFallback = search.indexOf("for (id in ACCEPT_VIEW_IDS)")
+        val structuralFallback = search.indexOf("return searchAcceptInHierarchy(root)")
+
+        assertTrue("Native Accept text lookup must be attempted first", nativeTextLookup >= 0)
+        assertTrue("Known Rapido view IDs remain as compatibility fallback", resourceIdFallback > nativeTextLookup)
+        assertTrue("Structural hierarchy fallback remains available", structuralFallback > resourceIdFallback)
+        assertTrue("The complete known Rapido ID list remains intact", adapter.contains("\"com.rapido.rider:id/tv_accept\""))
+    }
+
 }
