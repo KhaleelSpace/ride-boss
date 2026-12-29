@@ -1986,6 +1986,89 @@ class RapidoLiveActionTest {
     }
 
     @Test
+    fun generatedRapidoIdentityChangeForSameOfferDoesNotDispatchOrWriteHistoryTwice() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        mockExecutor.customAcceptResult = RapidoAcceptResult.PendingConfirmation
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 185f,
+            pickupDistanceKm = 0.6f,
+            pickupArea = "Bellandur",
+            dropDistanceKm = 7.0f,
+            dropArea = "Marathahalli",
+            bookingId = "RL_visible_card_first"
+        )
+
+        val first = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+        assertEquals(com.example.model.AcceptState.PENDING_CONFIRMATION, first.acceptState)
+        assertEquals(1, mockExecutor.acceptCallCount)
+
+        // A recreated Rapido Accessibility window can assign a new ephemeral RL_ ID
+        // to the same offer. It must not issue a second Accept or create another row.
+        val duplicate = coordinator.processOffer(
+            offer = offer.copy(bookingId = "RL_visible_card_second"),
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+        assertEquals(com.example.model.AcceptState.IGNORED, duplicate.acceptState)
+        assertFalse(duplicate.actionExecuted)
+        assertEquals("Only one Accept dispatch is allowed for the same live card", 1, mockExecutor.acceptCallCount)
+        assertTrue(coordinator.hasPendingConfirmations())
+
+        coordinator.checkPendingConfirmations(
+            listOf("Sorry, order is already accepted by another captain")
+        )
+        val history = historyRepository.historyList.first()
+        assertEquals("Only one not-confirmed record is written for the regenerated card identity", 1, history.size)
+        assertEquals("ACCEPT DECISION", history.single().decision)
+    }
+
+    @Test
+    fun distinctStableRapidoBookingIdsRemainDistinctForIdenticalOfferDetails() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(isFastestModeEnabled = true)
+        )
+
+        val baseOffer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 185f,
+            pickupDistanceKm = 0.6f,
+            pickupArea = "Bellandur",
+            dropDistanceKm = 7.0f,
+            dropArea = "Marathahalli",
+            bookingId = "provider-booking-001"
+        )
+
+        val first = coordinator.processOffer(
+            offer = baseOffer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+        val second = coordinator.processOffer(
+            offer = baseOffer.copy(bookingId = "provider-booking-002"),
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertTrue(first.actionExecuted)
+        assertTrue(second.actionExecuted)
+        assertEquals("Different stable booking IDs must not be collapsed", 2, mockExecutor.acceptCallCount)
+        assertEquals(2, historyRepository.historyList.first().size)
+    }
+
+    @Test
     fun testPopup_A_ConfirmedRapidoOfferShows0500Popup() = runTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(isFastestModeEnabled = true)
