@@ -313,7 +313,8 @@ class HomeFilterUiContractTest {
         assertFalse(filters.contains("filters_extra_amount_filters"))
         assertFalse(filters.contains("DirectFilterToggle.EXTRA_MASTER"))
         assertFalse(filters.contains("DynamicFilterSection("))
-        assertTrue(dynamic.contains("MAX_RULES"))
+        assertTrue(dynamic.contains("MAX_NORMAL_RULES"))
+        assertTrue(dynamic.contains("MAX_EXTRA_RULES"))
         assertTrue(dynamic.contains("onPersistRules"))
         assertFalse(filters.contains("SAVE FILTERS 4–6"))
         assertFalse(filters.contains("isFilter4Enabled"))
@@ -322,10 +323,12 @@ class HomeFilterUiContractTest {
     @Test
     fun multipleFilterRowsAreNumberedOneThroughTenWithinTheirOwnSection() {
         val dynamic = source("ui/components/DynamicFilterSection.kt")
+        val limits = source("model/DynamicFilterRule.kt")
         assertTrue(dynamic.contains("val visibleNumber = index + 1"))
         assertTrue(dynamic.contains("\"MULTIPLE FILTER \$visibleNumber\""))
         assertTrue(dynamic.contains("\"Multiple Filter \$visibleNumber\""))
-        assertTrue(dynamic.contains("MAX_NORMAL_RULES = 10"))
+        assertTrue(limits.contains("const val MAX_NORMAL_RULES = 10"))
+        assertTrue(limits.contains("const val MAX_EXTRA_RULES = 5"))
         assertTrue(dynamic.contains("text = \"\$sectionDisplayTitle (Max \$maxRules)\""))
     }
 
