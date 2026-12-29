@@ -460,7 +460,7 @@ fun DynamicFilterSection(
                                             text = if (extra) {
                                                 "EXTRA FILTER $visibleNumber"
                                             } else {
-                                                "FILTER $visibleNumber"
+                                                "MULTIPLE FILTER $visibleNumber"
                                             },
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
@@ -470,7 +470,7 @@ fun DynamicFilterSection(
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = if (extra) "Extra Filter $visibleNumber" else "Filter $visibleNumber",
+                                        text = if (extra) "Extra Filter $visibleNumber" else "Multiple Filter $visibleNumber",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.content
