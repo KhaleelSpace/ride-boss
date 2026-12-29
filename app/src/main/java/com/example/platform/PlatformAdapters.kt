@@ -2606,6 +2606,21 @@ class RapidoAdapter(
             }
         }
 
+        // A single displayed total is a usable base fare only when Rapido explicitly
+        // labels it "Total Fare" and the same offer card contains no separate tip evidence.
+        // Do not infer a base from a bare currency amount or from a card that mentions a
+        // customer-added tip whose header split was not verified.
+        val hasExplicitTotalFareLabel = cleanTexts.any {
+            Regex("""\btotal\s+fare\b""", RegexOption.IGNORE_CASE).containsMatchIn(it)
+        }
+        val hasSeparateTipEvidence = cleanTexts.any { text ->
+            val lower = text.lowercase()
+            Regex("""\btip\b""", RegexOption.IGNORE_CASE).containsMatchIn(text) ||
+                lower.contains("customer added") ||
+                lower.contains("extra from customer")
+        }
+        val verifiedSingleTotalAsBase = hasExplicitTotalFareLabel && !hasSeparateTipEvidence
+
         // 4. Fallback to single fare from individual nodes
         for (i in cleanTexts.indices) {
             val node = cleanTexts[i]
@@ -2615,12 +2630,24 @@ class RapidoAdapter(
             if (isUnrelatedFareContext(prev) || isUnrelatedFareContext(next)) continue
 
             val f = extractSingleFare(node)
-            if (f != null) return RapidoFareDetails(totalFare = f, baseFare = null, tipFare = null)
+            if (f != null) {
+                return RapidoFareDetails(
+                    totalFare = f,
+                    baseFare = f.takeIf { verifiedSingleTotalAsBase },
+                    tipFare = null
+                )
+            }
         }
 
         // 5. Fallback to single fare from combined string
         val single = extractSingleFare(combined)
-        return if (single != null) RapidoFareDetails(totalFare = single, baseFare = null, tipFare = null) else null
+        return if (single != null) {
+            RapidoFareDetails(
+                totalFare = single,
+                baseFare = single.takeIf { verifiedSingleTotalAsBase },
+                tipFare = null
+            )
+        } else null
     }
 
     private fun extractSingleFare(text: String): Float? {
