@@ -45,6 +45,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -778,12 +779,15 @@ fun RideFilterSettingsCard(
     onMaxDropChange: (String) -> Unit,
     onMaxDropCommit: () -> Unit = {},
     tagPrefix: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    paused: Boolean = false,
+    pauseMessage: String = "FROZEN • Paused by the other filter family • Saved settings preserved",
+    onActivate: (() -> Unit)? = null
 ) {
     val palette = rideBossMainFilterCardColors() // Dedicated 21st Deep Indigo, separate from 20 shared colors
     val secondaryText = palette.secondary
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().alpha(if (paused) 0.55f else 1f),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
             containerColor = palette.background
@@ -840,6 +844,7 @@ fun RideFilterSettingsCard(
                     Switch(
                         checked = enabled,
                         onCheckedChange = onEnabledChange,
+                        enabled = !paused,
                         colors = rideBossSwitchColors(),
                         modifier = Modifier
                             .scale(0.78f)
@@ -858,6 +863,7 @@ fun RideFilterSettingsCard(
                     onCommit = onMinFareCommit,
                     label = "Min Fare ₹",
                     testTag = "${tagPrefix}_min_fare",
+                    enabled = !paused,
                     modifier = Modifier.weight(1f)
                 )
                 RideFilterNumberField(
@@ -866,6 +872,7 @@ fun RideFilterSettingsCard(
                     onCommit = onMaxPickupCommit,
                     label = "Max Pickup",
                     testTag = "${tagPrefix}_max_pickup",
+                    enabled = !paused,
                     modifier = Modifier.weight(1f)
                 )
                 RideFilterNumberField(
@@ -874,8 +881,38 @@ fun RideFilterSettingsCard(
                     onCommit = onMaxDropCommit,
                     label = "Max Drop",
                     testTag = "${tagPrefix}_max_drop",
+                    enabled = !paused,
                     modifier = Modifier.weight(1f)
                 )
+            }
+        }
+    }
+}
+
+    if (paused) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_frozen_notice"),
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    text = pauseMessage,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (onActivate != null) {
+                    OutlinedButton(
+                        onClick = onActivate,
+                        modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_activate_family")
+                    ) {
+                        Text("Activate Standard Filters")
+                    }
+                }
             }
         }
     }
@@ -893,7 +930,8 @@ private fun RideFilterNumberField(
     onCommit: () -> Unit,
     label: String,
     testTag: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     val focusManager = LocalFocusManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -902,7 +940,7 @@ private fun RideFilterNumberField(
     val currentOnCommit = rememberUpdatedState(onCommit)
 
     fun commitCompletedDraft() {
-        if (isCompletedMainFilterNumberDraft(currentValue.value)) currentOnCommit.value()
+        if (enabled && isCompletedMainFilterNumberDraft(currentValue.value)) currentOnCommit.value()
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -933,6 +971,7 @@ private fun RideFilterNumberField(
             maxLines = 1
         )
         OutlinedTextField(
+        enabled = enabled,
         value = value,
         onValueChange = { raw ->
             onValueChange(raw.filter { ch -> ch.isDigit() || ch == '.' })
