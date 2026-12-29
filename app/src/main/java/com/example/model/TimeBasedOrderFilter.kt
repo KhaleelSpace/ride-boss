@@ -165,14 +165,9 @@ object TimeBasedFilterDecisionPolicy {
         detail: TimeBasedFilterHistoryDetail
     ): RideRuleResult {
         val diagnostic = detail.message
-        val areaOrSafetyDecision =
-            current.appliedRule.contains("NO_GO", ignoreCase = true) ||
-                current.appliedRule.contains("GO_TO", ignoreCase = true) ||
-                current.appliedRule.contains("PICKUP_REJECT", ignoreCase = true) ||
-                current.appliedRule.contains("PICKUP_GUARD", ignoreCase = true) ||
-                current.appliedRule.startsWith("ADMIN_FLEX") ||
-                current.appliedRule.startsWith("FASTEST_MODE")
-        if (areaOrSafetyDecision) {
+        // Only replace an ordinary home-filter miss. Area, platform, ride-type,
+        // bundle, pickup-safety, custom GO TO and admin decisions remain untouched.
+        if (current.appliedRule !in rescuableHomeFilterMisses) {
             return current.copy(
                 reason = listOf(current.reason, diagnostic).filter { it.isNotBlank() }.joinToString(" | ")
             )
@@ -188,5 +183,4 @@ object TimeBasedFilterDecisionPolicy {
             reason = "No enabled Time-Based Filter matched • $diagnostic",
             appliedRule = "TIME_BASED_FILTER_NO_MATCH_RULE"
         )
-    }
-}
+    }}
