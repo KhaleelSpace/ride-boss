@@ -13,6 +13,7 @@ import com.example.model.AcceptState
 import com.example.model.GoToGroup
 import com.example.model.NoGoArea
 import com.example.model.RideFilterConfig
+import com.example.model.RideFilterFamilyMode
 import com.example.model.RidePlatform
 import com.example.model.RidePopupData
 import com.example.model.RideRuleInput
@@ -1014,15 +1015,30 @@ class RideProcessingCoordinator(
             )
         }
 
-        // Blocked pickup exclusions are a veto. Manual Pickup Guard applies only
-        // when enabled and never overrides an active Flex Filter rule.
+        // The active Time-Based family pauses Main, Multiple and Extra Amount filters
+        // in the rule input only. Persisted values and individual ON/OFF switches stay intact.
+        val timeBasedFamilyActive = offer.platform == RidePlatform.RAPIDO &&
+            filterConfig.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED &&
+            filterConfig.timeBasedFiltersMasterEnabled &&
+            filterConfig.timeBasedFilters.any { it.enabled && it.isComplete() }
+        val ruleEvaluationConfig = if (timeBasedFamilyActive) {
+            filterConfig.copy(
+                isMainFilterEnabled = false,
+                additionalNormalFilters = filterConfig.effectiveNormalFilters().map { it.copy(enabled = false) },
+                multipleFiltersMasterEnabled = false,
+                extraAmountFilters = filterConfig.extraAmountFilters.map { it.copy(enabled = false) },
+                extraFiltersMasterEnabled = false
+            )
+        } else filterConfig
+
+        // Blocked pickup exclusions and GO TO / NO GO remain authoritative in either family.
         fun evaluateConfiguredRide(): RideRuleResult {
-            ruleEngine.evaluateAdminPickupReject(offer, filterConfig)?.let { return it }
+            ruleEngine.evaluateAdminPickupReject(offer, ruleEvaluationConfig)?.let { return it }
             return if (offer.platform == RidePlatform.RAPIDO &&
-                filterConfig.pickupRejectGuardEnabled && !filterConfig.adminFlexFilterEnabled) {
-                ruleEngine.evaluatePickupRejectGuard(offer, filterConfig, noGoAreas, goToGroups)
+                ruleEvaluationConfig.pickupRejectGuardEnabled && !ruleEvaluationConfig.adminFlexFilterEnabled) {
+                ruleEngine.evaluatePickupRejectGuard(offer, ruleEvaluationConfig, noGoAreas, goToGroups)
             } else {
-                ruleEngine.evaluateRide(offer, filterConfig, noGoAreas, goToGroups)
+                ruleEngine.evaluateRide(offer, ruleEvaluationConfig, noGoAreas, goToGroups)
             }
         }
 
@@ -1069,15 +1085,11 @@ class RideProcessingCoordinator(
         generatedRapidoContentFingerprint?.let { markOfferProcessed(it) }
 
         var ruleResult = evaluateConfiguredRide()
-        // Time-Based rows are an independent Rapido filter family (OR with
-        // Main/Multiple/Extra). A matching row may qualify an otherwise ordinary
-        // filter miss, but can never bypass NO GO, GO TO mismatch/custom settings,
-        // platform/ride-type gates, pickup vetoes, or other non-filter decisions.
-        // Drop minutes remain distance-estimated, not live traffic ETA.
-        if (
-            offer.platform == RidePlatform.RAPIDO &&
-            filterConfig.timeBasedFiltersMasterEnabled
-        ) {
+        // Time-Based is exclusive when selected: only its saved rows can qualify ordinary
+        // filter decisions. In Standard mode its saved rows are paused, not erased.
+        // NO GO, GO TO, pickup safety, platform and ride-type gates remain authoritative.
+        // Drop minutes remain a distance-based estimate, not live traffic ETA.
+        if (timeBasedFamilyActive) {
             val dropDistance = offer.dropDistanceKm?.takeIf { it.isFinite() && it > 0f }
             val dropMinutes = dropDistance?.let {
                 TimeBasedDropTimeEstimator.estimateMinutes(it)?.toFloat()
@@ -1092,7 +1104,7 @@ class RideProcessingCoordinator(
                 val detailWithEstimateNote = detail.copy(
                     message = "${detail.message} | Drop time includes a ${TimeBasedDropTimeEstimator.BUFFER_MINUTES} min buffer; it is estimated from distance, not live traffic."
                 )
-                ruleResult = com.example.model.TimeBasedFilterDecisionPolicy.applyAsAlternative(
+                ruleResult = com.example.model.TimeBasedFilterDecisionPolicy.applyExclusive(
                     current = ruleResult,
                     detail = detailWithEstimateNote
                 )
