@@ -335,8 +335,8 @@ fun DynamicFilterSection(
                         Spacer(Modifier.width(10.dp))
                         val masterStatus = when {
                             masterEnabled -> "$enabledCount active | Saved rows highlighted"
-                            enabledCount > 0 -> "$enabledCount active â€¢ Master OFF"
-                            else -> "All OFF â€¢ Tap Show to edit"
+                            enabledCount > 0 -> "$enabledCount active | Master OFF"
+                            else -> "All OFF | Tap Show to edit"
                         }
                         Text(
                             text = masterStatus,
