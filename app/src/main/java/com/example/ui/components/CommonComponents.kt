@@ -887,7 +887,6 @@ fun RideFilterSettingsCard(
             }
         }
     }
-}
 
     if (paused) {
         Surface(
