@@ -334,7 +334,7 @@ class HomeFilterUiContractTest {
         assertTrue(homeControls.contains("var extraRideControlsExpanded by remember { mutableStateOf(false) }"))
 
         // The Multiple Filters master status must not contain mojibake separators.
-        assertTrue(dynamic.contains("$enabledCount active | Saved rows highlighted"))
+        assertTrue(dynamic.contains("\$enabledCount active | Saved rows highlighted"))
         assertFalse(dynamic.contains("â€¢"))
     }
 
