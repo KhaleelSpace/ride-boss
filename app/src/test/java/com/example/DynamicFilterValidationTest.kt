@@ -103,7 +103,8 @@ class DynamicFilterValidationTest {
         }
         assertEquals(10, tenNormal.size)
         assertEquals(10, DynamicFilterRules.addOne(tenNormal).size)
-        assertEquals(6, DynamicFilterRules.addOne(fiveExtra, DynamicFilterRules.MAX_EXTRA_RULES).size)
+        assertEquals(5, DynamicFilterRules.addOne(fiveExtra.take(4), DynamicFilterRules.MAX_EXTRA_RULES).size)
+        assertEquals(5, DynamicFilterRules.addOne(fiveExtra, DynamicFilterRules.MAX_EXTRA_RULES).size)
         assertEquals("Maximum 10 Multiple Filters reached.", DynamicFilterRules.maximumMessage(false))
         assertEquals("Maximum 5 Extra Amount Filters reached.", DynamicFilterRules.maximumMessage(true))
     }
