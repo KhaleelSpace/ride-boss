@@ -70,7 +70,6 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.DistanceFilterConfig
 import com.example.model.FareFilterConfig
-import com.example.model.FilterMode
 import com.example.model.GoToGroup
 import com.example.model.NoGoGroup
 import com.example.model.RideFilterConfig
