@@ -123,6 +123,31 @@ class TimeBasedFiltersMasterToggleTest {
     }
 
     @Test
+    fun quickRandomActivationSelectsStandardFamilyWithoutChangingTimeBasedRows() = runBlocking {
+        repository.setTimeBasedFilters(rules())
+        repository.setTimeBasedFiltersMasterEnabled(true)
+
+        repository.setDirectToggle(DirectFilterToggle.QUICK_RANDOM, true)
+
+        val saved = repository.filterConfig.first()
+        assertEquals(RideFilterFamilyMode.STANDARD, saved.activeRideFilterFamilyMode)
+        assertTrue(saved.isFastestModeEnabled)
+        assertTrue(saved.timeBasedFiltersMasterEnabled)
+        assertEquals(rules().map { it.copy(enabled = true) }, saved.timeBasedFilters)
+    }
+
+    @Test
+    fun legacyTimeBasedMasterOnSelectsTimeBasedFamilyWhenNoModeKeyExists() = runBlocking {
+        context.dataStore.edit { prefs ->
+            prefs[booleanPreferencesKey("time_based_filters_master_v1")] = true
+        }
+        assertEquals(
+            RideFilterFamilyMode.TIME_BASED,
+            RidePreferencesRepository(context).filterConfig.first().activeRideFilterFamilyMode
+        )
+    }
+
+    @Test
     fun masterOnRejectsIncompleteRowsWithoutPartiallyEnablingRules() = runBlocking {
         val incomplete = listOf(
             TimeBasedOrderFilter(
