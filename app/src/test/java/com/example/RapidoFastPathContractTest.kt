@@ -134,4 +134,16 @@ class RapidoFastPathContractTest {
         assertFalse(taken.contains("clicksDispatched = 1"))
         assertFalse(failed.contains("clicksDispatched = 1"))
     }
+
+    @Test
+    fun accessibilityServiceDeclaresGestureCapabilityForTapFallback() {
+        val configPath = listOf(
+            File("src/main/res/xml/accessibility_service_config.xml"),
+            File("app/src/main/res/xml/accessibility_service_config.xml")
+        ).first { it.isFile }
+        val config = configPath.readText()
+
+        assertTrue(config.contains("android:canPerformGestures=\"true\""))
+    }
+
 }
