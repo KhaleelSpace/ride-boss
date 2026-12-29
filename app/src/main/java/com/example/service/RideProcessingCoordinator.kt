@@ -1025,7 +1025,9 @@ class RideProcessingCoordinator(
                 additionalNormalFilters = filterConfig.effectiveNormalFilters().map { it.copy(enabled = false) },
                 multipleFiltersMasterEnabled = false,
                 extraAmountFilters = filterConfig.extraAmountFilters.map { it.copy(enabled = false) },
-                extraFiltersMasterEnabled = false
+                extraFiltersMasterEnabled = false,
+                // Random Mode is also paused for this evaluation, but its saved switch is preserved.
+                isFastestModeEnabled = false
             )
         } else filterConfig
 
