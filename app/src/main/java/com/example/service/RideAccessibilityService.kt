@@ -167,9 +167,6 @@ class RideAccessibilityService : AccessibilityService() {
     }
 
     fun performTapGesture(x: Float, y: Float): Boolean {
-        // Diagnostics-only instrumentation. Existing gesture dispatch and safety gates stay unchanged.
-        val startedAt = android.os.SystemClock.elapsedRealtime()
-
         // Never dispatch a gesture if the foreground app is not exactly Rapido Captain.
         if (!isRapidoForegroundForAutomation()) return false
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.N) return false
@@ -182,29 +179,20 @@ class RideAccessibilityService : AccessibilityService() {
             dispatchGesture(gesture, object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
                     result = true
-                    Log.i("RideBossRapidoSpeed", "[TAP GESTURE CALLBACK] outcome=completed elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
                     latch.countDown()
                 }
                 override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
                     result = false
-                    Log.w("RideBossRapidoSpeed", "[TAP GESTURE CALLBACK] outcome=cancelled elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
                     latch.countDown()
                 }
             }, null)
         } catch (_: Exception) {
             false
         }
-        Log.i("RideBossRapidoSpeed", "[TAP GESTURE DISPATCH] accepted=$dispatched elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
         if (!dispatched) return false
-        val callbackArrived = try {
+        try {
             latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-        } catch (_: InterruptedException) {
-            false
-        }
-        if (!callbackArrived) {
-            Log.w("RideBossRapidoSpeed", "[TAP GESTURE CALLBACK TIMEOUT] waitMs=500 elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
-        }
-        Log.i("RideBossRapidoSpeed", "[TAP GESTURE RESULT] dispatchAccepted=$dispatched callbackArrived=$callbackArrived successful=$result elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}")
+        } catch (_: InterruptedException) {}
         return result
     }
 
