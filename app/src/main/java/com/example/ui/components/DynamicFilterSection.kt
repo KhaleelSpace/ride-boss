@@ -576,7 +576,8 @@ fun DynamicFilterSection(
                                             if (it.id == draft.id) it.copy(min = value) else it
                                         }
                                     },
-                                    label = if (extra) "Min Extra ₹" else "Min Fare ₹",
+                                    label = if (extra) "Min Extra ₹" else "Fare (₹)",
+                                    placeholder = if (extra) "" else "75",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_min",
                                     onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 0) },
                                     modifier = Modifier.weight(1f),
@@ -589,7 +590,8 @@ fun DynamicFilterSection(
                                             if (it.id == draft.id) it.copy(pickup = value) else it
                                         }
                                     },
-                                    label = "Max Pickup",
+                                    label = "Max Pickup (km)",
+                                    placeholder = if (extra) "" else "1.2",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_pickup",
                                     onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 1) },
                                     modifier = Modifier.weight(1f),
@@ -602,7 +604,8 @@ fun DynamicFilterSection(
                                             if (it.id == draft.id) it.copy(drop = value) else it
                                         }
                                     },
-                                    label = "Max Drop",
+                                    label = "Max Drop (km)",
+                                    placeholder = if (extra) "" else "30.5",
                                     testTag = (if (extra) "extra_" else "normal_") + draft.id + "_drop",
                                     onCommit = { commitCriterion(drafts.firstOrNull { it.id == draft.id } ?: draft, 2) },
                                     modifier = Modifier.weight(1f),
@@ -707,7 +710,8 @@ private fun DynamicFilterNumberField(
     label: String,
     testTag: String,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    placeholder: String = ""
 ) {
     val focusManager = LocalFocusManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -750,6 +754,15 @@ private fun DynamicFilterNumberField(
         value = value,
         onValueChange = { raw ->
             if (enabled) onValueChange(raw.filter { ch -> ch.isDigit() || ch == '.' })
+        },
+        placeholder = {
+            if (placeholder.isNotBlank()) {
+                Text(
+                    text = placeholder,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 0.55f else 0.78f)
+                )
+            }
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
