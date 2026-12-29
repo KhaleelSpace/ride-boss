@@ -96,6 +96,7 @@ import com.example.model.MembershipPlan
 import com.example.model.MembershipStatus
 import com.example.model.RideDashboardStats
 import com.example.model.RideFilterConfig
+import com.example.model.RideFilterFamilyMode
 import com.example.model.TimeBasedOrderFilter
 import com.example.model.FareFilterConfig
 import com.example.model.DistanceFilterConfig
@@ -184,6 +185,8 @@ fun HomeScreen(
     onSaveEtaFilter: (Boolean, String, String, String) -> Unit = { _, _, _, _ -> },
     onSaveTimeBasedFilters: (List<TimeBasedOrderFilter>) -> Unit = {},
     onSetTimeBasedFiltersMasterEnabled: (Boolean) -> Unit = {},
+    onActivateStandardFilterFamily: () -> Unit = {},
+    onActivateTimeBasedFilterFamily: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val premiumAccessAllowed = user != null && AccessManager.isPremiumAccessAllowed(user)
@@ -301,6 +304,8 @@ fun HomeScreen(
                 onSaveEtaFilter = onSaveEtaFilter,
                 onSaveTimeBasedFilters = onSaveTimeBasedFilters,
                 onSetTimeBasedFiltersMasterEnabled = onSetTimeBasedFiltersMasterEnabled,
+                onActivateStandardFilterFamily = onActivateStandardFilterFamily,
+                onActivateTimeBasedFilterFamily = onActivateTimeBasedFilterFamily,
                 isEngineEnabled = isEngineEnabled,
                 dashboardStats = dashboardStats,
                 onToggleRideBoss = {
@@ -685,6 +690,8 @@ private fun ActiveHomeDashboard(
     onSaveEtaFilter: (Boolean, String, String, String) -> Unit,
     onSaveTimeBasedFilters: (List<TimeBasedOrderFilter>) -> Unit,
     onSetTimeBasedFiltersMasterEnabled: (Boolean) -> Unit,
+    onActivateStandardFilterFamily: () -> Unit,
+    onActivateTimeBasedFilterFamily: () -> Unit,
     isEngineEnabled: Boolean = true,
     dashboardStats: RideDashboardStats,
     onToggleRideBoss: () -> Unit,
@@ -1148,6 +1155,9 @@ private fun CompactHomeFilters(
 
 
 
+    val timeBasedModeActive =
+        config.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1195,7 +1205,10 @@ private fun CompactHomeFilters(
             maxDrop = mainMaxDrop,
             onMaxDropChange = { mainMaxDrop = it; mainDropEdited = true },
             onMaxDropCommit = { commitMain(DirectNumericField.MAIN_DROP, mainMaxDrop) },
-            tagPrefix = "home_main"
+            tagPrefix = "home_main",
+            paused = timeBasedModeActive,
+            pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
+            onActivate = onActivateStandardFilterFamily
         )
 
 
@@ -1204,7 +1217,10 @@ private fun CompactHomeFilters(
             masterEnabled = config.timeBasedFiltersMasterEnabled,
             onSave = onSaveTimeBasedFilters,
             onMasterEnabledChange = onSetTimeBasedFiltersMasterEnabled,
-            actionSnackbarHost = actionSnackbarHost
+            actionSnackbarHost = actionSnackbarHost,
+            paused = !timeBasedModeActive,
+            pauseMessage = "FROZEN • Paused by Standard Filters • Saved settings preserved",
+            onActivate = onActivateTimeBasedFilterFamily
         )
 
         SmartOrderAcceptHomeCard(
@@ -1235,7 +1251,10 @@ private fun CompactHomeFilters(
             onMasterEnabledChange = { enabled ->
                 onSetToggle(DirectFilterToggle.MULTIPLE_MASTER, enabled)
             },
-            modifier = Modifier.testTag("home_multiple_ride_filters")
+            modifier = Modifier.testTag("home_multiple_ride_filters"),
+            paused = timeBasedModeActive,
+            pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
+            onActivate = onActivateStandardFilterFamily
         )
 
         HomeRideControlFeatures(
@@ -1250,7 +1269,7 @@ private fun CompactHomeFilters(
             modifier = Modifier.testTag("home_ride_control_features")
         )
 
-        if (!config.isMainFilterEnabled &&
+        if (!timeBasedModeActive && !config.isMainFilterEnabled &&
             config.effectiveNormalFilters().none { it.enabled }
 
         ) {
