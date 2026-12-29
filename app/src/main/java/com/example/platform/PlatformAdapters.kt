@@ -426,26 +426,51 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         val clickableNode = findClickableTarget(acceptNode, stopAtAncestor = cardContainer) ?: acceptNode
         if (!belongsToCard(clickableNode) ||
             !isFreshRapidoAcceptTarget(root, acceptNode) ||
-            !isFreshRapidoClickTarget(root, clickableNode)
+            !isFreshRapidoClickTarget(root, clickableNode) ||
+            (clickableNode != acceptNode && isContainerOrOversizedTarget(clickableNode, cardContainer))
         ) {
             return RapidoAcceptResult.Failed("Prevalidated clickable target is no longer safe")
         }
 
-        var dispatched = try {
-            clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        } catch (_: Exception) {
-            false
-        }
+        // Keep diagnostics structural and privacy-safe: never emit Rapido card/customer text.
+        val acceptBounds = Rect()
+        val clickableBounds = Rect()
+        runCatching { acceptNode.getBoundsInScreen(acceptBounds) }
+        runCatching { clickableNode.getBoundsInScreen(clickableBounds) }
+        Log.i(
+            DIAG_TAG,
+            " [FAST ACCEPT TARGET] exactClass=${acceptNode.className} " +
+                "exactViewId=${acceptNode.viewIdResourceName} exactBounds=$acceptBounds " +
+                "exactClickable=${isClickableOrHasClickAction(acceptNode)} " +
+                "actionClass=${clickableNode.className} actionViewId=${clickableNode.viewIdResourceName} " +
+                "actionBounds=$clickableBounds actionClickable=${isClickableOrHasClickAction(clickableNode)}"
+        )
 
-        if (!dispatched && clickableNode != acceptNode &&
-            belongsToCard(acceptNode) &&
-            isFreshRapidoAcceptTarget(root, acceptNode)
-        ) {
-            dispatched = try {
+        // Prefer the exact semantic Accept CTA. A Rapido clickable ancestor can report
+        // ACTION_CLICK success without activating its child control; use it only as a
+        // bounded same-card fallback after the exact CTA declines the action.
+        var dispatched = if (isClickableOrHasClickAction(acceptNode)) {
+            try {
                 acceptNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             } catch (_: Exception) {
                 false
             }
+        } else {
+            false
+        }
+        Log.i(DIAG_TAG, "[FAST ACCEPT EXACT CTA CLICK] success=$dispatched bounds=$acceptBounds")
+
+        if (!dispatched && clickableNode != acceptNode &&
+            belongsToCard(clickableNode) &&
+            !isContainerOrOversizedTarget(clickableNode, cardContainer) &&
+            isFreshRapidoClickTarget(root, clickableNode)
+        ) {
+            dispatched = try {
+                clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            } catch (_: Exception) {
+                false
+            }
+            Log.i(DIAG_TAG, "[FAST ACCEPT CLICKABLE PARENT FALLBACK] success=$dispatched bounds=$clickableBounds")
         }
 
         // Preserve Ride Boss's previously working gesture fallback: tap the freshly
