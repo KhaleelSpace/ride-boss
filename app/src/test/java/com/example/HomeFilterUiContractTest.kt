@@ -53,7 +53,8 @@ class HomeFilterUiContractTest {
         assertTrue(timeBased.contains("Time-Based Order Filters (Max "))
         assertTrue(timeBased.contains("Turn all Time-Based Order Filters ON or OFF."))
         assertTrue(timeBased.contains("Save Time-Based Order Filters"))
-        assertTrue(timeBased.contains("Activate Time-Based Order Filters"))
+        assertFalse(timeBased.contains("Activate Time-Based Order Filters"))
+        assertTrue(home.contains("buttonLabel = \"Activate Time-Based Order Filters\""))
         assertTrue(dynamic.contains("MULTIPLE FILTER \$visibleNumber"))
         assertTrue(dynamic.contains("Multiple Filter \$visibleNumber"))
         assertFalse(dynamic.contains("\"FILTER \$visibleNumber\""))
@@ -574,6 +575,28 @@ class HomeFilterUiContractTest {
         assertFalse(filters.contains("onSaveGlobalFilterMode"))
         assertFalse(main.contains("onSaveGlobalFilterMode = filtersViewModel::saveGlobalFilterMode"))
         assertTrue(main.contains("BottomTab.FILTERS ->"))
+    }
+
+
+    @Test
+    fun homeShowsOneStandardActivationAboveMainAndTimeBasedActivationBetweenMultipleAndTimeBased() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val timeBased = source("ui/components/TimeBasedOrderFiltersCard.kt")
+
+        val standardActivation = home.indexOf("testTag = \"standard_filter_family_activation\"")
+        val mainFilter = home.indexOf("title = \"Main Filter\"")
+        val multipleFilters = home.indexOf("title = \"Multiple Filters\"")
+        val timeBasedActivation = home.indexOf("testTag = \"time_based_filter_family_activation\"")
+        val timeBasedCard = home.indexOf("TimeBasedOrderFiltersCard(")
+
+        assertTrue("The single Standard activation must appear above Main Filter", standardActivation >= 0 && standardActivation < mainFilter)
+        assertTrue("Time-Based activation must sit below Multiple Filters", multipleFilters >= 0 && multipleFilters < timeBasedActivation)
+        assertTrue("Time-Based activation must sit above the Time-Based card", timeBasedActivation >= 0 && timeBasedActivation < timeBasedCard)
+        assertEquals(1, Regex("buttonLabel = \\"Activate Standard Filters\\"").findAll(home).count())
+        assertEquals(1, Regex("buttonLabel = \\"Activate Time-Based Order Filters\\"").findAll(home).count())
+        assertEquals(1, Regex("onActivate = onActivateStandardFilterFamily").findAll(home).count())
+        assertEquals(1, Regex("onActivate = onActivateTimeBasedFilterFamily").findAll(home).count())
+        assertFalse(timeBased.contains("Text(\"Activate Time-Based Order Filters\")"))
     }
 
     @Test
