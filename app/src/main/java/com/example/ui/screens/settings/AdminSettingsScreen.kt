@@ -82,7 +82,7 @@ fun AdminSettingsScreen(
     }
 }
 
-/** These controls are available to every driver on Home, immediately below Multiple Ride Filters. */
+/** These controls are available to every driver on Home, immediately below Multiple Filters. */
 @Composable
 fun HomeRideControlFeatures(
     config: RideFilterConfig,
