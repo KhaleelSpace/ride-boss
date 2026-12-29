@@ -5,6 +5,7 @@ import com.example.model.DynamicFilterRules
 import com.example.model.RideFilterConfig
 import com.example.model.RidePlatform
 import com.example.model.RideRuleInput
+import com.example.model.SmartOrderScorer
 import com.example.model.RuleDecision
 import com.example.platform.RapidoAdapter
 import com.example.rules.RideRuleEngine
@@ -41,6 +42,31 @@ class DynamicExtraAmountFiltersTest {
         val details = rapido.parseNodeTexts(listOf("Customer added ₹30 extra", "₹86") + card)
         assertEquals(86f, details!!.fareInRupees, 0.01f)
         assertNull(details.extraAmountInRupees)
+    }
+
+    @Test fun explicitTotalFareWithoutTipEvidenceProvidesSmartOrderBaseFare() {
+        val offer = rapido.parseNodeTexts(
+            listOf("Total Fare", "₹99", "Pickup 0.2 km", "Drop 2.2 km", "Adjacent Zone", "Accept")
+        )
+        assertEquals(99f, offer!!.fareInRupees, 0.01f)
+        assertEquals(99f, offer.baseFareInRupees!!, 0.01f)
+        assertNull(offer.tipFareInRupees)
+        assertNull(offer.extraAmountInRupees)
+        assertTrue(SmartOrderScorer.score(offer) != null)
+    }
+
+    @Test fun explicitTotalFareWithUnverifiedCustomerTipKeepsSmartOrderScoreUnavailable() {
+        val offer = rapido.parseNodeTexts(
+            listOf(
+                "Total Fare", "₹99", "Customer added ₹5 extra",
+                "Pickup 0.2 km", "Drop 2.2 km", "Adjacent Zone", "Accept"
+            )
+        )
+        assertEquals(99f, offer!!.fareInRupees, 0.01f)
+        assertNull(offer.baseFareInRupees)
+        assertNull(offer.tipFareInRupees)
+        assertNull(offer.extraAmountInRupees)
+        assertNull(SmartOrderScorer.score(offer))
     }
 
     @Test fun legacyExtraAmountRulesAreIgnoredByAutomaticAcceptance() {
