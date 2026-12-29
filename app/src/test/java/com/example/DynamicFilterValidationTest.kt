@@ -94,26 +94,30 @@ class DynamicFilterValidationTest {
         assertEquals(listOf(populated), DynamicFilterRules.persistable(rules))
     }
 
-    @Test fun maximumFiveRulesStopsAddingAndShowsExactMessageInBothSections() {
-        val five = (1..DynamicFilterRules.MAX_RULES).map {
-            DynamicFilterRule(id = "rule-$it", minimumRupees = it.toFloat())
+    @Test fun multipleFiltersAllowsTenRowsWhileExtraAmountFiltersRemainAtFive() {
+        val tenNormal = (1..DynamicFilterRules.MAX_NORMAL_RULES).map {
+            DynamicFilterRule(id = "normal-rule-$it", minimumRupees = it.toFloat())
         }
-        assertEquals(5, five.size)
-        assertEquals(5, DynamicFilterRules.addOne(five).size)
-        assertEquals("Maximum 5 additional filters reached.", DynamicFilterRules.maximumMessage(false))
+        val fiveExtra = (1..DynamicFilterRules.MAX_EXTRA_RULES).map {
+            DynamicFilterRule(id = "extra-rule-$it", minimumRupees = it.toFloat())
+        }
+        assertEquals(10, tenNormal.size)
+        assertEquals(10, DynamicFilterRules.addOne(tenNormal).size)
+        assertEquals(6, DynamicFilterRules.addOne(fiveExtra, DynamicFilterRules.MAX_EXTRA_RULES).size)
+        assertEquals("Maximum 10 Multiple Filters reached.", DynamicFilterRules.maximumMessage(false))
         assertEquals("Maximum 5 Extra Amount Filters reached.", DynamicFilterRules.maximumMessage(true))
     }
 
-    @Test fun existingTwentyRulesRemainValidAndPersistableForSafeReductionToFive() {
+    @Test fun existingTwentyRulesRemainValidAndPersistableForSafeReductionToTen() {
         val existingTwenty = (1..DynamicFilterRules.MAX_STORED_RULES).map {
             DynamicFilterRule(id = "legacy-rule-$it", minimumRupees = it.toFloat())
         }
         assertTrue(DynamicFilterRules.allValid(existingTwenty))
         assertEquals(20, DynamicFilterRules.persistable(existingTwenty).size)
 
-        val userReducedToFive = existingTwenty.take(DynamicFilterRules.MAX_RULES)
-        assertTrue(DynamicFilterRules.allValid(userReducedToFive))
-        assertEquals(5, userReducedToFive.size)
+        val userReducedToTen = existingTwenty.take(DynamicFilterRules.MAX_NORMAL_RULES)
+        assertTrue(DynamicFilterRules.allValid(userReducedToTen))
+        assertEquals(10, userReducedToTen.size)
         assertFalse(DynamicFilterRules.allValid(existingTwenty + DynamicFilterRule("overflow", minimumRupees = 21f)))
     }
 
