@@ -64,17 +64,19 @@ class HomeFilterUiContractTest {
     }
 
     @Test
-    fun homePreviewBQuickAccessUsesStandardCardsWithoutAndroidBento() {
+    fun homeOmitsDuplicateQuickAccessAndKeepsBottomTabNavigation() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val main = source("ui/screens/main/MainScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
 
-        assertTrue(home.contains("home_shortcut_filters"))
-        assertTrue(home.contains("home_shortcut_areas"))
-        assertTrue(home.contains("home_shortcut_history"))
-        assertTrue(home.contains("home_shortcut_settings"))
-        assertTrue(home.contains("home_quick_access_heading"))
-        assertTrue(home.contains("ShortcutListRow("))
+        assertFalse(home.contains("QUICK ACCESS"))
+        assertFalse(home.contains("home_quick_access_"))
+        assertFalse(home.contains("home_shortcut_"))
+        assertFalse(home.contains("ShortcutListRow("))
+        assertTrue(main.contains("BottomTab.FILTERS ->"))
+        assertTrue(main.contains("BottomTab.AREAS ->"))
+        assertTrue(main.contains("BottomTab.HISTORY ->"))
+        assertTrue(main.contains("BottomTab.MORE ->"))
         assertTrue(home.contains("RideBossBrandHeader("))
         assertTrue(home.contains("home_page_title"))
         assertTrue(home.contains("logoTestTag = \"home_profile_logo\""))
