@@ -82,7 +82,7 @@ fun AdminSettingsScreen(
     }
 }
 
-/** These controls are available to every driver on Home, immediately below Multiple Ride Filters. */
+/** These controls are available to every driver on Home, immediately below Multiple Filters. */
 @Composable
 fun HomeRideControlFeatures(
     config: RideFilterConfig,
@@ -95,7 +95,7 @@ fun HomeRideControlFeatures(
     onValidationError: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var extraRideControlsExpanded by remember { mutableStateOf(true) }
+    var extraRideControlsExpanded by remember { mutableStateOf(false) }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)

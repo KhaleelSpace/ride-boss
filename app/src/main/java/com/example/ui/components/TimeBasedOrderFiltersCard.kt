@@ -133,7 +133,7 @@ fun TimeBasedOrderFiltersCard(
             lastPersistedRules = rules
         }
     }
-    var expanded by remember { mutableStateOf(true) }
+    var expanded by remember { mutableStateOf(false) }
     var validationMessage by remember { mutableStateOf<String?>(null) }
     val enabledCount = drafts.count { it.enabled }
     val feedbackScope = rememberCoroutineScope()
@@ -152,17 +152,17 @@ fun TimeBasedOrderFiltersCard(
                     color = rideBossSoftSurface(Color(0xFFD5F0EC), Color(0xFF24534D))
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Schedule, contentDescription = "Time-Based Order Filters", tint = accent, modifier = Modifier.size(27.dp))
+                        Icon(Icons.Filled.Schedule, contentDescription = "Time-Based Filters", tint = accent, modifier = Modifier.size(27.dp))
                     }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Time-Based Order Filters (Max ${TimeBasedOrderFilterLimits.MAX_FILTERS})", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
+                    Text("Time-Based Filters (Max ${TimeBasedOrderFilterLimits.MAX_FILTERS})", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
                     Text("${drafts.size}/${TimeBasedOrderFilterLimits.MAX_FILTERS} added | $enabledCount ON", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent, modifier = Modifier.testTag("time_based_filters_counter"))
                 }
             }
 
-            Text("Turn all Time-Based Order Filters ON or OFF.", fontSize = 11.sp, lineHeight = 16.sp, color = secondaryText)
+            Text("Turn all Time-Based Filters ON or OFF.", fontSize = 11.sp, lineHeight = 16.sp, color = secondaryText)
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(
@@ -284,7 +284,7 @@ fun TimeBasedOrderFiltersCard(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = accent)
-                ) { Text("Save Time-Based Order Filters", color = Color.White) }
+                ) { Text("Save Time-Based Filters", color = Color.White) }
             }
         }
     }

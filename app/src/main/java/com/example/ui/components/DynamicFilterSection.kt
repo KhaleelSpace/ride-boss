@@ -210,11 +210,12 @@ fun DynamicFilterSection(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         val sectionDisplayTitle = title.substringBefore(" (Max").ifBlank {
-            if (extra) "Extra Amount Filters" else "Multiple Ride Filters"
+            if (extra) "Extra Amount Filters" else "Multiple Filters"
         }
+        val maxRules = if (extra) DynamicFilterRules.MAX_EXTRA_RULES else DynamicFilterRules.MAX_NORMAL_RULES
         val addedCount = rules.size
         val enabledCount = rules.count { it.enabled }
-        val canAddRule = drafts.size < DynamicFilterRules.MAX_RULES
+        val canAddRule = drafts.size < maxRules
 
         Card(
             modifier = Modifier
@@ -242,7 +243,7 @@ fun DynamicFilterSection(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (extra) Icons.Filled.Payments else Icons.Filled.Tune,
-                                contentDescription = if (extra) "Extra Amount Filters" else "Multiple Ride Filters",
+                                contentDescription = if (extra) "Extra Amount Filters" else "Multiple Filters",
                                 tint = rideBossSoftSurface(Color(0xFF286A43), Color(0xFFA7DEC0)),
                                 modifier = Modifier.size(27.dp)
                             )
@@ -251,14 +252,14 @@ fun DynamicFilterSection(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "$sectionDisplayTitle (Max ${DynamicFilterRules.MAX_RULES})",
+                            text = "$sectionDisplayTitle (Max $maxRules)",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.testTag(if (extra) "extra_filter_section_title" else "normal_filter_section_title")
                         )
                         Text(
-                            text = "$addedCount/${DynamicFilterRules.MAX_RULES} added | $enabledCount ON",
+                            text = "$addedCount/$maxRules added | $enabledCount ON",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = accent,
@@ -268,7 +269,7 @@ fun DynamicFilterSection(
                 }
 
                 Text(
-                    text = if (extra) "Turn all Extra Amount Filters ON or OFF." else "Turn all Multiple Ride Filters ON or OFF.",
+                    text = if (extra) "Turn all Extra Amount Filters ON or OFF." else "Turn all Multiple Filters ON or OFF.",
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
                     color = secondaryText,
@@ -284,7 +285,7 @@ fun DynamicFilterSection(
                     OutlinedButton(
                         enabled = canAddRule,
                         onClick = {
-                            if (drafts.size < DynamicFilterRules.MAX_RULES) {
+                            if (drafts.size < maxRules) {
                                 drafts = drafts + Draft.from(DynamicFilterRules.fresh())
                                 expanded = true
                             }
@@ -293,7 +294,7 @@ fun DynamicFilterSection(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text(if (canAddRule) "Add" else "${DynamicFilterRules.MAX_RULES} Max")
+                        Text(if (canAddRule) "Add" else "$maxRules Max")
                     }
                     Spacer(Modifier.width(8.dp))
                     OutlinedButton(
@@ -333,9 +334,9 @@ fun DynamicFilterSection(
                         }
                         Spacer(Modifier.width(10.dp))
                         val masterStatus = when {
-                            masterEnabled -> "$enabledCount active â€¢ Saved rows highlighted"
-                            enabledCount > 0 -> "$enabledCount active â€¢ Master OFF"
-                            else -> "All OFF â€¢ Tap Show to edit"
+                            masterEnabled -> "$enabledCount active | Saved rows highlighted"
+                            enabledCount > 0 -> "$enabledCount active | Master OFF"
+                            else -> "All OFF | Tap Show to edit"
                         }
                         Text(
                             text = masterStatus,
@@ -364,9 +365,9 @@ fun DynamicFilterSection(
             )
         }
 
-        if (rules.size > DynamicFilterRules.MAX_RULES) {
+        if (rules.size > maxRules) {
             Text(
-                text = "${rules.size} saved filters are preserved. Remove ${rules.size - DynamicFilterRules.MAX_RULES} to reach the new maximum of ${DynamicFilterRules.MAX_RULES}.",
+                text = "${rules.size} saved filters are preserved. Remove ${rules.size - maxRules} to reach the new maximum of $maxRules.",
                 color = MaterialTheme.colorScheme.error,
                 fontSize = 11.sp,
                 modifier = Modifier.testTag(
@@ -378,7 +379,7 @@ fun DynamicFilterSection(
         if (expanded) {
             drafts.forEachIndexed { index, draft ->
                 key(draft.id) {
-                    val visibleNumber = index + if (extra) 1 else 2
+                    val visibleNumber = index + 1
                     // Keep the ordinary dynamic filter cards consistently Emerald
                     // in both themes; do not inherit the shared rainbow palette's
                     // purple/lilac slots outside Smart Filter Mode.
@@ -459,7 +460,7 @@ fun DynamicFilterSection(
                                             text = if (extra) {
                                                 "EXTRA FILTER $visibleNumber"
                                             } else {
-                                                "FILTER $visibleNumber"
+                                                "MULTIPLE FILTER $visibleNumber"
                                             },
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
@@ -469,7 +470,7 @@ fun DynamicFilterSection(
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = if (extra) "Extra Filter $visibleNumber" else "Filter $visibleNumber",
+                                        text = if (extra) "Extra Filter $visibleNumber" else "Multiple Filter $visibleNumber",
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.content

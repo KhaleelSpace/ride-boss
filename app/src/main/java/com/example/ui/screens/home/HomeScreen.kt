@@ -8,7 +8,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,13 +32,9 @@ import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CurrencyRupee
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Pause
@@ -47,7 +42,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -1033,38 +1027,7 @@ private fun ActiveHomeDashboard(
             onSetTimeBasedFiltersMasterEnabled = onSetTimeBasedFiltersMasterEnabled
         )
 
-        // Preview B standard quick-access cards; Driver Portal Bento stays web-only.
-        Text(
-            text = "QUICK ACCESS",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.7.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("home_quick_access_heading")
-        )
-        Card(
-            modifier = Modifier.fillMaxWidth().testTag("home_quick_access_card"),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = rideBossConceptCardSurface()),
-            border = CardDefaults.outlinedCardBorder().copy(
-                brush = androidx.compose.ui.graphics.SolidColor(rideBossConceptCardBorder()),
-                width = 1.dp
-            )
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                ShortcutListRow("Filters", "6 filters", Icons.Default.Tune, onNavigateToFilters,
-                    Modifier.testTag("home_shortcut_filters"))
-                HorizontalDivider(color = rideBossConceptCardBorder())
-                ShortcutListRow("Areas", "GO TO / NO GO", Icons.Default.LocationOn, onNavigateToAreas,
-                    Modifier.testTag("home_shortcut_areas"))
-                HorizontalDivider(color = rideBossConceptCardBorder())
-                ShortcutListRow("History", "Ride records", Icons.Default.History, onNavigateToHistory,
-                    Modifier.testTag("home_shortcut_history"))
-                HorizontalDivider(color = rideBossConceptCardBorder())
-                ShortcutListRow("Settings", "Preferences", Icons.Default.Settings, onNavigateToSettings,
-                    Modifier.testTag("home_shortcut_settings"))
-            }
-        }
+
     }
 }
 
@@ -1250,7 +1213,7 @@ private fun CompactHomeFilters(
         )
 
         DynamicFilterSection(
-            title = "Multiple Ride Filters",
+            title = "Multiple Filters",
             helper = "Additional independent normal fare/pickup/drop choices.",
             extra = false,
             rules = config.effectiveNormalFilters(),
@@ -1612,43 +1575,6 @@ private fun LimitedHomeDashboard(
                 onSelectPlan = onSelectPlanForPayment
             )
         }
-    }
-}
-
-@Composable
-private fun ShortcutListRow(
-    title: String,
-    subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 54.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = rideBossConceptAccent(),
-            modifier = Modifier.size(21.dp)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface)
-            Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Icon(
-            imageVector = Icons.Default.ChevronRight,
-            contentDescription = "Open $title",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp)
-        )
     }
 }
 

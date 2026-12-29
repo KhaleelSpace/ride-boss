@@ -342,28 +342,18 @@ class RideBossAppWideThemeScreenshotTest {
 
     @Test fun homeLight() {
         capture("home_light", false, "home_automation_card", homeContent())
-        composeTestRule.onNodeWithTag("home_shortcut_filters").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_shortcut_areas").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_shortcut_history").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_shortcut_settings").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_todays_performance").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_profile_logo").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_page_title").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_quick_access_heading").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_today_accepted_fare").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_today_accepted_count").fetchSemanticsNode()
     }
 
     @Test fun homeDark() {
         capture("home_dark", true, "home_automation_card", homeContent())
-        composeTestRule.onNodeWithTag("home_shortcut_filters").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_shortcut_areas").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_shortcut_history").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_shortcut_settings").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_todays_performance").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_profile_logo").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_page_title").fetchSemanticsNode()
-        composeTestRule.onNodeWithTag("home_quick_access_heading").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_today_accepted_fare").fetchSemanticsNode()
         composeTestRule.onNodeWithTag("home_today_accepted_count").fetchSemanticsNode()
     }

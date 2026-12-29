@@ -42,29 +42,40 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("RIDE FILTERS"))
         assertTrue(home.contains("badge = \"FILTER 1\""))
         assertTrue(home.contains("title = \"Main Filter\""))
-        assertTrue(home.contains("title = \"Multiple Ride Filters\""))
+        assertTrue(home.contains("title = \"Multiple Filters\""))
         assertTrue(home.contains("config.effectiveNormalFilters()"))
         assertTrue(home.contains("DirectFilterToggle.MULTIPLE_MASTER"))
         assertFalse(home.contains("EtaFilterCard("))
         assertFalse(home.contains("home_eta_filter_card"))
-        assertTrue(dynamic.contains("MAX_RULES"))
+        assertTrue(dynamic.contains("MAX_NORMAL_RULES"))
+        assertTrue(dynamic.contains("MAX_EXTRA_RULES"))
+        val timeBased = source("ui/components/TimeBasedOrderFiltersCard.kt")
+        assertTrue(timeBased.contains("Time-Based Filters (Max "))
+        assertTrue(timeBased.contains("Turn all Time-Based Filters ON or OFF."))
+        assertTrue(timeBased.contains("Save Time-Based Filters"))
+        assertFalse(timeBased.contains("Time-Based Order Filters"))
+        assertTrue(dynamic.contains("MULTIPLE FILTER \$visibleNumber"))
+        assertTrue(dynamic.contains("Multiple Filter \$visibleNumber"))
+        assertFalse(dynamic.contains("\"FILTER \$visibleNumber\""))
         assertTrue(home.contains("home_profile_logo"))
         assertFalse(home.contains("SAVE FILTERS 1–3"))
         assertFalse(home.contains("pickup_reject_guard_card"))
     }
 
     @Test
-    fun homePreviewBQuickAccessUsesStandardCardsWithoutAndroidBento() {
+    fun homeOmitsDuplicateQuickAccessAndKeepsBottomTabNavigation() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val main = source("ui/screens/main/MainScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
 
-        assertTrue(home.contains("home_shortcut_filters"))
-        assertTrue(home.contains("home_shortcut_areas"))
-        assertTrue(home.contains("home_shortcut_history"))
-        assertTrue(home.contains("home_shortcut_settings"))
-        assertTrue(home.contains("home_quick_access_heading"))
-        assertTrue(home.contains("ShortcutListRow("))
+        assertFalse(home.contains("QUICK ACCESS"))
+        assertFalse(home.contains("home_quick_access_"))
+        assertFalse(home.contains("home_shortcut_"))
+        assertFalse(home.contains("ShortcutListRow("))
+        assertTrue(main.contains("BottomTab.FILTERS ->"))
+        assertTrue(main.contains("BottomTab.AREAS ->"))
+        assertTrue(main.contains("BottomTab.HISTORY ->"))
+        assertTrue(main.contains("BottomTab.MORE ->"))
         assertTrue(home.contains("RideBossBrandHeader("))
         assertTrue(home.contains("home_page_title"))
         assertTrue(home.contains("logoTestTag = \"home_profile_logo\""))
@@ -295,17 +306,48 @@ class HomeFilterUiContractTest {
         val home = source("ui/screens/home/HomeScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
         val dynamic = source("ui/components/DynamicFilterSection.kt")
-        assertTrue(home.contains("title = \"Multiple Ride Filters\""))
+        assertTrue(home.contains("title = \"Multiple Filters\""))
         assertTrue(home.contains("rules = config.effectiveNormalFilters()"))
         assertFalse(filters.contains("config.extraAmountFilters"))
         assertFalse(filters.contains("extra = true"))
         assertFalse(filters.contains("filters_extra_amount_filters"))
         assertFalse(filters.contains("DirectFilterToggle.EXTRA_MASTER"))
         assertFalse(filters.contains("DynamicFilterSection("))
-        assertTrue(dynamic.contains("MAX_RULES"))
+        assertTrue(dynamic.contains("MAX_NORMAL_RULES"))
+        assertTrue(dynamic.contains("MAX_EXTRA_RULES"))
         assertTrue(dynamic.contains("onPersistRules"))
         assertFalse(filters.contains("SAVE FILTERS 4–6"))
         assertFalse(filters.contains("isFilter4Enabled"))
+    }
+
+    @Test
+    fun multipleFilterRowsAreNumberedOneThroughTenWithinTheirOwnSection() {
+        val dynamic = source("ui/components/DynamicFilterSection.kt")
+        val limits = source("model/DynamicFilterRule.kt")
+        assertTrue(dynamic.contains("val visibleNumber = index + 1"))
+        assertTrue(dynamic.contains("\"MULTIPLE FILTER \$visibleNumber\""))
+        assertTrue(dynamic.contains("\"Multiple Filter \$visibleNumber\""))
+        assertTrue(limits.contains("const val MAX_NORMAL_RULES = 10"))
+        assertTrue(limits.contains("const val MAX_EXTRA_RULES = 5"))
+        assertTrue(dynamic.contains("text = \"\$sectionDisplayTitle (Max \$maxRules)\""))
+    }
+
+    @Test
+    fun homeSectionsDefaultCollapsedAndMultipleMasterStatusUsesCleanSeparator() {
+        val dynamic = source("ui/components/DynamicFilterSection.kt")
+        val timeBased = source("ui/components/TimeBasedOrderFiltersCard.kt")
+        val settings = source("ui/screens/settings/AdminSettingsScreen.kt")
+        val homeControls = settings.substringAfter("fun HomeRideControlFeatures(")
+            .substringBefore("private fun adminFlexNumber(")
+
+        // Match Multiple Filters: leaving Home and returning starts each section collapsed.
+        assertTrue(dynamic.contains("var expanded by remember { mutableStateOf(false) }"))
+        assertTrue(timeBased.contains("var expanded by remember { mutableStateOf(false) }"))
+        assertTrue(homeControls.contains("var extraRideControlsExpanded by remember { mutableStateOf(false) }"))
+
+        // The Multiple Filters master status must not contain mojibake separators.
+        assertTrue(dynamic.contains("\$enabledCount active | Saved rows highlighted"))
+        assertFalse(dynamic.contains("â€¢"))
     }
 
     @Test
@@ -383,7 +425,7 @@ class HomeFilterUiContractTest {
         val main = source("ui/screens/main/MainScreen.kt")
         val preferences = source("repository/RidePreferencesRepository.kt")
 
-        val multipleFiltersPosition = home.indexOf("title = \"Multiple Ride Filters\"")
+        val multipleFiltersPosition = home.indexOf("title = \"Multiple Filters\"")
         val adminControlsPosition = home.lastIndexOf("HomeRideControlFeatures(")
         assertTrue(multipleFiltersPosition >= 0)
         assertTrue(adminControlsPosition > multipleFiltersPosition)
@@ -513,7 +555,7 @@ class HomeFilterUiContractTest {
 
         // Main and Multiple filters remain available on Home.
         assertTrue(home.contains("title = \"Main Filter\""))
-        assertTrue(home.contains("title = \"Multiple Ride Filters\""))
+        assertTrue(home.contains("title = \"Multiple Filters\""))
         assertTrue(home.contains("config.effectiveNormalFilters()"))
 
         // Retired controls are absent from the active Filters screen.

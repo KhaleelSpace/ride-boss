@@ -260,14 +260,14 @@ class FiltersViewModel(
         val maxFilters = com.example.model.TimeBasedOrderFilterLimits.MAX_FILTERS
         if (filters.size > maxFilters || filters.map { it.id }.distinct().size != filters.size ||
             filters.any { !it.isValidForStorage() }) {
-            reportValidationError("Time Filters must contain at most $maxFilters valid, uniquely identified rows.")
+            reportValidationError("Time-Based Filters must contain at most $maxFilters valid, uniquely identified rows.")
             return
         }
-        commit("Time-Based Order Filters saved") {
+        commit("Time-Based Filters saved") {
             preferencesRepository.setTimeBasedFilters(filters)
             val saved = preferencesRepository.filterConfig.first()
             check(saved.timeBasedFilters == filters) {
-                "Time Filter settings could not be verified."
+                "Time-Based Filter settings could not be verified."
             }
             true
         }
