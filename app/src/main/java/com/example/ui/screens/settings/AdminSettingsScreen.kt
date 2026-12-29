@@ -200,7 +200,7 @@ private fun AdminFlexFilterCard(
                     modifier = Modifier.testTag("admin_flex_filter_toggle")
                 )
             }
-            Text("If all three Flex Filter limits match, accept without GO TO / NO GO. Otherwise, check Main, Additional and Extra Amount Filters with their normal GO TO / NO GO rules. Ride Controls still apply.",
+            Text("If all three Flex Filter limits match, accept without GO TO / NO GO. Otherwise, check Main Filter and Multiple Filters with their normal GO TO / NO GO rules. Ride Controls still apply.",
                 fontSize = 11.sp, color = palette.secondary)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
