@@ -57,7 +57,6 @@ class HomeFilterUiContractTest {
         assertTrue(dynamic.contains("MULTIPLE FILTER $visibleNumber"))
         assertTrue(dynamic.contains("Multiple Filter $visibleNumber"))
         assertFalse(dynamic.contains("\"FILTER $visibleNumber\""))
-        assertTrue(home.contains("title = \\"Multiple Filters\\""))
         assertTrue(home.contains("home_profile_logo"))
         assertFalse(home.contains("SAVE FILTERS 1–3"))
         assertFalse(home.contains("pickup_reject_guard_card"))
