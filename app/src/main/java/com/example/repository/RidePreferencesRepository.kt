@@ -586,7 +586,9 @@ class RidePreferencesRepository(private val context: Context) {
                 val updated = existing.map { it.copy(enabled = enabled) }
                 prefs[listKey] = encodeRules(updated)
                 prefs[key] = updated.isNotEmpty() && updated.all { it.enabled }
-                if (enabled) prefs[Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE] = RideFilterFamilyMode.STANDARD.name
+                if (enabled && setting == DirectFilterToggle.MULTIPLE_MASTER) {
+                    prefs[Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE] = RideFilterFamilyMode.STANDARD.name
+                }
             }
         } else {
             context.dataStore.edit { prefs ->
@@ -658,7 +660,7 @@ class RidePreferencesRepository(private val context: Context) {
             // still evaluate the remaining enabled rules independently.
             prefs[if (extra) Keys.EXTRA_FILTERS_MASTER else Keys.MULTIPLE_FILTERS_MASTER] =
                 rules.isNotEmpty() && rules.all { it.enabled }
-            if (rules.any { it.enabled }) {
+            if (!extra && rules.any { it.enabled }) {
                 prefs[Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE] = RideFilterFamilyMode.STANDARD.name
             }
         }
