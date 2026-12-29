@@ -34,8 +34,8 @@ data class DistanceFilterConfig(
 )
 
 data class RideFilterConfig(
-    // Global mode selects fare, distance, or both across every enabled Main/Multiple/Extra filter.
-    // It is persisted using the existing filter_mode_setting key and backup field.
+    // Legacy Global Filter Mode value retained only for older backup compatibility.
+    // The removed mode is not exposed in the UI and is not consulted by live rule evaluation.
     val filterMode: FilterMode = FilterMode.BOTH,
     // Filter 1 / Main Filter.
     val isMainFilterEnabled: Boolean = true,
