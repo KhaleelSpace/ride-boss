@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.TimeBasedOrderFilter
 import com.example.model.TimeBasedOrderFilterLimits
+import com.example.ui.theme.CrimsonRed
 import com.example.ui.theme.rideBossSoftSurface
 import com.example.ui.theme.rideBossFilterSecondaryText
 import com.example.ui.theme.rideBossSwitchColors
@@ -262,7 +263,7 @@ fun TimeBasedOrderFiltersCard(
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Delete Time-Based Order Filter ${index + 1}",
-                                        tint = Color(0xFFFFC0C0),
+                                        tint = CrimsonRed,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
