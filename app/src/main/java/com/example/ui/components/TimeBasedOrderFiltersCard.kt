@@ -99,8 +99,7 @@ fun TimeBasedOrderFiltersCard(
     actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier,
     paused: Boolean = false,
-    pauseMessage: String = "FROZEN • Paused by Standard Filters • Saved settings preserved",
-    onActivate: (() -> Unit)? = null
+    pauseMessage: String = "FROZEN • Paused by Standard Filters • Saved settings preserved"
 ) {
     val accent = rideBossSoftSurface(Color(0xFF00796B), Color(0xFF72E2D1))
     val secondaryText = rideBossFilterSecondaryText()
@@ -354,14 +353,6 @@ fun TimeBasedOrderFiltersCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                if (onActivate != null) {
-                    OutlinedButton(
-                        onClick = onActivate,
-                        modifier = Modifier.fillMaxWidth().testTag("time_based_activate_family")
-                    ) {
-                        Text("Activate Time-Based Order Filters")
-                    }
-                }
             }
         }
     }
