@@ -596,6 +596,16 @@ class HomeFilterUiContractTest {
         assertEquals(1, Regex("""buttonLabel = "Activate Time-Based Order Filters"""").findAll(home).count())
         assertEquals(1, Regex("onActivate = onActivateStandardFilterFamily").findAll(home).count())
         assertEquals(1, Regex("onActivate = onActivateTimeBasedFilterFamily").findAll(home).count())
+        assertEquals("Main and Multiple Filters share the Standard-family pause state", 2,
+            Regex("paused = timeBasedModeActive").findAll(home).count())
+
+        val mainScreen = source("ui/screens/main/MainScreen.kt")
+        val filtersViewModel = source("viewmodel/FiltersViewModel.kt")
+        val standardActivation = filtersViewModel.substringAfter("fun activateStandardFilterFamily()")
+            .substringBefore("fun setDirectDynamicRules(")
+        assertTrue(mainScreen.contains("onActivateStandardFilterFamily = filtersViewModel::activateStandardFilterFamily"))
+        assertTrue(standardActivation.contains("setActiveRideFilterFamilyMode(RideFilterFamilyMode.STANDARD)"))
+        assertFalse(standardActivation.contains("setDirectToggle("))
         assertFalse(timeBased.contains("Text(\"Activate Time-Based Order Filters\")"))
     }
 
