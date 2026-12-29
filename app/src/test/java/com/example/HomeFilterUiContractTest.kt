@@ -78,7 +78,7 @@ class HomeFilterUiContractTest {
         assertFalse(home.contains("home_extra_amount_filters"))
         assertTrue(home.contains("FROZEN • Paused by Time-Based Order Filters • Saved settings preserved"))
         assertTrue(home.contains("FROZEN • Paused by Standard Filters • Saved settings preserved"))
-        assertTrue(home.contains("Random Mode saved ON • Paused by Time-Based Order Filters"))
+        assertTrue(home.contains("Quick Random saved ON • Paused by Time-Based Order Filters"))
         assertTrue(home.contains("onActivateStandardFilterFamily"))
         assertTrue(home.contains("onActivateTimeBasedFilterFamily"))
         assertTrue(main.contains("filtersViewModel::activateStandardFilterFamily"))
@@ -90,7 +90,7 @@ class HomeFilterUiContractTest {
         assertTrue(repository.contains("Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE"))
         assertTrue(repository.contains("RideFilterFamilyMode.STANDARD.name"))
         assertTrue(repository.contains("RideFilterFamilyMode.TIME_BASED.name"))
-        assertTrue(coordinator.contains("extraAmountFilters = filterConfig.extraAmountFilters.map { it.copy(enabled = false) }"))
+        assertTrue(coordinator.contains("extraAmountFilters = emptyList()"))
         assertTrue(coordinator.contains("isFastestModeEnabled = false"))
     }
 
@@ -577,13 +577,26 @@ class HomeFilterUiContractTest {
     }
 
     @Test
-    fun keepAllFilterFamiliesAndGlobalModeAvailable_withoutDeletingSavedConfiguration() {
+    fun onlyFiveSupportedOrderFiltersRemainAndRetiredModesAreInert() {
         val home = source("ui/screens/home/HomeScreen.kt")
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
         val preferences = source("repository/RidePreferencesRepository.kt")
         val rules = source("rules/RideRuleEngine.kt")
         val filterModel = source("model/RideFilter.kt")
         val dynamicRules = source("model/DynamicFilterRule.kt")
+        val timeBasedCard = source("ui/components/TimeBasedOrderFiltersCard.kt")
+
+        // The supported order-filter set is exactly these five components.
+        assertTrue(home.contains("title = \"Main Filter\""))
+        assertTrue(home.contains("title = \"Multiple Filters\""))
+        assertTrue(home.contains("TimeBasedOrderFiltersCard("))
+        assertTrue(home.contains("SmartOrderAcceptHomeCard("))
+        assertTrue(timeBasedCard.contains("Time-Based Order Filters"))
+        assertTrue(timeBasedCard.contains("Smart Order Accept"))
+        assertTrue(filters.contains("Quick Random"))
+        assertFalse(home.contains("Extra Amount Filters"))
+        assertFalse(filters.contains("Extra Amount Filters"))
+        assertFalse(filters.contains("Global Filter Mode"))
 
         // Main and Multiple filters remain available on Home.
         assertTrue(home.contains("title = \"Main Filter\""))
