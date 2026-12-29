@@ -110,6 +110,8 @@ data class UserSettingsBackupDto(
     // Older backups safely decode with Time-Based filters empty and master OFF.
     @Json(name = "timeBasedFiltersMasterEnabled") val timeBasedFiltersMasterEnabled: Boolean = false,
     @Json(name = "timeBasedFilters") val timeBasedFilters: List<TimeBasedOrderFilter> = emptyList(),
+    // Null indicates an older backup; restore infers the family from the prior Time-Based master state.
+    @Json(name = "activeRideFilterFamilyMode") val activeRideFilterFamilyMode: String? = null,
     // Accepted Order Voice is independent of the ride decision engine and defaults OFF in old backups.
     @Json(name = "acceptedOrderVoiceEnabled") val acceptedOrderVoiceEnabled: Boolean = false,
     @Json(name = "acceptedOrderVoiceLanguage") val acceptedOrderVoiceLanguage: String = "en"
