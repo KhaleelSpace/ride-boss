@@ -1,6 +1,10 @@
 package com.example
 
 import java.io.File
+import com.example.model.RidePlatform
+import com.example.model.RidePopupData
+import com.example.model.RuleDecision
+import com.example.service.shouldPreserveConfirmedRapidoPopup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -144,6 +148,46 @@ class RapidoFastPathContractTest {
         val config = configPath.readText()
 
         assertTrue(config.contains("android:canPerformGestures=\"true\""))
+    }
+
+    @Test
+    fun confirmedRapidoPopupSurvivesAutomationCleanupWhileWindowAttachmentIsPending() {
+        val popup = RidePopupData(
+            bookingId = "RP_CONFIRMED_POPUP_PENDING_ATTACH",
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 53f,
+            pickupDistanceKm = 0.8f,
+            dropDistanceKm = 2f,
+            pickupArea = "Pickup",
+            dropArea = "Drop",
+            decision = RuleDecision.ACCEPT,
+            decisionReason = "Main Filter matched",
+            appliedRule = "MAIN_FILTER",
+            automationReminder = "Ride Boss is OFF after confirmed acceptance."
+        )
+
+        assertTrue(shouldPreserveConfirmedRapidoPopup("automation_off", popup))
+        assertTrue(shouldPreserveConfirmedRapidoPopup("automation_off_event", popup))
+        assertTrue(shouldPreserveConfirmedRapidoPopup("service_cleanup", popup))
+
+        // Explicit user dismissal and the five-minute expiry must still remove the popup.
+        assertFalse(shouldPreserveConfirmedRapidoPopup("user", popup))
+        assertFalse(shouldPreserveConfirmedRapidoPopup("close_button", popup))
+        assertFalse(shouldPreserveConfirmedRapidoPopup("dismiss_overlay", popup))
+        assertFalse(shouldPreserveConfirmedRapidoPopup("countdown_expired", popup))
+    }
+
+    @Test
+    fun confirmedRapidoPopupCollapsesToAmountBallEvenWithAutomationReminder() {
+        val overlay = source("service/RideOverlayManager.kt")
+        val countdown = overlay.substringAfter("// After ~4 seconds of initial display")
+            .substringBefore("// Reached 00:00")
+
+        assertTrue(overlay.contains("pendingPopupData = popupData"))
+        assertTrue(overlay.contains("_activePopup.value ?: pendingPopupData"))
+        assertTrue(countdown.contains("remainingSeconds == 296"))
+        assertTrue(countdown.contains("collapseToCompact()"))
+        assertFalse(countdown.contains("popupData.automationReminder.isNullOrBlank()"))
     }
 
 }
