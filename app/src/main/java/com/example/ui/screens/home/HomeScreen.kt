@@ -1251,27 +1251,6 @@ private fun CompactHomeFilters(
             onActivate = onActivateStandardFilterFamily
         )
 
-        DynamicFilterSection(
-            title = "Extra Amount Filters",
-            helper = "Additional extra-amount criteria for standard ride matching.",
-            extra = true,
-            rules = config.extraAmountFilters,
-            peerRules = emptyList(),
-            onPersistRules = { updated, message, before ->
-                onPersistDynamic(true, updated, message, before)
-            },
-            onValidationError = onValidationError,
-            actionSnackbarHost = actionSnackbarHost,
-            masterEnabled = config.extraFiltersMasterEnabled,
-            onMasterEnabledChange = { enabled ->
-                onSetToggle(DirectFilterToggle.EXTRA_MASTER, enabled)
-            },
-            modifier = Modifier.testTag("home_extra_amount_filters"),
-            paused = timeBasedModeActive,
-            pauseMessage = "FROZEN • Paused by Time-Based Order Filters • Saved settings preserved",
-            onActivate = onActivateStandardFilterFamily
-        )
-
         TimeBasedOrderFiltersCard(
             rules = config.timeBasedFilters,
             masterEnabled = config.timeBasedFiltersMasterEnabled,
