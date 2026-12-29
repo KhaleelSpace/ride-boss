@@ -45,10 +45,10 @@ class DynamicExtraAmountFiltersTest {
     }
 
     @Test fun explicitTotalFareWithoutTipEvidenceProvidesSmartOrderBaseFare() {
-        val offer = rapido.parseNodeTexts(
+        val offer = requireNotNull(rapido.parseNodeTexts(
             listOf("Total Fare", "₹99", "Pickup 0.2 km", "Drop 2.2 km", "Adjacent Zone", "Accept")
-        )
-        assertEquals(99f, offer!!.fareInRupees, 0.01f)
+        ))
+        assertEquals(99f, offer.fareInRupees, 0.01f)
         assertEquals(99f, offer.baseFareInRupees!!, 0.01f)
         assertNull(offer.tipFareInRupees)
         assertNull(offer.extraAmountInRupees)
@@ -56,13 +56,13 @@ class DynamicExtraAmountFiltersTest {
     }
 
     @Test fun explicitTotalFareWithUnverifiedCustomerTipKeepsSmartOrderScoreUnavailable() {
-        val offer = rapido.parseNodeTexts(
+        val offer = requireNotNull(rapido.parseNodeTexts(
             listOf(
                 "Total Fare", "₹99", "Customer added ₹5 extra",
                 "Pickup 0.2 km", "Drop 2.2 km", "Adjacent Zone", "Accept"
             )
-        )
-        assertEquals(99f, offer!!.fareInRupees, 0.01f)
+        ))
+        assertEquals(99f, offer.fareInRupees, 0.01f)
         assertNull(offer.baseFareInRupees)
         assertNull(offer.tipFareInRupees)
         assertNull(offer.extraAmountInRupees)
