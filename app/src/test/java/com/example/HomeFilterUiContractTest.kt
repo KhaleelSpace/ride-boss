@@ -74,7 +74,8 @@ class HomeFilterUiContractTest {
         val coordinator = source("service/RideProcessingCoordinator.kt")
 
         assertTrue(home.contains("config.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED"))
-        assertTrue(home.contains("title = \"Extra Amount Filters\""))
+        assertFalse(home.contains("title = \"Extra Amount Filters\""))
+        assertFalse(home.contains("home_extra_amount_filters"))
         assertTrue(home.contains("FROZEN • Paused by Time-Based Order Filters • Saved settings preserved"))
         assertTrue(home.contains("FROZEN • Paused by Standard Filters • Saved settings preserved"))
         assertTrue(home.contains("Random Mode saved ON • Paused by Time-Based Order Filters"))
