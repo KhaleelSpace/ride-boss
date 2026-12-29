@@ -259,7 +259,7 @@ fun RideFiltersScreen(
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             Text(
-                                "FROZEN • Paused by Time-Based Order Filters • Saved Quick Random settings preserved",
+                                "FROZEN • Paused by Time-Based Filters • Saved Quick Random settings preserved",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
