@@ -143,7 +143,7 @@ class RapidoFastPathContractTest {
         ).first { it.isFile }
         val config = configPath.readText()
 
-        assertTrue(config.contains("""android:canPerformGestures="true""""))
+        assertTrue(config.contains("android:canPerformGestures=\"true\""))
     }
 
 }
