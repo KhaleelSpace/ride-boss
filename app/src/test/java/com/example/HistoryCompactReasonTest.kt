@@ -154,6 +154,36 @@ class HistoryCompactReasonTest {
         )
     }
 
+    @Test fun smartOrderSkippedHistoryShowsNumericScoreAndMatchedAreaTogether() {
+        assertEquals(
+            "Smart Order 73/80 ✗ · GO TO matched area: 'Adjacent Zone'",
+            acceptedHistoryMatchSummary(
+                "SMART ORDER ACCEPT SKIPPED | Score 73/80 | Below target score. • " +
+                    "Matched GO TO Area 'Adjacent Zone'"
+            )
+        )
+    }
+
+    @Test fun smartOrderSkippedHistoryKeepsGenericMatchedAreaWithNumericScore() {
+        assertEquals(
+            "Smart Order 73/80 ✗ · Matched area: 'NC Areas'",
+            acceptedHistoryMatchSummary(
+                "SMART ORDER ACCEPT SKIPPED | Score 73/80 | Below target score. • " +
+                    "Matched Locality 'NC Areas'"
+            )
+        )
+    }
+
+    @Test fun unavailableSmartOrderScoreStillKeepsMatchedAreaContext() {
+        assertEquals(
+            "Smart Order score unavailable ✗ · GO TO matched area: 'Adjacent Zone'",
+            acceptedHistoryMatchSummary(
+                "SMART ORDER ACCEPT SKIPPED | Score unavailable/80 | Required data missing. • " +
+                    "Matched GO TO Area 'Adjacent Zone'"
+            )
+        )
+    }
+
     @Test fun acceptedTimeBasedHistoryShowsFailureMarkForAnyNonPassingComparison() {
         assertEquals(
             "Time-Based Filter 2 · Fare ₹90/₹100 ✗ · Pickup 0.4/0.8 km ✓ · Drop 22/20 min ✗",
