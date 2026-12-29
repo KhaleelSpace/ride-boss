@@ -133,7 +133,7 @@ fun TimeBasedOrderFiltersCard(
             lastPersistedRules = rules
         }
     }
-    var expanded by remember { mutableStateOf(true) }
+    var expanded by remember { mutableStateOf(false) }
     var validationMessage by remember { mutableStateOf<String?>(null) }
     val enabledCount = drafts.count { it.enabled }
     val feedbackScope = rememberCoroutineScope()
