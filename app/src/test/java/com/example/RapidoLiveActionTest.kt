@@ -254,6 +254,51 @@ class RapidoLiveActionTest {
     }
 
     @Test
+    fun timeBasedFamilyPausesSavedQuickRandomAndUsesOnlyTimeBasedRows() = runTest {
+        preferencesRepository.updateFilterConfig(
+            RideFilterConfig(
+                isFastestModeEnabled = true,
+                isMainFilterEnabled = true,
+                fareFilterConfig = FareFilterConfig(minFareRupees = 50f),
+                distanceFilterConfig = DistanceFilterConfig(maxPickupDistanceKm = 3.5f, maxDropDistanceKm = 50f),
+                timeBasedFiltersMasterEnabled = true,
+                timeBasedFilters = listOf(
+                    TimeBasedOrderFilter(
+                        id = "tbf-vs-random",
+                        enabled = true,
+                        minFareRupees = 80f,
+                        maxPickupKm = 0.6f,
+                        maxDropTimeMinutes = 25f
+                    )
+                ),
+                activeRideFilterFamilyMode = RideFilterFamilyMode.TIME_BASED
+            )
+        )
+        awaitRuntimeFilterConfig { it.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED }
+
+        val offer = RideRuleInput(
+            platform = RidePlatform.RAPIDO,
+            fareInRupees = 100f,
+            pickupDistanceKm = 0.7f,
+            pickupArea = "Tad Bun",
+            dropDistanceKm = 4.8f,
+            dropArea = "Yakutpura",
+            bookingId = "RP_TBF_PAUSES_RANDOM"
+        )
+        val result = coordinator.processOffer(
+            offer = offer,
+            rootNode = Any(),
+            overrideUser = premiumUser,
+            overrideBossRunning = true
+        )
+
+        assertEquals(RuleDecision.IGNORE, result.ruleResult.decision)
+        assertEquals("TIME_BASED_FILTER_NO_MATCH_RULE", result.ruleResult.appliedRule)
+        assertFalse(result.actionExecuted)
+        assertEquals("Saved Quick Random must not bypass the active Time-Based family", 0, mockExecutor.acceptCallCount)
+    }
+
+    @Test
     fun standardFamilyIgnoresSavedTimeBasedRowsAndUsesMainFilter() = runTest {
         preferencesRepository.updateFilterConfig(
             RideFilterConfig(
