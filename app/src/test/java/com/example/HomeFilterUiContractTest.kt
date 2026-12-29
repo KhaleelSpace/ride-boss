@@ -585,6 +585,7 @@ class HomeFilterUiContractTest {
         val filterModel = source("model/RideFilter.kt")
         val dynamicRules = source("model/DynamicFilterRule.kt")
         val timeBasedCard = source("ui/components/TimeBasedOrderFiltersCard.kt")
+        val adminSettings = source("ui/screens/settings/AdminSettingsScreen.kt")
 
         // The supported order-filter set is exactly these five components.
         assertTrue(home.contains("title = \"Main Filter\""))
@@ -597,6 +598,7 @@ class HomeFilterUiContractTest {
         assertFalse(home.contains("Extra Amount Filters"))
         assertFalse(filters.contains("Extra Amount Filters"))
         assertFalse(filters.contains("Global Filter Mode"))
+        assertFalse(adminSettings.contains("Extra Amount Filters"))
 
         // Main and Multiple filters remain available on Home.
         assertTrue(home.contains("title = \"Main Filter\""))
