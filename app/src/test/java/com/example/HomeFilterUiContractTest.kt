@@ -324,10 +324,10 @@ class HomeFilterUiContractTest {
     fun multipleFilterRowsAreNumberedOneThroughTenWithinTheirOwnSection() {
         val dynamic = source("ui/components/DynamicFilterSection.kt")
         assertTrue(dynamic.contains("val visibleNumber = index + 1"))
-        assertTrue(dynamic.contains("\\"MULTIPLE FILTER $visibleNumber\\""))
-        assertTrue(dynamic.contains("\\"Multiple Filter $visibleNumber\\""))
+        assertTrue(dynamic.contains("\"MULTIPLE FILTER \$visibleNumber\""))
+        assertTrue(dynamic.contains("\"Multiple Filter \$visibleNumber\""))
         assertTrue(dynamic.contains("MAX_NORMAL_RULES = 10"))
-        assertTrue(dynamic.contains("text = "$sectionDisplayTitle (Max $maxRules)""))
+        assertTrue(dynamic.contains("text = \"\$sectionDisplayTitle (Max \$maxRules)\""))
     }
 
     @Test
