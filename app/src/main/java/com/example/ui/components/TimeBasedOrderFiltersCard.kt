@@ -288,7 +288,7 @@ fun TimeBasedOrderFiltersCard(
                         when {
                             invalidDraft -> validationMessage = "Enter valid non-negative numbers in the filter fields."
                             parsed.any { it.enabled && !it.isComplete() } -> validationMessage = "Every enabled row needs Min ₹, Max Pickup km and Max Drop min."
-                            parsed.size > TimeBasedOrderFilterLimits.MAX_FILTERS -> validationMessage = "Maximum ten Time-Based Filters are allowed."
+                            parsed.size > TimeBasedOrderFilterLimits.MAX_FILTERS -> validationMessage = "Maximum ten Time-Based Order Filters are allowed."
                             else -> { onSave(parsed); validationMessage = null }
                         }
                     },
@@ -319,7 +319,7 @@ fun TimeBasedOrderFiltersCard(
                         onClick = onActivate,
                         modifier = Modifier.fillMaxWidth().testTag("time_based_activate_family")
                     ) {
-                        Text("Activate Time-Based Filters")
+                        Text("Activate Time-Based Order Filters")
                     }
                 }
             }
@@ -357,7 +357,7 @@ fun SmartOrderAcceptHomeCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Independent scoring gate. When Time-Based Filters are also ON, both gates must pass.",
+                    "Independent scoring gate. When Time-Based Order Filters are also ON, both gates must pass.",
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 10.sp
                 )
