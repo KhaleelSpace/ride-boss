@@ -95,7 +95,7 @@ fun HomeRideControlFeatures(
     onValidationError: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var extraRideControlsExpanded by remember { mutableStateOf(true) }
+    var extraRideControlsExpanded by remember { mutableStateOf(false) }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
