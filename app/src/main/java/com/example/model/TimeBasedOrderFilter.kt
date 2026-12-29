@@ -129,6 +129,7 @@ object TimeBasedFilterHistoryDiagnosticBuilder {
  */
 object TimeBasedFilterDecisionPolicy {
     private val rescuableHomeFilterMisses = setOf(
+        "NO_HOME_FILTERS_ENABLED",
         "NO_HOME_FILTERS_ENABLED_RULE",
         "NO_ACTIVE_GLOBAL_FILTER_CRITERIA_RULE",
         "ENABLED_FILTERS_NO_MATCH_RULE"
