@@ -50,10 +50,11 @@ class HomeFilterUiContractTest {
         assertTrue(dynamic.contains("MAX_NORMAL_RULES"))
         assertTrue(dynamic.contains("MAX_EXTRA_RULES"))
         val timeBased = source("ui/components/TimeBasedOrderFiltersCard.kt")
-        assertTrue(timeBased.contains("Time-Based Order Filters (Max "))
-        assertTrue(timeBased.contains("Turn all Time-Based Order Filters ON or OFF."))
-        assertTrue(timeBased.contains("Save Time-Based Order Filters"))
-        assertTrue(timeBased.contains("Activate Time-Based Order Filters"))
+        assertTrue(timeBased.contains("Time-Based Filters (Max "))
+        assertTrue(timeBased.contains("Turn all Time-Based Filters ON or OFF."))
+        assertTrue(timeBased.contains("Save Time-Based Filters"))
+        assertFalse(timeBased.contains("Activate Time-Based Filters"))
+        assertTrue(home.contains("buttonLabel = \"Activate Time-Based Filters\""))
         assertTrue(dynamic.contains("MULTIPLE FILTER \$visibleNumber"))
         assertTrue(dynamic.contains("Multiple Filter \$visibleNumber"))
         assertFalse(dynamic.contains("\"FILTER \$visibleNumber\""))
@@ -76,9 +77,9 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("config.activeRideFilterFamilyMode == RideFilterFamilyMode.TIME_BASED"))
         assertFalse(home.contains("title = \"Extra Amount Filters\""))
         assertFalse(home.contains("home_extra_amount_filters"))
-        assertTrue(home.contains("FROZEN • Paused by Time-Based Order Filters • Saved settings preserved"))
+        assertTrue(home.contains("FROZEN • Paused by Time-Based Filters • Saved settings preserved"))
         assertTrue(home.contains("FROZEN • Paused by Standard Filters • Saved settings preserved"))
-        assertTrue(home.contains("Quick Random saved ON • Paused by Time-Based Order Filters"))
+        assertTrue(home.contains("Quick Random saved ON • Paused by Time-Based Filters"))
         assertTrue(home.contains("onActivateStandardFilterFamily"))
         assertTrue(home.contains("onActivateTimeBasedFilterFamily"))
         assertTrue(main.contains("filtersViewModel::activateStandardFilterFamily"))
@@ -576,6 +577,40 @@ class HomeFilterUiContractTest {
         assertTrue(main.contains("BottomTab.FILTERS ->"))
     }
 
+
+    @Test
+    fun homeShowsOneStandardActivationAboveMainAndTimeBasedActivationBetweenMultipleAndTimeBased() {
+        val home = source("ui/screens/home/HomeScreen.kt")
+        val timeBased = source("ui/components/TimeBasedOrderFiltersCard.kt")
+
+        val standardActivation = home.indexOf("testTag = \"standard_filter_family_activation\"")
+        val mainFilter = home.indexOf("title = \"Main Filter\"")
+        val multipleFilters = home.indexOf("title = \"Multiple Filters\"")
+        val timeBasedActivation = home.indexOf("testTag = \"time_based_filter_family_activation\"")
+        val timeBasedCard = home.indexOf("TimeBasedOrderFiltersCard(")
+
+        assertTrue("The single Standard activation must appear above Main Filter", standardActivation >= 0 && standardActivation < mainFilter)
+        assertTrue("Time-Based activation must sit below Multiple Filters", multipleFilters >= 0 && multipleFilters < timeBasedActivation)
+        assertTrue("Time-Based activation must sit above the Time-Based card", timeBasedActivation >= 0 && timeBasedActivation < timeBasedCard)
+        assertEquals(1, Regex("""buttonLabel = "Activate Standard Filters"""").findAll(home).count())
+        assertEquals(1, Regex("""buttonLabel = "Activate Time-Based Filters"""").findAll(home).count())
+        assertEquals(1, Regex("onActivate = onActivateStandardFilterFamily").findAll(home).count())
+        assertEquals(1, Regex("onActivate = onActivateTimeBasedFilterFamily").findAll(home).count())
+        assertEquals("Main and Multiple Filters share the Standard-family pause state", 2,
+            Regex("paused = timeBasedModeActive").findAll(home).count())
+
+        val mainScreen = source("ui/screens/main/MainScreen.kt")
+        val filtersViewModel = source("viewmodel/FiltersViewModel.kt")
+        val standardActivationHandler = filtersViewModel.substringAfter("fun activateStandardFilterFamily()")
+            .substringBefore("fun setDirectDynamicRules(")
+        assertTrue(mainScreen.contains("onActivateStandardFilterFamily = filtersViewModel::activateStandardFilterFamily"))
+        assertTrue(standardActivationHandler.contains("setActiveRideFilterFamilyMode(RideFilterFamilyMode.STANDARD)"))
+        assertFalse(standardActivationHandler.contains("setDirectToggle("))
+        assertTrue(home.contains("if (timeBasedModeActive)"))
+        assertTrue(home.contains("if (!timeBasedModeActive)"))
+        assertFalse(timeBased.contains("Text(\"Activate Time-Based Filters\")"))
+    }
+
     @Test
     fun onlyFiveSupportedOrderFiltersRemainAndRetiredModesAreInert() {
         val home = source("ui/screens/home/HomeScreen.kt")
@@ -594,7 +629,7 @@ class HomeFilterUiContractTest {
         assertTrue(home.contains("title = \"Multiple Filters\""))
         assertTrue(home.contains("TimeBasedOrderFiltersCard("))
         assertTrue(home.contains("SmartOrderAcceptHomeCard("))
-        assertTrue(timeBasedCard.contains("Time-Based Order Filters"))
+        assertTrue(timeBasedCard.contains("Time-Based Filters"))
         assertTrue(timeBasedCard.contains("Smart Order Accept"))
         assertTrue(timeBasedCard.contains("Icons.Default.Close"))
         assertTrue(timeBasedCard.contains("tint = CrimsonRed"))

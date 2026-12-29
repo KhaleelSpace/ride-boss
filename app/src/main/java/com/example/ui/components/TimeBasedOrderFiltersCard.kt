@@ -99,8 +99,7 @@ fun TimeBasedOrderFiltersCard(
     actionSnackbarHost: SnackbarHostState,
     modifier: Modifier = Modifier,
     paused: Boolean = false,
-    pauseMessage: String = "FROZEN • Paused by Standard Filters • Saved settings preserved",
-    onActivate: (() -> Unit)? = null
+    pauseMessage: String = "FROZEN • Paused by Standard Filters • Saved settings preserved"
 ) {
     val accent = rideBossSoftSurface(Color(0xFF00796B), Color(0xFF72E2D1))
     val secondaryText = rideBossFilterSecondaryText()
@@ -161,17 +160,17 @@ fun TimeBasedOrderFiltersCard(
                     color = rideBossSoftSurface(Color(0xFFD5F0EC), Color(0xFF24534D))
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Schedule, contentDescription = "Time-Based Order Filters", tint = accent, modifier = Modifier.size(27.dp))
+                        Icon(Icons.Filled.Schedule, contentDescription = "Time-Based Filters", tint = accent, modifier = Modifier.size(27.dp))
                     }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Time-Based Order Filters (Max ${TimeBasedOrderFilterLimits.MAX_FILTERS})", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
+                    Text("Time-Based Filters (Max ${TimeBasedOrderFilterLimits.MAX_FILTERS})", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface)
                     Text("${drafts.size}/${TimeBasedOrderFilterLimits.MAX_FILTERS} added | $enabledCount ON", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent, modifier = Modifier.testTag("time_based_filters_counter"))
                 }
             }
 
-            Text("Turn all Time-Based Order Filters ON or OFF.", fontSize = 11.sp, lineHeight = 16.sp, color = secondaryText)
+            Text("Turn all Time-Based Filters ON or OFF.", fontSize = 11.sp, lineHeight = 16.sp, color = secondaryText)
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(
@@ -298,13 +297,13 @@ fun TimeBasedOrderFiltersCard(
                         when {
                             invalidDraft -> validationMessage = "Enter valid non-negative numbers in the filter fields."
                             parsed.any { it.enabled && !it.isComplete() } -> validationMessage = "Every enabled row needs Min ₹, Max Pickup km and Max Drop min."
-                            parsed.size > TimeBasedOrderFilterLimits.MAX_FILTERS -> validationMessage = "Maximum ten Time-Based Order Filters are allowed."
+                            parsed.size > TimeBasedOrderFilterLimits.MAX_FILTERS -> validationMessage = "Maximum ten Time-Based Filters are allowed."
                             else -> { onSave(parsed); validationMessage = null }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = accent)
-                ) { Text("Save Time-Based Order Filters", color = Color.White) }
+                ) { Text("Save Time-Based Filters", color = Color.White) }
             }
         }
     }
@@ -354,14 +353,6 @@ fun TimeBasedOrderFiltersCard(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                if (onActivate != null) {
-                    OutlinedButton(
-                        onClick = onActivate,
-                        modifier = Modifier.fillMaxWidth().testTag("time_based_activate_family")
-                    ) {
-                        Text("Activate Time-Based Order Filters")
-                    }
-                }
             }
         }
     }
@@ -397,7 +388,7 @@ fun SmartOrderAcceptHomeCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Independent scoring gate. When Time-Based Order Filters are also ON, both gates must pass.",
+                    "Independent scoring gate. When Time-Based Filters are also ON, both gates must pass.",
                     color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 10.sp
                 )
