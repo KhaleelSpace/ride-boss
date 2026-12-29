@@ -596,7 +596,11 @@ class RidePreferencesRepository(private val context: Context) {
                     ).isNotEmpty()) { "Save at least one blocked pickup location first." }
                 }
                 prefs[key] = enabled
-                if (enabled && setting == DirectFilterToggle.MAIN) {
+                if (enabled && setting in setOf(
+                        DirectFilterToggle.MAIN,
+                        DirectFilterToggle.QUICK_RANDOM
+                    )
+                ) {
                     prefs[Keys.ACTIVE_RIDE_FILTER_FAMILY_MODE] = RideFilterFamilyMode.STANDARD.name
                 }
             }
