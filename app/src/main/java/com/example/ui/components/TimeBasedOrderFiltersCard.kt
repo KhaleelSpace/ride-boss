@@ -263,7 +263,7 @@ fun TimeBasedOrderFiltersCard(
                                     Icon(
                                         imageVector = Icons.Default.Close,
                                         contentDescription = "Delete Time-Based Order Filter ${index + 1}",
-                                        tint = Color(0xFFFF5252),
+                                        tint = Color(0xFFFFC0C0),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
