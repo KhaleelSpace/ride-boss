@@ -36,6 +36,21 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.hypot
 
+internal fun shouldPreserveConfirmedRapidoPopup(source: String, popup: RidePopupData?): Boolean {
+    val explicitDismiss = source == "user" ||
+        source == "close_button" ||
+        source == "dismiss_overlay" ||
+        source == "countdown_expired"
+    if (explicitDismiss) return false
+
+    return popup?.let {
+        it.platform == com.example.model.RidePlatform.RAPIDO &&
+            it.decision == RuleDecision.ACCEPT &&
+            !it.requiresDriverConfirmation &&
+            !it.automationReminder.isNullOrBlank()
+    } == true
+}
+
 /**
  * A route should target the specific venue/address, not let a leading locality
  * (for example, "Shamshabad - Aliya Garden Function Hall") dominate Maps search.
@@ -122,6 +137,7 @@ class RideOverlayManager(
     private var appContext: Context? = null
     private var floatingView: View? = null
     private var isShowingOrPending: Boolean = false
+    @Volatile private var pendingPopupData: RidePopupData? = null
     private val popupGeneration = java.util.concurrent.atomic.AtomicLong()
     @Volatile private var pauseDeadlineElapsed = 0L
 
@@ -164,7 +180,7 @@ class RideOverlayManager(
         }
 
     fun cleanState(source: String = "unknown") {
-        val currentReview = _activePopup.value
+        val currentReview = _activePopup.value ?: pendingPopupData
         val isDispatchCleanup = source == "driver_action_dispatched" ||
             source == "dismiss_driver_action_dispatched"
         val isValidationCleanup = source == "driver_review_validation_failed"
@@ -185,6 +201,7 @@ class RideOverlayManager(
         autoDismissJob?.cancel()
         autoDismissJob = null
         isShowingOrPending = false
+        pendingPopupData = null
         _activePopup.value = null
         val viewToRemove = floatingView
         floatingView = null
@@ -271,6 +288,9 @@ class RideOverlayManager(
                 (result.decision == RuleDecision.ACCEPT || result.decision == RuleDecision.REJECT),
             automationReminder = automationReminder
         )
+        // Keep confirmed popup metadata visible to cleanup while WindowManager attachment
+        // is queued on the main thread. Automation OFF must not cancel this pending display.
+        pendingPopupData = popupData
 
         val ctx = appContext
         val hasContext = ctx != null
@@ -280,6 +300,7 @@ class RideOverlayManager(
         if (!hasContext) {
             Log.w("RideOverlayManager", "Context unavailable; simulating popup state")
             isShowingOrPending = false
+            pendingPopupData = null
             _activePopup.value = popupData
             autoDismissJob?.cancel()
             autoDismissJob = scope.launch {
@@ -292,6 +313,7 @@ class RideOverlayManager(
         if (!hasOverlayPermission) {
             Log.w("RideOverlayManager", "Overlay permission not granted; simulating popup state")
             isShowingOrPending = false
+            pendingPopupData = null
             _activePopup.value = popupData
             autoDismissJob?.cancel()
             autoDismissJob = scope.launch {
@@ -746,6 +768,7 @@ class RideOverlayManager(
                     wm.addView(container, params)
                     floatingView = container
                     pauseDeadlineElapsed = android.os.SystemClock.elapsedRealtime() + autoDismissSeconds * 1000L
+                    pendingPopupData = null
                     _activePopup.value = popupData
                     isShowingOrPending = false
                     Log.i("RideBossAcceptedPopup", "[POPUP_ADDVIEW_SUCCESS] bookingId=$bId timer=${autoDismissSeconds}s")
@@ -769,7 +792,7 @@ class RideOverlayManager(
                         remainingSeconds--
 
                         // After ~4 seconds of initial display, auto-collapse into compact floating bar at 04:56
-                        if (remainingSeconds == 296 && isExpanded && !popupData.requiresDriverConfirmation && popupData.automationReminder.isNullOrBlank()) {
+                        if (remainingSeconds == 296 && isExpanded && !popupData.requiresDriverConfirmation) {
                             collapseToCompact()
                         }
                     }
@@ -803,15 +826,12 @@ class RideOverlayManager(
     }
 
     fun dismissPopup(source: String = "user", remainingSec: Int = 0) {
-        val active = _activePopup.value
-        val preserveConfirmedRapidoAccept = source.startsWith("automation_off") &&
-            active != null &&
-            active.platform == com.example.model.RidePlatform.RAPIDO &&
-            active.decision == RuleDecision.ACCEPT &&
-            !active.requiresDriverConfirmation &&
-            !active.automationReminder.isNullOrBlank()
-        if (preserveConfirmedRapidoAccept) {
-            Log.i("RideBossAcceptedPopup", "[POPUP_PRESERVED] source=$source remainingSec=$remainingSec")
+        val popupBeingShown = _activePopup.value ?: pendingPopupData
+        if (shouldPreserveConfirmedRapidoPopup(source, popupBeingShown)) {
+            Log.i(
+                "RideBossAcceptedPopup",
+                "[POPUP_PRESERVED] source=$source pendingAttach=${_activePopup.value == null} remainingSec=$remainingSec"
+            )
             return
         }
         Log.i("RideBossAcceptedPopup", "[POPUP_DISMISSED] source=$source remainingSec=$remainingSec")
