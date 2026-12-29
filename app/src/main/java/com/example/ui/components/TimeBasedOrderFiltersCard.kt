@@ -141,6 +141,7 @@ fun TimeBasedOrderFiltersCard(
     }
     var expanded by remember { mutableStateOf(false) }
     var validationMessage by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteRow by remember { mutableStateOf<Pair<Int, TimeBasedFilterDraft>?>(null) }
     val enabledCount = drafts.count { it.enabled }
     val feedbackScope = rememberCoroutineScope()
 
@@ -254,10 +255,7 @@ fun TimeBasedOrderFiltersCard(
                                 )
                                 IconButton(
                                     enabled = !paused,
-                                    onClick = {
-                                        drafts = drafts.filterIndexed { i, _ -> i != index }
-                                        validationMessage = null
-                                    },
+                                    onClick = { pendingDeleteRow = index to draft },
                                     modifier = Modifier.size(34.dp).testTag("time_based_delete_row_$index")
                                 ) {
                                     Icon(
@@ -307,6 +305,36 @@ fun TimeBasedOrderFiltersCard(
                 ) { Text("Save Time-Based Order Filters", color = Color.White) }
             }
         }
+    }
+    pendingDeleteRow?.let { (rowIndex, row) ->
+        AlertDialog(
+            modifier = Modifier.testTag("time_based_delete_confirmation"),
+            onDismissRequest = { pendingDeleteRow = null },
+            title = { Text("Delete Time-Based Order Filter ${rowIndex + 1}?") },
+            text = {
+                Text("This filter row will be removed from the editor. Tap Save to apply the deletion.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        drafts = drafts.filterNot { it.id == row.id }
+                        validationMessage = null
+                        pendingDeleteRow = null
+                    },
+                    modifier = Modifier.testTag("time_based_delete_confirm")
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { pendingDeleteRow = null },
+                    modifier = Modifier.testTag("time_based_delete_cancel")
+                ) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
     if (paused) {
         Surface(
