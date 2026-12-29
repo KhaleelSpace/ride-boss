@@ -321,6 +321,24 @@ class HomeFilterUiContractTest {
     }
 
     @Test
+    fun homeSectionsDefaultCollapsedAndMultipleMasterStatusUsesCleanSeparator() {
+        val dynamic = source("ui/components/DynamicFilterSection.kt")
+        val timeBased = source("ui/components/TimeBasedOrderFiltersCard.kt")
+        val settings = source("ui/screens/settings/AdminSettingsScreen.kt")
+        val homeControls = settings.substringAfter("fun HomeRideControlFeatures(")
+            .substringBefore("private fun adminFlexNumber(")
+
+        // Match Multiple Filters: leaving Home and returning starts each section collapsed.
+        assertTrue(dynamic.contains("var expanded by remember { mutableStateOf(false) }"))
+        assertTrue(timeBased.contains("var expanded by remember { mutableStateOf(false) }"))
+        assertTrue(homeControls.contains("var extraRideControlsExpanded by remember { mutableStateOf(false) }"))
+
+        // The Multiple Filters master status must not contain mojibake separators.
+        assertTrue(dynamic.contains("$enabledCount active | Saved rows highlighted"))
+        assertFalse(dynamic.contains("â€¢"))
+    }
+
+    @Test
     fun filtersPage_vehicleIllustrationsAppearOnlyBelowSaveButton() {
         val filters = source("ui/screens/filters/RideFiltersScreen.kt")
         assertTrue(filters.contains("Supported Vehicle Types"))
