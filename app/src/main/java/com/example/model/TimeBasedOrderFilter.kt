@@ -183,4 +183,5 @@ object TimeBasedFilterDecisionPolicy {
             reason = "No enabled Time-Based Filter matched • $diagnostic",
             appliedRule = "TIME_BASED_FILTER_NO_MATCH_RULE"
         )
-    }}
+    }
+}
