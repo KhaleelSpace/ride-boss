@@ -380,6 +380,8 @@ fun MainScreen(
                         onSaveAdminPickupBlockedLocations = filtersViewModel::saveAdminPickupBlockedLocations,
                         onSaveTimeBasedFilters = filtersViewModel::saveTimeBasedFilters,
                         onSetTimeBasedFiltersMasterEnabled = filtersViewModel::setTimeBasedFiltersMasterEnabled,
+                        onActivateStandardFilterFamily = filtersViewModel::activateStandardFilterFamily,
+                        onActivateTimeBasedFilterFamily = filtersViewModel::activateTimeBasedFilterFamily,
                         plans = plans,
                         isRideBossRunning = runtimeHealth == com.example.service.RuntimeHealth.HEALTHY,
                         filterConfig = filterConfig,
