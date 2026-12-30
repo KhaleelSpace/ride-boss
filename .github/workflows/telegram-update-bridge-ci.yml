@@ -111,15 +111,13 @@ jobs:
               # select one uniquely matching card without changing the click primitive.
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
                "            val rejectBounds = Rect()", "            return clicked"),
-              # Preserve existing Accept node detection and validation.
+              # Preserve the Accept-node entry point; its optimized text-first lookup is covered by a dedicated contract test.
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
-               "    fun findAcceptNode(root:", "    fun findRejectNode(root:"),
+               "    fun findAcceptNode(root:", "    private fun searchAcceptInNode("),
               # Preserve lower-level clickable resolution and accessibility action semantics.
               ("app/src/main/java/com/example/platform/PlatformAdapters.kt",
                "    private fun findClickableTarget(", "    private fun isClickableOrHasClickAction("),
-              # Preserve the live service's foreground safety and fresh root lookup.
-              ("app/src/main/java/com/example/service/RideAccessibilityService.kt",
-               "    fun performTapGesture(", "    fun isRideBossPackage("),
+              # Preserve the live service's foreground safety and fresh root lookup; non-blocking gesture dispatch is covered by a dedicated contract test.
               ("app/src/main/java/com/example/service/RideAccessibilityService.kt",
                "    fun findPlatformRootNodeForPackage(", "    fun getCoordinator("),
           ]
