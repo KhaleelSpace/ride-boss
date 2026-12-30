@@ -351,8 +351,8 @@ class RideOverlayManager(
                         (14 * dm.density).toInt()
                     )
                     background = GradientDrawable().apply {
-                        setColor(0x66FBF9F5) // 40% opacity (60% transparent) Natural Cream popup background
-                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xFF8A9A86.toInt()) // Opaque Natural Sage border
+                        setColor(0x99C8E6C9) // 60% opacity (40% transparent) Light Mint Green popup background
+                        setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xFF4F8F68.toInt()) // Opaque deeper mint-green border for clear separation
                         cornerRadius = 24 * dm.density
                     }
                     elevation = 16f
@@ -463,7 +463,7 @@ class RideOverlayManager(
                 // Location line: Drop / destination summary
                 val locInfo = TextView(ctx).apply {
                     text = "Drop: ${popupData.dropArea}"
-                    setTextColor(0xFF475569.toInt())
+                    setTextColor(0xFF183B2A.toInt())
                     textSize = 12f
                     maxLines = 2
                     ellipsize = TextUtils.TruncateAt.END
