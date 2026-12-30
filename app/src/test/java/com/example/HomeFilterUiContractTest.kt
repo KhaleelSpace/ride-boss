@@ -872,4 +872,19 @@ class HomeFilterUiContractTest {
         assertEquals(3, Regex("copy\\(alpha = 0\\.42f\\)").findAll(card).count())
     }
 
+
+    @Test
+    fun acceptedOrderVoiceUsesBothPositiveRapidoConfirmationRoutes() {
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val immediate = coordinator.substringAfter(
+            "is com.example.platform.RapidoAcceptResult.Confirmed -> {"
+        ).substringBefore("is com.example.platform.RapidoAcceptResult.PendingConfirmation -> {")
+        assertTrue(immediate.contains("immediateRapidoConfirmed = true"))
+        assertTrue(coordinator.contains("if (immediateRapidoConfirmed && !alreadyProcessed)"))
+        assertTrue(coordinator.contains("queueConfirmedRapidoVoice("))
+        val pendingConfirmation = coordinator.substringAfter("suspend fun onRapidoConfirmed")
+        assertTrue(pendingConfirmation.contains("queueConfirmedRapidoVoice("))
+        assertTrue(coordinator.contains("private fun queueConfirmedRapidoVoice("))
+    }
+
 }
