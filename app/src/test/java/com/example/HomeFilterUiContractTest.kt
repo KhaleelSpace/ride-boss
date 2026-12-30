@@ -876,6 +876,8 @@ class HomeFilterUiContractTest {
     @Test
     fun acceptedOrderVoiceUsesBothPositiveRapidoConfirmationRoutes() {
         val coordinator = source("service/RideProcessingCoordinator.kt")
+        val service = source("service/RideAccessibilityService.kt")
+        assertTrue(service.contains("val newCoordinator = RideProcessingCoordinator(\\n            context = applicationContext,"))
         val immediate = coordinator.substringAfter(
             "is com.example.platform.RapidoAcceptResult.Confirmed -> {"
         ).substringBefore("is com.example.platform.RapidoAcceptResult.PendingConfirmation -> {")
