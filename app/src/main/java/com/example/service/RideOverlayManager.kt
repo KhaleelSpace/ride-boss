@@ -486,18 +486,23 @@ class RideOverlayManager(
                     !popupData.dropArea.equals("Not available", ignoreCase = true)
                 ) {
                     val navigationButton = TextView(ctx).apply {
-                        text = "Drop Location Navigation"
-                        setTextColor(Color.WHITE)
-                        textSize = 13f
+                        // Compact, icon-only drop navigation control matching the supplied reference.
+                        text = "➤"
+                        setTextColor(0xFF5426C8.toInt())
+                        textSize = 25f
                         typeface = Typeface.DEFAULT_BOLD
                         gravity = Gravity.CENTER
-                        minHeight = (46 * dm.density).toInt()
-                        setPadding((12 * dm.density).toInt(), (8 * dm.density).toInt(),
-                            (12 * dm.density).toInt(), (8 * dm.density).toInt())
-                        background = GradientDrawable().apply {
-                            setColor(0xFF236B3A.toInt())
-                            cornerRadius = 12 * dm.density
+                        val buttonSize = (44 * dm.density).toInt()
+                        layoutParams = android.widget.LinearLayout.LayoutParams(buttonSize, buttonSize).apply {
+                            gravity = Gravity.END
+                            topMargin = (6 * dm.density).toInt()
                         }
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(Color.WHITE)
+                            setStroke((1.5f * dm.density).toInt(), 0xFF9B65E8.toInt())
+                        }
+                        contentDescription = "Navigate to drop location"
                         isClickable = true
                         isFocusable = true
                         setOnClickListener {
@@ -511,8 +516,6 @@ class RideOverlayManager(
                                 return@setOnClickListener
                             }
 
-                            // The exact venue/address is placed first in the Maps query;
-                            // locality is retained at the end as geographic context.
                             val primaryIntent = Intent(
                                 Intent.ACTION_VIEW,
                                 Uri.parse(target.turnByTurnUri)
@@ -520,8 +523,6 @@ class RideOverlayManager(
                             try {
                                 ctx.startActivity(primaryIntent)
                             } catch (primaryError: Exception) {
-                                // Fallback opens a driving-directions destination, not a
-                                // generic geo search that can stop at the locality.
                                 val fallbackIntent = Intent(
                                     Intent.ACTION_VIEW,
                                     Uri.parse(target.directionsUri)
