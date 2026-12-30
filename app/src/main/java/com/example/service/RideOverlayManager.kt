@@ -17,7 +17,6 @@ import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.model.RidePopupData
@@ -906,27 +905,6 @@ class RideOverlayManager(
                 cornerRadius = 20 * dm.density // Rounded corners
                 setStroke((2 * dm.density).toInt(), 0xFFFFB547.toInt()) // Clear amber warning edge
             }
-        }
-
-        // Ride Boss app icon on the left
-        val appIcon = try {
-            ctx.packageManager.getApplicationIcon(ctx.packageName)
-        } catch (_: Exception) {
-            try { ctx.applicationInfo.loadIcon(ctx.packageManager) } catch (_: Exception) { null }
-        }
-
-        if (appIcon != null) {
-            val iconView = ImageView(ctx).apply {
-                setImageDrawable(appIcon)
-                val iconSize = (28 * dm.density).toInt()
-                val lp = LinearLayout.LayoutParams(iconSize, iconSize).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    marginEnd = (10 * dm.density).toInt()
-                }
-                layoutParams = lp
-                clipToOutline = true
-            }
-            banner.addView(iconView)
         }
 
         // Text Column: Title on first line, filtering reason below
