@@ -1323,7 +1323,7 @@ class RideProcessingCoordinator(
                         clicksDispatched = if (actionSuccess) 1 else 0
                         if (!actionSuccess && rootNode != null) {
                             clearActionForBooking(offer.bookingId)
-                            overlayManager.cleanState()
+                            overlayManager.cleanStateForBooking("accept_failed", offer.bookingId)
                         }
                     }
                 } else {
