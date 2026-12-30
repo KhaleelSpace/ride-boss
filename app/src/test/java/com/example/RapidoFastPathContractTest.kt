@@ -86,6 +86,9 @@ class RapidoFastPathContractTest {
             .substringBefore("if (detectedOffer == null) {")
         assertTrue(retryPolicy.contains("shouldRetryRapidoOfferParse("))
         assertTrue(retryPolicy.contains("RAPIDO_NO_ACCEPT_CTA_WAIT_FOR_NEXT_EVENT"))
+        assertTrue(retryPolicy.contains("RAPIDO_ACCEPT_CTA_TRANSIENT_RETRY"))
+        assertTrue(retryPolicy.contains("RAPIDO_ACCEPT_CTA_STILL_MISSING_AFTER_FRESH_RETRY"))
+        assertTrue(retryPolicy.contains("missingAcceptCtaRetryUsed"))
         assertTrue(retryPolicy.contains("longArrayOf(35L, 75L, 150L)"))
     }
     @Test

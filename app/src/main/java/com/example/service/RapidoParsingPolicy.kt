@@ -1,9 +1,9 @@
 package com.example.service
 
 /**
- * Avoid delayed full-window rescans when the verified Rapido hierarchy has no Accept CTA.
- * A later Accessibility callback will trigger a fresh read if Rapido subsequently adds one.
- * Missing offer fields still use the existing bounded retries because the CTA is already present.
+ * Permit one fresh-root retry when Rapido has not exposed its Accept CTA yet.
+ * The caller bounds this to one retry per callback so transient UI-tree updates
+ * can recover without restoring repeated full-window scans.
  */
 internal fun shouldRetryRapidoOfferParse(
     hasOffer: Boolean,
@@ -11,5 +11,5 @@ internal fun shouldRetryRapidoOfferParse(
     lastParserFailureStage: String
 ): Boolean {
     if (hasOffer) return offerIncomplete
-    return lastParserFailureStage != "ACCEPT_NODE_NOT_FOUND"
+    return lastParserFailureStage != "PARSER_RETURNED_NULL"
 }
