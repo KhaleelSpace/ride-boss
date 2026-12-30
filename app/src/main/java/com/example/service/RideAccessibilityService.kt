@@ -597,6 +597,7 @@ class RideAccessibilityService : AccessibilityService() {
         val appConfigRepo = com.example.repository.AppConfigRepository(apiService)
 
         val newCoordinator = RideProcessingCoordinator(
+            context = applicationContext,
             ruleEngine = RideRuleEngine(),
             offerDetector = offerDetector,
             preferencesRepository = prefRepo,
