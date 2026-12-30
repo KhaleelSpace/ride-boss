@@ -83,6 +83,14 @@ internal fun buildDropNavigationTarget(rawAddress: String?): DropNavigationTarge
     )
 }
 
+internal const val BAD_RIDE_BANNER_BACKGROUND_COLOR: Int = 0x7320242C
+
+/** Collapse the normal accepted popup after its initial expanded preview. */
+internal fun shouldAutoCollapseRidePopup(
+    remainingSeconds: Int,
+    isExpanded: Boolean,
+    requiresDriverConfirmation: Boolean
+): Boolean = remainingSeconds == 296 && isExpanded && !requiresDriverConfirmation
 /**
  * Manages the accepted/evaluated ride information popup structure.
  * Features:
@@ -769,7 +777,7 @@ class RideOverlayManager(
                         remainingSeconds--
 
                         // After ~4 seconds of initial display, auto-collapse into compact floating bar at 04:56
-                        if (remainingSeconds == 296 && isExpanded && !popupData.requiresDriverConfirmation && popupData.automationReminder.isNullOrBlank()) {
+                        if (shouldAutoCollapseRidePopup(remainingSeconds, isExpanded, popupData.requiresDriverConfirmation)) {
                             collapseToCompact()
                         }
                     }
@@ -892,7 +900,7 @@ class RideOverlayManager(
             setPadding(padH, padV, padH, padV)
             elevation = 6 * dm.density
             background = GradientDrawable().apply {
-                setColor(0xBF20242C.toInt()) // Translucent smoky dark grey (~75% opacity)
+                setColor(BAD_RIDE_BANNER_BACKGROUND_COLOR) // Smoky dark grey at ~45% opacity (~55% transparent)
                 cornerRadius = 20 * dm.density // Rounded corners
                 setStroke((1 * dm.density).toInt(), 0x33FFFFFF.toInt()) // Soft translucent border
             }
@@ -933,8 +941,8 @@ class RideOverlayManager(
         val titleText = TextView(ctx).apply {
             text = title
             textSize = 13f
-            setTextColor(0xFFFFFFFF.toInt())
-            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xD9FFFFFF.toInt())
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             maxLines = 1
             maxWidth = maxTextWidth
             ellipsize = TextUtils.TruncateAt.END
@@ -944,7 +952,8 @@ class RideOverlayManager(
         val reasonText = TextView(ctx).apply {
             text = reason
             textSize = 11.5f
-            setTextColor(0xFFE2E8F0.toInt())
+            setTextColor(0xCBE2E8F0.toInt())
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
             setPadding(0, (2 * dm.density).toInt(), 0, 0)
             maxLines = 2
             maxWidth = maxTextWidth
@@ -955,7 +964,8 @@ class RideOverlayManager(
             val dropTimeText = TextView(ctx).apply {
                 text = "Drop Time: $minutes min (+${com.example.model.TimeBasedDropTimeEstimator.BUFFER_MINUTES} min buffer)"
                 textSize = 11.5f
-                setTextColor(0xFF9FE3B1.toInt())
+                setTextColor(0xB99FE3B1.toInt())
+                typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
                 setPadding(0, (3 * dm.density).toInt(), 0, 0)
                 maxLines = 1
                 maxWidth = maxTextWidth
