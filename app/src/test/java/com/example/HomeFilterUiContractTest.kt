@@ -891,15 +891,17 @@ class HomeFilterUiContractTest {
 
 
     @Test
-    fun badRideAlertUsesThinLightTypographyForUnderlyingFareVisibility() {
+    fun badRideAlertUsesReadableAmberTypographyWithoutRideBossIcon() {
         val overlay = source("service/RideOverlayManager.kt")
         val banner = overlay.substringAfter("internal fun buildBadRideBannerView")
             .substringBefore("private fun showBadRideBanner")
-        assertEquals(3, Regex("Typeface.create\\(\\\"sans-serif-light\\\", Typeface.NORMAL\\)")
-            .findAll(banner).count())
-        assertFalse(banner.contains("Typeface.DEFAULT_BOLD"))
-        assertTrue(banner.contains("setTextColor(0xD9FFFFFF.toInt())"))
-        assertTrue(banner.contains("setTextColor(0xCBE2E8F0.toInt())"))
+        assertTrue(banner.contains("setTextColor(0xFFFFFFFF.toInt())"))
+        assertTrue(banner.contains("Typeface.create(\"sans-serif\", Typeface.BOLD)"))
+        assertTrue(banner.contains("setTextColor(0xFFFFE8BF.toInt())"))
+        assertTrue(banner.contains("setTextColor(0xFFFFC766.toInt())"))
+        assertFalse(banner.contains("getApplicationIcon"))
+        assertFalse(banner.contains("loadIcon"))
+        assertFalse(banner.contains("ImageView"))
     }
 
 }
