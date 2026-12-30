@@ -86,6 +86,9 @@ class RapidoFastPathContractTest {
             .substringBefore("if (detectedOffer == null) {")
         assertTrue(retryPolicy.contains("shouldRetryRapidoOfferParse("))
         assertTrue(retryPolicy.contains("RAPIDO_NO_ACCEPT_CTA_WAIT_FOR_NEXT_EVENT"))
+        assertTrue(retryPolicy.contains("RAPIDO_ACCEPT_CTA_TRANSIENT_RETRY"))
+        assertTrue(retryPolicy.contains("RAPIDO_ACCEPT_CTA_STILL_MISSING_AFTER_FRESH_RETRY"))
+        assertTrue(retryPolicy.contains("missingAcceptCtaRetryUsed"))
         assertTrue(retryPolicy.contains("longArrayOf(35L, 75L, 150L)"))
     }
     @Test
@@ -176,4 +179,34 @@ class RapidoFastPathContractTest {
         assertTrue(config.contains("android:canPerformGestures=\"true\""))
     }
 
+
+    @Test
+    fun rapidoAcceptLookupPrefersNativeTextAndRetainsAllFallbacks() {
+        val adapter = source("platform/PlatformAdapters.kt")
+        val search = adapter.substringAfter("private fun searchAcceptInNode(")
+            .substringBefore("private fun getHighestAncestor(")
+
+        val nativeTextLookup = search.indexOf("findAccessibilityNodeInfosByText(\"Accept\")")
+        val resourceIdFallback = search.indexOf("for (id in ACCEPT_VIEW_IDS)")
+        val structuralFallback = search.indexOf("return searchAcceptInHierarchy(root)")
+
+        assertTrue("Native Accept text lookup must be attempted first", nativeTextLookup >= 0)
+        assertTrue("Known Rapido view IDs remain as compatibility fallback", resourceIdFallback > nativeTextLookup)
+        assertTrue("Structural hierarchy fallback remains available", structuralFallback > resourceIdFallback)
+        assertTrue("The complete known Rapido ID list remains intact", adapter.contains("\"com.rapido.rider:id/tv_accept\""))
+    }
+
+    @Test
+    fun acceptGestureDispatchDoesNotBlockForCompletionCallback() {
+        val service = source("service/RideAccessibilityService.kt")
+        val gestureDispatch = service.substringAfter("fun performTapGesture(x: Float, y: Float): Boolean {")
+            .substringBefore("fun isRideBossPackage(")
+
+        assertTrue(gestureDispatch.contains("return try {"))
+        assertTrue(gestureDispatch.contains("dispatchGesture(gesture"))
+        assertTrue(gestureDispatch.contains("onCompleted("))
+        assertTrue(gestureDispatch.contains("onCancelled("))
+        assertFalse(gestureDispatch.contains("CountDownLatch"))
+        assertFalse(gestureDispatch.contains("latch.await"))
+    }
 }

@@ -173,27 +173,24 @@ class RideAccessibilityService : AccessibilityService() {
         val path = android.graphics.Path().apply { moveTo(x, y) }
         val stroke = android.accessibilityservice.GestureDescription.StrokeDescription(path, 0, 50)
         val gesture = android.accessibilityservice.GestureDescription.Builder().addStroke(stroke).build()
-        var result = false
-        val latch = java.util.concurrent.CountDownLatch(1)
-        val dispatched = try {
+
+        // dispatchGesture() reports whether Android accepted the request for dispatch.
+        // Do not block the single-flight offer worker waiting for callback completion;
+        // Rapido's independent observer remains the source of truth for acceptance.
+        return try {
             dispatchGesture(gesture, object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                    result = true
-                    latch.countDown()
+                    Log.i("RideBossRapidoSpeed", "[ACCEPT GESTURE COMPLETED]")
                 }
+
                 override fun onCancelled(gestureDescription: android.accessibilityservice.GestureDescription?) {
-                    result = false
-                    latch.countDown()
+                    Log.w("RideBossRapidoSpeed", "[ACCEPT GESTURE CANCELLED]")
                 }
             }, null)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w("RideBossRapidoSpeed", "[ACCEPT GESTURE DISPATCH ERROR]", e)
             false
         }
-        if (!dispatched) return false
-        try {
-            latch.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-        } catch (_: InterruptedException) {}
-        return result
     }
 
     fun isRideBossPackage(pkg: String?): Boolean {
@@ -1142,16 +1139,29 @@ class RideAccessibilityService : AccessibilityService() {
         // when another parser stage failed. If the verified window has no Accept CTA at all,
         // do not wait and walk the whole hierarchy three more times: the next accessibility
         // callback will trigger a fresh read if Rapido adds the offer card.
+        var missingAcceptCtaRetryUsed = false
         for (waitMs in longArrayOf(35L, 75L, 150L)) {
             val hasOffer = detectedOffer != null
             val offerIncomplete = detectedOffer?.let {
                 com.example.rules.RideRuleEngine.isLiveOfferIncomplete(it, filterConfig)
             } ?: false
+            val missingAcceptCta = !hasOffer && lastParserFailureStage == "ACCEPT_NODE_NOT_FOUND"
+            if (missingAcceptCta && missingAcceptCtaRetryUsed) {
+                reportDetectionState("RAPIDO_ACCEPT_CTA_STILL_MISSING_AFTER_FRESH_RETRY")
+                break
+            }
             if (!shouldRetryRapidoOfferParse(hasOffer, offerIncomplete, lastParserFailureStage)) {
-                if (!hasOffer && lastParserFailureStage == "ACCEPT_NODE_NOT_FOUND") {
+                if (missingAcceptCta) {
                     reportDetectionState("RAPIDO_NO_ACCEPT_CTA_WAIT_FOR_NEXT_EVENT")
                 }
                 break
+            }
+            if (missingAcceptCta) {
+                // Rapido can publish the visible order card and its actionable CTA in
+                // separate accessibility-tree updates. Allow one fresh-root retry only;
+                // never repeat the expensive full-window walk for every callback.
+                missingAcceptCtaRetryUsed = true
+                reportDetectionState("RAPIDO_ACCEPT_CTA_TRANSIENT_RETRY")
             }
             reportDetectionState("RAPIDO_OFFER_RETRY_STARTED")
             delay(waitMs)
