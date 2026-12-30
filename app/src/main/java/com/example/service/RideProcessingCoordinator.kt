@@ -517,6 +517,46 @@ class RideProcessingCoordinator(
         return matching.size == 1 && matching.single().offerFingerprint == pending.offerFingerprint
     }
 
+    /**
+     * Queue the accepted-order announcement after a positive Rapido confirmation.
+     * Both the immediate Confirmed result and the later confirmation observer use this path.
+     * It stays asynchronous so TTS never delays order processing or popup display.
+     */
+    private fun queueConfirmedRapidoVoice(
+        offer: RideRuleInput,
+        action: RuleDecision,
+        offerFingerprint: String,
+        clickTimestamp: Long
+    ) {
+        if (action != RuleDecision.ACCEPT || offer.platform != RidePlatform.RAPIDO) return
+        val voiceContext = context?.applicationContext ?: return
+        coordinatorScope.launch(Dispatchers.IO) {
+            try {
+                val voiceEnabled = preferencesRepository.acceptedOrderVoiceEnabled.first()
+                val voiceLanguage = preferencesRepository.acceptedOrderVoiceLanguage.first()
+                if (!AcceptedOrderVoicePolicy.isEligible(
+                        platform = offer.platform,
+                        action = action,
+                        positivelyConfirmed = true,
+                        voiceEnabled = voiceEnabled,
+                        language = voiceLanguage
+                    )
+                ) return@launch
+
+                val stableOrderIdentity = offer.bookingId?.takeIf { it.isNotBlank() }
+                    ?: offerFingerprint.hashCode().toString()
+                val voiceId = "$stableOrderIdentity|${offer.detectedTimestamp}|$clickTimestamp"
+                AcceptedOrderVoiceAnnouncer.announceConfirmed(
+                    context = voiceContext,
+                    announcementId = voiceId,
+                    offer = offer,
+                    language = voiceLanguage
+                )
+            } catch (error: Exception) {
+                Log.w("RideBossAcceptedVoice", "Accepted-order voice could not be queued.", error)
+            }
+        }
+    }
     suspend fun checkPendingConfirmations(rootNode: Any?): Boolean {
         val pendingList = synchronized(pendingConfirmationsLock) {
             pendingConfirmations.values.toList()
@@ -618,47 +658,14 @@ class RideProcessingCoordinator(
             Log.e("RideProcessingCoordinator", "Failed to record history on confirm", e)
         }
 
-        // Voice is an observer of the already-positive Rapido confirmation only.
-        // It must never be connected to the Accept tap/dispatch or a pending decision.
-        if (pending.action == RuleDecision.ACCEPT &&
-            pending.offer.platform == RidePlatform.RAPIDO &&
-            context != null
-        ) {
-            // Voice preferences/TTS are deliberately handled asynchronously after confirmation.
-            // They must not delay the existing accepted popup or automation-off callback.
-            val voiceContext = context.applicationContext
-            val voiceOffer = pending.offer
-            val voiceAction = pending.action
-            val voiceFingerprint = pending.offerFingerprint
-            val voiceDetectedAt = pending.offer.detectedTimestamp
-            val voiceClickedAt = pending.clickTimestamp
-            coordinatorScope.launch(Dispatchers.IO) {
-                try {
-                    val voiceEnabled = preferencesRepository.acceptedOrderVoiceEnabled.first()
-                    val voiceLanguage = preferencesRepository.acceptedOrderVoiceLanguage.first()
-                    if (AcceptedOrderVoicePolicy.isEligible(
-                            platform = voiceOffer.platform,
-                            action = voiceAction,
-                            positivelyConfirmed = true,
-                            voiceEnabled = voiceEnabled,
-                            language = voiceLanguage
-                        )
-                    ) {
-                        val stableOrderIdentity = voiceOffer.bookingId?.takeIf { it.isNotBlank() }
-                            ?: voiceFingerprint.hashCode().toString()
-                        val voiceId = "$stableOrderIdentity|$voiceDetectedAt|$voiceClickedAt"
-                        AcceptedOrderVoiceAnnouncer.announceConfirmed(
-                            context = voiceContext,
-                            announcementId = voiceId,
-                            offer = voiceOffer,
-                            language = voiceLanguage
-                        )
-                    }
-                } catch (error: Exception) {
-                    Log.w("RideBossAcceptedVoice", "Accepted-order voice could not be queued.", error)
-                }
-            }
-        }
+        // Voice is queued only from the positive Rapido confirmation callback.
+        // The shared helper is also used by the immediate Confirmed executor result below.
+        queueConfirmedRapidoVoice(
+            offer = pending.offer,
+            action = pending.action,
+            offerFingerprint = pending.offerFingerprint,
+            clickTimestamp = pending.clickTimestamp
+        )
 
         // Accepted chime is not played for a confirmed rejection.
         if (pending.action == RuleDecision.ACCEPT) {
@@ -1222,6 +1229,7 @@ class RideProcessingCoordinator(
         var actionStartTime = 0L
         var actionEndTime = 0L
         var acceptState = if (ruleResult.decision == RuleDecision.ACCEPT) AcceptState.ACCEPT_ATTEMPTED else AcceptState.IGNORED
+        var immediateRapidoConfirmed = false
         var autoDeclineWasEligible = false
         val alreadyExecuted = hasRecentlyExecutedAction(offer.bookingId)
         // Live Rapido Auto Reject uses the existing card-local verified executor immediately.
@@ -1253,6 +1261,7 @@ class RideProcessingCoordinator(
                         actionEndTime = System.currentTimeMillis()
                         when (rapidoResult) {
                             is com.example.platform.RapidoAcceptResult.Confirmed -> {
+                                immediateRapidoConfirmed = true
                                 acceptState = AcceptState.ACCEPT_CONFIRMED
                                 actionSuccess = true
                                 clicksDispatched = 1
@@ -1383,6 +1392,17 @@ class RideProcessingCoordinator(
                     markActionExecuted(offer.bookingId)
                 }
             }
+        }
+
+        // Immediate positive confirmation does not enter the pending confirmation observer.
+        // Queue the voice announcement here as well; pending accepts are announced later.
+        if (immediateRapidoConfirmed && !alreadyProcessed) {
+            queueConfirmedRapidoVoice(
+                offer = offer,
+                action = ruleResult.decision,
+                offerFingerprint = offerFingerprint,
+                clickTimestamp = actionStartTime
+            )
         }
 
         // Speed diagnostics logging for Rapido
