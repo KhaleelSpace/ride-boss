@@ -762,7 +762,10 @@ class RideProcessingCoordinator(
         }
 
         pending.offer.bookingId?.takeIf { it.isNotBlank() }?.let { clearActionForBooking(it) }
-        overlayManager.cleanState(if (isTakenByAnother) "taken_by_another" else if (pending.action == RuleDecision.REJECT) "reject_failed" else "accept_failed")
+        overlayManager.cleanStateForBooking(
+            source = if (isTakenByAnother) "taken_by_another" else if (pending.action == RuleDecision.REJECT) "reject_failed" else "accept_failed",
+            bookingId = pending.offer.bookingId
+        )
 
         // Room Database History recorded as ACCEPT DECISION (displays as IGNORED)
         try {
@@ -1289,7 +1292,7 @@ class RideProcessingCoordinator(
                                     "[ACCEPT_NOT_DISPATCHED] outcome=TAKEN_BY_ANOTHER"
                                 )
                                 clearActionForBooking(offer.bookingId)
-                                overlayManager.cleanState()
+                                overlayManager.cleanStateForBooking("accept_failed", offer.bookingId)
                             }
                             is com.example.platform.RapidoAcceptResult.Failed -> {
                                 acceptState = AcceptState.ACCEPT_FAILED
@@ -1306,7 +1309,7 @@ class RideProcessingCoordinator(
                                     "[ACCEPT_FAILED] reason=$safeFailureReason"
                                 )
                                 clearActionForBooking(offer.bookingId)
-                                overlayManager.cleanState()
+                                overlayManager.cleanStateForBooking("accept_failed", offer.bookingId)
                             }
                         }
                     } else {
