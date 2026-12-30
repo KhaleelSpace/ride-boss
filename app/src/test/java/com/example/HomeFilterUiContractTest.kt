@@ -889,4 +889,17 @@ class HomeFilterUiContractTest {
         assertTrue(coordinator.contains("private fun queueConfirmedRapidoVoice("))
     }
 
+
+    @Test
+    fun badRideAlertUsesThinLightTypographyForUnderlyingFareVisibility() {
+        val overlay = source("service/RideOverlayManager.kt")
+        val banner = overlay.substringAfter("internal fun buildBadRideBannerView")
+            .substringBefore("private fun showBadRideBanner")
+        assertEquals(3, Regex("Typeface.create\\(\\\"sans-serif-light\\\", Typeface.NORMAL\\)")
+            .findAll(banner).count())
+        assertFalse(banner.contains("Typeface.DEFAULT_BOLD"))
+        assertTrue(banner.contains("setTextColor(0xD9FFFFFF.toInt())"))
+        assertTrue(banner.contains("setTextColor(0xCBE2E8F0.toInt())"))
+    }
+
 }
