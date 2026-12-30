@@ -115,6 +115,7 @@ data class RideProcessingResult(
  */
 private const val RAPIDO_ACCEPTED_AUTO_OFF_REMINDER =
     "Ride Boss is OFF. Turn it ON after completing or cancelling this ride."
+internal const val RAPIDO_ACCEPTED_AUTO_OFF_DELAY_MS = 5 * 60 * 1000L
 
 class RideProcessingCoordinator(
     private val context: Context? = null,
@@ -738,9 +739,11 @@ class RideProcessingCoordinator(
             try {
                 // Let the confirmed-action callback / offer worker finish its popup side effects
                 // before the OFF preference collector cancels the regular automation worker.
-                kotlinx.coroutines.delay(300L)
+                // Keep the accepted-order popup and its navigation action available during the ride.
+                // The timer starts only from the confirmed Rapido ACCEPT callback.
+                kotlinx.coroutines.delay(RAPIDO_ACCEPTED_AUTO_OFF_DELAY_MS)
                 preferencesRepository.setRideBossRunning(false)
-                Log.i("RideBossAutomation", "Automation switched OFF after confirmed Rapido acceptance")
+                Log.i("RideBossAutomation", "Automation switched OFF 5 minutes after confirmed Rapido acceptance")
             } catch (error: Exception) {
                 Log.e("RideBossAutomation", "Could not persist Automation OFF after confirmed acceptance", error)
             }
