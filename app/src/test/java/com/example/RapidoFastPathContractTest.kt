@@ -68,6 +68,36 @@ class RapidoFastPathContractTest {
     }
 
     @Test
+    fun parserDoesNotRepeatAFullSubtreeTraversalAfterDefaultAcceptLookupFails() {
+        val adapter = source("platform/PlatformAdapters.kt")
+        val parser = adapter.substringAfter("private fun parseOfferSnapshotInternal(")
+            .substringBefore("private fun findBoundedSecondDistance(")
+        assertTrue(parser.contains("if (defaultExecutor != null)"))
+        assertTrue(parser.contains("defaultExecutor.findAcceptNodeInSubtree(node)"))
+        assertTrue(parser.contains("else defaultExecutor.findAcceptNode(node)"))
+        assertTrue(parser.contains("searchAcceptNode(node)"))
+        assertFalse(parser.contains("?: searchAcceptNode(node)"))
+    }
+
+    @Test
+    fun missingAcceptCtaSkipsDelayedFullWindowRetriesButOtherParserFailuresRecover() {
+        val service = source("service/RideAccessibilityService.kt")
+        val retryPolicy = service.substringAfter("// Retry when Rapido exposed an Accept CTA")
+            .substringBefore("if (detectedOffer == null) {")
+        assertTrue(retryPolicy.contains("shouldRetryRapidoOfferParse("))
+        assertTrue(retryPolicy.contains("RAPIDO_NO_ACCEPT_CTA_WAIT_FOR_NEXT_EVENT"))
+        assertTrue(retryPolicy.contains("longArrayOf(35L, 75L, 150L)"))
+    }
+    @Test
+    fun noncriticalAreaOcrWaitsForAnIdleRapidoReadQueue() {
+        val service = source("service/RideAccessibilityService.kt")
+        val collector = service.substringAfter("private fun queueLocalAreaCollectionScan()")
+            .substringBefore("private fun extractNodeTexts(")
+        assertTrue(collector.contains("delay(250L)"))
+        assertTrue(collector.contains("isProcessingJobActive.get() || isRecheckPending.get()"))
+        assertTrue(collector.contains("RAPIDO_AREA_COLLECTOR_DEFERRED_LIVE_READ"))
+    }
+    @Test
     fun firstAcceptUsesRefreshedSameCardTargetAndDefersFullWindowConfirmationRead() {
         val adapter = source("platform/PlatformAdapters.kt")
         val coordinator = source("service/RideProcessingCoordinator.kt")
