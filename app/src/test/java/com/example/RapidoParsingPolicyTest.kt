@@ -7,8 +7,8 @@ import org.junit.Test
 
 class RapidoParsingPolicyTest {
     @Test
-    fun missingAcceptCtaWaitsForNextAccessibilityEventInsteadOfRepeatingWindowScans() {
-        assertFalse(
+    fun missingAcceptCtaAllowsOneCallerBoundedFreshRootRetry() {
+        assertTrue(
             shouldRetryRapidoOfferParse(
                 hasOffer = false,
                 offerIncomplete = false,
