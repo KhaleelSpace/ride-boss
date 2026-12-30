@@ -82,7 +82,7 @@ internal fun buildDropNavigationTarget(rawAddress: String?): DropNavigationTarge
     )
 }
 
-internal const val BAD_RIDE_BANNER_BACKGROUND_COLOR: Int = 0x99332105 // Amber warning: 60% opacity (40% transparency)
+internal const val BAD_RIDE_BANNER_BACKGROUND_COLOR: Int = -1724702459 // 0x99332105: Amber warning, 60% opacity (40% transparency)
 
 /** Collapse the normal accepted popup after its initial expanded preview. */
 internal fun shouldAutoCollapseRidePopup(
