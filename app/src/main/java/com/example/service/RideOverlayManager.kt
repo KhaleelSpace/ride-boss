@@ -351,7 +351,7 @@ class RideOverlayManager(
                         (14 * dm.density).toInt()
                     )
                     background = GradientDrawable().apply {
-                        setColor(0x99C8E6C9) // 60% opacity (40% transparent) Light Mint Green popup background
+                        setColor(0x99C8E6C9.toInt()) // 60% opacity (40% transparent) Light Mint Green popup background
                         setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xFF4F8F68.toInt()) // Opaque deeper mint-green border for clear separation
                         cornerRadius = 24 * dm.density
                     }
