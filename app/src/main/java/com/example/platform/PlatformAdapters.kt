@@ -921,7 +921,19 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     private fun searchAcceptInNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        // A. Check direct view ID matches
+        // A. Rapido's common CTA is exposed as visible "Accept" text. Try Android's native
+        // text index first, avoiding a series of view-ID queries on the hot path.
+        val textMatches = try { root.findAccessibilityNodeInfosByText("Accept") } catch (_: Exception) { null }
+        if (textMatches != null) {
+            for (candidate in textMatches) {
+                if (isValidAcceptNode(candidate)) {
+                    return candidate
+                }
+            }
+        }
+
+        // B. Compatibility fallback for Rapido variants that expose only a resource ID.
+        // Keep every known ID and validate it with the same semantic guard.
         for (id in ACCEPT_VIEW_IDS) {
             val list = try { root.findAccessibilityNodeInfosByViewId(id) } catch (_: Exception) { null }
             if (list != null) {
@@ -933,17 +945,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             }
         }
 
-        // B. Native fast text search for "Accept"
-        val textMatches = try { root.findAccessibilityNodeInfosByText("Accept") } catch (_: Exception) { null }
-        if (textMatches != null) {
-            for (candidate in textMatches) {
-                if (isValidAcceptNode(candidate)) {
-                    return candidate
-                }
-            }
-        }
-
-        // C. Traversal by text, contentDescription, and viewId in hierarchy
+        // C. Final structural fallback by text, contentDescription, and viewId.
         return searchAcceptInHierarchy(root)
     }
 
