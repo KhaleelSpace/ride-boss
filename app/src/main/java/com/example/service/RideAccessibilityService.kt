@@ -1138,11 +1138,21 @@ class RideAccessibilityService : AccessibilityService() {
             reportDetectionState("RAPIDO_OFFER_INCOMPLETE")
         }
 
-        // Bounded 35 + 75 + 150 ms retries only for missing or incomplete card data.
-        // Fully parsed offers bypass this loop and continue to Accept without delay.
+        // Retry when Rapido exposed an Accept CTA but the offer fields are incomplete, or
+        // when another parser stage failed. If the verified window has no Accept CTA at all,
+        // do not wait and walk the whole hierarchy three more times: the next accessibility
+        // callback will trigger a fresh read if Rapido adds the offer card.
         for (waitMs in longArrayOf(35L, 75L, 150L)) {
-            if (detectedOffer != null &&
-                !com.example.rules.RideRuleEngine.isLiveOfferIncomplete(detectedOffer, filterConfig)) break
+            val hasOffer = detectedOffer != null
+            val offerIncomplete = detectedOffer?.let {
+                com.example.rules.RideRuleEngine.isLiveOfferIncomplete(it, filterConfig)
+            } ?: false
+            if (!shouldRetryRapidoOfferParse(hasOffer, offerIncomplete, lastParserFailureStage)) {
+                if (!hasOffer && lastParserFailureStage == "ACCEPT_NODE_NOT_FOUND") {
+                    reportDetectionState("RAPIDO_NO_ACCEPT_CTA_WAIT_FOR_NEXT_EVENT")
+                }
+                break
+            }
             reportDetectionState("RAPIDO_OFFER_RETRY_STARTED")
             delay(waitMs)
             currentCoroutineContext().ensureActive()
@@ -1329,6 +1339,13 @@ class RideAccessibilityService : AccessibilityService() {
         serviceScope.launch(Dispatchers.Default) {
             var rootToRecycle: AccessibilityNodeInfo? = null
             try {
+                // Let the latency-sensitive offer reader claim the CPU first. Screenshot/OCR
+                // is noncritical work and should run only during an idle window.
+                delay(250L)
+                if (isProcessingJobActive.get() || isRecheckPending.get()) {
+                    reportDetectionState("RAPIDO_AREA_COLLECTOR_DEFERRED_LIVE_READ")
+                    return@launch
+                }
                 val root = findPlatformRootNodeForPackage(RAPIDO_CAPTAIN_PACKAGE)
                 rootToRecycle = root
                 if (root == null ||

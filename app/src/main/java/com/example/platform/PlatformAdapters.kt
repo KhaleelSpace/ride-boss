@@ -2103,10 +2103,14 @@ class RapidoAdapter(
     ): RapidoOfferSnapshot? {
         // A genuine Rapido order card MUST have an active Accept CTA.
         val defaultExecutor = actionExecutor as? DefaultRapidoActionExecutor
-        val acceptNode = if (sourceSubtreeOnly) {
-            defaultExecutor?.findAcceptNodeInSubtree(node) ?: searchAcceptNode(node)
+        // The default executor already checks known view IDs, native text search and its
+        // bounded hierarchy traversal. Do not repeat a second full subtree traversal when
+        // that complete lookup finds no Accept target. Custom executors retain the adapter fallback.
+        val acceptNode = if (defaultExecutor != null) {
+            if (sourceSubtreeOnly) defaultExecutor.findAcceptNodeInSubtree(node)
+            else defaultExecutor.findAcceptNode(node)
         } else {
-            defaultExecutor?.findAcceptNode(node) ?: searchAcceptNode(node)
+            searchAcceptNode(node)
         } ?: run {
             onFailureStage?.invoke("ACCEPT_NODE_NOT_FOUND")
             return null
