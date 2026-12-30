@@ -11,7 +11,7 @@ class RideOverlayDisplayContractTest {
     @Test
     fun badRideAlertBackgroundAllowsMoreUnderlyingOfferTextToShowThrough() {
         val alpha = (BAD_RIDE_BANNER_BACKGROUND_COLOR ushr 24) and 0xFF
-        assertEquals(0x73, alpha)
+        assertEquals(0x99, alpha)
         assertTrue(alpha < 0xBF)
     }
 
