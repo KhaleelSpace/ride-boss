@@ -1142,16 +1142,29 @@ class RideAccessibilityService : AccessibilityService() {
         // when another parser stage failed. If the verified window has no Accept CTA at all,
         // do not wait and walk the whole hierarchy three more times: the next accessibility
         // callback will trigger a fresh read if Rapido adds the offer card.
+        var missingAcceptCtaRetryUsed = false
         for (waitMs in longArrayOf(35L, 75L, 150L)) {
             val hasOffer = detectedOffer != null
             val offerIncomplete = detectedOffer?.let {
                 com.example.rules.RideRuleEngine.isLiveOfferIncomplete(it, filterConfig)
             } ?: false
+            val missingAcceptCta = !hasOffer && lastParserFailureStage == "ACCEPT_NODE_NOT_FOUND"
+            if (missingAcceptCta && missingAcceptCtaRetryUsed) {
+                reportDetectionState("RAPIDO_ACCEPT_CTA_STILL_MISSING_AFTER_FRESH_RETRY")
+                break
+            }
             if (!shouldRetryRapidoOfferParse(hasOffer, offerIncomplete, lastParserFailureStage)) {
-                if (!hasOffer && lastParserFailureStage == "ACCEPT_NODE_NOT_FOUND") {
+                if (missingAcceptCta) {
                     reportDetectionState("RAPIDO_NO_ACCEPT_CTA_WAIT_FOR_NEXT_EVENT")
                 }
                 break
+            }
+            if (missingAcceptCta) {
+                // Rapido can publish the visible order card and its actionable CTA in
+                // separate accessibility-tree updates. Allow one fresh-root retry only;
+                // never repeat the expensive full-window walk for every callback.
+                missingAcceptCtaRetryUsed = true
+                reportDetectionState("RAPIDO_ACCEPT_CTA_TRANSIENT_RETRY")
             }
             reportDetectionState("RAPIDO_OFFER_RETRY_STARTED")
             delay(waitMs)
