@@ -101,6 +101,18 @@ class RapidoFastPathContractTest {
     fun firstAcceptUsesRefreshedSameCardTargetAndDefersFullWindowConfirmationRead() {
         val adapter = source("platform/PlatformAdapters.kt")
         val coordinator = source("service/RideProcessingCoordinator.kt")
+        val service = source("service/RideAccessibilityService.kt")
+        val gestureDispatch = service.substringAfter("fun performTapGesture(x: Float, y: Float): Boolean {")
+            .substringBefore("fun isRideBossPackage(")
+
+        // Gesture submission must not block the single-flight offer worker for callback completion.
+        // A dispatched gesture is still only pending; Rapido observation confirms acceptance.
+        assertTrue(gestureDispatch.contains("return try {"))
+        assertTrue(gestureDispatch.contains("dispatchGesture(gesture"))
+        assertTrue(gestureDispatch.contains("onCompleted("))
+        assertTrue(gestureDispatch.contains("onCancelled("))
+        assertFalse(gestureDispatch.contains("CountDownLatch"))
+        assertFalse(gestureDispatch.contains("latch.await"))
 
         assertTrue(adapter.contains("fun performAcceptWithSnapshot("))
         assertTrue(adapter.contains("isSnapshotStillCurrent(dispatchRoot, dispatchSnapshot, expectedOffer, executor)"))
