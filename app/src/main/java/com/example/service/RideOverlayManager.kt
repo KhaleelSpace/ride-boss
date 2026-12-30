@@ -351,7 +351,7 @@ class RideOverlayManager(
                         (14 * dm.density).toInt()
                     )
                     background = GradientDrawable().apply {
-                        setColor(0xFFFBF9F5.toInt()) // Fully opaque Natural Cream popup background
+                        setColor(0x66FBF9F5) // 40% opacity (60% transparent) Natural Cream popup background
                         setStroke((2 * dm.density).toInt().coerceAtLeast(2), 0xFF8A9A86.toInt()) // Opaque Natural Sage border
                         cornerRadius = 24 * dm.density
                     }
