@@ -208,6 +208,25 @@ class RideOverlayManager(
         }
     }
 
+    /**
+     * A failed or superseded order may clean up only the popup created for that same order.
+     * In particular, a late failure callback must never remove another order's accepted popup.
+     * If the requested popup is still queued for main-thread attachment, there is no active
+     * matching popup to remove, so leave the queued display untouched.
+     */
+    fun cleanStateForBooking(source: String, bookingId: String?) {
+        val expectedId = bookingId?.takeIf { it.isNotBlank() }
+        val activeId = _activePopup.value?.bookingId
+        if (expectedId == null || activeId != expectedId) {
+            Log.i(
+                "RideBossAcceptedPopup",
+                "[POPUP_CLEANUP_SKIPPED] source=$source expectedBookingId=$expectedId activeBookingId=$activeId"
+            )
+            return
+        }
+        cleanState(source)
+    }
+
     override fun showRideOfferOverlay(ride: RideRuleInput, result: RideRuleResult) {
         showOfferPopup(ride, result, autoDismissSeconds = 300)
     }
