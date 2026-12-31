@@ -87,9 +87,26 @@ jobs:
         run: |
           gradle wrapper --gradle-version 9.3.1 --distribution-type bin
           chmod +x ./gradlew
-      - name: Disposable debug signing only
+      - name: Restore and verify established Ride Boss debug signing key
+        shell: bash
+        env:
+          RIDE_BOSS_KEYSTORE_BASE64: ${{ secrets.RIDE_BOSS_KEYSTORE_BASE64 }}
         run: |
-          keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Android Debug,O=Android,C=US" -noprompt
+          set -euo pipefail
+          if [[ -z "${RIDE_BOSS_KEYSTORE_BASE64:-}" ]]; then
+            echo "Established Ride Boss debug signing key is required for an installable CI APK." >&2
+            exit 1
+          fi
+          printf '%s' "$RIDE_BOSS_KEYSTORE_BASE64" | base64 --decode > debug.keystore
+          test -s debug.keystore
+          chmod 600 debug.keystore
+          actual_sha1="$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | awk -F': ' '/SHA1:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          expected_sha1="E20F1794612A6FF726D4CDFE342D09F65E5821F7"
+          if [[ "$actual_sha1" != "$expected_sha1" ]]; then
+            echo "Established Ride Boss debug signing certificate fingerprint mismatch." >&2
+            exit 1
+          fi
+          echo "Restored and verified the established Ride Boss debug signing key."
       - name: Protected Rapido Accessibility executor routines unchanged
         run: |
           python3 - <<'PY'
@@ -232,7 +249,7 @@ jobs:
           retention-days: 7
       - name: Compile debug APK only (no publication or installation)
         run: ./gradlew :app:assembleDebug
-      - name: Upload CI debug APK for inspection (temporary CI signing; not an update for an existing signed install)
+      - name: Upload debug APK signed with the established Ride Boss debug certificate
         uses: actions/upload-artifact@v4
         with:
           name: ride-boss-pr127-debug-apk
