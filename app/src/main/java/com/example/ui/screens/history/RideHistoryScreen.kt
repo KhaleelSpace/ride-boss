@@ -352,22 +352,23 @@ fun RideHistoryScreen(
     var lastSeenNewestId by remember { mutableStateOf<String?>(null) }
     var initialScrolled by remember { mutableStateOf(false) }
 
-    // A. When Ride History screen is opened: immediately show top of the list
+    // A. On opening History, skip the header/summary section and place the newest
+    // matching order card at the top of the viewport.
     LaunchedEffect(displayHistory.isNotEmpty()) {
         if (displayHistory.isNotEmpty() && !initialScrolled) {
             initialScrolled = true
             lastSeenNewestId = newestRideId
-            listState.scrollToItem(0)
+            listState.scrollToItem(HISTORY_FIRST_RECORD_INDEX)
         }
     }
 
-    // B. When a genuinely NEW ride history record is added at the top:
-    // smoothly scroll to the top to reveal the new order
+    // B. When a genuinely NEW ride history record is inserted at the top,
+    // bring that newest order card into view at the top of the viewport.
     LaunchedEffect(newestRideId) {
         if (newestRideId != null) {
             if (lastSeenNewestId == null) {
                 lastSeenNewestId = newestRideId
-                listState.scrollToItem(0)
+                listState.scrollToItem(HISTORY_FIRST_RECORD_INDEX)
             } else if (newestRideId != lastSeenNewestId) {
                 lastSeenNewestId = newestRideId
                 listState.animateScrollToItem(HISTORY_FIRST_RECORD_INDEX)
@@ -375,10 +376,10 @@ fun RideHistoryScreen(
         }
     }
 
-    // When switching filter chips, show top of that filtered view
+    // When switching filter chips or date ranges, show the newest matching order first.
     LaunchedEffect(selectedChip, selectedDateRange) {
         if (displayHistory.isNotEmpty()) {
-            listState.scrollToItem(0)
+            listState.scrollToItem(HISTORY_FIRST_RECORD_INDEX)
         }
     }
 
