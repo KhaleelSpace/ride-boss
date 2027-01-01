@@ -40,7 +40,7 @@ data class SmartOrderEvaluation(
 )
 
 object SmartOrderScorer {
-    const val TARGET_SCORE = 80
+    const val TARGET_SCORE = 79
     // Retained for tracker compatibility only; skips no longer unlock fallback acceptance.
     const val MAX_CONSECUTIVE_SKIPS = 3
     @Deprecated("Fallback acceptance is disabled.")
