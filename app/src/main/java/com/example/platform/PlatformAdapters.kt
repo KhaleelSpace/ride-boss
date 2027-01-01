@@ -941,7 +941,7 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
 
                 val text = runCatching { candidate.text?.toString().orEmpty() }.getOrDefault("")
                 if (firstTextMatch == null &&
-                    Regex("""\\baccept\\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
+                    Regex("""\baccept\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
                 ) {
                     firstTextMatch = candidate
                 }
