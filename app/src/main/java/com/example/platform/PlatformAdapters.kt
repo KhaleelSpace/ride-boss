@@ -921,41 +921,30 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     private fun searchAcceptInNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        // Read the accessibility tree once instead of asking Android to traverse it once
-        // per known view ID, again for text, and then a third time for a manual walk.
-        // Keep the old preference order: exact known view IDs, visible "Accept" text,
-        // then any other semantically valid Accept node.
-        val pending = ArrayDeque<AccessibilityNodeInfo>()
-        pending.addLast(root)
-        var firstTextMatch: AccessibilityNodeInfo? = null
-        var firstFallbackMatch: AccessibilityNodeInfo? = null
-
-        while (pending.isNotEmpty()) {
-            val candidate = pending.removeLast()
-            if (isValidAcceptNode(candidate)) {
-                val viewId = runCatching { candidate.viewIdResourceName?.trim().orEmpty() }
-                    .getOrDefault("")
-                if (ACCEPT_VIEW_IDS.any { viewId.equals(it, ignoreCase = true) }) {
-                    return candidate
+        // A. Check direct view ID matches
+        for (id in ACCEPT_VIEW_IDS) {
+            val list = try { root.findAccessibilityNodeInfosByViewId(id) } catch (_: Exception) { null }
+            if (list != null) {
+                for (candidate in list) {
+                    if (isValidAcceptNode(candidate)) {
+                        return candidate
+                    }
                 }
-
-                val text = runCatching { candidate.text?.toString().orEmpty() }.getOrDefault("")
-                if (firstTextMatch == null &&
-                    Regex("""\baccept\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)
-                ) {
-                    firstTextMatch = candidate
-                }
-                if (firstFallbackMatch == null) firstFallbackMatch = candidate
-            }
-
-            val childCount = runCatching { candidate.childCount }.getOrDefault(0)
-            // Reverse insertion preserves the previous depth-first, left-to-right traversal.
-            for (index in childCount - 1 downTo 0) {
-                val child = runCatching { candidate.getChild(index) }.getOrNull() ?: continue
-                pending.addLast(child)
             }
         }
-        return firstTextMatch ?: firstFallbackMatch
+
+        // B. Native fast text search for "Accept"
+        val textMatches = try { root.findAccessibilityNodeInfosByText("Accept") } catch (_: Exception) { null }
+        if (textMatches != null) {
+            for (candidate in textMatches) {
+                if (isValidAcceptNode(candidate)) {
+                    return candidate
+                }
+            }
+        }
+
+        // C. Traversal by text, contentDescription, and viewId in hierarchy
+        return searchAcceptInHierarchy(root)
     }
 
     private fun getHighestAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
