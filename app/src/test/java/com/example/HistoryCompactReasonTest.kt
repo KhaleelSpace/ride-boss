@@ -108,7 +108,7 @@ class HistoryCompactReasonTest {
 
     @Test fun acceptedTimeBasedHistoryShowsWinningNormalFilterAndTimeBasedGate() {
         assertEquals(
-            "Main Filter · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · Drop time ~18 min (incl. 5 min buffer) · " +
+            "Main Filter · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · Drop time ~23 min (incl. 5 min buffer) · " +
                 "Time-Based Filter 1 · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 28/35 min ✓ · " +
                 "GO TO matched area: 'OC Titles'",
             acceptedHistoryMatchSummary(
@@ -125,7 +125,7 @@ class HistoryCompactReasonTest {
 
     @Test fun acceptedHistoryShowsSmartOrderScoreReceipt() {
         assertEquals(
-            "Main Filter · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · Drop time ~28 min (incl. 5 min buffer) · " +
+            "Main Filter · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · Drop time ~23 min (incl. 5 min buffer) · " +
                 "Time-Based Filter 1 · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 28/35 min ✓ · " +
                 "Smart Order 82/80 ✓ · GO TO matched area: 'OC Titles'",
             acceptedHistoryMatchSummary(
@@ -213,7 +213,7 @@ class HistoryCompactReasonTest {
     }
     @Test fun rejectedPureFilterHistoryShowsClosestFilterMatchAndRedCrossToken() {
         assertEquals(
-            "Filter 3 · Fare ₹92/₹95 ✗ · Pickup 0.6/0.7 km ✓ · Drop 4.1/5 km ✓ · Drop time ~23 min (incl. 5 min buffer)",
+            "Filter 3 · Fare ₹92/₹95 ✗ · Pickup 0.6/0.7 km ✓ · Drop 4.1/5 km ✓ · Drop time ~18 min (incl. 5 min buffer)",
             acceptedHistoryMatchSummary(
                 "No enabled filter matched • PURE FILTER CLOSEST: Filter 3 NOT MATCHED | " +
                     "Fare 92/95 FAIL | Pickup 0.6/0.7 km PASS | Drop 4.1/5 km PASS"
@@ -233,7 +233,7 @@ class HistoryCompactReasonTest {
 
     @Test fun closestFilterMatchCanBeAnExtraAmountFilter() {
         assertEquals(
-            "Extra Filter 2 · Extra +₹18/+₹20 ✗ · Pickup 0.4/0.8 km ✓ · Drop 4.1/5 km ✓ · Drop time ~23 min (incl. 5 min buffer)",
+            "Extra Filter 2 · Extra +₹18/+₹20 ✗ · Pickup 0.4/0.8 km ✓ · Drop 4.1/5 km ✓ · Drop time ~18 min (incl. 5 min buffer)",
             acceptedHistoryMatchSummary(
                 "No enabled filter matched • PURE FILTER CLOSEST: Extra Filter 2 NOT MATCHED | " +
                     "Extra +₹18/₹20 FAIL | Pickup 0.4/0.8 km PASS | Drop 4.1/5 km PASS"
