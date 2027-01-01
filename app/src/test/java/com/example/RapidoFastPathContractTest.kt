@@ -87,6 +87,7 @@ class RapidoFastPathContractTest {
         assertTrue(retryPolicy.contains("shouldRetryRapidoOfferParse("))
         assertTrue(retryPolicy.contains("RAPIDO_NO_ACCEPT_CTA_WAIT_FOR_NEXT_EVENT"))
         assertTrue(retryPolicy.contains("longArrayOf(35L, 75L, 150L)"))
+        assertTrue(service.contains("while (sourceCandidate != null && sourceDepth <= 3 && parsedSnapshot == null)"))
     }
     @Test
     fun noncriticalAreaOcrWaitsForAnIdleRapidoReadQueue() {
