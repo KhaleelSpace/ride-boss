@@ -175,10 +175,10 @@ class SmartOrderScorerTest {
     }
 
     @Test
-    fun targetScoreAcceptsImmediatelyRegardlessOfPreviousSkips() {
+    fun seventyNinePointTargetAcceptsImmediatelyRegardlessOfPreviousSkips() {
         assertEquals(
             SmartOrderDecision.ACCEPT_TARGET,
-            SmartOrderScorer.dispositionForScore(80, 0)
+            SmartOrderScorer.dispositionForScore(79, 0)
         )
         assertEquals(
             SmartOrderDecision.ACCEPT_TARGET,
@@ -187,11 +187,11 @@ class SmartOrderScorerTest {
     }
 
     @Test
-    fun scoresBetweenFiftyAndSeventyNineNeverFallbackAccept() {
+    fun scoresBetweenFiftyAndSeventyEightWaitForBetterOffer() {
         for (skipCount in listOf(0, 3, 10, 100)) {
             assertEquals(
                 SmartOrderDecision.SKIP_WAITING_FOR_BETTER,
-                SmartOrderScorer.dispositionForScore(79, skipCount)
+                SmartOrderScorer.dispositionForScore(78, skipCount)
             )
             assertEquals(
                 SmartOrderDecision.SKIP_WAITING_FOR_BETTER,
@@ -202,6 +202,18 @@ class SmartOrderScorerTest {
                 SmartOrderScorer.dispositionForScore(59, skipCount)
             )
         }
+    }
+
+    @Test
+    fun seventyEightWaitsButSeventyNineMeetsTheNewTarget() {
+        assertEquals(
+            SmartOrderDecision.SKIP_WAITING_FOR_BETTER,
+            SmartOrderScorer.dispositionForScore(78, 0)
+        )
+        assertEquals(
+            SmartOrderDecision.ACCEPT_TARGET,
+            SmartOrderScorer.dispositionForScore(79, 0)
+        )
     }
 
     @Test
