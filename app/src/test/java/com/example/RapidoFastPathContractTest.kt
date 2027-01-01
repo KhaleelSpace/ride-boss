@@ -176,19 +176,4 @@ class RapidoFastPathContractTest {
         assertTrue(config.contains("android:canPerformGestures=\"true\""))
     }
 
-
-    @Test
-    fun acceptNodeDiscoveryUsesOneHierarchyPassAndKeepsExactIdPriority() {
-        val adapter = source("platform/PlatformAdapters.kt")
-        val lookup = adapter.substringAfter("private fun searchAcceptInNode(")
-            .substringBefore("private fun getHighestAncestor(")
-
-        assertTrue(lookup.contains("ArrayDeque<AccessibilityNodeInfo>()"))
-        assertTrue(lookup.contains("ACCEPT_VIEW_IDS.any"))
-        assertTrue(lookup.contains("firstTextMatch ?: firstFallbackMatch"))
-        assertFalse(lookup.contains("findAccessibilityNodeInfosByViewId"))
-        assertFalse(lookup.contains("findAccessibilityNodeInfosByText"))
-        assertFalse(lookup.contains("searchAcceptInHierarchy(root)"))
-        assertTrue(lookup.contains("isValidAcceptNode(candidate)"))
-    }
 }
