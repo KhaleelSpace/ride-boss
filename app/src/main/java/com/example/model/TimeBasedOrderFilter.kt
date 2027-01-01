@@ -38,13 +38,18 @@ data class TimeBasedOrderFilter(
  * Time-Based Filters. This is distance-based, not a traffic-aware route ETA.
  */
 object TimeBasedDropTimeEstimator {
+    const val AVERAGE_SPEED_KMH = 20f
     const val BUFFER_MINUTES = 5
+    const val MAX_DISTANCE_KM = 200f
 
     fun estimateMinutes(dropDistanceKm: Float?): Int? {
         val distance = dropDistanceKm ?: return null
-        if (!distance.isFinite() || distance < 0f) return null
-        // Existing estimate: 3 min/km + 5 min allowance. Add a 5-minute real-world buffer.
-        val minutes = kotlin.math.ceil(3.0 * distance.toDouble() + 5.0 + BUFFER_MINUTES)
+        if (!distance.isFinite() || distance <= 0f || distance > MAX_DISTANCE_KM) return null
+
+        // Match SmartDrivo's documented Rapido Drop TAT formula:
+        // drop-only distance at 20 km/h, plus one fixed 5-minute buffer, rounded up.
+        val drivingMinutes = distance.toDouble() / AVERAGE_SPEED_KMH.toDouble() * 60.0
+        val minutes = kotlin.math.ceil(drivingMinutes + BUFFER_MINUTES.toDouble())
         if (!minutes.isFinite() || minutes > Int.MAX_VALUE.toDouble()) return null
         return minutes.toInt()
     }
