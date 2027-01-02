@@ -9,30 +9,51 @@ class TimeBasedDropTimeEstimatorTest {
     @Test
     fun estimatesDropMinutesUsingDistanceFormulaAndFiveMinuteBuffer() {
         assertEquals(5, TimeBasedDropTimeEstimator.BUFFER_MINUTES)
-        assertEquals(22, TimeBasedDropTimeEstimator.estimateMinutes(5.4f, 12, 0))
-        assertEquals(27, TimeBasedDropTimeEstimator.estimateMinutes(7.2f, 12, 0))
+        assertEquals(22, TimeBasedDropTimeEstimator.estimateMinutes(5.4f, 13, 0))
+        assertEquals(27, TimeBasedDropTimeEstimator.estimateMinutes(7.2f, 13, 0))
     }
 
     @Test
     fun matchesSmartDrivoRapidoDropTATForFourPointEightKilometres() {
-        // (4.8 km / 20 km/h) * 60 + 5 minute buffer = 19.4, rounded up to 20.
-        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 12, 0))
+        // At 1:00 PM, the (4.8 km / 20 km/h) * 60 + 5 minute buffer = 19.4, rounded up to 20.
+        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 13, 0))
     }
 
 
     @Test
-    fun appliesBufferOnlyDuringConfiguredDaytimeWindow() {
-        // 11:58 AM is still night hours; 11:59 AM starts the buffered window.
-        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 11, 58))
-        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 11, 59))
-
-        // Buffer remains active through 9:59 PM and turns off at exactly 10:00 PM.
+    fun appliesFiveMinuteBufferOnlyFromOnePmUntilTenPmSameDay() {
+        // The five-minute buffer applies from 1:00 PM through 9:59 PM only.
+        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 13, 0))
         assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 21, 59))
-        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 22, 0))
 
-        // Overnight and early morning estimates do not include the allowance.
+        // At exactly 10:00 PM the buffer turns off and remains off overnight.
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 22, 0))
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 23, 59))
         assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 0, 0))
         assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 8, 30))
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 12, 59))
+
+        // For a short trip, the 1:00 PM buffer produces six minutes; the 12:59 PM floor produces seven.
+        assertEquals(6, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 13, 0))
+        assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 12, 59))
+    }
+
+    @Test
+    fun enforcesSevenMinuteMinimumFromTenPmThroughTwelveFiftyNinePm() {
+        assertEquals(7, TimeBasedDropTimeEstimator.NIGHT_MINIMUM_MINUTES)
+
+        // The seven-minute floor applies from 10:00 PM through 12:59 PM the following day.
+        assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 22, 0))
+        assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(2.0f, 23, 59))
+        assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 0, 59))
+        assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 1, 0))
+        assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 12, 59))
+
+        // At 1:00 PM the seven-minute floor ends and the five-minute buffer starts.
+        assertEquals(6, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 13, 0))
+
+        // At 9:59 PM the five-minute buffer is still active.
+        assertEquals(9, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 21, 59))
     }
 
     @Test
@@ -53,7 +74,7 @@ class TimeBasedDropTimeEstimatorTest {
 
     @Test
     fun bufferedEstimateIsTheValueUsedByTimeBasedFilterComparisons() {
-        val bufferedMinutes = requireNotNull(TimeBasedDropTimeEstimator.estimateMinutes(6.5f, 12, 0))
+        val bufferedMinutes = requireNotNull(TimeBasedDropTimeEstimator.estimateMinutes(6.5f, 13, 0))
         assertEquals(25, bufferedMinutes)
 
         val tooTight = TimeBasedOrderFilter("buffered-24", true, 80f, 0.6f, 24f)
@@ -96,10 +117,10 @@ class TimeBasedDropTimeEstimatorTest {
 
     @Test
     fun estimatesScreenshotDropDistancesWithFiveMinuteBuffer() {
-        assertEquals(31, TimeBasedDropTimeEstimator.estimateMinutes(8.6f, 12, 0))
-        assertEquals(13, TimeBasedDropTimeEstimator.estimateMinutes(2.4f, 12, 0))
-        assertEquals(25, TimeBasedDropTimeEstimator.estimateMinutes(6.5f, 12, 0))
-        assertEquals(34, TimeBasedDropTimeEstimator.estimateMinutes(9.5f, 12, 0))
+        assertEquals(31, TimeBasedDropTimeEstimator.estimateMinutes(8.6f, 13, 0))
+        assertEquals(13, TimeBasedDropTimeEstimator.estimateMinutes(2.4f, 13, 0))
+        assertEquals(25, TimeBasedDropTimeEstimator.estimateMinutes(6.5f, 13, 0))
+        assertEquals(34, TimeBasedDropTimeEstimator.estimateMinutes(9.5f, 13, 0))
     }
 
     @Test
