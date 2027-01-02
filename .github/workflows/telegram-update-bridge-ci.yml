@@ -209,6 +209,7 @@ jobs:
                 release-version.properties| \
                 app/src/main/java/com/example/model/TimeBasedOrderFilter.kt| \
                 app/src/main/java/com/example/service/RideOverlayManager.kt| \
+                app/src/main/java/com/example/service/RideProcessingCoordinator.kt| \
                 app/src/main/java/com/example/ui/components/TimeBasedOrderFiltersCard.kt| \
                 app/src/test/java/com/example/HistoryCompactReasonTest.kt| \
                 app/src/test/java/com/example/model/TimeBasedDropTimeEstimatorTest.kt| \
