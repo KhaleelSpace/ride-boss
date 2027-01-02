@@ -178,6 +178,7 @@ class RapidoFastPathContractTest {
         assertFalse(overlay.contains("min buffer"))
         assertTrue(history.contains("add(\"Drop time ~${minutes} min\")"))
         assertFalse(history.contains("incl. ${TimeBasedDropTimeEstimator.BUFFER_MINUTES} min buffer"))
+        assertTrue(coordinator.contains("Drop time is estimated from distance, not live traffic."))
         assertFalse(coordinator.contains("Drop time includes a"))
         assertFalse(filters.contains("5 min buffer"))
     }
