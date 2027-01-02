@@ -927,16 +927,6 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         return null
     }
 
-    /**
-     * Single-pass Accept lookup.
-     *
-     * The previous implementation issued one full-tree query for every known view ID,
-     * then a text query, and then walked the hierarchy again. During callback bursts
-     * without an offer CTA, those repeated scans delayed the next fresh offer read.
-     * This walk examines each node once while preserving the old candidate priority:
-     * known Accept view IDs first (in ACCEPT_VIEW_IDS order), then other Accept IDs,
-     * then semantic text/content-description matches.
-     */
     private fun searchAcceptInNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         val pending = ArrayDeque<AccessibilityNodeInfo>()
         pending.addLast(root)
