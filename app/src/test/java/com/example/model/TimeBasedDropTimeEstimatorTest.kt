@@ -21,18 +21,20 @@ class TimeBasedDropTimeEstimatorTest {
 
 
     @Test
-    fun appliesBufferOnlyDuringConfiguredDaytimeWindow() {
-        // 11:58 AM is still night hours; 11:59 AM starts the buffered window.
-        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 11, 58))
-        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 11, 59))
+    fun appliesFiveMinuteBufferOnlyFromTenPmUntilOnePm() {
+        // The five-minute buffer and seven-minute minimum share the same window.
+        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 22, 0))
+        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 23, 59))
+        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 0, 0))
+        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 8, 30))
+        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 12, 59))
 
-        // Buffer remains active through 9:59 PM and turns off at exactly 10:00 PM.
-        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 21, 59))
-        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 22, 0))
+        // At exactly 1:00 PM, the five-minute buffer is off.
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 13, 0))
 
-        // Overnight and early morning estimates do not include the allowance.
-        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 0, 0))
-        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 8, 30))
+        // It remains off during the afternoon and before the 10:00 PM start.
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 13, 1))
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 21, 59))
     }
 
     @Test
