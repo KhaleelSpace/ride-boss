@@ -52,6 +52,27 @@ class RapidoFastPathContractTest {
         assertFalse(search.contains("searchAcceptInHierarchy"))
     }
 
+
+    @Test
+    fun singlePassAcceptSearchPreservesKnownIdThenSemanticThenFallbackPriority() {
+        val adapter = source("platform/PlatformAdapters.kt")
+        val priority = adapter.substringAfter("private fun acceptNodePriority(")
+            .substringBefore("private fun getHighestAncestor(")
+        val knownId = priority.indexOf("knownIdPriority")
+        val semantic = priority.indexOf("ACCEPT_WORD_REGEX")
+        val fallback = priority.indexOf("lowerId.contains(\"accept\")")
+        assertTrue(knownId >= 0)
+        assertTrue(semantic > knownId)
+        assertTrue(fallback > semantic)
+
+        // The semantic validator remains the existing protected contract.
+        val validator = adapter.substringAfter("private fun isValidAcceptNode(")
+            .substringBefore("fun findRejectNode(root:")
+        assertTrue(validator.contains("lowerText.contains(\"reject\")"))
+        assertTrue(validator.contains("ACCEPT_VIEW_IDS.any"))
+        assertTrue(validator.contains("acceptWordRegex.containsMatchIn(lowerText)"))
+    }
+
     @Test
     fun parserCapturesOneOfferCardAndExactAcceptTargetTogether() {
         val adapter = source("platform/PlatformAdapters.kt")
