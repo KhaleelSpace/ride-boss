@@ -47,7 +47,7 @@ object TimeBasedDropTimeEstimator {
     private const val DAYTIME_START_MINUTE_OF_DAY = 11 * 60 + 59
     private const val NIGHT_START_MINUTE_OF_DAY = 22 * 60
     private const val NIGHT_MINIMUM_START_MINUTE_OF_DAY = 22 * 60
-    private const val NIGHT_MINIMUM_END_MINUTE_OF_DAY = 1 * 60
+    private const val NIGHT_MINIMUM_END_MINUTE_OF_DAY = 13 * 60
 
     /**
      * Estimates with the device's current local time.
@@ -91,7 +91,7 @@ object TimeBasedDropTimeEstimator {
         if (!minutes.isFinite() || minutes > Int.MAX_VALUE.toDouble()) return null
 
         // Short late-night drops should not be presented as implausibly quick 4–6 minute trips.
-        // Apply the seven-minute floor from 10:00 PM through 12:59 AM only.
+        // Apply the seven-minute floor from 10:00 PM through 12:59 PM the following day.
         val estimate = minutes.toInt()
         val withinEveningNightFloorWindow =
             minuteOfDay >= NIGHT_MINIMUM_START_MINUTE_OF_DAY ||
