@@ -44,14 +44,14 @@ object TimeBasedDropTimeEstimator {
     const val MAX_DISTANCE_KM = 200f
     const val NIGHT_MINIMUM_MINUTES = 7
 
-    private const val DAYTIME_START_MINUTE_OF_DAY = 11 * 60 + 59
-    private const val NIGHT_START_MINUTE_OF_DAY = 22 * 60
+    private const val BUFFER_WINDOW_START_MINUTE_OF_DAY = 22 * 60
+    private const val BUFFER_WINDOW_END_MINUTE_OF_DAY = 13 * 60
     private const val NIGHT_MINIMUM_START_MINUTE_OF_DAY = 22 * 60
     private const val NIGHT_MINIMUM_END_MINUTE_OF_DAY = 13 * 60
 
     /**
      * Estimates with the device's current local time.
-     * The five-minute allowance applies from 11:59 AM (inclusive) until 10:00 PM (exclusive).
+     * The five-minute allowance applies from 10:00 PM (inclusive) until 1:00 PM (exclusive) the next day.
      */
     fun estimateMinutes(dropDistanceKm: Float?): Int? {
         val now = Calendar.getInstance()
@@ -82,9 +82,10 @@ object TimeBasedDropTimeEstimator {
         if (hourOfDay !in 0..23 || minute !in 0..59) return null
 
         val minuteOfDay = hourOfDay * 60 + minute
-        val includeBuffer = minuteOfDay >= DAYTIME_START_MINUTE_OF_DAY &&
-            minuteOfDay < NIGHT_START_MINUTE_OF_DAY
-        val bufferMinutes = if (includeBuffer) BUFFER_MINUTES else 0
+        val withinBufferWindow =
+            minuteOfDay >= BUFFER_WINDOW_START_MINUTE_OF_DAY ||
+                minuteOfDay < BUFFER_WINDOW_END_MINUTE_OF_DAY
+        val bufferMinutes = if (withinBufferWindow) BUFFER_MINUTES else 0
 
         val drivingMinutes = distance.toDouble() / AVERAGE_SPEED_KMH.toDouble() * 60.0
         val minutes = kotlin.math.ceil(drivingMinutes + bufferMinutes.toDouble())
