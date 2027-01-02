@@ -248,29 +248,31 @@ fun RideFiltersScreen(
                         modifier = Modifier.testTag("toggle_fastest_mode")
                     )
                 }
-                if (timeBasedModeActive) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().testTag("quick_random_frozen_notice"),
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+
+            }
+        }
+
+        if (timeBasedModeActive) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().testTag("quick_random_frozen_notice"),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text(
+                        "FROZEN • Paused by Time-Based Filters • Saved Quick Random settings preserved",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onActivateStandardFilterFamily,
+                        modifier = Modifier.fillMaxWidth().testTag("quick_random_activate_standard")
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Text(
-                                "FROZEN • Paused by Time-Based Filters • Saved Quick Random settings preserved",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = onActivateStandardFilterFamily,
-                                modifier = Modifier.fillMaxWidth().testTag("quick_random_activate_standard")
-                            ) {
-                                Text("Activate Standard Filters")
-                            }
-                        }
+                        Text("Activate Standard Filters")
                     }
                 }
             }
