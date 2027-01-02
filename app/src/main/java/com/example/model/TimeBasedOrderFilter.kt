@@ -44,14 +44,14 @@ object TimeBasedDropTimeEstimator {
     const val MAX_DISTANCE_KM = 200f
     const val NIGHT_MINIMUM_MINUTES = 7
 
-    private const val BUFFER_WINDOW_START_MINUTE_OF_DAY = 22 * 60
-    private const val BUFFER_WINDOW_END_MINUTE_OF_DAY = 13 * 60
+    private const val BUFFER_WINDOW_START_MINUTE_OF_DAY = 13 * 60
+    private const val BUFFER_WINDOW_END_MINUTE_OF_DAY = 22 * 60
     private const val NIGHT_MINIMUM_START_MINUTE_OF_DAY = 22 * 60
     private const val NIGHT_MINIMUM_END_MINUTE_OF_DAY = 13 * 60
 
     /**
      * Estimates with the device's current local time.
-     * The five-minute allowance applies from 10:00 PM (inclusive) until 1:00 PM (exclusive) the next day.
+     * The five-minute allowance applies from 1:00 PM (inclusive) until 10:00 PM (exclusive) the same day.
      */
     fun estimateMinutes(dropDistanceKm: Float?): Int? {
         val now = Calendar.getInstance()
@@ -83,7 +83,7 @@ object TimeBasedDropTimeEstimator {
 
         val minuteOfDay = hourOfDay * 60 + minute
         val withinBufferWindow =
-            minuteOfDay >= BUFFER_WINDOW_START_MINUTE_OF_DAY ||
+            minuteOfDay >= BUFFER_WINDOW_START_MINUTE_OF_DAY &&
                 minuteOfDay < BUFFER_WINDOW_END_MINUTE_OF_DAY
         val bufferMinutes = if (withinBufferWindow) BUFFER_MINUTES else 0
 
