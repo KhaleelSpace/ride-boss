@@ -561,7 +561,10 @@ fun RideHistoryScreen(
     }
 }
 
-internal fun acceptedHistoryMatchSummary(reason: String): String {
+internal fun acceptedHistoryMatchSummary(
+    reason: String,
+    evaluationTimestampMillis: Long = System.currentTimeMillis()
+): String {
     val timeBased = Regex(
         """(?i)(?:TB F(\d+)|TIME-BASED FILTER (\d+))\s+(MATCHED|NOT MATCHED)\s*\|\s*Fare\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*₹?([0-9]+(?:\.[0-9]+)?|N/A)\s*(PASS|FAIL)\s*\|\s*Pickup\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*km\s*(PASS|FAIL)\s*\|\s*Drop\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*/\s*([0-9]+(?:\.[0-9]+)?|N/A)\s*min\s*(PASS|FAIL)"""
     ).find(reason)
@@ -589,7 +592,7 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
             if (g[8].isNotBlank()) add("Pickup ${g[8]}/${g[9]} km ${mark(g[10])}")
             if (g[11].isNotBlank()) {
                 add("Drop ${g[11]}/${g[12]} km ${mark(g[13])}")
-                TimeBasedDropTimeEstimator.estimateMinutes(g[11].toFloatOrNull())?.let { minutes ->
+                TimeBasedDropTimeEstimator.estimateMinutesAt(g[11].toFloatOrNull(), evaluationTimestampMillis)?.let { minutes ->
                     add("Drop time ~${minutes} min")
                 }
             }
@@ -801,7 +804,7 @@ private fun HistoryReasonPanel(
     isDark: Boolean
 ) {
     if (item.decisionReason.isBlank()) return
-    val historySummary = acceptedHistoryMatchSummary(item.decisionReason)
+    val historySummary = acceptedHistoryMatchSummary(item.decisionReason, item.timestamp)
     if (historySummary.isBlank()) return
 
     val panelBackground = when (outcome) {
