@@ -42,9 +42,12 @@ object TimeBasedDropTimeEstimator {
     const val AVERAGE_SPEED_KMH = 20f
     const val BUFFER_MINUTES = 5
     const val MAX_DISTANCE_KM = 200f
+    const val NIGHT_MINIMUM_MINUTES = 7
 
     private const val DAYTIME_START_MINUTE_OF_DAY = 11 * 60 + 59
     private const val NIGHT_START_MINUTE_OF_DAY = 22 * 60
+    private const val NIGHT_MINIMUM_START_MINUTE_OF_DAY = 22 * 60
+    private const val NIGHT_MINIMUM_END_MINUTE_OF_DAY = 1 * 60
 
     /**
      * Estimates with the device's current local time.
@@ -86,7 +89,18 @@ object TimeBasedDropTimeEstimator {
         val drivingMinutes = distance.toDouble() / AVERAGE_SPEED_KMH.toDouble() * 60.0
         val minutes = kotlin.math.ceil(drivingMinutes + bufferMinutes.toDouble())
         if (!minutes.isFinite() || minutes > Int.MAX_VALUE.toDouble()) return null
-        return minutes.toInt()
+
+        // Short late-night drops should not be presented as implausibly quick 4–6 minute trips.
+        // Apply the seven-minute floor from 10:00 PM through 12:59 AM only.
+        val estimate = minutes.toInt()
+        val withinEveningNightFloorWindow =
+            minuteOfDay >= NIGHT_MINIMUM_START_MINUTE_OF_DAY ||
+                minuteOfDay < NIGHT_MINIMUM_END_MINUTE_OF_DAY
+        return if (withinEveningNightFloorWindow) {
+            maxOf(estimate, NIGHT_MINIMUM_MINUTES)
+        } else {
+            estimate
+        }
     }
 }
 
