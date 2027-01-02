@@ -470,7 +470,7 @@ class RideOverlayManager(
                 expandedLayout.addView(locInfo)
                 popupData.dropTimeMinutes?.let { minutes ->
                     val dropTimeInfo = TextView(ctx).apply {
-                        text = "Drop Mins: $minutes min (incl. ${com.example.model.TimeBasedDropTimeEstimator.BUFFER_MINUTES} min buffer)"
+                        text = "Drop Mins: $minutes min"
                         setTextColor(0xFF8BE9FF.toInt())
                         textSize = 12f
                         typeface = Typeface.DEFAULT_BOLD
@@ -943,7 +943,7 @@ class RideOverlayManager(
         textCol.addView(reasonText)
         dropTimeMinutes?.let { minutes ->
             val dropTimeText = TextView(ctx).apply {
-                text = "Drop Time: $minutes min (incl. ${com.example.model.TimeBasedDropTimeEstimator.BUFFER_MINUTES} min buffer)"
+                text = "Drop Time: $minutes min"
                 textSize = 11.5f
                 setTextColor(0xFFFFC766.toInt())
                 typeface = Typeface.create("sans-serif", Typeface.BOLD)
