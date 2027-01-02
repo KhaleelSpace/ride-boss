@@ -225,7 +225,7 @@ fun TimeBasedOrderFiltersCard(
             }
 
             if (expanded) {
-                Text("Same row = AND • Enabled rows = OR. Drop-time estimates include a 5 min buffer; they are not live traffic ETAs.", color = secondaryText, fontSize = 11.sp, lineHeight = 15.sp)
+                Text("Same row = AND • Enabled rows = OR. Drop-time estimates are based on distance, not live traffic.", color = secondaryText, fontSize = 11.sp, lineHeight = 15.sp)
                 drafts.forEachIndexed { index, draft ->
                     Card(
                         shape = RoundedCornerShape(13.dp),
