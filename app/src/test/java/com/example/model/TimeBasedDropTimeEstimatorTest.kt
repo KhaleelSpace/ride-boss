@@ -36,18 +36,20 @@ class TimeBasedDropTimeEstimatorTest {
     }
 
     @Test
-    fun enforcesSevenMinuteMinimumFromTenPmThroughTwelveFiftyNineAmOnly() {
+    fun enforcesSevenMinuteMinimumFromTenPmThroughTwelveFiftyNinePm() {
         assertEquals(7, TimeBasedDropTimeEstimator.NIGHT_MINIMUM_MINUTES)
 
-        // Short drops are floored to seven minutes during the configured late-night window.
+        // The seven-minute floor applies from 10:00 PM through 12:59 PM the following day.
         assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 22, 0))
         assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(2.0f, 23, 59))
         assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 0, 59))
+        assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 1, 0))
+        assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 12, 59))
 
-        // The floor ends at 1:00 AM; the original rounded distance estimate resumes.
-        assertEquals(4, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 1, 0))
+        // At 1:00 PM the seven-minute floor ends; the daytime five-minute allowance remains.
+        assertEquals(6, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 13, 0))
 
-        // The daytime five-minute allowance remains unchanged before the floor window.
+        // The floor has not started at 9:59 PM; only the regular daytime allowance applies.
         assertEquals(9, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 21, 59))
     }
 
