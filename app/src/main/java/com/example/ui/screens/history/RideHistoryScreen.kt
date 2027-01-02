@@ -590,7 +590,7 @@ internal fun acceptedHistoryMatchSummary(reason: String): String {
             if (g[11].isNotBlank()) {
                 add("Drop ${g[11]}/${g[12]} km ${mark(g[13])}")
                 TimeBasedDropTimeEstimator.estimateMinutes(g[11].toFloatOrNull())?.let { minutes ->
-                    add("Drop time ~${minutes} min (incl. ${TimeBasedDropTimeEstimator.BUFFER_MINUTES} min buffer)")
+                    add("Drop time ~${minutes} min")
                 }
             }
         }.joinToString(" · ")
