@@ -167,6 +167,22 @@ class RapidoFastPathContractTest {
     }
 
     @Test
+    fun driverFacingDropTatLabelsDoNotExposeTheInternalBuffer() {
+        val overlay = source("service/RideOverlayManager.kt")
+        val history = source("ui/screens/history/RideHistoryScreen.kt")
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val filters = source("ui/components/TimeBasedOrderFiltersCard.kt")
+
+        assertTrue(overlay.contains("text = \"Drop Mins: $minutes min\""))
+        assertTrue(overlay.contains("text = \"Drop Time: $minutes min\""))
+        assertFalse(overlay.contains("min buffer"))
+        assertTrue(history.contains("add(\"Drop time ~${minutes} min\")"))
+        assertFalse(history.contains("incl. ${TimeBasedDropTimeEstimator.BUFFER_MINUTES} min buffer"))
+        assertFalse(coordinator.contains("Drop time includes a"))
+        assertFalse(filters.contains("5 min buffer"))
+    }
+
+    @Test
     fun accessibilityServiceDeclaresGestureCapabilityForTapFallback() {
         val configPath = listOf(
             File("src/main/res/xml/accessibility_service_config.xml"),
