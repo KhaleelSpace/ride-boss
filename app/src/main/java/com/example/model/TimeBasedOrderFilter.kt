@@ -1,6 +1,7 @@
 package com.example.model
 
 import com.squareup.moshi.JsonClass
+import java.util.Calendar
 
 /**
  * One independent Time-Based Order Filter.
@@ -42,14 +43,48 @@ object TimeBasedDropTimeEstimator {
     const val BUFFER_MINUTES = 5
     const val MAX_DISTANCE_KM = 200f
 
+    private const val DAYTIME_START_MINUTE_OF_DAY = 11 * 60 + 59
+    private const val NIGHT_START_MINUTE_OF_DAY = 22 * 60
+
+    /**
+     * Estimates with the device's current local time.
+     * The five-minute allowance applies from 11:59 AM (inclusive) until 10:00 PM (exclusive).
+     */
     fun estimateMinutes(dropDistanceKm: Float?): Int? {
+        val now = Calendar.getInstance()
+        return estimateMinutes(
+            dropDistanceKm = dropDistanceKm,
+            hourOfDay = now.get(Calendar.HOUR_OF_DAY),
+            minute = now.get(Calendar.MINUTE)
+        )
+    }
+
+    /**
+     * Estimates using the order's saved timestamp, interpreted in the device's local timezone.
+     * History uses this overload so older records never change when the user opens History later.
+     */
+    fun estimateMinutesAt(dropDistanceKm: Float?, timestampMillis: Long): Int? {
+        val orderTime = Calendar.getInstance().apply { timeInMillis = timestampMillis }
+        return estimateMinutes(
+            dropDistanceKm = dropDistanceKm,
+            hourOfDay = orderTime.get(Calendar.HOUR_OF_DAY),
+            minute = orderTime.get(Calendar.MINUTE)
+        )
+    }
+
+    /** Visible for deterministic boundary tests. Hour/minute are local device wall-clock values. */
+    fun estimateMinutes(dropDistanceKm: Float?, hourOfDay: Int, minute: Int): Int? {
         val distance = dropDistanceKm ?: return null
         if (!distance.isFinite() || distance <= 0f || distance > MAX_DISTANCE_KM) return null
+        if (hourOfDay !in 0..23 || minute !in 0..59) return null
 
-        // Match SmartDrivo's documented Rapido Drop TAT formula:
-        // drop-only distance at 20 km/h, plus one fixed 5-minute buffer, rounded up.
+        val minuteOfDay = hourOfDay * 60 + minute
+        val includeBuffer = minuteOfDay >= DAYTIME_START_MINUTE_OF_DAY &&
+            minuteOfDay < NIGHT_START_MINUTE_OF_DAY
+        val bufferMinutes = if (includeBuffer) BUFFER_MINUTES else 0
+
         val drivingMinutes = distance.toDouble() / AVERAGE_SPEED_KMH.toDouble() * 60.0
-        val minutes = kotlin.math.ceil(drivingMinutes + BUFFER_MINUTES.toDouble())
+        val minutes = kotlin.math.ceil(drivingMinutes + bufferMinutes.toDouble())
         if (!minutes.isFinite() || minutes > Int.MAX_VALUE.toDouble()) return null
         return minutes.toInt()
     }
