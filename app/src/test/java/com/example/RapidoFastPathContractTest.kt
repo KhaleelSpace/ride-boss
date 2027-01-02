@@ -1,6 +1,7 @@
 package com.example
 
 import java.io.File
+import com.example.model.TimeBasedDropTimeEstimator
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +36,20 @@ class RapidoFastPathContractTest {
         assertTrue(subtreeParser.contains("subtreeRoot.windowId != fullRapidoRoot.windowId"))
         assertTrue(subtreeParser.contains("sourceSubtreeOnly = true"))
         assertFalse(subtreeParser.contains("findAcceptNode(node)"))
+    }
+
+
+    @Test
+    fun acceptLookupScansTheAccessibilityHierarchyOnlyOnce() {
+        val adapter = source("platform/PlatformAdapters.kt")
+        val search = adapter.substringAfter("private fun searchAcceptInNode(")
+            .substringBefore("private fun acceptNodePriority(")
+
+        assertTrue(search.contains("while (pending.isNotEmpty())"))
+        assertTrue(search.contains("candidate.childCount"))
+        assertFalse(search.contains("findAccessibilityNodeInfosByViewId"))
+        assertFalse(search.contains("findAccessibilityNodeInfosByText"))
+        assertFalse(search.contains("searchAcceptInHierarchy"))
     }
 
     @Test
@@ -173,10 +188,10 @@ class RapidoFastPathContractTest {
         val coordinator = source("service/RideProcessingCoordinator.kt")
         val filters = source("ui/components/TimeBasedOrderFiltersCard.kt")
 
-        assertTrue(overlay.contains("text = \"Drop Mins: $minutes min\""))
-        assertTrue(overlay.contains("text = \"Drop Time: $minutes min\""))
+        assertTrue(overlay.contains("text = \"Drop Mins: \$minutes min\""))
+        assertTrue(overlay.contains("text = \"Drop Time: \$minutes min\""))
         assertFalse(overlay.contains("min buffer"))
-        assertTrue(history.contains("add(\"Drop time ~${minutes} min\")"))
+        assertTrue(history.contains("add(\"Drop time ~\${minutes} min\")"))
         assertFalse(history.contains("incl. ${TimeBasedDropTimeEstimator.BUFFER_MINUTES} min buffer"))
         assertTrue(coordinator.contains("Drop time is estimated from distance, not live traffic."))
         assertFalse(coordinator.contains("Drop time includes a"))
