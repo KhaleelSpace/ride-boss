@@ -920,31 +920,55 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
         return null
     }
 
+    /**
+     * Single-pass Accept lookup.
+     *
+     * The previous implementation issued one full-tree query for every known view ID,
+     * then a text query, and then walked the hierarchy again. During callback bursts
+     * without an offer CTA, those repeated scans delayed the next fresh offer read.
+     * This walk examines each node once while preserving the old candidate priority:
+     * known Accept view IDs first (in ACCEPT_VIEW_IDS order), then other Accept IDs,
+     * then semantic text/content-description matches.
+     */
     private fun searchAcceptInNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        // A. Check direct view ID matches
-        for (id in ACCEPT_VIEW_IDS) {
-            val list = try { root.findAccessibilityNodeInfosByViewId(id) } catch (_: Exception) { null }
-            if (list != null) {
-                for (candidate in list) {
-                    if (isValidAcceptNode(candidate)) {
-                        return candidate
-                    }
-                }
+        val pending = ArrayDeque<AccessibilityNodeInfo>()
+        pending.addLast(root)
+
+        var bestCandidate: AccessibilityNodeInfo? = null
+        var bestPriority = Int.MAX_VALUE
+
+        // Use a stack and reverse child insertion to preserve the old depth-first order.
+        while (pending.isNotEmpty()) {
+            val candidate = pending.removeLast()
+            val priority = acceptNodePriority(candidate)
+            if (priority != null && priority < bestPriority) {
+                bestCandidate = candidate
+                bestPriority = priority
+                // Exact first-listed view ID is the strongest possible match.
+                if (bestPriority == 0) return bestCandidate
+            }
+
+            val childCount = try { candidate.childCount } catch (_: Exception) { 0 }
+            for (index in childCount - 1 downTo 0) {
+                val child = try { candidate.getChild(index) } catch (_: Exception) { null } ?: continue
+                pending.addLast(child)
             }
         }
+        return bestCandidate
+    }
 
-        // B. Native fast text search for "Accept"
-        val textMatches = try { root.findAccessibilityNodeInfosByText("Accept") } catch (_: Exception) { null }
-        if (textMatches != null) {
-            for (candidate in textMatches) {
-                if (isValidAcceptNode(candidate)) {
-                    return candidate
-                }
-            }
+    private fun acceptNodePriority(node: AccessibilityNodeInfo): Int? {
+        if (!isValidAcceptNode(node)) return null
+        val viewId = node.viewIdResourceName?.trim().orEmpty()
+        val knownIdPriority = ACCEPT_VIEW_IDS.indexOfFirst { it.equals(viewId, ignoreCase = true) }
+        if (knownIdPriority >= 0) return knownIdPriority
+
+        val lowerId = viewId.lowercase()
+        return if (lowerId.contains("accept") && !lowerId.contains("accepted")) {
+            ACCEPT_VIEW_IDS.size
+        } else {
+            ACCEPT_VIEW_IDS.size + 1
         }
-
-        // C. Traversal by text, contentDescription, and viewId in hierarchy
-        return searchAcceptInHierarchy(root)
     }
 
     private fun getHighestAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -954,19 +978,6 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             current = parent
         }
         return if (current != node) current else null
-    }
-
-    private fun searchAcceptInHierarchy(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (isValidAcceptNode(node)) {
-            return node
-        }
-
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            val found = searchAcceptInHierarchy(child)
-            if (found != null) return found
-        }
-        return null
     }
 
     private fun isValidAcceptNode(node: AccessibilityNodeInfo): Boolean {
