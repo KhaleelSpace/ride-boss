@@ -48,11 +48,11 @@ class TimeBasedDropTimeEstimatorTest {
         assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 1, 0))
         assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 12, 59))
 
-        // At 1:00 PM the seven-minute floor ends; the daytime five-minute allowance remains.
-        assertEquals(6, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 13, 0))
+        // At 1:00 PM both the seven-minute floor and five-minute buffer are off.
+        assertEquals(1, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 13, 0))
 
-        // The floor has not started at 9:59 PM; only the regular daytime allowance applies.
-        assertEquals(9, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 21, 59))
+        // At 9:59 PM both rules are still off, before the 10:00 PM start.
+        assertEquals(4, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 21, 59))
     }
 
     @Test
