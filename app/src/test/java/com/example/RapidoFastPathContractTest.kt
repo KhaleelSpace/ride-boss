@@ -1,6 +1,7 @@
 package com.example
 
 import java.io.File
+import com.example.model.TimeBasedDropTimeEstimator
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +36,41 @@ class RapidoFastPathContractTest {
         assertTrue(subtreeParser.contains("subtreeRoot.windowId != fullRapidoRoot.windowId"))
         assertTrue(subtreeParser.contains("sourceSubtreeOnly = true"))
         assertFalse(subtreeParser.contains("findAcceptNode(node)"))
+    }
+
+
+    @Test
+    fun acceptLookupScansTheAccessibilityHierarchyOnlyOnce() {
+        val adapter = source("platform/PlatformAdapters.kt")
+        val search = adapter.substringAfter("private fun searchAcceptInNode(")
+            .substringBefore("private fun acceptNodePriority(")
+
+        assertTrue(search.contains("while (pending.isNotEmpty())"))
+        assertTrue(search.contains("candidate.childCount"))
+        assertFalse(search.contains("findAccessibilityNodeInfosByViewId"))
+        assertFalse(search.contains("findAccessibilityNodeInfosByText"))
+        assertFalse(search.contains("searchAcceptInHierarchy"))
+    }
+
+
+    @Test
+    fun singlePassAcceptSearchPreservesKnownIdThenSemanticThenFallbackPriority() {
+        val adapter = source("platform/PlatformAdapters.kt")
+        val priority = adapter.substringAfter("private fun acceptNodePriority(")
+            .substringBefore("private fun getHighestAncestor(")
+        val knownId = priority.indexOf("knownIdPriority")
+        val semantic = priority.indexOf("ACCEPT_WORD_REGEX")
+        val fallback = priority.indexOf("lowerId.contains(\"accept\")")
+        assertTrue(knownId >= 0)
+        assertTrue(semantic > knownId)
+        assertTrue(fallback > semantic)
+
+        // The semantic validator remains the existing protected contract.
+        val validator = adapter.substringAfter("private fun isValidAcceptNode(")
+            .substringBefore("fun findRejectNode(root:")
+        assertTrue(validator.contains("lowerText.contains(\"reject\")"))
+        assertTrue(validator.contains("ACCEPT_VIEW_IDS.any"))
+        assertTrue(validator.contains("acceptWordRegex.containsMatchIn(lowerText)"))
     }
 
     @Test
@@ -87,6 +123,7 @@ class RapidoFastPathContractTest {
         assertTrue(retryPolicy.contains("shouldRetryRapidoOfferParse("))
         assertTrue(retryPolicy.contains("RAPIDO_NO_ACCEPT_CTA_WAIT_FOR_NEXT_EVENT"))
         assertTrue(retryPolicy.contains("longArrayOf(35L, 75L, 150L)"))
+        assertTrue(service.contains("while (sourceCandidate != null && sourceDepth <= 3 && parsedSnapshot == null)"))
     }
     @Test
     fun noncriticalAreaOcrWaitsForAnIdleRapidoReadQueue() {
@@ -163,6 +200,23 @@ class RapidoFastPathContractTest {
         assertTrue(failed.contains("[ACCEPT_FAILED] reason="))
         assertFalse(taken.contains("clicksDispatched = 1"))
         assertFalse(failed.contains("clicksDispatched = 1"))
+    }
+
+    @Test
+    fun driverFacingDropTatLabelsDoNotExposeTheInternalBuffer() {
+        val overlay = source("service/RideOverlayManager.kt")
+        val history = source("ui/screens/history/RideHistoryScreen.kt")
+        val coordinator = source("service/RideProcessingCoordinator.kt")
+        val filters = source("ui/components/TimeBasedOrderFiltersCard.kt")
+
+        assertTrue(overlay.contains("text = \"Drop Mins: \$minutes min\""))
+        assertTrue(overlay.contains("text = \"Drop Time: \$minutes min\""))
+        assertFalse(overlay.contains("min buffer"))
+        assertTrue(history.contains("add(\"Drop time ~\${minutes} min\")"))
+        assertFalse(history.contains("incl. ${TimeBasedDropTimeEstimator.BUFFER_MINUTES} min buffer"))
+        assertTrue(coordinator.contains("Drop time is estimated from distance, not live traffic."))
+        assertFalse(coordinator.contains("Drop time includes a"))
+        assertFalse(filters.contains("5 min buffer"))
     }
 
     @Test

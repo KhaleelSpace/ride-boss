@@ -85,6 +85,13 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             "com.rapido.rider:id/cta_accept",
             "com.rapido.rider:id/tv_accept"
         )
+        private val ACCEPT_VIEW_ID_PRIORITIES = ACCEPT_VIEW_IDS.withIndex()
+            .associate { it.value.lowercase() to it.index }
+        private val ACCEPT_WORD_REGEX = Regex("""\baccept\b""", RegexOption.IGNORE_CASE)
+        private val ACCEPT_PATTERN = Regex(
+            """^(?:tap\s*to\s*|swipe\s*to\s*)?accept(?:\s*(?:ride|order|booking|trip))?$""",
+            RegexOption.IGNORE_CASE
+        )
 
         // Stable view IDs for Rapido Reject/Decline
         private val REJECT_VIEW_IDS = listOf(
@@ -921,30 +928,56 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     }
 
     private fun searchAcceptInNode(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        // A. Check direct view ID matches
-        for (id in ACCEPT_VIEW_IDS) {
-            val list = try { root.findAccessibilityNodeInfosByViewId(id) } catch (_: Exception) { null }
-            if (list != null) {
-                for (candidate in list) {
-                    if (isValidAcceptNode(candidate)) {
-                        return candidate
-                    }
-                }
+        val pending = ArrayDeque<AccessibilityNodeInfo>()
+        pending.addLast(root)
+
+        var bestCandidate: AccessibilityNodeInfo? = null
+        var bestPriority = Int.MAX_VALUE
+
+        // Use a stack and reverse child insertion to preserve the old depth-first order.
+        while (pending.isNotEmpty()) {
+            val candidate = pending.removeLast()
+            val priority = acceptNodePriority(candidate)
+            if (priority != null && priority < bestPriority) {
+                bestCandidate = candidate
+                bestPriority = priority
+                // Exact first-listed view ID is the strongest possible match.
+                if (bestPriority == 0) return bestCandidate
+            }
+
+            val childCount = try { candidate.childCount } catch (_: Exception) { 0 }
+            for (index in childCount - 1 downTo 0) {
+                val child = try { candidate.getChild(index) } catch (_: Exception) { null } ?: continue
+                pending.addLast(child)
             }
         }
+        return bestCandidate
+    }
 
-        // B. Native fast text search for "Accept"
-        val textMatches = try { root.findAccessibilityNodeInfosByText("Accept") } catch (_: Exception) { null }
-        if (textMatches != null) {
-            for (candidate in textMatches) {
-                if (isValidAcceptNode(candidate)) {
-                    return candidate
-                }
-            }
+    private fun acceptNodePriority(node: AccessibilityNodeInfo): Int? {
+        if (!isValidAcceptNode(node)) return null
+        val viewId = node.viewIdResourceName?.trim().orEmpty()
+        val lowerId = viewId.lowercase()
+        val knownIdPriority = ACCEPT_VIEW_ID_PRIORITIES[lowerId]
+        if (knownIdPriority != null) return knownIdPriority
+
+        // Preserve the old search order: native "Accept" text matches came before
+        // the broad hierarchy fallback that also accepts custom view IDs.
+        val lowerText = node.text?.toString()?.trim()?.lowercase().orEmpty()
+        val lowerDesc = node.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
+        if (ACCEPT_WORD_REGEX.containsMatchIn(lowerText) ||
+            ACCEPT_WORD_REGEX.containsMatchIn(lowerDesc) ||
+            ACCEPT_PATTERN.matches(lowerText) ||
+            ACCEPT_PATTERN.matches(lowerDesc)
+        ) {
+            return ACCEPT_VIEW_IDS.size
         }
 
-        // C. Traversal by text, contentDescription, and viewId in hierarchy
-        return searchAcceptInHierarchy(root)
+        return if (lowerId.contains("accept") && !lowerId.contains("accepted")) {
+            ACCEPT_VIEW_IDS.size + 1
+        } else {
+            null
+        }
     }
 
     private fun getHighestAncestor(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -954,19 +987,6 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             current = parent
         }
         return if (current != node) current else null
-    }
-
-    private fun searchAcceptInHierarchy(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (isValidAcceptNode(node)) {
-            return node
-        }
-
-        for (i in 0 until node.childCount) {
-            val child = node.getChild(i) ?: continue
-            val found = searchAcceptInHierarchy(child)
-            if (found != null) return found
-        }
-        return null
     }
 
     private fun isValidAcceptNode(node: AccessibilityNodeInfo): Boolean {

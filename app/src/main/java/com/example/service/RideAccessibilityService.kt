@@ -1093,7 +1093,7 @@ class RideAccessibilityService : AccessibilityService() {
         }
         var sourceCandidate = eventSource
         var sourceDepth = 0
-        while (sourceCandidate != null && sourceDepth <= 6 && parsedSnapshot == null) {
+        while (sourceCandidate != null && sourceDepth <= 3 && parsedSnapshot == null) {
             val candidate = sourceCandidate
             val candidateIsRapido = candidate.packageName?.toString()
                 .equals(RAPIDO_CAPTAIN_PACKAGE, ignoreCase = true)
