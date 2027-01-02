@@ -1018,13 +1018,19 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return false
         }
 
-        // Check known and semantic Accept labels without allocating Regex objects per node.
-        if (ACCEPT_VIEW_ID_PRIORITIES.containsKey(lowerId)) return true
+        // Check viewId
+        if (ACCEPT_VIEW_IDS.any { viewId.equals(it, ignoreCase = true) }) return true
         if (lowerId.contains("accept") && !lowerId.contains("accepted")) return true
-        if (ACCEPT_WORD_REGEX.containsMatchIn(lowerText) || ACCEPT_WORD_REGEX.containsMatchIn(lowerDesc)) {
+
+        // Word-boundary match for accept (matches "Accept", "ACCEPT", "Accept (15s)", "Accept Order", "Tap to accept")
+        val acceptWordRegex = Regex("""\baccept\b""", RegexOption.IGNORE_CASE)
+        if (acceptWordRegex.containsMatchIn(lowerText) || acceptWordRegex.containsMatchIn(lowerDesc)) {
             return true
         }
-        if (ACCEPT_PATTERN.matches(lowerText) || ACCEPT_PATTERN.matches(lowerDesc)) {
+
+        // Check text matches
+        val acceptPattern = Regex("""^(?:tap\s*to\s*|swipe\s*to\s*)?accept(?:\s*(?:ride|order|booking|trip))?$""", RegexOption.IGNORE_CASE)
+        if (acceptPattern.matches(lowerText) || acceptPattern.matches(lowerDesc)) {
             return true
         }
 
