@@ -21,20 +21,21 @@ class TimeBasedDropTimeEstimatorTest {
 
 
     @Test
-    fun appliesFiveMinuteBufferOnlyFromTenPmUntilOnePm() {
-        // The five-minute buffer and seven-minute minimum share the same window.
-        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 22, 0))
-        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 23, 59))
-        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 0, 0))
-        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 8, 30))
-        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 12, 59))
+    fun appliesFiveMinuteBufferOnlyFromOnePmUntilTenPmSameDay() {
+        // The five-minute buffer applies from 1:00 PM through 9:59 PM only.
+        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 13, 0))
+        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 21, 59))
 
-        // At exactly 1:00 PM, the five-minute buffer is off.
-        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 13, 0))
+        // At exactly 10:00 PM the buffer turns off and remains off overnight.
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 22, 0))
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 23, 59))
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 0, 0))
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 8, 30))
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 12, 59))
 
-        // It remains off during the afternoon and before the 10:00 PM start.
-        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 13, 1))
-        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 21, 59))
+        // For a short trip, the 1:00 PM buffer produces six minutes; the 12:59 PM floor produces seven.
+        assertEquals(6, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 13, 0))
+        assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 12, 59))
     }
 
     @Test
@@ -48,11 +49,11 @@ class TimeBasedDropTimeEstimatorTest {
         assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 1, 0))
         assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 12, 59))
 
-        // At 1:00 PM both the seven-minute floor and five-minute buffer are off.
-        assertEquals(1, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 13, 0))
+        // At 1:00 PM the seven-minute floor ends and the five-minute buffer starts.
+        assertEquals(6, TimeBasedDropTimeEstimator.estimateMinutes(0.3f, 13, 0))
 
-        // At 9:59 PM both rules are still off, before the 10:00 PM start.
-        assertEquals(4, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 21, 59))
+        // At 9:59 PM the five-minute buffer is still active.
+        assertEquals(9, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 21, 59))
     }
 
     @Test
