@@ -199,6 +199,35 @@ jobs:
           elif [[ "$GITHUB_HEAD_REF" == "feature/date-based-versioning" ]]; then
             git diff --exit-code "$BASE_SHA" HEAD -- app/src/main/java/com/example/service/RideAccessibilityService.kt app/build.gradle.kts
             bash scripts/validate-release-version.sh
+          elif [[ "$GITHUB_HEAD_REF" == "fix/drop-time-estimator-match-smartdrivo" ]]; then
+            # This isolated PR may update its Rapido drop-time implementation/tests and
+            # allocate the 2027.01.01.001 internal test candidate. Keep the version
+            # validator, Gradle version wiring and customer Release workflow protected.
+            changed_files="$(git diff --name-only "$BASE_SHA" HEAD)"
+            while IFS= read -r changed_file; do
+              case "$changed_file" in
+                release-version.properties| \
+                app/src/main/java/com/example/model/TimeBasedOrderFilter.kt| \
+                app/src/main/java/com/example/service/RideOverlayManager.kt| \
+                app/src/main/java/com/example/service/RideProcessingCoordinator.kt| \
+                app/src/main/java/com/example/ui/screens/history/RideHistoryScreen.kt| \
+                app/src/main/java/com/example/ui/components/TimeBasedOrderFiltersCard.kt| \
+                app/src/test/java/com/example/HistoryCompactReasonTest.kt| \
+                app/src/test/java/com/example/model/TimeBasedDropTimeEstimatorTest.kt| \
+                .github/workflows/telegram-update-bridge-ci.yml) ;;
+                *)
+                  echo "Unexpected file in Drop TAT/version candidate PR: $changed_file" >&2
+                  exit 1
+                  ;;
+              esac
+            done <<< "$changed_files"
+            git diff --exit-code "$BASE_SHA" HEAD -- \
+              app/build.gradle.kts \
+              scripts/validate-release-version.sh \
+              scripts/verify-customer-release-apk.sh \
+              .github/workflows/customer-release-apk.yml
+            bash scripts/validate-release-version.sh --self-test
+            bash scripts/validate-release-version.sh release-version.properties
           elif [[ "$GITHUB_HEAD_REF" == "feature/monthly-area-collector-live-ocr" ]]; then
             # This feature requires exactly one OCR runtime dependency and a valid
             # higher customer version. Keep the protected customer signer/verifier

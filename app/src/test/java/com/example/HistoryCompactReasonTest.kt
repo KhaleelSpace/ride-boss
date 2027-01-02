@@ -9,6 +9,19 @@ import org.junit.Test
 
 class HistoryCompactReasonTest {
 
+    private fun historySummary(reason: String): String =
+        acceptedHistoryMatchSummary(reason, localTimestamp(15, 0))
+
+    private fun localTimestamp(hourOfDay: Int, minute: Int): Long =
+        java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, hourOfDay)
+            set(java.util.Calendar.MINUTE, minute)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+
+
     @Test fun pickupFailureUsesMaxInsteadOfMaximum() {
         assertEquals(
             "Pickup too far: 1.5 km • Max 0.8 km",
@@ -95,10 +108,23 @@ class HistoryCompactReasonTest {
         )
     }
 
+
+    @Test fun historyDropEstimateUsesTheOrderTimestampLocalTime() {
+        val reason =
+            "PURE FILTER MATCHED: Main Filter MATCHED | Fare 90/80 PASS | " +
+                "Pickup 0.3/0.6 km PASS | Drop 4.8/5 km PASS"
+
+        val daytime = acceptedHistoryMatchSummary(reason, localTimestamp(15, 0))
+        val night = acceptedHistoryMatchSummary(reason, localTimestamp(22, 0))
+
+        assertTrue(daytime.contains("Drop time ~20 min"))
+        assertTrue(night.contains("Drop time ~15 min"))
+    }
+
     @Test fun acceptedTimeBasedHistoryUsesSmartDrivoStyleMatchedSummary() {
         assertEquals(
             "Time-Based Filter 4 · Fare ₹213/₹190 ✓ · Pickup 0.2/1 km ✓ · Drop 44/45 min ✓ · GO TO matched area: 'Sattar Bagh'",
-            acceptedHistoryMatchSummary(
+            historySummary(
                 "TIME-BASED FILTER 4 MATCHED | Fare 213/190 PASS | Pickup 0.2/1 km PASS | Drop 44/45 min PASS | " +
                     "Drop time is estimated from distance, not live traffic. • Matched Locality 'Sattar Bagh' • " +
                     "Detected 15:19:53.720 • Decision 15:19:53.7"
@@ -108,10 +134,10 @@ class HistoryCompactReasonTest {
 
     @Test fun acceptedTimeBasedHistoryShowsWinningNormalFilterAndTimeBasedGate() {
         assertEquals(
-            "Main Filter · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · Drop time ~28 min (incl. 5 min buffer) · " +
+            "Main Filter · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · Drop time ~23 min · " +
                 "Time-Based Filter 1 · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 28/35 min ✓ · " +
                 "GO TO matched area: 'OC Titles'",
-            acceptedHistoryMatchSummary(
+            historySummary(
                 "Ride meets Main Filter (Fare: ₹105, Pickup: 0.3 km, Drop: 5.8 km) • " +
                     "PURE FILTER MATCHED: Main Filter MATCHED | Fare ₹105/₹80 PASS | " +
                     "Pickup 0.3/0.6 km PASS | Drop 5.8/15 km PASS | " +
@@ -125,10 +151,10 @@ class HistoryCompactReasonTest {
 
     @Test fun acceptedHistoryShowsSmartOrderScoreReceipt() {
         assertEquals(
-            "Main Filter · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · Drop time ~28 min (incl. 5 min buffer) · " +
+            "Main Filter · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 5.8/15 km ✓ · Drop time ~23 min · " +
                 "Time-Based Filter 1 · Fare ₹105/₹80 ✓ · Pickup 0.3/0.6 km ✓ · Drop 28/35 min ✓ · " +
                 "Smart Order 82/80 ✓ · GO TO matched area: 'OC Titles'",
-            acceptedHistoryMatchSummary(
+            historySummary(
                 "Ride meets Main Filter • PURE FILTER MATCHED: Main Filter MATCHED | " +
                     "Fare ₹105/₹80 PASS | Pickup 0.3/0.6 km PASS | Drop 5.8/15 km PASS | " +
                     "TIME-BASED FILTER 1 MATCHED | Fare 105/80 PASS | Pickup 0.3/0.6 km PASS | " +
@@ -142,13 +168,13 @@ class HistoryCompactReasonTest {
     @Test fun smartOrderSkippedOrMissingDataIsVisibleInHistory() {
         assertEquals(
             "Smart Order 72/80 ✗",
-            acceptedHistoryMatchSummary(
+            historySummary(
                 "SMART ORDER ACCEPT SKIPPED | Score 72/80 | Below target score."
             )
         )
         assertEquals(
             "Smart Order score unavailable ✗",
-            acceptedHistoryMatchSummary(
+            historySummary(
                 "SMART ORDER ACCEPT SKIPPED | Score unavailable/80 | Required data missing."
             )
         )
@@ -157,7 +183,7 @@ class HistoryCompactReasonTest {
     @Test fun smartOrderSkippedHistoryShowsNumericScoreAndMatchedAreaTogether() {
         assertEquals(
             "Smart Order 73/80 ✗ · GO TO matched area: 'Adjacent Zone'",
-            acceptedHistoryMatchSummary(
+            historySummary(
                 "SMART ORDER ACCEPT SKIPPED | Score 73/80 | Below target score. • " +
                     "Matched GO TO Area 'Adjacent Zone'"
             )
@@ -167,7 +193,7 @@ class HistoryCompactReasonTest {
     @Test fun smartOrderSkippedHistoryKeepsGenericMatchedAreaWithNumericScore() {
         assertEquals(
             "Smart Order 73/80 ✗ · Matched area: 'NC Areas'",
-            acceptedHistoryMatchSummary(
+            historySummary(
                 "SMART ORDER ACCEPT SKIPPED | Score 73/80 | Below target score. • " +
                     "Matched Locality 'NC Areas'"
             )
@@ -177,7 +203,7 @@ class HistoryCompactReasonTest {
     @Test fun unavailableSmartOrderScoreStillKeepsMatchedAreaContext() {
         assertEquals(
             "Smart Order score unavailable ✗ · GO TO matched area: 'Adjacent Zone'",
-            acceptedHistoryMatchSummary(
+            historySummary(
                 "SMART ORDER ACCEPT SKIPPED | Score unavailable/80 | Required data missing. • " +
                     "Matched GO TO Area 'Adjacent Zone'"
             )
@@ -187,7 +213,7 @@ class HistoryCompactReasonTest {
     @Test fun acceptedTimeBasedHistoryShowsFailureMarkForAnyNonPassingComparison() {
         assertEquals(
             "Time-Based Filter 2 · Fare ₹90/₹100 ✗ · Pickup 0.4/0.8 km ✓ · Drop 22/20 min ✗",
-            acceptedHistoryMatchSummary(
+            historySummary(
                 "TB F2 NOT MATCHED | Fare 90/100 FAIL | Pickup 0.4/0.8 km PASS | Drop 22/20 min FAIL"
             )
         )
@@ -196,7 +222,7 @@ class HistoryCompactReasonTest {
     @Test fun acceptedGoToHistoryAddsMatchedAreaWordToTheReason() {
         assertEquals(
             "Matched GO TO 'Office' + Custom Area Settings · GO TO matched area: 'Sattar Bagh'",
-            acceptedHistoryMatchSummary(
+            historySummary(
                 "Matched GO TO 'Office' + Custom Area Settings • Matched Locality 'Sattar Bagh'"
             )
         )
@@ -213,8 +239,8 @@ class HistoryCompactReasonTest {
     }
     @Test fun rejectedPureFilterHistoryShowsClosestFilterMatchAndRedCrossToken() {
         assertEquals(
-            "Filter 3 · Fare ₹92/₹95 ✗ · Pickup 0.6/0.7 km ✓ · Drop 4.1/5 km ✓ · Drop time ~23 min (incl. 5 min buffer)",
-            acceptedHistoryMatchSummary(
+            "Filter 3 · Fare ₹92/₹95 ✗ · Pickup 0.6/0.7 km ✓ · Drop 4.1/5 km ✓ · Drop time ~18 min",
+            historySummary(
                 "No enabled filter matched • PURE FILTER CLOSEST: Filter 3 NOT MATCHED | " +
                     "Fare 92/95 FAIL | Pickup 0.6/0.7 km PASS | Drop 4.1/5 km PASS"
             )
@@ -223,8 +249,8 @@ class HistoryCompactReasonTest {
 
     @Test fun acceptedPureFilterHistoryShowsTheActualMatchedFilter() {
         assertEquals(
-            "Main Filter · Fare ₹213/₹190 ✓ · Pickup 0.2/1 km ✓ · Drop 13/15 km ✓ · Drop time ~49 min (incl. 5 min buffer)",
-            acceptedHistoryMatchSummary(
+            "Main Filter · Fare ₹213/₹190 ✓ · Pickup 0.2/1 km ✓ · Drop 13/15 km ✓ · Drop time ~44 min",
+            historySummary(
                 "Ride meets Main Filter • PURE FILTER MATCHED: Main Filter MATCHED | " +
                     "Fare 213/190 PASS | Pickup 0.2/1 km PASS | Drop 13/15 km PASS"
             )
@@ -233,8 +259,8 @@ class HistoryCompactReasonTest {
 
     @Test fun closestFilterMatchCanBeAnExtraAmountFilter() {
         assertEquals(
-            "Extra Filter 2 · Extra +₹18/+₹20 ✗ · Pickup 0.4/0.8 km ✓ · Drop 4.1/5 km ✓ · Drop time ~23 min (incl. 5 min buffer)",
-            acceptedHistoryMatchSummary(
+            "Extra Filter 2 · Extra +₹18/+₹20 ✗ · Pickup 0.4/0.8 km ✓ · Drop 4.1/5 km ✓ · Drop time ~18 min",
+            historySummary(
                 "No enabled filter matched • PURE FILTER CLOSEST: Extra Filter 2 NOT MATCHED | " +
                     "Extra +₹18/₹20 FAIL | Pickup 0.4/0.8 km PASS | Drop 4.1/5 km PASS"
             )
@@ -243,8 +269,8 @@ class HistoryCompactReasonTest {
 
     @Test fun closestFilterMatchCanBeTheMainFilter() {
         assertEquals(
-            "Main Filter · Fare ₹281/₹80 ✓ · Pickup 0.9/0.6 km ✗ · Drop 12.3/15 km ✓ · Drop time ~47 min (incl. 5 min buffer)",
-            acceptedHistoryMatchSummary(
+            "Main Filter · Fare ₹281/₹80 ✓ · Pickup 0.9/0.6 km ✗ · Drop 12.3/15 km ✓ · Drop time ~42 min",
+            historySummary(
                 "No enabled filter matched • PURE FILTER CLOSEST: Main Filter NOT MATCHED | " +
                     "Fare 281/80 PASS | Pickup 0.9/0.6 km FAIL | Drop 12.3/15 km PASS"
             )
@@ -252,19 +278,19 @@ class HistoryCompactReasonTest {
     }
 
     @Test fun pureFilterHistoryShowsEstimatedDropJourneyTimeWithoutInventingATimeLimit() {
-        val shown = acceptedHistoryMatchSummary(
+        val shown = historySummary(
             "No enabled filter matched • PURE FILTER CLOSEST: Filter 2 NOT MATCHED | " +
                 "Fare 121/130 FAIL | Pickup 0.6/1 km PASS | Drop 4.1/5 km PASS"
         )
         assertTrue(shown.contains("Drop 4.1/5 km ✓"))
-        assertTrue(shown.contains("Drop time ~23 min (incl. 5 min buffer)"))
+        assertTrue(shown.contains("Drop time ~18 min"))
         assertFalse(shown.contains("18/"))
     }
 
     @Test fun ignoredTimeBasedFilterHistoryKeepsTheClosestRowAndFailureCross() {
         assertEquals(
             "Time-Based Filter 10 · Fare ₹164/₹350 ✗ · Pickup 1.3/1.3 km ✓ · Drop 29/59 min ✓",
-            acceptedHistoryMatchSummary(
+            historySummary(
                 "TIME-BASED FILTER 10 NOT MATCHED | Fare 164/350 FAIL | " +
                     "Pickup 1.3/1.3 km PASS | Drop 29/59 min PASS"
             )
@@ -274,21 +300,21 @@ class HistoryCompactReasonTest {
     @Test fun historyShowsExplicitNoGoAreaMatchAndRejectReason() {
         assertEquals(
             "NO GO matched area: 'Blocked Drop'",
-            acceptedHistoryMatchSummary("Manual Choice — NO GO Drop Area: 'Blocked Drop' • Reject • Matched NO GO Area 'Blocked Drop'")
+            historySummary("Manual Choice — NO GO Drop Area: 'Blocked Drop' • Reject • Matched NO GO Area 'Blocked Drop'")
         )
     }
 
     @Test fun historyShowsExplicitGoToAreaMatch() {
         assertEquals(
             "GO TO matched area: 'Office'",
-            acceptedHistoryMatchSummary("Matched GO TO Area 'Office'")
+            historySummary("Matched GO TO Area 'Office'")
         )
     }
 
     @Test fun historyShowsGoToMismatchAsFailureWithoutChangingDecision() {
         assertEquals(
             "GO TO mismatch: drop is outside enabled areas ✗",
-            acceptedHistoryMatchSummary("Manual Choice — Drop area 'Other' outside enabled GO TO areas")
+            historySummary("Manual Choice — Drop area 'Other' outside enabled GO TO areas")
         )
     }
 

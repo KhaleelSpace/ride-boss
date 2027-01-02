@@ -9,25 +9,55 @@ class TimeBasedDropTimeEstimatorTest {
     @Test
     fun estimatesDropMinutesUsingDistanceFormulaAndFiveMinuteBuffer() {
         assertEquals(5, TimeBasedDropTimeEstimator.BUFFER_MINUTES)
-        assertEquals(27, TimeBasedDropTimeEstimator.estimateMinutes(5.4f))
-        assertEquals(32, TimeBasedDropTimeEstimator.estimateMinutes(7.2f))
+        assertEquals(22, TimeBasedDropTimeEstimator.estimateMinutes(5.4f, 12, 0))
+        assertEquals(27, TimeBasedDropTimeEstimator.estimateMinutes(7.2f, 12, 0))
+    }
+
+    @Test
+    fun matchesSmartDrivoRapidoDropTATForFourPointEightKilometres() {
+        // (4.8 km / 20 km/h) * 60 + 5 minute buffer = 19.4, rounded up to 20.
+        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 12, 0))
+    }
+
+
+    @Test
+    fun appliesBufferOnlyDuringConfiguredDaytimeWindow() {
+        // 11:58 AM is still night hours; 11:59 AM starts the buffered window.
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 11, 58))
+        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 11, 59))
+
+        // Buffer remains active through 9:59 PM and turns off at exactly 10:00 PM.
+        assertEquals(20, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 21, 59))
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 22, 0))
+
+        // Overnight and early morning estimates do not include the allowance.
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 0, 0))
+        assertEquals(15, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 8, 30))
+    }
+
+    @Test
+    fun rejectsInvalidLocalTimeArguments() {
+        assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 24, 0))
+        assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 12, 60))
     }
 
     @Test
     fun rejectsMissingOrInvalidDistance() {
         assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(null))
         assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(-1f))
+        assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(0f))
+        assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(200.1f))
         assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(Float.NaN))
         assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(Float.POSITIVE_INFINITY))
     }
 
     @Test
     fun bufferedEstimateIsTheValueUsedByTimeBasedFilterComparisons() {
-        val bufferedMinutes = requireNotNull(TimeBasedDropTimeEstimator.estimateMinutes(6.5f))
-        assertEquals(30, bufferedMinutes)
+        val bufferedMinutes = requireNotNull(TimeBasedDropTimeEstimator.estimateMinutes(6.5f, 12, 0))
+        assertEquals(25, bufferedMinutes)
 
-        val tooTight = TimeBasedOrderFilter("buffered-29", true, 80f, 0.6f, 29f)
-        val realisticLimit = TimeBasedOrderFilter("buffered-35", true, 80f, 0.6f, 35f)
+        val tooTight = TimeBasedOrderFilter("buffered-24", true, 80f, 0.6f, 24f)
+        val realisticLimit = TimeBasedOrderFilter("buffered-25", true, 80f, 0.6f, 25f)
 
         assertFalse(tooTight.matches(100f, 0.3f, bufferedMinutes.toFloat()))
         assertTrue(realisticLimit.matches(100f, 0.3f, bufferedMinutes.toFloat()))
@@ -36,7 +66,7 @@ class TimeBasedDropTimeEstimatorTest {
             listOf(tooTight), 100f, 0.3f, bufferedMinutes.toFloat()
         )
         assertFalse(diagnostic?.matched == true)
-        assertTrue(diagnostic?.message?.contains("Drop 30/29 min FAIL") == true)
+        assertTrue(diagnostic?.message?.contains("Drop 25/24 min FAIL") == true)
     }
 
     @Test
@@ -66,10 +96,10 @@ class TimeBasedDropTimeEstimatorTest {
 
     @Test
     fun estimatesScreenshotDropDistancesWithFiveMinuteBuffer() {
-        assertEquals(36, TimeBasedDropTimeEstimator.estimateMinutes(8.6f))
-        assertEquals(18, TimeBasedDropTimeEstimator.estimateMinutes(2.4f))
-        assertEquals(30, TimeBasedDropTimeEstimator.estimateMinutes(6.5f))
-        assertEquals(39, TimeBasedDropTimeEstimator.estimateMinutes(9.5f))
+        assertEquals(31, TimeBasedDropTimeEstimator.estimateMinutes(8.6f, 12, 0))
+        assertEquals(13, TimeBasedDropTimeEstimator.estimateMinutes(2.4f, 12, 0))
+        assertEquals(25, TimeBasedDropTimeEstimator.estimateMinutes(6.5f, 12, 0))
+        assertEquals(34, TimeBasedDropTimeEstimator.estimateMinutes(9.5f, 12, 0))
     }
 
     @Test
