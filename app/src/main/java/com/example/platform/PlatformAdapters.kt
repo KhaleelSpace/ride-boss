@@ -85,6 +85,13 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             "com.rapido.rider:id/cta_accept",
             "com.rapido.rider:id/tv_accept"
         )
+        private val ACCEPT_VIEW_ID_PRIORITIES = ACCEPT_VIEW_IDS.withIndex()
+            .associate { it.value.lowercase() to it.index }
+        private val ACCEPT_WORD_REGEX = Regex("""\baccept\b""", RegexOption.IGNORE_CASE)
+        private val ACCEPT_PATTERN = Regex(
+            """^(?:tap\s*to\s*|swipe\s*to\s*)?accept(?:\s*(?:ride|order|booking|trip))?$""",
+            RegexOption.IGNORE_CASE
+        )
 
         // Stable view IDs for Rapido Reject/Decline
         private val REJECT_VIEW_IDS = listOf(
@@ -960,14 +967,26 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
     private fun acceptNodePriority(node: AccessibilityNodeInfo): Int? {
         if (!isValidAcceptNode(node)) return null
         val viewId = node.viewIdResourceName?.trim().orEmpty()
-        val knownIdPriority = ACCEPT_VIEW_IDS.indexOfFirst { it.equals(viewId, ignoreCase = true) }
-        if (knownIdPriority >= 0) return knownIdPriority
-
         val lowerId = viewId.lowercase()
+        val knownIdPriority = ACCEPT_VIEW_ID_PRIORITIES[lowerId]
+        if (knownIdPriority != null) return knownIdPriority
+
+        // Preserve the old search order: native "Accept" text matches came before
+        // the broad hierarchy fallback that also accepts custom view IDs.
+        val lowerText = node.text?.toString()?.trim()?.lowercase().orEmpty()
+        val lowerDesc = node.contentDescription?.toString()?.trim()?.lowercase().orEmpty()
+        if (ACCEPT_WORD_REGEX.containsMatchIn(lowerText) ||
+            ACCEPT_WORD_REGEX.containsMatchIn(lowerDesc) ||
+            ACCEPT_PATTERN.matches(lowerText) ||
+            ACCEPT_PATTERN.matches(lowerDesc)
+        ) {
+            return ACCEPT_VIEW_IDS.size
+        }
+
         return if (lowerId.contains("accept") && !lowerId.contains("accepted")) {
-            ACCEPT_VIEW_IDS.size
-        } else {
             ACCEPT_VIEW_IDS.size + 1
+        } else {
+            null
         }
     }
 
@@ -999,19 +1018,13 @@ class DefaultRapidoActionExecutor : RapidoActionExecutor {
             return false
         }
 
-        // Check viewId
-        if (ACCEPT_VIEW_IDS.any { viewId.equals(it, ignoreCase = true) }) return true
+        // Check known and semantic Accept labels without allocating Regex objects per node.
+        if (ACCEPT_VIEW_ID_PRIORITIES.containsKey(lowerId)) return true
         if (lowerId.contains("accept") && !lowerId.contains("accepted")) return true
-
-        // Word-boundary match for accept (matches "Accept", "ACCEPT", "Accept (15s)", "Accept Order", "Tap to accept")
-        val acceptWordRegex = Regex("""\baccept\b""", RegexOption.IGNORE_CASE)
-        if (acceptWordRegex.containsMatchIn(lowerText) || acceptWordRegex.containsMatchIn(lowerDesc)) {
+        if (ACCEPT_WORD_REGEX.containsMatchIn(lowerText) || ACCEPT_WORD_REGEX.containsMatchIn(lowerDesc)) {
             return true
         }
-
-        // Check text matches
-        val acceptPattern = Regex("""^(?:tap\s*to\s*|swipe\s*to\s*)?accept(?:\s*(?:ride|order|booking|trip))?$""", RegexOption.IGNORE_CASE)
-        if (acceptPattern.matches(lowerText) || acceptPattern.matches(lowerDesc)) {
+        if (ACCEPT_PATTERN.matches(lowerText) || ACCEPT_PATTERN.matches(lowerDesc)) {
             return true
         }
 
