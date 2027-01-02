@@ -36,6 +36,22 @@ class TimeBasedDropTimeEstimatorTest {
     }
 
     @Test
+    fun enforcesSevenMinuteMinimumFromTenPmThroughTwelveFiftyNineAmOnly() {
+        assertEquals(7, TimeBasedDropTimeEstimator.NIGHT_MINIMUM_MINUTES)
+
+        // A short trip that previously estimated to four or six minutes is floored to seven.
+        assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 22, 0))
+        assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(2.0f, 23, 59))
+        assertEquals(7, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 0, 59))
+
+        // The floor ends at 1:00 AM; the ordinary distance estimate resumes.
+        assertEquals(4, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 1, 0))
+
+        // The daytime buffer remains unchanged before the night window.
+        assertEquals(9, TimeBasedDropTimeEstimator.estimateMinutes(1.3f, 21, 59))
+    }
+
+    @Test
     fun rejectsInvalidLocalTimeArguments() {
         assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 24, 0))
         assertEquals(null, TimeBasedDropTimeEstimator.estimateMinutes(4.8f, 12, 60))
